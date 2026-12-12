@@ -45,7 +45,7 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 	let stopped = false;
 	let restartMs = 1000;
 	const debug = !!process.env.GJETR_LIVE_DEBUG;
-	const settings = fileSettings(state);
+	const settings = fileSettings(state, log);
 	const withHc = cfg.sessions.hc && hasHc();
 	// CoS's hc goes through a guard that honours «Krev trykk for godkjenning» (design 05, 04 §6).
 	const realHc = withHc ? which('hc') : null;

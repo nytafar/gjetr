@@ -1,25 +1,37 @@
 // host.settings (design 05 4.5, 04 §6): «Krev trykk for godkjenning», off by default, kept in the
-// state dir so a restart keeps it and CoS's hc guard can read it. Node only.
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+// state dir so a restart keeps it and CoS's hc guard can read it. Written whole (temp file, then
+// rename); a file that cannot be read fails closed: the setting counts as on. Node only.
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { HostSettingsStore } from './service.ts';
 
 export const SETTINGS_FILE = 'host-settings.json';
 
-export function fileSettings(stateDir: string): HostSettingsStore & { path: string } {
-	const path = join(stateDir, SETTINGS_FILE);
-	let cur = { requireTap: false };
+/** The setting as the file says it: absent is off (the default); anything but a clear true/false is on. */
+export function readRequireTap(path: string): { requireTap: boolean; error?: string } {
+	if (!existsSync(path)) return { requireTap: false };
 	try {
-		if (existsSync(path)) cur = { requireTap: (JSON.parse(readFileSync(path, 'utf8')) as { requireTap?: unknown }).requireTap === true };
-	} catch {
-		/* a broken file reads as the default */
+		const v = (JSON.parse(readFileSync(path, 'utf8')) as { requireTap?: unknown } | null)?.requireTap;
+		if (typeof v === 'boolean') return { requireTap: v };
+		return { requireTap: true, error: `requireTap is ${JSON.stringify(v)}, not true or false` };
+	} catch (e) {
+		return { requireTap: true, error: e instanceof Error ? e.message : String(e) };
 	}
+}
+
+export function fileSettings(stateDir: string, log: (level: 'warn', msg: string) => void = () => {}): HostSettingsStore & { path: string } {
+	const path = join(stateDir, SETTINGS_FILE);
+	const read = readRequireTap(path);
+	if (read.error) log('warn', `${path} could not be read (${read.error}); «Krev trykk for godkjenning» counts as on until it is set again`);
+	let cur = { requireTap: read.requireTap };
 	return {
 		path,
 		get: () => cur,
 		set(v) {
 			cur = { requireTap: v.requireTap };
-			writeFileSync(path, JSON.stringify(cur) + '\n', { mode: 0o600 });
+			const tmp = `${path}.${process.pid}.tmp`;
+			writeFileSync(tmp, JSON.stringify(cur) + '\n', { mode: 0o600 });
+			renameSync(tmp, path);
 		},
 	};
 }
@@ -39,7 +51,7 @@ real=${q(realHc)}
 settings=${q(settingsPath)}
 case "$1" in
 keys|send)
-	if grep -q '"requireTap":true' "$settings" 2>/dev/null; then
+	if [ -e "$settings" ] && ! grep -qx '{"requireTap":false}' "$settings"; then
 		t=
 		shift_done=0
 		for a in "$@"; do

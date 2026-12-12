@@ -1,7 +1,7 @@
 // The session modules' edges: the Claude hook installer (the plugin's exact script and entry), a
 // transcript that is replaced under the same path, and CoS's hc guard under «Krev trykk».
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -111,6 +111,31 @@ describe('TranscriptConversation', () => {
 	});
 });
 
+describe('host settings file', () => {
+	it('is off without a file, written whole, and kept', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'gjetr-settings-'));
+		const s = fileSettings(dir);
+		expect(s.get()).toEqual({ requireTap: false });
+		s.set({ requireTap: true });
+		expect(readFileSync(s.path, 'utf8')).toBe('{"requireTap":true}\n');
+		expect(readdirSync(dir)).toEqual(['host-settings.json']);
+		expect(fileSettings(dir).get()).toEqual({ requireTap: true });
+		s.set({ requireTap: false });
+		expect(fileSettings(dir).get()).toEqual({ requireTap: false });
+	});
+
+	it('fails closed on a file it cannot read, and says so', () => {
+		for (const text of ['{"requireTap":', '', 'null', '{"requireTap":"no"}']) {
+			const dir = mkdtempSync(join(tmpdir(), 'gjetr-settings-'));
+			writeFileSync(join(dir, 'host-settings.json'), text);
+			const logs: string[] = [];
+			expect(fileSettings(dir, (_l, m) => logs.push(m)).get()).toEqual({ requireTap: true });
+			expect(logs).toHaveLength(1);
+			expect(logs[0]).toContain('counts as on');
+		}
+	});
+});
+
 describe("CoS's hc guard", () => {
 	it('refuses keys and send to a blocked terminal only while «Krev trykk» is on', () => {
 		const dir = mkdtempSync(join(tmpdir(), 'gjetr-cos-hc-'));
@@ -132,5 +157,8 @@ describe("CoS's hc guard", () => {
 		expect(run('send', 'ti', 'hello')).toEqual({ code: 0, out: 'ran send ti hello' });
 		expect(run('read', 'tb')).toEqual({ code: 0, out: 'ran read tb' });
 		expect(fileSettings(dir).get()).toEqual({ requireTap: true });
+		// A file it cannot read is on for the guard too.
+		writeFileSync(settings.path, '{"requireTap":');
+		expect(run('keys', 'tb', 'enter').code).toBe(3);
 	});
 });
