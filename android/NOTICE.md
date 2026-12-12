@@ -11,4 +11,4 @@ and Apache-2.0 sources are ported. Paths are relative to each repository root.
 | `app-phone/src/main/kotlin/no/nyta/gjetrlive/phone/TelecomCallSurface.kt` | platform-samples (github.com/android/platform-samples), `samples/connectivity/telecom/.../model/TelecomCallRepository.kt` (shape only: addCall scope, flows, action channel) | Apache-2.0 |
 | `app-phone/src/main/kotlin/no/nyta/gjetrlive/phone/CallService.kt` | zeron, `apps/android/app/src/main/java/sh/zeron/android/voice/VoiceCallService.kt:76-199` | MIT |
 | `app-wear/src/main/kotlin/no/nyta/gjetrlive/wear/CallService.kt` | agentic-wear, `wear/src/main/java/io/github/sirbughunter/agenticwear/live/LiveVoiceService.kt` (service lifecycle, OngoingActivity) | Apache-2.0 |
-| `gradlew`, `gradlew.bat`, `gradle/wrapper/` | Gradle 8.14.3 wrapper, via livesync-native (ours) | Apache-2.0 |
+| `gradlew`, `gradlew.bat`, `gradle/wrapper/` | Gradle wrapper (from 8.14.3 via livesync-native, ours; distribution now 9.9.3) | Apache-2.0 |

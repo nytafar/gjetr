@@ -36,7 +36,7 @@ tasks.test {
 
 // Level 4 (design 02, ch. 7): a full call over a real WebSocket against `gjetr-live serve --fake`.
 // Started by `npm run test:cross` at the repo root, which sets GJETR_LIVE_ENDPOINT.
-val crossTest by tasks.registering(Test::class) {
+tasks.register<Test>("crossTest") {
     description = "Runs CrossTest against the host in GJETR_LIVE_ENDPOINT."
     group = "verification"
     testClassesDirs = sourceSets["test"].output.classesDirs

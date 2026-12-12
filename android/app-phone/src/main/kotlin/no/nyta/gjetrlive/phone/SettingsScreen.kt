@@ -143,6 +143,7 @@ private fun WatchSection() {
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<String?>(null) }
+    val sent = stringResource(R.string.watch_sent)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
             value = text, onValueChange = { text = it; result = null }, modifier = Modifier.weight(1f),
@@ -151,7 +152,7 @@ private fun WatchSection() {
         OutlinedButton(onClick = {
             scope.launch {
                 val error = WatchPairing.push(context, text)
-                result = error ?: context.getString(R.string.watch_sent)
+                result = error ?: sent
             }
         }, enabled = text.isNotBlank()) { Text(stringResource(R.string.watch_send)) }
     }

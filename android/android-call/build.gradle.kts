@@ -2,7 +2,6 @@
 // NotificationCallSurface and the pairing store. Thin: the logic lives in :core.
 plugins {
     id("com.android.library")
-    id("org.jetbrains.kotlin.android")
 }
 
 android {

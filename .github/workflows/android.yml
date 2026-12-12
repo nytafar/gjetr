@@ -41,7 +41,7 @@ jobs:
           sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}
           sdkmanager=$(ls "$sdk"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
           yes | "$sdkmanager" --licenses >/dev/null || true
-          "$sdkmanager" --install "platforms;android-36" "build-tools;35.0.0" >/dev/null
+          "$sdkmanager" --install "platforms;android-36" "platforms;android-37.1" "build-tools;36.0.0" >/dev/null
           echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
       - name: core tests
         run: ./gradlew :core:test --console=plain
