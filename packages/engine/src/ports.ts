@@ -136,8 +136,12 @@ export interface Features {
 
 // ---------- LineStore ----------
 
-/** `joined`: a handoff that repeated a running or just finished request; no work was started for it. */
-export type LogKind = 'call-start' | 'call-end' | 'utterance' | 'delegation' | 'joined' | 'progress' | 'result' | 'said';
+/**
+ * `joined`: a handoff that repeated a running or just finished request; no work was started for it.
+ * Timing trace, by id only and never with text: `handoff` when the voice provider hands one off
+ * (every arrival, repeats included), `speak` when a chunk is sent to be spoken (say()).
+ */
+export type LogKind = 'call-start' | 'call-end' | 'utterance' | 'delegation' | 'joined' | 'progress' | 'result' | 'said' | 'handoff' | 'speak';
 
 export interface LogEntry {
 	at: string;

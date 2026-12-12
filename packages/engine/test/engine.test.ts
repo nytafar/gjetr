@@ -311,7 +311,7 @@ describe('delegation and speech', () => {
 		t.clock.advance(DEFAULT_POLICY.quietMs + 10);
 		await settle();
 		expect(v.said).toEqual(['Tre terminaler kjører.']);
-		expect(t.store.all.map((e) => e.kind)).toEqual(['call-start', 'delegation', 'result', 'said']);
+		expect(t.store.all.map((e) => e.kind)).toEqual(['call-start', 'handoff', 'delegation', 'handoff', 'result', 'speak', 'said']);
 		const states = d.of('event').map((e) => e.event).filter((e) => e.type === 'delegation').map((e) => e.type === 'delegation' && e.state);
 		expect(states).toEqual(['sent', 'working', 'done']);
 	});
@@ -474,6 +474,31 @@ describe('repeated handoffs', () => {
 		v.handoff('h3', 'Hvor mange terminaler kjører?');
 		await settle();
 		expect(ft.requests.map((r) => r.req.id)).toEqual(['h1', 'h3']);
+	});
+
+	it('traces each handoff as it arrives and each appendSpeech as it is sent, by id and without text', async () => {
+		const ft = fakeTargets();
+		const t = setup({ targets: ft });
+		const d = await t.connect();
+		await t.call(d);
+		const v = t.voice.last();
+		v.handoff('h1', 'Sjekk økta');
+		v.handoff('h1', 'Sjekk økta'); // the same id again: traced, nothing else
+		v.handoff('h2', 'sjekk økta');
+		await settle();
+		ft.push('h1', { type: 'result', text: 'Økta venter.', status: 'ok', final: true });
+		await settle();
+		t.clock.advance(DEFAULT_POLICY.quietMs);
+		await settle();
+		const trace = t.store.all.filter((e) => e.kind === 'handoff' || e.kind === 'speak');
+		expect(trace.map((e) => [e.kind, e.delegationId])).toEqual([['handoff', 'h1'], ['handoff', 'h1'], ['handoff', 'h2'], ['speak', 'h1']]);
+		for (const e of trace) {
+			expect(e.text).toBeUndefined();
+			expect(e.callId).toBe('c1');
+		}
+		// The speak entry comes before the said entry of the same result.
+		const kinds = t.store.all.filter((e) => e.delegationId === 'h1').map((e) => e.kind);
+		expect(kinds.indexOf('speak')).toBeLessThan(kinds.indexOf('said'));
 	});
 
 	it('does not merge a different request, nor the same words on another call', async () => {

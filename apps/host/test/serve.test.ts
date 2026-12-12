@@ -104,7 +104,7 @@ describe('gjetr-live serve --fake', () => {
 		const file = join(dir, readdirSync(dir)[0]!);
 		expect(statSync(file).mode & 0o777).toBe(0o600);
 		const kinds = readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l).kind);
-		expect(kinds).toEqual(['call-start', 'utterance', 'delegation', 'result', 'utterance', 'said', 'call-end']);
+		expect(kinds).toEqual(['call-start', 'utterance', 'handoff', 'delegation', 'result', 'speak', 'utterance', 'said', 'call-end']);
 		link.close();
 	}, 15000);
 

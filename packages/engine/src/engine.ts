@@ -404,6 +404,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 				break;
 			}
 			case 'handoff':
+				void emit({ at: iso(), lineId: call.lineId, kind: 'handoff', delegationId: ev.id, callId: call.callId });
 				handoff(call, ev.id, ev.text);
 				touch(call);
 				break;
@@ -625,6 +626,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		const session = call.session;
 		if (!item || !session) return;
 		call.saying = true;
+		void emit({ at: iso(), lineId: call.lineId, kind: 'speak', callId: call.callId, ...(item.delegationId ? { delegationId: item.delegationId } : {}) });
 		try {
 			await session.say(item.text);
 			call.busyUntil = clock.now() + (item.text.length / policy.charsPerSec) * 1000 + 1000;
