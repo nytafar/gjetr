@@ -18,18 +18,23 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,9 +47,16 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import no.nyta.gjetrlive.core.CallClient
 import no.nyta.gjetrlive.core.ClientState
+import no.nyta.gjetrlive.core.HookAction
+import no.nyta.gjetrlive.core.HookState
+import no.nyta.gjetrlive.core.HostMessage
 import no.nyta.gjetrlive.core.LineOrder
+import no.nyta.gjetrlive.core.LinkState
+import no.nyta.gjetrlive.core.RequestException
 import no.nyta.gjetrlive.core.WorkspaceTrees
 
 private fun isAssistant(context: Context): Boolean =
@@ -89,6 +101,8 @@ fun SettingsScreen(state: ClientState, onBack: () -> Unit) {
                 }
                 if (repair) PairForm(onPair = { graph.pairing.save(it).also { ok -> if (ok) repair = false } }, title = false)
             }
+            Section(stringResource(R.string.settings_approval)) { ApprovalSection(state) }
+            Section(stringResource(R.string.settings_hook)) { HookSection(state) }
             Section(stringResource(R.string.watch_title)) { WatchSection() }
             Section(stringResource(R.string.settings_assist)) {
                 Choice(stringResource(R.string.assist_call_cos), assist == AssistAction.CALL_COS) { graph.settings.setAssist(AssistAction.CALL_COS) }
@@ -115,6 +129,127 @@ fun SettingsScreen(state: ClientState, onBack: () -> Unit) {
             }
         }
     }
+}
+
+/**
+ * «Krev trykk for godkjenning» (spec 04 §6): stored on the host, off by default. While on, only a tap on
+ * the phone approves; CoS and the voice can't. Unknown until the host has sent `host.settings`.
+ */
+@Composable
+private fun ApprovalSection(state: ClientState) {
+    val client by LocalContext.current.graph.client.collectAsState()
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val on = state.requireTap
+    val enabled = on != null && !busy && state.link == LinkState.UP && client != null
+    Row(
+        Modifier.fillMaxWidth().toggleable(
+            value = on == true,
+            enabled = enabled,
+            role = Role.Switch,
+            onValueChange = { want ->
+                val c = client ?: return@toggleable
+                busy = true
+                error = null
+                scope.launch {
+                    try {
+                        c.setRequireTap(want)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: RequestException) {
+                        error = e.message ?: e.code
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+        ).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.settings_require_tap), modifier = Modifier.weight(1f))
+        Switch(checked = on == true, onCheckedChange = null, enabled = enabled)
+    }
+    Text(stringResource(R.string.settings_require_tap_help), style = MaterialTheme.typography.bodySmall)
+    if (on == null) Text(stringResource(R.string.settings_require_tap_unknown), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+}
+
+/** «Installer Claude-krok» per machine, after consent (spec 05, 11.3). */
+@Composable
+private fun HookSection(state: ClientState) {
+    val client by LocalContext.current.graph.client.collectAsState()
+    val scope = rememberCoroutineScope()
+    var ask by remember { mutableStateOf<String?>(null) }
+    // Per machine: the host's answer (claude.hook.state) or the request's error.
+    val states = remember { mutableStateMapOf<String, HostMessage.ClaudeHookState>() }
+    val errors = remember { mutableStateMapOf<String, String>() }
+    var busy by remember { mutableStateOf<String?>(null) }
+    val machines = state.workspace?.let(WorkspaceTrees::machineNames).orEmpty()
+    val up = state.link == LinkState.UP && client != null
+    suspend fun run(c: CallClient, m: String, action: HookAction) {
+        try {
+            states[m] = c.claudeHook(m, action)
+            errors.remove(m)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: RequestException) {
+            errors[m] = e.message ?: e.code
+        }
+    }
+    LaunchedEffect(client, up, machines) {
+        val c = client ?: return@LaunchedEffect
+        if (up) for (m in machines) if (m !in states) run(c, m, HookAction.CHECK)
+    }
+    Text(stringResource(R.string.settings_hook_help), style = MaterialTheme.typography.bodySmall)
+    if (machines.isEmpty()) Text(stringResource(R.string.no_workspace), style = MaterialTheme.typography.bodySmall)
+    for (m in machines) {
+        val s = states[m]
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(m)
+                val line = errors[m] ?: s?.let { hookLine(it) }
+                line?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            val canInstall = s == null || s.state == HookState.MISSING || s.state == HookState.OUTDATED
+            if (canInstall) {
+                OutlinedButton(onClick = { ask = m }, enabled = busy == null && up) {
+                    Text(stringResource(if (busy == m) R.string.settings_hook_installing else R.string.settings_hook_install))
+                }
+            }
+        }
+    }
+    ask?.let { m ->
+        AlertDialog(
+            onDismissRequest = { ask = null },
+            title = { Text(stringResource(R.string.settings_hook_confirm_title, m)) },
+            text = { Text(stringResource(R.string.settings_hook_confirm_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    ask = null
+                    val c = client ?: return@TextButton
+                    busy = m
+                    scope.launch {
+                        try {
+                            run(c, m, HookAction.INSTALL)
+                        } finally {
+                            busy = null
+                        }
+                    }
+                }) { Text(stringResource(R.string.settings_hook_install)) }
+            },
+            dismissButton = { TextButton(onClick = { ask = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+}
+
+@Composable
+private fun hookLine(s: HostMessage.ClaudeHookState): String = when (s.state) {
+    HookState.INSTALLED -> stringResource(R.string.settings_hook_installed)
+    HookState.OUTDATED -> stringResource(R.string.settings_hook_outdated)
+    HookState.MISSING -> stringResource(R.string.settings_hook_missing)
+    HookState.REFUSED -> stringResource(R.string.settings_hook_refused, s.why ?: s.settingsPath.orEmpty())
+    HookState.UNAVAILABLE -> stringResource(R.string.settings_hook_unavailable, s.why.orEmpty())
 }
 
 @Composable

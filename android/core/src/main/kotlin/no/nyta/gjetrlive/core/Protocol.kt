@@ -434,7 +434,264 @@ sealed interface ClientMessage {
     data class TermDetach(@Serializable(with = StrictLong::class) val streamId: Long) : ClientMessage {
         init { requireStreamId(streamId) }
     }
+
+    // ---------- spec 04 phase 2 and spec 05: Økt, start/stop, focus, the approval setting ----------
+
+    /** Opens Økt on a terminal; answered by `session.snapshot` (with [reqId]) or `error`. [turns]: default 20, at most 50. */
+    @Serializable @SerialName("session.open")
+    data class SessionOpen(val reqId: String, val addr: String, @Serializable(with = StrictInt::class) val turns: Int? = null) : ClientMessage {
+        init {
+            requireId("reqId", reqId)
+            requireId("addr", addr)
+            turns?.let { require(it in 1..MAX_SESSION_TURNS) { "turns must be 1..$MAX_SESSION_TURNS" } }
+        }
+    }
+
+    @Serializable @SerialName("session.close")
+    data class SessionClose(val sessionKey: String) : ClientMessage {
+        init { requireId("sessionKey", sessionKey) }
+    }
+
+    /** Asks for [turns] turns before [before]; answered by `session.page`. */
+    @Serializable @SerialName("session.earlier")
+    data class SessionEarlier(
+        val reqId: String,
+        val sessionKey: String,
+        val before: String,
+        @Serializable(with = StrictInt::class) val turns: Int,
+    ) : ClientMessage {
+        init {
+            requireId("reqId", reqId)
+            requireId("sessionKey", sessionKey)
+            requireId("before", before)
+            require(turns in 1..MAX_SESSION_TURNS) { "turns must be 1..$MAX_SESSION_TURNS" }
+        }
+    }
+
+    /** Sends a prompt; idempotent on [promptId]. [when]: `now` (idle/done), `steer` (working), `queue` (phase 3). */
+    @Serializable @SerialName("session.prompt")
+    data class SessionPrompt(
+        val reqId: String,
+        val sessionKey: String,
+        val promptId: String,
+        val text: String,
+        @SerialName("when") val whenTo: PromptWhen,
+    ) : ClientMessage {
+        init {
+            requireId("reqId", reqId)
+            requireId("sessionKey", sessionKey)
+            requireId("promptId", promptId)
+            require(text.isNotEmpty()) { "text must not be empty" }
+        }
+    }
+
+    /** Acts on a prompt row: `retry` / `send-anyway` in phase 2 (unconfirmed, failed); the rest in phase 3. */
+    @Serializable @SerialName("session.queue")
+    data class SessionQueue(val reqId: String, val sessionKey: String, val promptId: String, val action: QueueAction) : ClientMessage {
+        init {
+            requireId("reqId", reqId)
+            requireId("sessionKey", sessionKey)
+            requireId("promptId", promptId)
+        }
+    }
+
+    /** Answers the pending request; answered by `session.answered`. */
+    @Serializable @SerialName("session.answer")
+    data class SessionAnswer(val reqId: String, val sessionKey: String, val requestId: String, val answer: WaitingAnswer) : ClientMessage {
+        init {
+            requireId("reqId", reqId)
+            requireId("sessionKey", sessionKey)
+            requireId("requestId", requestId)
+        }
+    }
+
+    @Serializable @SerialName("session.interrupt")
+    data class SessionInterrupt(val reqId: String, val sessionKey: String) : ClientMessage {
+        init {
+            requireId("reqId", reqId)
+            requireId("sessionKey", sessionKey)
+        }
+    }
+
+    @Serializable @SerialName("session.setting")
+    data class SessionSetting(
+        val reqId: String,
+        val sessionKey: String,
+        val setting: SettingName,
+        val value: String,
+        val scope: SettingScope,
+    ) : ClientMessage {
+        init {
+            requireId("reqId", reqId)
+            requireId("sessionKey", sessionKey)
+        }
+    }
+
+    /** Phase 3: completions for `/` and `@`. */
+    @Serializable @SerialName("session.complete")
+    data class SessionComplete(val reqId: String, val sessionKey: String, val trigger: String, val query: String) : ClientMessage {
+        init {
+            requireId("reqId", reqId)
+            requireId("sessionKey", sessionKey)
+            require(trigger == "/" || trigger == "@") { "trigger must be / or @" }
+        }
+    }
+
+    /** Phase 3: an item's full text. */
+    @Serializable @SerialName("session.item")
+    data class SessionItem(val reqId: String, val sessionKey: String, val turnId: String, val key: String, val callId: String? = null) : ClientMessage {
+        init {
+            requireId("reqId", reqId)
+            requireId("sessionKey", sessionKey)
+            requireId("turnId", turnId)
+            requireId("key", key)
+            callId?.let { requireId("callId", it) }
+        }
+    }
+
+    /** Godkjenn/Avslå from the notification (spec 05, 4.8). */
+    @Serializable @SerialName("term.decide")
+    data class TermDecide(val reqId: String, val addr: String, val requestId: String, val decision: Decision) : ClientMessage {
+        init {
+            requireId("reqId", reqId)
+            requireId("addr", addr)
+            requireId("requestId", requestId)
+        }
+    }
+
+    /** «Krev trykk for godkjenning», stored on the host for every device. */
+    @Serializable @SerialName("host.setting")
+    data class HostSetting(val reqId: String, @Serializable(with = StrictBoolean::class) val requireTap: Boolean) : ClientMessage {
+        init { requireId("reqId", reqId) }
+    }
+
+    /**
+     * Claude's session hook (ADR-0006 label) on [machine] (omitted = the host's own): check it, or install it
+     * after the reader's consent (spec 05, 11.3). Answered by `claude.hook.state`.
+     */
+    @Serializable @SerialName("claude.hook")
+    data class ClaudeHook(val reqId: String, val machine: String? = null, val action: HookAction) : ClientMessage {
+        init {
+            requireId("reqId", reqId)
+            machine?.let { require(it.isNotEmpty() && it.length <= 100) { "machine must be 1..100 characters" } }
+        }
+    }
+
+    /** Starts an agent or a shell (spec 04, 4.6); answered by `term.started` or `error`. */
+    @Serializable @SerialName("term.start")
+    data class TermStart(
+        val reqId: String,
+        val machine: String? = null,
+        val cwd: String,
+        val agent: StartAgent,
+        val spaceId: String? = null,
+        val name: String? = null,
+        val prompt: String? = null,
+    ) : ClientMessage {
+        init {
+            requireId("reqId", reqId)
+            require(cwd.isNotEmpty()) { "cwd must not be empty" }
+        }
+    }
+
+    /** Stops a terminal: `interrupt`, or `kill` (kill and remove). Answered by `ack`. */
+    @Serializable @SerialName("term.stop")
+    data class TermStop(val reqId: String, val addr: String, val how: StopHow) : ClientMessage {
+        init {
+            requireId("reqId", reqId)
+            requireId("addr", addr)
+        }
+    }
+
+    /** What is in the middle (spec 04, 4.7; spec 05, 7), sent after 300 ms of quiet. */
+    @Serializable @SerialName("ui.focus")
+    data class UiFocus(
+        @Serializable(with = StrictInt::class) val rev: Int,
+        val view: FocusView,
+        val addr: String? = null,
+        val lineId: String? = null,
+        val turnId: String? = null,
+        val requestId: String? = null,
+        @Serializable(with = StrictBoolean::class) val following: Boolean? = null,
+    ) : ClientMessage {
+        init { require(rev >= 0) { "rev must be >= 0" } }
+    }
 }
+
+const val MAX_SESSION_TURNS = 50
+
+@Serializable
+enum class PromptWhen { @SerialName("now") NOW, @SerialName("steer") STEER, @SerialName("queue") QUEUE }
+
+@Serializable
+enum class QueueAction {
+    @SerialName("edit") EDIT,
+    @SerialName("discard") DISCARD,
+    @SerialName("send-now") SEND_NOW,
+    @SerialName("retry") RETRY,
+    @SerialName("send-anyway") SEND_ANYWAY,
+}
+
+@Serializable
+enum class SettingName { @SerialName("model") MODEL, @SerialName("effort") EFFORT, @SerialName("mode") MODE }
+
+@Serializable
+enum class Decision { @SerialName("approve") APPROVE, @SerialName("deny") DENY }
+
+/** `term.start`'s agent. `codex` starts managed Codex (with Økt); plain Codex is a terminal running `codex`. */
+@Serializable
+enum class StartAgent {
+    @SerialName("claude") CLAUDE,
+
+    /** Managed Codex (App Server and TUI), with Økt. */
+    @SerialName("codex") CODEX,
+
+    /** Codex in a plain terminal, without Økt. */
+    @SerialName("codex-plain") CODEX_PLAIN,
+    @SerialName("shell") SHELL,
+}
+
+@Serializable
+enum class HookAction { @SerialName("check") CHECK, @SerialName("install") INSTALL }
+
+@Serializable
+enum class HookState {
+    /** Ours (or Gjetr Obsidian's) is there and current. */
+    @SerialName("installed") INSTALLED,
+    @SerialName("outdated") OUTDATED,
+    @SerialName("missing") MISSING,
+
+    /** The settings file can't be changed safely ([HostMessage.ClaudeHookState.why]). */
+    @SerialName("refused") REFUSED,
+    @SerialName("unavailable") UNAVAILABLE,
+}
+
+@Serializable
+enum class StopHow { @SerialName("interrupt") INTERRUPT, @SerialName("kill") KILL }
+
+@Serializable
+enum class FocusView {
+    @SerialName("workspace") WORKSPACE,
+    @SerialName("agents") AGENTS,
+    @SerialName("terminal") TERMINAL,
+    @SerialName("session") SESSION,
+    @SerialName("cos") COS,
+    @SerialName("call") CALL,
+}
+
+@Serializable
+enum class AnswerOutcome { @SerialName("sent") SENT, @SerialName("refused") REFUSED, @SerialName("gone") GONE, @SerialName("uncertain") UNCERTAIN }
+
+@Serializable
+enum class ClosedReason {
+    @SerialName("no-session") NO_SESSION,
+    @SerialName("exited") EXITED,
+    @SerialName("switched") SWITCHED,
+    @SerialName("host") HOST,
+}
+
+@Serializable
+data class Completion(val insert: String, val label: String, val detail: String? = null, val scope: String? = null)
 
 /** Host → client. */
 @Serializable
@@ -573,6 +830,131 @@ sealed interface HostMessage {
             requireId("lineId", lineId)
         }
     }
+
+    // ---------- spec 04 phase 2 and spec 05 ----------
+
+    /**
+     * A whole session: the answer to `session.open` (with [reqId]), or unasked after a rotation (`/clear`,
+     * `--resume`), when [replaces] names the old [sessionKey]. [pending] is required and may be null.
+     */
+    @Serializable @SerialName("session.snapshot")
+    data class SessionSnapshot(
+        val reqId: String? = null,
+        val sessionKey: String,
+        val replaces: String? = null,
+        val addr: String,
+        val agent: SessionAgent,
+        @Serializable(with = StrictInt::class) val rev: Int,
+        val info: SessionInfo,
+        val turns: List<Turn>,
+        val earlier: Earlier,
+        val pending: Opt<PendingRequest>,
+        val rows: List<PromptRow>,
+        val problem: String? = null,
+    ) : HostMessage {
+        init {
+            reqId?.let { requireId("reqId", it) }
+            requireId("sessionKey", sessionKey)
+            replaces?.let { requireId("replaces", it) }
+            requireId("addr", addr)
+            require(rev >= 0) { "rev must be >= 0" }
+        }
+    }
+
+    /** Changes since rev - 1. [pending] and [problem] may be an explicit null (cleared) or missing (unchanged). */
+    @Serializable @SerialName("session.patch")
+    data class SessionPatch(
+        val sessionKey: String,
+        @Serializable(with = StrictInt::class) val rev: Int,
+        val turns: List<TurnPatch>? = null,
+        val removed: List<String>? = null,
+        val info: SessionInfo? = null,
+        val pending: Opt<PendingRequest> = Opt.Absent,
+        val rows: List<PromptRow>? = null,
+        val earlier: Earlier? = null,
+        val problem: Opt<String> = Opt.Absent,
+    ) : HostMessage {
+        init {
+            requireId("sessionKey", sessionKey)
+            require(rev >= 0) { "rev must be >= 0" }
+            removed?.forEach { requireId("removed[]", it) }
+        }
+    }
+
+    /** Older turns (answer to `session.earlier`), oldest first. */
+    @Serializable @SerialName("session.page")
+    data class SessionPage(val reqId: String, val sessionKey: String, val turns: List<Turn>, val earlier: Earlier) : HostMessage {
+        init {
+            requireId("reqId", reqId)
+            requireId("sessionKey", sessionKey)
+        }
+    }
+
+    /** Answer to `session.answer` (and `term.decide`): [sent] says in plain words what went to the agent. */
+    @Serializable @SerialName("session.answered")
+    data class SessionAnswered(
+        val reqId: String,
+        @Serializable(with = StrictBoolean::class) val ok: Boolean,
+        val sent: String? = null,
+        val outcome: AnswerOutcome? = null,
+        val error: String? = null,
+    ) : HostMessage {
+        init { requireId("reqId", reqId) }
+    }
+
+    @Serializable @SerialName("session.closed")
+    data class SessionClosed(val sessionKey: String, val reason: ClosedReason) : HostMessage {
+        init { requireId("sessionKey", sessionKey) }
+    }
+
+    /** Phase 3. */
+    @Serializable @SerialName("session.completions")
+    data class SessionCompletions(val reqId: String, val items: List<Completion>) : HostMessage {
+        init { requireId("reqId", reqId) }
+    }
+
+    /** Phase 3. */
+    @Serializable @SerialName("session.itemData")
+    data class SessionItemData(val reqId: String, val text: String, val cut: Cut? = null) : HostMessage {
+        init { requireId("reqId", reqId) }
+    }
+
+    /** The host's settings, at welcome and on change. */
+    @Serializable @SerialName("host.settings")
+    data class HostSettings(@Serializable(with = StrictBoolean::class) val requireTap: Boolean) : HostMessage
+
+    /** Answer to `term.start`. */
+    @Serializable @SerialName("term.started")
+    data class TermStarted(val reqId: String, val addr: String, val lineId: String? = null) : HostMessage {
+        init {
+            requireId("reqId", reqId)
+            requireId("addr", addr)
+            lineId?.let { requireId("lineId", it) }
+        }
+    }
+
+    /** Answer to `claude.hook`. */
+    @Serializable @SerialName("claude.hook.state")
+    data class ClaudeHookState(
+        val reqId: String,
+        val machine: String,
+        val state: HookState,
+        val settingsPath: String? = null,
+        val scriptPath: String? = null,
+        val why: String? = null,
+    ) : HostMessage {
+        init { requireId("reqId", reqId) }
+    }
+
+    /** Phase 3: the voice asks the phone to show something; ignored unless [rev] is the phone's latest. */
+    @Serializable @SerialName("ui.navigate")
+    data class UiNavigate(
+        @Serializable(with = StrictInt::class) val rev: Int,
+        val view: FocusView,
+        val addr: String? = null,
+        val lineId: String? = null,
+        val turnId: String? = null,
+    ) : HostMessage
 }
 
 class ProtocolException(val code: String, message: String, cause: Throwable? = null) : Exception(message, cause)

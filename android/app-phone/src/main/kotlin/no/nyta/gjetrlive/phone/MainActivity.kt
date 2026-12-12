@@ -24,6 +24,8 @@ sealed interface UiRequest {
     data class Assist(override val n: Long) : UiRequest
     data class OpenLine(val lineId: String, override val n: Long) : UiRequest
     data class OpenCall(override val n: Long) : UiRequest
+    data class OpenTerm(val addr: String, val lineId: String?, override val n: Long) : UiRequest
+    data class DialLine(val lineId: String, override val n: Long) : UiRequest
 }
 
 class MainActivity : ComponentActivity() {
@@ -31,7 +33,17 @@ class MainActivity : ComponentActivity() {
         private const val ACTION_OPEN_LINE = "no.nyta.gjetrlive.OPEN_LINE"
         private const val ACTION_OPEN_CALL = "no.nyta.gjetrlive.OPEN_CALL"
         private const val ACTION_ASSIST = "no.nyta.gjetrlive.ASSIST"
+        private const val ACTION_OPEN_TERM = "no.nyta.gjetrlive.OPEN_TERM"
+        private const val ACTION_DIAL_LINE = "no.nyta.gjetrlive.DIAL_LINE"
         private const val EXTRA_LINE = "line"
+        private const val EXTRA_ADDR = "addr"
+
+        /** Opens an agent in the middle (its notification's tap). */
+        fun openTerm(context: Context, addr: String, lineId: String?): Intent =
+            intent(context, ACTION_OPEN_TERM).putExtra(EXTRA_ADDR, addr).putExtra(EXTRA_LINE, lineId)
+
+        /** Calls a line (a notification's «Ring»): permissions and the switch dialog as from the app. */
+        fun dialLine(context: Context, lineId: String): Intent = intent(context, ACTION_DIAL_LINE).putExtra(EXTRA_LINE, lineId)
 
         private fun intent(context: Context, action: String) = Intent(context, MainActivity::class.java)
             .setAction(action)
@@ -74,6 +86,8 @@ class MainActivity : ComponentActivity() {
             ACTION_ASSIST, Intent.ACTION_ASSIST -> UiRequest.Assist(n)
             ACTION_OPEN_CALL -> UiRequest.OpenCall(n)
             ACTION_OPEN_LINE -> intent.getStringExtra(EXTRA_LINE)?.let { UiRequest.OpenLine(it, n) }
+            ACTION_OPEN_TERM -> intent.getStringExtra(EXTRA_ADDR)?.let { UiRequest.OpenTerm(it, intent.getStringExtra(EXTRA_LINE), n) }
+            ACTION_DIAL_LINE -> intent.getStringExtra(EXTRA_LINE)?.let { UiRequest.DialLine(it, n) }
             else -> null
         } ?: return
     }

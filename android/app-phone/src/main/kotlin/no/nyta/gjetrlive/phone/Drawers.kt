@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -34,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -57,6 +59,8 @@ import no.nyta.gjetrlive.core.CallClient
 import no.nyta.gjetrlive.core.ClientState
 import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.MachineState
+import no.nyta.gjetrlive.core.Space
+import no.nyta.gjetrlive.core.StopHow
 import no.nyta.gjetrlive.core.Term
 import no.nyta.gjetrlive.core.TermAttention
 import no.nyta.gjetrlive.core.WorkspaceTrees
@@ -88,7 +92,7 @@ private fun Dot(a: TermAttention?) {
 }
 
 @Composable
-fun WorkspaceDrawer(state: ClientState, selectedAddr: String?, onOpen: (Term) -> Unit, onSettings: () -> Unit) {
+fun WorkspaceDrawer(state: ClientState, selectedAddr: String?, onOpen: (Term) -> Unit, onSettings: () -> Unit, onNewAgent: (Space?) -> Unit) {
     val graph = LocalContext.current.graph
     val machine by graph.settings.machine.collectAsState()
     val view = state.workspace
@@ -119,7 +123,15 @@ fun WorkspaceDrawer(state: ClientState, selectedAddr: String?, onOpen: (Term) ->
             val tree = WorkspaceTrees.build(view, machine)
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 8.dp)) {
                 for (space in tree.spaces) {
-                    item(key = "space:" + space.id) { Header(space.name, space.folder) }
+                    item(key = "space:" + space.id) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) { Header(space.name, space.folder) }
+                            val raw = view.spaces.firstOrNull { it.id == space.id }
+                            if (raw != null && state.link == LinkState.UP) {
+                                TextButton(onClick = { onNewAgent(raw) }) { Text("＋", style = MaterialTheme.typography.titleMedium) }
+                            }
+                        }
+                    }
                     for (tab in space.tabs) {
                         item(key = "tab:" + space.id + ":" + tab.id) {
                             Text(tab.label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 24.dp, top = 6.dp))
@@ -142,6 +154,15 @@ fun WorkspaceDrawer(state: ClientState, selectedAddr: String?, onOpen: (Term) ->
             }
         }
         HorizontalDivider()
+        if (view != null) {
+            NavigationDrawerItem(
+                icon = { Text("＋", style = MaterialTheme.typography.titleMedium) },
+                label = { Text(stringResource(R.string.new_agent)) },
+                selected = false,
+                onClick = { onNewAgent(null) },
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
+        }
         NavigationDrawerItem(
             icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
             label = { Text(stringResource(R.string.settings)) },
@@ -211,6 +232,20 @@ private fun AgentItem(client: CallClient, row: AgentRow, selected: Boolean, up: 
     var menu by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val colors = MaterialTheme.colorScheme
+    var confirmStop by remember { mutableStateOf(false) }
+    fun stop(how: StopHow) {
+        val addr = row.addr ?: return
+        scope.launch {
+            try {
+                client.stopTerm(addr, how)
+                error = null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.message ?: e.toString()
+            }
+        }
+    }
     fun mark(unread: Boolean = false, pinned: Boolean? = null) {
         val addr = row.addr ?: return
         scope.launch {
@@ -271,6 +306,21 @@ private fun AgentItem(client: CallClient, row: AgentRow, selected: Boolean, up: 
                 DropdownMenuItem(text = { Text(stringResource(R.string.mark_unread)) }, onClick = { menu = false; mark(unread = true) })
             }
             if (row.lineId != null) DropdownMenuItem(text = { Text(stringResource(R.string.call)) }, onClick = { menu = false; onDial() })
+            if (row.addr != null && !row.isCos) {
+                if (row.attention == TermAttention.WORKING) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.interrupt)) }, onClick = { menu = false; stop(StopHow.INTERRUPT) })
+                }
+                DropdownMenuItem(text = { Text(stringResource(R.string.stop_agent)) }, onClick = { menu = false; confirmStop = true })
+            }
         }
+    }
+    if (confirmStop) {
+        AlertDialog(
+            onDismissRequest = { confirmStop = false },
+            title = { Text(stringResource(R.string.stop_agent_title, row.title)) },
+            text = { Text(stringResource(R.string.stop_agent_text)) },
+            confirmButton = { TextButton(onClick = { confirmStop = false; stop(StopHow.KILL) }) { Text(stringResource(R.string.stop_agent)) } },
+            dismissButton = { TextButton(onClick = { confirmStop = false }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 }
