@@ -479,13 +479,20 @@ class CallClient(
                 if (current == addr) return@launch
                 if (current != null) send(ClientMessage.TermLooking(current, false))
                 lookingAt = addr
+                mutableLooking.value = addr
                 send(ClientMessage.TermLooking(addr, true))
             } else if (current == addr) {
                 lookingAt = null
+                mutableLooking.value = null
                 send(ClientMessage.TermLooking(addr, false))
             }
         }
     }
+
+    private val mutableLooking = MutableStateFlow<String?>(null)
+
+    /** The terminal in the middle with the app in front (what [setLooking] said last), for muting its notifications. */
+    val looking: StateFlow<String?> = mutableLooking.asStateFlow()
 
     /** Marks [addr] unread and/or (un)pins it (`term.mark`, answered by `ack`). Throws [RequestException]. */
     suspend fun markTerm(addr: String, unread: Boolean = false, pinned: Boolean? = null, timeoutMs: Long = REQUEST_TIMEOUT_MS) {

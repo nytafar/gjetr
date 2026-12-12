@@ -47,6 +47,11 @@
             android:exported="false"
             android:foregroundServiceType="phoneCall|microphone" />
 
+        <!-- Godkjenn/Avslå from an agent notification (AgentAlerts.kt). -->
+        <receiver
+            android:name=".DecideReceiver"
+            android:exported="false" />
+
         <!-- Digital assistant (assist/Assist.kt). Only the system binds these. -->
         <service
             android:name=".assist.GjetrVoiceInteractionService"

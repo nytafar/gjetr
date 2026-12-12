@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import no.nyta.gjetrlive.core.Term
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -37,6 +39,7 @@ class PhoneApp : Application() {
     override fun onCreate() {
         super.onCreate()
         CallNotifications.ensureChannels(this)
+        AgentNotifications.ensureChannels(this)
         graph = PhoneGraph(this)
     }
 }
@@ -83,6 +86,7 @@ class PhoneGraph(private val app: Application) {
                     coroutineScope {
                         launch { watchAttention(c) }
                         launch { watchCallClock(c) }
+                        launch { watchAgents(c) }
                     }
                 }
             }
@@ -110,6 +114,38 @@ class PhoneGraph(private val app: Application) {
         app = AppInfo("gjetr-live-android", BuildConfig.VERSION_NAME),
         features = listOf(Feature.WORKSPACE, Feature.TERM, Feature.SESSION, Feature.UI),
     )
+
+    /**
+     * Agent notifications (AgentAlertRules): «Venter på deg» and «Ferdig» on transitions, none for the agent
+     * in the middle with the app in front; Godkjenn/Avslå follow «Krev trykk» and the request.
+     */
+    private suspend fun watchAgents(client: CallClient) {
+        var before: List<Term>? = null
+        var requireTap = client.state.value.requireTap == true
+        combine(client.state, client.looking) { s, looking -> Triple(s.workspace?.terms, s.requireTap == true, looking) }
+            .distinctUntilChanged()
+            .collect { (terms, tap, looking) ->
+                if (terms == null) return@collect
+                for (a in AgentAlertRules.changes(before, terms, looking, tap)) post(client, a)
+                if (tap != requireTap) {
+                    requireTap = tap
+                    for (a in AgentAlertRules.onRequireTap(terms, looking, tap)) post(client, a)
+                }
+                before = terms
+            }
+    }
+
+    private fun post(client: CallClient, alert: AgentAlert) {
+        when (alert) {
+            is AgentAlert.Waiting -> AgentNotifications.waiting(app, alert.term, alert.decide)
+            is AgentAlert.Clear -> AgentNotifications.clear(app, alert.addr)
+            is AgentAlert.Done -> scope.launch {
+                // The answer's first line, read through Økt when the agent has it (one turn, closed again).
+                val line = if (alert.term.session != null) runCatching { AgentNotifications.answerLine(client.sessions.peek(alert.addr)) }.getOrNull() else null
+                AgentNotifications.done(app, alert.term, line)
+            }
+        }
+    }
 
     /** Shows a notification for every new `attention` (suspends while the client lives). */
     private suspend fun watchAttention(client: CallClient) {

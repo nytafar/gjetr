@@ -131,6 +131,13 @@
     <string name="settings_terminal_engine">Terminalmotor</string>
     <string name="settings_terminal_engine_help">Ghostty takler Claude Code sine synkroniserte omtegninger. termlib er med for å sammenligne.</string>
 
+    <!-- Agent notifications -->
+    <string name="channel_waiting">Venter på deg</string>
+    <string name="channel_done">Ferdig</string>
+    <string name="notify_approve">Godkjenn</string>
+    <string name="notify_deny">Avslå</string>
+    <string name="notify_not_sent">Ikke sendt: %1$s</string>
+
     <!-- Økt (spec 05) -->
     <string name="okt_tab">Økt</string>
     <string name="terminal_tab">Terminal</string>

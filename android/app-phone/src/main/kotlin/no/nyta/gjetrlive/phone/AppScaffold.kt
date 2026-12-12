@@ -106,6 +106,12 @@ fun AppScaffold(
                     withTimeoutOrNull(5_000) { client.state.first { s -> s.lines.any { it.id == r.lineId } } }
                     show(Center.ofLine(r.lineId, client.state.value))
                 }
+                is UiRequest.OpenTerm -> show(Center.Terminal(r.addr, r.lineId))
+                is UiRequest.DialLine -> {
+                    val line = withTimeoutOrNull(5_000) { client.state.first { s -> s.lines.any { it.id == r.lineId } } }
+                        ?.lines?.firstOrNull { it.id == r.lineId }
+                    if (line != null) currentDialer.dial(line)
+                }
                 is UiRequest.Assist -> when {
                     client.state.value.call != null -> onOpenCall()
                     graph.settings.assist.value == AssistAction.OPEN_APP -> Unit
