@@ -358,6 +358,17 @@ describe('delegation and speech', () => {
 		expect(evs.some((e) => e.type === 'attention')).toBe(false);
 		expect(t.store.all.at(-1)).toMatchObject({ kind: 'said', delegationId: 'd1' });
 	});
+
+	it('line.send during a call on that line is spoken on the call', async () => {
+		const t = setup({ targets: echoTargets() });
+		const d = await t.connect();
+		await t.call(d, 'c1', 'echo');
+		await d.send({ t: 'line.send', lineId: 'echo', delegationId: 'd1', text: 'hei' });
+		await settle();
+		t.clock.advance(DEFAULT_POLICY.maxHoldMs);
+		await settle();
+		expect(t.voice.last().said).toEqual(['Du sa: hei']);
+	});
 });
 
 describe('continuity', () => {

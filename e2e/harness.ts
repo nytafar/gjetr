@@ -71,7 +71,13 @@ export async function startHost(e: Env, opts: { fake?: boolean; extraEnv?: NodeJ
 	return { endpoint: readFileSync(join(e.dir, 'run', 'local.endpoint'), 'utf8').trim(), port };
 }
 
-export async function startLocal(e: Env, args: string[]): Promise<{ socket: string; control<R = { ok: boolean; state: ClientState; error?: string }>(cmd: object): Promise<R> }> {
+export interface LocalApp {
+	socket: string;
+	control<R = { ok: boolean; state: ClientState; error?: string }>(cmd: object): Promise<R>;
+	stop(): Promise<void>;
+}
+
+export async function startLocal(e: Env, args: string[]): Promise<LocalApp> {
 	const child = spawn(process.execPath, [join(ROOT, 'apps/local/bin/gjetr-live-local.mjs'), ...args], { env: e.env, stdio: ['ignore', 'pipe', 'pipe'] });
 	child.stdout.on('data', (d) => e.logs.push(`[local] ${d}`));
 	child.stderr.on('data', (d) => e.logs.push(`[local] ${d}`));
@@ -79,7 +85,16 @@ export async function startLocal(e: Env, args: string[]): Promise<{ socket: stri
 	const line = await waitForLine(child, /control \S+/, 30_000, 'local app');
 	const socket = line.slice('control '.length);
 	await until(async () => (await localControl<{ state: ClientState }>(socket, { cmd: 'status' })).state.link === 'up', 15_000, 'local app link up');
-	return { socket, control: (cmd) => localControl(socket, cmd as never) };
+	return {
+		socket,
+		control: (cmd) => localControl(socket, cmd as never),
+		stop: () =>
+			new Promise<void>((r) => {
+				if (child.exitCode !== null) return r();
+				child.once('exit', () => r());
+				child.kill('SIGTERM');
+			}),
+	};
 }
 
 export async function stopAll(e: Env): Promise<void> {

@@ -335,8 +335,10 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 			const state = status === 'ok' ? 'done' : status === 'question' ? 'question' : 'failed';
 			void emit({ at: iso(), lineId, kind: 'result', delegationId, text: answer, status }, () => {
 				broadcast(lineEvent(lineId, { type: 'delegation', delegationId, state, text: answer }));
-				// Asked in text by a device that is still here: it has the answer, so it is heard.
-				if (asker && conns.has(asker)) void emit({ at: iso(), lineId, kind: 'said', delegationId, deviceId: asker.device.id }, broadcastLines);
+				// An open call on the line speaks it. Otherwise, asked in text by a device that is still
+				// here: it has the answer, so it is heard. Otherwise it waits as unheard.
+				const onCall = active && !active.ended && active.lineId === lineId && active.connected;
+				if (!onCall && asker && conns.has(asker)) void emit({ at: iso(), lineId, kind: 'said', delegationId, deviceId: asker.device.id }, broadcastLines);
 				else deliver(lineId, delegationId, status === 'failed' ? `Det gikk ikke: ${answer}` : answer);
 			});
 		};
