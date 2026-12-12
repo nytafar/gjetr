@@ -42,7 +42,7 @@ function recorded(id: number) {
 }
 
 /** A fake managed App Server on a socket: thread/resume answers the scripted thread; requests can be pushed. */
-function fakeServer() {
+function fakeServer(version = '0.174.0') {
 	const replies: unknown[] = [];
 	let toClient: ((t: string) => void) | null = null;
 	const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
@@ -54,8 +54,8 @@ function fakeServer() {
 			if (m.id === undefined) return;
 			calls.push({ method: m.method, params: m.params ?? {} });
 			let result: unknown = {};
-			if (m.method === 'initialize') result = { userAgent: 'codex/0.174.0' };
-			if (m.method === 'thread/resume') result = { thread: { id: 'th', turns: [], cwd: '/w', cliVersion: '0.174.0', status: { type: 'idle' } }, initialTurnsPage: { data: [turn], nextCursor: null }, approvalPolicy: 'on-request', sandbox: { type: 'workspaceWrite' }, approvalsReviewer: 'user', model: 'gpt-x', reasoningEffort: 'medium' };
+			if (m.method === 'initialize') result = { userAgent: `codex/${version}` };
+			if (m.method === 'thread/resume') result = { thread: { id: 'th', turns: [], cwd: '/w', cliVersion: version, status: { type: 'idle' } }, initialTurnsPage: { data: [turn], nextCursor: null }, approvalPolicy: 'on-request', sandbox: { type: 'workspaceWrite' }, approvalsReviewer: 'user', model: 'gpt-x', reasoningEffort: 'medium' };
 			if (m.method === 'model/list') result = { data: [{ model: 'gpt-x', displayName: 'GPT X', supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'medium' }] }] };
 			queueMicrotask(() => toClient?.(JSON.stringify({ id: m.id, result })));
 		},
@@ -71,11 +71,11 @@ function fakeServer() {
 	};
 }
 
-async function setup(terms: unknown[], o: { file?: string[] } = {}) {
+async function setup(terms: unknown[], o: { file?: string[]; version?: string } = {}) {
 	const clock = fakeClock(Date.parse('2026-12-12T12:00:00Z'));
 	const herdr = new HerdrState();
 	herdr.apply({ kind: 'snapshot', seq: 1, terminals: terms });
-	const server = fakeServer();
+	const server = fakeServer(o.version);
 	const sent: Array<Record<string, unknown>> = [];
 	const file = o.file ?? [];
 	const request = async <T>(method: string, params?: Record<string, unknown>): Promise<T> => {
@@ -176,7 +176,7 @@ describe('SessionService: managed Codex', () => {
 		t.server.push({ id: 5, method: 'item/commandExecution/requestApproval', params: { threadId: 'th', turnId: 'tu2', itemId: 'c1', command: 'npm test', cwd: '/w', availableDecisions: ['accept', 'acceptForSession', 'cancel'] } });
 		await t.step();
 		h = phone.held();
-		expect(h.pending).toMatchObject({ kind: 'codex-command', id: `${BINDING}:1:5`, decisions: ['accept', 'acceptForSession', 'decline'], state: 'open' });
+		expect(h.pending).toMatchObject({ kind: 'codex-command', id: `${BINDING}:1:5`, decisions: ['accept', 'acceptForSession', 'decline', 'cancel'], state: 'open' });
 		expect(t.svc.extras(parseTerminal(codexTerms[1])!).request).toMatchObject({ kind: 'codex-command', decidable: true });
 
 		// «Krev trykk» on: a CLI link and voice are refused, nothing is sent.
@@ -234,8 +234,8 @@ describe('SessionService: managed Codex', () => {
 });
 
 describe('SessionService: Codex 0.174 decisions (recorded)', () => {
-	async function opened() {
-		const t = await setup(codexTerms);
+	async function opened(version?: string) {
+		const t = await setup(codexTerms, version ? { version } : {});
 		const phone = t.link('phone');
 		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
 		await t.step();
@@ -250,7 +250,7 @@ describe('SessionService: Codex 0.174 decisions (recorded)', () => {
 		const card = t.svc.engine.pending('t2');
 		expect(card).toMatchObject({
 			kind: 'codex-command',
-			decisions: ['accept', 'acceptWithExecpolicyAmendment', 'decline'],
+			decisions: ['accept', 'acceptWithExecpolicyAmendment', 'decline', 'cancel'],
 			amendment: shellLine(['/usr/bin/bash', '-lc', 'echo amend >> /rig/count && echo 42']),
 		});
 		expect(phone.held().pending).toMatchObject({ amendment: "/usr/bin/bash -lc 'echo amend >> /rig/count && echo 42'" });
@@ -274,6 +274,38 @@ describe('SessionService: Codex 0.174 decisions (recorded)', () => {
 		await again.t.step();
 		await again.phone.send({ t: 'term.decide', reqId: 'd1', addr: 't2', requestId: again.phone.held().pending!.id, decision: 'approve' });
 		expect(again.t.server.replies).toEqual([{ id: 0, result: { decision: 'accept' } }]);
+	});
+
+	it('denies with decline on 0.174 (taken there unlisted), and with cancel where decline is not known', async () => {
+		const tested = await opened();
+		const decline = recorded(1);
+		tested.t.server.push(decline.request);
+		await tested.t.step();
+		expect(tested.t.svc.engine.pending('t2')).toMatchObject({ decisions: ['accept', 'acceptWithExecpolicyAmendment', 'decline', 'cancel'] });
+		await tested.phone.send({ t: 'term.decide', reqId: 'd1', addr: 't2', requestId: tested.phone.held().pending!.id, decision: 'deny' });
+		expect(tested.phone.of('session.answered').at(-1)).toMatchObject({ reqId: 'd1', ok: true, sent: 'Avslå (decline)' });
+		expect(tested.t.server.replies).toEqual([decline.reply]);
+
+		// A version we have not tested: decline is not offered, so deny is cancel (the recorded reply to request 2).
+		const untested = await opened('0.175.0');
+		const cancel = recorded(2);
+		untested.t.server.push(cancel.request);
+		await untested.t.step();
+		const card = untested.t.svc.engine.pending('t2')!;
+		expect(card).toMatchObject({ decisions: ['accept', 'acceptWithExecpolicyAmendment', 'cancel'] });
+		expect(untested.t.svc.extras(parseTerminal(codexTerms[1])!).request).toMatchObject({ decidable: true });
+		expect(await untested.t.svc.engine.answer('t2', card.id, 'deny', 'voice')).toMatchObject({ outcome: 'sent', sent: 'Avslå og stopp (cancel)' });
+		expect(untested.t.server.replies).toEqual([cancel.reply]);
+	});
+
+	it('is decidable only with both a yes and a no', async () => {
+		const { t } = await opened('0.175.0');
+		t.server.push({ id: 3, method: 'item/commandExecution/requestApproval', params: { threadId: 'th', turnId: 'tu1', itemId: 'cz', command: 'ls', cwd: '/w', availableDecisions: ['accept'] } });
+		await t.step();
+		expect(t.svc.engine.pending('t2')).toMatchObject({ decisions: ['accept'] });
+		expect(t.svc.extras(parseTerminal(codexTerms[1])!).request).toMatchObject({ decidable: false });
+		expect(await t.svc.engine.answer('t2', t.svc.engine.pending('t2')!.id, 'deny', 'voice')).toMatchObject({ outcome: 'refused', code: 'unsupported' });
+		expect(t.server.replies).toEqual([]);
 	});
 
 	it('refuses the amendment when Codex did not offer one', async () => {

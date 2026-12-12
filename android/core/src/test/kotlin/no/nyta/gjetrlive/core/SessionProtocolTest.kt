@@ -181,10 +181,12 @@ class SessionProtocolTest {
             """{"t":"plan","decision":"approve-auto"}""",
             """{"t":"trust"}""",
             """{"t":"codex","decision":"acceptForSession"}""",
+            """{"t":"codex","decision":"acceptWithExecpolicyAmendment"}""",
+            """{"t":"codex","decision":"cancel"}""",
             """{"t":"dismiss"}""",
         )
         for (a in answers) assertRoundTripClient("""{"v":1,"t":"session.answer","reqId":"r","sessionKey":"k","requestId":"q","answer":$a}""")
-        rejected { client("""{"v":1,"t":"session.answer","reqId":"r","sessionKey":"k","requestId":"q","answer":{"t":"codex","decision":"cancel"}}""") }
+        rejected { client("""{"v":1,"t":"session.answer","reqId":"r","sessionKey":"k","requestId":"q","answer":{"t":"codex","decision":"acceptEverything"}}""") }
         assertRoundTripClient("""{"v":1,"t":"session.interrupt","reqId":"r","sessionKey":"k"}""")
         assertRoundTripClient("""{"v":1,"t":"session.setting","reqId":"r","sessionKey":"k","setting":"model","value":"gpt-5.5","scope":"session"}""")
         rejected { client("""{"v":1,"t":"session.setting","reqId":"r","sessionKey":"k","setting":"colour","value":"x","scope":"session"}""") }

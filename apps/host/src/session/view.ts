@@ -92,16 +92,31 @@ export function shellLine(argv: readonly string[]): string {
 }
 
 /**
- * The decisions we may send for a command approval (05 3.5): accept; acceptForSession and
- * acceptWithExecpolicyAmendment when offered; decline when offered or on a tested version.
+ * The decisions we may send for a command approval (05 3.5), in Codex's order: accept (when offered,
+ * or when Codex lists nothing); acceptForSession and acceptWithExecpolicyAmendment when offered;
+ * decline when offered or on a tested version (0.174 takes it unlisted, recorded); cancel when offered.
  */
 export function codexDecisions(r: CodexRequest, version: string | undefined): CodexDecision[] {
 	const offered = Array.isArray(r.params.availableDecisions) ? r.params.availableDecisions.filter((d): d is string => typeof d === 'string') : null;
-	const out: CodexDecision[] = ['accept'];
+	const out: CodexDecision[] = [];
+	if (!offered || offered.includes('accept')) out.push('accept');
 	if (offered?.includes('acceptForSession')) out.push('acceptForSession');
 	if (codexAmendment(r)) out.push('acceptWithExecpolicyAmendment');
 	if (offered?.includes('decline') || (version !== undefined && TESTED_CODEX_VERSIONS.includes(version))) out.push('decline');
+	if (offered?.includes('cancel')) out.push('cancel');
 	return out;
+}
+
+/** Deny: decline (the turn goes on), else cancel (the turn stops), else nothing to say no with. */
+export function denyDecision(decisions: readonly CodexDecision[]): CodexDecision | null {
+	if (decisions.includes('decline')) return 'decline';
+	if (decisions.includes('cancel')) return 'cancel';
+	return null;
+}
+
+/** A clear yes and a clear no (05 4.8): what Term.request.decidable says. */
+export function decidable(decisions: readonly CodexDecision[]): boolean {
+	return decisions.includes('accept') && denyDecision(decisions) !== null;
 }
 
 /**

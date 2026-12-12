@@ -17,7 +17,7 @@ import type { TermExtras } from '../herdr/workspaceFeed.ts';
 import { readBindings, type ManagedBinding, type ManagedCodex } from './managed.ts';
 import { ThreadConversation } from './thread.ts';
 import { TranscriptConversation } from './transcript.ts';
-import { claudeCard, codexCard, CODEX_MODES, codexReply, lastingDecision, recentTexts, sameWords, sessionInfo, summaryOf, type CodexModels, type CodexSent } from './view.ts';
+import { claudeCard, codexCard, CODEX_MODES, codexReply, decidable, denyDecision, lastingDecision, recentTexts, sameWords, sessionInfo, summaryOf, type CodexModels, type CodexSent } from './view.ts';
 import type { AppServer } from '@gjetr-live/codex';
 
 export const CLAUDE_LABEL = 'obsidian-herdr.session';
@@ -508,6 +508,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		acceptForSession: 'Tillat for økta (acceptForSession)',
 		acceptWithExecpolicyAmendment: 'Tillat alltid (acceptWithExecpolicyAmendment)',
 		decline: 'Avslå (decline)',
+		cancel: 'Avslå og stopp (cancel)',
 	};
 
 	/** One answer to the request shown now. `requestId` must still be it; the first claim wins (U120). */
@@ -759,7 +760,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			const p = s ? pendingOf(s) : null;
 			const agent = tg.via === 'transcript' ? 'claude-code' : 'codex';
 			if (!p || (tg.via === 'transcript' && t.status?.state !== 'blocked')) return { session: agent };
-			return { session: agent, request: { id: p.card.id, kind: p.card.kind, summary: summaryOf(p.card), decidable: p.card.kind === 'codex-command' && p.card.state === 'open' } };
+			return { session: agent, request: { id: p.card.id, kind: p.card.kind, summary: summaryOf(p.card), decidable: p.card.kind === 'codex-command' && p.card.state === 'open' && decidable(p.card.decisions) } };
 		},
 		hidden(t) {
 			if (t.labels['gjetr.codex.role'] !== 'server') return false;
@@ -806,8 +807,12 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 						case 'term.decide': {
 							const s = sessionAt(m.addr);
 							if (!s) return err(ls, m.reqId, 'request-gone', 'Allerede besvart');
-							// The notification's buttons: one tap is one decision, never the lasting one.
-							return run(onAnswer(ls, m.reqId, s, m.requestId, { t: 'codex', decision: m.decision === 'approve' ? 'accept' : 'decline' }));
+							// The notification's buttons: one tap is one decision, never the lasting one; deny is
+							// decline, or cancel where Codex offers only that.
+							const card = pendingOf(s)?.card;
+							const decisions = card?.kind === 'codex-command' ? card.decisions : [];
+							const decision = m.decision === 'approve' ? 'accept' : (denyDecision(decisions) ?? 'decline');
+							return run(onAnswer(ls, m.reqId, s, m.requestId, { t: 'codex', decision }));
 						}
 						case 'host.setting':
 							if (!DEVICE_KINDS.has(link.device.kind)) return err(ls, m.reqId, 'tap-required', 'Innstillingen endres fra appen.');
@@ -870,9 +875,9 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 				let w: WaitingAnswer;
 				if (a === 'approve' || a === 'deny') {
 					const p = pendingOf(s)?.card;
+					const decisions = p?.kind === 'codex-command' ? p.decisions : [];
 					// «Tillat alltid er gullstandarden»: the lasting approval when one is offered (§7, §11).
-					const lasting = p?.kind === 'codex-command' ? lastingDecision(p.decisions) : 'accept';
-					w = { t: 'codex', decision: a === 'deny' ? 'decline' : lasting };
+					w = { t: 'codex', decision: a === 'deny' ? (denyDecision(decisions) ?? 'decline') : lastingDecision(decisions) };
 				} else w = a;
 				log('info', `session: ${origin} answers ${requestId} on ${addr}`);
 				return answer(s, requestId, w);

@@ -828,7 +828,8 @@
                         "accept",
                         "acceptForSession",
                         "acceptWithExecpolicyAmendment",
-                        "decline"
+                        "decline",
+                        "cancel"
                       ]
                     }
                   },
@@ -4559,7 +4560,8 @@
                               "accept",
                               "acceptForSession",
                               "acceptWithExecpolicyAmendment",
-                              "decline"
+                              "decline",
+                              "cancel"
                             ]
                           }
                         },
@@ -7357,7 +7359,8 @@
                               "accept",
                               "acceptForSession",
                               "acceptWithExecpolicyAmendment",
-                              "decline"
+                              "decline",
+                              "cancel"
                             ]
                           }
                         },

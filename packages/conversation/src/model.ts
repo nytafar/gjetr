@@ -207,9 +207,10 @@ export const PermitOption = z.enum(['allow', 'allow-always', 'deny']);
 /**
  * A command approval's answer. acceptWithExecpolicyAmendment: «Tillat alltid», the amendment Codex
  * proposed goes into its exec policy (0.174 writes a prefix_rule to $CODEX_HOME/rules/default.rules);
- * the host sends Codex's own tagged value, never one from the client.
+ * the host sends Codex's own tagged value, never one from the client. decline: no, and the turn goes
+ * on; cancel: no, and the turn stops (deny's fallback when decline is not there).
  */
-export const CodexDecision = z.enum(['accept', 'acceptForSession', 'acceptWithExecpolicyAmendment', 'decline']);
+export const CodexDecision = z.enum(['accept', 'acceptForSession', 'acceptWithExecpolicyAmendment', 'decline', 'cancel']);
 
 export const QuestionRequest = z.object({
 	kind: z.literal('question'),

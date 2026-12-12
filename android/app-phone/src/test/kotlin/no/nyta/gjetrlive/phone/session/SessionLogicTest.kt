@@ -119,6 +119,10 @@ class SessionLogicTest {
         assertEquals(listOf(CodexDecision.ACCEPT, CodexDecision.DECLINE), WaitingCards.actions(cmd).map { it.decision })
         val all = cmd.copy(decisions = CodexDecision.entries)
         assertEquals(4, WaitingCards.actions(all).size)
+        // No decline offered (an untested Codex): Avslå is cancel. Nothing offered: no button for it.
+        val cancelOnly = cmd.copy(decisions = listOf(CodexDecision.ACCEPT, CodexDecision.CANCEL))
+        assertEquals(listOf(CodexDecision.ACCEPT, CodexDecision.CANCEL), WaitingCards.actions(cancelOnly).map { it.decision })
+        assertEquals(listOf(CodexDecision.ACCEPT), WaitingCards.actions(cmd.copy(decisions = listOf(CodexDecision.ACCEPT))).map { it.decision })
         // Codex 0.174 (recorded): accept, the exec policy amendment, cancel; the host adds decline.
         val real = cmd.copy(decisions = listOf(CodexDecision.ACCEPT, CodexDecision.ACCEPT_ALWAYS, CodexDecision.DECLINE), amendment = "/usr/bin/bash -lc 'npm test'")
         assertEquals(listOf("Tillat", "Tillat alltid", "Avslå"), WaitingCards.actions(real).map { it.label })

@@ -6,6 +6,6 @@
   "requestId": "b1:1:0",
   "answer": {
     "t": "codex",
-    "decision": "cancel"
+    "decision": "acceptEverything"
   }
 }

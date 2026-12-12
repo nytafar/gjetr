@@ -12,6 +12,8 @@ import type { HerdrTerminal } from '@gjetr-live/herdr';
 import { LONG_TURNS, longTurn } from '@gjetr-live/conversation/testing';
 import type { SessionFeature } from './herdr/front.ts';
 import type { TermExtras } from './herdr/workspaceFeed.ts';
+import type { CodexDecision } from '@gjetr-live/conversation';
+import { decidable } from './session/view.ts';
 
 type Msg = Record<string, unknown> & { t: string };
 type Line = { after: number; on?: string; msg: Msg };
@@ -68,8 +70,8 @@ export function fakeSessions(o: { clock: Clock; cases?: Case[] }): SessionFeatur
 	const extras = (t: HerdrTerminal): TermExtras => {
 		const c = byAddr.get(t.address);
 		if (c) {
-			const p = c.open.pending as { id: string; kind: 'codex-command' | 'question'; command?: string; questions?: Array<{ question: string }> } | null;
-			const request = p ? { request: { id: p.id, kind: p.kind, summary: p.command ?? p.questions?.[0]?.question ?? p.kind, decidable: p.kind === 'codex-command' } } : {};
+			const p = c.open.pending as { id: string; kind: 'codex-command' | 'question'; command?: string; decisions?: string[]; questions?: Array<{ question: string }> } | null;
+			const request = p ? { request: { id: p.id, kind: p.kind, summary: p.command ?? p.questions?.[0]?.question ?? p.kind, decidable: p.kind === 'codex-command' && decidable((p.decisions ?? []) as CodexDecision[]) } } : {};
 			return { session: c.open.agent as 'claude-code' | 'codex', ...request };
 		}
 		const agent = t.status?.app ?? t.argv[0];

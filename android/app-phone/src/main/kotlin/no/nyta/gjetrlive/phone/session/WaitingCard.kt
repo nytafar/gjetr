@@ -146,6 +146,7 @@ private fun actionLabel(a: CardAction): String = when {
     a.decision == no.nyta.gjetrlive.core.CodexDecision.ACCEPT_FOR_SESSION -> stringResource(R.string.okt_allow_session)
     a.decision == no.nyta.gjetrlive.core.CodexDecision.ACCEPT_ALWAYS -> stringResource(R.string.okt_allow_always)
     a.decision == no.nyta.gjetrlive.core.CodexDecision.DECLINE -> stringResource(R.string.okt_deny)
+    a.decision == no.nyta.gjetrlive.core.CodexDecision.CANCEL -> stringResource(R.string.okt_deny_stop)
     else -> a.label
 }
 

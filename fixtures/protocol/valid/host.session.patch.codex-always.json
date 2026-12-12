@@ -15,7 +15,8 @@
     "decisions": [
       "accept",
       "acceptWithExecpolicyAmendment",
-      "decline"
+      "decline",
+      "cancel"
     ],
     "amendment": "/usr/bin/bash -lc 'echo amend >> /rig/count && echo 42'",
     "state": "open"

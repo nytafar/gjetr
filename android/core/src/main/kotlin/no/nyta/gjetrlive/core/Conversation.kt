@@ -478,13 +478,17 @@ enum class PermitOption { @SerialName("allow") ALLOW, @SerialName("allow-always"
 @Serializable
 data class PermissionOption(val id: PermitOption, val label: String)
 
-/** A command approval's answer. ACCEPT_ALWAYS: «Tillat alltid», Codex's exec policy amendment (the card's `amendment`). */
+/**
+ * A command approval's answer. ACCEPT_ALWAYS: «Tillat alltid», Codex's exec policy amendment (the card's
+ * `amendment`). DECLINE: no, the turn goes on; CANCEL: no, and the turn stops.
+ */
 @Serializable
 enum class CodexDecision {
     @SerialName("accept") ACCEPT,
     @SerialName("acceptForSession") ACCEPT_FOR_SESSION,
     @SerialName("acceptWithExecpolicyAmendment") ACCEPT_ALWAYS,
     @SerialName("decline") DECLINE,
+    @SerialName("cancel") CANCEL,
 }
 
 @Serializable

@@ -56,17 +56,21 @@ data class CardAction(val label: String, val decision: CodexDecision? = null, va
 
 object WaitingCards {
     /**
-     * The answer buttons for [p] in phase 2: Codex command approvals (Tillat, «Tillat alltid» and «Tillat for
-     * økta» only when announced, Avslå) and trust («Stol på mappa»). Empty when the card only shows.
+     * The answer buttons for [p] in phase 2: Codex command approvals, each only when the request's `decisions`
+     * has it (Tillat, «Tillat alltid», «Tillat for økta», and one Avslå: `decline`, or `cancel` when that is the
+     * only no) and trust («Stol på mappa»). Empty when the card only shows.
      */
     fun actions(p: PendingRequest): List<CardAction> {
         if (p.answerable.now != AnswerableNow.YES) return emptyList()
         return when (p) {
             is PendingRequest.CodexCommand -> buildList {
-                add(CardAction("Tillat", CodexDecision.ACCEPT, primary = true))
+                if (CodexDecision.ACCEPT in p.decisions) add(CardAction("Tillat", CodexDecision.ACCEPT, primary = true))
                 if (CodexDecision.ACCEPT_ALWAYS in p.decisions) add(CardAction("Tillat alltid", CodexDecision.ACCEPT_ALWAYS))
                 if (CodexDecision.ACCEPT_FOR_SESSION in p.decisions) add(CardAction("Tillat for økta", CodexDecision.ACCEPT_FOR_SESSION))
-                add(CardAction("Avslå", CodexDecision.DECLINE))
+                when {
+                    CodexDecision.DECLINE in p.decisions -> add(CardAction("Avslå", CodexDecision.DECLINE))
+                    CodexDecision.CANCEL in p.decisions -> add(CardAction("Avslå og stopp", CodexDecision.CANCEL))
+                }
             }
             is PendingRequest.Trust -> listOf(CardAction("Stol på mappa", trust = true, primary = true))
             else -> emptyList()
