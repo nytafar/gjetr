@@ -103,7 +103,8 @@ class WebRtcMediaPeer(context: Context, private val ownsAudio: Boolean) : MediaP
     private var channels: List<DataChannel> = emptyList()
     @Volatile private var track: AudioTrack? = null
     private var source: AudioSource? = null
-    private var muted = true
+    // The user's mute choice. The track itself stays disabled until the peer is connected (activate()).
+    private var muted = false
     private var active = false
     private var focus: AudioFocusRequest? = null
     private var savedMode = AudioManager.MODE_NORMAL
