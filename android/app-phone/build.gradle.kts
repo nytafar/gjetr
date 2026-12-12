@@ -79,6 +79,9 @@ kotlin {
 dependencies {
     implementation(project(":android-call"))
     implementation("androidx.core:core-telecom:1.1.0")
+    // Terminal renderers (TerminalSurface.kt): Ghostty is the default, termlib selectable for comparison.
+    implementation("io.github.sagernet:libghostty-android:0.1.0-alpha02")
+    implementation("io.github.sagernet:libghostty-android-compose:0.1.0-alpha02")
     implementation("org.connectbot:termlib:0.4.0")
     implementation("com.google.android.gms:play-services-wearable:19.0.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")

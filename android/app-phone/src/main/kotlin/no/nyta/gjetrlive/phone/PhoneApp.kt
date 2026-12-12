@@ -26,6 +26,7 @@ import no.nyta.gjetrlive.core.AppInfo
 import no.nyta.gjetrlive.core.CallClient
 import no.nyta.gjetrlive.core.CallPhase
 import no.nyta.gjetrlive.core.DeviceKind
+import no.nyta.gjetrlive.core.Feature
 import no.nyta.gjetrlive.core.LocalDevice
 import no.nyta.gjetrlive.core.OkHttpConnector
 
@@ -104,6 +105,7 @@ class PhoneGraph(private val app: Application) {
         mediaFactory = { WebRtcMediaPeer(app, ownsAudio = false) }, // Telecom owns audio on the phone
         scope = scope,
         app = AppInfo("gjetr-live-android", BuildConfig.VERSION_NAME),
+        features = listOf(Feature.WORKSPACE, Feature.TERM),
     )
 
     /** Shows a notification for every new `attention` (suspends while the client lives). */

@@ -73,7 +73,7 @@ private fun lineOf(state: ClientState, id: String, kind: LineKind): LineInfo =
 private fun Exception.short(): String = (this as? RequestException)?.let { "${it.code}: ${it.message}" } ?: (message ?: toString())
 
 @Composable
-fun SessionScreen(client: CallClient, state: ClientState, lineId: String, onBack: () -> Unit, onDial: (LineInfo) -> Unit) {
+fun ScreenPollPane(client: CallClient, state: ClientState, lineId: String, notice: String? = null) {
     val line = lineOf(state, lineId, LineKind.SESSION)
     var text by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -98,11 +98,10 @@ fun SessionScreen(client: CallClient, state: ClientState, lineId: String, onBack
     }
 
     Column(Modifier.fillMaxSize()) {
-        BackBar(line.title, subtitle = sessionDetail(line), onBack = onBack) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(notice ?: "", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
             TextButton(onClick = { wrap = !wrap }) { Text(stringResource(R.string.wrap_lines) + if (wrap) " ✓" else "") }
-            CallIconButton(enabled = state.link == LinkState.UP, onClick = { onDial(line) })
         }
-        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) { ActivityBadge(line) }
         error?.let { Text(stringResource(R.string.read_error, it), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp)) }
         Terminal(text, wrap, Modifier.weight(1f).fillMaxWidth().padding(8.dp))
         SendField(client, line, enabled = state.link == LinkState.UP)
@@ -151,7 +150,7 @@ private fun Terminal(text: String?, wrap: Boolean, modifier: Modifier) {
 
 /** Text to the line (`line.send`, the same dispatch as a spoken handoff). */
 @Composable
-private fun SendField(client: CallClient, line: LineInfo, enabled: Boolean, onSent: () -> Unit = {}) {
+fun SendField(client: CallClient, line: LineInfo, enabled: Boolean, onSent: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var draft by rememberSaveable(line.id) { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -187,7 +186,7 @@ private fun SendField(client: CallClient, line: LineInfo, enabled: Boolean, onSe
 }
 
 @Composable
-fun CosScreen(client: CallClient, state: ClientState, lineId: String, onBack: () -> Unit, onDial: (LineInfo) -> Unit) {
+fun CosPane(client: CallClient, state: ClientState, lineId: String) {
     val line = lineOf(state, lineId, LineKind.COS)
     var items by remember { mutableStateOf<List<HistoryItem>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -224,11 +223,9 @@ fun CosScreen(client: CallClient, state: ClientState, lineId: String, onBack: ()
     }
 
     Column(Modifier.fillMaxSize()) {
-        BackBar(line.title, onBack = onBack) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) {
             IconButton(onClick = { reload++ }) { Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.refresh)) }
-            CallIconButton(enabled = state.link == LinkState.UP, onClick = { onDial(line) })
         }
-        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) { ActivityBadge(line) }
         error?.let { Text(stringResource(R.string.history_error, it), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp)) }
         val shown = items
         when {

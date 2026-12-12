@@ -1,6 +1,8 @@
 // Small pure pieces of the phone UI, kept out of Compose so they have unit tests.
 package no.nyta.gjetrlive.phone
 
+import no.nyta.gjetrlive.core.AgentRow
+import no.nyta.gjetrlive.core.ClientState
 import no.nyta.gjetrlive.core.HistoryItem
 import no.nyta.gjetrlive.core.HistoryKind
 import no.nyta.gjetrlive.core.LineInfo
@@ -16,6 +18,56 @@ fun assistTarget(lines: List<LineInfo>): LineInfo? =
     lines.firstOrNull { it.kind == LineKind.COS && LineOrder.isPinned(it) }
         ?: lines.firstOrNull { it.kind == LineKind.COS }
         ?: lines.firstOrNull(LineOrder::isPinned)
+
+/** What is in the middle (spec 04, ch. 2): CoS's messages, or a terminal (by address, by line, or both). */
+sealed interface Center {
+    data class Cos(val lineId: String) : Center
+    data class Terminal(val addr: String?, val lineId: String?) : Center {
+        init { require(addr != null || lineId != null) { "a terminal needs an address or a line" } }
+    }
+
+    /** One string, for rememberSaveable. */
+    fun encode(): String = when (this) {
+        is Cos -> "cos\u0000$lineId"
+        is Terminal -> "term\u0000${addr.orEmpty()}\u0000${lineId.orEmpty()}"
+    }
+
+    companion object {
+        fun decode(s: String?): Center? {
+            val p = s?.split('\u0000') ?: return null
+            return when {
+                p.size == 2 && p[0] == "cos" && p[1].isNotEmpty() -> Cos(p[1])
+                p.size == 3 && p[0] == "term" && (p[1].isNotEmpty() || p[2].isNotEmpty()) -> Terminal(p[1].ifEmpty { null }, p[2].ifEmpty { null })
+                else -> null
+            }
+        }
+
+        /** Where a row of the agent drawer leads. */
+        fun of(row: AgentRow): Center? = when {
+            row.isCos && row.lineId != null -> Cos(row.lineId!!)
+            row.addr != null || row.lineId != null -> Terminal(row.addr, row.lineId)
+            else -> null
+        }
+
+        /** Where a line leads (a notification, the assistant): CoS's log, else its terminal if the workspace knows it. */
+        fun ofLine(lineId: String, state: ClientState): Center {
+            val line = state.lines.firstOrNull { it.id == lineId }
+            if (line?.kind == LineKind.COS) return Cos(lineId)
+            val term = state.workspace?.terms?.firstOrNull { it.lineId == lineId }
+            return Terminal(term?.addr, lineId)
+        }
+    }
+}
+
+/** The line the middle can be called on, if any (the call strip's Ring; else it rings CoS). */
+fun focusedLine(center: Center?, state: ClientState): LineInfo? {
+    val id = when (center) {
+        is Center.Cos -> center.lineId
+        is Center.Terminal -> center.lineId ?: center.addr?.let { a -> state.workspace?.term(a)?.lineId }
+        null -> null
+    } ?: return null
+    return state.lines.firstOrNull { it.id == id }
+}
 
 /** Whether the line opens the message log (CoS) rather than a terminal. */
 fun opensHistory(line: LineInfo): Boolean = line.kind == LineKind.COS

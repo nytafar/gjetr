@@ -86,6 +86,81 @@ host the lists still work, the terminal and message screens show an error, and h
 - [ ] **Settings screen**: the cog on home opens it; host and address, Bytt endepunkt / Koble fra, the
       watch field, assistant choice, machine filter and sort (the same values the chips use), version.
 
+Since round 3 the home list, its sort and the bottom call bar are gone (replaced by the drawers and the
+strip on top below); the items on CoS messages, sending text, notifications, hold and the assistant still apply.
+
+## Phone, round 3 (spec 04, herdr client phase 1)
+
+Needs a host with `workspace` and `term` (`herdr-client-host`). `gjetr-live serve --fake` gives 3 machines
+(one unreachable), 2 spaces and 6 terminals: `t1` replays a Claude Code recording, `t2` a Codex one and flips
+working/done every 10 s, keys are echoed. Then repeat the terminal items against a real hc host.
+Logs: `adb logcat -s GjetrMedia GjetrTelecom GjetrCallService` plus the host's.
+
+Layout and drawers
+- [ ] **Launcher**: the app is called «Gjetr»; the assistant entry too.
+- [ ] **Strip on top**: without a call a narrow strip under the status bar shows the line in the middle
+      (or CoS), «Ring» and «N venter» when agents wait. Nothing is covered by the status bar or the notch.
+- [ ] **Left drawer**: ☰ opens it. Machine chips «Alle» + one per machine; the unreachable one is grey with
+      «utilgjengelig: <why>». Spaces → tabs (an unnamed tab shows its number) → terminals with state dot,
+      agent or «skall», and «Festet». «Utenfor rom» lists the rest by machine and folder. Picking a machine
+      filters; it survives an app restart. Settings sits at the foot.
+- [ ] **Right drawer**: 👤 opens it, with a badge counting waiting agents. CoS first, then pinned, then
+      waiting (orange, with its short message) → done → working → idle. On the fake host `t2` moves between
+      done and working every 10 s without the list jumping elsewhere.
+- [ ] **Long press in the right drawer**: Fest/Løsne, Merk som ulest, Ring. Pin: the row moves up and stays
+      after a restart (host `herdr.pinned`). Merk som ulest: herdr-app shows it unread too. An error shows under the row.
+- [ ] **Gestures vs. back**: with CoS in the middle an edge swipe opens a drawer; with a terminal in the middle
+      it does not (the terminal keeps its drags) but ☰ and 👤 do. Back closes an open drawer first, then
+      leaves the app. Note any clash with Android's back gesture on the left edge.
+
+Terminal
+- [ ] **Open a terminal** from either drawer: «Kobler til terminalen…» then the screen. The agent redraws to
+      the phone's width (active viewer, reflow); on the desktop herdr-app it shrinks to the phone's size.
+- [ ] **Rotation and keyboard**: rotate; the agent redraws to the new width. Raise the keyboard; the grid
+      shrinks and the agent redraws (RESIZE). Leave the terminal: the desktop gets its own size back.
+- [ ] **«Bare se»**: toggle it on; the desktop keeps its size and the phone shows the host's grid (termlib:
+      exact; Ghostty: font fitted, note how it looks). The key rail and write field go away. Toggle off: back
+      to active viewer. Survives a rotation.
+- [ ] **Write mode vs keys**: on an agent with a line the field at the bottom sends with `line.send`.
+      «Taster» (or a tap in the terminal) switches to the soft keyboard and the rail.
+- [ ] **Rail and latches**: Esc, Tab, arrows (hold to repeat), PgUp/PgDn, / - | ~, Enter. Ctrl once: the
+      next key only (Ctrl+C interrupts). Ctrl twice: locked until a third tap. Alt the same. Ctrl from the rail
+      with a letter from the soft keyboard. On Claude Code the extra row has «⇧Tab modus» and «Esc Esc».
+- [ ] **IME**: type Norwegian letters (æøå), autocorrect words and swipe typing; check nothing doubles and
+      backspace works. Note the keyboard you used.
+- [ ] **Bluetooth keyboard**: connect one; the rail hides, keys and Ctrl combos go straight through.
+- [ ] **Background**: home the app; the host log shows `term.detach` within a second. Come back: re-attach and
+      a fresh paint.
+- [ ] **Link drop**: airplane mode 10 s with a terminal open: «Venter på hosten…», then it re-attaches by
+      itself after the link is back.
+- [ ] **Credit**: `cat` a big file (or `yes | head -c 20M`) on mobile data. The screen keeps up or catches up
+      with a repaint; no growing lag, no crash. Switch Wi-Fi → mobile mid-stream.
+- [ ] **Terminal ends**: `exit` in a shell; «Terminalen lukket: <reason>» shows.
+- [ ] **Older host** (main's `gjetr-live serve`): the drawer on the right lists lines; a session opens the
+      2-second `line.read` view with «Hosten strømmer ikke terminaler; …».
+- [ ] **Seen**: with a done agent in the middle, screen on and the app in front, herdr-app marks it seen
+      (`herdr.seen`). With the screen off or the app in the background it is not marked.
+
+Call strip
+- [ ] **Ring from the strip**: calls the line in the middle, or CoS when the middle has none. A long press
+      lists the lines to pick one.
+- [ ] **In a call**: the strip grows (0.3 s) to line · time · Demp · Sett på vent · route · Legg på, with one
+      caption line under it; colour follows held/muted. A tap opens the full call screen; minimise returns.
+      Open terminals and drawers during the call: audio continues, the strip stays.
+- [ ] **Telecom**: hold from the strip and from the notification agree; the route button cycles
+      earpiece/speaker/Bluetooth.
+
+Ghostty vs termlib (Settings → Terminalmotor; same live Claude Code session, compare side by side)
+- [ ] **Flicker in redraws**: Claude Code redraws with synchronized output (DEC 2026). Ghostty should show no
+      half-drawn frames; note how termlib looks during a long answer and the spinner.
+- [ ] **IME** on each: the same IME items as above.
+- [ ] **Scrolling**: fling through the history; scroll back while output arrives; note jank.
+- [ ] **Emoji and box drawing**: Claude's frame, ✳ titles, emoji in output, wide characters; alignment and
+      gaps between box lines.
+- [ ] **Battery**: 15 min with a busy agent on screen on each engine; note the battery drop (Settings →
+      Battery) and whether the phone gets warm.
+- [ ] **Switching engine** with a terminal open re-attaches and repaints without a crash.
+
 ## Watch (same Wi-Fi as the host, or tailnet through the phone: A6)
 
 - [ ] **Pairing push**: `gjetr-live pair --name klokke --kind watch`; paste it in the phone app's
