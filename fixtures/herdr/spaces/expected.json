@@ -1,0 +1,145 @@
+{
+  "terminals": [
+    {
+      "address": "t1",
+      "state": "live",
+      "attention": "idle",
+      "turn": 0,
+      "seenTurn": null,
+      "pinned": false,
+      "agent": "bash",
+      "isAgent": false,
+      "spaceId": "sp-a",
+      "tabId": "tb-1"
+    },
+    {
+      "address": "t2",
+      "state": "live",
+      "attention": "idle",
+      "turn": 0,
+      "seenTurn": null,
+      "pinned": false,
+      "agent": "bash",
+      "isAgent": false,
+      "spaceId": "sp-a",
+      "tabId": "tb-1"
+    },
+    {
+      "address": "t3",
+      "state": "live",
+      "attention": "idle",
+      "turn": 0,
+      "seenTurn": null,
+      "pinned": false,
+      "agent": "bash",
+      "isAgent": false,
+      "spaceId": "sp-a",
+      "tabId": "tb-2"
+    },
+    {
+      "address": "rohan/t4",
+      "state": "live",
+      "attention": "idle",
+      "turn": 0,
+      "seenTurn": null,
+      "pinned": false,
+      "agent": "codex",
+      "isAgent": true,
+      "spaceId": "sp-a",
+      "tabId": "tb-1"
+    },
+    {
+      "address": "t5",
+      "state": "live",
+      "attention": "idle",
+      "turn": 0,
+      "seenTurn": null,
+      "pinned": false,
+      "agent": "bash",
+      "isAgent": false,
+      "spaceId": "sp-b",
+      "tabId": "tb-3"
+    },
+    {
+      "address": "t6",
+      "state": "live",
+      "attention": "idle",
+      "turn": 0,
+      "seenTurn": null,
+      "pinned": false,
+      "agent": "bash",
+      "isAgent": false,
+      "spaceId": "sp-b"
+    },
+    {
+      "address": "t7",
+      "state": "live",
+      "attention": "idle",
+      "turn": 0,
+      "seenTurn": null,
+      "pinned": false,
+      "agent": "bash",
+      "isAgent": false
+    },
+    {
+      "address": "t8",
+      "state": "live",
+      "attention": "idle",
+      "turn": 0,
+      "seenTurn": null,
+      "pinned": false,
+      "agent": "bash",
+      "isAgent": false
+    }
+  ],
+  "spaces": [
+    {
+      "id": "sp-a",
+      "name": "hvelv",
+      "folder": "/home/user/hvelv",
+      "tabs": [
+        {
+          "id": "tb-1",
+          "name": "",
+          "terminals": [
+            "t1",
+            "t2",
+            "rohan/t4"
+          ]
+        },
+        {
+          "id": "tb-2",
+          "name": "review",
+          "terminals": [
+            "t3"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sp-b",
+      "name": "",
+      "folder": "/srv",
+      "tabs": [
+        {
+          "id": "tb-3",
+          "name": "",
+          "terminals": [
+            "t1"
+          ]
+        }
+      ]
+    }
+  ],
+  "machines": [
+    {
+      "name": "rohan",
+      "state": "connected"
+    },
+    {
+      "name": "mac",
+      "state": "unreachable",
+      "why": "cannot reach mac"
+    }
+  ]
+}

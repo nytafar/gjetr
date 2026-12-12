@@ -1,0 +1,8 @@
+{"kind": "snapshot", "seq": 50, "terminals": [{"address": "t1", "argv": ["claude"], "cwd": "/home/user", "state": "live", "labels": {}, "status": {"state": "working", "app": "claude-code"}, "reported": true, "turn": 1, "title": "", "parent": null, "status_ms": null, "cols": 80, "rows": 24}, {"address": "t2", "argv": ["/usr/bin/bash"], "cwd": "/home/user", "state": "live", "labels": {}, "status": null, "reported": false, "turn": 0, "title": "", "parent": null, "status_ms": null, "cols": 80, "rows": 24}]}
+{"kind": "event", "event": {"seq": 49, "type": "turn", "terminal": "t1", "data": {"turn": 9, "state": "idle"}}}
+{"kind": "event", "event": {"seq": 50, "type": "removed", "terminal": "t2", "data": {}}}
+{"kind": "event", "event": {"seq": 51, "type": "status", "terminal": "t1", "data": {"status": {"state": "done", "app": "claude-code"}, "reported": true, "status_ms": 5}}}
+{"kind": "event", "event": {"seq": 52, "type": "turn", "terminal": "t1", "data": {"turn": 2, "state": "done"}}}
+{"kind": "missed", "seq": 80, "terminals": [{"address": "t1", "argv": ["claude"], "cwd": "/home/user", "state": "live", "labels": {}, "status": {"state": "done", "app": "claude-code"}, "reported": true, "turn": 2, "title": "", "parent": null, "status_ms": null, "cols": 80, "rows": 24}, {"address": "t3", "argv": ["codex"], "cwd": "/home/user", "state": "live", "labels": {}, "status": null, "reported": false, "turn": 0, "title": "", "parent": null, "status_ms": null, "cols": 80, "rows": 24}]}
+{"kind": "event", "event": {"seq": 80, "type": "removed", "terminal": "t3", "data": {}}}
+{"kind": "event", "event": {"seq": 81, "type": "title", "terminal": "t3", "data": {"title": "codex"}}}

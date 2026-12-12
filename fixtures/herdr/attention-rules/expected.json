@@ -1,0 +1,95 @@
+{
+  "terminals": [
+    {
+      "address": "t1",
+      "state": "live",
+      "attention": "blocked",
+      "turn": 3,
+      "seenTurn": 2,
+      "pinned": false,
+      "agent": "claude-code",
+      "isAgent": true
+    },
+    {
+      "address": "t2",
+      "state": "live",
+      "attention": "blocked",
+      "turn": 1,
+      "seenTurn": null,
+      "pinned": false,
+      "agent": "claude-code",
+      "isAgent": true
+    },
+    {
+      "address": "t3",
+      "state": "live",
+      "attention": "done",
+      "turn": 6,
+      "seenTurn": 4,
+      "pinned": false,
+      "agent": "claude-code",
+      "isAgent": true
+    },
+    {
+      "address": "t4",
+      "state": "live",
+      "attention": "done",
+      "turn": 6,
+      "seenTurn": 5,
+      "pinned": false,
+      "agent": "claude-code",
+      "isAgent": true
+    },
+    {
+      "address": "t5",
+      "state": "live",
+      "attention": "idle",
+      "turn": 6,
+      "seenTurn": 6,
+      "pinned": false,
+      "agent": "claude-code",
+      "isAgent": true
+    },
+    {
+      "address": "t6",
+      "state": "live",
+      "attention": "idle",
+      "turn": 2,
+      "seenTurn": 2,
+      "pinned": false,
+      "agent": "codex",
+      "isAgent": true
+    },
+    {
+      "address": "t7",
+      "state": "live",
+      "attention": "idle",
+      "turn": 2,
+      "seenTurn": null,
+      "pinned": false,
+      "agent": "claude-code",
+      "isAgent": true
+    },
+    {
+      "address": "t8",
+      "state": "live",
+      "attention": "idle",
+      "turn": 4,
+      "seenTurn": 1,
+      "pinned": false,
+      "agent": "bash",
+      "isAgent": false
+    },
+    {
+      "address": "t9",
+      "state": "live",
+      "attention": "idle",
+      "turn": 0,
+      "seenTurn": 0,
+      "pinned": false,
+      "agent": "claude-code",
+      "isAgent": true
+    }
+  ],
+  "spaces": []
+}

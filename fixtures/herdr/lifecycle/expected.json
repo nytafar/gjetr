@@ -1,0 +1,35 @@
+{
+  "terminals": [
+    {
+      "address": "t1",
+      "state": "finished",
+      "attention": "idle",
+      "turn": 1,
+      "seenTurn": null,
+      "pinned": false,
+      "agent": "claude",
+      "isAgent": true
+    },
+    {
+      "address": "t2",
+      "state": "live",
+      "attention": "idle",
+      "turn": 0,
+      "seenTurn": null,
+      "pinned": false,
+      "agent": "bash",
+      "isAgent": false
+    },
+    {
+      "address": "t9",
+      "state": "live",
+      "attention": "idle",
+      "turn": 0,
+      "seenTurn": null,
+      "pinned": true,
+      "agent": "claude",
+      "isAgent": true
+    }
+  ],
+  "spaces": []
+}

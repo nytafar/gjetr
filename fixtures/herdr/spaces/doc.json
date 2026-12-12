@@ -1,0 +1,81 @@
+{
+  "spaces": [
+    {
+      "id": "sp-a",
+      "name": "hvelv",
+      "folder": "/home/user/hvelv",
+      "tabs": [
+        {
+          "id": "tb-1",
+          "name": "",
+          "root": {
+            "id": "tb-1",
+            "type": "row",
+            "children": [
+              {
+                "id": "p1",
+                "type": "block",
+                "content": {
+                  "terminal": "t1"
+                }
+              },
+              {
+                "id": "c1",
+                "type": "column",
+                "children": [
+                  {
+                    "id": "p2",
+                    "type": "block",
+                    "content": {
+                      "terminal": "t2"
+                    }
+                  },
+                  {
+                    "id": "p3",
+                    "type": "block",
+                    "content": {
+                      "terminal": "rohan/t4"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "tb-2",
+          "name": " review ",
+          "root": {
+            "id": "p4",
+            "type": "block",
+            "content": {
+              "terminal": "t3"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "sp-b",
+      "name": "",
+      "folder": "/srv",
+      "tabs": [
+        {
+          "id": "tb-3",
+          "name": "",
+          "root": {
+            "id": "p5",
+            "type": "block",
+            "content": {
+              "terminal": "t1"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "no id: skipped",
+      "tabs": []
+    }
+  ]
+}

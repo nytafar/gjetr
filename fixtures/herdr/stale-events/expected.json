@@ -1,0 +1,25 @@
+{
+  "terminals": [
+    {
+      "address": "t1",
+      "state": "live",
+      "attention": "done",
+      "turn": 2,
+      "seenTurn": null,
+      "pinned": false,
+      "agent": "claude-code",
+      "isAgent": true
+    },
+    {
+      "address": "t3",
+      "state": "live",
+      "attention": "idle",
+      "turn": 0,
+      "seenTurn": null,
+      "pinned": false,
+      "agent": "codex",
+      "isAgent": true
+    }
+  ],
+  "spaces": []
+}

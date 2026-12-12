@@ -1,0 +1,9 @@
+{
+  "name": "@gjetr-live/hc",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./node": "./src/node.ts", "./testing": "./src/testing/index.ts" },
+  "scripts": { "test": "vitest run --root ../.. packages/hc" },
+  "dependencies": { "@gjetr-live/protocol": "0.1.0" }
+}
