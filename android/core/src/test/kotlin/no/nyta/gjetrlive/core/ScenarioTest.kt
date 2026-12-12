@@ -132,12 +132,14 @@ class ScenarioTest(private val name: String) {
                     "dial" in d -> backgroundScope.launch { client.dial(d.getValue("dial").jsonPrimitive.content) }
                     "hangUp" in d -> backgroundScope.launch { client.hangUp() }
                     "mute" in d -> client.setMuted(d.getValue("mute").jsonPrimitive.boolean)
-                    // Spec 03 verbs; names guessed until fixtures/client-scenarios/README lists them.
+                    // Spec 03 verbs (host track: `hold`, `markHeard`). The markHeard argument's keys aren't
+                    // in the README yet, so both spellings of each are taken.
                     "hold" in d -> client.setHeld(d.getValue("hold").jsonPrimitive.boolean)
-                    "heard" in d -> {
-                        val h = d.getValue("heard").jsonObject
-                        val ids = h.getValue("delegationIds").jsonArray.map { it.jsonPrimitive.content }
-                        backgroundScope.launch { client.markHeard(h.getValue("line").jsonPrimitive.content, ids) }
+                    "markHeard" in d -> {
+                        val h = d.getValue("markHeard").jsonObject
+                        val line = (h["line"] ?: h.getValue("lineId")).jsonPrimitive.content
+                        val ids = (h["delegationIds"] ?: h.getValue("ids")).jsonArray.map { it.jsonPrimitive.content }
+                        backgroundScope.launch { client.markHeard(line, ids) }
                     }
                     "sendText" in d -> {
                         val s = d.getValue("sendText").jsonObject

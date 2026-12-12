@@ -342,9 +342,11 @@ class CallClient(
     suspend fun history(lineId: String, limit: Int? = null, timeoutMs: Long = REQUEST_TIMEOUT_MS): List<HistoryItem> =
         (request(timeoutMs) { ClientMessage.LineHistory(it, lineId, limit) } as HostMessage.LineHistory).items
 
-    /** Tells the host Lasse has read these results (`line.heard`). Send it once they are on screen. */
+    /**
+     * Tells the host Lasse has read these results (`line.heard`). Send it once they are on screen.
+     * `unheard` on the line changes with the host's next `lines`, not here.
+     */
     suspend fun markHeard(lineId: String, delegationIds: List<String>) = scope.async {
-        if (delegationIds.isEmpty()) return@async
         if (!ready) throw IllegalStateException("not connected to the host")
         send(ClientMessage.LineHeard(lineId, delegationIds))
     }.await()

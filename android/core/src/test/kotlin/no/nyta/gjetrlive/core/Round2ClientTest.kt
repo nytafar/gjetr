@@ -106,11 +106,28 @@ class Round2ClientTest {
     }
 
     @Test
-    fun `markHeard sends line heard, and nothing for no ids`() = runTest {
+    fun `markHeard sends line heard and leaves unheard to the host`() = runTest {
         val r = rig()
-        r.client.markHeard("cos", emptyList())
+        r.conn.deliver(HostMessage.Lines(listOf(LineInfo("cos", LineKind.COS, "CoS", state = LineState.IDLE, unheard = 2, pinned = true))))
+        runCurrent()
         r.client.markHeard("cos", listOf("d1", "d2"))
         assertEquals(listOf<ClientMessage>(ClientMessage.LineHeard("cos", listOf("d1", "d2"))), r.conn.sent.toList())
+        assertEquals(2, r.client.state.value.lines.single().unheard)
+    }
+
+    @Test
+    fun `hold and mute are independent`() = runTest {
+        val r = rig()
+        backgroundScope.launch { r.client.dial("cos") }
+        runCurrent()
+        r.client.setHeld(true)
+        r.client.setMuted(true)
+        r.client.setHeld(false)
+        runCurrent()
+        val call = r.client.state.value.call!!
+        assertEquals(true, call.muted)
+        assertEquals(false, call.held)
+        assertEquals(true, r.peers.last().muted)
     }
 
     @Test
