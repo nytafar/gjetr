@@ -1,0 +1,880 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "gjetr-live wire protocol v1",
+  "$defs": {
+    "ClientMessage": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
+              "const": "hello"
+            },
+            "protocols": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "app": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "version"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "protocols",
+            "app"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
+              "const": "sync"
+            }
+          },
+          "required": [
+            "v",
+            "t"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
+              "const": "call.start"
+            },
+            "callId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "lineId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "media": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "webrtc"
+                },
+                "sdp": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 65536
+                }
+              },
+              "required": [
+                "kind",
+                "sdp"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "callId",
+            "lineId",
+            "media"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
+              "const": "call.state"
+            },
+            "callId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "media": {
+              "type": "string",
+              "enum": [
+                "connecting",
+                "connected",
+                "disconnected",
+                "failed",
+                "closed"
+              ]
+            },
+            "muted": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "callId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
+              "const": "call.end"
+            },
+            "callId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "callId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
+              "const": "line.send"
+            },
+            "lineId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "delegationId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "lineId",
+            "delegationId",
+            "text"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "HostMessage": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
+              "const": "welcome"
+            },
+            "protocol": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "host": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "version"
+              ],
+              "additionalProperties": false
+            },
+            "mediaPlan": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "webrtc"
+                },
+                "dataChannels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "dataChannels"
+              ],
+              "additionalProperties": false
+            },
+            "limits": {
+              "type": "object",
+              "properties": {
+                "linkGraceMs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "linkGraceMs"
+              ],
+              "additionalProperties": false
+            },
+            "snapshot": {
+              "type": "object",
+              "properties": {
+                "lines": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "cos",
+                          "session",
+                          "test"
+                        ]
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "subtitle": {
+                        "type": "string"
+                      },
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "idle",
+                          "working",
+                          "offline"
+                        ]
+                      },
+                      "unheard": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "kind",
+                      "title",
+                      "state",
+                      "unheard"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "calls": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "callId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "lineId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "deviceId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "connecting",
+                          "active",
+                          "ending"
+                        ]
+                      },
+                      "since": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "callId",
+                      "lineId",
+                      "deviceId",
+                      "state",
+                      "since"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "lines",
+                "calls"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "protocol",
+            "host",
+            "mediaPlan",
+            "limits",
+            "snapshot"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
+              "const": "snapshot"
+            },
+            "snapshot": {
+              "type": "object",
+              "properties": {
+                "lines": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "cos",
+                          "session",
+                          "test"
+                        ]
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "subtitle": {
+                        "type": "string"
+                      },
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "idle",
+                          "working",
+                          "offline"
+                        ]
+                      },
+                      "unheard": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "kind",
+                      "title",
+                      "state",
+                      "unheard"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "calls": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "callId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "lineId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "deviceId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "connecting",
+                          "active",
+                          "ending"
+                        ]
+                      },
+                      "since": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "callId",
+                      "lineId",
+                      "deviceId",
+                      "state",
+                      "since"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "lines",
+                "calls"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "snapshot"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
+              "const": "lines"
+            },
+            "lines": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "cos",
+                      "session",
+                      "test"
+                    ]
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "subtitle": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "idle",
+                      "working",
+                      "offline"
+                    ]
+                  },
+                  "unheard": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "id",
+                  "kind",
+                  "title",
+                  "state",
+                  "unheard"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "lines"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
+              "const": "call.accepted"
+            },
+            "callId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "media": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "webrtc"
+                },
+                "sdp": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 65536
+                }
+              },
+              "required": [
+                "kind",
+                "sdp"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "callId",
+            "media"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
+              "const": "call.rejected"
+            },
+            "callId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "code": {
+              "type": "string",
+              "enum": [
+                "busy",
+                "unknown-line",
+                "provider-unavailable",
+                "not-logged-in",
+                "too-old",
+                "quota",
+                "bad-media",
+                "no-answer",
+                "internal"
+              ]
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "callId",
+            "code",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
+              "const": "call.ended"
+            },
+            "callId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "hangup",
+                "idle",
+                "taken-over",
+                "link-lost",
+                "provider-closed",
+                "error"
+              ]
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "callId",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
+              "const": "event"
+            },
+            "at": {
+              "type": "string"
+            },
+            "lineId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "callId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "event": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "transcript"
+                    },
+                    "role": {
+                      "type": "string",
+                      "enum": [
+                        "user",
+                        "assistant"
+                      ]
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "final": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "role",
+                    "text",
+                    "final"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "delegation"
+                    },
+                    "delegationId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "sent",
+                        "working",
+                        "done",
+                        "question",
+                        "failed",
+                        "cancelled"
+                      ]
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "delegationId",
+                    "state"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "attention"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "const": "result-waiting"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "delegationId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "kind",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "at",
+            "lineId",
+            "event"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
+              "const": "error"
+            },
+            "code": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "fatal": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "code",
+            "message",
+            "fatal"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

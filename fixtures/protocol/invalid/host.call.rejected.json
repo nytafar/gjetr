@@ -1,0 +1,7 @@
+{
+  "v": 1,
+  "t": "call.rejected",
+  "callId": "c-1",
+  "code": "nope",
+  "message": "x"
+}

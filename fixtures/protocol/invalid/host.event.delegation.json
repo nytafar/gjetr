@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "t": "event",
+  "at": "x",
+  "lineId": "cos",
+  "event": {
+    "type": "delegation",
+    "delegationId": "d-1",
+    "state": "maybe"
+  }
+}

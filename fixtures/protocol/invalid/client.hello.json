@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "t": "hello",
+  "protocols": [],
+  "app": {
+    "name": "x",
+    "version": "0"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "t": "event",
+  "at": "2026-12-12T10:00:03.000Z",
+  "lineId": "cos",
+  "event": {
+    "type": "attention",
+    "kind": "result-waiting",
+    "text": "Chief of Staff har et svar",
+    "delegationId": "d-1"
+  }
+}

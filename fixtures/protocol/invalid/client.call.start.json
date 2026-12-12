@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "t": "call.start",
+  "callId": "c-1",
+  "lineId": "cos",
+  "media": {
+    "kind": "webrtc"
+  }
+}

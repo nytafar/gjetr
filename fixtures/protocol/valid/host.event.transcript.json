@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "t": "event",
+  "at": "2026-12-12T10:00:01.000Z",
+  "lineId": "cos",
+  "callId": "c-1",
+  "event": {
+    "type": "transcript",
+    "role": "user",
+    "text": "Hei",
+    "final": true
+  }
+}

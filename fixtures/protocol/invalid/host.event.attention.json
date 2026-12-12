@@ -1,0 +1,11 @@
+{
+  "v": 2,
+  "t": "event",
+  "at": "x",
+  "lineId": "cos",
+  "event": {
+    "type": "attention",
+    "kind": "result-waiting",
+    "text": "x"
+  }
+}

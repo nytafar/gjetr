@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "t": "lines",
+  "lines": [
+    {
+      "id": "cos",
+      "kind": "cos",
+      "title": "Chief of Staff",
+      "state": "idle",
+      "unheard": 1
+    }
+  ]
+}

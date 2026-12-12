@@ -1,0 +1,7 @@
+{
+  "v": 1,
+  "t": "error",
+  "code": "bad-message",
+  "message": "call.start: media.sdp required",
+  "fatal": false
+}

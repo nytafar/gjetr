@@ -1,0 +1,39 @@
+{
+  "v": 1,
+  "t": "welcome",
+  "protocol": 1,
+  "host": {
+    "id": "h-oma",
+    "name": "oma",
+    "version": "0.1.0"
+  },
+  "mediaPlan": {
+    "kind": "webrtc",
+    "dataChannels": [
+      "oai-events"
+    ]
+  },
+  "limits": {
+    "linkGraceMs": 30000
+  },
+  "snapshot": {
+    "lines": [
+      {
+        "id": "cos",
+        "kind": "cos",
+        "title": "Chief of Staff",
+        "state": "idle",
+        "unheard": 1
+      }
+    ],
+    "calls": [
+      {
+        "callId": "c-1",
+        "lineId": "cos",
+        "deviceId": "d-phone",
+        "state": "active",
+        "since": "2026-12-12T10:00:00.000Z"
+      }
+    ]
+  }
+}

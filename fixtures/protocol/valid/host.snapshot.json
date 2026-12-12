@@ -1,0 +1,24 @@
+{
+  "v": 1,
+  "t": "snapshot",
+  "snapshot": {
+    "lines": [
+      {
+        "id": "cos",
+        "kind": "cos",
+        "title": "Chief of Staff",
+        "state": "idle",
+        "unheard": 1
+      }
+    ],
+    "calls": [
+      {
+        "callId": "c-1",
+        "lineId": "cos",
+        "deviceId": "d-phone",
+        "state": "active",
+        "since": "2026-12-12T10:00:00.000Z"
+      }
+    ]
+  }
+}

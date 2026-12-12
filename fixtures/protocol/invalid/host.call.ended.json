@@ -1,0 +1,6 @@
+{
+  "v": 1,
+  "t": "call.ended",
+  "callId": "c-1",
+  "reason": "bored"
+}

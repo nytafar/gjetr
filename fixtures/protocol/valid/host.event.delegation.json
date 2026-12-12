@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "t": "event",
+  "at": "2026-12-12T10:00:02.000Z",
+  "lineId": "cos",
+  "event": {
+    "type": "delegation",
+    "delegationId": "d-1",
+    "state": "done",
+    "text": "Tre terminaler kjører."
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "t": "event",
+  "at": "x",
+  "lineId": "cos",
+  "event": {
+    "type": "transcript",
+    "role": "system",
+    "text": "x",
+    "final": true
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "t": "call.accepted",
+  "callId": "c-1",
+  "media": {
+    "kind": "webrtc",
+    "sdp": ""
+  }
+}

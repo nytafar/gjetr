@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "t": "lines",
+  "lines": [
+    {
+      "id": "cos",
+      "kind": "phone",
+      "title": "x",
+      "state": "idle",
+      "unheard": 0
+    }
+  ]
+}
