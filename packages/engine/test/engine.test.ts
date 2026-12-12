@@ -331,7 +331,7 @@ describe('delegation and speech', () => {
 		v.handoff('h1', 'Tell terminaler');
 		v.handoff('h1', 'Tell terminaler');
 		await settle();
-		expect(ft.requests).toEqual([{ lineId: 'cos', req: { id: 'h1', text: 'Tell terminaler' } }]);
+		expect(ft.requests).toEqual([{ lineId: 'cos', req: { id: 'h1', text: 'Tell terminaler', via: 'call' } }]);
 		// user still talking when the answer arrives: nothing said yet
 		v.user('og en ting til', false);
 		ft.push('h1', { type: 'accepted' });
@@ -444,6 +444,16 @@ describe('delegation and speech', () => {
 		// The asker got the answer as text: no attention, not unheard on the next call.
 		expect(evs.some((e) => e.type === 'attention')).toBe(false);
 		expect(t.store.all.at(-1)).toMatchObject({ kind: 'said', delegationId: 'd1' });
+	});
+
+	it('tells the target a line.send was typed, also during a call on the line', async () => {
+		const ft = fakeTargets();
+		const t = setup({ targets: ft });
+		const d = await t.connect();
+		await d.send({ t: 'line.send', lineId: 'cos', delegationId: 'd1', text: 'hei' });
+		await t.call(d);
+		await d.send({ t: 'line.send', lineId: 'cos', delegationId: 'd2', text: 'og så' });
+		expect(ft.requests.map((r) => r.req)).toEqual([{ id: 'd1', text: 'hei', via: 'text' }, { id: 'd2', text: 'og så', via: 'text' }]);
 	});
 
 	it('line.send during a call on that line is spoken on the call', async () => {

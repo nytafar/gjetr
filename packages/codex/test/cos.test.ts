@@ -62,6 +62,23 @@ describe('cosTargets', () => {
 		]);
 	});
 
+	it('tells CoS the request id, whether it came on a call or typed, and which other requests are still open', async () => {
+		const { fake, cos } = await setup({ turnDelayMs: 30 });
+		await Promise.all([
+			collect(cos.delegate('cos', { id: 'd1', text: 'Si til api at den skal fortsette', via: 'call' })),
+			collect(cos.delegate('cos', { id: 'd2', text: 'Hvordan går det med   ios-økta på Mac-en nå?', via: 'call' })),
+			collect(cos.delegate('cos', { id: 'd3', text: 'sjekk CI', via: 'text' })),
+		]);
+		const inputs = fake.core.calls('turn/start').map((c) => c.params.input[0].text as string);
+		expect(inputs).toEqual([
+			'Forespørsel d1, på samtale. Andre åpne forespørsler: d2 «Hvordan går det med ios-økta …», d3 «sjekk CI».\n'
+				+ 'Lasse sa (talegjenkjenning, kan ha feil): «Si til api at den skal fortsette»',
+			'Forespørsel d2, på samtale. Andre åpne forespørsler: d3 «sjekk CI».\n'
+				+ 'Lasse sa (talegjenkjenning, kan ha feil): «Hvordan går det med   ios-økta på Mac-en nå?»',
+			'Forespørsel d3, skrevet. Ingen andre åpne forespørsler.\nLasse skrev: «sjekk CI»',
+		]);
+	});
+
 	it('runs the thread on the configured model and tier, and each turn at the configured effort', async () => {
 		const { fake, cos } = await setup({}, null, { model: 'gpt-6.2-sol', effort: 'medium', serviceTier: 'priority' });
 		await collect(cos.delegate('cos', { id: 'd1', text: 'en' }));

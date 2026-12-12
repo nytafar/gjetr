@@ -66,8 +66,24 @@ export function statusWord(text: string): DelegationOutcome | undefined {
 	return m ? STATUS_WORDS[m[1]!.toLowerCase()] : undefined;
 }
 
-export function formatRequest(req: DelegationRequest): string {
-	return `Lasse sa (talegjenkjenning, kan ha feil): «${req.text}»`;
+/** The first words of a request, to name it in a context line. */
+function firstWords(text: string, n = 5): string {
+	const words = text.trim().split(/\s+/);
+	return words.length > n ? `${words.slice(0, n).join(' ')} …` : words.join(' ');
+}
+
+/**
+ * One CoS turn's input: a context line (the request's id, whether it came on a call or typed, the
+ * other requests on the line still open, by id and first words) so CoS can see repeats and
+ * corrections without guessing, then Lasse's words.
+ */
+export function formatRequest(req: DelegationRequest, open: readonly DelegationRequest[] = []): string {
+	const via = req.via === 'call' ? ', på samtale' : req.via === 'text' ? ', skrevet' : '';
+	const others = open.length
+		? `Andre åpne forespørsler: ${open.map((o) => `${o.id} «${firstWords(o.text)}»`).join(', ')}.`
+		: 'Ingen andre åpne forespørsler.';
+	const words = req.via === 'text' ? `Lasse skrev: «${req.text}»` : `Lasse sa (talegjenkjenning, kan ha feil): «${req.text}»`;
+	return `Forespørsel ${req.id}${via}. ${others}\n${words}`;
 }
 
 export function cosTargets(opts: CosOptions): Targets & { readonly busy: boolean } {
@@ -154,7 +170,7 @@ export function cosTargets(opts: CosOptions): Targets & { readonly busy: boolean
 			const r = await server.request<{ turn: { id: string } }>('turn/start', {
 				threadId,
 				clientUserMessageId: job.req.id,
-				input: [{ type: 'text', text: formatRequest(job.req), text_elements: [] }],
+				input: [{ type: 'text', text: formatRequest(job.req, queue.filter((j) => !j.cancelled).map((j) => j.req)), text_elements: [] }],
 				...(opts.effort ? { effort: opts.effort } : {}),
 			}, { timeoutMs: 30_000 });
 			job.turnId = r.turn.id;

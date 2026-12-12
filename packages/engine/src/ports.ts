@@ -61,6 +61,8 @@ export class VoiceOpenError extends Error {
 export interface DelegationRequest {
 	id: string;
 	text: string;
+	/** Handed off by the voice on a call, or typed (`line.send`). */
+	via?: 'call' | 'text';
 }
 
 export type DelegationEvent =
