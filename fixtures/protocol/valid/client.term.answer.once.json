@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "t": "term.answer",
+  "reqId": "cli-4",
+  "addr": "t7",
+  "requestId": "b1:1:0",
+  "answer": "approve",
+  "once": true
+}

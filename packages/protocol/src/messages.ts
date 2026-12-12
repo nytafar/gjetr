@@ -258,6 +258,14 @@ export const SessionComplete = m('session.complete', { reqId: id, sessionKey, tr
 export const SessionItem = m('session.item', { reqId: id, sessionKey, turnId: id, key: id, callId: id.optional() });
 /** From a notification's Approve/Deny → session.answered | error{request-gone}. */
 export const TermDecide = m('term.decide', { reqId: id, addr, requestId: z.string().min(1).max(300), decision: z.enum(['approve', 'deny']) });
+/** What waits on an answer (the CLI's `gjetr-live pending`): one terminal, or every one → term.waiting. */
+export const TermPending = m('term.pending', { reqId: id, addr: addr.optional() });
+/**
+ * The CLI's `gjetr-live answer` (voice and CoS, 05 §7): approve or deny the request shown now, through the
+ * host's engine with its claim, request-id check and «Krev trykk» gate. approve is the lasting option
+ * when Codex offers one, unless `once`. → session.answered | error{request-gone | tap-required | unsupported | unavailable}.
+ */
+export const TermAnswer = m('term.answer', { reqId: id, addr, requestId: z.string().min(1).max(300), answer: z.enum(['approve', 'deny']), once: z.boolean().optional() });
 /** «Krev trykk for godkjenning» → host.settings to every link, and ack. */
 export const HostSetting = m('host.setting', { reqId: id, requireTap: z.boolean() });
 /** → term.started | error. machine: omitted = the host's own. prompt: Claude's first message (managed Codex takes its first message through session.prompt). */
@@ -329,6 +337,11 @@ export const SessionCompletions = m('session.completions', {
 export const SessionItemData = m('session.itemData', { reqId: id, text: z.string(), cut: Cut.optional() });
 /** At welcome (feature session) and on every change. */
 export const HostSettings = m('host.settings', { requireTap: z.boolean() });
+/** Answer to term.pending: each terminal that waits, with the card it shows (the same as session.*'s pending). */
+export const TermWaiting = m('term.waiting', {
+	reqId: id,
+	waiting: z.array(z.object({ addr, name: z.string().max(200).optional(), request: PendingRequest })).max(200),
+});
 export const TermStarted = m('term.started', { reqId: id, addr, lineId: id.optional() });
 export const ClaudeHookState = m('claude.hook.state', {
 	reqId: id,
@@ -349,13 +362,13 @@ export const ClientMessage = z.discriminatedUnion('t', [
 	Hello, Sync, CallStart, CallStateMsg, CallEnd, LineSend, LineRead, LineHistoryRequest, LineHeard,
 	WorkspaceSync, TermLooking, TermMark, TermAttach, TermDetach,
 	SessionOpen, SessionClose, SessionEarlier, SessionPrompt, SessionQueue, SessionAnswer, SessionInterrupt, SessionSetting,
-	SessionComplete, SessionItem, TermDecide, HostSetting, TermStart, TermStop, UiFocus, ClaudeHook,
+	SessionComplete, SessionItem, TermDecide, TermPending, TermAnswer, HostSetting, TermStart, TermStop, UiFocus, ClaudeHook,
 ]);
 export const HostMessage = z.discriminatedUnion('t', [
 	Welcome, SnapshotMsg, Lines, CallAccepted, CallRejected, CallEnded, EventMsg, ErrorMsg, LineScreen, LineHistory,
 	Ack, Workspace, WorkspacePatch, TermAttached, TermClosed,
 	SessionSnapshot, SessionPatch, SessionPage, SessionAnswered, SessionClosed, SessionCompletions, SessionItemData,
-	HostSettings, TermStarted, ClaudeHookState,
+	HostSettings, TermWaiting, TermStarted, ClaudeHookState,
 ]);
 
 export type MediaPlan = z.infer<typeof MediaPlan>;

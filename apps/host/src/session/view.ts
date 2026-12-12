@@ -107,6 +107,15 @@ export function codexDecisions(r: CodexRequest, version: string | undefined): Co
 	return out;
 }
 
+/** What a decision is in words, for «Sendt: …». */
+export const DECISION_TEXT: Record<CodexDecision, string> = {
+	accept: 'Tillat (accept)',
+	acceptForSession: 'Tillat for økta (acceptForSession)',
+	acceptWithExecpolicyAmendment: 'Tillat alltid (acceptWithExecpolicyAmendment)',
+	decline: 'Avslå (decline)',
+	cancel: 'Avslå og stopp (cancel)',
+};
+
 /** Deny: decline (the turn goes on), else cancel (the turn stops), else nothing to say no with. */
 export function denyDecision(decisions: readonly CodexDecision[]): CodexDecision | null {
 	if (decisions.includes('decline')) return 'decline';

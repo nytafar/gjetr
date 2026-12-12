@@ -222,7 +222,7 @@ describe('SessionService: managed Codex', () => {
 		await t.step();
 		t.server.push({ id: 9, method: 'item/commandExecution/requestApproval', params: { threadId: 'th', turnId: 'tu1', itemId: 'cx', command: 'ls', cwd: '/w', availableDecisions: ['accept', 'acceptForSession'] } });
 		await t.step();
-		const id = t.svc.engine.pending('t2')!.id;
+		const id = (await t.svc.engine.pending('t2'))!.id;
 		expect(await t.svc.engine.answer('t2', id, 'approve', 'voice')).toMatchObject({ outcome: 'sent', sent: 'Tillat for økta (acceptForSession)' });
 		expect(t.server.replies).toEqual([{ id: 9, result: { decision: 'acceptForSession' } }]);
 	});
@@ -260,7 +260,7 @@ describe('SessionService: Codex 0.174 decisions (recorded)', () => {
 		const amend = recorded(0);
 		t.server.push(amend.request);
 		await t.step();
-		const card = t.svc.engine.pending('t2');
+		const card = (await t.svc.engine.pending('t2'));
 		expect(card).toMatchObject({
 			kind: 'codex-command',
 			decisions: ['accept', 'acceptWithExecpolicyAmendment', 'decline', 'cancel'],
@@ -294,7 +294,7 @@ describe('SessionService: Codex 0.174 decisions (recorded)', () => {
 		const decline = recorded(1);
 		tested.t.server.push(decline.request);
 		await tested.t.step();
-		expect(tested.t.svc.engine.pending('t2')).toMatchObject({ decisions: ['accept', 'acceptWithExecpolicyAmendment', 'decline', 'cancel'] });
+		expect((await tested.t.svc.engine.pending('t2'))).toMatchObject({ decisions: ['accept', 'acceptWithExecpolicyAmendment', 'decline', 'cancel'] });
 		await tested.phone.send({ t: 'term.decide', reqId: 'd1', addr: 't2', requestId: tested.phone.held().pending!.id, decision: 'deny' });
 		expect(tested.phone.of('session.answered').at(-1)).toMatchObject({ reqId: 'd1', ok: true, sent: 'Avslå (decline)' });
 		expect(tested.t.server.replies).toEqual([decline.reply]);
@@ -304,7 +304,7 @@ describe('SessionService: Codex 0.174 decisions (recorded)', () => {
 		const cancel = recorded(2);
 		untested.t.server.push(cancel.request);
 		await untested.t.step();
-		const card = untested.t.svc.engine.pending('t2')!;
+		const card = (await untested.t.svc.engine.pending('t2'))!;
 		expect(card).toMatchObject({ decisions: ['accept', 'acceptWithExecpolicyAmendment', 'cancel'] });
 		expect(untested.t.svc.extras(parseTerminal(codexTerms[1])!).request).toMatchObject({ decidable: true });
 		expect(await untested.t.svc.engine.answer('t2', card.id, 'deny', 'voice')).toMatchObject({ outcome: 'sent', sent: 'Avslå og stopp (cancel)' });
@@ -315,9 +315,9 @@ describe('SessionService: Codex 0.174 decisions (recorded)', () => {
 		const { t } = await opened('0.175.0');
 		t.server.push({ id: 3, method: 'item/commandExecution/requestApproval', params: { threadId: 'th', turnId: 'tu1', itemId: 'cz', command: 'ls', cwd: '/w', availableDecisions: ['accept'] } });
 		await t.step();
-		expect(t.svc.engine.pending('t2')).toMatchObject({ decisions: ['accept'] });
+		expect((await t.svc.engine.pending('t2'))).toMatchObject({ decisions: ['accept'] });
 		expect(t.svc.extras(parseTerminal(codexTerms[1])!).request).toMatchObject({ decidable: false });
-		expect(await t.svc.engine.answer('t2', t.svc.engine.pending('t2')!.id, 'deny', 'voice')).toMatchObject({ outcome: 'refused', code: 'unsupported' });
+		expect(await t.svc.engine.answer('t2', (await t.svc.engine.pending('t2'))!.id, 'deny', 'voice')).toMatchObject({ outcome: 'refused', code: 'unsupported' });
 		expect(t.server.replies).toEqual([]);
 	});
 
@@ -381,12 +381,13 @@ describe('SessionService: Codex 0.174 decisions (recorded)', () => {
 
 	it('lets go of a session it opened for engine.* or term.decide once used', async () => {
 		const t = await setup(codexTerms);
-		expect(t.svc.engine.pending('t2')).toBeNull();
-		await t.step();
+		// Cold: engine.pending opens the session, waits for thread/resume and the request Codex replays after it.
+		const cold = t.svc.engine.pending('t2');
+		await t.step(100);
 		expect(t.server.link.opens).toBe(1);
 		t.server.push(recorded(0).request);
-		await t.step();
-		const id = t.svc.engine.pending('t2')!.id;
+		await t.step(300);
+		const id = (await cold)!.id;
 		expect(await t.svc.engine.answer('t2', id, 'approve', 'cos')).toMatchObject({ outcome: 'sent' });
 		await t.step(LINGER_MS + 1000);
 		expect(t.server.link.closes).toBe(1);
@@ -398,6 +399,41 @@ describe('SessionService: Codex 0.174 decisions (recorded)', () => {
 		expect(t.server.link.opens).toBe(2);
 		await t.step(LINGER_MS + 1000);
 		expect(t.server.link.closes).toBe(2);
+	});
+
+	it('the CLI reads the card with term.pending and answers with term.answer: lasting, --once, the id check and the gate', async () => {
+		const { t } = await opened();
+		const amend = recorded(0);
+		t.server.push(amend.request);
+		await t.step();
+		const cli = t.link('cli');
+		await cli.send({ t: 'term.pending', reqId: 'p1' });
+		await t.step(300);
+		// t2 reports idle here, so the list has it because its open session shows a card.
+		const w = cli.of('term.waiting').at(-1)!;
+		expect(w.waiting).toMatchObject([{ addr: 't2', request: { kind: 'codex-command', amendment: "/usr/bin/bash -lc 'echo amend >> /rig/count && echo 42'" } }]);
+		const id = w.waiting[0]!.request.id;
+
+		await cli.send({ t: 'term.answer', reqId: 'x1', addr: 't2', requestId: 'stale', answer: 'approve' });
+		expect(cli.of('session.answered').at(-1)).toMatchObject({ reqId: 'x1', ok: false, outcome: 'gone' });
+		t.setTap(true);
+		await cli.send({ t: 'term.answer', reqId: 'x2', addr: 't2', requestId: id, answer: 'approve' });
+		expect(cli.of('error').at(-1)).toMatchObject({ reqId: 'x2', code: 'tap-required' });
+		expect(t.server.replies).toEqual([]);
+		t.setTap(false);
+		await cli.send({ t: 'term.answer', reqId: 'x3', addr: 't2', requestId: id, answer: 'approve' });
+		expect(cli.of('session.answered').at(-1)).toMatchObject({ reqId: 'x3', ok: true, sent: 'Tillat alltid (acceptWithExecpolicyAmendment)' });
+		expect(t.server.replies).toEqual([amend.reply]);
+		await cli.send({ t: 'term.answer', reqId: 'x4', addr: 't2', requestId: id, answer: 'deny' });
+		expect(cli.of('session.answered').at(-1)).toMatchObject({ reqId: 'x4', ok: false, outcome: 'gone' });
+
+		// «Bare denne gangen»: --once is the plain accept.
+		const once = await opened();
+		once.t.server.push(recorded(0).request);
+		await once.t.step();
+		const c2 = once.t.link('cli');
+		await c2.send({ t: 'term.answer', reqId: 'y1', addr: 't2', requestId: id, answer: 'approve', once: true });
+		expect(once.t.server.replies).toEqual([{ id: 0, result: { decision: 'accept' } }]);
 	});
 
 	it('refuses the amendment when Codex did not offer one', async () => {

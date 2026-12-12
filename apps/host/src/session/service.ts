@@ -17,7 +17,7 @@ import type { TermExtras } from '../herdr/workspaceFeed.ts';
 import { readBindings, type ManagedBinding, type ManagedCodex } from './managed.ts';
 import { ThreadConversation } from './thread.ts';
 import { TranscriptConversation } from './transcript.ts';
-import { claudeCard, codexCard, CODEX_MODES, codexReply, decidable, denyDecision, lastingDecision, recentTexts, sameWords, sessionInfo, summaryOf, type CodexModels, type CodexSent } from './view.ts';
+import { claudeCard, codexCard, CODEX_MODES, codexReply, decidable, DECISION_TEXT, denyDecision, lastingDecision, recentTexts, sameWords, sessionInfo, summaryOf, type CodexModels, type CodexSent } from './view.ts';
 import type { AppServer } from '@gjetr-live/codex';
 
 export const CLAUDE_LABEL = 'obsidian-herdr.session';
@@ -26,6 +26,8 @@ export const LINGER_MS = 30_000;
 export const LINGER_BLOCKED_MS = 5 * 60_000;
 export const ROW_LAND_MS = 20_000;
 export const MAX_OPEN_PER_LINK = 4;
+/** How long engine.* waits for a cold session's source to load. */
+export const READY_MS = 8_000;
 const SNAPSHOT_BYTES = 192 * 1024;
 
 export const WHY = {
@@ -134,9 +136,13 @@ const DEVICE_KINDS = new Set(['phone', 'watch', 'local', 'mod']);
 
 export function createSessionService(d: SessionDeps): SessionFeature & {
 	engine: {
-		pending(addr: string): PendingRequest | null;
+		/** The card a terminal shows now, once its source has loaded (a cold session is opened and waited for). */
+		pending(addr: string): Promise<PendingRequest | null>;
+		/** Every terminal waiting on an answer that Økt can show (or the one at `addr`), with its card. */
+		waiting(addr?: string): Promise<Array<{ addr: string; name?: string; request: PendingRequest }>>;
 		prompt(addr: string, text: string, origin: 'voice' | 'cos'): Promise<Receipt>;
-		answer(addr: string, requestId: string, answer: WaitingAnswer | 'approve' | 'deny', origin: 'voice' | 'cos'): Promise<AnswerResult>;
+		/** approve is the lasting option when one is offered (05 §7), the plain one with `once`. */
+		answer(addr: string, requestId: string, answer: WaitingAnswer | 'approve' | 'deny', origin: 'voice' | 'cos' | 'cli', opts?: { once?: boolean }): Promise<AnswerResult>;
 		read(addr: string): Turn | null;
 	};
 	/** For tests and the CoS hc guard: is this terminal waiting on an answer now? */
@@ -515,14 +521,6 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		await d.request('terminal.interrupt', { terminal: s.target.addr });
 	}
 
-	const DECISION_TEXT: Record<CodexDecision, string> = {
-		accept: 'Tillat (accept)',
-		acceptForSession: 'Tillat for økta (acceptForSession)',
-		acceptWithExecpolicyAmendment: 'Tillat alltid (acceptWithExecpolicyAmendment)',
-		decline: 'Avslå (decline)',
-		cancel: 'Avslå og stopp (cancel)',
-	};
-
 	/** One answer to the request shown now. `requestId` must still be it; the first claim wins (U120). */
 	async function answer(s: Sess, requestId: string, a: WaitingAnswer): Promise<AnswerResult> {
 		const p = pendingOf(s);
@@ -768,6 +766,63 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		if (s && sessions.get(s.key) === s && !s.links.size) release(s);
 	}
 
+	/** Waits (up to READY_MS) for a borrowed session's source to load, and a moment more for a replayed request. */
+	async function ready(s: Sess): Promise<void> {
+		if (!s.conv || s.conv.loaded) return;
+		const end = d.clock.now() + READY_MS;
+		while (!s.conv.loaded && d.clock.now() < end) await new Promise((r) => d.clock.after(100, () => r(undefined)));
+		// Codex replays a waiting request right after thread/resume answers.
+		await new Promise((r) => d.clock.after(200, () => r(undefined)));
+	}
+
+	async function engineAnswer(addr: string, requestId: string, a: WaitingAnswer | 'approve' | 'deny', origin: string, once: boolean): Promise<AnswerResult> {
+		// Voice, CoS and the CLI answer only with «Krev trykk» off (04 §6).
+		if (d.settings.get().requireTap) return { outcome: 'refused', code: 'tap-required', error: WHY.tapRequired };
+		const s = borrow(addr);
+		if (!s) return { outcome: 'gone', code: 'request-gone', error: 'Allerede besvart' };
+		try {
+			await ready(s);
+			let w: WaitingAnswer;
+			if (a === 'approve' || a === 'deny') {
+				const p = pendingOf(s)?.card;
+				const decisions = p?.kind === 'codex-command' ? p.decisions : [];
+				// «Tillat alltid er gullstandarden»: the lasting approval when one is offered (§7, §11), unless «bare denne gangen».
+				w = { t: 'codex', decision: a === 'deny' ? (denyDecision(decisions) ?? 'decline') : once ? 'accept' : lastingDecision(decisions) };
+			} else w = a;
+			log('info', `session: ${origin} answers ${requestId} on ${addr}`);
+			return await answer(s, requestId, w);
+		} finally {
+			giveBack(s);
+		}
+	}
+
+	async function enginePending(addr: string): Promise<PendingRequest | null> {
+		const s = borrow(addr);
+		if (!s) return null;
+		try {
+			await ready(s);
+			return pendingOf(s)?.card ?? null;
+		} finally {
+			giveBack(s);
+		}
+	}
+
+	async function engineWaiting(addr?: string): Promise<Array<{ addr: string; name?: string; request: PendingRequest }>> {
+		const terms = addr ? [d.herdr.terminal(addr)].filter((t): t is HerdrTerminal => !!t) : d.herdr.terminals();
+		const out: Array<{ addr: string; name?: string; request: PendingRequest }> = [];
+		for (const t of terms) {
+			if (t.state !== 'live' || (!addr && t.labels['gjetr.codex.role'] === 'server' && bindings.get(t.labels['gjetr.codex'] ?? '')?.tui)) continue;
+			const tg = targetOf(t, bindings);
+			if (tg.via !== 'thread' && tg.via !== 'transcript') continue;
+			// Without an addr: the ones hc says are blocked, and the ones whose open session has a card.
+			const known = sessions.get(tg.key);
+			if (!addr && t.status?.state !== 'blocked' && !(known && pendingOf(known))) continue;
+			const request = await enginePending(t.address);
+			if (request) out.push({ addr: t.address, ...(t.name ? { name: t.name } : {}), request });
+		}
+		return out;
+	}
+
 	function broadcastSettings(): void {
 		const requireTap = d.settings.get().requireTap;
 		for (const ls of links) if (ls.link.features.has('session')) ls.link.send({ t: 'host.settings', requireTap });
@@ -838,6 +893,16 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 							const decision = m.decision === 'approve' ? 'accept' : (denyDecision(decisions) ?? 'decline');
 							return run(onAnswer(ls, m.reqId, s, m.requestId, { t: 'codex', decision }).finally(() => giveBack(s)));
 						}
+						case 'term.pending':
+							// The CLI's `gjetr-live pending` (CoS reads what it would approve).
+							return run(engineWaiting(m.addr).then((waiting) => ls.link.send({ t: 'term.waiting', reqId: m.reqId, waiting })));
+						case 'term.answer':
+							// The CLI's `gjetr-live answer`: the engine's way, with its gate, claim and lasting option.
+							return run(engineAnswer(m.addr, m.requestId, m.answer, `${link.device.kind} ${link.device.name}`, m.once === true).then((r) => {
+								if (r.outcome === 'sent') return ls.link.send({ t: 'session.answered', reqId: m.reqId, ok: true, outcome: 'sent', ...(r.sent ? { sent: r.sent } : {}) });
+								if (r.code === 'request-gone' || r.outcome === 'gone') return ls.link.send({ t: 'session.answered', reqId: m.reqId, ok: false, outcome: 'gone', error: r.error ?? 'Allerede besvart' });
+								return err(ls, m.reqId, r.code ?? 'unavailable', r.error ?? 'Ble ikke sendt.');
+							}));
 						case 'host.setting':
 							if (!DEVICE_KINDS.has(link.device.kind)) return err(ls, m.reqId, 'tap-required', 'Innstillingen endres fra appen.');
 							d.settings.set({ requireTap: m.requireTap });
@@ -873,14 +938,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			return !!(s && pendingOf(s));
 		},
 		engine: {
-			pending(addr) {
-				const s = borrow(addr);
-				try {
-					return s ? (pendingOf(s)?.card ?? null) : null;
-				} finally {
-					giveBack(s);
-				}
-			},
+			pending: enginePending,
+			waiting: engineWaiting,
 			read(addr) {
 				const s = borrow(addr);
 				try {
@@ -903,24 +962,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 					giveBack(s);
 				}
 			},
-			async answer(addr, requestId, a, origin) {
-				// Voice and CoS answer only with «Krev trykk» off (04 §6).
-				if (d.settings.get().requireTap) return { outcome: 'refused', code: 'tap-required', error: WHY.tapRequired };
-				const s = borrow(addr);
-				if (!s) return { outcome: 'gone', code: 'request-gone', error: 'Allerede besvart' };
-				try {
-					let w: WaitingAnswer;
-					if (a === 'approve' || a === 'deny') {
-						const p = pendingOf(s)?.card;
-						const decisions = p?.kind === 'codex-command' ? p.decisions : [];
-						// «Tillat alltid er gullstandarden»: the lasting approval when one is offered (§7, §11).
-						w = { t: 'codex', decision: a === 'deny' ? (denyDecision(decisions) ?? 'decline') : lastingDecision(decisions) };
-					} else w = a;
-					log('info', `session: ${origin} answers ${requestId} on ${addr}`);
-					return await answer(s, requestId, w);
-				} finally {
-					giveBack(s);
-				}
+			answer(addr, requestId, a, origin, opts) {
+				return engineAnswer(addr, requestId, a, origin, opts?.once === true);
 			},
 		},
 	};

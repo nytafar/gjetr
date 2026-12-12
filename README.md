@@ -22,6 +22,9 @@ gjetr-live local &                       # local mode: this machine's mic and sp
 gjetr-live local --electron &            # the same with the Electron client
 gjetr-live toggle                        # call / hang up the CoS (bind it to a key)
 gjetr-live status
+gjetr-live pending [t7]                  what waits on an answer (the card the phone shows)
+gjetr-live answer t7 <requestId> approve # through the host: the lasting option («Tillat alltid») unless --once;
+                                         # refused while «Krev trykk for godkjenning» is on (CoS answers this way)
 ```
 
 Lines: `cos` (the Chief of Staff) and, with `hc` installed, every live Claude Code or Codex terminal in herdr as `hc:<terminal>` (`gjetr-live dial hc:t7`). The phone and watch list them too.

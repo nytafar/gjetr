@@ -8,7 +8,7 @@ import { expect, it } from 'vitest';
 
 const root = join(import.meta.dirname, '../fixtures');
 const DIRS = ['conversation', 'session'];
-const PROTOCOL_05 = /^(client|host)\.(session|term\.(start|started|stop|decide)|host\.setting|ui\.focus|claude\.hook|error\.session|workspace\.patch\.session)/;
+const PROTOCOL_05 = /^(client|host)\.(session|term\.(start|started|stop|decide|pending|answer|waiting)|host\.setting|ui\.focus|claude\.hook|error\.session|workspace\.patch\.session)/;
 const FORBIDDEN: Array<[string, RegExp]> = [
 	['home folder', /\/home\/lasse\b/i],
 	['email', /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}/],

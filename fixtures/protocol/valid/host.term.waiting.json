@@ -1,0 +1,29 @@
+{
+  "v": 1,
+  "t": "term.waiting",
+  "reqId": "cli-1",
+  "waiting": [
+    {
+      "addr": "t7",
+      "name": "demo",
+      "request": {
+        "kind": "codex-command",
+        "id": "b1:1:0",
+        "answerable": {
+          "now": "yes",
+          "voice": true
+        },
+        "command": "/usr/bin/bash -lc 'npm test'",
+        "cwd": "/rig/work",
+        "decisions": [
+          "accept",
+          "acceptWithExecpolicyAmendment",
+          "decline",
+          "cancel"
+        ],
+        "amendment": "/usr/bin/bash -lc 'npm test'",
+        "state": "open"
+      }
+    }
+  ]
+}

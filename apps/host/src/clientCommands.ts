@@ -1,4 +1,4 @@
-// Commands that talk to a running host (`ask`, `status`) or to the local-mode app
+// Commands that talk to a running host (`ask`, `status`, `pending`, `answer`) or to the local-mode app
 // (`dial`, `hangup`, `toggle`, `ptt`) over its control socket.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -21,7 +21,7 @@ function localEndpoint(): string {
 }
 
 /** Connects with the local token and completes hello/welcome. */
-async function connectHost(): Promise<{ link: ClientLink; welcome: Extract<HostMessage, { t: 'welcome' }>; next(pred: (m: HostMessage) => boolean, timeoutMs: number): Promise<HostMessage> }> {
+async function connectHost(features?: string[]): Promise<{ link: ClientLink; welcome: Extract<HostMessage, { t: 'welcome' }>; next(pred: (m: HostMessage) => boolean, timeoutMs: number): Promise<HostMessage> }> {
 	const link = await wsConnect({ after: systemClock.after, timeoutMs: 5000 })(localEndpoint(), { kind: 'cli', name: 'gjetr-live cli' });
 	const waiters: Array<{ pred: (m: HostMessage) => boolean; resolve(m: HostMessage): void }> = [];
 	link.onMessage((m) => {
@@ -34,7 +34,7 @@ async function connectHost(): Promise<{ link: ClientLink; welcome: Extract<HostM
 			waiters.push({ pred, resolve: (m) => { cancel(); resolve(m); } });
 		});
 	const w = next((m) => m.t === 'welcome', 5000);
-	link.send(clientMessage({ t: 'hello', protocols: [PROTOCOL], app: { name: 'gjetr-live-cli', version: VERSION } }));
+	link.send(clientMessage({ t: 'hello', protocols: [PROTOCOL], app: { name: 'gjetr-live-cli', version: VERSION }, ...(features ? { features } : {}) }));
 	const welcome = (await w) as Extract<HostMessage, { t: 'welcome' }>;
 	return { link, welcome, next };
 }
@@ -61,6 +61,72 @@ async function ask(args: string[]): Promise<number> {
 		console.log(m.event.text ?? '');
 		return m.event.state === 'failed' || m.event.state === 'cancelled' ? 1 : 0;
 	}
+	return 1;
+}
+
+type Waiting = Extract<HostMessage, { t: 'term.waiting' }>['waiting'][number];
+
+function printWaiting(w: Waiting): void {
+	const r = w.request;
+	const what = r.kind === 'codex-command' ? r.command : r.kind === 'permission' ? r.title : r.kind === 'question' ? (r.questions[0]?.question ?? '') : r.kind === 'plan' ? 'plan' : r.kind === 'trust' ? r.folder : r.label;
+	console.log(`${w.addr}${w.name ? ` (${w.name})` : ''}  ${r.id}  ${r.kind}: ${what.split('\n')[0]}`);
+	if (r.kind === 'codex-command') {
+		console.log(`  cwd: ${r.cwd}${r.reason ? `\n  reason: ${r.reason}` : ''}`);
+		console.log(`  decisions: ${r.decisions.join(', ')}${r.state !== 'open' ? `  (${r.state})` : ''}`);
+		if (r.amendment) console.log(`  approve adds to Codex's rules (Tillat alltid): ${r.amendment}`);
+	}
+	if (r.answerable.now === 'yes') console.log(`  answer: gjetr-live answer ${w.addr} ${r.id} approve|deny [--once]`);
+	else console.log(`  answer in the terminal${r.answerable.why ? ` (${r.answerable.why})` : ''}`);
+}
+
+/** `pending [addr]`: what waits on an answer, through the host's engine (the same card the phone shows). */
+async function pending(args: string[]): Promise<number> {
+	const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { json: { type: 'boolean' } } });
+	const { link, next } = await connectHost(['session']);
+	const reqId = `cli-${Date.now().toString(36)}`;
+	const got = next((m) => (m.t === 'term.waiting' || m.t === 'error') && 'reqId' in m && m.reqId === reqId, 20_000);
+	link.send(clientMessage({ t: 'term.pending', reqId, ...(positionals[0] ? { addr: positionals[0] } : {}) }));
+	const m = await got;
+	link.close('bye');
+	if (m.t === 'error') {
+		console.error(m.message);
+		return 1;
+	}
+	if (m.t !== 'term.waiting') return 1;
+	if (values.json) console.log(JSON.stringify(m.waiting, null, 2));
+	else if (!m.waiting.length) console.log(positionals[0] ? `${positionals[0]} waits on nothing Økt can see` : 'nothing waits');
+	else for (const w of m.waiting) printWaiting(w);
+	return 0;
+}
+
+/**
+ * `answer <addr> <requestId> approve|deny [--once]`: through the host's engine, so the request id must
+ * still be the one shown, the first answer wins, approve is the lasting option unless --once, and
+ * «Krev trykk for godkjenning» refuses it (exit 3).
+ */
+async function answer(args: string[]): Promise<number> {
+	const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { once: { type: 'boolean' } } });
+	const [addr, requestId, what] = positionals;
+	if (!addr || !requestId || (what !== 'approve' && what !== 'deny')) {
+		console.error('usage: gjetr-live answer <addr> <requestId> approve|deny [--once]');
+		return 2;
+	}
+	const { link, next } = await connectHost(['session']);
+	const reqId = `cli-${Date.now().toString(36)}`;
+	const got = next((m) => (m.t === 'session.answered' || m.t === 'error') && 'reqId' in m && m.reqId === reqId, 30_000);
+	link.send(clientMessage({ t: 'term.answer', reqId, addr, requestId, answer: what, ...(values.once ? { once: true } : {}) }));
+	const m = await got;
+	link.close('bye');
+	if (m.t === 'error') {
+		console.error(m.message);
+		return m.code === 'tap-required' ? 3 : 1;
+	}
+	if (m.t !== 'session.answered') return 1;
+	if (m.ok) {
+		console.log(`sent: ${m.sent ?? what}`);
+		return 0;
+	}
+	console.error(m.error ?? m.outcome ?? 'not sent');
 	return 1;
 }
 
@@ -149,6 +215,8 @@ export async function runClientCommand(cmd: string, args: string[]): Promise<num
 	try {
 		if (cmd === 'ask') return await ask(args);
 		if (cmd === 'status') return await status(args);
+		if (cmd === 'pending') return await pending(args);
+		if (cmd === 'answer') return await answer(args);
 		return await local(cmd, args);
 	} catch (e) {
 		console.error(e instanceof Error ? e.message : String(e));

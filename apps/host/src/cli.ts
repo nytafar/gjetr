@@ -17,6 +17,11 @@ const HELP = `gjetr-live ${VERSION}
   devices ls | devices rm <id|name>            list or revoke paired devices
   ask [--line cos] <text>                      send text to a line and print the answer
   status [--json]                              host, lines and local mode
+  pending [addr] [--json]                      what waits on an answer (the card the phone shows)
+  answer <addr> <requestId> approve|deny [--once]
+                                               answer it through the host: approve is the lasting
+                                               option («Tillat alltid») unless --once; refused (exit 3)
+                                               while «Krev trykk for godkjenning» is on
   local [--electron|--rust] [args]             run local mode (this machine's mic/speaker); the Rust client
                                                by default, or config local.client; --sim and --show run Electron
   dial [line] | hangup | toggle [line] | ptt down|up
@@ -96,6 +101,8 @@ export async function main(argv: string[]): Promise<number> {
 		case 'hangup':
 		case 'toggle':
 		case 'ptt':
+		case 'pending':
+		case 'answer':
 		case 'status': {
 			const { runClientCommand } = await import('./clientCommands.ts');
 			return runClientCommand(cmd, rest);

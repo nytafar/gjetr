@@ -17,7 +17,7 @@ export const SESSION_FEATURES = ['session', 'ui'] as const;
 /** Messages of the session feature; ui.focus belongs to `ui`. */
 const SESSION_MESSAGES = new Set([
 	'session.open', 'session.close', 'session.earlier', 'session.prompt', 'session.queue', 'session.answer', 'session.interrupt', 'session.setting',
-	'session.complete', 'session.item', 'term.decide', 'host.setting', 'term.start', 'term.stop', 'claude.hook',
+	'session.complete', 'session.item', 'term.decide', 'term.pending', 'term.answer', 'host.setting', 'term.start', 'term.stop', 'claude.hook',
 ]);
 
 type HostBody = Parameters<FeatureLink['send']>[0];

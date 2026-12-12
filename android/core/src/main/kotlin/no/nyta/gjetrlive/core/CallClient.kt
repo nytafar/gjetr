@@ -324,6 +324,7 @@ class CallClient(
             is HostMessage.SessionPage -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.SessionAnswered -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.TermStarted -> pending.remove(m.reqId)?.complete(m)
+            is HostMessage.TermWaiting -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.ClaudeHookState -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.SessionCompletions -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.SessionItemData -> pending.remove(m.reqId)?.complete(m)

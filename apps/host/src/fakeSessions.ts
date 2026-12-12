@@ -13,7 +13,8 @@ import { LONG_TURNS, longTurn } from '@gjetr-live/conversation/testing';
 import type { SessionFeature } from './herdr/front.ts';
 import type { TermExtras } from './herdr/workspaceFeed.ts';
 import type { CodexDecision } from '@gjetr-live/conversation';
-import { decidable } from './session/view.ts';
+import type { PendingRequest } from '@gjetr-live/conversation';
+import { decidable, DECISION_TEXT, denyDecision, lastingDecision } from './session/view.ts';
 
 type Msg = Record<string, unknown> & { t: string };
 type Line = { after: number; on?: string; msg: Msg };
@@ -189,6 +190,20 @@ export function fakeSessions(o: { clock: Clock; cases?: Case[] }): SessionFeatur
 							const p = c?.open.pending as { id?: string } | null | undefined;
 							if (!p || p.id !== m.requestId) return err(m.reqId, 'request-gone', 'Allerede besvart');
 							return send({ t: 'session.answered', reqId: m.reqId, ok: true, outcome: 'sent', sent: m.decision === 'approve' ? 'Tillat (accept)' : 'Avslå (decline)' });
+						}
+						case 'term.pending': {
+							const waiting = cases
+								.filter((c) => c.open.pending && (!m.addr || String(c.open.addr) === m.addr))
+								.map((c) => ({ addr: String(c.open.addr), request: c.open.pending as PendingRequest }));
+							return send({ t: 'term.waiting', reqId: m.reqId, waiting });
+						}
+						case 'term.answer': {
+							if (requireTap) return err(m.reqId, 'tap-required', 'Du må svare i appen eller i varselet');
+							const p = byAddr.get(m.addr)?.open.pending as { id?: string; decisions?: CodexDecision[] } | null | undefined;
+							if (!p || p.id !== m.requestId) return send({ t: 'session.answered', reqId: m.reqId, ok: false, outcome: 'gone', error: 'Allerede besvart' });
+							const decisions = p.decisions ?? [];
+							const decision = m.answer === 'deny' ? (denyDecision(decisions) ?? 'decline') : m.once ? 'accept' : lastingDecision(decisions);
+							return send({ t: 'session.answered', reqId: m.reqId, ok: true, outcome: 'sent', sent: DECISION_TEXT[decision] });
 						}
 						case 'host.setting':
 							requireTap = m.requireTap;

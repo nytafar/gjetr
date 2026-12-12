@@ -559,6 +559,35 @@ sealed interface ClientMessage {
         }
     }
 
+    /** What waits on an answer (the host CLI's `gjetr-live pending`); answered by `term.waiting`. */
+    @Serializable @SerialName("term.pending")
+    data class TermPending(val reqId: String, val addr: String? = null) : ClientMessage {
+        init {
+            requireId("reqId", reqId)
+            addr?.let { requireId("addr", it) }
+        }
+    }
+
+    /**
+     * The host CLI's `gjetr-live answer` (voice and CoS, spec 05 §7): through the host's engine, approve is the
+     * lasting option unless [once]; refused with `tap-required` while «Krev trykk» is on. Answered by
+     * `session.answered` or `error`.
+     */
+    @Serializable @SerialName("term.answer")
+    data class TermAnswer(
+        val reqId: String,
+        val addr: String,
+        val requestId: String,
+        val answer: Decision,
+        @Serializable(with = StrictBoolean::class) val once: Boolean? = null,
+    ) : ClientMessage {
+        init {
+            requireId("reqId", reqId)
+            requireId("addr", addr)
+            requireId("requestId", requestId)
+        }
+    }
+
     /** «Krev trykk for godkjenning», stored on the host for every device. */
     @Serializable @SerialName("host.setting")
     data class HostSetting(val reqId: String, @Serializable(with = StrictBoolean::class) val requireTap: Boolean) : ClientMessage {
@@ -922,6 +951,17 @@ sealed interface HostMessage {
     /** The host's settings, at welcome and on change. */
     @Serializable @SerialName("host.settings")
     data class HostSettings(@Serializable(with = StrictBoolean::class) val requireTap: Boolean) : HostMessage
+
+    /** Answer to `term.pending`: each terminal that waits, with its card. */
+    @Serializable @SerialName("term.waiting")
+    data class TermWaiting(val reqId: String, val waiting: List<Waiting>) : HostMessage {
+        init { requireId("reqId", reqId) }
+
+        @Serializable
+        data class Waiting(val addr: String, val name: String? = null, val request: PendingRequest) {
+            init { requireId("addr", addr) }
+        }
+    }
 
     /** Answer to `term.start`. */
     @Serializable @SerialName("term.started")

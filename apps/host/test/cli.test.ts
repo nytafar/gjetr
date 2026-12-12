@@ -46,6 +46,27 @@ describe('gjetr-live cli', () => {
 		expect(out.some((l) => l.includes('cos'))).toBe(true);
 	});
 
+	it('pending lists the cards; answer approves with the lasting option, --once and deny as asked', async () => {
+		host = await serve({ fake: true, hosts: ['127.0.0.1'], port: 0, config: DEFAULT_CONFIG, log: () => {} });
+		let out = capture();
+		expect(await runClientCommand('pending', ['t2'])).toBe(0);
+		const id = '6f1c2d3e-0000-4000-8000-00000000c0de:1:0';
+		expect(out[0]).toBe(`t2  ${id}  codex-command: /usr/bin/bash -lc 'npm test'`);
+		expect(out.join('\n')).toContain(`answer: gjetr-live answer t2 ${id} approve|deny [--once]`);
+		vi.restoreAllMocks();
+		out = capture();
+		expect(await runClientCommand('pending', ['--json'])).toBe(0);
+		expect((JSON.parse(out.join('\n')) as Array<{ addr: string }>).map((w) => w.addr)).toContain('t2');
+		vi.restoreAllMocks();
+		out = capture();
+		expect(await runClientCommand('answer', ['t2', id, 'approve'])).toBe(0);
+		expect(await runClientCommand('answer', ['t2', id, 'approve', '--once'])).toBe(0);
+		expect(await runClientCommand('answer', ['t2', id, 'deny'])).toBe(0);
+		expect(await runClientCommand('answer', ['t2', 'other', 'approve'])).toBe(1);
+		expect(await runClientCommand('answer', ['t2', id, 'maybe'])).toBe(2);
+		expect(out.slice(0, 4)).toEqual(['sent: Tillat (accept)', 'sent: Tillat (accept)', 'sent: Avslå (decline)', 'ERR Allerede besvart']);
+	});
+
 	it('local commands say when local mode is not running', async () => {
 		const out = capture();
 		expect(await runClientCommand('toggle', [])).toBe(1);
