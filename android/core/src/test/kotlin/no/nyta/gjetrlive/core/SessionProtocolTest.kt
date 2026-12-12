@@ -207,6 +207,8 @@ class SessionProtocolTest {
         assertRoundTripClient("""{"v":1,"t":"ui.focus","rev":3,"view":"session","addr":"t7","lineId":"hc:t7","turnId":"u14","requestId":"b:1:r7","following":true}""")
         assertRoundTripClient("""{"v":1,"t":"ui.focus","rev":0,"view":"cos","lineId":"cos"}""")
         rejected { client("""{"v":1,"t":"ui.focus","rev":1,"view":"sideways"}""") }
+        assertRoundTripClient("""{"v":1,"t":"hook.install","reqId":"r","machine":"mac"}""")
+        rejected { client("""{"v":1,"t":"hook.install","reqId":"r","machine":""}""") }
 
         val term = """{"v":1,"t":"workspace.patch","rev":4,"terms":[{"addr":"t7","machine":"x","agent":"codex","isAgent":true,"cwd":"/","attention":"blocked",
             "turn":2,"pinned":false,"session":"codex","request":{"id":"b:1:r7","kind":"codex-command","summary":"npm test","decidable":true}},

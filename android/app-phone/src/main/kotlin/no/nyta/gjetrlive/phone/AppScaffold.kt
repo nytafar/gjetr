@@ -136,6 +136,19 @@ fun AppScaffold(
     }
 
     var toc by remember { mutableStateOf(false) }
+    var newAgent by remember { mutableStateOf<NewAgentAsk?>(null) }
+    newAgent?.let { ask ->
+        val preferred by graph.settings.machine.collectAsState()
+        NewAgentDialog(
+            client, state.workspace, ask.space, preferred,
+            onStarted = { started ->
+                newAgent = null
+                scope.launch { left.close() }
+                show(Center.Terminal(started.addr, started.lineId))
+            },
+            onDismiss = { newAgent = null },
+        )
+    }
     // A terminal keeps its own drags; Økt is a list, so the edge swipes open the drawers there.
     val centerTab = (center as? Center.Terminal)?.addr?.let { a ->
         agentTab(state.workspace?.term(a), graph.okt.tab(a), Feature.SESSION.wire in state.hostFeatures)
@@ -178,6 +191,7 @@ fun AppScaffold(
                                 scope.launch { left.close() }
                                 onSettings()
                             },
+                            onNewAgent = { space -> newAgent = NewAgentAsk(space) },
                         )
                     }
                 },

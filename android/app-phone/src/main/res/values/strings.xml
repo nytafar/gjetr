@@ -131,6 +131,38 @@
     <string name="settings_terminal_engine">Terminalmotor</string>
     <string name="settings_terminal_engine_help">Ghostty takler Claude Code sine synkroniserte omtegninger. termlib er med for å sammenligne.</string>
 
+    <!-- New agent, stop -->
+    <string name="new_agent">Ny agent</string>
+    <string name="new_agent_machine">Maskin</string>
+    <string name="new_agent_folder">Mappe</string>
+    <string name="new_agent_kind">Agent</string>
+    <string name="new_agent_name">Navn (valgfritt)</string>
+    <string name="new_agent_codex">Codex</string>
+    <string name="new_agent_codex_help">Med Økt-visning</string>
+    <string name="new_agent_codex_plain">Codex (vanlig terminal)</string>
+    <string name="new_agent_codex_plain_help">Bare terminal, uten Økt</string>
+    <string name="new_agent_claude">Claude</string>
+    <string name="new_agent_start">Start</string>
+    <string name="new_agent_starting">Starter…</string>
+    <string name="new_agent_machine_down">Maskinen svarer ikke nå.</string>
+    <string name="interrupt">Avbryt</string>
+    <string name="stop_agent">Stopp</string>
+    <string name="stop_agent_title">Stoppe %1$s?</string>
+    <string name="stop_agent_text">Terminalen avsluttes og fjernes. Det agenten holder på med, går tapt.</string>
+
+    <!-- Settings, phase 2 -->
+    <string name="settings_approval">Godkjenning</string>
+    <string name="settings_require_tap">Krev trykk for godkjenning</string>
+    <string name="settings_require_tap_help">Når den er på, kan bare et trykk på telefonen godkjenne. CoS og stemmen kan ikke.</string>
+    <string name="settings_require_tap_unknown">Hosten har ikke sagt hva innstillingen står på ennå.</string>
+    <string name="settings_hook">Claude-krok</string>
+    <string name="settings_hook_help">Økt for Claude krever sesjonskroken på maskinen. Den er den samme som Gjetr Obsidian bruker.</string>
+    <string name="settings_hook_install">Installer Claude-krok</string>
+    <string name="settings_hook_installing">Installerer…</string>
+    <string name="settings_hook_done">Kroken er installert. Den gjelder Claude-økter som startes fra nå.</string>
+    <string name="settings_hook_confirm_title">Installere Claude-krok på %1$s?</string>
+    <string name="settings_hook_confirm_text">Hosten legger til en SessionStart-krok i Claudes innstillinger på maskinen. Kroken merker terminalen med økta, slik at telefonen kan vise den. Den sender ingenting ut av maskinen.</string>
+
     <!-- Agent notifications -->
     <string name="channel_waiting">Venter på deg</string>
     <string name="channel_done">Ferdig</string>

@@ -565,6 +565,19 @@ sealed interface ClientMessage {
         init { requireId("reqId", reqId) }
     }
 
+    /**
+     * «Installer Claude-krok» on [machine] after the reader's consent (spec 05, 11.3): the host writes
+     * Claude's SessionStart hook (the same label as Gjetr Obsidian, ADR-0006). Answered by `ack` or `error`.
+     * The spec names the setting but not the message; this shape is the phone's guess.
+     */
+    @Serializable @SerialName("hook.install")
+    data class HookInstall(val reqId: String, val machine: String) : ClientMessage {
+        init {
+            requireId("reqId", reqId)
+            require(machine.isNotEmpty()) { "machine must not be empty" }
+        }
+    }
+
     /** Starts an agent or a shell (spec 04, 4.6); answered by `term.started` or `error`. */
     @Serializable @SerialName("term.start")
     data class TermStart(
