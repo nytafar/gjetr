@@ -491,6 +491,137 @@ describe('repeated handoffs', () => {
 	});
 });
 
+describe('the speech queue does not replay', () => {
+	const at = (s: number) => new Date(Date.parse('2026-12-12T09:00:00Z') + s * 1000).toISOString();
+	const said = (t: ReturnType<typeof setup>) => t.store.all.filter((e) => e.kind === 'said').map((e) => e.delegationId);
+
+	it('speaks only the newest of several results for the same request, and counts the older ones heard with it', async () => {
+		const log: LogEntry[] = [];
+		const results: Array<[string, string, string]> = [['d1', 'Sjekk økta', 'Økta venter.'], ['d2', 'sjekk økta.', 'Økta venter fortsatt.'], ['d4', 'Sjekk CI', 'CI er grønn.'], ['d3', 'Sjekk økta', 'Økta kopierer igjen.']];
+		results.forEach(([id, ask, answer], i) => {
+			log.push({ at: at(i * 2), lineId: 'cos', kind: 'delegation', delegationId: id, text: ask });
+			log.push({ at: at(i * 2 + 1), lineId: 'cos', kind: 'result', delegationId: id, text: answer, status: 'ok' });
+		});
+		const t = setup({ initialLog: log });
+		const d = await t.connect();
+		await t.call(d);
+		t.clock.advance(DEFAULT_POLICY.maxHoldMs * 4);
+		await settle();
+		expect(t.voice.last().said).toEqual(['CI er grønn.', 'Økta kopierer igjen.']);
+		expect(said(t).sort()).toEqual(['d1', 'd2', 'd3', 'd4']);
+		expect(d.of('lines').at(-1)!.lines.find((l) => l.id === 'cos')!.unheard).toBe(0);
+	});
+
+	it('does not speak a result that nearly repeats what was said in the last minute, and counts it heard', async () => {
+		const ft = fakeTargets();
+		const t = setup({ targets: ft });
+		const d = await t.connect();
+		await t.call(d);
+		const v = t.voice.last();
+		v.handoff('h1', 'sjekk testene');
+		await settle();
+		ft.push('h1', { type: 'result', text: 'Testene er grønne, alle sammen.', status: 'ok', final: true });
+		await settle();
+		t.clock.advance(DEFAULT_POLICY.maxHoldMs);
+		await settle();
+		v.handoff('h2', 'og testene i appen?');
+		await settle();
+		ft.push('h2', { type: 'result', text: 'Testene er grønne alle sammen!', status: 'ok', final: true });
+		await settle();
+		t.clock.advance(DEFAULT_POLICY.maxHoldMs);
+		await settle();
+		expect(v.said).toEqual(['Testene er grønne, alle sammen.']);
+		expect(said(t)).toEqual(['h1', 'h2']);
+		// A minute later the same words are news again.
+		t.clock.advance(DEFAULT_POLICY.repeatWindowMs);
+		v.handoff('h3', 'sjekk testene en gang til');
+		await settle();
+		ft.push('h3', { type: 'result', text: 'Testene er grønne, alle sammen.', status: 'ok', final: true });
+		await settle();
+		t.clock.advance(DEFAULT_POLICY.maxHoldMs);
+		await settle();
+		expect(v.said).toEqual(['Testene er grønne, alle sammen.', 'Testene er grønne, alle sammen.']);
+	});
+
+	it('also counts what the voice said itself', async () => {
+		const ft = fakeTargets();
+		const t = setup({ targets: ft });
+		const d = await t.connect();
+		await t.call(d);
+		const v = t.voice.last();
+		v.handoff('h1', 'sjekk testene');
+		v.assistant('Testene er grønne, alle sammen.');
+		await settle();
+		ft.push('h1', { type: 'result', text: 'Testene er grønne alle sammen.', status: 'ok', final: true });
+		await settle();
+		t.clock.advance(DEFAULT_POLICY.maxHoldMs);
+		await settle();
+		expect(v.said).toEqual([]);
+		expect(said(t)).toEqual(['h1']);
+	});
+
+	it('once Lasse has moved on to a new request, results for older ones are not spoken; they stay unheard', async () => {
+		const ft = fakeTargets();
+		const t = setup({ targets: ft });
+		const d = await t.connect();
+		await t.call(d);
+		const v = t.voice.last();
+		v.handoff('h1', 'sjekk økta');
+		v.user('sjekk økta');
+		await settle();
+		// The answer comes while he is talking again, so it waits in the queue...
+		v.user('nei, send den en beskjed', false);
+		ft.push('h1', { type: 'result', text: 'Økta venter.', status: 'ok', final: true });
+		await settle();
+		expect(v.said).toEqual([]);
+		// ...and his new request makes it stale.
+		v.handoff('h2', 'nei, send den en beskjed');
+		v.user('nei, send den en beskjed');
+		await settle();
+		t.clock.advance(DEFAULT_POLICY.maxHoldMs * 2);
+		await settle();
+		expect(v.said).toEqual([]);
+		// Taking the call off hold does not bring it back either.
+		await d.send({ t: 'call.state', callId: 'c1', held: true });
+		await d.send({ t: 'call.state', callId: 'c1', held: false });
+		t.clock.advance(DEFAULT_POLICY.maxHoldMs * 2);
+		await settle();
+		expect(v.said).toEqual([]);
+		ft.push('h2', { type: 'result', text: 'Beskjeden er sendt.', status: 'ok', final: true });
+		await settle();
+		t.clock.advance(DEFAULT_POLICY.maxHoldMs);
+		await settle();
+		expect(v.said).toEqual(['Beskjeden er sendt.']);
+		expect(said(t)).toEqual(['h2']);
+		expect(d.of('lines').at(-1)!.lines.find((l) => l.id === 'cos')!.unheard).toBe(1);
+		await d.send({ t: 'line.history', reqId: 'r1', lineId: 'cos' });
+		expect(d.of('line.history')[0]!.items.filter((i) => i.kind === 'result')).toEqual([
+			expect.objectContaining({ delegationId: 'h1', text: 'Økta venter.', unheard: true }),
+			expect.objectContaining({ delegationId: 'h2', text: 'Beskjeden er sendt.' }),
+		]);
+	});
+
+	it('two requests in one breath are both answered', async () => {
+		const ft = fakeTargets();
+		const t = setup({ targets: ft });
+		const d = await t.connect();
+		await t.call(d);
+		const v = t.voice.last();
+		v.user('sjekk CI og disken', false);
+		v.handoff('h1', 'sjekk CI');
+		v.handoff('h2', 'sjekk disken');
+		await settle();
+		ft.push('h2', { type: 'result', text: 'Disken er full.', status: 'ok', final: true });
+		ft.push('h1', { type: 'result', text: 'CI er grønn.', status: 'ok', final: true });
+		await settle();
+		for (let i = 0; i < 4; i++) {
+			t.clock.advance(DEFAULT_POLICY.maxHoldMs);
+			await settle();
+		}
+		expect(v.said).toEqual(['Disken er full.', 'CI er grønn.']);
+	});
+});
+
 describe('instructions', () => {
 	it('fills in the line title for a session line', async () => {
 		const t = setup({ targets: fakeTargets([{ id: 'hc:t1', kind: 'session', title: 'gjetr-review', state: 'idle', unheard: 0 }]), prompts: { cos: 'COS', session: 'Du er stemmen til {{line}}.' } });
