@@ -166,6 +166,50 @@ Ghostty vs termlib (Settings → Terminalmotor; same live Claude Code session, c
       Battery) and whether the phone gets warm.
 - [ ] **Switching engine** with a terminal open re-attaches and repaints without a crash.
 
+## Phone, round 3 phase 2 (spec 05 Økt, spec 04 phase 2)
+
+Needs the host from `herdr-client-host-2` with a Claude Code agent (session hook installed) and a managed
+Codex agent on the host's machine.
+
+Økt
+- [ ] **Default tab**: a Claude agent with the hook and a managed Codex open on Økt; a plain Codex or a
+      Claude without the hook opens on Terminal, with Økt grey and the host's reason under the tabs.
+- [ ] **Return and send** (U93-U94): Return makes a new line with Gboard and SwiftKey; Ctrl+Enter and the
+      Send button send with a physical keyboard; the keyboard stays up after Send.
+- [ ] **Following** (U51): open and close the keyboard while an answer streams; following stays on and
+      «↓ Nye meldinger» doesn't show up by itself. Drag up: following stops and the button counts new rows.
+- [ ] **Horizontal scroll** in code, tables and diffs (O16, 04 §10): a sideways drag in a code block
+      doesn't swallow vertical swipes and doesn't open a drawer; the edge swipe still opens the drawers.
+- [ ] **Performance** (§6.8): JankStats or Macrobenchmark scrolling a 50-turn session; first draw of a
+      large snapshot; battery for 15 min with Økt open on a busy agent.
+- [ ] **Reading place** (U53): Økt → Terminal → Økt, a drawer open and closed, and screen off and on all
+      come back to the same row with the draft intact.
+- [ ] **Markdown** on real Claude answers: long tables, nested lists, GitHub alerts, code blocks with very
+      long lines, links (Custom Tabs) and paths (copied with «Sti kopiert»).
+- [ ] **Diffs** are readable at 400 px width, folded per file, colours on light and dark theme.
+- [ ] **TalkBack**: the waiting card, the status icons, the group sentence, «Jobber…» announced politely.
+- [ ] **Load earlier turns** keeps the row you were reading at the same place.
+- [ ] **Innhold** (≣) jumps to a turn and a heading.
+- [ ] **Codex approval from the card**: Tillat, Avslå and «Tillat for økta» (when offered) reach Codex;
+      the card shows «Sendt: …» and goes when Codex moves on.
+
+Notifications
+- [ ] **Venter på deg**: an agent that blocks notifies once (high priority), not while it's in the middle
+      with the app in front; it goes away when the agent moves on.
+- [ ] **Godkjenn/Avslå from the lock screen** (Krev trykk on, a decidable Codex request): the answer goes
+      through WorkManager with the app in the background; answering first on the PC gives «Allerede besvart».
+- [ ] **No buttons** when Krev trykk is off, or for a Claude question.
+- [ ] **Ferdig** shows the answer's first line when unlocked and only the agent and «Ferdig» on the lock
+      screen.
+- [ ] **Åpne** opens that agent in the middle; **Ring** calls its line.
+
+Start, stop, settings
+- [ ] **＋ Ny agent**: Codex (managed) starts with Økt; Codex (vanlig terminal) starts a terminal running
+      `codex` with Terminal only; Claude and shell start in the picked folder and space.
+- [ ] **Stopp** asks first and removes the terminal; **Avbryt** stops a working agent's turn.
+- [ ] **Krev trykk for godkjenning** toggles on the host and shows the same value on a second phone.
+- [ ] **Installer Claude-krok** asks first, then a new Claude in that machine gets Økt.
+
 ## Watch (same Wi-Fi as the host, or tailnet through the phone: A6)
 
 - [ ] **Pairing push**: `gjetr-live pair --name klokke --kind watch`; paste it in the phone app's

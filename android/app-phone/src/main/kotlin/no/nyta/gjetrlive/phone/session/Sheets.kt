@@ -23,6 +23,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,7 +55,7 @@ fun TocSheet(view: SessionView, onPick: (TocEntry) -> Unit, onDismiss: () -> Uni
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Text(stringResource(R.string.okt_contents), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp))
         val notLoaded = when (val e = view.earlier) {
-            is Earlier.Count -> e.n.takeIf { it > 0 }?.let { stringResource(R.string.okt_toc_not_loaded, it) }
+            is Earlier.Count -> e.n.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.okt_toc_not_loaded, it, it) }
             Earlier.Unknown -> stringResource(R.string.okt_toc_not_loaded_unknown)
         }
         notLoaded?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp)) }

@@ -50,6 +50,15 @@ object AgentNotifications {
     private fun allowed(context: Context) = Build.VERSION.SDK_INT < 33 ||
         ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
+    private fun show(context: Context, addr: String, n: android.app.Notification) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        NotificationManagerCompat.from(context).notify(tag(addr), ID, n)
+    }
+
     private fun tag(addr: String) = "agent:$addr"
 
     private fun open(context: Context, term: Term): PendingIntent = PendingIntent.getActivity(
@@ -92,7 +101,7 @@ object AgentNotifications {
             b.addAction(0, context.getString(R.string.notify_approve), decide(context, term, request.id, Decision.APPROVE))
             b.addAction(0, context.getString(R.string.notify_deny), decide(context, term, request.id, Decision.DENY))
         }
-        NotificationManagerCompat.from(context).notify(tag(term.addr), ID, b.build())
+        show(context, term.addr, b.build())
     }
 
     /** «Ferdig» with the answer's first line; the lock screen shows only the agent and «Ferdig». */
@@ -110,7 +119,7 @@ object AgentNotifications {
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(public)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
-        NotificationManagerCompat.from(context).notify(tag(term.addr), ID, b.build())
+        show(context, term.addr, b.build())
     }
 
     fun clear(context: Context, addr: String) = NotificationManagerCompat.from(context).cancel(tag(addr), ID)

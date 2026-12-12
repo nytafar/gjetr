@@ -45,6 +45,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -291,7 +292,7 @@ private fun SessionBody(
                                     TextButton(onClick = ::loadEarlier, enabled = !ui.loadingEarlier, modifier = Modifier.heightIn(min = 48.dp)) {
                                         Text(
                                             if (ui.loadingEarlier) stringResource(R.string.loading)
-                                            else row.count?.let { stringResource(R.string.okt_load_earlier_n, it) } ?: stringResource(R.string.okt_load_earlier),
+                                            else row.count?.let { pluralStringResource(R.plurals.okt_load_earlier_n, it, it) } ?: stringResource(R.string.okt_load_earlier),
                                         )
                                     }
                                     earlierError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }

@@ -181,13 +181,22 @@
     <string name="okt_closed_switched">Terminalen byttet til en annen tråd. Visningen følger ikke etter; åpne agenten på nytt.</string>
     <string name="okt_closed_host">Hosten lukket økta.</string>
     <string name="okt_load_earlier">Last eldre turer</string>
-    <string name="okt_load_earlier_n">Last eldre turer (%1$d til)</string>
+    <plurals name="okt_load_earlier_n">
+        <item quantity="one">Last eldre turer (%1$d til)</item>
+        <item quantity="other">Last eldre turer (%1$d til)</item>
+    </plurals>
     <string name="okt_new_messages">↓ Nye meldinger (%1$d)</string>
     <string name="okt_jump_last">↓ Hopp til siste</string>
-    <string name="okt_toc_not_loaded">%1$d eldre turer er ikke lastet</string>
+    <plurals name="okt_toc_not_loaded">
+        <item quantity="one">%1$d eldre tur er ikke lastet</item>
+        <item quantity="other">%1$d eldre turer er ikke lastet</item>
+    </plurals>
     <string name="okt_toc_not_loaded_unknown">Eldre turer er ikke lastet</string>
     <string name="okt_spoken">talt</string>
-    <string name="okt_images">%1$d bilder</string>
+    <plurals name="okt_images">
+        <item quantity="one">%1$d bilde</item>
+        <item quantity="other">%1$d bilder</item>
+    </plurals>
     <string name="okt_show_whole">Vis hele</string>
     <string name="okt_show_less">Vis mindre</string>
     <string name="okt_show_all_lines">Vis alle %1$d linjer</string>
@@ -211,7 +220,10 @@
     <string name="okt_plan_rejected">avvist</string>
     <string name="okt_plan_pending">venter</string>
     <string name="okt_feedback">Tilbakemelding: %1$s</string>
-    <string name="okt_diff">Endringer i denne turen (%1$d filer)</string>
+    <plurals name="okt_diff">
+        <item quantity="one">Endringer i denne turen (%1$d fil)</item>
+        <item quantity="other">Endringer i denne turen (%1$d filer)</item>
+    </plurals>
     <string name="okt_image">Bilde (%1$s)</string>
     <string name="okt_sources">Kilder (%1$d)</string>
     <string name="okt_show_output">Vis utdata</string>

@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -95,7 +96,7 @@ fun PromptBlock(turn: Turn, onCopy: (CopyRequest) -> Unit) {
             val marks = listOfNotNull(
                 stringResource(R.string.okt_spoken).takeIf { prompt.spoken == true },
                 prompt.mode?.takeIf { it.isNotBlank() },
-                prompt.images?.takeIf { it > 0 }?.let { stringResource(R.string.okt_images, it) },
+                prompt.images?.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.okt_images, it, it) },
             )
             if (marks.isNotEmpty()) Text(marks.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
             FoldedPlain(prompt.text, prompt.cut?.omitted)
@@ -215,7 +216,7 @@ fun ItemRow(
             item.feedback?.let { Text(stringResource(R.string.okt_feedback, it), style = MaterialTheme.typography.bodySmall) }
         }
         is Item.Diff -> Column(pad) {
-            FoldHeader(stringResource(R.string.okt_diff, item.files.size), open, toggle)
+            FoldHeader(pluralStringResource(R.plurals.okt_diff, item.files.size, item.files.size), open, toggle)
             if (open) DiffBlock(item.unified, item.cut?.omitted)
         }
         is Item.Image -> Text(stringResource(R.string.okt_image, item.mediaType.substringAfter('/').uppercase()), style = MaterialTheme.typography.bodySmall, modifier = pad.padding(vertical = 8.dp))
