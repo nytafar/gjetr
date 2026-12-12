@@ -9,6 +9,20 @@ import { fakeClock } from '@gjetr-live/protocol';
 import { claudeHook, HOOK_SCRIPT, hookEntry, hookStatus, withHook } from '../src/session/hook.ts';
 import { cosHcWrapper, fileSettings } from '../src/session/settings.ts';
 import { TranscriptConversation } from '../src/session/transcript.ts';
+import { ManagedCodex } from '../src/session/managed.ts';
+
+describe('ManagedCodex.terminate', () => {
+	it('kills the TUI and the server, then removes both', async () => {
+		const calls: string[] = [];
+		const request = async <T>(method: string, p?: Record<string, unknown>): Promise<T> => {
+			calls.push(`${method} ${String(p?.terminal)}`);
+			return {} as T;
+		};
+		const m = new ManagedCodex({ request, connect: async () => { throw new Error('no'); }, newId: () => 'x', now: () => 0 });
+		await m.terminate({ bindingId: 'b', gen: 1, sock: '/s', bin: '/c', version: '', scope: '', thread: 'th', server: 't1', tui: 't2', name: null, cwd: '/w', local: true });
+		expect(calls).toEqual(['terminal.kill t2', 'terminal.kill t1', 'terminal.rm t2', 'terminal.rm t1']);
+	});
+});
 
 const micro = async (n = 30) => {
 	for (let i = 0; i < n; i++) await Promise.resolve();

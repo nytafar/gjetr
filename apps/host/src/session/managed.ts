@@ -251,5 +251,7 @@ export class ManagedCodex {
 	async terminate(b: ManagedBinding): Promise<void> {
 		if (b.tui) await this.#d.request('terminal.kill', { terminal: b.tui }).catch(() => {});
 		await this.#d.request('terminal.kill', { terminal: b.server });
+		// term.stop kill is kill, then remove (04 §4.6). rm waits for the end, so give it a moment.
+		for (const t of [b.tui, b.server]) if (t) await this.#d.request('terminal.rm', { terminal: t }, { timeoutMs: 10_000 }).catch(() => {});
 	}
 }
