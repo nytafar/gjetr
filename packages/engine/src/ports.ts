@@ -1,5 +1,5 @@
 // Ports of the engine (design 02, 4.3–4.5). Adapters live in other packages; fakes in ./testing.
-import type { Clock, LineInfo, MediaAnswer, MediaOffer, MediaPlan, RejectCode } from '@gjetr-live/protocol';
+import type { ClientMessage, Clock, Device, HostBody, LineInfo, MediaAnswer, MediaOffer, MediaPlan, RejectCode } from '@gjetr-live/protocol';
 
 // ---------- VoiceProvider ----------
 
@@ -95,6 +95,38 @@ export class NotATerminal extends Error {
 		super(`${lineId} is not a terminal`);
 		this.name = 'NotATerminal';
 	}
+}
+
+// ---------- Features (design 04, 4.1) ----------
+
+/** Client messages that belong to an opt-in feature: the engine routes them to the feature session. */
+export type FeatureMessage = Extract<ClientMessage, { t: 'workspace.sync' | 'term.looking' | 'term.mark' | 'term.attach' | 'term.detach' }>;
+export const FEATURE_MESSAGES: ReadonlySet<string> = new Set(['workspace.sync', 'term.looking', 'term.mark', 'term.attach', 'term.detach']);
+
+/** One device link with features turned on, as the feature session sees it. */
+export interface FeatureLink {
+	readonly device: Device;
+	/** The features turned on for this link (asked for and offered). */
+	readonly features: ReadonlySet<string>;
+	send(body: HostBody): void;
+	sendBinary(data: Uint8Array): void;
+}
+
+/** Lives as long as the link. Messages and binary frames arrive in link order. */
+export interface FeatureSession {
+	message(msg: FeatureMessage): void;
+	binary(data: Uint8Array): void;
+	close(): void;
+}
+
+/**
+ * What the host offers beyond lines and calls (the herdr client: workspace, term). The engine
+ * negotiates `hello.features`, answers with `welcome.features`, opens a session right after the
+ * welcome, and routes feature messages and binary frames to it.
+ */
+export interface Features {
+	offered(): readonly string[];
+	open(link: FeatureLink): FeatureSession;
 }
 
 // ---------- LineStore ----------

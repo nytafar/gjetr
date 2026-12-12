@@ -19,10 +19,14 @@ import {
 } from '@gjetr-live/protocol';
 import { buildSeed, foldLine, historyItems } from './line.ts';
 import {
+	FEATURE_MESSAGES,
 	NotATerminal,
 	VoiceOpenError,
 	type Clock,
 	type EngineConfig,
+	type FeatureMessage,
+	type Features,
+	type FeatureSession,
 	type LineStore,
 	type LogEntry,
 	type Targets,
@@ -45,6 +49,8 @@ export interface EngineDeps {
 	store: LineStore;
 	clock: Clock;
 	config: EngineConfig;
+	/** Opt-in features (design 04): the herdr client's workspace and terminals. */
+	features?: Features;
 	/** Operational log; never receives utterance text. */
 	report?: (level: 'info' | 'warn' | 'error', msg: string) => void;
 }
@@ -54,6 +60,9 @@ interface Conn {
 	device: Device;
 	ready: boolean;
 	chain: Promise<void>;
+	/** Features turned on for this link, and their session. */
+	features: Set<string>;
+	session: FeatureSession | null;
 }
 
 interface SpeechItem {
@@ -497,10 +506,27 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 			}
 			await refreshLines();
 			conn.ready = true;
+			const offered = new Set(deps.features?.offered() ?? []);
+			for (const f of msg.features ?? []) if (offered.has(f)) conn.features.add(f);
 			sendTo(conn, {
 				t: 'welcome', protocol, host: config.host, mediaPlan: voice.capabilities().mediaPlan,
 				limits: { linkGraceMs: policy.linkGraceMs }, snapshot: snapshot(),
+				...(msg.features ? { features: [...conn.features] } : {}),
 			});
+			if (conn.features.size > 0 && deps.features && !conn.session) {
+				conn.session = deps.features.open({
+					device: conn.device,
+					features: conn.features,
+					send: (body) => sendTo(conn, body),
+					sendBinary: (data) => conn.link.sendBinary(data),
+				});
+			}
+			return;
+		}
+		if (FEATURE_MESSAGES.has(msg.t)) {
+			const m = msg as FeatureMessage;
+			if (conn.session) conn.session.message(m);
+			else sendTo(conn, { t: 'error', code: 'feature-off', message: `${m.t} needs a feature this link did not turn on`, fatal: false, ...('reqId' in m ? { reqId: m.reqId } : {}) });
 			return;
 		}
 		switch (msg.t) {
@@ -593,8 +619,10 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 			link.close('shutting-down');
 			return;
 		}
-		const conn: Conn = { link, device, ready: false, chain: Promise.resolve() };
+		const conn: Conn = { link, device, ready: false, chain: Promise.resolve(), features: new Set(), session: null };
 		conns.add(conn);
+		// Terminal frames skip the message chain: they only follow a term.attached already sent.
+		link.onBinary((data) => conn.session?.binary(data));
 		link.onMessage((msg) => {
 			conn.chain = conn.chain.then(() => handle(conn, msg)).catch((e: unknown) => {
 				report('error', `handling ${msg.t} failed: ${String(e)}`);
@@ -603,6 +631,8 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		});
 		link.onClose(() => {
 			conns.delete(conn);
+			conn.session?.close();
+			conn.session = null;
 			const call = active;
 			if (call && !call.ended && call.deviceId === device.id && !connOf(device.id)) {
 				call.cancelGrace?.();

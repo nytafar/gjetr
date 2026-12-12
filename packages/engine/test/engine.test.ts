@@ -1,7 +1,7 @@
 import { clientMessage, fakeClock, linkPair, type ClientBody, type Device, type HostMessage } from '@gjetr-live/protocol';
 import { describe, expect, it } from 'vitest';
 import type { LineInfo } from '@gjetr-live/protocol';
-import { createLiveEngine, DEFAULT_POLICY, type EngineConfig, type LogEntry, type Targets } from '../src/index.ts';
+import { createLiveEngine, DEFAULT_POLICY, type EngineConfig, type FeatureLink, type Features, type LogEntry, type Targets } from '../src/index.ts';
 import { ECHO_LINES, echoTargets, fakeTargets, fakeVoiceProvider, memoryLineStore } from '../src/testing/index.ts';
 
 const settle = async () => {
@@ -12,7 +12,7 @@ const settle = async () => {
 
 const OFFER = { kind: 'webrtc' as const, sdp: 'v=0 offer' };
 
-function setup(opts: { targets?: Targets; initialLog?: LogEntry[]; prompts?: EngineConfig['prompts'] } = {}) {
+function setup(opts: { targets?: Targets; initialLog?: LogEntry[]; prompts?: EngineConfig['prompts']; features?: Features } = {}) {
 	const clock = fakeClock(Date.parse('2026-12-12T10:00:00Z'));
 	const voice = fakeVoiceProvider();
 	const targets = opts.targets ?? fakeTargets();
@@ -22,9 +22,9 @@ function setup(opts: { targets?: Targets; initialLog?: LogEntry[]; prompts?: Eng
 		prompts: opts.prompts ?? { cos: 'COS-PROMPT', session: 'SESSION-PROMPT' },
 		policy: DEFAULT_POLICY,
 	};
-	const engine = createLiveEngine({ voice, targets, store, clock, config });
+	const engine = createLiveEngine({ voice, targets, store, clock, config, ...(opts.features ? { features: opts.features } : {}) });
 
-	async function connect(id = 'phone-1', kind: Device['kind'] = 'phone') {
+	async function connect(id = 'phone-1', kind: Device['kind'] = 'phone', features?: string[]) {
 		const { server, client } = linkPair();
 		engine.attach(server, { id, kind, name: id });
 		const inbox: HostMessage[] = [];
@@ -35,7 +35,7 @@ function setup(opts: { targets?: Targets; initialLog?: LogEntry[]; prompts?: Eng
 			client.send(clientMessage(body));
 			await settle();
 		};
-		await send({ t: 'hello', protocols: [1], app: { name: 'test', version: '0' } });
+		await send({ t: 'hello', protocols: [1], app: { name: 'test', version: '0' }, ...(features ? { features } : {}) });
 		return {
 			client,
 			inbox,
@@ -73,6 +73,62 @@ describe('hello / welcome', () => {
 		client.send(clientMessage({ t: 'hello', protocols: [7], app: { name: 'x', version: '0' } }));
 		await settle();
 		expect(inbox[0]).toMatchObject({ t: 'error', fatal: true });
+	});
+});
+
+describe('features (design 04)', () => {
+	function recorder() {
+		const log: string[] = [];
+		const links: FeatureLink[] = [];
+		const features: Features = {
+			offered: () => ['workspace', 'term'],
+			open(link) {
+				links.push(link);
+				log.push(`open ${[...link.features].join(',')}`);
+				link.send({ t: 'ack', reqId: 'opened' });
+				return {
+					message: (m) => log.push(`message ${m.t}`),
+					binary: (d) => { log.push(`binary ${d.length}`); link.sendBinary(d); },
+					close: () => log.push('close'),
+				};
+			},
+		};
+		return { log, links, features };
+	}
+
+	it('turns on what was asked and offered, right after the welcome', async () => {
+		const r = recorder();
+		const t = setup({ features: r.features });
+		const d = await t.connect('phone-1', 'phone', ['workspace', 'session', 'term']);
+		expect(d.inbox.map((m) => m.t)).toEqual(['welcome', 'ack']);
+		expect(d.of('welcome')[0]!.features).toEqual(['workspace', 'term']);
+		expect(r.log).toEqual(['open workspace,term']);
+	});
+
+	it('routes feature messages and binary frames to the session, and closes it with the link', async () => {
+		const r = recorder();
+		const t = setup({ features: r.features });
+		const d = await t.connect('phone-1', 'phone', ['term']);
+		const got: number[] = [];
+		d.client.onBinary((b) => got.push(b.length));
+		await d.send({ t: 'term.attach', reqId: 'r1', addr: 't7', cols: 50, rows: 20, observe: false });
+		d.client.sendBinary(new Uint8Array([1, 0, 0, 0, 0, 97]));
+		await settle();
+		expect(r.log).toEqual(['open term', 'message term.attach', 'binary 6']);
+		expect(got).toEqual([6]);
+		d.client.close();
+		await settle();
+		expect(r.log.at(-1)).toBe('close');
+	});
+
+	it('leaves clients that ask for nothing as before, and refuses feature messages from them', async () => {
+		const r = recorder();
+		const t = setup({ features: r.features });
+		const d = await t.connect();
+		expect(d.of('welcome')[0]!.features).toBeUndefined();
+		await d.send({ t: 'term.mark', reqId: 'r9', addr: 't7', pinned: true });
+		expect(d.of('error')[0]).toMatchObject({ code: 'feature-off', reqId: 'r9' });
+		expect(r.log).toEqual([]);
 	});
 });
 
