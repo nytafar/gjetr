@@ -30,6 +30,8 @@ export interface CodexRealtimeOptions {
 	/** How long to wait for the SDP answer. */
 	answerTimeoutMs?: number;
 	log?: (level: 'info' | 'warn', msg: string) => void;
+	/** Log every voice-thread notification but transcript deltas (debugging). */
+	trace?: boolean;
 }
 
 export function classifyError(message: string): OpenErrorCode {
@@ -95,6 +97,7 @@ export function codexRealtimeProvider(opts: CodexRealtimeOptions): VoiceProvider
 
 			unsubs.push(as.on('*', (params, method) => {
 				if (!params || params.threadId !== tid) return;
+				if (opts.trace && !method.endsWith('/delta')) log('info', `voice ${method} ${JSON.stringify(params).slice(0, 400)}`);
 				if (method === 'turn/started') {
 					const turnId = params.turn?.id;
 					if (turnId) as.request('turn/interrupt', { threadId: tid, turnId }, { timeoutMs: 10_000 }).catch((e: unknown) => log('warn', `interrupt failed: ${String(e)}`));

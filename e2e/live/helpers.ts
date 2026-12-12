@@ -6,7 +6,7 @@ import { until, type Env, type LocalApp } from '../harness.ts';
 export type Entry = { kind: string; text?: string; role?: string; callId?: string; [k: string]: unknown };
 
 export function logEntries(e: Env, line = 'cos'): Entry[] {
-	const dir = join(e.dir, 'state', 'log', line);
+	const dir = join(e.dir, 'state', 'log', line.replace(/[^A-Za-z0-9._-]/g, '_'));
 	try {
 		return readdirSync(dir).sort().flatMap((f) => readFileSync(join(dir, f), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Entry));
 	} catch {

@@ -11,6 +11,7 @@ export const CORE: Record<string, string[]> = {
 	'packages/codex': ['appserver/node', 'testing/node'],
 	'packages/transport': ['ws-host', 'ws-client-node'],
 	'packages/client': ['browser', 'local-control', 'testing/node'],
+	'packages/targets-hc': ['node'],
 };
 const FORBIDDEN = /(?:from|import)\s*\(?\s*['"](node:[^'"]+|obsidian|electron|fs|path|child_process|os|net|ws)['"]/;
 

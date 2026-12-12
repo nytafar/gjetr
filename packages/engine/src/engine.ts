@@ -240,7 +240,8 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		const caps = voice.capabilities();
 		const memory = foldLine(await lineEntries(line.id));
 		const seed = caps.seed ? buildSeed(memory, caps.seed) : [];
-		const instructions = line.kind === 'cos' ? config.prompts.cos : line.kind === 'test' ? (config.prompts.test ?? config.prompts.session) : config.prompts.session;
+		const template = line.kind === 'cos' ? config.prompts.cos : line.kind === 'test' ? (config.prompts.test ?? config.prompts.session) : config.prompts.session;
+		const instructions = template.replaceAll('{{line}}', line.title);
 
 		let session: VoiceSession;
 		try {

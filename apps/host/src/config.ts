@@ -12,6 +12,8 @@ export interface HostConfig {
 		sandbox: 'danger-full-access' | 'workspace-write' | 'read-only';
 		model?: string;
 	};
+	/** Other agents you can call: herdr terminals through `hc`. */
+	sessions: { hc: boolean };
 	policy: EnginePolicy;
 }
 
@@ -19,6 +21,7 @@ export const DEFAULT_CONFIG: HostConfig = {
 	listen: { hosts: ['tailscale', '127.0.0.1'], port: 7421 },
 	codex: { bin: 'codex', args: ['app-server'] },
 	cos: { approvalPolicy: 'never', sandbox: 'danger-full-access' },
+	sessions: { hc: true },
 	policy: DEFAULT_POLICY,
 };
 
@@ -30,6 +33,7 @@ export function loadConfig(dir = configDir()): HostConfig {
 		listen: { ...DEFAULT_CONFIG.listen, ...raw.listen },
 		codex: { ...DEFAULT_CONFIG.codex, ...raw.codex },
 		cos: { ...DEFAULT_CONFIG.cos, ...raw.cos },
+		sessions: { ...DEFAULT_CONFIG.sessions, ...raw.sessions },
 		policy: { ...DEFAULT_CONFIG.policy, ...raw.policy },
 	};
 }

@@ -13,7 +13,7 @@ describe('local mode toggle', () => {
 	const cli = (...args: string[]) => run(process.execPath, [join(ROOT, 'apps/host/bin/gjetr-live.mjs'), ...args], { env: e.env }).then((r) => r.stdout.trim());
 
 	beforeAll(async () => {
-		e = makeEnv({ codex: { bin: process.execPath, args: [FAKE_CODEX, 'app-server'] } });
+		e = makeEnv({ codex: { bin: process.execPath, args: [FAKE_CODEX, 'app-server'] }, sessions: { hc: false } });
 		await startHost(e);
 		local = await startLocal(e, ['--sim', '--as-local', '--socket', join(e.dir, 'run', 'local.sock'), '--fake-audio', paddedWav(e, join(ROOT, 'e2e/audio/hello.wav'), 0, 30)]);
 	}, 60_000);

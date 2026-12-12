@@ -2,9 +2,12 @@
 // The child is restarted when it dies; calls fail with provider-unavailable in between.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { VoiceOpenError, type Targets, type VoiceProvider } from '@gjetr-live/engine';
+import { combineTargets, VoiceOpenError, type Targets, type VoiceProvider } from '@gjetr-live/engine';
 import { codexRealtimeProvider, connectAppServer, cosTargets, type AppServer } from '@gjetr-live/codex';
 import { stdioChannel } from '@gjetr-live/codex/appserver/node';
+import { hcSessionTargets } from '@gjetr-live/targets-hc';
+import { realHcCli } from '@gjetr-live/targets-hc/node';
+import { execFileSync } from 'node:child_process';
 import { systemClock } from './clock.ts';
 import { loadPrompt, type HostConfig } from './config.ts';
 import { stateDir } from './platform.ts';
@@ -59,8 +62,9 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 		scratchDir: scratch,
 		clock: systemClock,
 		log,
+		trace: debug,
 	});
-	const targets = cosTargets({
+	const cos = cosTargets({
 		appServer: () => current,
 		instructions: loadPrompt('cos.md'),
 		cwd: cosCwd,
@@ -73,6 +77,9 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 		},
 		log,
 	});
+	// herdr sessions as lines (`hc:<terminal>`), when hc is installed.
+	let targets: Targets = cos;
+	if (cfg.sessions.hc && hasHc()) targets = combineTargets(cos, hcSessionTargets({ hc: realHcCli(), clock: systemClock, log }));
 	return {
 		voice,
 		targets,
@@ -82,4 +89,13 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 			current?.close();
 		},
 	};
+}
+
+function hasHc(): boolean {
+	try {
+		execFileSync('hc', ['--version'], { stdio: 'ignore', timeout: 5000 });
+		return true;
+	} catch {
+		return false;
+	}
 }

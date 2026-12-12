@@ -12,7 +12,7 @@ describe('simulated phone call', () => {
 	let local: Awaited<ReturnType<typeof startLocal>>;
 
 	beforeAll(async () => {
-		e = makeEnv({ codex: { bin: process.execPath, args: [FAKE_CODEX, 'app-server'] } });
+		e = makeEnv({ codex: { bin: process.execPath, args: [FAKE_CODEX, 'app-server'] }, sessions: { hc: false } });
 		dump = join(e.dir, 'codex-dump.jsonl');
 		e.env.FAKE_CODEX_DUMP = dump;
 		e.env.FAKE_CODEX_SCRIPT = UTTERANCE;

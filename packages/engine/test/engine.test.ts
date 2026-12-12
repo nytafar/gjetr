@@ -11,14 +11,14 @@ const settle = async () => {
 
 const OFFER = { kind: 'webrtc' as const, sdp: 'v=0 offer' };
 
-function setup(opts: { targets?: Targets; initialLog?: LogEntry[] } = {}) {
+function setup(opts: { targets?: Targets; initialLog?: LogEntry[]; prompts?: EngineConfig['prompts'] } = {}) {
 	const clock = fakeClock(Date.parse('2026-12-12T10:00:00Z'));
 	const voice = fakeVoiceProvider();
 	const targets = opts.targets ?? fakeTargets();
 	const store = memoryLineStore(opts.initialLog);
 	const config: EngineConfig = {
 		host: { id: 'h1', name: 'test-host', version: '0.0.0' },
-		prompts: { cos: 'COS-PROMPT', session: 'SESSION-PROMPT' },
+		prompts: opts.prompts ?? { cos: 'COS-PROMPT', session: 'SESSION-PROMPT' },
 		policy: DEFAULT_POLICY,
 	};
 	const engine = createLiveEngine({ voice, targets, store, clock, config });
@@ -368,6 +368,15 @@ describe('delegation and speech', () => {
 		t.clock.advance(DEFAULT_POLICY.maxHoldMs);
 		await settle();
 		expect(t.voice.last().said).toEqual(['Du sa: hei']);
+	});
+});
+
+describe('instructions', () => {
+	it('fills in the line title for a session line', async () => {
+		const t = setup({ targets: fakeTargets([{ id: 'hc:t1', kind: 'session', title: 'gjetr-review', state: 'idle', unheard: 0 }]), prompts: { cos: 'COS', session: 'Du er stemmen til {{line}}.' } });
+		const d = await t.connect();
+		await t.call(d, 'c1', 'hc:t1');
+		expect(t.voice.last().request.instructions).toBe('Du er stemmen til gjetr-review.');
 	});
 });
 
