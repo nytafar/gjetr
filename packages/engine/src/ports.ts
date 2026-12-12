@@ -136,7 +136,8 @@ export interface Features {
 
 // ---------- LineStore ----------
 
-export type LogKind = 'call-start' | 'call-end' | 'utterance' | 'delegation' | 'progress' | 'result' | 'said';
+/** `joined`: a handoff that repeated a running or just finished request; no work was started for it. */
+export type LogKind = 'call-start' | 'call-end' | 'utterance' | 'delegation' | 'joined' | 'progress' | 'result' | 'said';
 
 export interface LogEntry {
 	at: string;
@@ -148,6 +149,8 @@ export interface LogEntry {
 	role?: 'user' | 'assistant';
 	text?: string;
 	delegationId?: string;
+	/** `joined`: the delegation it joined. */
+	joins?: string;
 	status?: string;
 }
 
@@ -181,6 +184,13 @@ export interface EnginePolicy {
 	charsPerSec: number;
 	/** Cap on a spoken answer, cut at a sentence end. */
 	maxAnswerChars: number;
+	/**
+	 * A handoff with the same text as a request on the same call joins it while that request runs
+	 * and this long after it finished: the voice provider re-emits a handoff for one utterance.
+	 */
+	handoffJoinMs: number;
+	/** A result nearly the same as something the voice said this recently is not spoken again. */
+	repeatWindowMs: number;
 }
 
 export const DEFAULT_POLICY: EnginePolicy = {
@@ -191,6 +201,8 @@ export const DEFAULT_POLICY: EnginePolicy = {
 	maxHoldMs: 8_000,
 	charsPerSec: 15,
 	maxAnswerChars: 2_000,
+	handoffJoinMs: 30_000,
+	repeatWindowMs: 60_000,
 };
 
 export type { Clock };

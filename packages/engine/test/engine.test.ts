@@ -12,7 +12,7 @@ const settle = async () => {
 
 const OFFER = { kind: 'webrtc' as const, sdp: 'v=0 offer' };
 
-function setup(opts: { targets?: Targets; initialLog?: LogEntry[]; prompts?: EngineConfig['prompts']; features?: Features } = {}) {
+function setup(opts: { targets?: Targets; initialLog?: LogEntry[]; prompts?: EngineConfig['prompts']; features?: Features; report?: (level: 'info' | 'warn' | 'error', msg: string) => void } = {}) {
 	const clock = fakeClock(Date.parse('2026-12-12T10:00:00Z'));
 	const voice = fakeVoiceProvider();
 	const targets = opts.targets ?? fakeTargets();
@@ -22,7 +22,7 @@ function setup(opts: { targets?: Targets; initialLog?: LogEntry[]; prompts?: Eng
 		prompts: opts.prompts ?? { cos: 'COS-PROMPT', session: 'SESSION-PROMPT' },
 		policy: DEFAULT_POLICY,
 	};
-	const engine = createLiveEngine({ voice, targets, store, clock, config, ...(opts.features ? { features: opts.features } : {}) });
+	const engine = createLiveEngine({ voice, targets, store, clock, config, ...(opts.features ? { features: opts.features } : {}), ...(opts.report ? { report: opts.report } : {}) });
 
 	async function connect(id = 'phone-1', kind: Device['kind'] = 'phone', features?: string[]) {
 		const { server, client } = linkPair();
@@ -425,6 +425,69 @@ describe('delegation and speech', () => {
 		t.clock.advance(DEFAULT_POLICY.maxHoldMs);
 		await settle();
 		expect(t.voice.last().said).toEqual(['Du sa: hei']);
+	});
+});
+
+describe('repeated handoffs', () => {
+	it('a handoff repeating a running request joins it: one target turn, one answer spoken, the repeats logged', async () => {
+		const ft = fakeTargets();
+		const reports: string[] = [];
+		const t = setup({ targets: ft, report: (_l, m) => reports.push(m) });
+		const d = await t.connect();
+		await t.call(d);
+		const v = t.voice.last();
+		v.handoff('h1', 'Sjekk økta som kopierer telefonen');
+		v.handoff('h2', 'sjekk økta som kopierer telefonen.');
+		v.handoff('h3', ' Sjekk økta, som kopierer telefonen ');
+		await settle();
+		expect(ft.requests.map((r) => r.req.id)).toEqual(['h1']);
+		ft.push('h1', { type: 'result', text: 'Kopieringen står.', status: 'ok', final: true });
+		await settle();
+		t.clock.advance(DEFAULT_POLICY.quietMs);
+		await settle();
+		expect(v.said).toEqual(['Kopieringen står.']);
+		expect(t.store.all.filter((e) => e.kind === 'joined')).toEqual([
+			expect.objectContaining({ delegationId: 'h2', joins: 'h1', callId: 'c1' }),
+			expect.objectContaining({ delegationId: 'h3', joins: 'h1', callId: 'c1' }),
+		]);
+		expect(reports.filter((m) => m.includes('joins h1'))).toHaveLength(2);
+		// Only the request itself is a delegation clients see.
+		const sent = d.of('event').map((e) => e.event).filter((e) => e.type === 'delegation' && e.state === 'sent');
+		expect(sent).toHaveLength(1);
+	});
+
+	it(`joins within ${DEFAULT_POLICY.handoffJoinMs / 1000} s after the request finished, not later`, async () => {
+		const ft = fakeTargets();
+		const t = setup({ targets: ft });
+		const d = await t.connect();
+		await t.call(d);
+		const v = t.voice.last();
+		v.handoff('h1', 'Hvor mange terminaler kjører?');
+		await settle();
+		ft.push('h1', { type: 'result', text: 'Tre.', status: 'ok', final: true });
+		await settle();
+		t.clock.advance(DEFAULT_POLICY.handoffJoinMs - 1000);
+		v.handoff('h2', 'Hvor mange terminaler kjører');
+		await settle();
+		expect(ft.requests.map((r) => r.req.id)).toEqual(['h1']);
+		t.clock.advance(2000);
+		v.handoff('h3', 'Hvor mange terminaler kjører?');
+		await settle();
+		expect(ft.requests.map((r) => r.req.id)).toEqual(['h1', 'h3']);
+	});
+
+	it('does not merge a different request, nor the same words on another call', async () => {
+		const ft = fakeTargets();
+		const t = setup({ targets: ft });
+		const d = await t.connect();
+		await t.call(d, 'c1');
+		t.voice.last().handoff('h1', 'Sjekk økta');
+		t.voice.last().handoff('h2', 'Start økta');
+		await settle();
+		await t.call(d, 'c2');
+		t.voice.last().handoff('h3', 'Sjekk økta');
+		await settle();
+		expect(ft.requests.map((r) => r.req.id)).toEqual(['h1', 'h2', 'h3']);
 	});
 });
 

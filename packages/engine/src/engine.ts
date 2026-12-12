@@ -34,6 +34,7 @@ import {
 	type VoiceProvider,
 	type VoiceSession,
 } from './ports.ts';
+import { normaliseRequest } from './same.ts';
 import { speakable } from './speakable.ts';
 
 export interface LiveEngine {
@@ -73,6 +74,15 @@ interface SpeechItem {
 	enqueuedAt: number;
 }
 
+/** A distinct request handed off on a call. */
+interface Request {
+	delegationId: string;
+	/** When its result came; unset while it runs. */
+	doneAt?: number;
+	/** Repeats that joined it. */
+	joined: number;
+}
+
 interface Call {
 	callId: string;
 	lineId: string;
@@ -91,6 +101,8 @@ interface Call {
 	cancelGrace?: () => void;
 	cancelPump?: () => void;
 	queue: SpeechItem[];
+	/** Requests handed off on this call, by normalised text: a repeat joins the one here. */
+	requests: Map<string, Request>;
 	lastTranscriptAt: number;
 	busyUntil: number;
 	saying: boolean;
@@ -116,6 +128,8 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 	const entries = new Map<string, LogEntry[]>();
 	const seenDelegations = new Set<string>();
 	const pending = new Map<string, { lineId: string; asker?: Conn }>();
+	/** Running requests handed off on a call, so their result can mark them done. */
+	const requestOf = new Map<string, Request>();
 	const endedCalls = new Map<string, EndReason>();
 	let active: Call | null = null;
 	let gen = 0;
@@ -269,7 +283,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		const call: Call = {
 			callId: msg.callId, lineId: line.id, deviceId: conn.device.id, gen: ++gen, since: iso(),
 			phase: 'connecting', ended: false, connected: false, held: false, abort: new AbortController(),
-			queue: [], lastTranscriptAt: 0, busyUntil: 0, saying: false,
+			queue: [], requests: new Map(), lastTranscriptAt: 0, busyUntil: 0, saying: false,
 		};
 		active = call;
 		await emit({ at: iso(), lineId: call.lineId, kind: 'call-start', callId: call.callId, deviceId: call.deviceId });
@@ -360,7 +374,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 				break;
 			}
 			case 'handoff':
-				delegate(call.lineId, ev.id, ev.text, call.callId);
+				handoff(call, ev.id, ev.text);
 				touch(call);
 				break;
 			case 'closed':
@@ -370,6 +384,28 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 	}
 
 	// ---------- delegation ----------
+
+	/**
+	 * The voice provider re-emits the handoff for one utterance, each time with a new id (16:17 on
+	 * 12 Dec: 74 times). A handoff with the same normalised text as a request on this call that is
+	 * running, or finished within `handoffJoinMs`, joins it: no new turn, no extra result.
+	 */
+	function handoff(call: Call, delegationId: string, text: string): void {
+		if (seenDelegations.has(delegationId)) return;
+		const key = normaliseRequest(text);
+		const prior = call.requests.get(key);
+		if (prior && (prior.doneAt === undefined || clock.now() - prior.doneAt <= policy.handoffJoinMs)) {
+			seenDelegations.add(delegationId);
+			prior.joined++;
+			void emit({ at: iso(), lineId: call.lineId, kind: 'joined', delegationId, joins: prior.delegationId, callId: call.callId });
+			report('info', `handoff ${delegationId} joins ${prior.delegationId} (${prior.joined} so far)`);
+			return;
+		}
+		const request: Request = { delegationId, joined: 0 };
+		call.requests.set(key, request);
+		requestOf.set(delegationId, request);
+		delegate(call.lineId, delegationId, text, call.callId);
+	}
 
 	function delegate(lineId: string, delegationId: string, text: string, callId?: string, asker?: Conn): void {
 		if (seenDelegations.has(delegationId)) return;
@@ -391,6 +427,11 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 			final = true;
 			const asker = pending.get(delegationId)?.asker;
 			pending.delete(delegationId);
+			const request = requestOf.get(delegationId);
+			if (request) {
+				request.doneAt = clock.now();
+				requestOf.delete(delegationId);
+			}
 			const state = status === 'ok' ? 'done' : status === 'question' ? 'question' : 'failed';
 			void emit({ at: iso(), lineId, kind: 'result', delegationId, text: answer, status }, () => {
 				broadcast(lineEvent(lineId, { type: 'delegation', delegationId, state, text: answer }));
