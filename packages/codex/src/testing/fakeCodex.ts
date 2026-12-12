@@ -70,6 +70,8 @@ export class FakeCodexCore {
 				return reply({ rateLimits: { primary: { usedPercent: 1, windowDurationMins: 300 } } });
 			case 'mcpServerStatus/list':
 				return reply({ data: [] });
+			case 'config/read':
+				return reply({ config: { mcp_servers: { 'example-server': { command: 'example' } } } });
 			case 'thread/start': {
 				const id = this.#id('thread');
 				this.#threads.set(id, { realtime: false, ephemeral: !!p.ephemeral, turn: null });

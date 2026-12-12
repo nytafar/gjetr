@@ -37,7 +37,7 @@ client.subscribe((s) => {
 (window as unknown as { gjetr: unknown }).gjetr = { client, get peer() { return peer; } };
 
 void serveLocalControl(client, opts.socket, async (cmd) => {
-	if (cmd.cmd === 'levels') return { ok: true, remote: peer?.remoteLevel() ?? 0, local: peer?.localLevel() ?? 0, dataEvents, pc: peer?.pc?.connectionState ?? null };
+	if (cmd.cmd === 'levels') return { ok: true, ...(peer ? await peer.audioStats() : {}), dataEvents, pc: peer?.pc?.connectionState ?? null };
 	if (cmd.cmd === 'quit') {
 		await client.hangUp().catch(() => {});
 		setTimeout(() => ipcRenderer.send('quit'), 50);

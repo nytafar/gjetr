@@ -50,7 +50,7 @@ describe('codexRealtimeProvider', () => {
 		const s = await provider.open(REQ, new AbortController().signal);
 		expect(s.media).toEqual({ kind: 'webrtc', sdp: 'v=0 the-answer' });
 		const ts = fake.core.calls('thread/start')[0]!.params;
-		expect(ts).toMatchObject({ ephemeral: true, sandbox: 'read-only', approvalPolicy: 'never' });
+		expect(ts).toMatchObject({ ephemeral: true, sandbox: 'read-only', approvalPolicy: 'never', config: { mcp_servers: { 'example-server': { enabled: false } } } });
 		expect(fake.core.calls('thread/realtime/start')[0]!.params).toMatchObject({ clientManagedHandoffs: true, version: 'v3', prompt: 'VOICE' });
 	});
 

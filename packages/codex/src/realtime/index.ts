@@ -46,16 +46,20 @@ export function codexRealtimeProvider(opts: CodexRealtimeOptions): VoiceProvider
 	let mcpNames: string[] | null = null;
 	const log = opts.log ?? (() => {});
 
+	// Only servers configured in config.toml can be switched off with a config override; built-in
+	// ones (codex_apps, node_repl, ...) are not in the table and an entry for them is invalid.
+	// The voice thread is read-only and every turn on it is interrupted, so they never run.
 	async function lockdownConfig(as: AppServer): Promise<Record<string, unknown>> {
 		if (!mcpNames) {
 			try {
-				const r = await as.request<{ data?: Array<{ name?: string }> }>('mcpServerStatus/list', {}, { timeoutMs: 5000 });
-				mcpNames = (r.data ?? []).map((d) => d.name).filter((n): n is string => typeof n === 'string');
-			} catch {
+				const r = await as.request<{ config?: { mcp_servers?: Record<string, unknown> } }>('config/read', { cwd: opts.scratchDir }, { timeoutMs: 5000 });
+				mcpNames = Object.keys(r.config?.mcp_servers ?? {});
+			} catch (e) {
+				log('warn', `config/read failed, MCP servers left as configured: ${String(e)}`);
 				mcpNames = [];
 			}
 		}
-		return { mcp_servers: Object.fromEntries(mcpNames.map((n) => [n, { enabled: false }])) };
+		return mcpNames.length ? { mcp_servers: Object.fromEntries(mcpNames.map((n) => [n, { enabled: false }])) } : {};
 	}
 
 	async function open(req: VoiceOpenRequest, signal: AbortSignal): Promise<VoiceSession> {

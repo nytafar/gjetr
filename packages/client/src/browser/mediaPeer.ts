@@ -17,10 +17,8 @@ export interface BrowserMediaOptions {
 
 export interface BrowserMediaPeer extends MediaPeer {
 	readonly pc: RTCPeerConnection | null;
-	/** RMS level of the remote audio, 0..1, sampled on demand. */
-	remoteLevel(): number;
-	/** RMS level of the local mic, 0..1. */
-	localLevel(): number;
+	/** Audio counters from WebRTC stats: energy received from and sent to the provider. */
+	audioStats(): Promise<{ inEnergy: number; outEnergy: number; inBytes: number; outBytes: number }>;
 }
 
 export function browserMediaPeer(opts: BrowserMediaOptions = {}): BrowserMediaPeer {
@@ -32,23 +30,12 @@ export function browserMediaPeer(opts: BrowserMediaOptions = {}): BrowserMediaPe
 	const handlers: Array<(s: MediaState) => void> = [];
 	const audio = opts.audioElement ?? new Audio();
 	audio.autoplay = true;
-	let ctx: AudioContext | null = null;
-	let remoteAnalyser: AnalyserNode | null = null;
-	let localAnalyser: AnalyserNode | null = null;
 
 	const emit = (s: MediaState) => {
 		for (const h of handlers) h(s);
 	};
 	const applyMute = () => {
 		for (const t of stream?.getAudioTracks() ?? []) t.enabled = connected && !muted;
-	};
-	const level = (an: AnalyserNode | null) => {
-		if (!an) return 0;
-		const buf = new Float32Array(an.fftSize);
-		an.getFloatTimeDomainData(buf);
-		let s = 0;
-		for (const v of buf) s += v * v;
-		return Math.sqrt(s / buf.length);
 	};
 
 	return {
@@ -71,23 +58,7 @@ export function browserMediaPeer(opts: BrowserMediaOptions = {}): BrowserMediaPe
 				const remote = ev.streams[0] ?? new MediaStream([ev.track]);
 				audio.srcObject = remote;
 				void audio.play().catch(() => {});
-				try {
-					ctx ??= new AudioContext();
-					remoteAnalyser = ctx.createAnalyser();
-					remoteAnalyser.fftSize = 2048;
-					ctx.createMediaStreamSource(remote).connect(remoteAnalyser);
-				} catch {
-					// levels are optional
-				}
 			};
-			try {
-				ctx ??= new AudioContext();
-				localAnalyser = ctx.createAnalyser();
-				localAnalyser.fftSize = 2048;
-				ctx.createMediaStreamSource(stream).connect(localAnalyser);
-			} catch {
-				// optional
-			}
 			peer.onconnectionstatechange = () => {
 				if (closed) return;
 				const s = peer.connectionState;
@@ -130,10 +101,21 @@ export function browserMediaPeer(opts: BrowserMediaOptions = {}): BrowserMediaPe
 			for (const t of stream?.getTracks() ?? []) t.stop();
 			pc?.close();
 			audio.srcObject = null;
-			void ctx?.close().catch(() => {});
 			emit('closed');
 		},
-		remoteLevel: () => level(remoteAnalyser),
-		localLevel: () => level(localAnalyser),
+		async audioStats() {
+			const out = { inEnergy: 0, outEnergy: 0, inBytes: 0, outBytes: 0 };
+			if (!pc) return out;
+			const stats = await pc.getStats();
+			stats.forEach((r: { type: string; kind?: string; totalAudioEnergy?: number; bytesReceived?: number; bytesSent?: number }) => {
+				if (r.type === 'inbound-rtp' && r.kind === 'audio') {
+					out.inEnergy += r.totalAudioEnergy ?? 0;
+					out.inBytes += r.bytesReceived ?? 0;
+				}
+				if (r.type === 'outbound-rtp' && r.kind === 'audio') out.outBytes += r.bytesSent ?? 0;
+				if (r.type === 'media-source' && r.kind === 'audio') out.outEnergy += r.totalAudioEnergy ?? 0;
+			});
+			return out;
+		},
 	};
 }

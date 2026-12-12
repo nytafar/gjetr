@@ -186,9 +186,12 @@ export function createCallClient(deps: CallClientDeps): CallClient {
 				const ev = m.event;
 				if (ev.type === 'transcript') {
 					const caps = [...state.captions];
-					const last = caps.at(-1);
-					if (last && !last.final && last.role === ev.role && last.lineId === m.lineId) caps.pop();
-					caps.push({ lineId: m.lineId, role: ev.role, text: ev.text, final: ev.final });
+					// A partial is replaced in place by the next caption of the same role and line, even
+					// when the other role spoke in between (the voice often answers before the user's final).
+					const caption = { lineId: m.lineId, role: ev.role, text: ev.text, final: ev.final };
+					const i = caps.findLastIndex((c) => !c.final && c.role === ev.role && c.lineId === m.lineId);
+					if (i >= 0) caps[i] = caption;
+					else caps.push(caption);
 					set({ captions: caps.slice(-MAX_CAPTIONS) });
 				} else if (ev.type === 'attention') {
 					set({ attention: [...state.attention, { lineId: m.lineId, text: ev.text, ...(ev.delegationId ? { delegationId: ev.delegationId } : {}) }] });
