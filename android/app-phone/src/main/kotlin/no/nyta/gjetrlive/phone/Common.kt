@@ -33,10 +33,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import no.nyta.gjetrlive.core.CallPhase
+import no.nyta.gjetrlive.core.ClientState
+import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.CallView
 import no.nyta.gjetrlive.core.LineActivity
 import no.nyta.gjetrlive.core.LineInfo
 import no.nyta.gjetrlive.core.LineOrder
+
+@Composable
+fun linkLabel(state: ClientState, address: String): String {
+    val host = state.host?.name ?: address
+    return when (state.link) {
+        LinkState.UP -> stringResource(R.string.link_up, host)
+        LinkState.CONNECTING -> stringResource(R.string.link_connecting, host)
+        LinkState.DOWN -> stringResource(R.string.link_down, host)
+    }
+}
 
 /** The endpoint field and its button; used when unpaired and in settings. */
 @Composable

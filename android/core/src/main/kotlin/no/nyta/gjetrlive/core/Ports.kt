@@ -14,7 +14,16 @@ data class LocalDevice(val kind: DeviceKind, val name: String)
 interface HostLink {
     /** Messages from the host; completes when the link closes (either side). */
     val incoming: Flow<HostMessage>
+
+    /**
+     * Binary messages from the host (terminal frames, spec 04, 4.4), in their own order. Only links
+     * that asked for `term` get any. Completes with [incoming].
+     */
+    val binary: Flow<ByteArray>
     suspend fun send(message: ClientMessage)
+
+    /** Sends one binary message. Throws when the link is closed. */
+    suspend fun sendBinary(bytes: ByteArray)
     fun close()
 }
 

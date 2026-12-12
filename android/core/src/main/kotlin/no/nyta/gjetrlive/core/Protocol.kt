@@ -24,16 +24,30 @@ import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonEncoder
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 
 const val PROTOCOL = 1
 const val MAX_MESSAGE_BYTES = 256 * 1024
 const val MAX_SDP_BYTES = 64 * 1024
+const val MAX_U16 = 0xFFFF
+const val MAX_U32 = 0xFFFF_FFFFL
+const val MAX_HISTORY = 10_000
 
-private fun requireId(name: String, value: String) =
+/** A feature list (hello/welcome): at most 16 names of 1..40 characters. */
+internal fun requireFeatures(list: List<String>) {
+    require(list.size <= 16) { "at most 16 features" }
+    list.forEach { require(it.length in 1..40) { "a feature name is 1..40 characters" } }
+}
+
+internal fun requireStreamId(value: Long) = require(value in 1..MAX_U32) { "streamId must be 1..$MAX_U32" }
+
+internal fun requireId(name: String, value: String) =
     require(value.isNotEmpty() && value.length <= 200) { "$name must be 1..200 characters" }
 
 private fun requireSdp(value: String) =
@@ -50,6 +64,45 @@ internal object StrictInt : KSerializer<Int> {
         val p = (decoder as? JsonDecoder)?.decodeJsonElement() as? JsonPrimitive ?: return decoder.decodeInt()
         if (p.isString) throw SerializationException("expected a number, got a string")
         return p.intOrNull ?: throw SerializationException("expected an integer, got ${p.content}")
+    }
+}
+
+internal object StrictLong : KSerializer<Long> {
+    override val descriptor = PrimitiveSerialDescriptor("StrictLong", PrimitiveKind.LONG)
+    override fun serialize(encoder: Encoder, value: Long) = encoder.encodeLong(value)
+    override fun deserialize(decoder: Decoder): Long {
+        val p = (decoder as? JsonDecoder)?.decodeJsonElement() as? JsonPrimitive ?: return decoder.decodeLong()
+        if (p.isString) throw SerializationException("expected a number, got a string")
+        return p.longOrNull ?: throw SerializationException("expected an integer, got ${p.content}")
+    }
+}
+
+/**
+ * An optional `T | null` field (`exitCode?: number | null`): missing, an explicit JSON null, or a value.
+ * The property holding it is non-null with [Missing] as default, so kotlinx neither drops the null (it
+ * does for nullable properties) nor writes the field when it was missing.
+ */
+@Serializable(with = OrNull.Serializer::class)
+sealed interface OrNull {
+    data object Missing : OrNull
+    data object Null : OrNull
+    data class Value(val json: JsonPrimitive) : OrNull
+
+    val primitive: JsonPrimitive? get() = (this as? Value)?.json
+
+    object Serializer : KSerializer<OrNull> {
+        override val descriptor = PrimitiveSerialDescriptor("OrNull", PrimitiveKind.STRING)
+        override fun serialize(encoder: Encoder, value: OrNull) = (encoder as JsonEncoder).encodeJsonElement(
+            when (value) {
+                is Value -> value.json
+                else -> JsonNull
+            },
+        )
+        override fun deserialize(decoder: Decoder): OrNull = when (val e = (decoder as JsonDecoder).decodeJsonElement()) {
+            is JsonNull -> Null
+            is JsonPrimitive -> Value(e)
+            else -> throw SerializationException("expected a value or null")
+        }
     }
 }
 
@@ -258,9 +311,16 @@ data class Limits(val linkGraceMs: Long) {
 @Serializable
 @JsonClassDiscriminator("t")
 sealed interface ClientMessage {
+    /**
+     * [features]: what this link asks for (spec 04, 4.1; [Feature] names the known ones); left out when it
+     * asks for nothing. Any short name is valid on the wire, as in the host's schema.
+     */
     @Serializable @SerialName("hello")
-    data class Hello(val protocols: List<Int>, val app: AppInfo) : ClientMessage {
-        init { require(protocols.isNotEmpty()) { "protocols must not be empty" } }
+    data class Hello(val protocols: List<Int>, val app: AppInfo, val features: List<String>? = null) : ClientMessage {
+        init {
+            require(protocols.isNotEmpty()) { "protocols must not be empty" }
+            features?.let(::requireFeatures)
+        }
     }
 
     @Serializable @SerialName("sync")
@@ -326,6 +386,54 @@ sealed interface ClientMessage {
             delegationIds.forEach { requireId("delegationIds[]", it) }
         }
     }
+
+    /** Asks for the whole workspace again (a patch did not follow its rev). */
+    @Serializable @SerialName("workspace.sync")
+    data object WorkspaceSync : ClientMessage
+
+    /** The terminal is (or stops being) in the middle, with the app in front and the screen on. */
+    @Serializable @SerialName("term.looking")
+    data class TermLooking(val addr: String, @Serializable(with = StrictBoolean::class) val looking: Boolean) : ClientMessage {
+        init { requireId("addr", addr) }
+    }
+
+    /** Marks a terminal unread (`unread: true`) and/or pins it; answered by `ack` or `error`. */
+    @Serializable @SerialName("term.mark")
+    data class TermMark(
+        val reqId: String,
+        val addr: String,
+        @Serializable(with = TrueOnly::class) val unread: Boolean? = null,
+        @Serializable(with = StrictBoolean::class) val pinned: Boolean? = null,
+    ) : ClientMessage {
+        init {
+            requireId("reqId", reqId)
+            requireId("addr", addr)
+            unread?.let { require(it) { "unread must be true when set" } }
+        }
+    }
+
+    /** Opens a stream on a terminal; answered by `term.attached` or `error`. [history]: default 2000, at most 10000. */
+    @Serializable @SerialName("term.attach")
+    data class TermAttach(
+        val reqId: String,
+        val addr: String,
+        @Serializable(with = StrictInt::class) val cols: Int,
+        @Serializable(with = StrictInt::class) val rows: Int,
+        @Serializable(with = StrictBoolean::class) val observe: Boolean,
+        @Serializable(with = StrictInt::class) val history: Int? = null,
+    ) : ClientMessage {
+        init {
+            requireId("reqId", reqId)
+            requireId("addr", addr)
+            require(cols in 1..MAX_U16 && rows in 1..MAX_U16) { "cols and rows must be 1..$MAX_U16" }
+            history?.let { require(it in 0..MAX_HISTORY) { "history must be 0..$MAX_HISTORY" } }
+        }
+    }
+
+    @Serializable @SerialName("term.detach")
+    data class TermDetach(@Serializable(with = StrictLong::class) val streamId: Long) : ClientMessage {
+        init { requireStreamId(streamId) }
+    }
 }
 
 /** Host → client. */
@@ -339,7 +447,10 @@ sealed interface HostMessage {
         val mediaPlan: MediaPlan,
         val limits: Limits,
         val snapshot: Snapshot,
-    ) : HostMessage
+        val features: List<String>? = null,
+    ) : HostMessage {
+        init { features?.let(::requireFeatures) }
+    }
 
     @Serializable @SerialName("snapshot")
     data class SnapshotMsg(val snapshot: Snapshot) : HostMessage
@@ -383,6 +494,75 @@ sealed interface HostMessage {
             requireId("reqId", reqId)
             requireId("lineId", lineId)
         }
+    }
+
+    /** A request without its own answer went well (`term.mark`). */
+    @Serializable @SerialName("ack")
+    data class Ack(val reqId: String) : HostMessage {
+        init { requireId("reqId", reqId) }
+    }
+
+    /** The whole workspace: on welcome, on `workspace.sync` and after hc's `missed`. */
+    @Serializable @SerialName("workspace")
+    data class Workspace(
+        @Serializable(with = StrictInt::class) val rev: Int,
+        val machines: List<Machine>,
+        val spaces: List<Space>,
+        val terms: List<Term>,
+    ) : HostMessage {
+        init { require(rev >= 0) { "rev must be >= 0" } }
+    }
+
+    /** Changes since rev - 1: whole [terms] by addr, [removed] addrs, and whole lists of [spaces] / [machines]. */
+    @Serializable @SerialName("workspace.patch")
+    data class WorkspacePatch(
+        @Serializable(with = StrictInt::class) val rev: Int,
+        val terms: List<Term>? = null,
+        val removed: List<String>? = null,
+        val spaces: List<Space>? = null,
+        val machines: List<Machine>? = null,
+    ) : HostMessage {
+        init {
+            require(rev >= 0) { "rev must be >= 0" }
+            removed?.forEach { requireId("removed[]", it) }
+        }
+    }
+
+    @Serializable @SerialName("term.attached")
+    data class TermAttached(
+        val reqId: String,
+        @Serializable(with = StrictLong::class) val streamId: Long,
+        val addr: String,
+        @Serializable(with = StrictBoolean::class) val observe: Boolean,
+        @Serializable(with = StrictBoolean::class) val automaticInput: Boolean,
+        @Serializable(with = StrictBoolean::class) val resizeNotifications: Boolean,
+    ) : HostMessage {
+        init {
+            requireId("reqId", reqId)
+            requireId("addr", addr)
+            requireStreamId(streamId)
+        }
+    }
+
+    /**
+     * The stream is over: [reason] as hc gives it (exited, lost, restarted, ...). [exitCode] and [signal]
+     * keep an explicit JSON null apart from a missing field; read them with [exit] and [signalName].
+     */
+    @Serializable @SerialName("term.closed")
+    data class TermClosed(
+        @Serializable(with = StrictLong::class) val streamId: Long,
+        val reason: String,
+        val exitCode: OrNull = OrNull.Missing,
+        val signal: OrNull = OrNull.Missing,
+    ) : HostMessage {
+        init {
+            requireStreamId(streamId)
+            exitCode.primitive?.let { require(!it.isString && it.intOrNull != null) { "exitCode must be an integer or null" } }
+            signal.primitive?.let { require(it.isString) { "signal must be a string or null" } }
+        }
+
+        val exit: Int? get() = exitCode.primitive?.intOrNull
+        val signalName: String? get() = signal.primitive?.content
     }
 
     /** Answer to `line.history`: oldest first. Same `t` as the request, host-to-client shape. */

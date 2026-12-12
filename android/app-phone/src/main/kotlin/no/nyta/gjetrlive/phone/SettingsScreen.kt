@@ -1,5 +1,5 @@
-// Settings (spec 03), its own screen behind the cog on home: host and pairing, the watch, what the
-// assistant gesture does, the list's machine filter and sort, about.
+// Settings (spec 03), its own screen (from the workspace drawer): host and pairing, the watch, what the
+// assistant gesture does, the terminal engine, the workspace drawer's machine filter, about.
 package no.nyta.gjetrlive.phone
 
 import android.app.role.RoleManager
@@ -45,7 +45,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.launch
 import no.nyta.gjetrlive.core.ClientState
 import no.nyta.gjetrlive.core.LineOrder
-import no.nyta.gjetrlive.core.LineSort
+import no.nyta.gjetrlive.core.WorkspaceTrees
 
 private fun isAssistant(context: Context): Boolean =
     context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true
@@ -69,7 +69,7 @@ fun SettingsScreen(state: ClientState, onBack: () -> Unit) {
     val pairing by graph.pairing.pairing.collectAsState()
     val assist by graph.settings.assist.collectAsState()
     val machine by graph.settings.machine.collectAsState()
-    val sort by graph.settings.sort.collectAsState()
+    val engine by graph.settings.engine.collectAsState()
     var resumed by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumed++ }
     val assistant = remember(resumed) { isAssistant(context) }
@@ -99,14 +99,15 @@ fun SettingsScreen(state: ClientState, onBack: () -> Unit) {
                 )
                 OutlinedButton(onClick = { openAssistantSettings(context) }) { Text(stringResource(R.string.assist_choose)) }
             }
+            Section(stringResource(R.string.settings_terminal_engine)) {
+                for (e in TerminalEngine.entries) Choice(e.label, engine == e) { graph.settings.setEngine(e) }
+                Text(stringResource(R.string.settings_terminal_engine_help), style = MaterialTheme.typography.bodySmall)
+            }
             Section(stringResource(R.string.settings_lists)) {
                 Text(stringResource(R.string.settings_default_machine), style = MaterialTheme.typography.titleSmall)
-                val machines = (LineOrder.machines(state.lines) + listOfNotNull(machine)).distinct()
+                val machines = (state.workspace?.let(WorkspaceTrees::machineNames).orEmpty() + LineOrder.machines(state.lines) + listOfNotNull(machine)).distinct()
                 Choice(stringResource(R.string.filter_all), machine == null) { graph.settings.setMachine(null) }
                 for (m in machines) Choice(m, machine == m) { graph.settings.setMachine(m) }
-                Spacer(Modifier.height(8.dp))
-                Text(stringResource(R.string.settings_default_sort), style = MaterialTheme.typography.titleSmall)
-                for (s in LineSort.entries) Choice(sortLabel(s), sort == s) { graph.settings.setSort(s) }
             }
             Section(stringResource(R.string.settings_about)) {
                 Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE))
@@ -143,6 +144,7 @@ private fun WatchSection() {
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<String?>(null) }
+    val sent = stringResource(R.string.watch_sent)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
             value = text, onValueChange = { text = it; result = null }, modifier = Modifier.weight(1f),
@@ -151,7 +153,7 @@ private fun WatchSection() {
         OutlinedButton(onClick = {
             scope.launch {
                 val error = WatchPairing.push(context, text)
-                result = error ?: context.getString(R.string.watch_sent)
+                result = error ?: sent
             }
         }, enabled = text.isNotBlank()) { Text(stringResource(R.string.watch_send)) }
     }

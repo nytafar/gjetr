@@ -26,7 +26,8 @@ dependencies {
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }
 
-val fixturesDir = rootDir.resolve("../fixtures")
+// -Pgjetr.fixtures=<dir> checks against another checkout's fixtures (e.g. the host track's branch).
+val fixturesDir = (findProperty("gjetr.fixtures") as String?)?.let(::file) ?: rootDir.resolve("../fixtures")
 
 tasks.test {
     systemProperty("gjetr.fixtures", fixturesDir.absolutePath)
@@ -36,7 +37,7 @@ tasks.test {
 
 // Level 4 (design 02, ch. 7): a full call over a real WebSocket against `gjetr-live serve --fake`.
 // Started by `npm run test:cross` at the repo root, which sets GJETR_LIVE_ENDPOINT.
-val crossTest by tasks.registering(Test::class) {
+tasks.register<Test>("crossTest") {
     description = "Runs CrossTest against the host in GJETR_LIVE_ENDPOINT."
     group = "verification"
     testClassesDirs = sourceSets["test"].output.classesDirs

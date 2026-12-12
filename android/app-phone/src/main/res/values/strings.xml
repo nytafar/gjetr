@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">gjetr-live</string>
+    <string name="app_name">Gjetr</string>
 
     <!-- Pairing -->
     <string name="pair_title">Koble til en host</string>
@@ -81,8 +81,8 @@
     <string name="settings_assist">Assistent-gesten</string>
     <string name="assist_call_cos">Ring Chief of Staff direkte</string>
     <string name="assist_open_app">Åpne appen</string>
-    <string name="assist_is_default">gjetr-live er digital assistent.</string>
-    <string name="assist_not_default">gjetr-live er ikke valgt som digital assistent.</string>
+    <string name="assist_is_default">Gjetr er digital assistent.</string>
+    <string name="assist_not_default">Gjetr er ikke valgt som digital assistent.</string>
     <string name="assist_choose">Velg digital assistent</string>
     <string name="settings_lists">Sesjonslista</string>
     <string name="settings_default_machine">Maskinfilter</string>
@@ -92,6 +92,42 @@
     <string name="settings_host_version">Host: %1$s %2$s</string>
 
     <!-- Assistant -->
-    <string name="assist_label">gjetr-live</string>
+    <string name="assist_label">Gjetr</string>
     <string name="assist_no_cos">Fant ikke Chief of Staff på hosten.</string>
+
+    <!-- Main screen (spec 04): call strip, drawers, middle -->
+    <string name="open_workspace">Arbeidsområde</string>
+    <string name="open_agents">Agenter</string>
+    <plurals name="waiting_count">
+        <item quantity="one">%1$d venter</item>
+        <item quantity="other">%1$d venter</item>
+    </plurals>
+    <string name="pick_line">Velg linje</string>
+    <string name="route">Lydrute</string>
+    <string name="attention_blocked">Venter</string>
+    <string name="attention_done">Ferdig</string>
+    <string name="attention_working">Jobber</string>
+    <string name="attention_idle">Ledig</string>
+    <string name="pinned">Festet</string>
+    <string name="pin">Fest</string>
+    <string name="unpin">Løsne</string>
+    <string name="mark_unread">Merk som ulest</string>
+    <string name="mark_error">Ikke lagret: %1$s</string>
+    <string name="outside_spaces">Utenfor rom</string>
+    <string name="shell">skall</string>
+    <string name="machine_unreachable">utilgjengelig: %1$s</string>
+    <string name="no_workspace">Hosten sender ikke arbeidsområdet (eldre host). Agentlista viser linjene.</string>
+    <string name="pick_something">Velg en agent eller Chief of Staff.</string>
+
+    <!-- Terminal -->
+    <string name="observe_only">Bare se</string>
+    <string name="term_attaching">Kobler til terminalen…</string>
+    <string name="term_waiting">Venter på hosten…</string>
+    <string name="term_closed">Terminalen lukket: %1$s</string>
+    <string name="term_failed">Fikk ikke koble til: %1$s</string>
+    <string name="term_unsupported">Hosten strømmer ikke terminaler; viser skjermen hvert 2. sekund.</string>
+    <string name="write_mode">Skriv</string>
+    <string name="keys_mode">Taster</string>
+    <string name="settings_terminal_engine">Terminalmotor</string>
+    <string name="settings_terminal_engine_help">Ghostty takler Claude Code sine synkroniserte omtegninger. termlib er med for å sammenligne.</string>
 </resources>

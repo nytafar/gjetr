@@ -1,0 +1,229 @@
+// The main screen (spec 04, ch. 2): the call strip on top, always; under it the top field (☰ · title ·
+// machine · state · agents with the waiting count) and the middle (CoS's messages or a terminal); the
+// workspace drawer on the left and the agent drawer on the right. Compose's ModalNavigationDrawer only
+// opens from the start, so the right one is the same drawer under Rtl with its content back in Ltr.
+// Edge swipes open a drawer only when the middle isn't a terminal (whose own drags must win); both open
+// from the top field's buttons always, and a swipe closes an open one.
+package no.nyta.gjetrlive.phone
+
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.DrawerState
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import no.nyta.gjetrlive.core.AgentList
+import no.nyta.gjetrlive.core.CallClient
+import no.nyta.gjetrlive.core.ClientState
+import no.nyta.gjetrlive.core.LinkState
+
+@Composable
+fun AppScaffold(
+    client: CallClient,
+    state: ClientState,
+    dialer: Dialer,
+    requests: StateFlow<UiRequest?>,
+    consumed: (UiRequest) -> Unit,
+    onOpenCall: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    val context = LocalContext.current
+    val graph = context.graph
+    val scope = rememberCoroutineScope()
+    val left = rememberDrawerState(DrawerValue.Closed)
+    val right = rememberDrawerState(DrawerValue.Closed)
+    var saved by rememberSaveable { mutableStateOf<String?>(null) }
+    val center = Center.decode(saved) ?: assistTarget(state.lines)?.let { Center.Cos(it.id) }
+    fun show(c: Center?) {
+        c ?: return
+        saved = c.encode()
+        scope.launch {
+            left.close()
+            right.close()
+        }
+    }
+
+    val rows = AgentList.rows(state)
+    val waiting = AgentList.waiting(rows)
+    val focused = focusedLine(center, state)
+
+    // Intents: a notification opens a line, the call notification the call, the assistant calls CoS.
+    val currentDialer by rememberUpdatedState(dialer)
+    LaunchedEffect(requests, client) {
+        requests.filterNotNull().collect { r ->
+            consumed(r)
+            when (r) {
+                is UiRequest.OpenCall -> if (client.state.value.call != null) onOpenCall()
+                is UiRequest.OpenLine -> {
+                    // On a cold start the lines arrive with welcome; the kind picks the middle.
+                    withTimeoutOrNull(5_000) { client.state.first { s -> s.lines.any { it.id == r.lineId } } }
+                    show(Center.ofLine(r.lineId, client.state.value))
+                }
+                is UiRequest.Assist -> when {
+                    client.state.value.call != null -> onOpenCall()
+                    graph.settings.assist.value == AssistAction.OPEN_APP -> Unit
+                    else -> {
+                        val ready = withTimeoutOrNull(10_000) {
+                            client.state.first { it.link == LinkState.UP && assistTarget(it.lines) != null }
+                        }
+                        val target = ready?.let { assistTarget(it.lines) }
+                        if (target != null) currentDialer.dial(target)
+                        else Toast.makeText(context, R.string.assist_no_cos, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+    }
+
+    BackHandler(enabled = left.isOpen || right.isOpen) {
+        scope.launch {
+            left.close()
+            right.close()
+        }
+    }
+
+    val swipeOpens = center !is Center.Terminal
+    CallFrame(
+        inCall = state.call != null,
+        strip = {
+            CallStrip(
+                client, state, focused, waiting,
+                onDial = dialer.dial,
+                onOpenCall = onOpenCall,
+                onOpenAgents = { scope.launch { right.open() } },
+            )
+        },
+    ) {
+        EndDrawer(
+            state = right,
+            gesturesEnabled = swipeOpens || right.isOpen,
+            drawer = {
+                AgentDrawer(
+                    client, state, rows,
+                    selectedKey = rows.firstOrNull { Center.of(it) == center }?.key,
+                    onOpen = { show(Center.of(it)) },
+                    onDial = { row -> row.lineId?.let { id -> state.lines.firstOrNull { it.id == id } }?.let(dialer.dial) },
+                )
+            },
+        ) {
+            ModalNavigationDrawer(
+                drawerState = left,
+                gesturesEnabled = swipeOpens || left.isOpen,
+                drawerContent = {
+                    ModalDrawerSheet(Modifier.width(320.dp)) {
+                        WorkspaceDrawer(
+                            state,
+                            selectedAddr = (center as? Center.Terminal)?.addr,
+                            onOpen = { t -> show(Center.Terminal(t.addr, t.lineId)) },
+                            onSettings = {
+                                scope.launch { left.close() }
+                                onSettings()
+                            },
+                        )
+                    }
+                },
+            ) {
+                Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
+                    TopField(state, center, waiting, onWorkspace = { scope.launch { left.open() } }, onAgents = { scope.launch { right.open() } })
+                    val dialError by graph.dialError.collectAsState()
+                    (dialError ?: state.lastError?.message)?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
+                    }
+                    Column(Modifier.weight(1f).fillMaxWidth()) {
+                        when (center) {
+                            is Center.Cos -> CosPane(client, state, center.lineId)
+                            is Center.Terminal -> TerminalPane(client, state, center.addr, center.lineId)
+                            null -> Text(linkLabel(state, graph.pairing.pairing.value?.address ?: ""), modifier = Modifier.padding(16.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A drawer from the end: the start drawer under Rtl, with drawer and content back in Ltr. */
+@Composable
+private fun EndDrawer(state: DrawerState, gesturesEnabled: Boolean, drawer: @Composable () -> Unit, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        ModalNavigationDrawer(
+            drawerState = state,
+            gesturesEnabled = gesturesEnabled,
+            drawerContent = {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    ModalDrawerSheet(Modifier.width(320.dp)) { drawer() }
+                }
+            },
+        ) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { content() }
+        }
+    }
+}
+
+@Composable
+private fun TopField(state: ClientState, center: Center?, waiting: Int, onWorkspace: () -> Unit, onAgents: () -> Unit) {
+    val graph = LocalContext.current.graph
+    val term = (center as? Center.Terminal)?.addr?.let { state.workspace?.term(it) }
+    val line = focusedLine(center, state)
+    val title = term?.let(AgentList::displayName) ?: line?.title ?: (center as? Center.Terminal)?.addr ?: stringResource(R.string.app_name)
+    val link = if (state.link != LinkState.UP) linkLabel(state, graph.pairing.pairing.value?.address ?: "") else null
+    val subtitle = listOfNotNull(
+        link,
+        term?.machine ?: line?.machine,
+        term?.let { if (it.isAgent) attentionLabel(it.attention) else stringResource(R.string.shell) },
+        term?.where ?: line?.where,
+    ).filter { it.isNotBlank() }.joinToString(" · ")
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onWorkspace) { Icon(Icons.Filled.Menu, contentDescription = stringResource(R.string.open_workspace)) }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle.isNotEmpty()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        IconButton(onClick = onAgents) {
+            BadgedBox(badge = { if (waiting > 0) Badge { Text(waiting.toString()) } }) {
+                Icon(Icons.Filled.Person, contentDescription = stringResource(R.string.open_agents))
+            }
+        }
+    }
+}
