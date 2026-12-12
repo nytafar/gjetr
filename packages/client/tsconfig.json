@@ -1,0 +1,1 @@
+{ "extends": "../../tsconfig.core.json", "include": ["src/**/*.ts"], "exclude": ["src/**/*.test.ts", "src/browser/**", "src/local-control/**", "src/local-control.ts"] }
