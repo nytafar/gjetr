@@ -163,7 +163,12 @@ struct Datagram {
 }
 
 impl Running {
-    async fn run(mut self, mut cmds: mpsc::UnboundedReceiver<Command>, events: mpsc::UnboundedSender<PeerEvent>, shared: Arc<Mutex<Shared>>) {
+    async fn run(
+        mut self,
+        mut cmds: mpsc::UnboundedReceiver<Command>,
+        events: mpsc::UnboundedSender<PeerEvent>,
+        shared: Arc<Mutex<Shared>>,
+    ) {
         let (net_tx, mut net_rx) = mpsc::channel::<Datagram>(256);
         let readers: Vec<_> = self
             .sockets
@@ -186,7 +191,8 @@ impl Running {
             })
             .collect();
 
-        let mut st = Loop { muted: false, connected: false, ever_connected: false, opus_pt: None, rtp_time: 0, deadline: None, events, shared };
+        let mut st =
+            Loop { muted: false, connected: false, ever_connected: false, opus_pt: None, rtp_time: 0, deadline: None, events, shared };
         let result = self.run_loop(&mut cmds, &mut net_rx, &mut st).await;
         for r in readers {
             r.abort();
@@ -202,7 +208,12 @@ impl Running {
         st.set_state(end);
     }
 
-    async fn run_loop(&mut self, cmds: &mut mpsc::UnboundedReceiver<Command>, net: &mut mpsc::Receiver<Datagram>, st: &mut Loop) -> Result<()> {
+    async fn run_loop(
+        &mut self,
+        cmds: &mut mpsc::UnboundedReceiver<Command>,
+        net: &mut mpsc::Receiver<Datagram>,
+        st: &mut Loop,
+    ) -> Result<()> {
         loop {
             let timeout = self.drain(st).await?;
             if !self.rtc.is_alive() {
@@ -229,7 +240,7 @@ impl Running {
                     Some(Command::Mute(m)) => st.muted = m,
                     Some(Command::Accept(sdp)) => {
                         let applied = SdpAnswer::from_sdp_string(&sdp)
-                            .map_err(|e| anyhow!("bad answer: {e}"))
+                            .map_err(|e| anyhow!("bad answer: {}", e.to_string().lines().next().unwrap_or("unparsable SDP")))
                             .and_then(|answer| {
                                 let pending = self.pending.take().ok_or_else(|| anyhow!("answer already applied"))?;
                                 self.rtc.sdp_api().accept_answer(pending, answer).map_err(|e| anyhow!("answer rejected: {e}"))

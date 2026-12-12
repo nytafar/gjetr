@@ -33,7 +33,8 @@ pub struct Endpoint {
 pub fn parse_endpoint(endpoint: &str) -> Result<Endpoint> {
     let (url, token) = endpoint.split_once('#').ok_or_else(|| anyhow!("endpoint has no token (#...)"))?;
     let token = percent_decode(token)?;
-    let scheme_ok = url.split_once("://").is_some_and(|(s, _)| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c)));
+    let scheme_ok =
+        url.split_once("://").is_some_and(|(s, _)| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c)));
     if !scheme_ok || token.is_empty() {
         bail!("bad endpoint {url}");
     }

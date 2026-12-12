@@ -92,11 +92,7 @@ fn open_wav(path: &Path) -> Result<Audio> {
             thread::sleep(due.saturating_duration_since(Instant::now()));
         }
     })?;
-    Ok(Audio {
-        mic,
-        play,
-        _stop: Stopper(Some(Box::new(move || stop.store(true, std::sync::atomic::Ordering::Relaxed)))),
-    })
+    Ok(Audio { mic, play, _stop: Stopper(Some(Box::new(move || stop.store(true, std::sync::atomic::Ordering::Relaxed)))) })
 }
 
 fn read_wav_48k_mono(path: &Path) -> Result<Vec<f32>> {
@@ -161,7 +157,13 @@ fn open_devices(input: Option<&str>, output: Option<&str>) -> Result<Audio> {
 
     thread::Builder::new().name("audio-dsp".into()).spawn(move || dsp(dsp_rx, mic_tx, playout, in_rate, out_rate))?;
 
-    Ok(Audio { mic, play, _stop: Stopper(Some(Box::new(move || { let _ = stop_tx.send(()); }))) })
+    Ok(Audio {
+        mic,
+        play,
+        _stop: Stopper(Some(Box::new(move || {
+            let _ = stop_tx.send(());
+        }))),
+    })
 }
 
 fn pick(devices: impl Iterator<Item = cpal::Device>, want: &str) -> Option<cpal::Device> {
@@ -212,7 +214,12 @@ fn prefer_48k(default: cpal::SupportedStreamConfig, all: Vec<cpal::SupportedStre
         .unwrap_or(default)
 }
 
-fn input_stream<T>(dev: &cpal::Device, cfg: &cpal::SupportedStreamConfig, dsp: std_mpsc::Sender<DspIn>, err: impl FnMut(cpal::Error) + Send + 'static) -> Result<cpal::Stream>
+fn input_stream<T>(
+    dev: &cpal::Device,
+    cfg: &cpal::SupportedStreamConfig,
+    dsp: std_mpsc::Sender<DspIn>,
+    err: impl FnMut(cpal::Error) + Send + 'static,
+) -> Result<cpal::Stream>
 where
     T: SizedSample,
     f32: FromSample<T>,
@@ -221,7 +228,10 @@ where
     let stream = dev.build_input_stream::<T, _, _>(
         cfg.config(),
         move |data: &[T], _| {
-            let mono: Vec<f32> = data.chunks(channels).map(|f| f.iter().map(|s| <f32 as FromSample<T>>::from_sample_(*s)).sum::<f32>() / channels as f32).collect();
+            let mono: Vec<f32> = data
+                .chunks(channels)
+                .map(|f| f.iter().map(|s| <f32 as FromSample<T>>::from_sample_(*s)).sum::<f32>() / channels as f32)
+                .collect();
             let _ = dsp.send(DspIn::Mic(mono));
         },
         err,
@@ -230,7 +240,12 @@ where
     Ok(stream)
 }
 
-fn output_stream<T>(dev: &cpal::Device, cfg: &cpal::SupportedStreamConfig, playout: Arc<Mutex<Playout>>, err: impl FnMut(cpal::Error) + Send + 'static) -> Result<cpal::Stream>
+fn output_stream<T>(
+    dev: &cpal::Device,
+    cfg: &cpal::SupportedStreamConfig,
+    playout: Arc<Mutex<Playout>>,
+    err: impl FnMut(cpal::Error) + Send + 'static,
+) -> Result<cpal::Stream>
 where
     T: SizedSample + FromSample<f32>,
 {
@@ -296,11 +311,7 @@ fn apm() -> AudioProcessing {
         gain_controller2: Some(GainController2 { adaptive_digital: Some(Default::default()), ..Default::default() }),
         ..Default::default()
     };
-    AudioProcessing::builder()
-        .config(config)
-        .capture_config(StreamConfig::new(RATE, 1))
-        .render_config(StreamConfig::new(RATE, 1))
-        .build()
+    AudioProcessing::builder().config(config).capture_config(StreamConfig::new(RATE, 1)).render_config(StreamConfig::new(RATE, 1)).build()
 }
 
 /// The DSP thread: resamples to 48 kHz, runs the APM on 10 ms frames (render = remote voice,

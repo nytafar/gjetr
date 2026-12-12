@@ -1,6 +1,7 @@
 // What the panel does, without herdr: it runs `gjetr-live` through an injected exec.
-// Local mode (the Electron client) must run for dial/hangup; when it does not, it is started as a
-// kept hc terminal and the dial is tried again.
+// Local mode must run for dial/hangup; when it does not, `gjetr-live local` is started as a kept hc
+// terminal and the dial is tried again. That runs the configured client (Rust by default, or
+// Electron); both serve the same control socket, so the mod works with either.
 
 /** @typedef {{ code: number, stdout: string, stderr: string }} ExecResult */
 /** @typedef {(command: string, args: string[], options?: { timeout?: number }) => Promise<ExecResult>} Exec */

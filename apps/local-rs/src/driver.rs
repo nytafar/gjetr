@@ -31,9 +31,9 @@ impl EndpointSource {
     fn read(&self) -> Result<String> {
         match self {
             EndpointSource::Fixed(e) => Ok(e.clone()),
-            EndpointSource::File(p) => std::fs::read_to_string(p)
-                .map(|s| s.trim().to_owned())
-                .map_err(|_| anyhow::anyhow!("no endpoint: start `gjetr-live serve` first, or pass --endpoint (looked in {})", p.display())),
+            EndpointSource::File(p) => std::fs::read_to_string(p).map(|s| s.trim().to_owned()).map_err(|_| {
+                anyhow::anyhow!("no endpoint: start `gjetr-live serve` first, or pass --endpoint (looked in {})", p.display())
+            }),
         }
     }
 }
@@ -47,10 +47,22 @@ pub struct Options {
 }
 
 pub enum Event {
-    Link { generation: u64, event: LinkEvent },
-    LinkOpened { generation: u64, tx: mpsc::UnboundedSender<String> },
-    LinkFailed { generation: u64, error: String },
-    Peer { call_id: Id, event: PeerEvent },
+    Link {
+        generation: u64,
+        event: LinkEvent,
+    },
+    LinkOpened {
+        generation: u64,
+        tx: mpsc::UnboundedSender<String>,
+    },
+    LinkFailed {
+        generation: u64,
+        error: String,
+    },
+    Peer {
+        call_id: Id,
+        event: PeerEvent,
+    },
     Control(Request),
     /// The global toggle key.
     Toggle,
@@ -93,10 +105,7 @@ pub async fn run(opts: Options, events: mpsc::UnboundedSender<Event>, mut rx: mp
     spawn_signals(events.clone());
     println!("control {}", opts.socket.display());
 
-    let session = Session::new(
-        AppInfo { name: "gjetr-live-local-rs".into(), version: env!("CARGO_PKG_VERSION").into() },
-        Box::new(new_id),
-    );
+    let session = Session::new(AppInfo { name: "gjetr-live-local-rs".into(), version: env!("CARGO_PKG_VERSION").into() }, Box::new(new_id));
     let autodial = opts.autodial.clone();
     let mut d = Driver {
         opts,

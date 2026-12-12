@@ -9,3 +9,25 @@ jobs:
         with: { node-version: 26, cache: npm }
       - run: npm ci
       - run: npm run check
+  local-rs:
+    # The Rust local client (apps/local-rs): format, clippy, unit + scenario tests and the
+    # loopback media test, on Linux and macOS (macOS also builds the global-key code).
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: apps/local-rs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: "clippy, rustfmt" }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: apps/local-rs }
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test

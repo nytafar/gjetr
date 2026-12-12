@@ -17,7 +17,8 @@ const HELP = `gjetr-live ${VERSION}
   devices ls | devices rm <id|name>            list or revoke paired devices
   ask [--line cos] <text>                      send text to a line and print the answer
   status [--json]                              host, lines and local mode
-  local [--show] [--sim --fake-audio WAV]      run local mode (Electron, this machine's mic/speaker)
+  local [--electron|--rust] [args]             run local mode (this machine's mic/speaker); the Rust client
+                                               by default, or config local.client; --sim and --show run Electron
   dial [line] | hangup | toggle [line] | ptt down|up
                                                control local mode (bind toggle to a key)
 `;
@@ -75,10 +76,19 @@ export async function main(argv: string[]): Promise<number> {
 			return 0;
 		}
 		case 'local': {
-			// Local mode: the Electron client with this machine's mic and speaker.
+			// Local mode: two clients behind one control socket. Rust (apps/local-rs) by default; Electron
+			// (apps/local) with --electron, config local.client = "electron", or its own --sim/--show.
 			const { spawn } = await import('node:child_process');
-			const bin = new URL('../../local/bin/gjetr-live-local.mjs', import.meta.url).pathname;
-			const child = spawn(process.execPath, [bin, ...rest], { stdio: 'inherit' });
+			const { localClient } = await import('./localClient.ts');
+			let pick;
+			try {
+				pick = localClient(rest, loadConfig().local.client);
+			} catch (e) {
+				return usage(e instanceof Error ? e.message : String(e));
+			}
+			if (pick.note) console.error(pick.note);
+			const child = spawn(pick.command, pick.args, { stdio: 'inherit' });
+			for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => child.kill(sig));
 			return await new Promise<number>((resolve) => child.on('exit', (code) => resolve(code ?? 1)));
 		}
 		case 'ask':

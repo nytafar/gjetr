@@ -15,6 +15,8 @@ export interface HostConfig {
 	/** Other agents you can call: herdr terminals through `hc`. */
 	sessions: { hc: boolean };
 	policy: EnginePolicy;
+	/** Which client `gjetr-live local` runs: the native Rust one (apps/local-rs) or the Electron one (apps/local). */
+	local: { client: 'rust' | 'electron' };
 }
 
 export const DEFAULT_CONFIG: HostConfig = {
@@ -23,6 +25,7 @@ export const DEFAULT_CONFIG: HostConfig = {
 	cos: { approvalPolicy: 'never', sandbox: 'danger-full-access' },
 	sessions: { hc: true },
 	policy: DEFAULT_POLICY,
+	local: { client: 'rust' },
 };
 
 export function loadConfig(dir = configDir()): HostConfig {
@@ -35,6 +38,7 @@ export function loadConfig(dir = configDir()): HostConfig {
 		cos: { ...DEFAULT_CONFIG.cos, ...raw.cos },
 		sessions: { ...DEFAULT_CONFIG.sessions, ...raw.sessions },
 		policy: { ...DEFAULT_CONFIG.policy, ...raw.policy },
+		local: { ...DEFAULT_CONFIG.local, ...raw.local },
 	};
 }
 

@@ -387,8 +387,7 @@ pub enum HostMessage {
 }
 
 const CLIENT_TYPES: &[&str] = &["hello", "sync", "call.start", "call.state", "call.end", "line.send"];
-const HOST_TYPES: &[&str] =
-    &["welcome", "snapshot", "lines", "call.accepted", "call.rejected", "call.ended", "event", "error"];
+const HOST_TYPES: &[&str] = &["welcome", "snapshot", "lines", "call.accepted", "call.rejected", "call.ended", "event", "error"];
 
 fn decode<T: DeserializeOwned>(text: &str, known: &[&str]) -> Result<Option<T>, DecodeError> {
     if text.len() > MAX_MESSAGE_BYTES {

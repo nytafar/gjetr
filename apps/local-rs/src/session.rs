@@ -12,13 +12,12 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 
 use crate::protocol::{
-    AppInfo, ClientMessage, HostInfo, HostMessage, Id, LineEvent, LineInfo, MediaDescription, MediaKind,
-    MediaPlan, MediaState, Protocols, Role, Sdp, Text,
+    AppInfo, ClientMessage, HostInfo, HostMessage, Id, LineEvent, LineInfo, MediaDescription, MediaKind, MediaPlan, MediaState, Protocols,
+    Role, Sdp, Text,
 };
 
 /// Reconnect delays after a lost link or failed connect; the last one repeats. Reset by `welcome`.
-pub const RECONNECT_DELAYS: [Duration; 3] =
-    [Duration::from_secs(1), Duration::from_secs(2), Duration::from_secs(5)];
+pub const RECONNECT_DELAYS: [Duration; 3] = [Duration::from_secs(1), Duration::from_secs(2), Duration::from_secs(5)];
 /// Captions kept in the state.
 pub const MAX_CAPTIONS: usize = 20;
 /// Attention items kept in the state (not in the spec; bounds a long-running client).
@@ -110,12 +109,23 @@ pub enum Output {
 pub enum MediaCommand {
     /// Create the peer for this call (mic muted, the plan's data channels, full ICE gathering)
     /// and report its offer with `media_offered` or `media_offer_failed`.
-    Open { call_id: Id, plan: MediaPlan },
+    Open {
+        call_id: Id,
+        plan: MediaPlan,
+    },
     /// Apply the host's answer. A failure comes back as `media_accept_failed`.
-    Accept { call_id: Id, sdp: Sdp },
-    Mute { call_id: Id, muted: bool },
+    Accept {
+        call_id: Id,
+        sdp: Sdp,
+    },
+    Mute {
+        call_id: Id,
+        muted: bool,
+    },
     /// Close the peer and release mic and speaker.
-    Close { call_id: Id },
+    Close {
+        call_id: Id,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -308,9 +318,7 @@ impl Session {
                         self.send(msg);
                     }
                     (CallPhase::Starting, _) => {}
-                    _ if !known => {
-                        self.end_call(Some(ErrorView::new("call-gone", "the call ended while the link was down")))
-                    }
+                    _ if !known => self.end_call(Some(ErrorView::new("call-gone", "the call ended while the link was down"))),
                     _ => {}
                 }
             }
@@ -472,12 +480,8 @@ impl Session {
     }
 
     fn sync_call(&mut self) {
-        let view = self.call.as_ref().map(|c| CallView {
-            call_id: c.id.to_string(),
-            line_id: c.line.to_string(),
-            phase: c.phase,
-            muted: c.muted,
-        });
+        let view =
+            self.call.as_ref().map(|c| CallView { call_id: c.id.to_string(), line_id: c.line.to_string(), phase: c.phase, muted: c.muted });
         self.update(|s| s.call = view);
     }
 
@@ -504,10 +508,13 @@ mod tests {
 
     fn session() -> Session {
         let mut n = 0;
-        Session::new(AppInfo { name: "t".into(), version: "0".into() }, Box::new(move || {
-            n += 1;
-            format!("id-{n}")
-        }))
+        Session::new(
+            AppInfo { name: "t".into(), version: "0".into() },
+            Box::new(move || {
+                n += 1;
+                format!("id-{n}")
+            }),
+        )
     }
 
     fn drain(s: &mut Session) -> Vec<Output> {
@@ -602,7 +609,11 @@ mod tests {
                 at: "x".into(),
                 line_id: id("cos"),
                 call_id: None,
-                event: LineEvent::Attention { kind: crate::protocol::AttentionKind::ResultWaiting, text: format!("{i}"), delegation_id: None },
+                event: LineEvent::Attention {
+                    kind: crate::protocol::AttentionKind::ResultWaiting,
+                    text: format!("{i}"),
+                    delegation_id: None,
+                },
             });
         }
         assert_eq!(s.state().attention.len(), MAX_ATTENTION);
