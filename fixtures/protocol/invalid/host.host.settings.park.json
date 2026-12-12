@@ -1,0 +1,6 @@
+{
+  "v": 1,
+  "t": "host.settings",
+  "requireTap": false,
+  "parkAfterSec": "15"
+}

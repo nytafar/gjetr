@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "t": "call.resumed",
+  "callId": "c-1",
+  "media": {
+    "kind": "webrtc"
+  }
+}

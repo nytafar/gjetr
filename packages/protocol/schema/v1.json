@@ -203,6 +203,59 @@
             },
             "t": {
               "type": "string",
+              "const": "call.resume"
+            },
+            "callId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "media": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "webrtc"
+                },
+                "sdp": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 65536
+                }
+              },
+              "required": [
+                "kind",
+                "sdp"
+              ],
+              "additionalProperties": false
+            },
+            "why": {
+              "type": "string",
+              "enum": [
+                "speech",
+                "tap",
+                "wake"
+              ]
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "callId",
+            "media",
+            "why"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
               "const": "line.send"
             },
             "lineId": {
@@ -1176,13 +1229,17 @@
             },
             "requireTap": {
               "type": "boolean"
+            },
+            "parkAfterSec": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 600
             }
           },
           "required": [
             "v",
             "t",
-            "reqId",
-            "requireTap"
+            "reqId"
           ],
           "additionalProperties": false
         },
@@ -1966,6 +2023,98 @@
             "t",
             "callId",
             "reason"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
+              "const": "call.parked"
+            },
+            "callId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "callId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
+              "const": "call.wake"
+            },
+            "callId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "callId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
+              "const": "call.resumed"
+            },
+            "callId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "media": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "webrtc"
+                },
+                "sdp": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 65536
+                }
+              },
+              "required": [
+                "kind",
+                "sdp"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "callId",
+            "media"
           ],
           "additionalProperties": false
         },
@@ -8769,6 +8918,11 @@
             },
             "requireTap": {
               "type": "boolean"
+            },
+            "parkAfterSec": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 600
             }
           },
           "required": [

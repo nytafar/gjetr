@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "t": "hello",
+  "protocols": [
+    1
+  ],
+  "app": {
+    "name": "gjetr-live-android",
+    "version": "0.4.0"
+  },
+  "features": [
+    "workspace",
+    "term",
+    "session",
+    "ui",
+    "park"
+  ]
+}

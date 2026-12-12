@@ -62,6 +62,8 @@ data class ClientState(
     val workspace: WorkspaceView? = null,
     /** The host's «Krev trykk for godkjenning» (`host.settings`); null until the host has said. */
     val requireTap: Boolean? = null,
+    /** The host's «Parker samtalen etter» in seconds, 0 = never (design 06); null from a host that does not park. */
+    val parkAfterSec: Int? = null,
 )
 
 /** What is in the middle, for `ui.focus` (spec 04, 4.7; spec 05, 7). */
@@ -329,7 +331,8 @@ class CallClient(
             is HostMessage.SessionCompletions -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.SessionItemData -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.SessionSnapshot, is HostMessage.SessionPatch, is HostMessage.SessionClosed -> sessions.onMessage(m)
-            is HostMessage.HostSettings -> set { copy(requireTap = m.requireTap) }
+            is HostMessage.HostSettings -> set { copy(requireTap = m.requireTap, parkAfterSec = m.parkAfterSec) }
+            is HostMessage.CallParked, is HostMessage.CallWake, is HostMessage.CallResumed -> Unit // design 06: next step
             is HostMessage.UiNavigate -> Unit // phase 3
             is HostMessage.Workspace -> {
                 val step = workspaceState.apply(m)
@@ -525,7 +528,12 @@ class CallClient(
 
     /** Sets «Krev trykk for godkjenning» on the host. The host's `host.settings` updates [ClientState.requireTap]. */
     suspend fun setRequireTap(on: Boolean, timeoutMs: Long = REQUEST_TIMEOUT_MS) {
-        request(timeoutMs) { ClientMessage.HostSetting(it, on) }
+        request(timeoutMs) { ClientMessage.HostSetting(it, requireTap = on) }
+    }
+
+    /** Sets «Parker samtalen etter» on the host (design 06); 0 = never. The host's `host.settings` updates [ClientState.parkAfterSec]. */
+    suspend fun setParkAfter(seconds: Int, timeoutMs: Long = REQUEST_TIMEOUT_MS) {
+        request(timeoutMs) { ClientMessage.HostSetting(it, parkAfterSec = seconds) }
     }
 
     /**

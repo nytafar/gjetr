@@ -50,6 +50,15 @@ internal fun requireStreamId(value: Long) = require(value in 1..MAX_U32) { "stre
 internal fun requireId(name: String, value: String) =
     require(value.isNotEmpty() && value.length <= 200) { "$name must be 1..200 characters" }
 
+/** «Parker samtalen etter» (design 06): whole seconds, 0 (never) to 600. */
+const val MAX_PARK_AFTER_SEC = 600
+
+internal fun requireParkAfter(value: Int) = require(value in 0..MAX_PARK_AFTER_SEC) { "parkAfterSec must be 0..$MAX_PARK_AFTER_SEC" }
+
+/** Why a parked call is resumed (design 06). */
+@Serializable
+enum class ResumeWhy { @SerialName("speech") SPEECH, @SerialName("tap") TAP, @SerialName("wake") WAKE }
+
 private fun requireSdp(value: String) =
     require(value.isNotEmpty() && value.length <= MAX_SDP_BYTES) { "sdp must be 1..$MAX_SDP_BYTES characters" }
 
@@ -376,6 +385,12 @@ sealed interface ClientMessage {
         init { requireId("callId", callId) }
     }
 
+    /** Design 06: the voice back on a parked call, with a fresh offer. Answered by `call.resumed` or `call.ended`. */
+    @Serializable @SerialName("call.resume")
+    data class CallResume(val callId: String, val media: MediaOffer, val why: ResumeWhy) : ClientMessage {
+        init { requireId("callId", callId) }
+    }
+
     @Serializable @SerialName("line.send")
     data class LineSend(val lineId: String, val delegationId: String, val text: String) : ClientMessage {
         init {
@@ -615,10 +630,20 @@ sealed interface ClientMessage {
         }
     }
 
-    /** «Krev trykk for godkjenning», stored on the host for every device. */
+    /**
+     * «Krev trykk for godkjenning» and «Parker samtalen etter» (design 06), stored on the host for every
+     * device. Each is optional; send one at a time (an older host knows only [requireTap]).
+     */
     @Serializable @SerialName("host.setting")
-    data class HostSetting(val reqId: String, @Serializable(with = StrictBoolean::class) val requireTap: Boolean) : ClientMessage {
-        init { requireId("reqId", reqId) }
+    data class HostSetting(
+        val reqId: String,
+        @Serializable(with = StrictBoolean::class) val requireTap: Boolean? = null,
+        @Serializable(with = StrictInt::class) val parkAfterSec: Int? = null,
+    ) : ClientMessage {
+        init {
+            requireId("reqId", reqId)
+            parkAfterSec?.let(::requireParkAfter)
+        }
     }
 
     /**
@@ -783,6 +808,24 @@ sealed interface HostMessage {
 
     @Serializable @SerialName("call.ended")
     data class CallEnded(val callId: String, val reason: EndReason, val message: String? = null) : HostMessage {
+        init { requireId("callId", callId) }
+    }
+
+    /** Design 06: the host stopped the voice session; the call goes on. Drop the peer without reporting it. */
+    @Serializable @SerialName("call.parked")
+    data class CallParked(val callId: String) : HostMessage {
+        init { requireId("callId", callId) }
+    }
+
+    /** Design 06: something waits to be said on the parked call: answer with `call.resume{why: wake}`. */
+    @Serializable @SerialName("call.wake")
+    data class CallWake(val callId: String) : HostMessage {
+        init { requireId("callId", callId) }
+    }
+
+    /** Design 06: the answer to `call.resume`; media goes on as after `call.accepted`. */
+    @Serializable @SerialName("call.resumed")
+    data class CallResumed(val callId: String, val media: MediaAnswer) : HostMessage {
         init { requireId("callId", callId) }
     }
 
@@ -975,9 +1018,14 @@ sealed interface HostMessage {
         init { requireId("reqId", reqId) }
     }
 
-    /** The host's settings, at welcome and on change. */
+    /** The host's settings, at welcome and on change. [parkAfterSec]: null from a host that does not park. */
     @Serializable @SerialName("host.settings")
-    data class HostSettings(@Serializable(with = StrictBoolean::class) val requireTap: Boolean) : HostMessage
+    data class HostSettings(
+        @Serializable(with = StrictBoolean::class) val requireTap: Boolean,
+        @Serializable(with = StrictInt::class) val parkAfterSec: Int? = null,
+    ) : HostMessage {
+        init { parkAfterSec?.let(::requireParkAfter) }
+    }
 
     /** Answer to `term.pending`: each terminal that waits, with its card. */
     @Serializable @SerialName("term.waiting")

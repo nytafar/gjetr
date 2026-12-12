@@ -105,7 +105,7 @@ async function setup(terms: unknown[], o: { file?: string[]; version?: string } 
 		herdr, request, clock, hostId: 'h',
 		connectCodex: () => connectAppServer(server.open, { client: { name: 't', version: '0' }, clock, unhandled: 'leave' }),
 		managed: {} as ManagedCodex,
-		settings: { get: () => ({ requireTap }), set: (v) => void (requireTap = v.requireTap) },
+		settings: { get: () => ({ requireTap, parkAfterSec: 15 }), set: (v) => void (requireTap = v.requireTap ?? requireTap) },
 	});
 	const step = async (ms = 200) => {
 		await micro();

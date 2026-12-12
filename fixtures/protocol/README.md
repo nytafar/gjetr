@@ -42,3 +42,12 @@ zod schema. `session.complete`, `session.item` and their answers are phase 3 (th
 
 `host.session.snapshot.codex.json` holds one item of every type (`kitchen` turn).
 Scripted sessions for the phone and the fake host are in `fixtures/session/`.
+
+## Design 06 (call parking)
+
+Feature `park`: a client that asks for it in `hello.features` can be parked. `call.parked` (the host stopped the
+voice session; the call goes on), `call.wake` (something waits to be said: answer with `call.resume{why: wake}`),
+`call.resume{callId, media, why: speech | tap | wake}` and its answer `call.resumed{callId, media}`. A client
+without the feature never gets any of them. `host.setting` gains `parkAfterSec` (0..600, 0 = never) and both of
+its fields are optional; the host answers `error{reqId, code: bad-setting}` to one with neither. `host.settings`
+carries `parkAfterSec` from a host that parks (an older host leaves it out).

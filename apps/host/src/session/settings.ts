@@ -1,11 +1,24 @@
 // host.settings (design 05 4.5, 04 §6): «Krev trykk for godkjenning», off by default, kept in the
 // state dir so a restart keeps it and CoS's hc guard can read it. Written whole (temp file, then
 // rename); a file that cannot be read fails closed: the setting counts as on. Node only.
+// Design 06 adds «Parker samtalen etter» (`parkAfterSec`, default 15, 0 = never) to the same file.
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { HostSettingsStore } from './service.ts';
 
 export const SETTINGS_FILE = 'host-settings.json';
+/** «Parker samtalen etter» when the file does not say (design 06). */
+export const DEFAULT_PARK_AFTER_SEC = 15;
+
+/** parkAfterSec as the file says it: a whole number of seconds in 0..600, else the default. */
+export function readParkAfterSec(path: string): number {
+	try {
+		const v = (JSON.parse(readFileSync(path, 'utf8')) as { parkAfterSec?: unknown } | null)?.parkAfterSec;
+		return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 600 ? v : DEFAULT_PARK_AFTER_SEC;
+	} catch {
+		return DEFAULT_PARK_AFTER_SEC;
+	}
+}
 
 /** The setting as the file says it: absent is off (the default); anything but a clear true/false is on. */
 export function readRequireTap(path: string): { requireTap: boolean; error?: string } {
@@ -23,12 +36,12 @@ export function fileSettings(stateDir: string, log: (level: 'warn', msg: string)
 	const path = join(stateDir, SETTINGS_FILE);
 	const read = readRequireTap(path);
 	if (read.error) log('warn', `${path} could not be read (${read.error}); «Krev trykk for godkjenning» counts as on until it is set again`);
-	let cur = { requireTap: read.requireTap };
+	let cur = { requireTap: read.requireTap, parkAfterSec: readParkAfterSec(path) };
 	return {
 		path,
 		get: () => cur,
 		set(v) {
-			cur = { requireTap: v.requireTap };
+			cur = { requireTap: v.requireTap ?? cur.requireTap, parkAfterSec: v.parkAfterSec ?? cur.parkAfterSec };
 			const tmp = `${path}.${process.pid}.tmp`;
 			writeFileSync(tmp, JSON.stringify(cur) + '\n', { mode: 0o600 });
 			renameSync(tmp, path);

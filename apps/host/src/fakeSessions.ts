@@ -64,11 +64,13 @@ const subst = (v: unknown, vars: Record<string, string>): unknown => {
 	return v;
 };
 
-export function fakeSessions(o: { clock: Clock; cases?: Case[] }): SessionFeature & { readonly requireTap: boolean } {
+export function fakeSessions(o: { clock: Clock; cases?: Case[] }): SessionFeature & { readonly requireTap: boolean; readonly parkAfterSec: number } {
 	const cases = o.cases ?? loadSessionCases();
 	const byAddr = new Map(cases.map((c) => [String(c.open.addr), c]));
 	const links = new Set<FeatureLink>();
 	let requireTap = false;
+	/** «Parker samtalen etter» (design 06); the fake host's engine reads it. */
+	let parkAfterSec = 15;
 	let touch = () => {};
 
 	const extras = (t: HerdrTerminal): TermExtras => {
@@ -88,6 +90,9 @@ export function fakeSessions(o: { clock: Clock; cases?: Case[] }): SessionFeatur
 		get requireTap() {
 			return requireTap;
 		},
+		get parkAfterSec() {
+			return parkAfterSec;
+		},
 		extras,
 		hidden: () => false,
 		bind(t) {
@@ -96,7 +101,7 @@ export function fakeSessions(o: { clock: Clock; cases?: Case[] }): SessionFeatur
 		join(link) {
 			links.add(link);
 			const send = (b: HostBody) => link.send(b);
-			if (link.features.has('session')) send({ t: 'host.settings', requireTap });
+			if (link.features.has('session')) send({ t: 'host.settings', requireTap, parkAfterSec });
 			/** Open sessions on this link: the case, its current key and rev, and the timers playing. */
 			const open = new Map<string, { c: Case; key: string; rev: number; cancels: Array<() => void> }>();
 			const err = (reqId: string, code: string, message: string) => send({ t: 'error', reqId, code, message, fatal: false });
@@ -211,8 +216,10 @@ export function fakeSessions(o: { clock: Clock; cases?: Case[] }): SessionFeatur
 						}
 						case 'host.setting':
 							if (!TAP_KINDS.has(link.device.kind)) return err(m.reqId, 'tap-required', 'Innstillingen endres fra appen.');
-							requireTap = m.requireTap;
-							for (const l of links) if (l.features.has('session')) l.send({ t: 'host.settings', requireTap });
+							if (m.requireTap === undefined && m.parkAfterSec === undefined) return err(m.reqId, 'bad-setting', 'Ingen innstilling.');
+							requireTap = m.requireTap ?? requireTap;
+							parkAfterSec = m.parkAfterSec ?? parkAfterSec;
+							for (const l of links) if (l.features.has('session')) l.send({ t: 'host.settings', requireTap, parkAfterSec });
 							return send({ t: 'ack', reqId: m.reqId });
 						case 'term.start':
 						{

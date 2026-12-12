@@ -78,9 +78,16 @@ export function resolveTarget(t: HerdrTerminal, bindings: Map<string, ManagedBin
 
 type Request = <T = unknown>(method: string, params?: Record<string, unknown>, opts?: { timeoutMs?: number }) => Promise<T>;
 
+export interface HostSettings {
+	requireTap: boolean;
+	/** «Parker samtalen etter» (design 06): seconds; 0 = never. */
+	parkAfterSec: number;
+}
+
 export interface HostSettingsStore {
-	get(): { requireTap: boolean };
-	set(v: { requireTap: boolean }): void;
+	get(): HostSettings;
+	/** Changes the fields given and keeps the rest. */
+	set(v: Partial<HostSettings>): void;
 }
 
 export interface SessionDeps {
@@ -829,8 +836,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	}
 
 	function broadcastSettings(): void {
-		const requireTap = d.settings.get().requireTap;
-		for (const ls of links) if (ls.link.features.has('session')) ls.link.send({ t: 'host.settings', requireTap });
+		const { requireTap, parkAfterSec } = d.settings.get();
+		for (const ls of links) if (ls.link.features.has('session')) ls.link.send({ t: 'host.settings', requireTap, parkAfterSec });
 		// Answerable.voice follows the setting.
 		for (const s of sessions.values()) schedule(s);
 		touch();
@@ -857,7 +864,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		join(link) {
 			const ls: LinkState = { link, open: new Set() };
 			links.add(ls);
-			if (link.features.has('session')) link.send({ t: 'host.settings', requireTap: d.settings.get().requireTap });
+			if (link.features.has('session')) link.send({ t: 'host.settings', requireTap: d.settings.get().requireTap, parkAfterSec: d.settings.get().parkAfterSec });
 			const by = link.device.name;
 			const run = (p: Promise<void>) => void p.catch((e: unknown) => log('warn', `session: ${String(e)}`));
 			return {
@@ -910,7 +917,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 							}));
 						case 'host.setting':
 							if (!TAP_KINDS.has(link.device.kind)) return err(ls, m.reqId, 'tap-required', 'Innstillingen endres fra appen.');
-							d.settings.set({ requireTap: m.requireTap });
+							if (m.requireTap === undefined && m.parkAfterSec === undefined) return err(ls, m.reqId, 'bad-setting', 'Ingen innstilling.');
+							d.settings.set({ ...(m.requireTap !== undefined ? { requireTap: m.requireTap } : {}), ...(m.parkAfterSec !== undefined ? { parkAfterSec: m.parkAfterSec } : {}) });
 							broadcastSettings();
 							return ls.link.send({ t: 'ack', reqId: m.reqId });
 						case 'term.start':

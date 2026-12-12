@@ -115,13 +115,28 @@ describe('host settings file', () => {
 	it('is off without a file, written whole, and kept', () => {
 		const dir = mkdtempSync(join(tmpdir(), 'gjetr-settings-'));
 		const s = fileSettings(dir);
-		expect(s.get()).toEqual({ requireTap: false });
+		expect(s.get()).toEqual({ requireTap: false, parkAfterSec: 15 });
 		s.set({ requireTap: true });
-		expect(readFileSync(s.path, 'utf8')).toBe('{"requireTap":true}\n');
+		expect(readFileSync(s.path, 'utf8')).toBe('{"requireTap":true,"parkAfterSec":15}\n');
 		expect(readdirSync(dir)).toEqual(['host-settings.json']);
-		expect(fileSettings(dir).get()).toEqual({ requireTap: true });
+		expect(fileSettings(dir).get()).toEqual({ requireTap: true, parkAfterSec: 15 });
 		s.set({ requireTap: false });
-		expect(fileSettings(dir).get()).toEqual({ requireTap: false });
+		expect(fileSettings(dir).get()).toEqual({ requireTap: false, parkAfterSec: 15 });
+	});
+
+	it('keeps «Parker samtalen etter» beside «Krev trykk», each set alone (design 06)', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'gjetr-settings-'));
+		const s = fileSettings(dir);
+		s.set({ requireTap: true });
+		s.set({ parkAfterSec: 0 });
+		expect(fileSettings(dir).get()).toEqual({ requireTap: true, parkAfterSec: 0 });
+		s.set({ parkAfterSec: 60 });
+		expect(fileSettings(dir).get()).toEqual({ requireTap: true, parkAfterSec: 60 });
+		// A file from before design 06, or a value out of range: the default.
+		writeFileSync(s.path, '{"requireTap":false}');
+		expect(fileSettings(dir).get()).toEqual({ requireTap: false, parkAfterSec: 15 });
+		writeFileSync(s.path, '{"requireTap":false,"parkAfterSec":9999}');
+		expect(fileSettings(dir).get().parkAfterSec).toBe(15);
 	});
 
 	it('fails closed on a file it cannot read, and says so', () => {
@@ -129,7 +144,7 @@ describe('host settings file', () => {
 			const dir = mkdtempSync(join(tmpdir(), 'gjetr-settings-'));
 			writeFileSync(join(dir, 'host-settings.json'), text);
 			const logs: string[] = [];
-			expect(fileSettings(dir, (_l, m) => logs.push(m)).get()).toEqual({ requireTap: true });
+			expect(fileSettings(dir, (_l, m) => logs.push(m)).get()).toMatchObject({ requireTap: true });
 			expect(logs).toHaveLength(1);
 			expect(logs[0]).toContain('counts as on');
 		}
@@ -174,7 +189,7 @@ describe("CoS's hc guard", () => {
 		expect(run('keys').code).toBe(3);
 		// The ways around it are closed while the setting is on.
 		for (const sub of ['connect', 'exec', 'run', 'attach']) expect(run('--json', sub, 'ls').code).toBe(3);
-		expect(fileSettings(dir).get()).toEqual({ requireTap: true });
+		expect(fileSettings(dir).get()).toMatchObject({ requireTap: true });
 		// A file it cannot read is on for the guard too.
 		writeFileSync(settings.path, '{"requireTap":');
 		expect(run('keys', 'tb', 'enter').code).toBe(3);

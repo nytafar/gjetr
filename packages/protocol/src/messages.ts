@@ -78,10 +78,11 @@ export const HistoryItem = z.object({
 
 /**
  * Opt-in features (design 04, 4.1). A client asks for them in `hello.features`; the host answers
- * with those it turned on in `welcome.features`. Known: workspace, term (phase 1), session, ui (later).
+ * with those it turned on in `welcome.features`. Known: workspace, term (phase 1), session, ui (later),
+ * park (design 06: the client can be parked, `call.parked` … `call.resumed`).
  * Unknown names are allowed on the wire and simply not turned on.
  */
-export const FEATURES = ['workspace', 'term', 'session', 'ui'] as const;
+export const FEATURES = ['workspace', 'term', 'session', 'ui', 'park'] as const;
 export type Feature = (typeof FEATURES)[number];
 const featureList = z.array(z.string().min(1).max(40)).max(16);
 
@@ -170,6 +171,12 @@ export const LineRead = m('line.read', { reqId: id, lineId: id, lines: z.number(
 export const LineHistoryRequest = m('line.history', { reqId: id, lineId: id, limit: z.number().int().positive().optional() });
 /** Lasse has read these results in the app: they count as heard. */
 export const LineHeard = m('line.heard', { lineId: id, delegationIds: z.array(id) });
+/**
+ * Design 06 (feature park): bring the voice back on a parked call with a fresh offer. why: speech (the
+ * phone heard Lasse start to talk; it plays what it kept from before into the new session), tap (strip,
+ * notification), wake (answer to `call.wake`). → call.resumed | call.ended.
+ */
+export const CallResume = m('call.resume', { callId: id, media: MediaOffer, why: z.enum(['speech', 'tap', 'wake']) });
 /** Send `workspace` again (feature workspace). */
 export const WorkspaceSync = m('workspace.sync', {});
 /** The terminal (or its session) is in the middle, the app in the foreground and the screen on. */
@@ -203,6 +210,15 @@ export const Lines = m('lines', { lines: z.array(LineInfo) });
 export const CallAccepted = m('call.accepted', { callId: id, media: MediaAnswer });
 export const CallRejected = m('call.rejected', { callId: id, code: RejectCode, message: z.string() });
 export const CallEnded = m('call.ended', { callId: id, reason: EndReason, message: z.string().optional() });
+/**
+ * Design 06 (feature park): the voice session is stopped while a delegation runs; the call itself goes on.
+ * The client drops its media peer (without reporting it) and waits; it keeps the system call, route and notification.
+ */
+export const CallParked = m('call.parked', { callId: id });
+/** Design 06: something waits to be said on a parked call. Answer with `call.resume{why: wake}`. */
+export const CallWake = m('call.wake', { callId: id });
+/** Design 06: the answer to `call.resume`. Media then goes as after `call.accepted`. */
+export const CallResumed = m('call.resumed', { callId: id, media: MediaAnswer });
 export const EventMsg = m('event', { at: z.string(), lineId: id, callId: id.optional(), event: LineEvent });
 export const ErrorMsg = m('error', { code: z.string(), message: z.string(), fatal: z.boolean(), reqId: id.optional() });
 export const LineScreen = m('line.screen', { reqId: id, lineId: id, text: z.string(), at: z.string() });
@@ -275,8 +291,13 @@ export const TermPending = m('term.pending', { reqId: id, addr: addr.optional() 
  * when Codex offers one, unless `once`. → session.answered | error{request-gone | tap-required | unsupported | unavailable}.
  */
 export const TermAnswer = m('term.answer', { reqId: id, addr, requestId: z.string().min(1).max(300), answer: z.enum(['approve', 'deny']), once: z.boolean().optional() });
-/** «Krev trykk for godkjenning» → host.settings to every link, and ack. */
-export const HostSetting = m('host.setting', { reqId: id, requireTap: z.boolean() });
+/** Design 06: seconds of quiet before a call with an open delegation is parked; 0 = never. */
+export const ParkAfterSec = z.number().int().min(0).max(600);
+/**
+ * «Krev trykk for godkjenning», «Parker samtalen etter» → host.settings to every link, and ack. Each field
+ * is optional (older phones always send requireTap); the host answers error{bad-setting} to one with neither.
+ */
+export const HostSetting = m('host.setting', { reqId: id, requireTap: z.boolean().optional(), parkAfterSec: ParkAfterSec.optional() });
 /** → term.started | error. machine: omitted = the host's own. prompt: Claude's first message (managed Codex takes its first message through session.prompt). */
 export const TermStart = m('term.start', {
 	reqId: id,
@@ -345,7 +366,7 @@ export const SessionCompletions = m('session.completions', {
 });
 export const SessionItemData = m('session.itemData', { reqId: id, text: z.string(), cut: Cut.optional() });
 /** At welcome (feature session) and on every change. */
-export const HostSettings = m('host.settings', { requireTap: z.boolean() });
+export const HostSettings = m('host.settings', { requireTap: z.boolean(), parkAfterSec: ParkAfterSec.optional() });
 /** Answer to term.pending: each terminal that waits, with the card it shows (the same as session.*'s pending). */
 export const TermWaiting = m('term.waiting', {
 	reqId: id,
@@ -368,13 +389,13 @@ export const SESSION_ERRORS = [
 ] as const;
 
 export const ClientMessage = z.discriminatedUnion('t', [
-	Hello, Sync, CallStart, CallStateMsg, CallEnd, LineSend, LineRead, LineHistoryRequest, LineHeard,
+	Hello, Sync, CallStart, CallStateMsg, CallEnd, CallResume, LineSend, LineRead, LineHistoryRequest, LineHeard,
 	WorkspaceSync, TermLooking, TermMark, TermAttach, TermDetach,
 	SessionOpen, SessionClose, SessionEarlier, SessionPrompt, SessionQueue, SessionAnswer, SessionInterrupt, SessionSetting,
 	SessionComplete, SessionItem, TermDecide, TermPending, TermAnswer, HostSetting, TermStart, TermStop, UiFocus, ClaudeHook,
 ]);
 export const HostMessage = z.discriminatedUnion('t', [
-	Welcome, SnapshotMsg, Lines, CallAccepted, CallRejected, CallEnded, EventMsg, ErrorMsg, LineScreen, LineHistory,
+	Welcome, SnapshotMsg, Lines, CallAccepted, CallRejected, CallEnded, CallParked, CallWake, CallResumed, EventMsg, ErrorMsg, LineScreen, LineHistory,
 	Ack, Workspace, WorkspacePatch, TermAttached, TermClosed,
 	SessionSnapshot, SessionPatch, SessionPage, SessionAnswered, SessionClosed, SessionCompletions, SessionItemData,
 	HostSettings, TermWaiting, TermStarted, ClaudeHookState,

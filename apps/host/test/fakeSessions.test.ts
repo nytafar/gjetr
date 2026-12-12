@@ -110,6 +110,11 @@ describe('fake host sessions', () => {
 		await t.send({ t: 'host.setting', reqId: 's1', requireTap: true });
 		expect(t.of('host.settings').at(-1)).toMatchObject({ requireTap: true });
 		expect(t.of('ack').at(-1)).toMatchObject({ reqId: 's1' });
+		// Design 06: «Parker samtalen etter» on its own keeps «Krev trykk»; neither is refused.
+		await t.send({ t: 'host.setting', reqId: 's2', parkAfterSec: 30 });
+		expect(t.of('host.settings').at(-1)).toEqual({ v: 1, t: 'host.settings', requireTap: true, parkAfterSec: 30 });
+		await t.send({ t: 'host.setting', reqId: 's3' });
+		expect(t.of('error').at(-1)).toMatchObject({ reqId: 's3', code: 'bad-setting' });
 	});
 
 	it('says no-session for a terminal without one', async () => {
