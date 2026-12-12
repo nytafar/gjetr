@@ -105,6 +105,7 @@ class WebRtcMediaPeer(context: Context, private val ownsAudio: Boolean) : MediaP
     private var source: AudioSource? = null
     // The user's mute choice. The track itself stays disabled until the peer is connected (activate()).
     private var muted = false
+    private var held = false
     private var active = false
     private var focus: AudioFocusRequest? = null
     private var savedMode = AudioManager.MODE_NORMAL
@@ -165,8 +166,24 @@ class WebRtcMediaPeer(context: Context, private val ownsAudio: Boolean) : MediaP
     override fun setMuted(muted: Boolean) {
         main.post {
             this.muted = muted
-            if (active) track?.setEnabled(!muted)
+            if (active) applyAudio()
         }
+    }
+
+    /** Hold: recording and playout stop (the mic is released for e.g. a GSM call) until taken off hold. */
+    override fun setHeld(held: Boolean) {
+        main.post {
+            this.held = held
+            if (active) applyAudio()
+        }
+    }
+
+    /** Main thread, once active. */
+    private fun applyAudio() {
+        val peer = peer ?: return
+        peer.setAudioPlayout(!held)
+        peer.setAudioRecording(!held)
+        track?.setEnabled(!muted && !held)
     }
 
     /** Opens the mic and speaker once the peer is connected (zeron :191-220). Main thread. */
@@ -191,9 +208,7 @@ class WebRtcMediaPeer(context: Context, private val ownsAudio: Boolean) : MediaP
             audio.mode = AudioManager.MODE_IN_COMMUNICATION
         }
         active = true
-        peer.setAudioPlayout(true)
-        peer.setAudioRecording(true)
-        track?.setEnabled(!muted)
+        applyAudio()
     }
 
     override fun close() {

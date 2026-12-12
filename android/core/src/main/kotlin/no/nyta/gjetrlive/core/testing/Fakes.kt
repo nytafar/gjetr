@@ -31,6 +31,7 @@ class FakeMediaPeer : MediaPeer {
     var plan: MediaPlan? = null; private set
     var answer: MediaAnswer? = null; private set
     var muted = true; private set
+    var held = false; private set
     var closed = false; private set
     private val mutable = MutableStateFlow(MediaState.CONNECTING)
     override val state: StateFlow<MediaState> = mutable.asStateFlow()
@@ -42,6 +43,7 @@ class FakeMediaPeer : MediaPeer {
 
     override suspend fun accept(answer: MediaAnswer) { this.answer = answer }
     override fun setMuted(muted: Boolean) { this.muted = muted }
+    override fun setHeld(held: Boolean) { this.held = held }
     override fun close() { closed = true }
 
     /** The peer reports [s]. */

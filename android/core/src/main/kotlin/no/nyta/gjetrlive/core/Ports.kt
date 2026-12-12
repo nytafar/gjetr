@@ -32,6 +32,9 @@ interface MediaPeer {
     suspend fun accept(answer: MediaAnswer)
     fun setMuted(muted: Boolean)
 
+    /** On hold: mic and playback off, whatever [setMuted] says; off hold restores both. */
+    fun setHeld(held: Boolean)
+
     /** The peer's state. CallClient reports every change after the initial value. */
     val state: StateFlow<MediaState>
     fun close()

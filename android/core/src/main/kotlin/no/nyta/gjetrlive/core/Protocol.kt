@@ -10,11 +10,18 @@
 package no.nyta.gjetrlive.core
 
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonClassDiscriminator
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -31,6 +38,30 @@ private fun requireId(name: String, value: String) =
 
 private fun requireSdp(value: String) =
     require(value.isNotEmpty() && value.length <= MAX_SDP_BYTES) { "sdp must be 1..$MAX_SDP_BYTES characters" }
+
+/**
+ * kotlinx decodes `"50"` as 50 and `"true"` as true from a JSON tree; zod doesn't. The fields added in
+ * spec 03 use these, so a quoted value is rejected on both sides. (The older fields keep the default.)
+ */
+internal object StrictInt : KSerializer<Int> {
+    override val descriptor = PrimitiveSerialDescriptor("StrictInt", PrimitiveKind.INT)
+    override fun serialize(encoder: Encoder, value: Int) = encoder.encodeInt(value)
+    override fun deserialize(decoder: Decoder): Int {
+        val p = (decoder as? JsonDecoder)?.decodeJsonElement() as? JsonPrimitive ?: return decoder.decodeInt()
+        if (p.isString) throw SerializationException("expected a number, got a string")
+        return p.intOrNull ?: throw SerializationException("expected an integer, got ${p.content}")
+    }
+}
+
+internal object StrictBoolean : KSerializer<Boolean> {
+    override val descriptor = PrimitiveSerialDescriptor("StrictBoolean", PrimitiveKind.BOOLEAN)
+    override fun serialize(encoder: Encoder, value: Boolean) = encoder.encodeBoolean(value)
+    override fun deserialize(decoder: Decoder): Boolean {
+        val p = (decoder as? JsonDecoder)?.decodeJsonElement() as? JsonPrimitive ?: return decoder.decodeBoolean()
+        if (p.isString) throw SerializationException("expected a boolean, got a string")
+        return p.booleanOrNull ?: throw SerializationException("expected a boolean, got ${p.content}")
+    }
+}
 
 @Serializable
 enum class MediaKind { @SerialName("webrtc") WEBRTC }
@@ -79,6 +110,20 @@ enum class LineKind { @SerialName("cos") COS, @SerialName("session") SESSION, @S
 @Serializable
 enum class LineState { @SerialName("idle") IDLE, @SerialName("working") WORKING, @SerialName("offline") OFFLINE }
 
+/** Finer than [LineState] (spec 03): what a line is doing, as far as Lasse is concerned. */
+@Serializable
+enum class LineActivity {
+    @SerialName("waiting") WAITING,
+    @SerialName("working") WORKING,
+    @SerialName("done") DONE,
+    @SerialName("idle") IDLE,
+}
+
+/**
+ * A line. The fields after [unheard] are optional additions (spec 03): [pinned] lines go on top,
+ * [machine] is the hc machine, [where] hc's one-line summary, [changedAt] (ISO) when [activity]
+ * last changed.
+ */
 @Serializable
 data class LineInfo(
     val id: String,
@@ -87,6 +132,13 @@ data class LineInfo(
     val subtitle: String? = null,
     val state: LineState,
     val unheard: Int,
+    @Serializable(with = StrictBoolean::class) val pinned: Boolean? = null,
+    val machine: String? = null,
+    val activity: LineActivity? = null,
+    val agent: String? = null,
+    val where: String? = null,
+    val cwd: String? = null,
+    val changedAt: String? = null,
 ) {
     init {
         requireId("id", id)
@@ -171,6 +223,26 @@ enum class EndReason {
     val wire: String get() = serializer().descriptor.getElementName(ordinal)
 }
 
+/** One entry of a line's log (`line.history`). `unheard` only on results that haven't been heard. */
+@Serializable
+enum class HistoryKind {
+    @SerialName("said") SAID,
+    @SerialName("heard") HEARD,
+    @SerialName("result") RESULT,
+    @SerialName("delegation") DELEGATION,
+}
+
+@Serializable
+data class HistoryItem(
+    val at: String,
+    val kind: HistoryKind,
+    val text: String,
+    val delegationId: String? = null,
+    @Serializable(with = StrictBoolean::class) val unheard: Boolean? = null,
+) {
+    init { delegationId?.let { requireId("delegationId", it) } }
+}
+
 @Serializable
 data class AppInfo(val name: String, val version: String)
 
@@ -203,7 +275,12 @@ sealed interface ClientMessage {
     }
 
     @Serializable @SerialName("call.state")
-    data class CallState(val callId: String, val media: MediaState? = null, val muted: Boolean? = null) : ClientMessage {
+    data class CallState(
+        val callId: String,
+        val media: MediaState? = null,
+        val muted: Boolean? = null,
+        @Serializable(with = StrictBoolean::class) val held: Boolean? = null,
+    ) : ClientMessage {
         init { requireId("callId", callId) }
     }
 
@@ -218,6 +295,35 @@ sealed interface ClientMessage {
             requireId("lineId", lineId)
             requireId("delegationId", delegationId)
             require(text.isNotEmpty()) { "text must not be empty" }
+        }
+    }
+
+    /** Asks for a terminal's screen and history (`hc read --lines`); answered by `line.screen` or `error`. */
+    @Serializable @SerialName("line.read")
+    data class LineRead(val reqId: String, val lineId: String, @Serializable(with = StrictInt::class) val lines: Int? = null) : ClientMessage {
+        init {
+            requireId("reqId", reqId)
+            requireId("lineId", lineId)
+            lines?.let { require(it > 0) { "lines must be > 0" } }
+        }
+    }
+
+    /** Asks for a line's log; answered by [HostMessage.LineHistory] or `error`. */
+    @Serializable @SerialName("line.history")
+    data class LineHistory(val reqId: String, val lineId: String, @Serializable(with = StrictInt::class) val limit: Int? = null) : ClientMessage {
+        init {
+            requireId("reqId", reqId)
+            requireId("lineId", lineId)
+            limit?.let { require(it > 0) { "limit must be > 0" } }
+        }
+    }
+
+    /** Lasse has read these results in the app; the voice won't read them out. */
+    @Serializable @SerialName("line.heard")
+    data class LineHeard(val lineId: String, val delegationIds: List<String>) : ClientMessage {
+        init {
+            requireId("lineId", lineId)
+            delegationIds.forEach { requireId("delegationIds[]", it) }
         }
     }
 }
@@ -264,8 +370,29 @@ sealed interface HostMessage {
         }
     }
 
+    /** An error; with [reqId] it answers that request. */
     @Serializable @SerialName("error")
-    data class Error(val code: String, val message: String, val fatal: Boolean) : HostMessage
+    data class Error(val code: String, val message: String, val fatal: Boolean, val reqId: String? = null) : HostMessage {
+        init { reqId?.let { requireId("reqId", it) } }
+    }
+
+    /** Answer to `line.read`: the terminal's text with ANSI stripped, read at [at] (ISO). */
+    @Serializable @SerialName("line.screen")
+    data class LineScreen(val reqId: String, val lineId: String, val text: String, val at: String) : HostMessage {
+        init {
+            requireId("reqId", reqId)
+            requireId("lineId", lineId)
+        }
+    }
+
+    /** Answer to `line.history`: oldest first. Same `t` as the request, host-to-client shape. */
+    @Serializable @SerialName("line.history")
+    data class LineHistory(val reqId: String, val lineId: String, val items: List<HistoryItem>) : HostMessage {
+        init {
+            requireId("reqId", reqId)
+            requireId("lineId", lineId)
+        }
+    }
 }
 
 class ProtocolException(val code: String, message: String, cause: Throwable? = null) : Exception(message, cause)

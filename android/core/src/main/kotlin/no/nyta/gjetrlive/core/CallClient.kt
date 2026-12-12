@@ -12,7 +12,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,7 +33,10 @@ enum class LinkState { @SerialName("down") DOWN, @SerialName("connecting") CONNE
 enum class CallPhase { @SerialName("starting") STARTING, @SerialName("connecting") CONNECTING, @SerialName("active") ACTIVE }
 
 @Serializable
-data class CallView(val callId: String, val lineId: String, val phase: CallPhase, val muted: Boolean)
+data class CallView(val callId: String, val lineId: String, val phase: CallPhase, val muted: Boolean, val held: Boolean = false)
+
+/** A request (`line.read`, `line.history`) that failed: the host's `error` code, `timeout`, `link-lost` or `not-connected`. */
+class RequestException(val code: String, message: String) : Exception(message)
 
 @Serializable
 data class Caption(val lineId: String, val role: Role, val text: String, val final: Boolean)
@@ -66,6 +72,7 @@ class CallClient(
         val RECONNECT_DELAYS_MS = listOf(1_000L, 2_000L, 5_000L)
         const val MAX_CAPTIONS = 20
         const val DEFAULT_GRACE_MS = 30_000L
+        const val REQUEST_TIMEOUT_MS = 10_000L
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -86,6 +93,8 @@ class CallClient(
     private var retryJob: Job? = null
     private var graceJob: Job? = null
     private var mediaGen = 0
+    /** Open requests by reqId; answered by the host message with the same reqId, failed when the link goes. */
+    private val pending = HashMap<String, CompletableDeferred<HostMessage>>()
 
     @Volatile private var closed = false
 
@@ -141,10 +150,17 @@ class CallClient(
                 ready = false
                 l.close()
                 set { copy(link = LinkState.DOWN) }
+                failPending("link-lost", "lost the host")
                 if (state.value.call != null) startGrace()
                 scheduleRetry()
             }
         }
+    }
+
+    private fun failPending(code: String, message: String) {
+        val open = pending.values.toList()
+        pending.clear()
+        open.forEach { it.completeExceptionally(RequestException(code, message)) }
     }
 
     private fun scheduleRetry() {
@@ -232,7 +248,12 @@ class CallClient(
                 is LineEvent.Attention -> set { copy(attention = attention + Attention(m.lineId, ev.text, ev.delegationId)) }
                 is LineEvent.Delegation -> Unit
             }
-            is HostMessage.Error -> set { copy(lastError = ClientError(m.code, m.message)) }
+            // An error that answers a request goes to that request only (also when it has timed out).
+            is HostMessage.Error ->
+                if (m.reqId == null) set { copy(lastError = ClientError(m.code, m.message)) }
+                else pending.remove(m.reqId)?.completeExceptionally(RequestException(m.code, m.message))
+            is HostMessage.LineScreen -> pending.remove(m.reqId)?.complete(m)
+            is HostMessage.LineHistory -> pending.remove(m.reqId)?.complete(m)
         }
     }
 
@@ -298,6 +319,53 @@ class CallClient(
         }
     }
 
+    /**
+     * Puts the call on hold or takes it off (`call.state{held}`). While held the peer's mic and
+     * playback are off and the host keeps results unheard. Repeating the current value does nothing,
+     * so Telecom's hold and the app's can both call this.
+     */
+    fun setHeld(held: Boolean) {
+        scope.launch {
+            val call = state.value.call ?: return@launch
+            if (call.held == held) return@launch
+            media?.setHeld(held)
+            set { copy(call = this.call?.let { if (it.callId == call.callId) it.copy(held = held) else it }) }
+            send(ClientMessage.CallState(call.callId, held = held))
+        }
+    }
+
+    /** The terminal's screen and history (`line.read`), ANSI stripped. Throws [RequestException]. */
+    suspend fun readLine(lineId: String, lines: Int? = null, timeoutMs: Long = REQUEST_TIMEOUT_MS): HostMessage.LineScreen =
+        request(timeoutMs) { ClientMessage.LineRead(it, lineId, lines) } as HostMessage.LineScreen
+
+    /** The line's log (`line.history`), oldest first. Throws [RequestException]. */
+    suspend fun history(lineId: String, limit: Int? = null, timeoutMs: Long = REQUEST_TIMEOUT_MS): List<HistoryItem> =
+        (request(timeoutMs) { ClientMessage.LineHistory(it, lineId, limit) } as HostMessage.LineHistory).items
+
+    /** Tells the host Lasse has read these results (`line.heard`). Send it once they are on screen. */
+    suspend fun markHeard(lineId: String, delegationIds: List<String>) = scope.async {
+        if (delegationIds.isEmpty()) return@async
+        if (!ready) throw IllegalStateException("not connected to the host")
+        send(ClientMessage.LineHeard(lineId, delegationIds))
+    }.await()
+
+    private suspend fun request(timeoutMs: Long, make: (String) -> ClientMessage): HostMessage {
+        val reqId = newId()
+        val answer = CompletableDeferred<HostMessage>()
+        scope.async {
+            if (!ready) throw RequestException("not-connected", "not connected to the host")
+            pending[reqId] = answer
+            send(make(reqId))
+        }.await()
+        try {
+            return withTimeout(timeoutMs) { answer.await() }
+        } catch (_: TimeoutCancellationException) {
+            throw RequestException("timeout", "the host did not answer in ${timeoutMs / 1000} s")
+        } finally {
+            if (!answer.isCompleted) scope.launch { pending.remove(reqId) }
+        }
+    }
+
     /** Sends text to a line (`line.send`): the same dispatch as a spoken handoff. */
     suspend fun sendText(lineId: String, text: String) = scope.async {
         if (!ready) throw IllegalStateException("not connected to the host")
@@ -320,6 +388,7 @@ class CallClient(
             media = null
             link?.close()
             link = null
+            failPending("closed", "the client was closed")
             job.cancel()
         }
     }

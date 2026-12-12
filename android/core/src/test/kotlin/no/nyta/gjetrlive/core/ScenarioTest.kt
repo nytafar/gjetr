@@ -13,6 +13,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
@@ -131,6 +132,13 @@ class ScenarioTest(private val name: String) {
                     "dial" in d -> backgroundScope.launch { client.dial(d.getValue("dial").jsonPrimitive.content) }
                     "hangUp" in d -> backgroundScope.launch { client.hangUp() }
                     "mute" in d -> client.setMuted(d.getValue("mute").jsonPrimitive.boolean)
+                    // Spec 03 verbs; names guessed until fixtures/client-scenarios/README lists them.
+                    "hold" in d -> client.setHeld(d.getValue("hold").jsonPrimitive.boolean)
+                    "heard" in d -> {
+                        val h = d.getValue("heard").jsonObject
+                        val ids = h.getValue("delegationIds").jsonArray.map { it.jsonPrimitive.content }
+                        backgroundScope.launch { client.markHeard(h.getValue("line").jsonPrimitive.content, ids) }
+                    }
                     "sendText" in d -> {
                         val s = d.getValue("sendText").jsonObject
                         backgroundScope.launch { client.sendText(s.getValue("line").jsonPrimitive.content, s.getValue("text").jsonPrimitive.content) }
