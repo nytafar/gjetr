@@ -11,6 +11,10 @@ export interface HostConfig {
 		approvalPolicy: 'never' | 'on-request' | 'untrusted';
 		sandbox: 'danger-full-access' | 'workspace-write' | 'read-only';
 		model?: string;
+		/** Reasoning effort per CoS turn. */
+		effort?: string;
+		/** 'priority' runs the CoS in Codex Fast mode. */
+		serviceTier?: string;
 	};
 	/** Other agents you can call: herdr terminals through `hc`. */
 	sessions: { hc: boolean };
@@ -22,7 +26,7 @@ export interface HostConfig {
 export const DEFAULT_CONFIG: HostConfig = {
 	listen: { hosts: ['tailscale', '127.0.0.1'], port: 7421 },
 	codex: { bin: 'codex', args: ['app-server'] },
-	cos: { approvalPolicy: 'never', sandbox: 'danger-full-access' },
+	cos: { approvalPolicy: 'never', sandbox: 'danger-full-access', model: 'gpt-6.2-sol', effort: 'medium' },
 	sessions: { hc: true },
 	policy: DEFAULT_POLICY,
 	local: { client: 'rust' },

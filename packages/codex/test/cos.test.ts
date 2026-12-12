@@ -6,12 +6,12 @@ import { fakeAppServer, type FakeCodexOptions } from '../src/testing/fakeCodex.t
 
 const realClock = { now: () => Date.now(), after: (ms: number, fn: () => void) => { const t = setTimeout(fn, ms); return () => clearTimeout(t); } };
 
-async function setup(opts: FakeCodexOptions = {}, saved: string | null = null) {
+async function setup(opts: FakeCodexOptions = {}, saved: string | null = null, tuning: { model?: string; effort?: string; serviceTier?: string } = {}) {
 	const fake = fakeAppServer({ clock: realClock, turnDelayMs: 20, ...opts });
 	const as = await connectAppServer(fake.open, { client: { name: 't', version: '0' }, clock: realClock });
 	let stored = saved;
 	const cos = cosTargets({
-		appServer: () => as, instructions: 'COS', cwd: '/tmp/cos', approvalPolicy: 'never', sandbox: 'danger-full-access',
+		appServer: () => as, instructions: 'COS', cwd: '/tmp/cos', approvalPolicy: 'never', sandbox: 'danger-full-access', ...tuning,
 		threadStore: { load: () => stored, save: (id) => (stored = id) },
 	});
 	return { fake, cos, stored: () => stored };
@@ -34,6 +34,13 @@ describe('cosTargets', () => {
 		expect(turns.map((t) => t.clientUserMessageId)).toEqual(['d1', 'd2']);
 		expect(turns[0].input[0].text).toContain('«en»');
 		expect(stored()).toMatch(/^thread-/);
+	});
+
+	it('runs the thread on the configured model and tier, and each turn at the configured effort', async () => {
+		const { fake, cos } = await setup({}, null, { model: 'gpt-6.2-sol', effort: 'medium', serviceTier: 'priority' });
+		await collect(cos.delegate('cos', { id: 'd1', text: 'en' }));
+		expect(fake.core.calls('thread/start')[0]!.params).toMatchObject({ model: 'gpt-6.2-sol', serviceTier: 'priority' });
+		expect(fake.core.calls('turn/start')[0]!.params).toMatchObject({ effort: 'medium' });
 	});
 
 	it('lists CoS pinned, working while a turn runs', async () => {

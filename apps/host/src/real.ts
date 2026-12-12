@@ -89,6 +89,8 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 		approvalPolicy: cfg.cos.approvalPolicy,
 		sandbox: cfg.cos.sandbox,
 		...(cfg.cos.model ? { model: cfg.cos.model } : {}),
+		...(cfg.cos.effort ? { effort: cfg.cos.effort } : {}),
+		...(cfg.cos.serviceTier ? { serviceTier: cfg.cos.serviceTier } : {}),
 		threadStore: {
 			load: () => (existsSync(cosFile) ? ((JSON.parse(readFileSync(cosFile, 'utf8')) as { threadId?: string }).threadId || null) : null),
 			save: (id) => writeFileSync(cosFile, JSON.stringify({ threadId: id }) + '\n', { mode: 0o600 }),

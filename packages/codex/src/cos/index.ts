@@ -14,6 +14,10 @@ export interface CosOptions {
 	approvalPolicy: 'never' | 'on-request' | 'untrusted';
 	sandbox: 'danger-full-access' | 'workspace-write' | 'read-only';
 	model?: string;
+	/** Reasoning effort for each CoS turn (e.g. 'medium'); Codex's own default when unset. */
+	effort?: string;
+	/** Codex service tier: 'priority' is Fast mode. Codex's default when unset. */
+	serviceTier?: string;
 	/** Remembers the CoS thread across restarts. */
 	threadStore: { load(): string | null; save(id: string): void };
 	log?: (level: 'info' | 'warn', msg: string) => void;
@@ -68,6 +72,7 @@ export function cosTargets(opts: CosOptions): Targets & { readonly busy: boolean
 		sandbox: opts.sandbox,
 		developerInstructions: opts.instructions,
 		...(opts.model ? { model: opts.model } : {}),
+		...(opts.serviceTier ? { serviceTier: opts.serviceTier } : {}),
 	});
 
 	async function ensureThread(server: AppServer): Promise<string> {
@@ -135,6 +140,7 @@ export function cosTargets(opts: CosOptions): Targets & { readonly busy: boolean
 				threadId,
 				clientUserMessageId: job.req.id,
 				input: [{ type: 'text', text: formatRequest(job.req), text_elements: [] }],
+				...(opts.effort ? { effort: opts.effort } : {}),
 			}, { timeoutMs: 30_000 });
 			job.turnId = r.turn.id;
 			if (job.cancelled) await server.request('turn/interrupt', { threadId, turnId: r.turn.id }).catch(() => {});

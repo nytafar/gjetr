@@ -37,7 +37,7 @@ macOS (not yet tried on a Mac): `./scripts/install-macos.sh` writes the shim and
 
 Hyprland: `bind = SUPER, F9, exec, gjetr-live toggle`. Push-to-talk: `bind = SUPER, F10, exec, gjetr-live ptt down` and `bindr = SUPER, F10, exec, gjetr-live ptt up`.
 
-Prompts live in `prompts/`; a file with the same name in `~/.config/gjetr-live/prompts/` overrides it (`status` warns). Config: `~/.config/gjetr-live/config.json` (`listen`, `codex`, `cos`, `policy`).
+Prompts live in `prompts/`; a file with the same name in `~/.config/gjetr-live/prompts/` overrides it (`status` warns). Config: `~/.config/gjetr-live/config.json` (`listen`, `codex`, `cos`, `policy`). The CoS runs on `gpt-6.2-sol` at `medium` effort; set `cos.model`, `cos.effort`, or `cos.serviceTier: "priority"` (Codex Fast mode) to change it.
 
 ## Test
 
