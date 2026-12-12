@@ -1,14 +1,114 @@
 // The fake host (`gjetr-live serve --fake`): the real engine with a fake voice and echo targets.
 // After each call opens it plays a short script: user utterance → delegation → answer → spoken.
 // The Kotlin track and the cross-language tests run against this.
+//
+// Design 04: it also runs the real herdr front (workspace, terminal streams, seen/pinned) on a
+// fake herdr-core with a made-up workspace. Attaching to t1 (Claude Code) or t2 (Codex) replays a
+// real recording from fixtures/terminal at its own pace, in a loop; keys typed into any fake
+// terminal are echoed. t2 goes working → done every FAKE_TURN_MS, so the lists move.
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Clock } from '@gjetr-live/protocol';
-import type { Targets, VoiceProvider } from '@gjetr-live/engine';
+import { combineTargets, type Features, type Targets, type VoiceProvider } from '@gjetr-live/engine';
 import { echoTargets, fakeVoiceProvider } from '@gjetr-live/engine/testing';
+import { fakeCore, parseRecording, type FakeCore, type RecordedFrame } from '@gjetr-live/hc/testing';
+import { hcSessionTargets, lineIdOf, type HcCli } from '@gjetr-live/targets-hc';
+import { herdrFeatures } from './herdr/front.ts';
+import { startHerdr } from './herdr/hub.ts';
 
 export const DEMO_UTTERANCE = 'Hvor mange terminaler kjører?';
 export const DEMO_ANSWER_PREFIX = 'Falsk CoS svarer';
+export const FAKE_TURN_MS = 20_000;
 
-export function fakeComposition(clock: Clock, opts: { scriptDelayMs?: number; answerDelayMs?: number } = {}): { voice: VoiceProvider; targets: Targets } {
+const SESSION = JSON.stringify({ v: 1, session: '00000000-0000-4000-8000-000000000001', transcript: '/home/user/.claude/projects/-home-user-hvelv/00000000-0000-4000-8000-000000000001.jsonl' });
+
+/** The fake core's terminals (hc Terminal records). Made up; no real names or paths. */
+export function fakeTerminals(now: number): Array<Record<string, unknown>> {
+	const base = { die_with_parent: false, keep: false, notify: false, rm: false, screen: 'exact', identity: '', pid: 1, foreground: null, reason: null, exit_code: null, signal: null, finished_ms: null };
+	const t = (address: string, o: Record<string, unknown>) => ({ ...base, address, argv: ['/usr/bin/bash'], cwd: '/home/user', state: 'live', labels: {}, status: null, reported: false, turn: 0, title: '', parent: null, status_ms: null, created_ms: now - 3_600_000, cols: 120, rows: 40, name: null, ...o });
+	const claude = (state: string, extra: Record<string, unknown> = {}) => ({ state, app: 'claude-code', ...extra });
+	return [
+		t('t1', { name: 'hvelv-2', argv: ['claude'], cwd: '/home/user/hvelv', title: '✳ Workspace per vault', reported: true, turn: 4, status_ms: now - 120_000, cols: 52, rows: 30,
+			status: claude('blocked', { kind: 'permission', msg: 'approve Bash: npm test' }), labels: { 'herdr.seen': '3', 'herdr.space': 'sp-hvelv', where: 'hvelv / 1', 'obsidian-herdr.session': SESSION } }),
+		t('t2', { name: 'api', argv: ['codex'], cwd: '/home/user/code/api', title: 'codex', reported: true, turn: 7, status_ms: now - 30_000, cols: 52, rows: 30,
+			status: { state: 'working', app: 'codex' }, labels: { 'herdr.seen': '7', where: 'hvelv / review' } }),
+		t('t3', { cwd: '/home/user/hvelv', title: 'user@box:~/hvelv' }),
+		t('t4', { name: 'release', argv: ['claude'], cwd: '/home/user/code/gjetr', reported: true, turn: 12, status_ms: now - 600_000,
+			status: claude('done'), labels: { 'herdr.seen': '11', 'herdr.pinned': '1', where: 'gjetr / 1' } }),
+		t('t5', { argv: ['claude'], cwd: '/home/user/notes', reported: true, turn: 2, status_ms: now - 3_000_000, status: claude('idle'), labels: { 'herdr.seen': '2' } }),
+		t('mac/t3', { name: 'ios', argv: ['codex'], cwd: '/Users/user/app', reported: true, turn: 3, status_ms: now - 90_000, status: { state: 'idle', app: 'codex' }, labels: {} }),
+	];
+}
+
+export const FAKE_DOC = {
+	spaces: [
+		{ id: 'sp-hvelv', name: 'hvelv', folder: '/home/user/hvelv', tabs: [
+			{ id: 'tb-h1', name: '', root: { id: 'tb-h1', type: 'row', children: [
+				{ id: 'p1', type: 'block', content: { terminal: 't1' } },
+				{ id: 'p2', type: 'block', content: { terminal: 't3' } }] } },
+			{ id: 'tb-h2', name: 'review', root: { id: 'p3', type: 'block', content: { terminal: 't2' } } }] },
+		{ id: 'sp-gjetr', name: 'gjetr', folder: '/home/user/code/gjetr', tabs: [
+			{ id: 'tb-g1', name: '', root: { id: 'p4', type: 'block', content: { terminal: 't4' } } },
+			{ id: 'tb-g2', name: 'mac', root: { id: 'p5', type: 'block', content: { terminal: 'mac/t3' } } }] },
+	],
+};
+
+export const FAKE_MACHINES = [
+	{ name: 'mac', state: 'connected', target: 'mac', id: 'm-mac', host: 'mac', version: '0.1.21' },
+	{ name: 'rohan', state: 'unreachable', why: 'cannot reach rohan: ssh: connect to host rohan port 22: Connection timed out', target: 'rohan', id: 'm-rohan', host: 'rohan', version: '0.1.20' },
+];
+
+/** fixtures/terminal/<name>.{bin,json} as paced frames, or none when the files are not there. */
+export function loadRecording(name: string, dir = join(import.meta.dirname, '../../../fixtures/terminal')): RecordedFrame[] {
+	const bin = join(dir, `${name}.bin`);
+	if (!existsSync(bin)) return [];
+	const meta = JSON.parse(readFileSync(join(dir, `${name}.json`), 'utf8')) as { timesMs?: number[] };
+	const b = readFileSync(bin);
+	return parseRecording(new Uint8Array(b.buffer, b.byteOffset, b.byteLength), meta.timesMs);
+}
+
+/** A fake core with the made-up workspace. `clock`: replay at the recorded pace and move t2 until `stop`. */
+export function fakeWorkspaceCore(clock?: Clock): { core: FakeCore; stop(): void } {
+	let cancel: (() => void) | null = null;
+	const now = clock?.now() ?? Date.now();
+	const core = fakeCore({
+		terminals: fakeTerminals(now),
+		docs: { 'herdr-app': FAKE_DOC },
+		machines: FAKE_MACHINES,
+		recordings: { t1: loadRecording('claude-code'), t2: loadRecording('codex') },
+		echo: true,
+		...(clock ? { clock, loopAfterMs: 5000 } : {}),
+	});
+	if (clock) {
+		let working = true;
+		const step = () => {
+			const t2 = core.terminals.get('t2');
+			const turn = Number(t2?.turn ?? 0);
+			const ms = clock.now();
+			if (working) {
+				core.emit('status', 't2', { status: { state: 'done', app: 'codex' }, records: {}, reported: true, status_ms: ms });
+				core.emit('turn', 't2', { turn: turn + 1, state: 'done' });
+			} else core.emit('status', 't2', { status: { state: 'working', app: 'codex' }, records: {}, reported: true, status_ms: ms });
+			working = !working;
+			cancel = clock.after(FAKE_TURN_MS / 2, step);
+		};
+		cancel = clock.after(FAKE_TURN_MS / 2, step);
+	}
+	return { core, stop: () => cancel?.() };
+}
+
+/** HcCli over the fake core: sends succeed and the turn ends at once; the screen says so. */
+function fakeHcCli(): HcCli {
+	return {
+		send: async () => ({ started: true, status: 'idle', wait: { status: 'done' } }),
+		wait: async () => ({ status: 'done' }),
+		screen: async (addr) => `fake terminal ${addr}\n$ `,
+		readFile: async () => '',
+		interrupt: async () => {},
+	};
+}
+
+export function fakeComposition(clock: Clock, opts: { scriptDelayMs?: number; answerDelayMs?: number; hostName?: string } = {}): { voice: VoiceProvider; targets: Targets; features: Features; close(): void } {
 	const inner = fakeVoiceProvider({ echoSpeech: true });
 	const voice: VoiceProvider = {
 		id: 'fake-demo',
@@ -22,6 +122,20 @@ export function fakeComposition(clock: Clock, opts: { scriptDelayMs?: number; an
 			return s;
 		},
 	};
-	const targets = echoTargets({ clock, delayMs: opts.answerDelayMs ?? 500, prefix: DEMO_ANSWER_PREFIX });
-	return { voice, targets };
+	const hostName = opts.hostName ?? 'fake-host';
+	const fake = fakeWorkspaceCore(clock);
+	const hub = startHerdr({ spawn: fake.core.spawn, clock });
+	const echo = echoTargets({ clock, delayMs: opts.answerDelayMs ?? 500, prefix: DEMO_ANSWER_PREFIX });
+	const targets = combineTargets(echo, hcSessionTargets({ hc: fakeHcCli(), state: hub.state, clock, machine: hostName }));
+	const features = herdrFeatures({ hub, clock, hostName, lineIdOf });
+	return {
+		voice,
+		targets,
+		features,
+		close() {
+			fake.stop();
+			features.close();
+			hub.close();
+		},
+	};
 }

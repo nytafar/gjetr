@@ -1,7 +1,7 @@
 // Composition root: config → provider, targets, store, transport → engine.
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createLiveEngine, type LiveEngine, type Targets, type VoiceProvider } from '@gjetr-live/engine';
+import { createLiveEngine, type Features, type LiveEngine, type Targets, type VoiceProvider } from '@gjetr-live/engine';
 import { formatEndpoint } from '@gjetr-live/transport';
 import { wsHostTransport, type HostTransport } from '@gjetr-live/transport/ws-host';
 import { systemClock } from './clock.ts';
@@ -20,8 +20,16 @@ export interface ServeOptions {
 	hosts?: string[];
 	config?: HostConfig;
 	/** Real composition (codex). Injected so tests can stub it. */
-	compose?: (cfg: HostConfig, log: (level: 'info' | 'warn' | 'error', msg: string) => void) => Promise<{ voice: VoiceProvider; targets: Targets; close(): Promise<void> }>;
+	compose?: (cfg: HostConfig, log: (level: 'info' | 'warn' | 'error', msg: string) => void) => Promise<Composed>;
 	log?: (level: 'info' | 'warn' | 'error', msg: string) => void;
+}
+
+/** What a composition gives the engine. `features`: the herdr client (design 04), when herdr is there. */
+export interface Composed {
+	voice: VoiceProvider;
+	targets: Targets;
+	features?: Features;
+	close(): Promise<void>;
 }
 
 export interface RunningHost {
@@ -49,10 +57,10 @@ export async function serve(opts: ServeOptions = {}): Promise<RunningHost> {
 	const registry = new DeviceRegistry(join(state, 'devices.json'));
 	const localToken = createLocalToken(runtimeDir());
 
-	let composition: { voice: VoiceProvider; targets: Targets; close(): Promise<void> };
+	let composition: Composed;
 	if (opts.fake) {
-		const f = fakeComposition(systemClock);
-		composition = { ...f, close: async () => {} };
+		const f = fakeComposition(systemClock, { hostName: hostName() });
+		composition = { ...f, close: async () => f.close() };
 	} else {
 		if (!opts.compose) throw new Error('no real composition available yet (use --fake)');
 		composition = await opts.compose(cfg, log);
@@ -61,6 +69,7 @@ export async function serve(opts: ServeOptions = {}): Promise<RunningHost> {
 	const engine = createLiveEngine({
 		voice: composition.voice,
 		targets: composition.targets,
+		...(composition.features ? { features: composition.features } : {}),
 		store: fileLineStore(join(state, 'log')),
 		clock: systemClock,
 		config: {

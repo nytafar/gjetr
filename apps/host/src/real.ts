@@ -2,14 +2,17 @@
 // The child is restarted when it dies; calls fail with provider-unavailable in between.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { combineTargets, VoiceOpenError, type Targets, type VoiceProvider } from '@gjetr-live/engine';
+import { combineTargets, VoiceOpenError, type Features, type Targets, type VoiceProvider } from '@gjetr-live/engine';
+import { spawnHc } from '@gjetr-live/hc/node';
 import { codexRealtimeProvider, connectAppServer, cosTargets, type AppServer } from '@gjetr-live/codex';
 import { stdioChannel } from '@gjetr-live/codex/appserver/node';
-import { hcSessionTargets } from '@gjetr-live/targets-hc';
+import { hcSessionTargets, lineIdOf } from '@gjetr-live/targets-hc';
 import { realHcCli } from '@gjetr-live/targets-hc/node';
 import { execFileSync } from 'node:child_process';
 import { systemClock } from './clock.ts';
 import { loadPrompt, type HostConfig } from './config.ts';
+import { herdrFeatures } from './herdr/front.ts';
+import { startHerdr, type HerdrHub } from './herdr/hub.ts';
 import { hostName, stateDir } from './platform.ts';
 
 type Log = (level: 'info' | 'warn' | 'error', msg: string) => void;
@@ -17,6 +20,8 @@ type Log = (level: 'info' | 'warn' | 'error', msg: string) => void;
 export interface Composition {
 	voice: VoiceProvider;
 	targets: Targets;
+	/** The herdr client (design 04), when hc is installed. */
+	features?: Features;
 	close(): Promise<void>;
 	/** Current app-server, for status and CLI commands. */
 	appServer(): AppServer | null;
@@ -77,16 +82,26 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 		},
 		log,
 	});
-	// herdr sessions as lines (`hc:<terminal>`), when hc is installed.
+	// herdr, when hc is installed: one `hc connect` for the terminals' state (lines `hc:<terminal>`,
+	// the workspace, terminal streams, seen and pinned).
 	let targets: Targets = cos;
-	if (cfg.sessions.hc && hasHc()) targets = combineTargets(cos, hcSessionTargets({ hc: realHcCli(), clock: systemClock, machine: hostName(), log }));
+	let hub: HerdrHub | null = null;
+	let features: (Features & { close(): void }) | null = null;
+	if (cfg.sessions.hc && hasHc()) {
+		hub = startHerdr({ spawn: spawnHc, clock: systemClock, log });
+		targets = combineTargets(cos, hcSessionTargets({ hc: realHcCli(), state: hub.state, clock: systemClock, machine: hostName(), log }));
+		features = herdrFeatures({ hub, clock: systemClock, hostName: hostName(), lineIdOf, log });
+	}
 	return {
 		voice,
 		targets,
+		...(features ? { features } : {}),
 		appServer: () => current,
 		async close() {
 			stopped = true;
 			current?.close();
+			features?.close();
+			hub?.close();
 		},
 	};
 }

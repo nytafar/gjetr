@@ -1,72 +1,43 @@
 // hcSessionTargets: every live Claude Code or Codex terminal in herdr (hc) is a line you can call
-// (design 02, 4.4, extra). A delegation pastes the request into the terminal when it is idle, waits
-// for the turn, and answers with the agent's last message from its transcript; the screen is a
-// marked low-fidelity fallback. Internal seam: HcCli (real adapter in ./node, fake in tests).
+// (design 02, 4.4, extra). The lines come from HerdrState (design 04, 7): its terminals, and its
+// attention rule as LineInfo.activity. A delegation pastes the request into the terminal when it
+// is idle, waits for the turn, and answers with the agent's last message from its transcript; the
+// screen is a marked low-fidelity fallback. Sending, waiting and reading stay on the hc CLI in
+// phase 1 (HcCli: real adapter in ./node, fake in tests).
 import type { Clock, LineActivity, LineInfo } from '@gjetr-live/protocol';
 import { NotATerminal, type DelegationEvent, type DelegationRequest, type Targets } from '@gjetr-live/engine';
+import { agentOf, attentionOf, machineOf, type Attention, type HerdrState, type HerdrTerminal } from '@gjetr-live/herdr';
 
-export interface HcTerminal {
-	address: string;
-	machine?: string | null;
-	agent?: string | null;
-	name?: string | null;
-	cwd?: string;
-	where?: string | null;
-	state?: string;
-	status?: string | null;
-	turn?: number;
-}
-/** What this module reads from an `hc events` fact: hc's time of the last status change. */
-export interface HcFacts {
-	address: string;
-	status_ms?: number | null;
-}
 export interface HcSendResult {
 	started: boolean;
 	status?: string;
 	wait?: { status?: string; reason?: string; ended?: boolean };
 }
-/** The few hc commands this module uses. `addr` is `t7` or `machine/t7`. */
+/** The hc commands this module still runs through the CLI. `addr` is `t7` or `machine/t7`. */
 export interface HcCli {
-	ls(): Promise<HcTerminal[]>;
-	labels(addr: string): Promise<Record<string, string>>;
 	send(addr: string, text: string, opts: { timeoutS: number }): Promise<HcSendResult>;
 	wait(addr: string, opts: { timeoutS: number }): Promise<{ status?: string; reason?: string }>;
 	/** `hc read <addr> --lines N`: the screen plus N lines of history above it. */
 	screen(addr: string, lines: number): Promise<string>;
 	readFile(machine: string | null, path: string): Promise<string>;
 	interrupt(addr: string): Promise<void>;
-	/**
-	 * Follows `hc events`: `onFacts` per event with the terminals it carries (the first is all of
-	 * them); `onEnd` once when the stream stops. Returns a stop function (no onEnd after it).
-	 */
-	events?(onFacts: (terminals: HcFacts[]) => void, onEnd: (reason: string) => void): () => void;
 }
-
-/** Without `hc events`: how often the lines are looked at again, and when events is tried again. */
-export const POLL_MS = 5000;
-export const EVENTS_RETRY_MS = 30_000;
 
 export const AGENTS = new Set(['claude-code', 'claude', 'codex']);
 const PREFIX = 'hc:';
+/** Gjetr Obsidian's label with the session's transcript path (its ADR-0006). */
+export const LABEL_SESSION = 'obsidian-herdr.session';
 
-export const lineIdOf = (t: HcTerminal) => `${PREFIX}${t.machine ? `${t.machine}/` : ''}${t.address}`;
+/** The line of a terminal, or null: live Claude Code and Codex terminals can be called. */
+export function lineIdOf(t: Pick<HerdrTerminal, 'address' | 'state' | 'status' | 'argv'>): string | null {
+	const agent = agentOf(t);
+	return t.state === 'live' && agent && AGENTS.has(agent) ? `${PREFIX}${t.address}` : null;
+}
 export const addrOf = (lineId: string) => lineId.slice(PREFIX.length);
-const machineOf = (addr: string) => (addr.includes('/') ? addr.split('/')[0]! : null);
 
-/** hc's status → LineInfo.activity. `error` is news like a finished turn; unknown values are idle. */
-export function activityOf(status: string | null | undefined): LineActivity {
-	switch (status) {
-		case 'working':
-			return 'working';
-		case 'done':
-		case 'error':
-			return 'done';
-		case 'blocked':
-			return 'waiting';
-		default:
-			return 'idle';
-	}
+/** HerdrState's attention as LineInfo.activity: blocked is `waiting`. */
+export function activityOfAttention(a: Attention): LineActivity {
+	return a === 'blocked' ? 'waiting' : a;
 }
 
 // CSI, OSC (BEL or ST terminated), other two-byte escapes, and stray carriage returns.
@@ -126,27 +97,27 @@ export function sessionPrompt(req: DelegationRequest): string {
 
 export interface HcTargetsOptions {
 	hc: HcCli;
+	/** herdr as the host follows it: the terminals and their state. */
+	state: HerdrState;
 	/** Seconds per wait round; the turn is followed for at most `maxRounds` rounds. */
 	waitS?: number;
 	maxRounds?: number;
 	/** Claude writes its last message a moment after the turn ends: re-read for a few seconds. */
 	clock?: Clock;
-	/** This machine's name, for terminals hc lists without one (welcome.host.name). */
+	/** This machine's name, for its own terminals (welcome.host.name). */
 	machine?: string;
 	log?: (level: 'info' | 'warn', msg: string) => void;
 }
 
 export function hcSessionTargets(opts: HcTargetsOptions): Targets & { owns(lineId: string): boolean } {
-	const { hc } = opts;
+	const { hc, state } = opts;
 	const waitS = opts.waitS ?? 300;
 	const maxRounds = opts.maxRounds ?? 6;
 
 	const sleep = (ms: number) => new Promise<void>((r) => (opts.clock ? opts.clock.after(ms, r) : r()));
 	const nowIso = () => new Date(opts.clock ? opts.clock.now() : Date.now()).toISOString();
 
-	/** hc's own time of each terminal's last status change (from `hc events`): survives our restarts. */
-	const statusMs = new Map<string, number>();
-	/** Per line: the last activity seen and when it changed. */
+	/** Per line: the last activity seen and when it changed (for terminals hc has no status time for). */
 	const seen = new Map<string, { activity: LineActivity; at: string }>();
 	/**
 	 * Lines whose `hc send` came back blocked (a dialog or a question in the terminal). hc's own
@@ -156,24 +127,23 @@ export function hcSessionTargets(opts: HcTargetsOptions): Targets & { owns(lineI
 	const blocked = new Map<string, { status: string | null; turn: number | null } | null>();
 	const markBlocked = (addr: string) => blocked.set(`${PREFIX}${addr}`, null);
 
-	function activityFor(id: string, t: HcTerminal): LineActivity {
-		const status = t.status ?? null;
-		const turn = t.turn ?? null;
+	function activityFor(id: string, t: HerdrTerminal): LineActivity {
+		const status = t.status?.state ?? null;
+		const turn = t.turn;
 		if (blocked.has(id)) {
 			const at = blocked.get(id);
 			if (at === null) blocked.set(id, { status, turn });
 			else if (at && (at.status !== status || at.turn !== turn)) blocked.delete(id);
 			if (blocked.has(id)) return 'waiting';
 		}
-		return activityOf(status);
+		return activityOfAttention(attentionOf(t));
 	}
 
 	async function answer(addr: string, marker: string): Promise<{ text: string; lowFidelity: boolean } | null> {
 		try {
 			for (let attempt = 0; attempt < (opts.clock ? 10 : 1); attempt++) {
 				if (attempt) await sleep(500);
-				const labels = await hc.labels(addr);
-				const session = labels['obsidian-herdr.session'];
+				const session = state.terminal(addr)?.labels[LABEL_SESSION];
 				const path = session ? (JSON.parse(session) as { transcript?: string }).transcript : undefined;
 				if (!path) continue;
 				const text = lastAssistantText(await hc.readFile(machineOf(addr), path), marker);
@@ -222,27 +192,29 @@ export function hcSessionTargets(opts: HcTargetsOptions): Targets & { owns(lineI
 	return {
 		owns: (lineId) => lineId.startsWith(PREFIX),
 		async list(): Promise<LineInfo[]> {
-			const ts = await hc.ls().catch(() => []);
-			return ts
-				.filter((t) => t.state === 'live' && t.agent && AGENTS.has(t.agent))
-				.map((t): LineInfo => {
-					const id = lineIdOf(t);
-					const base = t.cwd?.split('/').filter(Boolean).at(-1) ?? t.address;
-					const title = t.name ?? base;
-					const subtitle = [t.machine, t.where ?? (t.name ? base : null)].filter(Boolean).join(' · ');
-					const machine = t.machine ?? machineOf(t.address) ?? opts.machine;
-					const activity = activityFor(id, t);
-					const prev = seen.get(id);
-					const hcMs = activity === 'waiting' ? undefined : statusMs.get(t.machine ? `${t.machine}/${t.address}` : t.address);
-					const changedAt = hcMs !== undefined ? new Date(hcMs).toISOString() : prev && prev.activity === activity ? prev.at : nowIso();
-					seen.set(id, { activity, at: changedAt });
-					return {
-						id, kind: 'session', title, ...(subtitle ? { subtitle } : {}),
-						state: t.status === 'working' ? 'working' : 'idle', unheard: 0,
-						...(machine ? { machine } : {}), activity, ...(t.agent ? { agent: t.agent } : {}),
-						...(t.where ? { where: t.where } : {}), ...(t.cwd ? { cwd: t.cwd } : {}), changedAt,
-					};
-				});
+			return state.terminals().flatMap((t): LineInfo[] => {
+				const id = lineIdOf(t);
+				if (!id) return [];
+				const remote = machineOf(t.address);
+				const base = t.cwd.split('/').filter(Boolean).at(-1) ?? t.address;
+				const where = t.labels.where || null;
+				const title = t.name ?? base;
+				const subtitle = [remote, where ?? (t.name ? base : null)].filter(Boolean).join(' · ');
+				const machine = remote ?? opts.machine;
+				const activity = activityFor(id, t);
+				const prev = seen.get(id);
+				// hc's own time of the last status change survives our restarts; a waiting we inferred has none.
+				const hcMs = blocked.has(id) ? null : t.statusMs;
+				const changedAt = hcMs !== null ? new Date(hcMs).toISOString() : prev && prev.activity === activity ? prev.at : nowIso();
+				seen.set(id, { activity, at: changedAt });
+				const agent = agentOf(t);
+				return [{
+					id, kind: 'session', title, ...(subtitle ? { subtitle } : {}),
+					state: t.status?.state === 'working' ? 'working' : 'idle', unheard: 0,
+					...(machine ? { machine } : {}), activity, ...(agent ? { agent } : {}),
+					...(where ? { where } : {}), ...(t.cwd ? { cwd: t.cwd } : {}), changedAt,
+				}];
+			});
 		},
 		delegate(lineId, req) {
 			const addr = addrOf(lineId);
@@ -255,41 +227,7 @@ export function hcSessionTargets(opts: HcTargetsOptions): Targets & { owns(lineI
 			})();
 		},
 		watch(onChange) {
-			let stopped = false;
-			let stopEvents: (() => void) | null = null;
-			let cancelTimer: (() => void) | null = null;
-			const clock = opts.clock;
-			const poll = (since: number) => {
-				if (!clock) return;
-				cancelTimer = clock.after(POLL_MS, () => {
-					if (stopped) return;
-					onChange();
-					if (hc.events && clock.now() - since >= EVENTS_RETRY_MS) follow();
-					else poll(since);
-				});
-			};
-			const follow = () => {
-				if (!hc.events) return poll(clock?.now() ?? 0);
-				stopEvents = hc.events(
-					(facts) => {
-						if (stopped) return;
-						for (const f of facts) if (typeof f.status_ms === 'number') statusMs.set(f.address, f.status_ms);
-						onChange();
-					},
-					(reason) => {
-						if (stopped) return;
-						stopEvents = null;
-						opts.log?.('warn', `hc events stopped (${reason}); polling hc ls every ${POLL_MS / 1000} s`);
-						poll(clock?.now() ?? 0);
-					},
-				);
-			};
-			follow();
-			return () => {
-				stopped = true;
-				stopEvents?.();
-				cancelTimer?.();
-			};
+			return state.watch(() => onChange());
 		},
 		async read(lineId, lines) {
 			if (!lineId.startsWith(PREFIX)) throw new NotATerminal(lineId);
