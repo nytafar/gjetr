@@ -4,6 +4,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -61,6 +63,52 @@ class CrossTest {
             assertNull(after.call)
             assertNull(after.lastError)
             assertEquals(true, peer.closed)
+        } finally {
+            client.close()
+            scope.cancel()
+        }
+    }
+
+    /**
+     * Spec 04 phase 1 against the fake host's herdr side: the workspace arrives, `t1` (a Claude Code
+     * recording) streams over binary frames with credit, and typed keys come back. Skipped against a
+     * host without `workspace`/`term`.
+     */
+    @Test
+    fun `workspace and a terminal stream against the fake host`() = runBlocking {
+        assumeTrue("GJETR_LIVE_ENDPOINT is not set", endpoint.isNotEmpty())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val client = CallClient(
+            connector = OkHttpConnector(), endpoint = endpoint, device = LocalDevice(DeviceKind.PHONE, "cross"),
+            mediaFactory = { FakeMediaPeer() }, scope = scope,
+            app = AppInfo("gjetr-live-cross", "0"), features = listOf(Feature.WORKSPACE, Feature.TERM),
+        )
+        try {
+            val up = withTimeout(10_000) { client.state.first { it.link == LinkState.UP } }
+            assumeTrue("host without term: ${up.hostFeatures}", Feature.TERM.wire in up.hostFeatures)
+            val view = withTimeout(10_000) { client.state.first { it.workspace != null } }.workspace!!
+            println("cross: workspace rev ${view.rev}, ${view.machines.size} machines, ${view.spaces.size} spaces, ${view.terms.map { it.addr }}")
+            val t1 = view.terms.first { it.addr == "t1" }
+
+            val stream = client.terms.open(t1.addr, cols = 52, rows = 30, observe = false)
+            val got = java.io.ByteArrayOutputStream()
+            val reader = scope.launch {
+                stream.output.collect {
+                    if (it is TermOutput.Data) {
+                        synchronized(got) { got.write(it.bytes) }
+                        stream.written(it)
+                    }
+                }
+            }
+            withTimeout(10_000) { stream.state.first { it is TermStreamState.Live } }
+            withTimeout(10_000) { while (synchronized(got) { got.size() } == 0) delay(50) }
+            stream.input("gjetr-cross".toByteArray())
+            withTimeout(10_000) { while ("gjetr-cross" !in synchronized(got) { got.toString(Charsets.UTF_8) }) delay(50) }
+            println("cross: t1 sent ${got.size()} bytes, echo seen")
+
+            stream.close()
+            reader.cancel()
+            assertNull(client.state.value.lastError)
         } finally {
             client.close()
             scope.cancel()
