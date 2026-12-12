@@ -165,7 +165,7 @@ class CallClient(
             link = l
             ready = false
             try {
-                l.send(ClientMessage.Hello(listOf(PROTOCOL), app, features.takeIf { it.isNotEmpty() }))
+                l.send(ClientMessage.Hello(listOf(PROTOCOL), app, features.map { it.wire }.takeIf { it.isNotEmpty() }))
                 val frames = launch { l.binary.collect { if (link === l) terms.onBinary(it) } }
                 try {
                     l.incoming.collect { onMessage(it) }

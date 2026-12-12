@@ -36,7 +36,16 @@ class HerdrProtocolTest {
     fun `hello and welcome features`() {
         assertRoundTripClient("""{"v":1,"t":"hello","protocols":[1],"app":{"name":"a","version":"1"},"features":["workspace","term"]}""")
         assertRoundTripClient("""{"v":1,"t":"hello","protocols":[1],"app":{"name":"a","version":"1"}}""")
-        rejected { client("""{"v":1,"t":"hello","protocols":[1],"app":{"name":"a","version":"1"},"features":["telepathy"]}""") }
+        // Unknown names are valid on the wire (the host just doesn't turn them on); only the shape is checked.
+        assertRoundTripClient("""{"v":1,"t":"hello","protocols":[1],"app":{"name":"a","version":"1"},"features":["telepathy"]}""")
+        rejected { client("""{"v":1,"t":"hello","protocols":[1],"app":{"name":"a","version":"1"},"features":[""]}""") }
+        rejected { client("""{"v":1,"t":"hello","protocols":[1],"app":{"name":"a","version":"1"},"features":"workspace"}""") }
+        val long = "x".repeat(41)
+        rejected {
+            host("""{"v":1,"t":"welcome","protocol":1,"host":{"id":"h","name":"x","version":"0"},
+            "mediaPlan":{"kind":"webrtc","dataChannels":["oai-events"]},"limits":{"linkGraceMs":30000},
+            "snapshot":{"lines":[],"calls":[]},"features":["$long"]}""")
+        }
         val welcome = """{"v":1,"t":"welcome","protocol":1,"host":{"id":"h","name":"lasse-x1","version":"0"},
             "mediaPlan":{"kind":"webrtc","dataChannels":["oai-events"]},"limits":{"linkGraceMs":30000},
             "snapshot":{"lines":[],"calls":[]},"features":["workspace","term","something-new"]}"""

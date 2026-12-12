@@ -35,13 +35,11 @@ data class Machine(val name: String, val state: MachineState, val why: String? =
 /** A tab of a space. [name] '' → show its 1-based position. [terminals] are addresses, layout order. */
 @Serializable
 data class Tab(val id: String, val name: String, val terminals: List<String>) {
-    init { requireId("id", id) }
+    init { terminals.forEach { requireId("terminals[]", it) } }
 }
 
 @Serializable
-data class Space(val id: String, val name: String, val folder: String, val tabs: List<Tab>) {
-    init { requireId("id", id) }
-}
+data class Space(val id: String, val name: String, val folder: String, val tabs: List<Tab>)
 
 /** What a terminal pays attention to, by the rule in `packages/herdr` (labels.md:20-27). */
 @Serializable
@@ -58,7 +56,7 @@ data class TermStatus(val state: String, val kind: String? = null, val msg: Stri
 
 @Serializable
 data class TermSize(@Serializable(with = StrictInt::class) val cols: Int, @Serializable(with = StrictInt::class) val rows: Int) {
-    init { require(cols > 0 && rows > 0) { "cols and rows must be > 0" } }
+    init { require(cols >= 0 && rows >= 0) { "cols and rows must be >= 0" } }
 }
 
 /** Which native view a terminal offers (phase 2). */

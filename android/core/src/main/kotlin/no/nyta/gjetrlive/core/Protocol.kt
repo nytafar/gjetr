@@ -39,6 +39,12 @@ const val MAX_U16 = 0xFFFF
 const val MAX_U32 = 0xFFFF_FFFFL
 const val MAX_HISTORY = 10_000
 
+/** A feature list (hello/welcome): at most 16 names of 1..40 characters. */
+internal fun requireFeatures(list: List<String>) {
+    require(list.size <= 16) { "at most 16 features" }
+    list.forEach { require(it.length in 1..40) { "a feature name is 1..40 characters" } }
+}
+
 internal fun requireStreamId(value: Long) = require(value in 1..MAX_U32) { "streamId must be 1..$MAX_U32" }
 
 internal fun requireId(name: String, value: String) =
@@ -305,10 +311,16 @@ data class Limits(val linkGraceMs: Long) {
 @Serializable
 @JsonClassDiscriminator("t")
 sealed interface ClientMessage {
-    /** [features]: what this link asks for (spec 04, 4.1); left out when it asks for nothing. */
+    /**
+     * [features]: what this link asks for (spec 04, 4.1; [Feature] names the known ones); left out when it
+     * asks for nothing. Any short name is valid on the wire, as in the host's schema.
+     */
     @Serializable @SerialName("hello")
-    data class Hello(val protocols: List<Int>, val app: AppInfo, val features: List<Feature>? = null) : ClientMessage {
-        init { require(protocols.isNotEmpty()) { "protocols must not be empty" } }
+    data class Hello(val protocols: List<Int>, val app: AppInfo, val features: List<String>? = null) : ClientMessage {
+        init {
+            require(protocols.isNotEmpty()) { "protocols must not be empty" }
+            features?.let(::requireFeatures)
+        }
     }
 
     @Serializable @SerialName("sync")
@@ -436,7 +448,9 @@ sealed interface HostMessage {
         val limits: Limits,
         val snapshot: Snapshot,
         val features: List<String>? = null,
-    ) : HostMessage
+    ) : HostMessage {
+        init { features?.let(::requireFeatures) }
+    }
 
     @Serializable @SerialName("snapshot")
     data class SnapshotMsg(val snapshot: Snapshot) : HostMessage
@@ -508,7 +522,10 @@ sealed interface HostMessage {
         val spaces: List<Space>? = null,
         val machines: List<Machine>? = null,
     ) : HostMessage {
-        init { require(rev >= 0) { "rev must be >= 0" } }
+        init {
+            require(rev >= 0) { "rev must be >= 0" }
+            removed?.forEach { requireId("removed[]", it) }
+        }
     }
 
     @Serializable @SerialName("term.attached")

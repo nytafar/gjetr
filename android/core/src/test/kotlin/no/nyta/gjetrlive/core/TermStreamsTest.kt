@@ -69,7 +69,7 @@ class TermStreamsTest {
     fun `hello asks for workspace and term, and welcome features are kept`() = runTest {
         val r = rig()
         val hello = r.conn.sent.first() as ClientMessage.Hello
-        assertEquals(listOf(Feature.WORKSPACE, Feature.TERM), hello.features)
+        assertEquals(listOf("workspace", "term"), hello.features)
         assertEquals(listOf("workspace", "term"), r.client.state.value.hostFeatures)
         assertEquals("""{"v":1,"t":"hello","protocols":[1],"app":{"name":"test","version":"0"},"features":["workspace","term"]}""",
             Protocol.encodeClientText(hello))

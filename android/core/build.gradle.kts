@@ -26,7 +26,8 @@ dependencies {
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }
 
-val fixturesDir = rootDir.resolve("../fixtures")
+// -Pgjetr.fixtures=<dir> checks against another checkout's fixtures (e.g. the host track's branch).
+val fixturesDir = (findProperty("gjetr.fixtures") as String?)?.let(::file) ?: rootDir.resolve("../fixtures")
 
 tasks.test {
     systemProperty("gjetr.fixtures", fixturesDir.absolutePath)
