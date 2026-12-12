@@ -24,7 +24,7 @@ describe('fixtures', () => {
 	it('covers every message type in both directions', () => {
 		const ts = new Set(load('valid').map(({ json }) => (json as { t: string }).t));
 		expect([...ts].sort()).toEqual(
-			['call.accepted', 'call.end', 'call.ended', 'call.rejected', 'call.start', 'call.state', 'error', 'event', 'hello', 'line.send', 'lines', 'snapshot', 'sync', 'welcome'].sort(),
+			['call.accepted', 'call.end', 'call.ended', 'call.rejected', 'call.start', 'call.state', 'error', 'event', 'hello', 'line.heard', 'line.history', 'line.read', 'line.screen', 'line.send', 'lines', 'snapshot', 'sync', 'welcome'].sort(),
 		);
 	});
 });

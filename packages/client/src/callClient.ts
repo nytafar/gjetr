@@ -22,6 +22,8 @@ export interface MediaPeer {
 	/** Sets the answer; the mic opens when the state becomes 'connected'. */
 	accept(answer: MediaAnswer): Promise<void>;
 	setMuted(muted: boolean): void;
+	/** On hold: mic and playback shut, independent of setMuted. Optional: peers without it only get the mic muted. */
+	setHeld?(held: boolean): void;
 	onState(h: (s: MediaState) => void): void;
 	close(): void;
 }
@@ -34,7 +36,7 @@ export interface ClientState {
 	link: 'down' | 'connecting' | 'up';
 	host: { id: string; name: string; version: string } | null;
 	lines: LineInfo[];
-	call: { callId: string; lineId: string; phase: CallPhase; muted: boolean } | null;
+	call: { callId: string; lineId: string; phase: CallPhase; muted: boolean; held: boolean } | null;
 	captions: Array<{ lineId: string; role: 'user' | 'assistant'; text: string; final: boolean }>;
 	attention: Array<{ lineId: string; text: string; delegationId?: string }>;
 	lastError: { code: string; message: string } | null;
@@ -46,7 +48,11 @@ export interface CallClient {
 	dial(lineId: string): Promise<void>;
 	hangUp(): Promise<void>;
 	setMuted(muted: boolean): void;
+	/** Puts the call on hold (mic and playback shut; the host keeps results unheard) or takes it off. */
+	setHeld(held: boolean): void;
 	sendText(lineId: string, text: string): Promise<void>;
+	/** Tells the host these results on the line were read, so the voice won't read them out. */
+	markHeard(lineId: string, delegationIds: string[]): Promise<void>;
 	dispose(): void;
 }
 
@@ -199,8 +205,12 @@ export function createCallClient(deps: CallClientDeps): CallClient {
 				return;
 			}
 			case 'error':
+				if (m.reqId) return; // answers a request; this client makes none
 				set({ lastError: { code: m.code, message: m.message } });
 				return;
+			case 'line.screen':
+			case 'line.history':
+				return; // answers to requests this client doesn't make
 		}
 	}
 
@@ -211,7 +221,7 @@ export function createCallClient(deps: CallClientDeps): CallClient {
 		const gen = ++mediaGen;
 		const peer = deps.media();
 		media = peer;
-		set({ call: { callId, lineId, phase: 'starting', muted: false }, lastError: null });
+		set({ call: { callId, lineId, phase: 'starting', muted: false, held: false }, lastError: null });
 		peer.onState((s) => {
 			if (gen !== mediaGen) return;
 			const call = state.call;
@@ -241,9 +251,23 @@ export function createCallClient(deps: CallClientDeps): CallClient {
 	function setMuted(muted: boolean): void {
 		const call = state.call;
 		if (!call) return;
-		media?.setMuted(muted);
+		media?.setMuted(muted || call.held);
 		set({ call: { ...call, muted } });
 		send({ t: 'call.state', callId: call.callId, muted });
+	}
+
+	function setHeld(held: boolean): void {
+		const call = state.call;
+		if (!call) return;
+		if (media?.setHeld) media.setHeld(held);
+		else media?.setMuted(held || call.muted);
+		set({ call: { ...call, held } });
+		send({ t: 'call.state', callId: call.callId, held });
+	}
+
+	async function markHeard(lineId: string, delegationIds: string[]): Promise<void> {
+		if (!ready) throw new Error('not connected to the host');
+		send({ t: 'line.heard', lineId, delegationIds });
 	}
 
 	async function sendText(lineId: string, text: string): Promise<void> {
@@ -265,7 +289,9 @@ export function createCallClient(deps: CallClientDeps): CallClient {
 		dial,
 		hangUp,
 		setMuted,
+		setHeld,
 		sendText,
+		markHeard,
 		dispose() {
 			disposed = true;
 			cancelRetry?.();

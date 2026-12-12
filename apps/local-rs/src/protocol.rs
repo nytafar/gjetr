@@ -4,6 +4,8 @@
 //! 1..=200 chars, SDP is 1..=64 KiB, a message is at most 256 KiB. Unknown `t` decodes to `None`
 //! (ignored, so additions don't bump the version); unknown fields are ignored.
 
+use std::num::NonZeroU32;
+
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -146,7 +148,18 @@ pub enum LineActivity {
     Offline,
 }
 
+/// Finer than [`LineActivity`]: `waiting` means the line needs Lasse.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LineDetail {
+    Waiting,
+    Working,
+    Done,
+    Idle,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LineInfo {
     pub id: Id,
     pub kind: LineKind,
@@ -155,6 +168,20 @@ pub struct LineInfo {
     pub subtitle: Option<String>,
     pub state: LineActivity,
     pub unheard: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pinned: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity: Option<LineDetail>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#where: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changed_at: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -228,6 +255,28 @@ pub enum LineEvent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         delegation_id: Option<Id>,
     },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HistoryKind {
+    Said,
+    Heard,
+    Result,
+    Delegation,
+}
+
+/// One entry of a line's message log (`line.history`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryItem {
+    pub at: String,
+    pub kind: HistoryKind,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delegation_id: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unheard: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -320,6 +369,8 @@ pub enum ClientMessage {
         media: Option<MediaState>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         muted: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        held: Option<bool>,
     },
     #[serde(rename = "call.end", rename_all = "camelCase")]
     CallEnd {
@@ -329,6 +380,24 @@ pub enum ClientMessage {
     },
     #[serde(rename = "line.send", rename_all = "camelCase")]
     LineSend { line_id: Id, delegation_id: Id, text: Text },
+    /// Request: the terminal's screen plus `lines` of history. Answer: `line.screen`.
+    #[serde(rename = "line.read", rename_all = "camelCase")]
+    LineRead {
+        req_id: Id,
+        line_id: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        lines: Option<NonZeroU32>,
+    },
+    /// Request: the line's message log. Answer: host `line.history`.
+    #[serde(rename = "line.history", rename_all = "camelCase")]
+    LineHistory {
+        req_id: Id,
+        line_id: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        limit: Option<NonZeroU32>,
+    },
+    #[serde(rename = "line.heard", rename_all = "camelCase")]
+    LineHeard { line_id: Id, delegation_ids: Vec<Id> },
 }
 
 /// A non-empty list of protocol versions.
@@ -382,12 +451,25 @@ pub enum HostMessage {
         call_id: Option<Id>,
         event: LineEvent,
     },
-    #[serde(rename = "error")]
-    Error { code: String, message: String, fatal: bool },
+    #[serde(rename = "error", rename_all = "camelCase")]
+    Error {
+        code: String,
+        message: String,
+        fatal: bool,
+        /// Set when the error answers a request.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        req_id: Option<Id>,
+    },
+    #[serde(rename = "line.screen", rename_all = "camelCase")]
+    LineScreen { req_id: Id, line_id: Id, text: String, at: String },
+    #[serde(rename = "line.history", rename_all = "camelCase")]
+    LineHistory { req_id: Id, line_id: Id, items: Vec<HistoryItem> },
 }
 
-const CLIENT_TYPES: &[&str] = &["hello", "sync", "call.start", "call.state", "call.end", "line.send"];
-const HOST_TYPES: &[&str] = &["welcome", "snapshot", "lines", "call.accepted", "call.rejected", "call.ended", "event", "error"];
+const CLIENT_TYPES: &[&str] =
+    &["hello", "sync", "call.start", "call.state", "call.end", "line.send", "line.read", "line.history", "line.heard"];
+const HOST_TYPES: &[&str] =
+    &["welcome", "snapshot", "lines", "call.accepted", "call.rejected", "call.ended", "event", "error", "line.screen", "line.history"];
 
 fn decode<T: DeserializeOwned>(text: &str, known: &[&str]) -> Result<Option<T>, DecodeError> {
     if text.len() > MAX_MESSAGE_BYTES {

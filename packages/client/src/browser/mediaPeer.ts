@@ -25,6 +25,7 @@ export function browserMediaPeer(opts: BrowserMediaOptions = {}): BrowserMediaPe
 	let pc: RTCPeerConnection | null = null;
 	let stream: MediaStream | null = null;
 	let muted = false;
+	let held = false;
 	let connected = false;
 	let closed = false;
 	const handlers: Array<(s: MediaState) => void> = [];
@@ -35,7 +36,7 @@ export function browserMediaPeer(opts: BrowserMediaOptions = {}): BrowserMediaPe
 		for (const h of handlers) h(s);
 	};
 	const applyMute = () => {
-		for (const t of stream?.getAudioTracks() ?? []) t.enabled = connected && !muted;
+		for (const t of stream?.getAudioTracks() ?? []) t.enabled = connected && !muted && !held;
 	};
 
 	return {
@@ -90,6 +91,11 @@ export function browserMediaPeer(opts: BrowserMediaOptions = {}): BrowserMediaPe
 		},
 		setMuted(m: boolean) {
 			muted = m;
+			applyMute();
+		},
+		setHeld(h: boolean) {
+			held = h;
+			audio.muted = h;
 			applyMute();
 		},
 		onState(h) {

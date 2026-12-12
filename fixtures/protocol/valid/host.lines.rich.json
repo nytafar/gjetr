@@ -1,0 +1,40 @@
+{
+  "v": 1,
+  "t": "lines",
+  "lines": [
+    {
+      "id": "cos",
+      "kind": "cos",
+      "title": "Chief of Staff",
+      "state": "working",
+      "unheard": 15,
+      "pinned": true,
+      "activity": "working"
+    },
+    {
+      "id": "hc:t8v",
+      "kind": "session",
+      "title": "hvelv-2",
+      "subtitle": "hvelv / hvelv: workspace per vault?",
+      "state": "idle",
+      "unheard": 0,
+      "machine": "oma",
+      "activity": "waiting",
+      "agent": "claude-code",
+      "where": "hvelv / hvelv: workspace per vault?",
+      "cwd": "/home/lasse/hvelv",
+      "changedAt": "2026-12-12T12:58:03.120Z"
+    },
+    {
+      "id": "hc:asher/t151",
+      "kind": "session",
+      "title": "core-k1b",
+      "state": "working",
+      "unheard": 0,
+      "machine": "asher",
+      "activity": "working",
+      "agent": "codex",
+      "changedAt": "2026-12-12T13:01:44.000Z"
+    }
+  ]
+}

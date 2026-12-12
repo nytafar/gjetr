@@ -1,0 +1,37 @@
+{
+  "v": 1,
+  "t": "line.history",
+  "reqId": "r-3",
+  "lineId": "cos",
+  "items": [
+    {
+      "at": "2026-12-12T09:14:02.000Z",
+      "kind": "said",
+      "text": "Hvor mange terminaler kjører i hc?"
+    },
+    {
+      "at": "2026-12-12T09:14:03.500Z",
+      "kind": "heard",
+      "text": "Jeg spør Chief of Staff."
+    },
+    {
+      "at": "2026-12-12T09:14:03.600Z",
+      "kind": "delegation",
+      "text": "Hvor mange terminaler kjører i hc?",
+      "delegationId": "d-1"
+    },
+    {
+      "at": "2026-12-12T09:14:40.000Z",
+      "kind": "result",
+      "text": "114 terminaler kjører.",
+      "delegationId": "d-1"
+    },
+    {
+      "at": "2026-12-12T11:02:00.000Z",
+      "kind": "result",
+      "text": "Testene i gjetr-live er grønne.",
+      "delegationId": "d-2",
+      "unheard": true
+    }
+  ]
+}

@@ -162,6 +162,13 @@ fn run(file: &str, text: &str) {
                 r.session.hang_up();
             } else if let Some(m) = d.get("mute") {
                 r.session.set_muted(m.as_bool().unwrap());
+            } else if let Some(h) = d.get("hold") {
+                r.session.set_held(h.as_bool().unwrap());
+            } else if let Some(h) = d.get("markHeard") {
+                let line = Id::try_from(h["line"].as_str().unwrap().to_owned()).unwrap();
+                let ids =
+                    h["delegationIds"].as_array().unwrap().iter().map(|v| Id::try_from(v.as_str().unwrap().to_owned()).unwrap()).collect();
+                let _ = r.session.mark_heard(line, ids);
             } else if let Some(s) = d.get("sendText") {
                 let line = Id::try_from(s["line"].as_str().unwrap().to_owned()).unwrap();
                 let text = Text::try_from(s["text"].as_str().unwrap().to_owned()).unwrap();

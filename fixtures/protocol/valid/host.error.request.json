@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "t": "error",
+  "reqId": "r-5",
+  "code": "not-a-terminal",
+  "message": "cos is not a terminal",
+  "fatal": false
+}
