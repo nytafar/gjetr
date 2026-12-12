@@ -11,7 +11,7 @@ import { HerdrState, parseTerminal } from '@gjetr-live/herdr';
 import { applyTurnPatch, type Turn } from '@gjetr-live/conversation';
 import { readBindings } from '../src/session/managed.ts';
 import type { ManagedCodex } from '../src/session/managed.ts';
-import { createSessionService, resolveTarget, WHY } from '../src/session/service.ts';
+import { createSessionService, LINGER_MS, resolveTarget, WHY } from '../src/session/service.ts';
 import { shellLine } from '../src/session/view.ts';
 
 type FeatureBody = FeatureMessage extends infer M ? (M extends unknown ? Omit<M, 'v'> : never) : never;
@@ -47,7 +47,7 @@ function fakeServer(version = '0.174.0') {
 	let toClient: ((t: string) => void) | null = null;
 	let ended: ((e: { reason: string }) => void) | null = null;
 	/** A closing socket: sends are refused, though the end has not come yet. */
-	const link = { refuse: false, opens: 0 };
+	const link = { refuse: false, opens: 0, closes: 0 };
 	const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
 	const turn = { id: 'tu1', status: 'completed', startedAt: 1_700_000_000, items: [{ type: 'userMessage', id: 'u1', content: [{ type: 'text', text: 'hello' }] }, { type: 'agentMessage', id: 'a1', text: 'hi there', phase: 'final' }] };
 	const open = async (): Promise<MessageChannel> => (link.opens++, {
@@ -69,7 +69,9 @@ function fakeServer(version = '0.174.0') {
 		onEnd(h) {
 			ended = h;
 		},
-		close() {},
+		close() {
+			link.closes++;
+		},
 	});
 	return {
 		open, replies, calls, link,
@@ -375,6 +377,27 @@ describe('SessionService: Codex 0.174 decisions (recorded)', () => {
 		expect(phone.held().pending).toMatchObject({ id, state: 'open', answerable: { now: 'yes' } });
 		expect(await t.svc.engine.answer('t2', id, 'approve', 'voice')).toMatchObject({ outcome: 'sent' });
 		expect(t.server.replies).toEqual([amend.reply, amend.reply]);
+	});
+
+	it('lets go of a session it opened for engine.* or term.decide once used', async () => {
+		const t = await setup(codexTerms);
+		expect(t.svc.engine.pending('t2')).toBeNull();
+		await t.step();
+		expect(t.server.link.opens).toBe(1);
+		t.server.push(recorded(0).request);
+		await t.step();
+		const id = t.svc.engine.pending('t2')!.id;
+		expect(await t.svc.engine.answer('t2', id, 'approve', 'cos')).toMatchObject({ outcome: 'sent' });
+		await t.step(LINGER_MS + 1000);
+		expect(t.server.link.closes).toBe(1);
+
+		// term.decide from a link that never opened the session.
+		const phone = t.link('phone');
+		await phone.send({ t: 'term.decide', reqId: 'd1', addr: 't2', requestId: 'nope', decision: 'approve' });
+		expect(phone.of('session.answered').at(-1)).toMatchObject({ reqId: 'd1', outcome: 'gone' });
+		expect(t.server.link.opens).toBe(2);
+		await t.step(LINGER_MS + 1000);
+		expect(t.server.link.closes).toBe(2);
 	});
 
 	it('refuses the amendment when Codex did not offer one', async () => {

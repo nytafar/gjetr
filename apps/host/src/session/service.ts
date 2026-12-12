@@ -749,12 +749,23 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		}
 	}
 
-	function sessionAt(addr: string): Sess | null {
+	/**
+	 * A session borrowed for one use (term.decide, engine.*): opened when needed and held while in use;
+	 * `giveBack` lets it linger and close like one the last link closed.
+	 */
+	function borrow(addr: string): Sess | null {
 		const t = d.herdr.terminal(addr);
 		if (!t) return null;
 		const tg = targetOf(t, bindings);
 		if (tg.via === 'none') return null;
-		return ensure(tg.key, tg);
+		const s = ensure(tg.key, tg);
+		s.linger?.();
+		s.linger = null;
+		return s;
+	}
+
+	function giveBack(s: Sess | null): void {
+		if (s && sessions.get(s.key) === s && !s.links.size) release(s);
 	}
 
 	function broadcastSettings(): void {
@@ -818,14 +829,14 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 						case 'session.item':
 							return err(ls, m.reqId, 'unsupported', 'Kommer i fase 3');
 						case 'term.decide': {
-							const s = sessionAt(m.addr);
+							const s = borrow(m.addr);
 							if (!s) return err(ls, m.reqId, 'request-gone', 'Allerede besvart');
 							// The notification's buttons: one tap is one decision, never the lasting one; deny is
 							// decline, or cancel where Codex offers only that.
 							const card = pendingOf(s)?.card;
 							const decisions = card?.kind === 'codex-command' ? card.decisions : [];
 							const decision = m.decision === 'approve' ? 'accept' : (denyDecision(decisions) ?? 'decline');
-							return run(onAnswer(ls, m.reqId, s, m.requestId, { t: 'codex', decision }));
+							return run(onAnswer(ls, m.reqId, s, m.requestId, { t: 'codex', decision }).finally(() => giveBack(s)));
 						}
 						case 'host.setting':
 							if (!DEVICE_KINDS.has(link.device.kind)) return err(ls, m.reqId, 'tap-required', 'Innstillingen endres fra appen.');
@@ -863,37 +874,53 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		},
 		engine: {
 			pending(addr) {
-				const s = sessionAt(addr);
-				return s ? (pendingOf(s)?.card ?? null) : null;
+				const s = borrow(addr);
+				try {
+					return s ? (pendingOf(s)?.card ?? null) : null;
+				} finally {
+					giveBack(s);
+				}
 			},
 			read(addr) {
-				const s = sessionAt(addr);
-				return s ? (projected(s).at(-1) ?? null) : null;
+				const s = borrow(addr);
+				try {
+					return s ? (projected(s).at(-1) ?? null) : null;
+				} finally {
+					giveBack(s);
+				}
 			},
 			async prompt(addr, text, origin) {
-				const s = sessionAt(addr);
+				const s = borrow(addr);
 				if (!s) return { state: 'refused', code: 'no-session', error: 'Ingen Økt for denne terminalen.' };
-				const promptId = `${origin}-${d.clock.now().toString(36)}-${++promptSeq}`;
-				addRow(s, promptId, text, origin === 'voice' ? 'talt' : 'CoS');
-				const r = await sendPrompt(s, text, promptId, working(s) ? 'steer' : 'now');
-				if (r.state === 'refused') s.rows = s.rows.filter((x) => x.promptId !== promptId);
-				else setRow(s, promptId, { state: r.state === 'unconfirmed' ? 'unconfirmed' : 'sent' });
-				return r;
+				try {
+					const promptId = `${origin}-${d.clock.now().toString(36)}-${++promptSeq}`;
+					addRow(s, promptId, text, origin === 'voice' ? 'talt' : 'CoS');
+					const r = await sendPrompt(s, text, promptId, working(s) ? 'steer' : 'now');
+					if (r.state === 'refused') s.rows = s.rows.filter((x) => x.promptId !== promptId);
+					else setRow(s, promptId, { state: r.state === 'unconfirmed' ? 'unconfirmed' : 'sent' });
+					return r;
+				} finally {
+					giveBack(s);
+				}
 			},
 			async answer(addr, requestId, a, origin) {
 				// Voice and CoS answer only with «Krev trykk» off (04 §6).
 				if (d.settings.get().requireTap) return { outcome: 'refused', code: 'tap-required', error: WHY.tapRequired };
-				const s = sessionAt(addr);
+				const s = borrow(addr);
 				if (!s) return { outcome: 'gone', code: 'request-gone', error: 'Allerede besvart' };
-				let w: WaitingAnswer;
-				if (a === 'approve' || a === 'deny') {
-					const p = pendingOf(s)?.card;
-					const decisions = p?.kind === 'codex-command' ? p.decisions : [];
-					// «Tillat alltid er gullstandarden»: the lasting approval when one is offered (§7, §11).
-					w = { t: 'codex', decision: a === 'deny' ? (denyDecision(decisions) ?? 'decline') : lastingDecision(decisions) };
-				} else w = a;
-				log('info', `session: ${origin} answers ${requestId} on ${addr}`);
-				return answer(s, requestId, w);
+				try {
+					let w: WaitingAnswer;
+					if (a === 'approve' || a === 'deny') {
+						const p = pendingOf(s)?.card;
+						const decisions = p?.kind === 'codex-command' ? p.decisions : [];
+						// «Tillat alltid er gullstandarden»: the lasting approval when one is offered (§7, §11).
+						w = { t: 'codex', decision: a === 'deny' ? (denyDecision(decisions) ?? 'decline') : lastingDecision(decisions) };
+					} else w = a;
+					log('info', `session: ${origin} answers ${requestId} on ${addr}`);
+					return await answer(s, requestId, w);
+				} finally {
+					giveBack(s);
+				}
 			},
 		},
 	};
