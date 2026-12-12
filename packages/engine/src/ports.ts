@@ -1,5 +1,5 @@
 // Ports of the engine (design 02, 4.3–4.5). Adapters live in other packages; fakes in ./testing.
-import type { ClientMessage, Clock, Device, HostBody, LineInfo, MediaAnswer, MediaOffer, MediaPlan, RejectCode } from '@gjetr-live/protocol';
+import type { ClientMessage, Clock, DelegationOutcome, Device, HostBody, LineInfo, MediaAnswer, MediaOffer, MediaPlan, RejectCode } from '@gjetr-live/protocol';
 
 // ---------- VoiceProvider ----------
 
@@ -61,12 +61,15 @@ export class VoiceOpenError extends Error {
 export interface DelegationRequest {
 	id: string;
 	text: string;
+	/** Handed off by the voice on a call, or typed (`line.send`). */
+	via?: 'call' | 'text';
 }
 
 export type DelegationEvent =
 	| { type: 'accepted' }
 	| { type: 'progress'; text: string }
-	| { type: 'result'; text: string; status: 'ok' | 'question'; final: boolean }
+	/** `outcome`: what the target says it did (CoS: its opening status word); final results only. */
+	| { type: 'result'; text: string; status: 'ok' | 'question'; final: boolean; outcome?: DelegationOutcome }
 	| { type: 'failed'; message: string };
 
 /**
@@ -136,8 +139,12 @@ export interface Features {
 
 // ---------- LineStore ----------
 
-/** `joined`: a handoff that repeated a running or just finished request; no work was started for it. */
-export type LogKind = 'call-start' | 'call-end' | 'utterance' | 'delegation' | 'joined' | 'progress' | 'result' | 'said';
+/**
+ * `joined`: a handoff that repeated a running or just finished request; no work was started for it.
+ * Timing trace, by id only and never with text: `handoff` when the voice provider hands one off
+ * (every arrival, repeats included), `speak` when a chunk is sent to be spoken (say()).
+ */
+export type LogKind = 'call-start' | 'call-end' | 'utterance' | 'delegation' | 'joined' | 'progress' | 'result' | 'said' | 'handoff' | 'speak';
 
 export interface LogEntry {
 	at: string;
@@ -152,6 +159,8 @@ export interface LogEntry {
 	/** `joined`: the delegation it joined. */
 	joins?: string;
 	status?: string;
+	/** `result`: what the target says it did. */
+	outcome?: DelegationOutcome;
 }
 
 /** Append-only. `append` resolves once the entry is durable. */

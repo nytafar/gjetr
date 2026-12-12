@@ -7,6 +7,7 @@ import {
 	negotiate,
 	type CallInfo,
 	type ClientMessage,
+	type DelegationOutcome,
 	type Device,
 	type EndReason,
 	type HostBody,
@@ -23,6 +24,7 @@ import {
 	NotATerminal,
 	VoiceOpenError,
 	type Clock,
+	type DelegationRequest,
 	type EngineConfig,
 	type FeatureMessage,
 	type Features,
@@ -404,6 +406,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 				break;
 			}
 			case 'handoff':
+				void emit({ at: iso(), lineId: call.lineId, kind: 'handoff', delegationId: ev.id, callId: call.callId });
 				handoff(call, ev.id, ev.text);
 				touch(call);
 				break;
@@ -454,12 +457,13 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 				broadcastLines();
 			},
 		);
-		void run(lineId, delegationId, text);
+		void run(lineId, { id: delegationId, text, via: callId ? 'call' : 'text' });
 	}
 
-	async function run(lineId: string, delegationId: string, text: string): Promise<void> {
+	async function run(lineId: string, req: DelegationRequest): Promise<void> {
+		const { id: delegationId } = req;
 		let final = false;
-		const finish = (status: 'ok' | 'question' | 'failed', answer: string) => {
+		const finish = (status: 'ok' | 'question' | 'failed', answer: string, outcome?: DelegationOutcome) => {
 			final = true;
 			const asker = pending.get(delegationId)?.asker;
 			pending.delete(delegationId);
@@ -468,9 +472,11 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 				request.doneAt = clock.now();
 				requestOf.delete(delegationId);
 			}
-			const state = status === 'ok' ? 'done' : status === 'question' ? 'question' : 'failed';
-			void emit({ at: iso(), lineId, kind: 'result', delegationId, text: answer, status }, () => {
-				broadcast(lineEvent(lineId, { type: 'delegation', delegationId, state, text: answer }));
+			// A failure the target reports in its answer shows as failed, but is spoken as it was written.
+			const state = status === 'failed' || outcome === 'failed' ? 'failed' : status === 'question' ? 'question' : 'done';
+			const reported = outcome ? { outcome } : {};
+			void emit({ at: iso(), lineId, kind: 'result', delegationId, text: answer, status, ...reported }, () => {
+				broadcast(lineEvent(lineId, { type: 'delegation', delegationId, state, text: answer, ...reported }));
 				// An open call on the line speaks it. Otherwise, asked in text by a device that is still
 				// here: it has the answer, so it is heard. Otherwise it waits as unheard.
 				const onCall = active && !active.ended && active.lineId === lineId && active.connected && !active.held;
@@ -479,14 +485,14 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 			});
 		};
 		try {
-			for await (const ev of targets.delegate(lineId, { id: delegationId, text })) {
+			for await (const ev of targets.delegate(lineId, req)) {
 				if (final || closed) continue;
 				if (ev.type === 'accepted') broadcast(lineEvent(lineId, { type: 'delegation', delegationId, state: 'working' }));
 				else if (ev.type === 'progress' || (ev.type === 'result' && !ev.final)) {
 					const t = ev.text;
 					void emit({ at: iso(), lineId, kind: 'progress', delegationId, text: t }, () =>
 						broadcast(lineEvent(lineId, { type: 'delegation', delegationId, state: 'working', text: t })));
-				} else if (ev.type === 'result') finish(ev.status, ev.text);
+				} else if (ev.type === 'result') finish(ev.status, ev.text, ev.outcome);
 				else finish('failed', ev.message);
 			}
 			if (!final && !closed) finish('failed', 'målet svarte ikke');
@@ -625,6 +631,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		const session = call.session;
 		if (!item || !session) return;
 		call.saying = true;
+		void emit({ at: iso(), lineId: call.lineId, kind: 'speak', callId: call.callId, ...(item.delegationId ? { delegationId: item.delegationId } : {}) });
 		try {
 			await session.say(item.text);
 			call.busyUntil = clock.now() + (item.text.length / policy.charsPerSec) * 1000 + 1000;

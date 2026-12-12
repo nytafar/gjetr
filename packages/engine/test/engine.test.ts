@@ -292,6 +292,36 @@ describe('call lifecycle', () => {
 });
 
 describe('delegation and speech', () => {
+	it('carries the outcome a target reports to clients and the history, and speaks the text as it is', async () => {
+		const ft = fakeTargets();
+		const t = setup({ targets: ft });
+		const d = await t.connect();
+		await t.call(d);
+		const v = t.voice.last();
+		v.handoff('h1', 'Si til api at den skal fortsette');
+		v.handoff('h2', 'Hvordan går det med ios');
+		v.handoff('h3', 'Start en ny økt');
+		await settle();
+		ft.push('h1', { type: 'result', text: 'Sendt til api.', status: 'ok', final: true, outcome: 'sent' });
+		ft.push('h2', { type: 'result', text: 'Venter: hvilken ios-økt?', status: 'question', final: true, outcome: 'waiting' });
+		ft.push('h3', { type: 'result', text: 'Feilet: hc svarte ikke.', status: 'ok', final: true, outcome: 'failed' });
+		await settle();
+		const finals = d.of('event').map((e) => e.event).filter((e) => e.type === 'delegation' && e.state !== 'sent' && e.state !== 'working');
+		expect(finals).toEqual([
+			{ type: 'delegation', delegationId: 'h1', state: 'done', text: 'Sendt til api.', outcome: 'sent' },
+			{ type: 'delegation', delegationId: 'h2', state: 'question', text: 'Venter: hvilken ios-økt?', outcome: 'waiting' },
+			{ type: 'delegation', delegationId: 'h3', state: 'failed', text: 'Feilet: hc svarte ikke.', outcome: 'failed' },
+		]);
+		for (let i = 0; i < 6; i++) {
+			t.clock.advance(DEFAULT_POLICY.maxHoldMs);
+			await settle();
+		}
+		// The word stays in what is spoken, with nothing added (a reported failure is not a failed turn).
+		expect(v.said).toEqual(['Sendt til api.', 'Venter: hvilken ios-økt?', 'Feilet: hc svarte ikke.']);
+		await d.send({ t: 'line.history', reqId: 'r1', lineId: 'cos' });
+		expect(d.of('line.history')[0]!.items.filter((i) => i.kind === 'result').map((i) => [i.delegationId, i.outcome])).toEqual([['h1', 'sent'], ['h2', 'waiting'], ['h3', 'failed']]);
+	});
+
 	it('routes a handoff to the line target once and speaks the answer when quiet', async () => {
 		const ft = fakeTargets();
 		const t = setup({ targets: ft });
@@ -301,7 +331,7 @@ describe('delegation and speech', () => {
 		v.handoff('h1', 'Tell terminaler');
 		v.handoff('h1', 'Tell terminaler');
 		await settle();
-		expect(ft.requests).toEqual([{ lineId: 'cos', req: { id: 'h1', text: 'Tell terminaler' } }]);
+		expect(ft.requests).toEqual([{ lineId: 'cos', req: { id: 'h1', text: 'Tell terminaler', via: 'call' } }]);
 		// user still talking when the answer arrives: nothing said yet
 		v.user('og en ting til', false);
 		ft.push('h1', { type: 'accepted' });
@@ -311,7 +341,7 @@ describe('delegation and speech', () => {
 		t.clock.advance(DEFAULT_POLICY.quietMs + 10);
 		await settle();
 		expect(v.said).toEqual(['Tre terminaler kjører.']);
-		expect(t.store.all.map((e) => e.kind)).toEqual(['call-start', 'delegation', 'result', 'said']);
+		expect(t.store.all.map((e) => e.kind)).toEqual(['call-start', 'handoff', 'delegation', 'handoff', 'result', 'speak', 'said']);
 		const states = d.of('event').map((e) => e.event).filter((e) => e.type === 'delegation').map((e) => e.type === 'delegation' && e.state);
 		expect(states).toEqual(['sent', 'working', 'done']);
 	});
@@ -416,6 +446,16 @@ describe('delegation and speech', () => {
 		expect(t.store.all.at(-1)).toMatchObject({ kind: 'said', delegationId: 'd1' });
 	});
 
+	it('tells the target a line.send was typed, also during a call on the line', async () => {
+		const ft = fakeTargets();
+		const t = setup({ targets: ft });
+		const d = await t.connect();
+		await d.send({ t: 'line.send', lineId: 'cos', delegationId: 'd1', text: 'hei' });
+		await t.call(d);
+		await d.send({ t: 'line.send', lineId: 'cos', delegationId: 'd2', text: 'og så' });
+		expect(ft.requests.map((r) => r.req)).toEqual([{ id: 'd1', text: 'hei', via: 'text' }, { id: 'd2', text: 'og så', via: 'text' }]);
+	});
+
 	it('line.send during a call on that line is spoken on the call', async () => {
 		const t = setup({ targets: echoTargets() });
 		const d = await t.connect();
@@ -474,6 +514,31 @@ describe('repeated handoffs', () => {
 		v.handoff('h3', 'Hvor mange terminaler kjører?');
 		await settle();
 		expect(ft.requests.map((r) => r.req.id)).toEqual(['h1', 'h3']);
+	});
+
+	it('traces each handoff as it arrives and each appendSpeech as it is sent, by id and without text', async () => {
+		const ft = fakeTargets();
+		const t = setup({ targets: ft });
+		const d = await t.connect();
+		await t.call(d);
+		const v = t.voice.last();
+		v.handoff('h1', 'Sjekk økta');
+		v.handoff('h1', 'Sjekk økta'); // the same id again: traced, nothing else
+		v.handoff('h2', 'sjekk økta');
+		await settle();
+		ft.push('h1', { type: 'result', text: 'Økta venter.', status: 'ok', final: true });
+		await settle();
+		t.clock.advance(DEFAULT_POLICY.quietMs);
+		await settle();
+		const trace = t.store.all.filter((e) => e.kind === 'handoff' || e.kind === 'speak');
+		expect(trace.map((e) => [e.kind, e.delegationId])).toEqual([['handoff', 'h1'], ['handoff', 'h1'], ['handoff', 'h2'], ['speak', 'h1']]);
+		for (const e of trace) {
+			expect(e.text).toBeUndefined();
+			expect(e.callId).toBe('c1');
+		}
+		// The speak entry comes before the said entry of the same result.
+		const kinds = t.store.all.filter((e) => e.delegationId === 'h1').map((e) => e.kind);
+		expect(kinds.indexOf('speak')).toBeLessThan(kinds.indexOf('said'));
 	});
 
 	it('does not merge a different request, nor the same words on another call', async () => {
@@ -632,7 +697,7 @@ describe('instructions', () => {
 });
 
 describe('continuity', () => {
-	it('seeds a new call with open tasks and recent lines from the log', async () => {
+	it('seeds a new call with one background item: what was said before, what the voice said, what is open', async () => {
 		const at = '2026-12-12T09:00:00.000Z';
 		const t = setup({
 			initialLog: [
@@ -643,11 +708,12 @@ describe('continuity', () => {
 		});
 		const d = await t.connect();
 		await t.call(d);
-		expect(t.voice.last().request.seed).toEqual([
-			{ role: 'developer', text: '[OPPGAVE] Start en agent i prosjekt A' },
-			{ role: 'user', text: 'Start en agent i prosjekt A' },
-			{ role: 'assistant', text: 'Sendt videre.' },
-		]);
+		expect(t.voice.last().request.seed).toEqual([{
+			role: 'developer',
+			text: 'Fra forrige samtale (bakgrunn, ikke nye forespørsler): «Start en agent i prosjekt A»\n'
+				+ 'Allerede sagt: «Sendt videre.»\n'
+				+ 'Åpent: «Start en agent i prosjekt A»',
+		}]);
 	});
 });
 

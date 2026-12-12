@@ -49,9 +49,16 @@ export const CallInfo = z.object({
 export const Snapshot = z.object({ lines: z.array(LineInfo), calls: z.array(CallInfo) });
 
 export const DelegationState = z.enum(['sent', 'working', 'done', 'question', 'failed', 'cancelled']);
+/**
+ * What the target says it did, from the status word CoS opens its answer with (Sendt, Startet,
+ * Ferdig, Sjekket, Venter, Feilet). Only on final results, and only when the target reports one:
+ * `sent` is a prompt delivered to a session, not work done; `checked` looked without acting;
+ * `waiting` waits on Lasse. Clients treat a value they do not know as absent.
+ */
+export const DelegationOutcome = z.enum(['sent', 'started', 'done', 'checked', 'waiting', 'failed']);
 export const LineEvent = z.discriminatedUnion('type', [
 	z.object({ type: z.literal('transcript'), role: z.enum(['user', 'assistant']), text: z.string(), final: z.boolean() }),
-	z.object({ type: z.literal('delegation'), delegationId: id, state: DelegationState, text: z.string().optional() }),
+	z.object({ type: z.literal('delegation'), delegationId: id, state: DelegationState, text: z.string().optional(), outcome: DelegationOutcome.optional() }),
 	z.object({ type: z.literal('attention'), kind: z.literal('result-waiting'), text: z.string(), delegationId: id.optional() }),
 ]);
 
@@ -63,6 +70,8 @@ export const HistoryItem = z.object({
 	delegationId: id.optional(),
 	/** Only on results: not heard yet. */
 	unheard: z.boolean().optional(),
+	/** Only on results: what the target says it did (see DelegationOutcome). */
+	outcome: DelegationOutcome.optional(),
 });
 
 // ---------- design 04: the herdr client (workspace, terminals) ----------
@@ -384,6 +393,7 @@ export type LineEvent = z.infer<typeof LineEvent>;
 export type LineActivity = NonNullable<LineInfo['activity']>;
 export type HistoryItem = z.infer<typeof HistoryItem>;
 export type DelegationState = z.infer<typeof DelegationState>;
+export type DelegationOutcome = z.infer<typeof DelegationOutcome>;
 export type RejectCode = z.infer<typeof RejectCode>;
 export type EndReason = z.infer<typeof EndReason>;
 export type Machine = z.infer<typeof Machine>;

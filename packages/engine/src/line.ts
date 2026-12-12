@@ -1,6 +1,6 @@
-// Line memory is a fold over the append-only log (design 02, B5). Seed rule from
-// LiveBridge Call/Continuity.swift:16-19, 145-165 (MIT): open tasks first, then the newest
-// lines that fit the provider's limits. Unheard results are not seeded (a seed is not spoken);
+// Line memory is a fold over the append-only log (design 02, B5). The seed is one background
+// item (what was said, what the voice said, what is open), not the raw lines: replayed `user`
+// items read as requests still to answer. Unheard results are not seeded (a seed is not spoken);
 // the engine speaks them after connect.
 import type { HistoryItem } from '@gjetr-live/protocol';
 import type { LogEntry, SeedItem } from './ports.ts';
@@ -66,6 +66,7 @@ export function historyItems(entries: readonly LogEntry[], limit: number): Histo
 					at: e.at, kind: 'result', text: e.text ?? '',
 					...(e.delegationId ? { delegationId: e.delegationId } : {}),
 					...(e.delegationId && unheard.has(e.delegationId) ? { unheard: true } : {}),
+					...(e.outcome ? { outcome: e.outcome } : {}),
 				});
 				break;
 			default:
@@ -90,26 +91,45 @@ export function estimateTokens(text: string): number {
 	return Math.floor((bytes + 3) / 4);
 }
 
+/** The seed item stays this short, whatever the provider allows. */
+export const SEED_MAX_CHARS = 1200;
+/** Each quoted line is cut to this. */
+const SEED_LINE_CHARS = 160;
+/** Newest lines kept per part: what Lasse said, what the voice said, open requests. */
+const SEED_LINES = { said: 4, heard: 3, open: 3 };
+
+function clip(text: string): string {
+	const t = text.replace(/\s+/g, ' ').trim();
+	if (t.length <= SEED_LINE_CHARS) return t;
+	const cut = t.slice(0, SEED_LINE_CHARS - 1);
+	const space = cut.lastIndexOf(' ');
+	return `${(space > SEED_LINE_CHARS / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
+/**
+ * One developer item that reads as background, not as new requests (a raw old `user` item looks
+ * like an unanswered request to the voice model): what Lasse said before, what the voice already
+ * said, and what is still open. Short, oldest lines dropped first to fit; empty when there is nothing.
+ */
 export function buildSeed(memory: LineMemory, limits: { maxItems: number; maxTokens: number }): SeedItem[] {
-	const head: SeedItem[] = memory.open.map((o) => ({ role: 'developer', text: `[OPPGAVE] ${o.text}` }));
-	let items = 0;
-	let tokens = 0;
-	const fits = (it: SeedItem) => items + 1 <= limits.maxItems && tokens + estimateTokens(it.text) <= limits.maxTokens;
-	const out: SeedItem[] = [];
-	for (const it of head) {
-		if (!fits(it)) break;
-		out.push(it);
-		items++;
-		tokens += estimateTokens(it.text);
+	if (limits.maxItems < 1) return [];
+	const newest = (role: 'user' | 'assistant', n: number) => memory.utterances.filter((u) => u.role === role).slice(-n).map((u) => clip(u.text));
+	const parts = {
+		said: newest('user', SEED_LINES.said),
+		heard: newest('assistant', SEED_LINES.heard),
+		open: memory.open.slice(-SEED_LINES.open).map((o) => clip(o.text)),
+	};
+	const quote = (lines: string[]) => lines.map((l) => `«${l}»`).join(' ');
+	const render = () => [
+		parts.said.length ? `Fra forrige samtale (bakgrunn, ikke nye forespørsler): ${quote(parts.said)}` : '',
+		parts.heard.length ? `Allerede sagt: ${quote(parts.heard)}` : '',
+		parts.open.length ? `Åpent: ${quote(parts.open)}` : '',
+	].filter(Boolean).join('\n');
+	let text = render();
+	while (text && (text.length > SEED_MAX_CHARS || estimateTokens(text) > limits.maxTokens)) {
+		const longest = (['said', 'heard', 'open'] as const).reduce((a, b) => (parts[b].length > parts[a].length ? b : a));
+		parts[longest].shift();
+		text = render();
 	}
-	const tail: SeedItem[] = [];
-	for (let i = memory.utterances.length - 1; i >= 0; i--) {
-		const u = memory.utterances[i]!;
-		const it: SeedItem = { role: u.role, text: u.text };
-		if (!fits(it)) break;
-		tail.push(it);
-		items++;
-		tokens += estimateTokens(it.text);
-	}
-	return [...out, ...tail.reverse()];
+	return text ? [{ role: 'developer', text }] : [];
 }

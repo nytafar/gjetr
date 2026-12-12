@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildSeed, CODE_OMITTED, cutAtSentence, estimateTokens, foldLine, speakable, type LogEntry } from '../src/index.ts';
+import { buildSeed, CODE_OMITTED, SEED_MAX_CHARS, cutAtSentence, estimateTokens, foldLine, speakable, type LogEntry } from '../src/index.ts';
 
 const at = '2026-12-12T10:00:00.000Z';
 
@@ -25,13 +25,34 @@ describe('buildSeed', () => {
 		unheard: [],
 		utterances: Array.from({ length: 10 }, (_, i) => ({ role: (i % 2 ? 'assistant' : 'user') as 'user' | 'assistant', text: `linje ${i}`, at })),
 	};
-	it('puts open tasks first and keeps the newest lines within the item limit', () => {
-		const seed = buildSeed(mem, { maxItems: 4, maxTokens: 10_000 });
-		expect(seed.map((s) => s.text)).toEqual(['[OPPGAVE] jobb', 'linje 7', 'linje 8', 'linje 9']);
+	const limits = { maxItems: 128, maxTokens: 8192 };
+
+	it('is one developer item that reads as background, with the newest lines of each kind', () => {
+		expect(buildSeed(mem, limits)).toEqual([{
+			role: 'developer',
+			text: 'Fra forrige samtale (bakgrunn, ikke nye forespørsler): «linje 2» «linje 4» «linje 6» «linje 8»\n'
+				+ 'Allerede sagt: «linje 5» «linje 7» «linje 9»\n'
+				+ 'Åpent: «jobb»',
+		}]);
 	});
-	it('respects the token budget', () => {
-		const seed = buildSeed(mem, { maxItems: 100, maxTokens: estimateTokens('[OPPGAVE] jobb') + 2 * estimateTokens('linje 9') });
-		expect(seed.map((s) => s.text)).toEqual(['[OPPGAVE] jobb', 'linje 8', 'linje 9']);
+	it('leaves out empty parts, and is empty when there is nothing', () => {
+		expect(buildSeed({ open: [], unheard: [], utterances: [] }, limits)).toEqual([]);
+		expect(buildSeed({ ...mem, utterances: [] }, limits)).toEqual([{ role: 'developer', text: 'Åpent: «jobb»' }]);
+	});
+	it('shortens long lines and keeps the whole item small', () => {
+		const long = 'ord '.repeat(400).trim();
+		const big = { open: Array.from({ length: 9 }, (_, i) => ({ delegationId: `o${i}`, text: `${i} ${long}` })), unheard: [], utterances: Array.from({ length: 30 }, (_, i) => ({ role: (i % 2 ? 'assistant' : 'user') as 'user' | 'assistant', text: `${i} ${long}`, at })) };
+		const [item] = buildSeed(big, limits);
+		expect(item!.text.length).toBeLessThanOrEqual(SEED_MAX_CHARS);
+		expect(item!.text).toMatch(/Åpent: .*«8 ord/);
+		expect(item!.text).toContain('…»');
+	});
+	it('respects the provider token budget, dropping the oldest lines first', () => {
+		const full = buildSeed(mem, limits)[0]!.text;
+		const [item] = buildSeed(mem, { maxItems: 128, maxTokens: estimateTokens(full) - 3 });
+		expect(item!.text).not.toContain('«linje 2»');
+		expect(item!.text).toContain('«linje 8»');
+		expect(buildSeed(mem, { maxItems: 0, maxTokens: 8192 })).toEqual([]);
 	});
 	it('counts utf8 bytes', () => {
 		expect(estimateTokens('æøå')).toBe(2); // 6 bytes

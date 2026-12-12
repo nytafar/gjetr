@@ -57,6 +57,9 @@ class CrossTest {
             }
             println("cross: captions ${done.captions}")
             assertNull(done.lastError)
+            // The fake CoS reports what it did; the history carries it for the app.
+            val result = client.history(line.id).last { it.kind == HistoryKind.RESULT }
+            assertEquals(DelegationOutcome.CHECKED, result.outcome)
 
             client.hangUp()
             val after = client.state.value
