@@ -1,0 +1,122 @@
+// The session modules' edges: the Claude hook installer (the plugin's exact script and entry), a
+// transcript that is replaced under the same path, and CoS's hc guard under «Krev trykk».
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { fakeClock } from '@gjetr-live/protocol';
+import { claudeHook, HOOK_SCRIPT, hookEntry, hookStatus, withHook } from '../src/session/hook.ts';
+import { cosHcWrapper, fileSettings } from '../src/session/settings.ts';
+import { TranscriptConversation } from '../src/session/transcript.ts';
+
+const micro = async (n = 30) => {
+	for (let i = 0; i < n; i++) await Promise.resolve();
+};
+
+describe('Claude session hook', () => {
+	const script = '/home/user/.claude/hooks/obsidian-herdr-session.sh';
+	it('is the plugin script, versioned, and its one SessionStart entry', () => {
+		expect(HOOK_SCRIPT).toMatch(/^#!\/bin\/sh\n/);
+		expect(HOOK_SCRIPT).toContain('# OBSIDIAN_HERDR_HOOK_VERSION=1');
+		expect(hookEntry(script)).toEqual({ matcher: '^(startup|resume|clear|compact|fork)$', hooks: [{ type: 'command', command: `sh ${script}`, timeout: 10 }] });
+		expect(hookEntry('/a b/x.sh').hooks[0]!.command).toBe("sh '/a b/x.sh'");
+	});
+
+	it('adds the entry beside other hooks, keeps the indent, and refuses what it cannot rewrite safely', () => {
+		const other = { matcher: 'startup', hooks: [{ type: 'command', command: 'echo hi' }] };
+		const r = withHook(`{\n\t"model": "x",\n\t"hooks": { "SessionStart": [${JSON.stringify(other)}] }\n}\n`, script);
+		expect(r.ok && r.changed).toBe(true);
+		if (!r.ok) return;
+		expect(r.text).toContain('\n\t"model"');
+		expect(JSON.parse(r.text).hooks.SessionStart).toEqual([other, hookEntry(script)]);
+		expect(withHook(r.text, script)).toMatchObject({ ok: true, changed: false });
+		expect(withHook('{ not json', script)).toMatchObject({ ok: false });
+		expect(withHook('{"hooks": []}', script)).toMatchObject({ ok: false });
+		expect(withHook('{"n": 12345678901234567890}', script)).toMatchObject({ ok: false });
+		expect(withHook(null, script)).toMatchObject({ ok: true, changed: true });
+	});
+
+	it('reads installed, outdated and missing as the plugin does', () => {
+		const settings = JSON.stringify({ hooks: { SessionStart: [hookEntry(script)] } });
+		expect(hookStatus(settings, HOOK_SCRIPT, script)).toBe('installed');
+		expect(hookStatus(settings, HOOK_SCRIPT.replace('exit 0\n', 'exit 0 \n'), script)).toBe('outdated');
+		expect(hookStatus(settings, null, script)).toBe('outdated');
+		expect(hookStatus('{}', HOOK_SCRIPT, script)).toBe('missing');
+	});
+
+	it('installs through hc: script and settings written, then read back as installed', async () => {
+		const files = new Map<string, string>([['/home/user/.claude/settings.json', '{\n  "theme": "dark"\n}\n']]);
+		const request = async <T>(method: string, p?: Record<string, unknown>): Promise<T> => {
+			if (method === 'machine.exec') return { code: 0, stdout: Buffer.from('/home/user\n\n').toString('base64') } as T;
+			if (method === 'file.read') {
+				const text = files.get(String(p?.path));
+				if (text === undefined) throw Object.assign(new Error('no such file'), { kind: 'not_found' });
+				return { text } as T;
+			}
+			if (method === 'file.write') {
+				files.set(String(p?.path), Buffer.from(String(p?.data), 'base64').toString('utf8'));
+				return {} as T;
+			}
+			throw new Error(method);
+		};
+		const hook = claudeHook(request, 'box');
+		expect(await hook(null, 'check')).toMatchObject({ machine: 'box', state: 'missing' });
+		expect(await hook(null, 'install')).toMatchObject({ machine: 'box', state: 'installed', scriptPath: script });
+		expect(files.get(script)).toBe(HOOK_SCRIPT);
+		expect(JSON.parse(files.get('/home/user/.claude/settings.json')!)).toEqual({ theme: 'dark', hooks: { SessionStart: [hookEntry(script)] } });
+	});
+});
+
+describe('TranscriptConversation', () => {
+	const line = (uuid: string, parent: string | null, text: string) => JSON.stringify({ type: 'user', uuid, parentUuid: parent, origin: { kind: 'human' }, message: { role: 'user', content: text } });
+	it('reads complete lines only, and starts over when the file is replaced', async () => {
+		const clock = fakeClock(0);
+		let text = `${line('u1', null, 'one')}\n${line('u2', 'u1', 'two').slice(0, 20)}`;
+		const changes: string[] = [];
+		const request = async <T>(_m: string, p: Record<string, unknown>): Promise<T> => {
+			const all = text.split(/(?<=\n)/);
+			const from = Number(p.offset);
+			const got = all.slice(from - 1, from - 1 + Number(p.limit));
+			return { text: got.join(''), first: from, last: from + got.length - 1, lines: all.length } as T;
+		};
+		const c = new TranscriptConversation({ request: request as never, path: '/t.jsonl', machine: null, clock, changed: (x) => changes.push(x.type), working: () => false });
+		await micro();
+		expect(c.state.turns.map((t) => t.prompt?.text)).toEqual(['one']);
+		text = `${line('u1', null, 'one')}\n${line('u2', 'u1', 'two')}\n`;
+		c.read();
+		await micro();
+		expect(c.state.turns.map((t) => t.prompt?.text)).toEqual(['one', 'two']);
+		// Another file under the same path (fewer lines): the state starts over.
+		text = `${line('x1', null, 'fresh')}\n`;
+		c.read();
+		await micro(60);
+		expect(c.state.turns.map((t) => t.prompt?.text)).toEqual(['fresh']);
+		expect(changes.filter((x) => x === 'replaced')).toHaveLength(2);
+		c.close();
+	});
+});
+
+describe("CoS's hc guard", () => {
+	it('refuses keys and send to a blocked terminal only while «Krev trykk» is on', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'gjetr-cos-hc-'));
+		const fake = join(dir, 'real-hc');
+		writeFileSync(fake, '#!/bin/sh\nif [ "$1" = get ]; then case $2 in tb) echo \'{"state":"live","status":{"app":"codex","state":"blocked"}}\';; *) echo \'{"state":"live","status":{"app":"codex","state":"idle"}}\';; esac; exit 0; fi\necho "ran $*"\n', { mode: 0o755 });
+		const settings = fileSettings(dir);
+		const hc = cosHcWrapper(join(dir, 'bin'), fake, settings.path);
+		const run = (...args: string[]) => {
+			try {
+				return { code: 0, out: execFileSync(hc, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim() };
+			} catch (e) {
+				return { code: (e as { status: number }).status, out: String((e as { stderr: string }).stderr).trim() };
+			}
+		};
+		expect(run('keys', 'tb', 'enter')).toEqual({ code: 0, out: 'ran keys tb enter' });
+		settings.set({ requireTap: true });
+		expect(run('keys', 'tb', 'enter').code).toBe(3);
+		expect(run('send', '--force', 'tb', 'yes').code).toBe(3);
+		expect(run('send', 'ti', 'hello')).toEqual({ code: 0, out: 'ran send ti hello' });
+		expect(run('read', 'tb')).toEqual({ code: 0, out: 'ran read tb' });
+		expect(fileSettings(dir).get()).toEqual({ requireTap: true });
+	});
+});

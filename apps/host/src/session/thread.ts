@@ -1,0 +1,156 @@
+// ThreadConversation (design 05, 3.3 and 5.3): a managed Codex thread read through its own App
+// Server. Each connection is one epoch: initialize, thread/resume as the snapshot, everything that
+// arrived before it queued behind it, then the reducer's monotonic merge. Server requests are left
+// unanswered unless we decide them (B20); an answer goes on the epoch the request came on.
+import type { AppServer } from '@gjetr-live/codex';
+import type { Clock } from '@gjetr-live/protocol';
+import { codexReducer, type CodexRequest, type CodexState, type ThreadEvent } from '@gjetr-live/conversation';
+
+export const RECONNECT_MS = [1000, 2000, 5000, 15_000];
+export const INITIAL_TURNS = 20;
+
+export type Changed = (c: { type: 'replaced' } | { type: 'turns'; changed: readonly string[]; removed: readonly string[] } | { type: 'facts' }) => void;
+
+export interface ThreadOptions {
+	sock: string;
+	threadId: string;
+	gen: number;
+	clock: Clock;
+	connect: (sock: string) => Promise<AppServer>;
+	changed: Changed;
+	log?: (level: 'info' | 'warn', msg: string) => void;
+}
+
+export class ThreadConversation {
+	readonly state: CodexState = codexReducer.empty();
+	#o: ThreadOptions;
+	#epoch = 0;
+	#as: AppServer | null = null;
+	#closed = false;
+	#attempt = 0;
+	#retry: (() => void) | null = null;
+	#problem: string | null = null;
+	#loaded = false;
+	#loadingEarlier = false;
+
+	constructor(o: ThreadOptions) {
+		this.#o = o;
+		void this.#connect();
+	}
+
+	get loaded(): boolean {
+		return this.#loaded;
+	}
+	get problem(): string | null {
+		return this.#problem;
+	}
+	get threadId(): string {
+		return this.#o.threadId;
+	}
+	get connected(): boolean {
+		return this.#as !== null && !this.#as.ended;
+	}
+
+	async #connect(): Promise<void> {
+		if (this.#closed) return;
+		const epoch = ++this.#epoch;
+		const queued: ThreadEvent[] = [];
+		let snapshotIn = false;
+		const feed = (events: ThreadEvent[]) => {
+			if (this.#closed || epoch !== this.#epoch) return;
+			if (!snapshotIn) {
+				queued.push(...events);
+				return;
+			}
+			this.#apply(events);
+		};
+		let as: AppServer;
+		try {
+			as = await this.#o.connect(this.#o.sock);
+		} catch (e) {
+			return this.#lost(epoch, `App Server svarer ikke: ${e instanceof Error ? e.message : String(e)}`);
+		}
+		if (this.#closed || epoch !== this.#epoch) return as.close();
+		this.#as = as;
+		const gen = this.#o.gen;
+		as.on('*', (params, method) => feed([{ epoch, gen, kind: method === 'serverRequest/resolved' ? 'resolved' : 'notification', msg: { method, params } }]));
+		as.onServerRequest((req) => {
+			feed([{ epoch, gen, kind: 'request', msg: { id: req.id, method: req.method, params: req.params } }]);
+			return undefined; // left unanswered: answered by answer(), or never
+		});
+		as.onEnd((end) => {
+			if (this.#as === as) this.#as = null;
+			this.#lost(epoch, `App Server-lenka falt (${end.reason})`);
+		});
+		try {
+			const snap = await as.request<Record<string, unknown>>('thread/resume', { threadId: this.#o.threadId, excludeTurns: true, initialTurnsPage: { limit: INITIAL_TURNS, itemsView: 'full' } }, { timeoutMs: 30_000 });
+			if (this.#closed || epoch !== this.#epoch) return;
+			const first = !this.#loaded;
+			this.#apply([{ epoch, gen, kind: 'snapshot', msg: snap }, ...queued.splice(0)], first);
+			snapshotIn = true;
+			this.#loaded = true;
+			this.#attempt = 0;
+			if (this.#problem) {
+				this.#problem = null;
+				this.#o.changed({ type: 'facts' });
+			}
+		} catch (e) {
+			as.close();
+			this.#lost(epoch, `thread/resume feilet: ${e instanceof Error ? e.message : String(e)}`);
+		}
+	}
+
+	#apply(events: ThreadEvent[], replaced = false): void {
+		const r = codexReducer.reduce(this.state, events);
+		if (replaced) this.#o.changed({ type: 'replaced' });
+		else if (r.changed.length || r.removed.length) this.#o.changed({ type: 'turns', ...r });
+		else this.#o.changed({ type: 'facts' });
+	}
+
+	#lost(epoch: number, why: string): void {
+		if (this.#closed || epoch !== this.#epoch) return;
+		this.#problem = why;
+		this.#o.log?.('warn', `codex ${this.#o.threadId}: ${why}`);
+		this.#o.changed({ type: 'facts' });
+		const wait = RECONNECT_MS[Math.min(this.#attempt++, RECONNECT_MS.length - 1)]!;
+		this.#retry?.();
+		this.#retry = this.#o.clock.after(wait, () => {
+			this.#retry = null;
+			void this.#connect();
+		});
+	}
+
+	/** Older turns, a page from where the held ones begin. */
+	async loadEarlier(limit = 20): Promise<void> {
+		const as = this.#as;
+		const cursor = this.state.codex.moreBefore;
+		if (!as || !cursor || this.#loadingEarlier) return;
+		this.#loadingEarlier = true;
+		try {
+			const page = await as.request<Record<string, unknown>>('thread/turns/list', { threadId: this.#o.threadId, cursor, limit, itemsView: 'full' });
+			this.#apply([{ epoch: this.#epoch, gen: this.#o.gen, kind: 'snapshot', msg: { page } }]);
+		} finally {
+			this.#loadingEarlier = false;
+		}
+	}
+
+	/** A request to the thread's server on the current link. */
+	request<T>(method: string, params: Record<string, unknown>, timeoutMs = 15_000): Promise<T> {
+		if (!this.#as) return Promise.reject(new Error('App Server er ikke koblet til'));
+		return this.#as.request<T>(method, { threadId: this.#o.threadId, ...params }, { timeoutMs });
+	}
+
+	/** Answers a server request on the epoch it came on; false when that link is gone. */
+	reply(r: CodexRequest, result: unknown): boolean {
+		if (!this.#as || r.epoch !== this.#epoch || this.#as.ended) return false;
+		this.#as.reply(r.rpcId, result);
+		return true;
+	}
+
+	close(): void {
+		this.#closed = true;
+		this.#retry?.();
+		this.#as?.close();
+		this.#as = null;
+	}
+}

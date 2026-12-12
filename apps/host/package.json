@@ -22,6 +22,10 @@
     "@gjetr-live/targets-hc": "0.1.0",
     "@gjetr-live/hc": "0.1.0",
     "@gjetr-live/herdr": "0.1.0",
-    "@gjetr-live/conversation": "0.1.0"
+    "@gjetr-live/conversation": "0.1.0",
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2"
   }
 }

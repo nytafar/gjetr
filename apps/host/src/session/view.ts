@@ -1,0 +1,201 @@
+// The session view's chrome, from what a source knows (design 05, 4.2-4.4): SessionInfo, the
+// waiting request as a card, and the rule for when a sent prompt has landed. Pure.
+import {
+	claudePending, codexPending, cutText, firstLine, WIRE_LIMITS,
+	type ClaudeState, type CodexDecision, type CodexRequest, type CodexState, type ConversationState, type PendingRequest, type Picker, type SessionInfo,
+} from '@gjetr-live/conversation';
+import type { HerdrTerminal } from '@gjetr-live/herdr';
+import { TESTED_CODEX_VERSIONS } from './managed.ts';
+
+const PHASE3 = 'Endres i fase 3';
+
+const pick = (cur: { value: string; asOf: 'live' | 'reply' | 'prompt' | 'command' } | undefined, options: Array<{ id: string; label: string }>, enabled: boolean, why?: string): Picker => ({
+	current: cur ? (options.find((o) => o.id === cur.value) ?? { id: cur.value, label: cur.value }) : null,
+	...(cur ? { asOf: cur.asOf } : {}),
+	options: options.slice(0, 40),
+	scopes: ['session'],
+	enabled,
+	...(why ? { why } : {}),
+});
+
+/** Codex's modes as presets of thread settings (the plugin's parity recordings). */
+export const CODEX_MODES: Record<string, { label: string; settings: Record<string, string> }> = {
+	ask: { label: 'Spør', settings: { approvalPolicy: 'on-request', approvalsReviewer: 'user', permissions: ':workspace' } },
+	'auto-review': { label: 'Godkjenn for meg', settings: { approvalPolicy: 'on-request', approvalsReviewer: 'auto_review', permissions: ':workspace' } },
+	'read-only': { label: 'Bare les', settings: { approvalPolicy: 'on-request', approvalsReviewer: 'user', permissions: ':read-only' } },
+	'full-access': { label: 'Full tilgang', settings: { approvalPolicy: 'never', permissions: ':danger-full-access' } },
+};
+
+export function codexModeOf(m: { approvalPolicy?: string; sandbox?: string; reviewer?: string } | undefined): string | null {
+	if (!m) return null;
+	if (m.sandbox === 'dangerFullAccess' && m.approvalPolicy === 'never') return 'full-access';
+	if (m.sandbox === 'readOnly') return 'read-only';
+	if (m.reviewer === 'auto_review') return 'auto-review';
+	if (m.approvalPolicy === 'on-request' || m.approvalPolicy === 'untrusted') return 'ask';
+	return null;
+}
+
+export interface CodexModels {
+	models: Array<{ id: string; label: string; efforts: string[] }>;
+}
+
+export function sessionInfo(agent: 'claude-code' | 'codex', s: ConversationState, t: HerdrTerminal | undefined, models?: CodexModels): SessionInfo {
+	const f = s.facts;
+	const raw = Object.keys(s.raw).length ? { diag: { raw: s.raw, ...(f.version ? { sourceVersion: f.version } : {}) } } : {};
+	const context = f.context ? { context: { ...f.context, warn: f.context.window ? f.context.used >= 0.8 * f.context.window : false } } : {};
+	const base = {
+		agent,
+		...(f.version ? { agentVersion: f.version } : {}),
+		...(f.title ? { title: firstLine(f.title, 300) } : {}),
+		cwd: f.cwd ?? t?.cwd ?? '',
+		...(f.branch ? { branch: f.branch } : {}),
+		...context,
+		...(f.limits ? { limits: f.limits } : {}),
+		...raw,
+	};
+	if (agent === 'claude-code') {
+		return { ...base, model: pick(f.model, [], false, PHASE3), effort: f.effort ? pick(f.effort, [], false, PHASE3) : null, mode: pick(f.mode, [], false, PHASE3) };
+	}
+	const modelOptions = (models?.models ?? []).map((m) => ({ id: m.id, label: m.label }));
+	const current = models?.models.find((m) => m.id === f.model?.value);
+	const efforts = (current?.efforts ?? ['low', 'medium', 'high']).map((e) => ({ id: e, label: e }));
+	const mode = codexModeOf(f.codexMode);
+	const modes = Object.entries(CODEX_MODES).map(([id, m]) => ({ id, label: m.label }));
+	return {
+		...base,
+		model: pick(f.model, modelOptions, modelOptions.length > 0),
+		effort: pick(f.effort, efforts, true),
+		mode: { ...pick(mode ? { value: mode, asOf: 'live' } : undefined, modes, true), confirm: { 'full-access': 'Full tilgang lar Codex kjøre alt uten å spørre. Slå på?' } },
+	};
+}
+
+// ---------- the waiting request ----------
+
+/** The decisions we may send for a command approval: accept; decline when offered or on a tested version; acceptForSession when offered (05 3.5). */
+export function codexDecisions(r: CodexRequest, version: string | undefined): CodexDecision[] {
+	const offered = Array.isArray(r.params.availableDecisions) ? r.params.availableDecisions.filter((d): d is string => typeof d === 'string') : null;
+	const out: CodexDecision[] = ['accept'];
+	if (offered?.includes('acceptForSession')) out.push('acceptForSession');
+	if (offered?.includes('decline') || (version !== undefined && TESTED_CODEX_VERSIONS.includes(version))) out.push('decline');
+	return out;
+}
+
+export type CodexSent = Map<string, 'sent' | 'uncertain'>;
+
+const METHOD_LABEL: Record<string, string> = {
+	'item/fileChange/requestApproval': 'Codex vil endre filer',
+	'item/tool/requestUserInput': 'Codex spør om noe',
+	'item/permissions/requestApproval': 'Codex ber om tillatelser',
+	'mcpServer/elicitation/request': 'Et MCP-verktøy spør om noe',
+	applyPatchApproval: 'Codex vil endre filer',
+	execCommandApproval: 'Codex vil kjøre en kommando',
+};
+
+export function codexCard(s: CodexState, bindingId: string, voice: boolean, sent: CodexSent): { card: PendingRequest; request: CodexRequest } | null {
+	const r = codexPending(s);
+	if (!r) return null;
+	const id = `${bindingId}:${r.gen}:${String(r.rpcId)}`;
+	const p = r.params;
+	if (r.method === 'item/commandExecution/requestApproval' && !p.networkApprovalContext) {
+		const command = Array.isArray(p.command) ? p.command.join(' ') : typeof p.command === 'string' ? p.command : '';
+		const state = sent.get(id) ?? 'open';
+		return {
+			request: r,
+			card: {
+				kind: 'codex-command', id,
+				answerable: state === 'open' ? { now: 'yes', voice } : { now: 'terminal', why: state === 'sent' ? 'Svaret er sendt.' : 'Svaret kom kanskje ikke fram. Se i terminalen.', voice: false },
+				command: cutText(command, WIRE_LIMITS.text).text,
+				cwd: typeof p.cwd === 'string' ? p.cwd : (s.facts.cwd ?? ''),
+				...(typeof p.reason === 'string' && p.reason ? { reason: firstLine(p.reason, 300) } : {}),
+				decisions: codexDecisions(r, s.facts.version),
+				state,
+			},
+		};
+	}
+	return {
+		request: r,
+		card: { kind: 'other', id, answerable: { now: 'terminal', why: 'Svar i terminalen.', voice: false }, label: METHOD_LABEL[r.method] ?? r.method },
+	};
+}
+
+/** Claude's card: hc's status (kind, msg) leads; the transcript's dangling call gives the details. Answered in phase 3. */
+export function claudeCard(s: ClaudeState, t: HerdrTerminal, voice: boolean): PendingRequest | null {
+	if (t.status?.state !== 'blocked') return null;
+	const kind = t.status.kind ?? '';
+	const msg = t.status.msg ?? '';
+	const p = claudePending(s);
+	const later = { now: 'later' as const, why: 'Svar herfra kommer i fase 3. Svar i terminalen.', voice: false };
+	const id = p?.callId ?? `hc:${t.address}:${t.turn}:${hash(`${kind}\n${msg}`)}`;
+	const input = (p?.input ?? {}) as Record<string, unknown>;
+	if ((kind === 'question' || p?.name === 'AskUserQuestion') && Array.isArray(input.questions)) {
+		const questions = input.questions.filter((q): q is Record<string, unknown> => typeof q === 'object' && q !== null).map((q) => ({
+			...(typeof q.header === 'string' ? { header: q.header } : {}),
+			question: String(q.question ?? ''),
+			multiSelect: q.multiSelect === true,
+			options: (Array.isArray(q.options) ? q.options : []).filter((o): o is Record<string, unknown> => typeof o === 'object' && o !== null).map((o) => ({
+				label: String(o.label ?? ''),
+				...(typeof o.description === 'string' ? { description: o.description } : {}),
+			})),
+		}));
+		return { kind: 'question', id, answerable: later, questions, allowOther: true };
+	}
+	if (kind === 'plan' || p?.name === 'ExitPlanMode') {
+		const md = cutText(typeof input.plan === 'string' ? input.plan : msg, WIRE_LIMITS.text);
+		return { kind: 'plan', id, answerable: later, md: md.text, ...(md.cut ? { cut: md.cut } : {}) };
+	}
+	if (kind === 'trust') return { kind: 'trust', id, answerable: { now: 'terminal', why: 'Svar i terminalen.', voice: false }, folder: t.cwd };
+	if (kind === 'permission' || p) {
+		const command = typeof input.command === 'string' ? input.command : undefined;
+		const path = typeof input.file_path === 'string' ? input.file_path : typeof input.path === 'string' ? input.path : undefined;
+		const body = cutText(command ?? (typeof input.content === 'string' ? input.content : ''), WIRE_LIMITS.body);
+		return {
+			kind: 'permission', id, answerable: later,
+			tool: p?.name ?? 'tool',
+			title: firstLine(command ?? path ?? msg ?? p?.name ?? '', 300) || (p?.name ?? 'Tillatelse'),
+			...(command ? { command: body.text } : {}),
+			...(path ? { path } : {}),
+			...(!command && body.text ? { body: body.text } : {}),
+			...(body.cut ? { bodyCut: body.cut } : {}),
+			options: [{ id: 'allow', label: 'Ja' }, { id: 'allow-always', label: 'Ja, og ikke spør igjen' }, { id: 'deny', label: 'Nei' }],
+		};
+	}
+	return { kind: 'other', id, answerable: { now: 'terminal', why: 'Svar i terminalen.', voice: false }, label: firstLine(msg || 'Claude venter', 300) };
+}
+
+export function summaryOf(p: PendingRequest): string {
+	switch (p.kind) {
+		case 'codex-command': return firstLine(p.command, 300);
+		case 'question': return firstLine(p.questions[0]?.question ?? 'Spørsmål', 300);
+		case 'permission': return p.title;
+		case 'plan': return 'Plan';
+		case 'trust': return `Stol på ${p.folder}?`;
+		case 'other': return p.label;
+	}
+}
+
+function hash(s: string): string {
+	let h = 2166136261;
+	for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+	return (h >>> 0).toString(36);
+}
+
+// ---------- landing (4.4) ----------
+
+const norm = (s: string) => s.replace(/\[Image #\d+\]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+/** A turn's prompt or steer with the same words lands a row: whitespace and [Image #n] ignored, one may hold the other. */
+export function sameWords(a: string, b: string): boolean {
+	const x = norm(a);
+	const y = norm(b);
+	return !!x && !!y && (x === y || x.includes(y) || y.includes(x));
+}
+
+/** The texts the newest turns brought (prompts and steers), to land rows against. */
+export function recentTexts(s: ConversationState, turns = 3): string[] {
+	const out: string[] = [];
+	for (const t of s.turns.slice(-turns)) {
+		if (t.prompt?.text) out.push(t.prompt.text);
+		for (const e of t.entries) if (e.t === 'steer') out.push(e.text);
+	}
+	return out;
+}

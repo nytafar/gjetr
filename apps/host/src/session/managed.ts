@@ -1,0 +1,255 @@
+// ManagedCodex (design 05, 3.2 and 5.6; ADR-0023): one App Server per agent on a private Unix
+// socket, the TUI as `codex resume --remote`, the binding in Gjetr Obsidian's `gjetr.codex.*`
+// labels so both clients see the same agents. Written new; the labels, names and argv are the
+// plugin's, unchanged.
+//
+// Invariants: `thread/start` goes once per server process; a thread is adopted only from the answer
+// to our own call; no thread is made without a prompt from the user.
+import type { AppServer } from '@gjetr-live/codex';
+import type { HerdrTerminal } from '@gjetr-live/herdr';
+
+export const L = {
+	id: 'gjetr.codex',
+	role: 'gjetr.codex.role',
+	scope: 'gjetr.codex.scope',
+	thread: 'gjetr.codex.thread',
+	gen: 'gjetr.codex.gen',
+	sock: 'gjetr.codex.sock',
+	bin: 'gjetr.codex.bin',
+	ver: 'gjetr.codex.ver',
+	started: 'gjetr.codex.started',
+	first: 'gjetr.codex.first',
+	name: 'gjetr.codex.name',
+} as const;
+export const SPACE_LABEL = 'herdr.space';
+
+export const MIN_CODEX_VERSION = '0.172.0';
+export const TESTED_CODEX_VERSIONS = ['0.172.0', '0.174.0'];
+export const MAX_SOCKET_PATH_BYTES = 99;
+export const NOT_CONFIRMED = 'Codex bekreftet ikke den nye tråden. Ingenting ble startet.';
+
+export interface ManagedBinding {
+	bindingId: string;
+	gen: number;
+	sock: string;
+	bin: string;
+	version: string;
+	scope: string;
+	/** The committed thread; null for a draft (no first message yet). */
+	thread: string | null;
+	/** The server terminal (the newest generation that is live). */
+	server: string;
+	/** The TUI terminal, when one is live. */
+	tui: string | null;
+	name: string | null;
+	cwd: string;
+	/** On the host's own machine (phase 2 reaches only those sockets). */
+	local: boolean;
+}
+
+const lab = (t: HerdrTerminal, k: string): string | null => {
+	const v = t.labels[k];
+	return typeof v === 'string' && v.trim() ? v.trim() : null;
+};
+
+/** Every binding the live terminals carry, by binding id. */
+export function readBindings(terminals: Iterable<HerdrTerminal>): Map<string, ManagedBinding> {
+	const servers = new Map<string, HerdrTerminal>();
+	const tuis = new Map<string, HerdrTerminal>();
+	for (const t of terminals) {
+		if (t.state !== 'live') continue;
+		const id = lab(t, L.id);
+		if (!id) continue;
+		const role = lab(t, L.role);
+		if (role === 'server') {
+			const had = servers.get(id);
+			if (!had || Number(lab(t, L.gen) ?? 1) > Number(lab(had, L.gen) ?? 1)) servers.set(id, t);
+		} else if (role === 'tui') tuis.set(id, t);
+	}
+	const out = new Map<string, ManagedBinding>();
+	for (const [id, s] of servers) {
+		const sock = lab(s, L.sock);
+		const bin = lab(s, L.bin);
+		if (!sock || !bin) continue;
+		const tui = tuis.get(id) ?? null;
+		out.set(id, {
+			bindingId: id,
+			gen: Number(lab(s, L.gen) ?? 1) || 1,
+			sock,
+			bin,
+			version: lab(s, L.ver) ?? '',
+			scope: lab(s, L.scope) ?? '',
+			thread: lab(s, L.thread) ?? (tui ? lab(tui, L.thread) : null),
+			server: s.address,
+			tui: tui?.address ?? null,
+			name: lab(s, L.name),
+			cwd: s.cwd,
+			local: !s.address.includes('/'),
+		});
+	}
+	return out;
+}
+
+export function serverName(bindingId: string): string {
+	return `gjetr-codex-${bindingId.slice(0, 8)}`;
+}
+
+export function serverArgv(dir: string, codex: string, bindingId: string, gen: number): string[] {
+	return ['sh', '-c', 'umask 077; mkdir -p "$1" && exec "$2" app-server --listen "unix://$1/$3"', 'sh', dir, codex, `${bindingId}.${gen}.sock`];
+}
+
+export function tuiArgv(codex: string, sock: string, threadId: string): string[] {
+	return [codex, 'resume', '--remote', `unix://${sock}`, threadId];
+}
+
+const PREFLIGHT = [
+	'p=$1; f=$(command -v "$p" 2>/dev/null) || f=;',
+	'[ -n "$f" ] || for d in /opt/homebrew/bin /usr/local/bin "$HOME/.local/bin"; do [ -x "$d/$p" ] && { f=$d/$p; break; }; done;',
+	'echo "os=$(uname -s)"; echo "bin=$f";',
+	'if [ -n "$f" ]; then echo "ver=$("$f" --version </dev/null 2>/dev/null | head -n 1)";',
+	'if "$f" app-server --help </dev/null 2>&1 | grep -q "unix://"; then echo listen=1; else echo listen=0; fi;',
+	'if "$f" resume --help </dev/null 2>&1 | grep -q -- "--remote"; then echo remote=1; else echo remote=0; fi; fi;',
+	'echo "dir=${XDG_RUNTIME_DIR:-$HOME/.cache}/gjetr/codex"; echo ok',
+].join(' ');
+
+export type Preflight = { ok: true; codex: string; version: string; dir: string } | { ok: false; reason: string };
+
+export function compareVersions(a: string, b: string): number {
+	const pa = a.split('.').map(Number);
+	const pb = b.split('.').map(Number);
+	for (let i = 0; i < 3; i++) if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) - (pb[i] ?? 0);
+	return 0;
+}
+
+export function parsePreflight(stdout: string): Preflight {
+	const lines = stdout.split('\n').map((l) => l.trim()).filter(Boolean);
+	if (lines.at(-1) !== 'ok') return { ok: false, reason: 'Sjekken på maskinen ble ikke ferdig.' };
+	const f = new Map(lines.slice(0, -1).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)] as const));
+	const os = f.get('os') ?? '';
+	if (os !== 'Linux' && os !== 'Darwin') return { ok: false, reason: `Codex (managed) trenger Linux eller macOS, og dette er ${os || 'ukjent'}.` };
+	const codex = f.get('bin') ?? '';
+	if (!codex.startsWith('/')) return { ok: false, reason: 'Fant ikke codex på maskinen.' };
+	const version = /(\d+\.\d+\.\d+)/.exec(f.get('ver') ?? '')?.[1];
+	if (!version) return { ok: false, reason: `${codex} sa ikke hvilken versjon den er.` };
+	if (compareVersions(version, MIN_CODEX_VERSION) < 0) return { ok: false, reason: `Codex ${version} er eldre enn ${MIN_CODEX_VERSION}.` };
+	if (f.get('listen') !== '1') return { ok: false, reason: `Codex ${version} kan ikke lytte på en Unix-socket.` };
+	if (f.get('remote') !== '1') return { ok: false, reason: `Codex ${version} kan ikke åpne en fjernøkt i TUI-en.` };
+	const dir = (f.get('dir') ?? '').replace(/\/+$/, '');
+	if (!dir.startsWith('/')) return { ok: false, reason: 'Socketmappa er ikke en absolutt sti.' };
+	if (new TextEncoder().encode(`${dir}/00000000-0000-4000-8000-000000000000.1.sock`).length > MAX_SOCKET_PATH_BYTES) return { ok: false, reason: `Socketstien i ${dir} blir for lang.` };
+	return { ok: true, codex, version, dir };
+}
+
+type Request = <T = unknown>(method: string, params?: Record<string, unknown>, opts?: { timeoutMs?: number }) => Promise<T>;
+
+export interface ManagedDeps {
+	request: Request;
+	/** Connects to a binding's socket (initialize done). */
+	connect: (sock: string) => Promise<AppServer>;
+	newId: () => string;
+	now: () => number;
+	program?: string;
+}
+
+const b64 = (s: unknown) => (typeof s === 'string' ? new TextDecoder().decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0))) : '');
+const addressOf = (r: unknown): string => {
+	if (typeof r !== 'object' || r === null) return '';
+	const o = r as Record<string, unknown>;
+	if (typeof o.address === 'string') return o.address;
+	return typeof o.terminal === 'object' && o.terminal !== null && typeof (o.terminal as Record<string, unknown>).address === 'string' ? ((o.terminal as Record<string, unknown>).address as string) : '';
+};
+
+export class ManagedCodex {
+	readonly #d: ManagedDeps;
+	/** Bindings whose first message is under way, so a second prompt does not start a second thread. */
+	readonly #starting = new Set<string>();
+	constructor(deps: ManagedDeps) {
+		this.#d = deps;
+	}
+
+	async preflight(cwd: string): Promise<Preflight> {
+		const r = await this.#d.request<{ stdout?: string; code?: number }>('machine.exec', { argv: ['sh', '-c', PREFLIGHT, 'sh', this.#d.program ?? 'codex'], cwd, timeout: 20 }, { timeoutMs: 30_000 });
+		return parsePreflight(b64(r?.stdout));
+	}
+
+	/** Step 2: the server terminal. Returns its address; the session opens empty on it. */
+	async start(o: { cwd: string; spaceId?: string; name?: string }): Promise<{ addr: string; bindingId: string }> {
+		const pf = await this.preflight(o.cwd);
+		if (!pf.ok) throw new Error(pf.reason);
+		for (let attempt = 0; ; attempt++) {
+			const bindingId = this.#d.newId();
+			const sock = `${pf.dir}/${bindingId}.1.sock`;
+			const labels: Record<string, string> = {
+				[L.id]: bindingId, [L.role]: 'server', [L.scope]: o.spaceId ? `space:${o.spaceId}` : `cwd:${o.cwd}`, [L.gen]: '1',
+				[L.sock]: sock, [L.bin]: pf.codex, [L.ver]: pf.version, [L.started]: String(Math.floor(this.#d.now())),
+				...(o.name ? { [L.name]: o.name } : {}),
+			};
+			try {
+				const r = await this.#d.request('terminal.run', { argv: serverArgv(pf.dir, pf.codex, bindingId, 1), cwd: o.cwd, name: serverName(bindingId), labels });
+				const addr = addressOf(r);
+				if (!addr) throw new Error('hc svarte uten terminaladresse');
+				return { addr, bindingId };
+			} catch (e) {
+				if ((e as { kind?: string }).kind === 'name_taken' && attempt === 0) continue;
+				throw e;
+			}
+		}
+	}
+
+	/**
+	 * Step 4: the first message. `thread/start`, `turn/start` with our clientUserMessageId, the
+	 * thread label on the server (the commit point), then the TUI. Throws NOT_CONFIRMED when the
+	 * thread was never confirmed; the server terminal is then removed.
+	 */
+	async first(b: ManagedBinding, text: string, clientUserMessageId: string, spaceId?: string): Promise<{ threadId: string; tui: string | null }> {
+		if (b.thread) throw new Error('already started');
+		if (this.#starting.has(b.bindingId)) throw new Error('busy');
+		this.#starting.add(b.bindingId);
+		let as: AppServer | null = null;
+		try {
+			as = await this.#d.connect(b.sock);
+			let threadId: string;
+			try {
+				const r = await as.request<{ thread?: { id?: string } }>('thread/start', { cwd: b.cwd }, { timeoutMs: 30_000 });
+				threadId = r?.thread?.id ?? '';
+				if (!threadId) throw new Error('no thread');
+			} catch {
+				await this.#d.request('terminal.kill', { terminal: b.server }).catch(() => {});
+				throw new Error(NOT_CONFIRMED);
+			}
+			await this.#d.request('terminal.label', { terminal: b.server, labels: { [L.first]: threadId } }).catch(() => {});
+			const started = new Promise<void>((resolve) => {
+				const off = as!.on('turn/started', (p: { threadId?: string }) => {
+					if (p?.threadId === threadId) {
+						off();
+						resolve();
+					}
+				});
+			});
+			await as.request('turn/start', { threadId, input: [{ type: 'text', text, text_elements: [] }], clientUserMessageId }, { timeoutMs: 30_000 });
+			await Promise.race([started, new Promise((r) => setTimeout(r, 10_000))]);
+			await this.#d.request('terminal.label', { terminal: b.server, labels: { [L.thread]: threadId } });
+			let tui: string | null = null;
+			const tuiLabels: Record<string, string> = { [L.id]: b.bindingId, [L.role]: 'tui', [L.scope]: b.scope, [L.thread]: threadId, [L.gen]: String(b.gen), ...(spaceId ? { [SPACE_LABEL]: spaceId } : {}) };
+			const base = b.name || `${serverName(b.bindingId)}-t`;
+			for (const name of [base, `${base.slice(0, 30)}-2`, `${base.slice(0, 30)}-3`]) {
+				try {
+					tui = addressOf(await this.#d.request('terminal.run', { argv: tuiArgv(b.bin, b.sock, threadId), cwd: b.cwd, name, labels: tuiLabels }));
+					break;
+				} catch (e) {
+					if ((e as { kind?: string }).kind !== 'name_taken') break;
+				}
+			}
+			return { threadId, tui };
+		} finally {
+			this.#starting.delete(b.bindingId);
+			as?.close();
+		}
+	}
+
+	/** term.stop for a managed agent: the TUI and the server both end. */
+	async terminate(b: ManagedBinding): Promise<void> {
+		if (b.tui) await this.#d.request('terminal.kill', { terminal: b.tui }).catch(() => {});
+		await this.#d.request('terminal.kill', { terminal: b.server });
+	}
+}

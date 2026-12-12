@@ -1,0 +1,875 @@
+// SessionService (design 05, 5.5): the module behind session.*, one per host. It finds the source
+// of each agent terminal (a Claude transcript through its session label, a managed Codex thread
+// through its binding), holds one conversation per session key for every link that has it open,
+// sends snapshots and coalesced patches with one rev per session, keeps the prompt rows, and
+// answers requests under the approval rule. The workspace reads Term.session/sessionWhy/request
+// from it.
+import type { FeatureLink, FeatureMessage } from '@gjetr-live/engine';
+import type { HerdrState, HerdrTerminal } from '@gjetr-live/herdr';
+import type { Clock, HostBody } from '@gjetr-live/protocol';
+import { MAX_MESSAGE_BYTES } from '@gjetr-live/protocol';
+import {
+	diffTurn, emptyBase, project, utf8Length, WIRE_LIMITS,
+	type CodexDecision, type CodexRequest, type ConversationState, type PendingRequest, type PromptRow, type Turn, type TurnPatch, type WaitingAnswer,
+} from '@gjetr-live/conversation';
+import type { SessionFeature } from '../herdr/front.ts';
+import type { TermExtras } from '../herdr/workspaceFeed.ts';
+import { readBindings, type ManagedBinding, type ManagedCodex } from './managed.ts';
+import { ThreadConversation } from './thread.ts';
+import { TranscriptConversation } from './transcript.ts';
+import { claudeCard, codexCard, CODEX_MODES, recentTexts, sameWords, sessionInfo, summaryOf, type CodexModels, type CodexSent } from './view.ts';
+import type { AppServer } from '@gjetr-live/codex';
+
+export const CLAUDE_LABEL = 'obsidian-herdr.session';
+export const PATCH_EVERY_MS = 150;
+export const LINGER_MS = 30_000;
+export const LINGER_BLOCKED_MS = 5 * 60_000;
+export const ROW_LAND_MS = 20_000;
+export const MAX_OPEN_PER_LINK = 4;
+const SNAPSHOT_BYTES = 192 * 1024;
+
+export const WHY = {
+	plainCodex: 'Codex startet utenfor Gjetr. Start den som Codex (managed) for Økt.',
+	noHook: 'Økt krever sesjonskroken. Installer den fra Innstillinger.',
+	stalePid: 'Sesjonsetiketten hører til en Claude som har stoppet. Den skrives på nytt ved neste start eller /clear.',
+	remoteCodex: 'Økt for Codex på andre maskiner kommer senere.',
+	noServer: 'App Server for denne Codex-agenten kjører ikke.',
+	tapRequired: 'Du må svare i appen eller i varselet',
+};
+
+export type Target =
+	| { via: 'transcript'; key: string; addr: string; machine: string | null; path: string }
+	| { via: 'thread'; key: string; addr: string; binding: ManagedBinding }
+	| { via: 'draft'; key: string; addr: string; binding: ManagedBinding }
+	| { via: 'none'; why?: string; agent?: 'claude-code' | 'codex' };
+
+/** The source for one terminal, from its labels and the bindings. */
+export function resolveTarget(t: HerdrTerminal, bindings: Map<string, ManagedBinding>): Target {
+	const bindingId = t.labels['gjetr.codex'];
+	if (bindingId) {
+		const b = bindings.get(bindingId);
+		if (!b) return { via: 'none', why: WHY.noServer, agent: 'codex' };
+		if (!b.local) return { via: 'none', why: WHY.remoteCodex, agent: 'codex' };
+		if (b.thread) return { via: 'thread', key: `codex:${b.bindingId}:${b.thread}`, addr: b.tui ?? b.server, binding: b };
+		return { via: 'draft', key: `codex:${b.bindingId}:new`, addr: b.server, binding: b };
+	}
+	const app = t.status?.app ?? '';
+	const label = t.labels[CLAUDE_LABEL];
+	if (label) {
+		let v: { v?: unknown; session?: unknown; pid?: unknown; transcript?: unknown } = {};
+		try {
+			v = JSON.parse(label) as typeof v;
+		} catch {
+			/* a broken label is no label */
+		}
+		if (v.v === 1 && typeof v.session === 'string' && typeof v.transcript === 'string' && v.session && v.transcript) {
+			// U2: the label belongs to the Claude that runs now, or it is stale.
+			if (typeof v.pid === 'number' && t.fgPid !== null && v.pid !== t.fgPid) return { via: 'none', why: WHY.stalePid, agent: 'claude-code' };
+			const slash = t.address.indexOf('/');
+			return { via: 'transcript', key: `claude:${v.session}`, addr: t.address, machine: slash > 0 ? t.address.slice(0, slash) : null, path: v.transcript };
+		}
+	}
+	if (app === 'claude-code' || /(^|\/)claude$/.test(t.argv[0] ?? '')) return { via: 'none', why: WHY.noHook, agent: 'claude-code' };
+	if (app === 'codex') return { via: 'none', why: WHY.plainCodex, agent: 'codex' };
+	return { via: 'none' };
+}
+
+type Request = <T = unknown>(method: string, params?: Record<string, unknown>, opts?: { timeoutMs?: number }) => Promise<T>;
+
+export interface HostSettingsStore {
+	get(): { requireTap: boolean };
+	set(v: { requireTap: boolean }): void;
+}
+
+export interface SessionDeps {
+	herdr: HerdrState;
+	request: Request;
+	clock: Clock;
+	/** For clientUserMessageId `gjetr:<hostId>:<promptId>`. */
+	hostId: string;
+	connectCodex: (sock: string) => Promise<AppServer>;
+	managed: ManagedCodex;
+	settings: HostSettingsStore;
+	/** ui.focus from a link: the engine's focus line (design 05 §7). */
+	focus?: (device: FeatureLink['device'], m: Extract<FeatureMessage, { t: 'ui.focus' }>) => void;
+	hook?: (machine: string | null, action: 'check' | 'install') => Promise<Omit<Extract<HostBody, { t: 'claude.hook.state' }>, 't' | 'reqId'>>;
+	log?: (level: 'info' | 'warn', msg: string) => void;
+	/** Terminals Økt may open at all (default: every one). The real check narrows it to its temp folders. */
+	allow?: (t: HerdrTerminal) => boolean;
+}
+
+type Conv = TranscriptConversation | ThreadConversation;
+type AnswerResult = { outcome: 'sent' | 'refused' | 'gone' | 'uncertain'; sent?: string; error?: string; code?: string };
+export type Receipt = { state: 'sent' | 'unconfirmed' | 'refused'; error?: string; code?: string };
+
+interface Sess {
+	key: string;
+	target: Exclude<Target, { via: 'none' }>;
+	conv: Conv | null;
+	rev: number;
+	/** What every link with the session open has, by turn id. */
+	sent: Map<string, string>;
+	sentTurns: Map<string, Turn>;
+	sentInfo: string;
+	sentPending: string;
+	sentRows: string;
+	sentEarlier: string;
+	sentProblem: string | null;
+	rows: PromptRow[];
+	rowTimers: Map<string, () => void>;
+	links: Set<LinkState>;
+	timer: (() => void) | null;
+	linger: (() => void) | null;
+	codexSent: CodexSent;
+	models?: CodexModels;
+	removed: Set<string>;
+}
+
+interface LinkState {
+	link: FeatureLink;
+	open: Set<string>;
+}
+
+const DEVICE_KINDS = new Set(['phone', 'watch', 'local', 'mod']);
+
+export function createSessionService(d: SessionDeps): SessionFeature & {
+	engine: {
+		pending(addr: string): PendingRequest | null;
+		prompt(addr: string, text: string, origin: 'voice' | 'cos'): Promise<Receipt>;
+		answer(addr: string, requestId: string, answer: WaitingAnswer | 'approve' | 'deny', origin: 'voice' | 'cos'): Promise<AnswerResult>;
+		read(addr: string): Turn | null;
+	};
+	/** For tests and the CoS hc guard: is this terminal waiting on an answer now? */
+	blocked(addr: string): boolean;
+} {
+	const log = d.log ?? (() => {});
+	const sessions = new Map<string, Sess>();
+	const links = new Set<LinkState>();
+	const claims = new Set<string>();
+	let bindings = readBindings(d.herdr.terminals());
+	let touch = () => {};
+	const allow = d.allow ?? (() => true);
+	const targetOf = (t: HerdrTerminal, b: Map<string, ManagedBinding>): Target => (allow(t) ? resolveTarget(t, b) : { via: 'none' });
+	let promptSeq = 0;
+
+	// ---------- targets ----------
+
+	const target = (addr: string): Target => {
+		const t = d.herdr.terminal(addr);
+		return t && t.state === 'live' ? targetOf(t, bindings) : { via: 'none' };
+	};
+
+	const agentOf = (s: Sess): 'claude-code' | 'codex' => (s.target.via === 'transcript' ? 'claude-code' : 'codex');
+	const stateOf = (s: Sess): ConversationState => s.conv?.state ?? emptyBase();
+	const terminalOf = (s: Sess) => d.herdr.terminal(s.target.addr);
+	const working = (s: Sess): boolean => {
+		const t = terminalOf(s);
+		if (s.conv instanceof ThreadConversation) return s.conv.state.turns.at(-1)?.live ?? false;
+		return t?.status?.state === 'working';
+	};
+
+	function ensure(key: string, tg: Exclude<Target, { via: 'none' }>): Sess {
+		let s = sessions.get(key);
+		if (s) {
+			s.target = tg;
+			return s;
+		}
+		s = {
+			key, target: tg, conv: null, rev: 0, sent: new Map(), sentTurns: new Map(), sentInfo: '', sentPending: 'null', sentRows: '[]', sentEarlier: '0', sentProblem: null,
+			rows: [], rowTimers: new Map(), links: new Set(), timer: null, linger: null, codexSent: new Map(), removed: new Set(),
+		};
+		sessions.set(key, s);
+		const sess = s;
+		const changed = (c: { type: string }) => {
+			if (c.type === 'replaced') {
+				sess.sent.clear();
+				sess.sentTurns.clear();
+				// Every link gets the whole session again, at the next rev.
+				sess.rev++;
+				for (const ls of sess.links) ls.link.send(snapshot(sess));
+				afterChange(sess);
+				return;
+			}
+			schedule(sess);
+		};
+		if (tg.via === 'transcript') {
+			s.conv = new TranscriptConversation({ request: d.request as never, path: tg.path, machine: tg.machine, clock: d.clock, changed, working: () => working(sess) });
+		} else if (tg.via === 'thread') {
+			s.conv = new ThreadConversation({ sock: tg.binding.sock, threadId: tg.binding.thread!, gen: tg.binding.gen, clock: d.clock, connect: d.connectCodex, changed, log });
+			void loadModels(s);
+		}
+		return s;
+	}
+
+	async function loadModels(s: Sess): Promise<void> {
+		if (!(s.conv instanceof ThreadConversation)) return;
+		for (let i = 0; i < 10 && !s.conv.connected; i++) await new Promise((r) => d.clock.after(500, () => r(undefined)));
+		try {
+			const r = await s.conv.request<{ data?: Array<{ id?: string; model?: string; displayName?: string; supportedReasoningEfforts?: Array<{ reasoningEffort?: string } | string> }> }>('model/list', {});
+			s.models = {
+				models: (r?.data ?? []).map((m) => ({
+					id: String(m.model ?? m.id ?? ''),
+					label: String(m.displayName ?? m.model ?? m.id ?? ''),
+					efforts: (m.supportedReasoningEfforts ?? []).map((e) => (typeof e === 'string' ? e : String(e.reasoningEffort ?? ''))).filter(Boolean),
+				})).filter((m) => m.id),
+			};
+			schedule(s);
+		} catch {
+			/* the picker stays without options */
+		}
+	}
+
+	function release(s: Sess): void {
+		if (s.links.size || s.linger) return;
+		const t = terminalOf(s);
+		const wait = t?.status?.state === 'blocked' ? LINGER_BLOCKED_MS : LINGER_MS;
+		s.linger = d.clock.after(wait, () => {
+			s.linger = null;
+			if (s.links.size) return;
+			if (terminalOf(s)?.status?.state === 'blocked') return release(s);
+			drop(s);
+		});
+	}
+
+	function drop(s: Sess): void {
+		s.conv?.close();
+		s.timer?.();
+		s.linger?.();
+		for (const c of s.rowTimers.values()) c();
+		sessions.delete(s.key);
+	}
+
+	// ---------- projection, snapshots, patches ----------
+
+	function projected(s: Sess): Turn[] {
+		const st = stateOf(s);
+		const t = terminalOf(s);
+		const waiting = pendingOf(s);
+		const waitingCallId = waiting && waiting.request?.itemId ? waiting.request.itemId : waiting?.card.kind !== 'codex-command' && waiting?.card.id && !waiting.card.id.startsWith('hc:') ? waiting.card.id : undefined;
+		const work = s.conv instanceof ThreadConversation ? undefined : t?.status ? t.status.state === 'working' || t.status.state === 'blocked' : undefined;
+		return project(st, 'all', { limits: WIRE_LIMITS, ...(work !== undefined ? { working: work } : {}), ...(waitingCallId ? { waitingCallId } : {}) });
+	}
+
+	function pendingOf(s: Sess): { card: PendingRequest; request?: CodexRequest } | null {
+		const voice = !d.settings.get().requireTap;
+		if (s.conv instanceof ThreadConversation && s.target.via === 'thread') return codexCard(s.conv.state, s.target.binding.bindingId, voice, s.codexSent);
+		if (s.conv instanceof TranscriptConversation) {
+			const t = terminalOf(s);
+			const card = t ? claudeCard(s.conv.state, t, voice) : null;
+			return card ? { card } : null;
+		}
+		return null;
+	}
+
+	function rowsOf(s: Sess): PromptRow[] {
+		const inAgent: PromptRow[] = s.conv instanceof TranscriptConversation
+			? s.conv.state.claude.inAgent.map((q, i) => ({ promptId: `in-agent:${i}:${q.at}`, text: q.text.slice(0, WIRE_LIMITS.text), state: 'in-agent' as const, at: q.at || new Date(d.clock.now()).toISOString() }))
+			: [];
+		return [...s.rows, ...inAgent];
+	}
+
+	function earlierOf(s: Sess, firstIndex: number): number | 'unknown' {
+		const st = stateOf(s);
+		if (s.conv instanceof ThreadConversation && s.conv.state.codex.moreBefore) return 'unknown';
+		return st.earlierIds.length + firstIndex;
+	}
+
+	function problemOf(s: Sess): string | null {
+		if (s.target.via === 'draft') return null;
+		return s.conv?.problem ?? null;
+	}
+
+	function snapshot(s: Sess, reqId?: string, want = 20, replaces?: string): HostBody {
+		const all = projected(s);
+		// Newest first until the turns asked for or 192 KiB.
+		let bytes = 0;
+		let from = all.length;
+		while (from > 0 && all.length - from < want) {
+			const b = utf8Length(JSON.stringify(all[from - 1]));
+			if (bytes + b > SNAPSHOT_BYTES && from < all.length) break;
+			bytes += b;
+			from--;
+		}
+		const turns = all.slice(from);
+		for (const t of all) {
+			s.sent.set(t.id, JSON.stringify(t));
+			s.sentTurns.set(t.id, t);
+		}
+		const info = sessionInfo(agentOf(s), stateOf(s), terminalOf(s), s.models);
+		const pending = pendingOf(s)?.card ?? null;
+		const rows = rowsOf(s);
+		s.sentInfo = JSON.stringify(info);
+		s.sentPending = JSON.stringify(pending);
+		s.sentRows = JSON.stringify(rows);
+		s.sentEarlier = JSON.stringify(earlierOf(s, 0));
+		s.sentProblem = problemOf(s);
+		return {
+			t: 'session.snapshot',
+			...(reqId ? { reqId } : {}),
+			sessionKey: s.key,
+			...(replaces ? { replaces } : {}),
+			addr: s.target.addr,
+			agent: agentOf(s),
+			rev: s.rev,
+			info,
+			turns,
+			earlier: earlierOf(s, from),
+			pending,
+			rows,
+			...(s.sentProblem ? { problem: s.sentProblem.slice(0, 400) } : {}),
+		} as HostBody;
+	}
+
+	function schedule(s: Sess): void {
+		if (s.timer) return;
+		s.timer = d.clock.after(PATCH_EVERY_MS, () => {
+			s.timer = null;
+			flush(s);
+		});
+	}
+
+	function flush(s: Sess): void {
+		landRows(s);
+		if (!s.links.size) {
+			// Nobody has it open: only the workspace's request and the row timers care.
+			afterChange(s);
+			s.sent.clear();
+			s.sentTurns.clear();
+			return;
+		}
+		const all = projected(s);
+		const now = new Map(all.map((t) => [t.id, t] as const));
+		const turns: TurnPatch[] = [];
+		for (const t of all) {
+			const json = JSON.stringify(t);
+			if (s.sent.get(t.id) === json) continue;
+			const p = diffTurn(s.sentTurns.get(t.id), t);
+			if (p) turns.push(p);
+			s.sent.set(t.id, json);
+			s.sentTurns.set(t.id, t);
+		}
+		const removed = [...s.sent.keys()].filter((id) => !now.has(id));
+		for (const id of removed) {
+			s.sent.delete(id);
+			s.sentTurns.delete(id);
+		}
+		const info = sessionInfo(agentOf(s), stateOf(s), terminalOf(s), s.models);
+		const infoJson = JSON.stringify(info);
+		const pending = pendingOf(s)?.card ?? null;
+		const pendingJson = JSON.stringify(pending);
+		const rows = rowsOf(s);
+		const rowsJson = JSON.stringify(rows);
+		const firstHeld = 0;
+		const earlier = earlierOf(s, firstHeld);
+		const earlierJson = JSON.stringify(earlier);
+		const problem = problemOf(s);
+		const body: Record<string, unknown> = { t: 'session.patch', sessionKey: s.key };
+		if (turns.length) body.turns = turns;
+		if (removed.length) body.removed = removed;
+		if (infoJson !== s.sentInfo) body.info = info;
+		if (pendingJson !== s.sentPending) body.pending = pending;
+		if (rowsJson !== s.sentRows) body.rows = rows;
+		if (earlierJson !== s.sentEarlier) body.earlier = earlier;
+		if (problem !== s.sentProblem) body.problem = problem ? problem.slice(0, 400) : null;
+		const pendingChanged = pendingJson !== s.sentPending;
+		s.sentInfo = infoJson;
+		s.sentPending = pendingJson;
+		s.sentRows = rowsJson;
+		s.sentEarlier = earlierJson;
+		s.sentProblem = problem;
+		if (Object.keys(body).length > 2) {
+			s.rev++;
+			body.rev = s.rev;
+			let out = body as HostBody;
+			// A patch over the frame limit becomes a new snapshot (4.7).
+			if (utf8Length(JSON.stringify(out)) > MAX_MESSAGE_BYTES) out = snapshot(s);
+			for (const ls of s.links) ls.link.send(out);
+		}
+		if (pendingChanged) touch();
+	}
+
+	/** After a change without viewers: the workspace's Term.request. */
+	function afterChange(s: Sess): void {
+		const json = JSON.stringify(pendingOf(s)?.card ?? null);
+		if (json !== s.sentPending) {
+			s.sentPending = json;
+			touch();
+		}
+	}
+
+	// ---------- prompt rows (4.4) ----------
+
+	function addRow(s: Sess, promptId: string, text: string, by: string): PromptRow {
+		const row: PromptRow = { promptId, text: text.slice(0, WIRE_LIMITS.text), ...(text.length > WIRE_LIMITS.text ? { cut: { omitted: text.length - WIRE_LIMITS.text } } : {}), state: 'sending', by, at: new Date(d.clock.now()).toISOString() };
+		s.rows = [...s.rows.filter((r) => r.promptId !== promptId), row];
+		schedule(s);
+		return row;
+	}
+
+	function setRow(s: Sess, promptId: string, change: Partial<PromptRow>): void {
+		s.rows = s.rows.map((r) => (r.promptId === promptId ? { ...r, ...change } : r));
+		if (change.state === 'sent' || change.state === 'unconfirmed') {
+			s.rowTimers.get(promptId)?.();
+			s.rowTimers.set(promptId, d.clock.after(ROW_LAND_MS, () => {
+				s.rowTimers.delete(promptId);
+				// Not landed in 20 s: the row goes; the terminal shows what the agent got (ADR-0003).
+				if (s.rows.find((r) => r.promptId === promptId)?.state === 'sent') {
+					s.rows = s.rows.filter((r) => r.promptId !== promptId);
+					schedule(s);
+				}
+			}));
+		}
+		schedule(s);
+	}
+
+	function landRows(s: Sess): void {
+		if (!s.rows.length || !s.conv) return;
+		const landedIds = s.conv instanceof ThreadConversation ? s.conv.state.codex.landed : null;
+		const texts = recentTexts(stateOf(s));
+		const keep = s.rows.filter((r) => {
+			if (r.state !== 'sent' && r.state !== 'unconfirmed') return true;
+			if (landedIds?.has(`gjetr:${d.hostId}:${r.promptId}`)) return false;
+			if (!landedIds && texts.some((t) => sameWords(t, r.text))) return false;
+			return true;
+		});
+		if (keep.length !== s.rows.length) {
+			for (const r of s.rows) if (!keep.includes(r)) {
+				s.rowTimers.get(r.promptId)?.();
+				s.rowTimers.delete(r.promptId);
+			}
+			s.rows = keep;
+		}
+	}
+
+	// ---------- control (5.4) ----------
+
+	async function sendPrompt(s: Sess, text: string, promptId: string, when: 'now' | 'steer'): Promise<Receipt> {
+		const clientId = `gjetr:${d.hostId}:${promptId}`;
+		if (s.target.via === 'draft') {
+			if (when === 'steer') return { state: 'refused', code: 'not-working', error: 'Agenten jobber ikke.' };
+			const b = s.target.binding;
+			const space = b.scope.startsWith('space:') ? b.scope.slice(6) : undefined;
+			try {
+				await d.managed.first(b, text, clientId, space);
+				return { state: 'sent' };
+			} catch (e) {
+				return { state: 'refused', error: e instanceof Error ? e.message : String(e) };
+			}
+		}
+		if (s.conv instanceof ThreadConversation) {
+			const conv = s.conv;
+			const live = conv.state.turns.at(-1);
+			const input = [{ type: 'text', text, text_elements: [] }];
+			if (when === 'now') {
+				if (live?.live) return { state: 'refused', code: 'busy', error: 'Agenten jobber. Styr den, eller vent.' };
+				try {
+					await conv.request('turn/start', { input, clientUserMessageId: clientId }, 30_000);
+					return { state: 'sent' };
+				} catch (e) {
+					return /timeout|no answer|ended|closed/i.test(String(e)) ? { state: 'unconfirmed' } : { state: 'refused', error: String(e instanceof Error ? e.message : e) };
+				}
+			}
+			if (!live?.live) return { state: 'refused', code: 'not-working', error: 'Agenten jobber ikke.' };
+			try {
+				await conv.request('turn/steer', { expectedTurnId: live.id, input, clientUserMessageId: clientId }, 30_000);
+				return { state: 'sent' };
+			} catch (e) {
+				return /timeout|no answer|ended|closed/i.test(String(e)) ? { state: 'unconfirmed' } : { state: 'refused', code: /no active turn/i.test(String(e)) ? 'not-working' : undefined, error: String(e instanceof Error ? e.message : e) } as Receipt;
+			}
+		}
+		// Claude through the terminal (HcClaudeControl).
+		const t = terminalOf(s);
+		const st = t?.status?.state;
+		if (st === 'blocked') return { state: 'refused', code: 'blocked', error: 'Agenten venter på et svar.' };
+		if (when === 'now' && st === 'working') return { state: 'refused', code: 'busy', error: 'Agenten jobber. Styr den, eller vent.' };
+		if (when === 'steer' && st !== 'working') return { state: 'refused', code: 'not-working', error: 'Agenten jobber ikke.' };
+		try {
+			await d.request('terminal.send', { terminal: s.target.addr, text, ...(when === 'now' && st === 'idle' ? { if: 'idle' } : {}) });
+			return { state: 'sent' };
+		} catch (e) {
+			return { state: 'refused', error: e instanceof Error ? e.message : String(e) };
+		}
+	}
+
+	async function interrupt(s: Sess): Promise<void> {
+		if (s.conv instanceof ThreadConversation) {
+			const live = s.conv.state.turns.at(-1);
+			if (!live?.live) return;
+			await s.conv.request('turn/interrupt', { turnId: live.id }).catch((e: unknown) => {
+				if (!/no active turn/i.test(String(e))) throw e;
+			});
+			return;
+		}
+		await d.request('terminal.interrupt', { terminal: s.target.addr });
+	}
+
+	const DECISION_TEXT: Record<CodexDecision, string> = { accept: 'Tillat (accept)', acceptForSession: 'Tillat for økta (acceptForSession)', decline: 'Avslå (decline)' };
+
+	/** One answer to the request shown now. `requestId` must still be it; the first claim wins (U120). */
+	async function answer(s: Sess, requestId: string, a: WaitingAnswer): Promise<AnswerResult> {
+		const p = pendingOf(s);
+		if (!p || p.card.id !== requestId) return { outcome: 'gone', code: 'request-gone', error: 'Allerede besvart' };
+		if (p.card.kind !== 'codex-command' || !p.request || !(s.conv instanceof ThreadConversation)) {
+			return { outcome: 'refused', code: 'unsupported', error: 'Svar på denne forespørselen kommer i fase 3. Svar i terminalen.' };
+		}
+		if (a.t !== 'codex') return { outcome: 'refused', code: 'unsupported', error: 'Feil svartype for en Codex-kommando.' };
+		if (!p.card.decisions.includes(a.decision)) return { outcome: 'refused', code: 'unsupported', error: `Codex tilbyr ikke ${a.decision} her.` };
+		if (p.card.state !== 'open' || claims.has(requestId)) return { outcome: 'gone', code: 'request-gone', error: 'Allerede besvart' };
+		claims.add(requestId);
+		const ok = s.conv.reply(p.request, { decision: a.decision });
+		s.codexSent.set(requestId, ok ? 'sent' : 'uncertain');
+		schedule(s);
+		touch();
+		return ok ? { outcome: 'sent', sent: DECISION_TEXT[a.decision] } : { outcome: 'uncertain', error: 'Lenka til Codex falt. Svaret ble ikke sendt.' };
+	}
+
+	// ---------- herdr changes: rotation, exits, pokes ----------
+
+	const unwatch = d.herdr.watch((c) => {
+		bindings = readBindings(d.herdr.terminals());
+		const touched = new Set(c.reset ? [...sessions.values()].map((s) => s.target.addr) : [...c.terms, ...c.removed]);
+		for (const s of [...sessions.values()]) {
+			const addrs = new Set([s.target.addr, ...(s.target.via !== 'transcript' ? [s.target.binding.server, s.target.binding.tui ?? ''] : [])]);
+			if (![...addrs].some((a) => touched.has(a)) && !c.reset) continue;
+			const now = s.target.via === 'transcript' ? target(s.target.addr) : rebind(s);
+			if (now.via !== 'none' && now.key === s.key) {
+				s.target = now;
+				if (s.conv instanceof TranscriptConversation) s.conv.poke();
+				schedule(s);
+				continue;
+			}
+			// The key changed (rotation) or the source is gone.
+			const draftToThread = s.target.via === 'draft' && now.via === 'thread';
+			const sameAgent = now.via !== 'none' && (now.via === 'transcript') === (s.target.via === 'transcript');
+			for (const ls of [...s.links]) {
+				ls.open.delete(s.key);
+				s.links.delete(ls);
+				if (now.via !== 'none' && (s.target.via === 'transcript' ? sameAgent : draftToThread)) {
+					const next = ensure(now.key, now);
+					next.links.add(ls);
+					ls.open.add(next.key);
+					next.linger?.();
+					next.linger = null;
+					next.rows = [...next.rows, ...s.rows.filter((r) => !next.rows.some((x) => x.promptId === r.promptId))];
+					ls.link.send(snapshot(next, undefined, 20, s.key));
+				} else {
+					const reason = now.via === 'none' ? (d.herdr.terminal(s.target.addr)?.state === 'live' ? 'no-session' : 'exited') : 'switched';
+					ls.link.send({ t: 'session.closed', sessionKey: s.key, reason });
+				}
+			}
+			drop(s);
+		}
+		// Blocked agents with Økt keep their source open for the notification (4.8).
+		for (const addr of touched) {
+			const t = d.herdr.terminal(addr);
+			if (t?.status?.state !== 'blocked') continue;
+			const tg = targetOf(t, bindings);
+			if (tg.via === 'transcript' || tg.via === 'thread') {
+				const s = ensure(tg.key, tg);
+				if (s.conv instanceof TranscriptConversation) s.conv.poke();
+				release(s);
+			}
+		}
+	});
+
+	function rebind(s: Sess): Target {
+		if (s.target.via === 'transcript') return target(s.target.addr);
+		const b = bindings.get(s.target.binding.bindingId);
+		if (!b) return { via: 'none' };
+		return targetOf(d.herdr.terminal(b.tui ?? b.server)!, bindings);
+	}
+
+	// ---------- links ----------
+
+	const err = (ls: LinkState, reqId: string, code: string, message: string) => ls.link.send({ t: 'error', reqId, code, message: message.slice(0, 400), fatal: false });
+
+	function sessionFor(ls: LinkState, reqId: string, key: string): Sess | null {
+		const s = sessions.get(key);
+		if (!s || !ls.open.has(key)) {
+			err(ls, reqId, 'stale', `Økta ${key} er ikke åpen.`);
+			return null;
+		}
+		return s;
+	}
+
+	function openSession(ls: LinkState, reqId: string, addr: string, turns = 20): void {
+		const t = d.herdr.terminal(addr);
+		if (!t || t.state !== 'live') return err(ls, reqId, 'unknown-terminal', `Fant ikke ${addr}.`);
+		const tg = targetOf(t, bindings);
+		if (tg.via === 'none') return err(ls, reqId, 'no-session', tg.why ?? 'Ingen Økt for denne terminalen.');
+		if (!ls.open.has(tg.key) && ls.open.size >= MAX_OPEN_PER_LINK) return err(ls, reqId, 'too-many-sessions', `Høyst ${MAX_OPEN_PER_LINK} åpne økter per lenke.`);
+		const s = ensure(tg.key, tg);
+		s.linger?.();
+		s.linger = null;
+		if (s.timer) {
+			// The others get what is pending first, so the joiner starts at the same rev.
+			s.timer();
+			s.timer = null;
+			flush(s);
+		}
+		s.links.add(ls);
+		ls.open.add(s.key);
+		if (s.conv instanceof TranscriptConversation) s.conv.setLive(true);
+		ls.link.send(snapshot(s, reqId, Math.min(50, Math.max(1, turns))));
+	}
+
+	function closeSession(ls: LinkState, key: string): void {
+		ls.open.delete(key);
+		const s = sessions.get(key);
+		if (!s) return;
+		s.links.delete(ls);
+		if (!s.links.size) {
+			if (s.conv instanceof TranscriptConversation) s.conv.setLive(false);
+			release(s);
+		}
+	}
+
+	async function earlier(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.earlier' }>): Promise<void> {
+		const s = sessionFor(ls, m.reqId, m.sessionKey);
+		if (!s) return;
+		let all = projected(s);
+		let i = all.findIndex((t) => t.id === m.before);
+		if (i >= 0 && i < m.turns && s.conv instanceof ThreadConversation && s.conv.state.codex.moreBefore) {
+			await s.conv.loadEarlier(Math.min(50, m.turns)).catch(() => {});
+			all = projected(s);
+			// The page's turns are this link's now; no patch carries them.
+			for (const t of all) if (!s.sent.has(t.id)) {
+				s.sent.set(t.id, JSON.stringify(t));
+				s.sentTurns.set(t.id, t);
+			}
+			i = all.findIndex((t) => t.id === m.before);
+		}
+		if (i < 0) i = 0;
+		const from = Math.max(0, i - Math.min(50, m.turns));
+		ls.link.send({ t: 'session.page', reqId: m.reqId, sessionKey: s.key, turns: all.slice(from, i), earlier: earlierOf(s, from) });
+	}
+
+	async function onPrompt(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.prompt' }>, by: string): Promise<void> {
+		const s = sessionFor(ls, m.reqId, m.sessionKey);
+		if (!s) return;
+		if (m.when === 'queue') return err(ls, m.reqId, 'unsupported', 'Køen kommer i fase 3.');
+		addRow(s, m.promptId, m.text, by);
+		const r = await sendPrompt(s, m.text, m.promptId, m.when);
+		if (r.state === 'refused') {
+			s.rows = s.rows.filter((x) => x.promptId !== m.promptId);
+			schedule(s);
+			return err(ls, m.reqId, r.code ?? 'unavailable', r.error ?? 'Ble ikke sendt.');
+		}
+		setRow(s, m.promptId, { state: r.state === 'unconfirmed' ? 'unconfirmed' : 'sent' });
+		ls.link.send({ t: 'ack', reqId: m.reqId });
+	}
+
+	async function onAnswer(ls: LinkState, reqId: string, s: Sess, requestId: string, a: WaitingAnswer): Promise<void> {
+		// A device link's answer is always taken (04 §6); a CLI link's only with «Krev trykk» off.
+		if (d.settings.get().requireTap && !DEVICE_KINDS.has(ls.link.device.kind)) return err(ls, reqId, 'tap-required', WHY.tapRequired);
+		const r = await answer(s, requestId, a);
+		if (r.code && r.outcome !== 'sent') {
+			if (r.code === 'request-gone') return ls.link.send({ t: 'session.answered', reqId, ok: false, outcome: 'gone', error: r.error ?? 'Allerede besvart' });
+			return err(ls, reqId, r.code, r.error ?? '');
+		}
+		ls.link.send({ t: 'session.answered', reqId, ok: r.outcome === 'sent', outcome: r.outcome, ...(r.sent ? { sent: r.sent } : {}), ...(r.error ? { error: r.error } : {}) });
+	}
+
+	async function onSetting(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.setting' }>): Promise<void> {
+		const s = sessionFor(ls, m.reqId, m.sessionKey);
+		if (!s) return;
+		if (!(s.conv instanceof ThreadConversation)) return err(ls, m.reqId, 'unsupported', 'Endres i fase 3');
+		if (m.scope === 'default') return err(ls, m.reqId, 'unsupported', 'Bare for denne økta i fase 2.');
+		const params: Record<string, unknown> =
+			m.setting === 'model' ? { model: m.value } : m.setting === 'effort' ? { effort: m.value } : { ...(CODEX_MODES[m.value]?.settings ?? {}) };
+		if (m.setting === 'mode' && !CODEX_MODES[m.value]) return err(ls, m.reqId, 'unsupported', `Ukjent modus ${m.value}.`);
+		try {
+			await s.conv.request('thread/settings/update', params);
+			ls.link.send({ t: 'ack', reqId: m.reqId });
+		} catch (e) {
+			err(ls, m.reqId, 'unavailable', e instanceof Error ? e.message : String(e));
+		}
+	}
+
+	async function onStart(ls: LinkState, m: Extract<FeatureMessage, { t: 'term.start' }>): Promise<void> {
+		try {
+			let addr = '';
+			const labels = m.spaceId ? { 'herdr.space': m.spaceId } : undefined;
+			const on = m.machine ? { on: m.machine } : {};
+			const run = async (argv: string[]) => {
+				const r = await d.request<Record<string, unknown>>('terminal.run', { argv, cwd: m.cwd, ...(m.name ? { name: m.name } : {}), ...(labels ? { labels } : {}), ...on });
+				return typeof r?.address === 'string' ? r.address : '';
+			};
+			if (m.agent === 'codex') {
+				if (m.machine) return err(ls, m.reqId, 'unavailable', WHY.remoteCodex);
+				addr = (await d.managed.start({ cwd: m.cwd, ...(m.spaceId ? { spaceId: m.spaceId } : {}), ...(m.name ? { name: m.name } : {}) })).addr;
+			} else if (m.agent === 'claude') addr = await run(['claude', ...(m.prompt ? [m.prompt] : [])]);
+			else if (m.agent === 'codex-plain') addr = await run(['codex', ...(m.prompt ? [m.prompt] : [])]);
+			else addr = await run(['sh', '-c', 'exec "${SHELL:-sh}" -l']);
+			if (!addr) return err(ls, m.reqId, 'unavailable', 'hc svarte uten terminaladresse.');
+			ls.link.send({ t: 'term.started', reqId: m.reqId, addr, lineId: `hc:${addr}` });
+		} catch (e) {
+			err(ls, m.reqId, 'unavailable', e instanceof Error ? e.message : String(e));
+		}
+	}
+
+	async function onStop(ls: LinkState, m: Extract<FeatureMessage, { t: 'term.stop' }>): Promise<void> {
+		try {
+			const t = d.herdr.terminal(m.addr);
+			if (!t) return err(ls, m.reqId, 'unknown-terminal', `Fant ikke ${m.addr}.`);
+			const tg = targetOf(t, bindings);
+			if (m.how === 'interrupt') {
+				const s = tg.via !== 'none' ? sessions.get(tg.key) : undefined;
+				if (s?.conv instanceof ThreadConversation) await interrupt(s);
+				else await d.request('terminal.interrupt', { terminal: m.addr });
+			} else if (tg.via === 'thread' || tg.via === 'draft') await d.managed.terminate(tg.binding);
+			else {
+				await d.request('terminal.kill', { terminal: m.addr });
+				await d.request('terminal.rm', { terminal: m.addr }).catch(() => {});
+			}
+			ls.link.send({ t: 'ack', reqId: m.reqId });
+		} catch (e) {
+			err(ls, m.reqId, 'unavailable', e instanceof Error ? e.message : String(e));
+		}
+	}
+
+	function sessionAt(addr: string): Sess | null {
+		const t = d.herdr.terminal(addr);
+		if (!t) return null;
+		const tg = targetOf(t, bindings);
+		if (tg.via === 'none') return null;
+		return ensure(tg.key, tg);
+	}
+
+	function broadcastSettings(): void {
+		const requireTap = d.settings.get().requireTap;
+		for (const ls of links) if (ls.link.features.has('session')) ls.link.send({ t: 'host.settings', requireTap });
+		// Answerable.voice follows the setting.
+		for (const s of sessions.values()) schedule(s);
+		touch();
+	}
+
+	return {
+		extras(t): TermExtras {
+			const tg = targetOf(t, bindings);
+			if (tg.via === 'none') return tg.why ? { sessionWhy: tg.why } : {};
+			const s = sessions.get(tg.key);
+			const p = s ? pendingOf(s) : null;
+			const agent = tg.via === 'transcript' ? 'claude-code' : 'codex';
+			if (!p || (tg.via === 'transcript' && t.status?.state !== 'blocked')) return { session: agent };
+			return { session: agent, request: { id: p.card.id, kind: p.card.kind, summary: summaryOf(p.card), decidable: p.card.kind === 'codex-command' && p.card.state === 'open' } };
+		},
+		hidden(t) {
+			if (t.labels['gjetr.codex.role'] !== 'server') return false;
+			const b = bindings.get(t.labels['gjetr.codex'] ?? '');
+			return !!b?.tui;
+		},
+		bind(fn) {
+			touch = fn;
+		},
+		join(link) {
+			const ls: LinkState = { link, open: new Set() };
+			links.add(ls);
+			if (link.features.has('session')) link.send({ t: 'host.settings', requireTap: d.settings.get().requireTap });
+			const by = link.device.name;
+			const run = (p: Promise<void>) => void p.catch((e: unknown) => log('warn', `session: ${String(e)}`));
+			return {
+				message(m) {
+					switch (m.t) {
+						case 'session.open':
+							return openSession(ls, m.reqId, m.addr, m.turns);
+						case 'session.close':
+							return closeSession(ls, m.sessionKey);
+						case 'session.earlier':
+							return run(earlier(ls, m));
+						case 'session.prompt':
+							return run(onPrompt(ls, m, by));
+						case 'session.queue':
+							return err(ls, m.reqId, 'unsupported', 'Køen kommer i fase 3.');
+						case 'session.answer': {
+							const s = sessionFor(ls, m.reqId, m.sessionKey);
+							if (s) run(onAnswer(ls, m.reqId, s, m.requestId, m.answer));
+							return;
+						}
+						case 'session.interrupt': {
+							const s = sessionFor(ls, m.reqId, m.sessionKey);
+							if (s) run(interrupt(s).then(() => ls.link.send({ t: 'ack', reqId: m.reqId }), (e: unknown) => err(ls, m.reqId, 'unavailable', String(e))));
+							return;
+						}
+						case 'session.setting':
+							return run(onSetting(ls, m));
+						case 'session.complete':
+						case 'session.item':
+							return err(ls, m.reqId, 'unsupported', 'Kommer i fase 3');
+						case 'term.decide': {
+							const s = sessionAt(m.addr);
+							if (!s) return err(ls, m.reqId, 'request-gone', 'Allerede besvart');
+							// The notification's buttons: one tap is one decision, never the lasting one.
+							return run(onAnswer(ls, m.reqId, s, m.requestId, { t: 'codex', decision: m.decision === 'approve' ? 'accept' : 'decline' }));
+						}
+						case 'host.setting':
+							if (!DEVICE_KINDS.has(link.device.kind)) return err(ls, m.reqId, 'tap-required', 'Innstillingen endres fra appen.');
+							d.settings.set({ requireTap: m.requireTap });
+							broadcastSettings();
+							return ls.link.send({ t: 'ack', reqId: m.reqId });
+						case 'term.start':
+							return run(onStart(ls, m));
+						case 'term.stop':
+							return run(onStop(ls, m));
+						case 'claude.hook':
+							if (!d.hook) return err(ls, m.reqId, 'unavailable', 'Kroken kan ikke installeres herfra.');
+							return run(d.hook(m.machine ?? null, m.action).then((r) => ls.link.send({ t: 'claude.hook.state', reqId: m.reqId, ...r } as HostBody)));
+						case 'ui.focus':
+							d.focus?.(link.device, m);
+							return;
+					}
+				},
+				close() {
+					links.delete(ls);
+					for (const key of [...ls.open]) closeSession(ls, key);
+				},
+			};
+		},
+		close() {
+			unwatch();
+			for (const s of [...sessions.values()]) drop(s);
+			links.clear();
+		},
+		blocked(addr) {
+			const t = d.herdr.terminal(addr);
+			if (t?.status?.state === 'blocked') return true;
+			const s = t ? sessions.get((targetOf(t, bindings) as { key?: string }).key ?? '') : undefined;
+			return !!(s && pendingOf(s));
+		},
+		engine: {
+			pending(addr) {
+				const s = sessionAt(addr);
+				return s ? (pendingOf(s)?.card ?? null) : null;
+			},
+			read(addr) {
+				const s = sessionAt(addr);
+				return s ? (projected(s).at(-1) ?? null) : null;
+			},
+			async prompt(addr, text, origin) {
+				const s = sessionAt(addr);
+				if (!s) return { state: 'refused', code: 'no-session', error: 'Ingen Økt for denne terminalen.' };
+				const promptId = `${origin}-${d.clock.now().toString(36)}-${++promptSeq}`;
+				addRow(s, promptId, text, origin === 'voice' ? 'talt' : 'CoS');
+				const r = await sendPrompt(s, text, promptId, working(s) ? 'steer' : 'now');
+				if (r.state === 'refused') s.rows = s.rows.filter((x) => x.promptId !== promptId);
+				else setRow(s, promptId, { state: r.state === 'unconfirmed' ? 'unconfirmed' : 'sent' });
+				return r;
+			},
+			async answer(addr, requestId, a, origin) {
+				// Voice and CoS answer only with «Krev trykk» off (04 §6).
+				if (d.settings.get().requireTap) return { outcome: 'refused', code: 'tap-required', error: WHY.tapRequired };
+				const s = sessionAt(addr);
+				if (!s) return { outcome: 'gone', code: 'request-gone', error: 'Allerede besvart' };
+				let w: WaitingAnswer;
+				if (a === 'approve' || a === 'deny') {
+					const p = pendingOf(s)?.card;
+					// «Tillat alltid er gullstandarden»: the lasting approval when one is offered (§7, §11).
+					const lasting = p?.kind === 'codex-command' && p.decisions.includes('acceptForSession');
+					w = { t: 'codex', decision: a === 'deny' ? 'decline' : lasting ? 'acceptForSession' : 'accept' };
+				} else w = a;
+				log('info', `session: ${origin} answers ${requestId} on ${addr}`);
+				return answer(s, requestId, w);
+			},
+		},
+	};
+}

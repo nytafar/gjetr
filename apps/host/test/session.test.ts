@@ -1,0 +1,276 @@
+// SessionService (design 05, 5.5) through join() with a fake link, a real HerdrState, a fake hc
+// (file.read, terminal.send) and a fake managed App Server: snapshots and patches by rev, prompt
+// rows landing, the approval rule, one claim per request, and the targets.
+import { describe, expect, it } from 'vitest';
+import { connectAppServer, type MessageChannel } from '@gjetr-live/codex';
+import { fakeClock, hostMessage, parseHostMessage, type HostBody, type HostMessage } from '@gjetr-live/protocol';
+import type { FeatureMessage } from '@gjetr-live/engine';
+import { HerdrState, parseTerminal } from '@gjetr-live/herdr';
+import { applyTurnPatch, type Turn } from '@gjetr-live/conversation';
+import { readBindings } from '../src/session/managed.ts';
+import type { ManagedCodex } from '../src/session/managed.ts';
+import { createSessionService, resolveTarget, WHY } from '../src/session/service.ts';
+
+type FeatureBody = FeatureMessage extends infer M ? (M extends unknown ? Omit<M, 'v'> : never) : never;
+const micro = async (n = 30) => {
+	for (let i = 0; i < n; i++) await Promise.resolve();
+};
+
+const term = (address: string, o: Record<string, unknown>) => ({ address, argv: ['sh'], cwd: '/w', state: 'live', labels: {}, status: null, turn: 0, title: '', pid: 1, foreground: null, ...o });
+const BINDING = 'b1b1b1b1-0000-4000-8000-000000000001';
+const codexTerms = [
+	term('t1', { labels: { 'gjetr.codex': BINDING, 'gjetr.codex.role': 'server', 'gjetr.codex.sock': '/s/b1.1.sock', 'gjetr.codex.bin': '/bin/codex', 'gjetr.codex.gen': '1', 'gjetr.codex.thread': 'th', 'gjetr.codex.scope': 'cwd:/w' } }),
+	term('t2', { argv: ['codex'], status: { app: 'codex', state: 'idle' }, labels: { 'gjetr.codex': BINDING, 'gjetr.codex.role': 'tui', 'gjetr.codex.thread': 'th', 'gjetr.codex.gen': '1' } }),
+];
+const claudeLabel = (pid: number) => JSON.stringify({ v: 1, session: 'cs1', pid, transcript: '/w/.claude/cs1.jsonl' });
+const claudeTerm = (pid: number, fg: number, state = 'idle') => term('t3', { argv: ['claude'], status: { app: 'claude-code', state }, foreground: { pid: fg, cwd: '/w' }, labels: { 'obsidian-herdr.session': claudeLabel(pid) } });
+
+const userLine = (uuid: string, parent: string | null, text: string) => JSON.stringify({ type: 'user', uuid, parentUuid: parent, origin: { kind: 'human' }, message: { role: 'user', content: text }, timestamp: '2026-12-12T10:00:00Z', sessionId: 'cs1' });
+const replyLine = (uuid: string, parent: string, id: string, text: string) => JSON.stringify({ type: 'assistant', uuid, parentUuid: parent, message: { id, role: 'assistant', content: [{ type: 'text', text }] }, timestamp: '2026-12-12T10:00:01Z', sessionId: 'cs1' });
+
+/** A fake managed App Server on a socket: thread/resume answers the scripted thread; requests can be pushed. */
+function fakeServer() {
+	const replies: unknown[] = [];
+	let toClient: ((t: string) => void) | null = null;
+	const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
+	const turn = { id: 'tu1', status: 'completed', startedAt: 1_700_000_000, items: [{ type: 'userMessage', id: 'u1', content: [{ type: 'text', text: 'hello' }] }, { type: 'agentMessage', id: 'a1', text: 'hi there', phase: 'final' }] };
+	const open = async (): Promise<MessageChannel> => ({
+		send(text) {
+			const m = JSON.parse(text) as { id?: number | string; method?: string; params?: Record<string, unknown>; result?: unknown };
+			if (m.method === undefined) return void replies.push(m);
+			if (m.id === undefined) return;
+			calls.push({ method: m.method, params: m.params ?? {} });
+			let result: unknown = {};
+			if (m.method === 'initialize') result = { userAgent: 'codex/0.174.0' };
+			if (m.method === 'thread/resume') result = { thread: { id: 'th', turns: [], cwd: '/w', cliVersion: '0.174.0', status: { type: 'idle' } }, initialTurnsPage: { data: [turn], nextCursor: null }, approvalPolicy: 'on-request', sandbox: { type: 'workspaceWrite' }, approvalsReviewer: 'user', model: 'gpt-x', reasoningEffort: 'medium' };
+			if (m.method === 'model/list') result = { data: [{ model: 'gpt-x', displayName: 'GPT X', supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'medium' }] }] };
+			queueMicrotask(() => toClient?.(JSON.stringify({ id: m.id, result })));
+		},
+		onMessage(h) {
+			toClient = h;
+		},
+		onEnd() {},
+		close() {},
+	});
+	return {
+		open, replies, calls,
+		push: (msg: unknown) => toClient?.(JSON.stringify(msg)),
+	};
+}
+
+async function setup(terms: unknown[], o: { file?: string[] } = {}) {
+	const clock = fakeClock(Date.parse('2026-12-12T12:00:00Z'));
+	const herdr = new HerdrState();
+	herdr.apply({ kind: 'snapshot', seq: 1, terminals: terms });
+	const server = fakeServer();
+	const sent: Array<Record<string, unknown>> = [];
+	const file = o.file ?? [];
+	const request = async <T>(method: string, params?: Record<string, unknown>): Promise<T> => {
+		if (method === 'file.read') {
+			const offset = Number(params?.offset ?? 1);
+			const lines = file.slice(offset - 1, offset - 1 + Number(params?.limit ?? 1e9));
+			return { text: lines.map((l) => `${l}\n`).join(''), first: offset, last: offset + lines.length - 1, lines: file.length } as T;
+		}
+		sent.push({ method, ...params });
+		return {} as T;
+	};
+	let requireTap = false;
+	const svc = createSessionService({
+		herdr, request, clock, hostId: 'h',
+		connectCodex: () => connectAppServer(server.open, { client: { name: 't', version: '0' }, clock, unhandled: 'leave' }),
+		managed: {} as ManagedCodex,
+		settings: { get: () => ({ requireTap }), set: (v) => void (requireTap = v.requireTap) },
+	});
+	const step = async (ms = 200) => {
+		await micro();
+		clock.advance(ms);
+		await micro();
+	};
+	const link = (kind: 'phone' | 'cli' = 'phone') => {
+		const inbox: HostMessage[] = [];
+		const fs = svc.join({ device: { id: kind, kind, name: kind }, features: new Set(['workspace', 'term', 'session', 'ui']), send: (b: HostBody) => inbox.push(parseHostMessage(JSON.parse(JSON.stringify(hostMessage(b))))!), sendBinary: () => {} });
+		const send = async (m: FeatureBody) => {
+			fs.message({ v: 1, ...m } as FeatureMessage);
+			await step();
+		};
+		const of = <T extends HostMessage['t']>(t: T) => inbox.filter((m): m is Extract<HostMessage, { t: T }> => m.t === t);
+		/** The session as the client holds it after every snapshot and patch so far; throws on a rev gap. */
+		const held = () => {
+			let rev = -1;
+			const turns = new Map<string, Turn>();
+			let pending: unknown = null;
+			let rows: unknown[] = [];
+			for (const m of inbox) {
+				if (m.t === 'session.snapshot') {
+					rev = m.rev;
+					turns.clear();
+					for (const t of m.turns) turns.set(t.id, t);
+					pending = m.pending;
+					rows = m.rows;
+				} else if (m.t === 'session.patch') {
+					if (m.rev !== rev + 1) throw new Error(`rev gap ${rev} -> ${m.rev}`);
+					rev = m.rev;
+					for (const p of m.turns ?? []) {
+						const id = 'full' in p ? p.full.id : p.id;
+						turns.set(id, applyTurnPatch(turns.get(id), p)!);
+					}
+					for (const id of m.removed ?? []) turns.delete(id);
+					if (m.pending !== undefined) pending = m.pending;
+					if (m.rows) rows = m.rows;
+				}
+			}
+			return { rev, turns: [...turns.values()], pending: pending as { id: string; kind: string; decisions?: string[]; state?: string } | null, rows: rows as Array<{ promptId: string; state: string }> };
+		};
+		return { inbox, send, of, held, close: () => fs.close() };
+	};
+	return { clock, herdr, svc, server, sent, file, step, link, setTap: (v: boolean) => (requireTap = v) };
+}
+
+describe('targets', () => {
+	const parse = (t: unknown) => parseTerminal(t)!;
+	it('reads the source of each kind of terminal', () => {
+		const all = [...codexTerms, claudeTerm(42, 42)].map(parse);
+		const b = readBindings(all);
+		expect(resolveTarget(all[1]!, b)).toMatchObject({ via: 'thread', key: `codex:${BINDING}:th`, addr: 't2' });
+		expect(resolveTarget(all[0]!, b)).toMatchObject({ via: 'thread', addr: 't2' });
+		expect(resolveTarget(all[2]!, b)).toMatchObject({ via: 'transcript', key: 'claude:cs1', path: '/w/.claude/cs1.jsonl', machine: null });
+		expect(resolveTarget(parse(claudeTerm(42, 77)), b)).toEqual({ via: 'none', why: WHY.stalePid, agent: 'claude-code' });
+		expect(resolveTarget(parse(term('t4', { argv: ['claude'], status: { app: 'claude-code', state: 'idle' } })), b)).toMatchObject({ why: WHY.noHook });
+		expect(resolveTarget(parse(term('t5', { argv: ['codex'], status: { app: 'codex', state: 'idle' } })), b)).toMatchObject({ why: WHY.plainCodex });
+		const draft = parse(term('t6', { labels: { 'gjetr.codex': 'd2', 'gjetr.codex.role': 'server', 'gjetr.codex.sock': '/s/d2.1.sock', 'gjetr.codex.bin': '/bin/codex' } }));
+		expect(resolveTarget(draft, readBindings([draft]))).toMatchObject({ via: 'draft', key: 'codex:d2:new' });
+		const remote = parse({ ...codexTerms[0], address: 'mac/t1' });
+		expect(resolveTarget(remote, readBindings([remote]))).toMatchObject({ via: 'none', why: WHY.remoteCodex });
+	});
+});
+
+describe('SessionService: managed Codex', () => {
+	it('opens a thread, shows a command approval, answers it once, and keeps the approval rule', async () => {
+		const t = await setup(codexTerms);
+		const phone = t.link('phone');
+		expect(phone.of('host.settings')[0]).toMatchObject({ requireTap: false });
+		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
+		await t.step();
+		await t.step();
+		let h = phone.held();
+		expect(h.turns.map((x) => x.prompt?.text)).toEqual(['hello']);
+		const key = phone.of('session.snapshot').at(-1)!.sessionKey;
+		expect(key).toBe(`codex:${BINDING}:th`);
+		expect(phone.of('session.snapshot').at(-1)!.info).toMatchObject({ agent: 'codex', agentVersion: '0.174.0', mode: { current: { id: 'ask' } } });
+
+		t.server.push({ method: 'turn/started', params: { threadId: 'th', turn: { id: 'tu2', status: 'inProgress', items: [], startedAt: 1_700_000_100 } } });
+		t.server.push({ method: 'item/started', params: { threadId: 'th', turnId: 'tu2', item: { type: 'commandExecution', id: 'c1', command: 'npm test', status: 'inProgress' } } });
+		t.server.push({ id: 5, method: 'item/commandExecution/requestApproval', params: { threadId: 'th', turnId: 'tu2', itemId: 'c1', command: 'npm test', cwd: '/w', availableDecisions: ['accept', 'acceptForSession', 'cancel'] } });
+		await t.step();
+		h = phone.held();
+		expect(h.pending).toMatchObject({ kind: 'codex-command', id: `${BINDING}:1:5`, decisions: ['accept', 'acceptForSession', 'decline'], state: 'open' });
+		expect(t.svc.extras(parseTerminal(codexTerms[1])!).request).toMatchObject({ kind: 'codex-command', decidable: true });
+
+		// «Krev trykk» on: a CLI link and voice are refused, nothing is sent.
+		t.setTap(true);
+		const cli = t.link('cli');
+		await cli.send({ t: 'session.open', reqId: 'o2', addr: 't2' });
+		await cli.send({ t: 'session.answer', reqId: 'a0', sessionKey: key, requestId: h.pending!.id, answer: { t: 'codex', decision: 'accept' } });
+		expect(cli.of('error').at(-1)).toMatchObject({ reqId: 'a0', code: 'tap-required' });
+		expect(await t.svc.engine.answer('t2', h.pending!.id, 'approve', 'voice')).toMatchObject({ outcome: 'refused', code: 'tap-required' });
+		expect(t.server.replies).toEqual([]);
+
+		// The phone's answer is always taken; the second one is gone (one claim per request).
+		await phone.send({ t: 'session.answer', reqId: 'a1', sessionKey: key, requestId: h.pending!.id, answer: { t: 'codex', decision: 'accept' } });
+		expect(phone.of('session.answered').at(-1)).toMatchObject({ reqId: 'a1', ok: true, outcome: 'sent', sent: 'Tillat (accept)' });
+		await phone.send({ t: 'term.decide', reqId: 'd1', addr: 't2', requestId: h.pending!.id, decision: 'deny' });
+		expect(phone.of('session.answered').at(-1)).toMatchObject({ reqId: 'd1', ok: false, outcome: 'gone' });
+		expect(t.server.replies).toEqual([{ id: 5, result: { decision: 'accept' } }]);
+		expect(phone.held().pending).toMatchObject({ state: 'sent', answerable: { now: 'terminal' } });
+
+		// Resolved: the card goes, the call runs.
+		t.server.push({ method: 'serverRequest/resolved', params: { threadId: 'th', requestId: 5 } });
+		await t.step();
+		expect(phone.held().pending).toBeNull();
+	});
+
+	it('voice and CoS approve with the lasting decision when Codex offers it', async () => {
+		const t = await setup(codexTerms);
+		const phone = t.link('phone');
+		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
+		await t.step();
+		t.server.push({ id: 9, method: 'item/commandExecution/requestApproval', params: { threadId: 'th', turnId: 'tu1', itemId: 'cx', command: 'ls', cwd: '/w', availableDecisions: ['accept', 'acceptForSession'] } });
+		await t.step();
+		const id = t.svc.engine.pending('t2')!.id;
+		expect(await t.svc.engine.answer('t2', id, 'approve', 'voice')).toMatchObject({ outcome: 'sent', sent: 'Tillat for økta (acceptForSession)' });
+		expect(t.server.replies).toEqual([{ id: 9, result: { decision: 'acceptForSession' } }]);
+	});
+
+	it('prompts with turn/start and our clientUserMessageId; the row lands on its clientId', async () => {
+		const t = await setup(codexTerms);
+		const phone = t.link('phone');
+		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
+		await t.step();
+		const key = phone.of('session.snapshot').at(-1)!.sessionKey;
+		await phone.send({ t: 'session.prompt', reqId: 'p1', sessionKey: key, promptId: 'pr1', text: 'run it', when: 'now' });
+		expect(t.server.calls.find((c) => c.method === 'turn/start')?.params).toMatchObject({ threadId: 'th', clientUserMessageId: 'gjetr:h:pr1', input: [{ type: 'text', text: 'run it' }] });
+		expect(phone.of('ack').map((a) => a.reqId)).toContain('p1');
+		await t.step();
+		expect(phone.held().rows).toMatchObject([{ promptId: 'pr1', state: 'sent' }]);
+		t.server.push({ method: 'item/started', params: { threadId: 'th', turnId: 'tu3', item: { type: 'userMessage', id: 'u3', clientId: 'gjetr:h:pr1', content: [{ type: 'text', text: 'run it' }] } } });
+		await t.step();
+		expect(phone.held().rows).toEqual([]);
+		await phone.send({ t: 'session.prompt', reqId: 'p2', sessionKey: key, promptId: 'pr2', text: 'more', when: 'steer' });
+		expect(t.server.calls.find((c) => c.method === 'turn/steer')?.params).toMatchObject({ expectedTurnId: 'tu3', clientUserMessageId: 'gjetr:h:pr2' });
+	});
+});
+
+describe('SessionService: Claude transcript', () => {
+	it('reads the transcript, sends a prompt through hc, lands the row and patches by rev', async () => {
+		const file = [userLine('u1', null, 'first question'), replyLine('a1', 'u1', 'm1', 'first answer')];
+		const t = await setup([claudeTerm(42, 42)], { file });
+		const phone = t.link('phone');
+		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
+		await t.step();
+		expect(phone.held().turns.map((x) => x.prompt?.text)).toEqual(['first question']);
+		const key = phone.of('session.snapshot').at(-1)!.sessionKey;
+		expect(key).toBe('claude:cs1');
+
+		await phone.send({ t: 'session.prompt', reqId: 'p1', sessionKey: key, promptId: 'pr1', text: 'second  question', when: 'now' });
+		expect(t.sent).toContainEqual({ method: 'terminal.send', terminal: 't3', text: 'second  question', if: 'idle' });
+		await t.step();
+		expect(phone.held().rows).toMatchObject([{ promptId: 'pr1', state: 'sent' }]);
+
+		// The file grows: the prompt lands (same words, whitespace aside) and the answer follows.
+		file.push(userLine('u2', 'a1', 'second question'), replyLine('a2', 'u2', 'm2', 'second answer'));
+		t.herdr.apply({ kind: 'event', event: { type: 'status', terminal: 't3', data: { status: { app: 'claude-code', state: 'working' } } } as never });
+		await t.step();
+		await t.step();
+		const h = phone.held();
+		expect(h.turns.map((x) => x.prompt?.text)).toEqual(['first question', 'second question']);
+		expect(h.rows).toEqual([]);
+	});
+
+	it('refuses Økt on a stale label and a prompt now while Claude works', async () => {
+		const t = await setup([claudeTerm(42, 77)]);
+		const phone = t.link('phone');
+		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
+		expect(phone.of('error')[0]).toMatchObject({ code: 'no-session', message: WHY.stalePid });
+		const w = await setup([claudeTerm(42, 42, 'working')], { file: [userLine('u1', null, 'q')] });
+		const p = w.link('phone');
+		await p.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
+		await p.send({ t: 'session.prompt', reqId: 'p1', sessionKey: 'claude:cs1', promptId: 'x', text: 'now', when: 'now' });
+		expect(p.of('error').at(-1)).toMatchObject({ reqId: 'p1', code: 'busy' });
+		await p.send({ t: 'session.prompt', reqId: 'p2', sessionKey: 'claude:cs1', promptId: 'y', text: 'steer', when: 'steer' });
+		expect(w.sent).toContainEqual({ method: 'terminal.send', terminal: 't3', text: 'steer' });
+		await p.send({ t: 'session.answer', reqId: 'a1', sessionKey: 'nope', requestId: 'r', answer: { t: 'trust' } });
+		expect(p.of('error').at(-1)).toMatchObject({ reqId: 'a1', code: 'stale' });
+	});
+
+	it('host.setting from a device goes to every session link and is kept; a CLI link cannot change it', async () => {
+		const t = await setup([claudeTerm(42, 42)]);
+		const phone = t.link('phone');
+		const other = t.link('phone');
+		const cli = t.link('cli');
+		await cli.send({ t: 'host.setting', reqId: 'c1', requireTap: true });
+		expect(cli.of('error').at(-1)).toMatchObject({ code: 'tap-required' });
+		await phone.send({ t: 'host.setting', reqId: 'h1', requireTap: true });
+		expect(phone.of('ack').at(-1)).toMatchObject({ reqId: 'h1' });
+		expect(other.of('host.settings').at(-1)).toMatchObject({ requireTap: true });
+	});
+});
