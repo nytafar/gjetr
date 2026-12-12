@@ -146,7 +146,6 @@ export class HcFrameDecoder {
 			if (this.#failed) return;
 		}
 		this.#buf = off >= this.#buf.length ? EMPTY : this.#buf.subarray(off);
-		if (this.#need > 0) this.#need = Math.max(0, this.#need); // bytes the head frame needs in total
 	}
 
 	#fail(e: Error): void {
