@@ -15,12 +15,14 @@ package no.nyta.gjetrlive.core
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface SessionPhase {
@@ -216,13 +218,24 @@ class Sessions internal constructor(private val scope: CoroutineScope, private v
             set { copy(view = next) }
         }
 
-        /** Sends a prompt (`now`, `steer`); throws [RequestException]. The local row shows until the ack. */
+        /**
+         * Sends a prompt (`now`, `steer`); throws [RequestException]. The local row shows until the host has
+         * it: the `ack`, or the host's own row with [promptId] in a patch, whichever comes first (the row
+         * is proof of receipt, and the fake host's scripted cases send only the row).
+         */
         suspend fun prompt(text: String, whenTo: PromptWhen, promptId: String = port.newId()) {
             val key = scope.async { key }.await() ?: throw RequestException("not-open", "Økta er ikke åpen")
             val row = !text.trimStart().startsWith("/") // U99: commands get no pending row
             if (row) set { copy(local = local.filter { it.promptId != promptId } + LocalPrompt(promptId, text, whenTo)) }
             try {
-                port.request(REQUEST_TIMEOUT_MS) { ClientMessage.SessionPrompt(it, key, promptId, text, whenTo) }
+                coroutineScope {
+                    val acked = async { port.request(REQUEST_TIMEOUT_MS) { ClientMessage.SessionPrompt(it, key, promptId, text, whenTo) } }
+                    val seen = async { state.first { s -> s.view?.rows?.any { it.promptId == promptId } == true } }
+                    select {
+                        acked.onAwait { seen.cancel() }
+                        seen.onAwait { acked.cancel() }
+                    }
+                }
                 set { copy(local = local.filter { it.promptId != promptId }) }
             } catch (e: RequestException) {
                 if (row) set { copy(local = local.map { if (it.promptId == promptId) it.copy(error = errorText(e)) else it }) }

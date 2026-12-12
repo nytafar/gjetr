@@ -29,16 +29,16 @@ class NewAgentTest {
     }
 
     @Test
-    fun `codex is managed codex, plain codex is a shell that runs codex`() {
+    fun `codex is managed codex, plain codex is codex-plain`() {
         val m = NewAgent.message("r1", "a", "/x", NewAgentKind.CODEX, space, " ")
         assertEquals(StartAgent.CODEX, m.agent)
         assertEquals("s1", m.spaceId)
         assertNull(m.name)
         assertNull(m.prompt)
         val plain = NewAgent.message("r2", "a", "/x", NewAgentKind.CODEX_PLAIN, null, null)
-        assertEquals(StartAgent.SHELL, plain.agent)
-        assertEquals("codex", plain.prompt)
-        assertEquals("Codex", plain.name)
+        assertEquals(StartAgent.CODEX_PLAIN, plain.agent)
+        assertNull(plain.prompt)
+        assertNull(plain.name)
         assertEquals(StartAgent.CLAUDE, NewAgent.message("r3", null, "/x", NewAgentKind.CLAUDE, null, "Ola").agent)
     }
 }

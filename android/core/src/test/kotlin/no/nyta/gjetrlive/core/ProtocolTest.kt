@@ -26,23 +26,34 @@ class ProtocolTest {
         }
     }
 
+    // Both collect every failing fixture, so a new contract shows all its differences in one run.
     @Test
     fun `every valid fixture decodes and re-encodes to equal JSON`() {
-        for (file in files("valid")) {
-            assertEquals(file.name, Protocol.parse(file.readText()), roundTrip(file))
+        val failures = files("valid").mapNotNull { file ->
+            try {
+                val want = Protocol.parse(file.readText())
+                val got = roundTrip(file)
+                if (want == got) null else "${file.name}: re-encoded differently\n  want $want\n  got  $got"
+            } catch (e: Exception) {
+                "${file.name}: ${e.message}"
+            }
         }
+        if (failures.isNotEmpty()) fail(failures.joinToString("\n"))
     }
 
     @Test
     fun `every invalid fixture is rejected`() {
-        for (file in files("invalid")) {
+        val accepted = files("invalid").mapNotNull { file ->
             try {
                 roundTrip(file)
-                fail("${file.name} was accepted")
+                "${file.name} was accepted"
             } catch (_: ProtocolException) {
-                // expected
+                null
+            } catch (e: IllegalStateException) {
+                "${file.name}: ${e.message}"
             }
         }
+        if (accepted.isNotEmpty()) fail(accepted.joinToString("\n"))
     }
 
     @Test

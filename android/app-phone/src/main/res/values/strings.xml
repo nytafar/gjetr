@@ -159,7 +159,11 @@
     <string name="settings_hook_help">Økt for Claude krever sesjonskroken på maskinen. Den er den samme som Gjetr Obsidian bruker.</string>
     <string name="settings_hook_install">Installer Claude-krok</string>
     <string name="settings_hook_installing">Installerer…</string>
-    <string name="settings_hook_done">Kroken er installert. Den gjelder Claude-økter som startes fra nå.</string>
+    <string name="settings_hook_installed">Installert. Gjelder Claude-økter som startes fra nå.</string>
+    <string name="settings_hook_outdated">En eldre krok er installert.</string>
+    <string name="settings_hook_missing">Ikke installert.</string>
+    <string name="settings_hook_refused">Kan ikke endres trygt: %1$s</string>
+    <string name="settings_hook_unavailable">Ikke tilgjengelig her. %1$s</string>
     <string name="settings_hook_confirm_title">Installere Claude-krok på %1$s?</string>
     <string name="settings_hook_confirm_text">Hosten legger til en SessionStart-krok i Claudes innstillinger på maskinen. Kroken merker terminalen med økta, slik at telefonen kan vise den. Den sender ingenting ut av maskinen.</string>
 

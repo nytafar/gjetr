@@ -1,7 +1,6 @@
 // «＋ Ny agent» (spec 04, ch. 2 and fase 2; spec 05, 3.1 and 11.1): machine, folder (known `cwd`s and
-// the space folders), then the agent. «Codex» is managed Codex with Økt (`term.start {agent: 'codex'}`).
-// «Codex (vanlig terminal)» has no wire value of its own in the spec; it is sent as a shell that runs
-// `codex` (a guess until the host contract says otherwise).
+// the space folders), then the agent. «Codex» is managed Codex with Økt (`term.start {agent: 'codex'}`);
+// «Codex (vanlig terminal)» is `codex-plain`, Terminal only.
 package no.nyta.gjetrlive.phone
 
 import androidx.compose.foundation.clickable
@@ -69,7 +68,7 @@ object NewAgent {
             NewAgentKind.CODEX -> ClientMessage.TermStart(reqId, machine, cwd, StartAgent.CODEX, space?.id, n)
             NewAgentKind.CLAUDE -> ClientMessage.TermStart(reqId, machine, cwd, StartAgent.CLAUDE, space?.id, n)
             NewAgentKind.SHELL -> ClientMessage.TermStart(reqId, machine, cwd, StartAgent.SHELL, space?.id, n)
-            NewAgentKind.CODEX_PLAIN -> ClientMessage.TermStart(reqId, machine, cwd, StartAgent.SHELL, space?.id, n ?: "Codex", prompt = "codex")
+            NewAgentKind.CODEX_PLAIN -> ClientMessage.TermStart(reqId, machine, cwd, StartAgent.CODEX_PLAIN, space?.id, n)
         }
     }
 }

@@ -32,7 +32,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -47,7 +49,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import no.nyta.gjetrlive.core.CallClient
 import no.nyta.gjetrlive.core.ClientState
+import no.nyta.gjetrlive.core.HookAction
+import no.nyta.gjetrlive.core.HookState
+import no.nyta.gjetrlive.core.HostMessage
 import no.nyta.gjetrlive.core.LineOrder
 import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.RequestException
@@ -175,22 +181,45 @@ private fun HookSection(state: ClientState) {
     val client by LocalContext.current.graph.client.collectAsState()
     val scope = rememberCoroutineScope()
     var ask by remember { mutableStateOf<String?>(null) }
-    var result by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // Per machine: the host's answer (claude.hook.state) or the request's error.
+    val states = remember { mutableStateMapOf<String, HostMessage.ClaudeHookState>() }
+    val errors = remember { mutableStateMapOf<String, String>() }
     var busy by remember { mutableStateOf<String?>(null) }
     val machines = state.workspace?.let(WorkspaceTrees::machineNames).orEmpty()
+    val up = state.link == LinkState.UP && client != null
+    suspend fun run(c: CallClient, m: String, action: HookAction) {
+        try {
+            states[m] = c.claudeHook(m, action)
+            errors.remove(m)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: RequestException) {
+            errors[m] = e.message ?: e.code
+        }
+    }
+    LaunchedEffect(client, up, machines) {
+        val c = client ?: return@LaunchedEffect
+        if (up) for (m in machines) if (m !in states) run(c, m, HookAction.CHECK)
+    }
     Text(stringResource(R.string.settings_hook_help), style = MaterialTheme.typography.bodySmall)
     if (machines.isEmpty()) Text(stringResource(R.string.no_workspace), style = MaterialTheme.typography.bodySmall)
     for (m in machines) {
+        val s = states[m]
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(m, modifier = Modifier.weight(1f))
-            OutlinedButton(onClick = { ask = m }, enabled = busy == null && state.link == LinkState.UP && client != null) {
-                Text(stringResource(if (busy == m) R.string.settings_hook_installing else R.string.settings_hook_install))
+            Column(Modifier.weight(1f)) {
+                Text(m)
+                val line = errors[m] ?: s?.let { hookLine(it) }
+                line?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            val canInstall = s == null || s.state == HookState.MISSING || s.state == HookState.OUTDATED
+            if (canInstall) {
+                OutlinedButton(onClick = { ask = m }, enabled = busy == null && up) {
+                    Text(stringResource(if (busy == m) R.string.settings_hook_installing else R.string.settings_hook_install))
+                }
             }
         }
-        result?.takeIf { it.first == m }?.let { Text(it.second, style = MaterialTheme.typography.bodySmall) }
     }
     ask?.let { m ->
-        val done = stringResource(R.string.settings_hook_done)
         AlertDialog(
             onDismissRequest = { ask = null },
             title = { Text(stringResource(R.string.settings_hook_confirm_title, m)) },
@@ -201,13 +230,8 @@ private fun HookSection(state: ClientState) {
                     val c = client ?: return@TextButton
                     busy = m
                     scope.launch {
-                        result = try {
-                            c.installClaudeHook(m)
-                            m to done
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: RequestException) {
-                            m to (e.message ?: e.code)
+                        try {
+                            run(c, m, HookAction.INSTALL)
                         } finally {
                             busy = null
                         }
@@ -217,6 +241,15 @@ private fun HookSection(state: ClientState) {
             dismissButton = { TextButton(onClick = { ask = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+}
+
+@Composable
+private fun hookLine(s: HostMessage.ClaudeHookState): String = when (s.state) {
+    HookState.INSTALLED -> stringResource(R.string.settings_hook_installed)
+    HookState.OUTDATED -> stringResource(R.string.settings_hook_outdated)
+    HookState.MISSING -> stringResource(R.string.settings_hook_missing)
+    HookState.REFUSED -> stringResource(R.string.settings_hook_refused, s.why ?: s.settingsPath.orEmpty())
+    HookState.UNAVAILABLE -> stringResource(R.string.settings_hook_unavailable, s.why.orEmpty())
 }
 
 @Composable

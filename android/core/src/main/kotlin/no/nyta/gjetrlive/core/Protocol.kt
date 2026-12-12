@@ -566,15 +566,14 @@ sealed interface ClientMessage {
     }
 
     /**
-     * «Installer Claude-krok» on [machine] after the reader's consent (spec 05, 11.3): the host writes
-     * Claude's SessionStart hook (the same label as Gjetr Obsidian, ADR-0006). Answered by `ack` or `error`.
-     * The spec names the setting but not the message; this shape is the phone's guess.
+     * Claude's session hook (ADR-0006 label) on [machine] (omitted = the host's own): check it, or install it
+     * after the reader's consent (spec 05, 11.3). Answered by `claude.hook.state`.
      */
-    @Serializable @SerialName("hook.install")
-    data class HookInstall(val reqId: String, val machine: String) : ClientMessage {
+    @Serializable @SerialName("claude.hook")
+    data class ClaudeHook(val reqId: String, val machine: String? = null, val action: HookAction) : ClientMessage {
         init {
             requireId("reqId", reqId)
-            require(machine.isNotEmpty()) { "machine must not be empty" }
+            machine?.let { require(it.isNotEmpty() && it.length <= 100) { "machine must be 1..100 characters" } }
         }
     }
 
@@ -641,7 +640,31 @@ enum class Decision { @SerialName("approve") APPROVE, @SerialName("deny") DENY }
 
 /** `term.start`'s agent. `codex` starts managed Codex (with Økt); plain Codex is a terminal running `codex`. */
 @Serializable
-enum class StartAgent { @SerialName("claude") CLAUDE, @SerialName("codex") CODEX, @SerialName("shell") SHELL }
+enum class StartAgent {
+    @SerialName("claude") CLAUDE,
+
+    /** Managed Codex (App Server and TUI), with Økt. */
+    @SerialName("codex") CODEX,
+
+    /** Codex in a plain terminal, without Økt. */
+    @SerialName("codex-plain") CODEX_PLAIN,
+    @SerialName("shell") SHELL,
+}
+
+@Serializable
+enum class HookAction { @SerialName("check") CHECK, @SerialName("install") INSTALL }
+
+@Serializable
+enum class HookState {
+    /** Ours (or Gjetr Obsidian's) is there and current. */
+    @SerialName("installed") INSTALLED,
+    @SerialName("outdated") OUTDATED,
+    @SerialName("missing") MISSING,
+
+    /** The settings file can't be changed safely ([HostMessage.ClaudeHookState.why]). */
+    @SerialName("refused") REFUSED,
+    @SerialName("unavailable") UNAVAILABLE,
+}
 
 @Serializable
 enum class StopHow { @SerialName("interrupt") INTERRUPT, @SerialName("kill") KILL }
@@ -908,6 +931,19 @@ sealed interface HostMessage {
             requireId("addr", addr)
             lineId?.let { requireId("lineId", it) }
         }
+    }
+
+    /** Answer to `claude.hook`. */
+    @Serializable @SerialName("claude.hook.state")
+    data class ClaudeHookState(
+        val reqId: String,
+        val machine: String,
+        val state: HookState,
+        val settingsPath: String? = null,
+        val scriptPath: String? = null,
+        val why: String? = null,
+    ) : HostMessage {
+        init { requireId("reqId", reqId) }
     }
 
     /** Phase 3: the voice asks the phone to show something; ignored unless [rev] is the phone's latest. */

@@ -324,6 +324,7 @@ class CallClient(
             is HostMessage.SessionPage -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.SessionAnswered -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.TermStarted -> pending.remove(m.reqId)?.complete(m)
+            is HostMessage.ClaudeHookState -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.SessionCompletions -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.SessionItemData -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.SessionSnapshot, is HostMessage.SessionPatch, is HostMessage.SessionClosed -> sessions.onMessage(m)
@@ -517,10 +518,9 @@ class CallClient(
     suspend fun decide(addr: String, requestId: String, decision: Decision, timeoutMs: Long = REQUEST_TIMEOUT_MS): HostMessage =
         request(timeoutMs) { ClientMessage.TermDecide(it, addr, requestId, decision) }
 
-    /** Asks the host to install Claude's session hook on [machine] (`hook.install`). Throws [RequestException]. */
-    suspend fun installClaudeHook(machine: String, timeoutMs: Long = 30_000) {
-        request(timeoutMs) { ClientMessage.HookInstall(it, machine) }
-    }
+    /** Checks or installs Claude's session hook on [machine] (`claude.hook`). Throws [RequestException]. */
+    suspend fun claudeHook(machine: String?, action: HookAction, timeoutMs: Long = 30_000): HostMessage.ClaudeHookState =
+        request(timeoutMs) { ClientMessage.ClaudeHook(it, machine, action) } as HostMessage.ClaudeHookState
 
     /** Sets «Krev trykk for godkjenning» on the host. The host's `host.settings` updates [ClientState.requireTap]. */
     suspend fun setRequireTap(on: Boolean, timeoutMs: Long = REQUEST_TIMEOUT_MS) {

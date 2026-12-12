@@ -157,6 +157,26 @@ class SessionsClientTest {
     }
 
     @Test
+    fun `the host's own row with the prompt id counts as receipt, and a late ack is harmless`() = runTest {
+        val r = rig()
+        val s = async { r.client.sessions.open("t7") }
+        runCurrent()
+        val session = s.await()
+        r.conn.deliver(snap("id1"))
+        runCurrent()
+
+        val sent = async { session.prompt("kjør", PromptWhen.STEER, promptId = "p9") }
+        runCurrent()
+        r.conn.deliver(HostMessage.SessionPatch("codex:b:th", 2, rows = listOf(PromptRow("p9", "kjør", state = PromptRowState.SENDING, at = "2026-12-12T10:00:00Z"))))
+        runCurrent()
+        sent.await()
+        assertEquals(emptyList<LocalPrompt>(), session.state.value.local)
+        r.conn.deliver(HostMessage.Ack("id2"))
+        runCurrent()
+        assertNull(r.client.state.value.lastError)
+    }
+
+    @Test
     fun `answer returns session answered, earlier adds a page`() = runTest {
         val r = rig()
         val s = async { r.client.sessions.open("t7") }
