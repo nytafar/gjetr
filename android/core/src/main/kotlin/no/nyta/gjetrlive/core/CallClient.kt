@@ -1,0 +1,324 @@
+// CallClient: the client side of wire protocol v1 (design 02, 4.8). Mirrors the TS reference
+// packages/client/src/callClient.ts; both are checked against fixtures/client-scenarios (the README
+// there lists the rules). All state lives on one confined dispatcher, so the fields below are only
+// touched from one coroutine at a time (the "one inbox" shape of Codync's ProviderEngine).
+package no.nyta.gjetrlive.core
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import java.util.UUID
+import kotlin.coroutines.ContinuationInterceptor
+
+@Serializable
+enum class LinkState { @SerialName("down") DOWN, @SerialName("connecting") CONNECTING, @SerialName("up") UP }
+
+@Serializable
+enum class CallPhase { @SerialName("starting") STARTING, @SerialName("connecting") CONNECTING, @SerialName("active") ACTIVE }
+
+@Serializable
+data class CallView(val callId: String, val lineId: String, val phase: CallPhase, val muted: Boolean)
+
+@Serializable
+data class Caption(val lineId: String, val role: Role, val text: String, val final: Boolean)
+
+@Serializable
+data class Attention(val lineId: String, val text: String, val delegationId: String? = null)
+
+@Serializable
+data class ClientError(val code: String, val message: String)
+
+@Serializable
+data class ClientState(
+    val link: LinkState = LinkState.DOWN,
+    val host: HostInfo? = null,
+    val lines: List<LineInfo> = emptyList(),
+    val call: CallView? = null,
+    val captions: List<Caption> = emptyList(),
+    val attention: List<Attention> = emptyList(),
+    val lastError: ClientError? = null,
+)
+
+class CallClient(
+    private val connector: HostConnector,
+    private val endpoint: String,
+    private val device: LocalDevice,
+    private val mediaFactory: () -> MediaPeer,
+    scope: CoroutineScope,
+    private val clock: Clock = SystemClock,
+    private val app: AppInfo = AppInfo("gjetr-live-android", "0.1.0"),
+    private val newId: () -> String = { UUID.randomUUID().toString() },
+) {
+    companion object {
+        val RECONNECT_DELAYS_MS = listOf(1_000L, 2_000L, 5_000L)
+        const val MAX_CAPTIONS = 20
+        const val DEFAULT_GRACE_MS = 30_000L
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val confined: CoroutineDispatcher =
+        ((scope.coroutineContext[ContinuationInterceptor] as? CoroutineDispatcher) ?: Dispatchers.Default).limitedParallelism(1)
+    private val job = SupervisorJob(scope.coroutineContext[Job])
+    private val scope = CoroutineScope(scope.coroutineContext + job + confined)
+
+    private val mutable = MutableStateFlow(ClientState())
+    val state: StateFlow<ClientState> = mutable.asStateFlow()
+
+    private var link: HostLink? = null
+    private var ready = false
+    private var plan: MediaPlan? = null
+    private var graceMs = DEFAULT_GRACE_MS
+    private var media: MediaPeer? = null
+    private var attempt = 0
+    private var retryJob: Job? = null
+    private var graceJob: Job? = null
+    private var mediaGen = 0
+
+    @Volatile private var closed = false
+
+    init {
+        this.scope.launch { open() }
+    }
+
+    private inline fun set(change: ClientState.() -> ClientState) = mutable.update(change)
+
+    private suspend fun send(message: ClientMessage) {
+        val l = link ?: return
+        if (!ready) return
+        try {
+            l.send(message)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The link is going away; its close path handles the rest.
+        }
+    }
+
+    // ---------- link ----------
+
+    private fun open() {
+        if (closed) return
+        set { copy(link = LinkState.CONNECTING) }
+        scope.launch {
+            val l = try {
+                connector.connect(endpoint, device)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                set { copy(link = LinkState.DOWN) }
+                scheduleRetry()
+                return@launch
+            }
+            if (closed) {
+                l.close()
+                return@launch
+            }
+            link = l
+            ready = false
+            try {
+                l.send(ClientMessage.Hello(listOf(PROTOCOL), app))
+                l.incoming.collect { onMessage(it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Treated as a closed link below.
+            }
+            if (link === l) {
+                link = null
+                ready = false
+                l.close()
+                set { copy(link = LinkState.DOWN) }
+                if (state.value.call != null) startGrace()
+                scheduleRetry()
+            }
+        }
+    }
+
+    private fun scheduleRetry() {
+        if (closed) return
+        retryJob?.cancel()
+        val delayMs = RECONNECT_DELAYS_MS[minOf(attempt, RECONNECT_DELAYS_MS.size - 1)]
+        attempt++
+        retryJob = scope.launch {
+            clock.sleep(delayMs)
+            retryJob = null
+            open()
+        }
+    }
+
+    private fun startGrace() {
+        graceJob?.cancel()
+        val ms = graceMs
+        graceJob = scope.launch {
+            clock.sleep(ms)
+            graceJob = null
+            if (!ready && state.value.call != null) endLocally(ClientError("link-lost", "lost the host"))
+        }
+    }
+
+    // ---------- calls ----------
+
+    private fun endLocally(error: ClientError?) {
+        mediaGen++
+        media?.close()
+        media = null
+        set { copy(call = null, lastError = error ?: lastError) }
+    }
+
+    private suspend fun onMessage(m: HostMessage) {
+        when (m) {
+            is HostMessage.Welcome -> {
+                ready = true
+                attempt = 0
+                plan = m.mediaPlan
+                graceMs = m.limits.linkGraceMs
+                graceJob?.cancel()
+                graceJob = null
+                val mine = state.value.call
+                set { copy(link = LinkState.UP, host = m.host, lines = m.snapshot.lines) }
+                if (mine != null && mine.phase != CallPhase.STARTING && m.snapshot.calls.none { it.callId == mine.callId }) {
+                    endLocally(ClientError("call-gone", "the call ended while the link was down"))
+                }
+            }
+            is HostMessage.SnapshotMsg -> set { copy(lines = m.snapshot.lines) }
+            is HostMessage.Lines -> set { copy(lines = m.lines) }
+            is HostMessage.CallAccepted -> {
+                val call = state.value.call
+                val peer = media
+                if (call == null || call.callId != m.callId || call.phase != CallPhase.STARTING || peer == null) return // duplicate or stale
+                set { copy(call = call.copy(phase = CallPhase.CONNECTING)) }
+                val gen = mediaGen
+                scope.launch {
+                    try {
+                        peer.accept(m.media)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        if (gen != mediaGen) return@launch
+                        send(ClientMessage.CallState(call.callId, media = MediaState.FAILED))
+                        endLocally(ClientError("bad-media", e.message ?: e.toString()))
+                    }
+                }
+            }
+            is HostMessage.CallRejected ->
+                if (state.value.call?.callId == m.callId) endLocally(ClientError(m.code.wire, m.message))
+            is HostMessage.CallEnded ->
+                if (state.value.call?.callId == m.callId) {
+                    endLocally(if (m.reason == EndReason.HANGUP) null else ClientError(m.reason.wire, m.message ?: m.reason.wire))
+                }
+            is HostMessage.Event -> when (val ev = m.event) {
+                is LineEvent.Transcript -> set {
+                    val caps = captions.toMutableList()
+                    val last = caps.lastOrNull()
+                    if (last != null && !last.final && last.role == ev.role && last.lineId == m.lineId) caps.removeAt(caps.size - 1)
+                    caps.add(Caption(m.lineId, ev.role, ev.text, ev.final))
+                    copy(captions = caps.takeLast(MAX_CAPTIONS))
+                }
+                is LineEvent.Attention -> set { copy(attention = attention + Attention(m.lineId, ev.text, ev.delegationId)) }
+                is LineEvent.Delegation -> Unit
+            }
+            is HostMessage.Error -> set { copy(lastError = ClientError(m.code, m.message)) }
+        }
+    }
+
+    /** Starts a call on [lineId]; hangs up a current call first. Throws when the host isn't connected. */
+    suspend fun dial(lineId: String) = scope.async { dialHere(lineId) }.await()
+
+    private suspend fun dialHere(lineId: String) {
+        val plan = plan
+        if (!ready || plan == null) throw IllegalStateException("not connected to the host")
+        if (state.value.call != null) hangUpHere()
+        val callId = newId()
+        val gen = ++mediaGen
+        val peer = mediaFactory()
+        media = peer
+        set { copy(call = CallView(callId, lineId, CallPhase.STARTING, muted = false), lastError = null) }
+        watch(peer, gen, callId)
+        val offer = try {
+            peer.offer(plan)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (gen == mediaGen) endLocally(ClientError("bad-media", e.message ?: e.toString()))
+            return
+        }
+        if (gen != mediaGen) return
+        send(ClientMessage.CallStart(callId, lineId, offer))
+    }
+
+    /** Reports every state change of [peer] after its initial value, while it is the current peer. */
+    private fun watch(peer: MediaPeer, gen: Int, callId: String) {
+        var last = peer.state.value
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            peer.state.collect { s ->
+                if (s == last) return@collect
+                last = s
+                if (gen != mediaGen) return@collect
+                val call = state.value.call
+                if (call == null || call.callId != callId) return@collect
+                send(ClientMessage.CallState(callId, media = s))
+                if (s == MediaState.CONNECTED) {
+                    set { copy(call = this.call?.let { if (it.callId == callId) it.copy(phase = CallPhase.ACTIVE) else it }) }
+                } else if (s == MediaState.FAILED) {
+                    endLocally(ClientError("media-failed", "media connection failed"))
+                }
+            }
+        }
+    }
+
+    suspend fun hangUp() = scope.async { hangUpHere() }.await()
+
+    private suspend fun hangUpHere() {
+        val call = state.value.call ?: return
+        send(ClientMessage.CallEnd(call.callId))
+        endLocally(null)
+    }
+
+    fun setMuted(muted: Boolean) {
+        scope.launch {
+            val call = state.value.call ?: return@launch
+            media?.setMuted(muted)
+            set { copy(call = this.call?.let { if (it.callId == call.callId) it.copy(muted = muted) else it }) }
+            send(ClientMessage.CallState(call.callId, muted = muted))
+        }
+    }
+
+    /** Sends text to a line (`line.send`): the same dispatch as a spoken handoff. */
+    suspend fun sendText(lineId: String, text: String) = scope.async {
+        if (!ready) throw IllegalStateException("not connected to the host")
+        send(ClientMessage.LineSend(lineId, newId(), text))
+    }.await()
+
+    /** Asks the host for a fresh snapshot. */
+    fun sync() {
+        scope.launch { send(ClientMessage.Sync) }
+    }
+
+    fun close() {
+        if (closed) return
+        closed = true
+        CoroutineScope(confined).launch {
+            retryJob?.cancel()
+            graceJob?.cancel()
+            mediaGen++
+            media?.close()
+            media = null
+            link?.close()
+            link = null
+            job.cancel()
+        }
+    }
+}
