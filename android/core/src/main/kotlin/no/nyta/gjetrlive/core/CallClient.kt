@@ -56,6 +56,10 @@ data class ClientState(
     val captions: List<Caption> = emptyList(),
     val attention: List<Attention> = emptyList(),
     val lastError: ClientError? = null,
+    /** What the host turned on for this link (welcome.features); empty for an older host. */
+    val hostFeatures: List<String> = emptyList(),
+    /** The workspace (spec 04, 4.2) once the host has sent it; null without the `workspace` feature. */
+    val workspace: WorkspaceView? = null,
 )
 
 class CallClient(
@@ -67,6 +71,8 @@ class CallClient(
     private val clock: Clock = SystemClock,
     private val app: AppInfo = AppInfo("gjetr-live-android", "0.1.0"),
     private val newId: () -> String = { UUID.randomUUID().toString() },
+    /** What `hello` asks for (spec 04, 4.1). The watch asks for nothing, and its hello is unchanged. */
+    private val features: List<Feature> = emptyList(),
 ) {
     companion object {
         val RECONNECT_DELAYS_MS = listOf(1_000L, 2_000L, 5_000L)
@@ -95,6 +101,27 @@ class CallClient(
     private var mediaGen = 0
     /** Open requests by reqId; answered by the host message with the same reqId, failed when the link goes. */
     private val pending = HashMap<String, CompletableDeferred<HostMessage>>()
+    private val workspaceState = WorkspaceState()
+    /** The terminal in the middle (`term.looking`), sent again after each welcome. */
+    private var lookingAt: String? = null
+
+    /** Terminal streams on this client's link (spec 04, 4.4). */
+    val terms: TermStreams = TermStreams(this.scope, object : TermStreams.Port {
+        override val ready: Boolean get() = this@CallClient.ready
+        override val termEnabled: Boolean get() = Feature.TERM.wire in state.value.hostFeatures
+        override suspend fun send(message: ClientMessage) = this@CallClient.send(message)
+        override suspend fun sendBinary(frame: ByteArray) {
+            val l = link ?: return
+            if (!ready) return
+            try {
+                l.sendBinary(frame)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // The link is going away; its close path handles the rest.
+            }
+        }
+    }, clock, newId)
 
     @Volatile private var closed = false
 
@@ -138,8 +165,13 @@ class CallClient(
             link = l
             ready = false
             try {
-                l.send(ClientMessage.Hello(listOf(PROTOCOL), app))
-                l.incoming.collect { onMessage(it) }
+                l.send(ClientMessage.Hello(listOf(PROTOCOL), app, features.takeIf { it.isNotEmpty() }))
+                val frames = launch { l.binary.collect { if (link === l) terms.onBinary(it) } }
+                try {
+                    l.incoming.collect { onMessage(it) }
+                } finally {
+                    frames.cancel()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -151,6 +183,8 @@ class CallClient(
                 l.close()
                 set { copy(link = LinkState.DOWN) }
                 failPending("link-lost", "lost the host")
+                terms.linkLost()
+                workspaceState.linkLost()
                 if (state.value.call != null) startGrace()
                 scheduleRetry()
             }
@@ -204,7 +238,9 @@ class CallClient(
                 graceJob?.cancel()
                 graceJob = null
                 val mine = state.value.call
-                set { copy(link = LinkState.UP, host = m.host, lines = m.snapshot.lines) }
+                set { copy(link = LinkState.UP, host = m.host, lines = m.snapshot.lines, hostFeatures = m.features ?: emptyList()) }
+                lookingAt?.let { send(ClientMessage.TermLooking(it, true)) }
+                terms.welcomed()
                 if (mine != null && mine.phase != CallPhase.STARTING && m.snapshot.calls.none { it.callId == mine.callId }) {
                     endLocally(ClientError("call-gone", "the call ended while the link was down"))
                 }
@@ -251,9 +287,24 @@ class CallClient(
             // An error that answers a request goes to that request only (also when it has timed out).
             is HostMessage.Error ->
                 if (m.reqId == null) set { copy(lastError = ClientError(m.code, m.message)) }
-                else pending.remove(m.reqId)?.completeExceptionally(RequestException(m.code, m.message))
+                else pending.remove(m.reqId)?.completeExceptionally(RequestException(m.code, m.message)) ?: terms.onMessage(m)
             is HostMessage.LineScreen -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.LineHistory -> pending.remove(m.reqId)?.complete(m)
+            is HostMessage.Ack -> pending.remove(m.reqId)?.complete(m)
+            is HostMessage.Workspace -> {
+                val step = workspaceState.apply(m)
+                set { copy(workspace = step.view) }
+                m.terms.forEach { terms.termLive(it.addr) }
+            }
+            is HostMessage.WorkspacePatch -> {
+                val step = workspaceState.apply(m)
+                if (step.sync) send(ClientMessage.WorkspaceSync)
+                if (step.view !== state.value.workspace) {
+                    set { copy(workspace = step.view) }
+                    m.terms?.forEach { terms.termLive(it.addr) }
+                }
+            }
+            is HostMessage.TermAttached, is HostMessage.TermClosed -> terms.onMessage(m)
         }
     }
 
@@ -377,6 +428,30 @@ class CallClient(
     /** Asks the host for a fresh snapshot. */
     fun sync() {
         scope.launch { send(ClientMessage.Sync) }
+    }
+
+    /**
+     * Whether [addr] is in the middle with the app in front and the screen on (`term.looking`). Looking
+     * at another terminal stops looking at the last; the host hears it again after a reconnect.
+     */
+    fun setLooking(addr: String, looking: Boolean) {
+        scope.launch {
+            val current = lookingAt
+            if (looking) {
+                if (current == addr) return@launch
+                if (current != null) send(ClientMessage.TermLooking(current, false))
+                lookingAt = addr
+                send(ClientMessage.TermLooking(addr, true))
+            } else if (current == addr) {
+                lookingAt = null
+                send(ClientMessage.TermLooking(addr, false))
+            }
+        }
+    }
+
+    /** Marks [addr] unread and/or (un)pins it (`term.mark`, answered by `ack`). Throws [RequestException]. */
+    suspend fun markTerm(addr: String, unread: Boolean = false, pinned: Boolean? = null, timeoutMs: Long = REQUEST_TIMEOUT_MS) {
+        request(timeoutMs) { ClientMessage.TermMark(it, addr, unread.takeIf { u -> u }, pinned) }
     }
 
     fun close() {

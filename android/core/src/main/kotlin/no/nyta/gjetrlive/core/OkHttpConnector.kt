@@ -18,6 +18,8 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import okio.ByteString
+import okio.ByteString.Companion.toByteString
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -42,6 +44,8 @@ class OkHttpConnector(
         return withTimeout(timeoutMs) {
             suspendCancellableCoroutine { cont ->
                 val incoming = Channel<HostMessage>(Channel.UNLIMITED)
+                // Bounded by hc's credit (256 KiB per stream, at most 4 streams), not by this channel.
+                val binary = Channel<ByteArray>(Channel.UNLIMITED)
                 val linkRef = AtomicReference<Link?>(null)
                 val listener = object : WebSocketListener() {
                     override fun onOpen(webSocket: WebSocket, response: Response) {
@@ -61,7 +65,7 @@ class OkHttpConnector(
                             val reply = try { Protocol.json.parseToJsonElement(text).jsonObject } catch (_: Exception) { null }
                             val ok = (reply?.get("ok") as? JsonPrimitive)?.booleanOrNull
                             if (ok == true) {
-                                val l = Link(webSocket, incoming)
+                                val l = Link(webSocket, incoming, binary)
                                 linkRef.set(l)
                                 if (cont.isActive) cont.resume(l) else l.close()
                             } else {
@@ -78,6 +82,11 @@ class OkHttpConnector(
                         }
                     }
 
+                    override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                        // Binary before the auth reply means nothing; after it, terminal frames.
+                        if (linkRef.get() != null) binary.trySend(bytes.toByteArray())
+                    }
+
                     override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                         webSocket.close(1000, null)
                         closed(IOException("closed during connect: $code $reason"))
@@ -91,6 +100,7 @@ class OkHttpConnector(
 
                     private fun closed(error: IOException) {
                         incoming.close()
+                        binary.close()
                         if (linkRef.get() == null && cont.isActive) cont.resumeWithException(error)
                     }
                 }
@@ -100,16 +110,26 @@ class OkHttpConnector(
         }
     }
 
-    private class Link(private val ws: WebSocket, private val channel: Channel<HostMessage>) : HostLink {
+    private class Link(
+        private val ws: WebSocket,
+        private val channel: Channel<HostMessage>,
+        private val binaryChannel: Channel<ByteArray>,
+    ) : HostLink {
         override val incoming: Flow<HostMessage> = channel.receiveAsFlow()
+        override val binary: Flow<ByteArray> = binaryChannel.receiveAsFlow()
 
         override suspend fun send(message: ClientMessage) {
             if (!ws.send(Protocol.encodeClientText(message))) throw IOException("link closed")
         }
 
+        override suspend fun sendBinary(bytes: ByteArray) {
+            if (!ws.send(bytes.toByteString())) throw IOException("link closed")
+        }
+
         override fun close() {
             ws.close(1000, "closed")
             channel.close()
+            binaryChannel.close()
         }
     }
 }

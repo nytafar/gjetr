@@ -68,30 +68,49 @@ class FakeConnector : HostConnector {
         return FakeLink().also { current = it }
     }
 
+    /** Binary messages the client sent, oldest first, across links. */
+    val sentBinary: MutableList<ByteArray> = java.util.Collections.synchronizedList(mutableListOf())
+
     fun deliver(message: HostMessage) {
         val link = current ?: error("no link to deliver on")
         link.channel.trySend(message)
     }
 
+    fun deliverBinary(bytes: ByteArray) {
+        val link = current ?: error("no link to deliver on")
+        link.binaryChannel.trySend(bytes)
+    }
+
     /** Closes the current link from the host side and keeps connect() failing until up = true. */
     fun drop() {
         up = false
-        current?.channel?.close()
+        current?.let {
+            it.channel.close()
+            it.binaryChannel.close()
+        }
         current = null
     }
 
     private inner class FakeLink : HostLink {
         val channel = Channel<HostMessage>(Channel.UNLIMITED)
+        val binaryChannel = Channel<ByteArray>(Channel.UNLIMITED)
         val isClosed: Boolean get() = channel.isClosedForSend
         override val incoming: Flow<HostMessage> = channel.receiveAsFlow()
+        override val binary: Flow<ByteArray> = binaryChannel.receiveAsFlow()
 
         override suspend fun send(message: ClientMessage) {
             if (isClosed) throw IOException("link closed")
             sent.add(message)
         }
 
+        override suspend fun sendBinary(bytes: ByteArray) {
+            if (isClosed) throw IOException("link closed")
+            sentBinary.add(bytes)
+        }
+
         override fun close() {
             channel.close()
+            binaryChannel.close()
             if (current === this) current = null
         }
     }
