@@ -1,0 +1,7 @@
+{
+  "name": "@gjetr-live/herdr-mod",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "vitest run --root ../.. apps/herdr-mod", "check": "herdr-app check mod" }
+}

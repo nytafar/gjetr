@@ -67,4 +67,12 @@ describe('gjetr-live serve --fake', () => {
 		const local = await wsConnect()(formatEndpoint(host.endpoints[0]!, host.localToken), { kind: 'local', name: 'desk' });
 		local.close();
 	});
+
+	it('keeps the local token across a restart, so local clients can reconnect', async () => {
+		host = await serve({ fake: true, hosts: ['127.0.0.1'], port: 0, config: DEFAULT_CONFIG, log: () => {} });
+		const first = host.localToken;
+		await host.stop();
+		host = await serve({ fake: true, hosts: ['127.0.0.1'], port: 0, config: DEFAULT_CONFIG, log: () => {} });
+		expect(host.localToken).toBe(first);
+	});
 });

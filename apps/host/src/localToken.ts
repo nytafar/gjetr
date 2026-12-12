@@ -1,15 +1,20 @@
 // A host-local token for clients on the same machine (CLI, local mode, herdr mod).
 // Written to <runtimeDir>/local.token with mode 0600 at serve start.
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Device } from '@gjetr-live/protocol';
 import { runtimeDir } from './platform.ts';
 
 export const localTokenPath = (dir = runtimeDir()) => join(dir, 'local.token');
 
+/** The host-local token: kept across host restarts, so a running local client can reconnect. */
 export function createLocalToken(dir = runtimeDir()): string {
 	mkdirSync(dir, { recursive: true, mode: 0o700 });
+	if (existsSync(localTokenPath(dir))) {
+		const kept = readFileSync(localTokenPath(dir), 'utf8').trim();
+		if (kept.length >= 24) return kept;
+	}
 	const token = randomBytes(24).toString('base64url');
 	writeFileSync(localTokenPath(dir), token + '\n', { mode: 0o600 });
 	return token;
