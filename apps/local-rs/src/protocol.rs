@@ -247,6 +247,9 @@ pub enum LineEvent {
         state: DelegationState,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         text: Option<String>,
+        /// What the CoS says happened (sent, started, done, checked, waiting, failed); kept as text so new words decode.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        outcome: Option<String>,
     },
     #[serde(rename_all = "camelCase")]
     Attention {
@@ -277,6 +280,8 @@ pub struct HistoryItem {
     pub delegation_id: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unheard: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
