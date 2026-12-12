@@ -1,5 +1,5 @@
 // Ported from agentic-wear, wear/src/main/java/io/github/sirbughunter/agenticwear/live/CompleteVoiceOffer.kt:6-25
-// (https://github.com/sirbughunter/agentic-wear, Apache-2.0). Changes: no "native offer" exception;
+// (https://github.com/Bughunter-Geek/agentic-wear, Apache-2.0). Changes: no "native offer" exception;
 // the candidate check is a pure function so it can be tested here.
 package no.nyta.gjetrlive.core
 

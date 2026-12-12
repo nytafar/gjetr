@@ -5,5 +5,7 @@ and Apache-2.0 sources are ported. Paths are relative to each repository root.
 
 | Our file | Source | License |
 |---|---|---|
-| `core/src/main/kotlin/no/nyta/gjetrlive/core/CompleteOffer.kt` | agentic-wear (github.com/sirbughunter/agentic-wear), `wear/src/main/java/io/github/sirbughunter/agenticwear/live/CompleteVoiceOffer.kt` | Apache-2.0 |
+| `core/src/main/kotlin/no/nyta/gjetrlive/core/CompleteOffer.kt` | agentic-wear (github.com/Bughunter-Geek/agentic-wear), `wear/src/main/java/io/github/sirbughunter/agenticwear/live/CompleteVoiceOffer.kt` | Apache-2.0 |
+| `android-call/src/main/kotlin/no/nyta/gjetrlive/call/WebRtcMediaPeer.kt` | zeron (github.com/zeronsh/zeron), `apps/android/app/src/main/java/sh/zeron/android/voice/VoicePeer.kt:62-168, 191-220, 274-314`; focus rule from agentic-wear, `wear/src/main/java/io/github/sirbughunter/agenticwear/live/LiveAudioFocusPolicy.kt:3-50` | MIT; Apache-2.0 |
+| `android-call/src/main/kotlin/no/nyta/gjetrlive/call/CallNotifications.kt` | agentic-wear, `wear/src/main/java/io/github/sirbughunter/agenticwear/live/LiveVoiceService.kt:704-731` | Apache-2.0 |
 | `gradlew`, `gradlew.bat`, `gradle/wrapper/` | Gradle 8.14.3 wrapper, via livesync-native (ours) | Apache-2.0 |
