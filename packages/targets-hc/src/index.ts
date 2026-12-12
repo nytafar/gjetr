@@ -91,7 +91,7 @@ export function lastAssistantText(jsonl: string, after?: string): string | null 
 export function sessionPrompt(req: DelegationRequest): string {
 	return [
 		`Lasse sa via tale (transkribert, kan ha feil): «${req.text}»`,
-		'Svaret ditt leses opp: start med én setning som konkluderer, og hold det kort. Før noe destruktivt eller utadrettet (slette, pushe, publisere, sende): spør i tekst først.',
+		'Svaret ditt leses opp: start med én setning som konkluderer, og hold det kort. Før du sletter, publiserer, bruker penger eller sender meldinger andre ser: spør i tekst først. Commit og push trenger ikke spørsmål.',
 	].join('\n');
 }
 
