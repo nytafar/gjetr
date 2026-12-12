@@ -687,7 +687,7 @@ describe('instructions', () => {
 });
 
 describe('continuity', () => {
-	it('seeds a new call with open tasks and recent lines from the log', async () => {
+	it('seeds a new call with one background item: what was said before, what the voice said, what is open', async () => {
 		const at = '2026-12-12T09:00:00.000Z';
 		const t = setup({
 			initialLog: [
@@ -698,11 +698,12 @@ describe('continuity', () => {
 		});
 		const d = await t.connect();
 		await t.call(d);
-		expect(t.voice.last().request.seed).toEqual([
-			{ role: 'developer', text: '[OPPGAVE] Start en agent i prosjekt A' },
-			{ role: 'user', text: 'Start en agent i prosjekt A' },
-			{ role: 'assistant', text: 'Sendt videre.' },
-		]);
+		expect(t.voice.last().request.seed).toEqual([{
+			role: 'developer',
+			text: 'Fra forrige samtale (bakgrunn, ikke nye forespørsler): «Start en agent i prosjekt A»\n'
+				+ 'Allerede sagt: «Sendt videre.»\n'
+				+ 'Åpent: «Start en agent i prosjekt A»',
+		}]);
 	});
 });
 
