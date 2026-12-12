@@ -60,6 +60,18 @@ data class ClientState(
     val hostFeatures: List<String> = emptyList(),
     /** The workspace (spec 04, 4.2) once the host has sent it; null without the `workspace` feature. */
     val workspace: WorkspaceView? = null,
+    /** The host's «Krev trykk for godkjenning» (`host.settings`); null until the host has said. */
+    val requireTap: Boolean? = null,
+)
+
+/** What is in the middle, for `ui.focus` (spec 04, 4.7; spec 05, 7). */
+data class Focus(
+    val view: FocusView,
+    val addr: String? = null,
+    val lineId: String? = null,
+    val turnId: String? = null,
+    val requestId: String? = null,
+    val following: Boolean? = null,
 )
 
 class CallClient(
@@ -79,6 +91,7 @@ class CallClient(
         const val MAX_CAPTIONS = 20
         const val DEFAULT_GRACE_MS = 30_000L
         const val REQUEST_TIMEOUT_MS = 10_000L
+        const val FOCUS_QUIET_MS = 300L
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -122,6 +135,19 @@ class CallClient(
             }
         }
     }, clock, newId)
+
+    /** Økt on this client's link (spec 05, 4.5-4.6). */
+    val sessions: Sessions = Sessions(this.scope, object : Sessions.Port {
+        override val ready: Boolean get() = this@CallClient.ready
+        override val enabled: Boolean get() = Feature.SESSION.wire in state.value.hostFeatures
+        override suspend fun send(message: ClientMessage) = this@CallClient.send(message)
+        override fun newId(): String = this@CallClient.newId()
+        override suspend fun request(timeoutMs: Long, make: (String) -> ClientMessage): HostMessage = this@CallClient.request(timeoutMs, make)
+    }, clock)
+
+    private var focus: Focus? = null
+    private var focusRev = 0
+    private var focusJob: Job? = null
 
     @Volatile private var closed = false
 
@@ -184,6 +210,7 @@ class CallClient(
                 set { copy(link = LinkState.DOWN) }
                 failPending("link-lost", "lost the host")
                 terms.linkLost()
+                sessions.linkLost()
                 workspaceState.linkLost()
                 if (state.value.call != null) startGrace()
                 scheduleRetry()
@@ -240,7 +267,9 @@ class CallClient(
                 val mine = state.value.call
                 set { copy(link = LinkState.UP, host = m.host, lines = m.snapshot.lines, hostFeatures = m.features ?: emptyList()) }
                 lookingAt?.let { send(ClientMessage.TermLooking(it, true)) }
+                focus?.let { sendFocus(it) }
                 terms.welcomed()
+                sessions.welcomed()
                 if (mine != null && mine.phase != CallPhase.STARTING && m.snapshot.calls.none { it.callId == mine.callId }) {
                     endLocally(ClientError("call-gone", "the call ended while the link was down"))
                 }
@@ -287,10 +316,19 @@ class CallClient(
             // An error that answers a request goes to that request only (also when it has timed out).
             is HostMessage.Error ->
                 if (m.reqId == null) set { copy(lastError = ClientError(m.code, m.message)) }
-                else pending.remove(m.reqId)?.completeExceptionally(RequestException(m.code, m.message)) ?: terms.onMessage(m)
+                else pending.remove(m.reqId)?.completeExceptionally(RequestException(m.code, m.message))
+                    ?: (terms.onMessage(m) || sessions.onMessage(m))
             is HostMessage.LineScreen -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.LineHistory -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.Ack -> pending.remove(m.reqId)?.complete(m)
+            is HostMessage.SessionPage -> pending.remove(m.reqId)?.complete(m)
+            is HostMessage.SessionAnswered -> pending.remove(m.reqId)?.complete(m)
+            is HostMessage.TermStarted -> pending.remove(m.reqId)?.complete(m)
+            is HostMessage.SessionCompletions -> pending.remove(m.reqId)?.complete(m)
+            is HostMessage.SessionItemData -> pending.remove(m.reqId)?.complete(m)
+            is HostMessage.SessionSnapshot, is HostMessage.SessionPatch, is HostMessage.SessionClosed -> sessions.onMessage(m)
+            is HostMessage.HostSettings -> set { copy(requireTap = m.requireTap) }
+            is HostMessage.UiNavigate -> Unit // phase 3
             is HostMessage.Workspace -> {
                 val step = workspaceState.apply(m)
                 set { copy(workspace = step.view) }
@@ -452,6 +490,52 @@ class CallClient(
     /** Marks [addr] unread and/or (un)pins it (`term.mark`, answered by `ack`). Throws [RequestException]. */
     suspend fun markTerm(addr: String, unread: Boolean = false, pinned: Boolean? = null, timeoutMs: Long = REQUEST_TIMEOUT_MS) {
         request(timeoutMs) { ClientMessage.TermMark(it, addr, unread.takeIf { u -> u }, pinned) }
+    }
+
+    // ---------- spec 04 phase 2: start, stop, decide, settings, focus ----------
+
+    /** Starts an agent or a shell (`term.start`); returns `term.started`. Throws [RequestException]. */
+    suspend fun startTerm(start: (String) -> ClientMessage.TermStart, timeoutMs: Long = 30_000): HostMessage.TermStarted =
+        request(timeoutMs) { start(it) } as HostMessage.TermStarted
+
+    /** Interrupts or kills (and removes) a terminal (`term.stop`). Throws [RequestException]. */
+    suspend fun stopTerm(addr: String, how: StopHow, timeoutMs: Long = 20_000) {
+        request(timeoutMs) { ClientMessage.TermStop(it, addr, how) }
+    }
+
+    /**
+     * Godkjenn/Avslå from the notification (`term.decide`). Returns the host's answer (`ack` or
+     * `session.answered`). Throws [RequestException]; `request-gone` means someone answered first.
+     */
+    suspend fun decide(addr: String, requestId: String, decision: Decision, timeoutMs: Long = REQUEST_TIMEOUT_MS): HostMessage =
+        request(timeoutMs) { ClientMessage.TermDecide(it, addr, requestId, decision) }
+
+    /** Sets «Krev trykk for godkjenning» on the host. The host's `host.settings` updates [ClientState.requireTap]. */
+    suspend fun setRequireTap(on: Boolean, timeoutMs: Long = REQUEST_TIMEOUT_MS) {
+        request(timeoutMs) { ClientMessage.HostSetting(it, on) }
+    }
+
+    /**
+     * What is in the middle now. Each change bumps the rev; `ui.focus` goes after [FOCUS_QUIET_MS] of quiet,
+     * only to a host with `ui`, and again after each welcome.
+     */
+    fun setFocus(f: Focus?) {
+        scope.launch {
+            if (f == focus) return@launch
+            focus = f
+            focusRev++
+            focusJob?.cancel()
+            if (f == null) return@launch
+            focusJob = scope.launch {
+                clock.sleep(FOCUS_QUIET_MS)
+                sendFocus(f)
+            }
+        }
+    }
+
+    private suspend fun sendFocus(f: Focus) {
+        if (Feature.UI.wire !in state.value.hostFeatures) return
+        send(ClientMessage.UiFocus(focusRev, f.view, f.addr, f.lineId, f.turnId, f.requestId, f.following))
     }
 
     fun close() {

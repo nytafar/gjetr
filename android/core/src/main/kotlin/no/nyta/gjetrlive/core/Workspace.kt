@@ -59,10 +59,6 @@ data class TermSize(@Serializable(with = StrictInt::class) val cols: Int, @Seria
     init { require(cols >= 0 && rows >= 0) { "cols and rows must be >= 0" } }
 }
 
-/** Which native view a terminal offers (phase 2). */
-@Serializable
-enum class SessionFormat { @SerialName("claude-code") CLAUDE_CODE }
-
 /**
  * One hc terminal. [addr] is `t7`, or `mac/t7` on a machine the host's core added. [machine] is the
  * host's name (welcome.host.name) for its own terminals. [lineId] is set when the terminal can be called.
@@ -87,7 +83,12 @@ data class Term(
     @Serializable(with = StrictBoolean::class) val pinned: Boolean,
     val statusAt: String? = null,
     val lineId: String? = null,
-    val session: SessionFormat? = null,
+    /** Økt is offered (spec 05, 4.5): Claude Code with its session hook, or managed Codex. */
+    val session: SessionAgent? = null,
+    /** Why Økt isn't offered, when the agent is known (plain Codex, no hook, another machine). */
+    val sessionWhy: String? = null,
+    /** The waiting request in short, while the agent is blocked (spec 05, 4.8). */
+    val request: TermRequest? = null,
     val size: TermSize? = null,
 ) {
     init {

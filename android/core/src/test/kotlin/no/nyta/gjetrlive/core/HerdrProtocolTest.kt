@@ -69,7 +69,7 @@ class HerdrProtocolTest {
         assertEquals(TermAttention.BLOCKED, t.attention)
         assertEquals("approve Bash: rm -rf build", t.status?.msg)
         assertEquals(TermSize(120, 40), t.size)
-        assertEquals(SessionFormat.CLAUDE_CODE, t.session)
+        assertEquals(SessionAgent.CLAUDE_CODE, t.session)
         assertEquals(false, ws.terms[1].isAgent)
     }
 
@@ -91,7 +91,7 @@ class HerdrProtocolTest {
         rejected { host("""{"v":1,"t":"workspace","rev":3,"machines":[],"spaces":[],"terms":[${shell.replace("\"turn\":0", "\"turn\":1.5")}]}""") }
         rejected { host("""{"v":1,"t":"workspace","rev":3,"machines":[],"spaces":[],"terms":[${shell.replace("\"t9\"", "\"\"")}]}""") }
         rejected { host("""{"v":1,"t":"workspace","rev":3,"machines":[],"spaces":[{"id":"s","name":"n","folder":"/","tabs":[{"id":"t","name":""}]}],"terms":[]}""") }
-        rejected { host("""{"v":1,"t":"workspace","rev":3,"machines":[],"spaces":[],"terms":[${fullTerm.replace("\"claude-code\",\"size\"", "\"codex\",\"size\"")}]}""") }
+        rejected { host("""{"v":1,"t":"workspace","rev":3,"machines":[],"spaces":[],"terms":[${fullTerm.replace("\"claude-code\",\"size\"", "\"pi\",\"size\"")}]}""") }
         rejected { host("""{"v":1,"t":"workspace.patch","rev":-1}""") }
         rejected { host("""{"v":1,"t":"workspace","rev":3,"spaces":[],"terms":[]}""") }
     }
