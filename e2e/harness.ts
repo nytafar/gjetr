@@ -1,6 +1,6 @@
 // Starts a real host and the local app as child processes, in a temp state/runtime/config dir.
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -77,8 +77,18 @@ export interface LocalApp {
 	stop(): Promise<void>;
 }
 
-export async function startLocal(e: Env, args: string[]): Promise<LocalApp> {
-	const child = spawn(process.execPath, [join(ROOT, 'apps/local/bin/gjetr-live-local.mjs'), ...args], { env: e.env, stdio: ['ignore', 'pipe', 'pipe'] });
+/** The Rust local client: $GJETR_LIVE_LOCAL_BIN, else the release build, else the debug build. */
+export function rustLocalBin(): string {
+	const candidates = [process.env.GJETR_LIVE_LOCAL_BIN, join(ROOT, 'apps/local-rs/target/release/gjetr-live-local'), join(ROOT, 'apps/local-rs/target/debug/gjetr-live-local')];
+	const bin = candidates.find((c) => c && existsSync(c));
+	if (!bin) throw new Error('the Rust local client is not built: cargo build --release --manifest-path apps/local-rs/Cargo.toml');
+	return bin;
+}
+
+/** Starts a local-mode client: the Electron app (default here, it is also the simulated phone) or the Rust one. */
+export async function startLocal(e: Env, args: string[], opts: { client?: 'electron' | 'rust' } = {}): Promise<LocalApp> {
+	const [cmd, argv] = opts.client === 'rust' ? [rustLocalBin(), args] : [process.execPath, [join(ROOT, 'apps/local/bin/gjetr-live-local.mjs'), ...args]];
+	const child = spawn(cmd, argv, { env: e.env, stdio: ['ignore', 'pipe', 'pipe'] });
 	child.stdout.on('data', (d) => e.logs.push(`[local] ${d}`));
 	child.stderr.on('data', (d) => e.logs.push(`[local] ${d}`));
 	e.children.push(child);
