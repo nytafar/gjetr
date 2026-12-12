@@ -29,7 +29,7 @@ class OkHttpConnectorTest {
     private val welcome = """{"v":1,"t":"welcome","protocol":1,"host":{"id":"h","name":"h","version":"0"},""" +
         """"mediaPlan":{"kind":"webrtc","dataChannels":["oai-events"]},"limits":{"linkGraceMs":30000},"snapshot":{"lines":[],"calls":[]}}"""
 
-    private fun host(accept: Boolean) {
+    private fun host(accept: Boolean, closeAfterWelcome: Boolean = false) {
         server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
             override fun onMessage(webSocket: WebSocket, text: String) {
                 received.add(text)
@@ -39,6 +39,7 @@ class OkHttpConnectorTest {
                         webSocket.send("""{"v":1,"t":"bogus"}""")
                         webSocket.send("""{"v":1,"t":"lines","lines":[{"id":"x"}]}""")
                         webSocket.send(welcome)
+                        if (closeAfterWelcome) webSocket.close(1000, "bye")
                     } else {
                         webSocket.send("""{"ok":false,"error":"unknown device"}""")
                     }
@@ -73,6 +74,14 @@ class OkHttpConnectorTest {
 
         link.close()
         assertEquals(emptyList<HostMessage>(), withTimeout(5_000) { link.incoming.toList() })
+    }
+
+    @Test
+    fun `the host closing the socket ends incoming`() = runBlocking {
+        host(accept = true, closeAfterWelcome = true)
+        val link = withTimeout(5_000) { OkHttpConnector().connect(endpoint(), LocalDevice(DeviceKind.PHONE, "p")) }
+        val all = withTimeout(5_000) { link.incoming.toList() }
+        assertTrue(all.single() is HostMessage.Welcome)
     }
 
     @Test
