@@ -51,6 +51,29 @@ data class Composer(val mode: SendMode, val why: String? = null) {
     }
 }
 
+/** What became of an answer (card or notification), from the host's reply (spec 05, 4.3, 4.8). */
+sealed interface AnswerResult {
+    /** It went to the agent; [what] says what in words («Tillat (accept)»), when the host said. */
+    data class Sent(val what: String?) : AnswerResult
+    /** Someone answered first, or the request is no longer the one waiting: «Allerede besvart». */
+    data object Gone : AnswerResult
+    /** Not sent; [why] is the host's reason, when it gave one. */
+    data class Failed(val why: String?) : AnswerResult
+
+    companion object {
+        /** `session.answered`: sent only when ok; `gone` is «Allerede besvart»; anything else failed. */
+        fun of(m: no.nyta.gjetrlive.core.HostMessage.SessionAnswered): AnswerResult = when {
+            m.outcome == no.nyta.gjetrlive.core.AnswerOutcome.GONE -> Gone
+            m.ok -> Sent(m.sent)
+            else -> Failed(m.error ?: m.outcome?.name?.lowercase())
+        }
+
+        /** An `error` reply: `request-gone` is «Allerede besvart»; the rest failed with the host's message. */
+        fun of(e: no.nyta.gjetrlive.core.RequestException): AnswerResult =
+            if (e.code == "request-gone") Gone else Failed(e.message?.takeIf { it.isNotBlank() } ?: e.code)
+    }
+}
+
 /** A button on the waiting card. */
 data class CardAction(val label: String, val decision: CodexDecision? = null, val trust: Boolean = false, val primary: Boolean = false)
 

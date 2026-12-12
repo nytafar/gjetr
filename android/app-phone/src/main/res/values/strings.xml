@@ -277,6 +277,7 @@
     <string name="okt_sending_answer">Sender svaret…</string>
     <string name="okt_sent_answer">Sendt: %1$s</string>
     <string name="okt_request_gone">Allerede besvart</string>
+    <string name="okt_answer_failed">Svaret ble ikke sendt</string>
     <string name="okt_allow">Tillat</string>
     <string name="okt_allow_session">Tillat for økta</string>
     <string name="okt_allow_always">Tillat alltid</string>

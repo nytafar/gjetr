@@ -2,6 +2,9 @@ package no.nyta.gjetrlive.phone.session
 
 import kotlinx.coroutines.runBlocking
 import no.nyta.gjetrlive.core.Answerable
+import no.nyta.gjetrlive.core.AnswerOutcome
+import no.nyta.gjetrlive.core.HostMessage
+import no.nyta.gjetrlive.core.RequestException
 import no.nyta.gjetrlive.core.AnswerableNow
 import no.nyta.gjetrlive.core.CodexDecision
 import no.nyta.gjetrlive.core.CodexRequestState
@@ -128,6 +131,18 @@ class SessionLogicTest {
         assertEquals(listOf("Tillat", "Tillat alltid", "Avslå"), WaitingCards.actions(real).map { it.label })
         assertEquals(emptyList<CardAction>(), WaitingCards.actions(cmd.copy(answerable = Answerable(AnswerableNow.TERMINAL, voice = false))))
         assertEquals("kjør npm test", WaitingCards.summary(cmd))
+    }
+
+    @Test
+    fun `an answer is «Sendt» only when the host sent it`() {
+        val answered = { ok: Boolean, outcome: AnswerOutcome?, error: String? -> HostMessage.SessionAnswered("r", ok, sent = "Tillat (accept)".takeIf { ok }, outcome = outcome, error = error) }
+        assertEquals(AnswerResult.Sent("Tillat (accept)"), AnswerResult.of(answered(true, AnswerOutcome.SENT, null)))
+        assertEquals(AnswerResult.Gone, AnswerResult.of(answered(false, AnswerOutcome.GONE, "Allerede besvart")))
+        assertEquals(AnswerResult.Failed("Lenka falt"), AnswerResult.of(answered(false, AnswerOutcome.UNCERTAIN, "Lenka falt")))
+        assertEquals(AnswerResult.Failed("refused"), AnswerResult.of(answered(false, AnswerOutcome.REFUSED, null)))
+        assertEquals(AnswerResult.Gone, AnswerResult.of(RequestException("request-gone", "Allerede besvart")))
+        assertEquals(AnswerResult.Failed("Lenka til Codex er nede"), AnswerResult.of(RequestException("unavailable", "Lenka til Codex er nede")))
+        assertEquals(AnswerResult.Failed("tap-required"), AnswerResult.of(RequestException("tap-required", "")))
     }
 
     @Test

@@ -65,22 +65,27 @@ fun WaitingCard(
     var sent by rememberSaveable(pending.id) { mutableStateOf<String?>(null) }
     var error by rememberSaveable(pending.id) { mutableStateOf<String?>(null) }
     val gone = stringResource(R.string.okt_request_gone)
+    val failed = stringResource(R.string.okt_answer_failed)
 
     fun answer(a: WaitingAnswer, label: String) {
         if (sending) return
         sending = true
         error = null
         scope.launch {
-            try {
-                val r = session.answer(pending.id, a)
-                sent = r.sent ?: label
-                if (!r.ok) error = r.error ?: r.outcome?.name?.lowercase()
+            val result = try {
+                AnswerResult.of(session.answer(pending.id, a))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: RequestException) {
-                error = if (e.code == "request-gone") gone else e.message ?: e.code
+                AnswerResult.of(e)
             } finally {
                 sending = false
+            }
+            // «Sendt» only for an answer that went; gone and failures say so instead.
+            when (result) {
+                is AnswerResult.Sent -> sent = result.what ?: label
+                AnswerResult.Gone -> error = gone
+                is AnswerResult.Failed -> error = result.why?.let { "$failed: $it" } ?: failed
             }
         }
     }

@@ -34,6 +34,7 @@ import no.nyta.gjetrlive.core.RequestException
 import no.nyta.gjetrlive.core.SessionView
 import no.nyta.gjetrlive.core.Term
 import no.nyta.gjetrlive.core.TextPhase
+import no.nyta.gjetrlive.phone.session.AnswerResult
 import no.nyta.gjetrlive.phone.session.Words
 
 object AgentNotifications {
@@ -175,18 +176,22 @@ class DecideWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             show(context.getString(R.string.notify_not_sent, context.getString(R.string.link_down, "")))
             return Result.failure()
         }
-        return try {
+        val result = try {
             val answer = client.decide(addr, request, decision)
-            val sent = (answer as? HostMessage.SessionAnswered)?.sent
-                ?: context.getString(if (decision == Decision.APPROVE) R.string.notify_approve else R.string.notify_deny)
-            show(context.getString(R.string.okt_sent_answer, sent))
-            Result.success()
+            (answer as? HostMessage.SessionAnswered)?.let { AnswerResult.of(it) } ?: AnswerResult.Sent(null)
         } catch (e: RequestException) {
-            show(
-                if (e.code == "request-gone") context.getString(R.string.okt_request_gone)
-                else context.getString(R.string.notify_not_sent, e.message ?: e.code),
-            )
-            Result.success()
+            AnswerResult.of(e)
         }
+        show(
+            when (result) {
+                is AnswerResult.Sent -> context.getString(
+                    R.string.okt_sent_answer,
+                    result.what ?: context.getString(if (decision == Decision.APPROVE) R.string.notify_approve else R.string.notify_deny),
+                )
+                AnswerResult.Gone -> context.getString(R.string.okt_request_gone)
+                is AnswerResult.Failed -> context.getString(R.string.notify_not_sent, result.why ?: context.getString(R.string.okt_answer_failed))
+            },
+        )
+        return Result.success()
     }
 }
