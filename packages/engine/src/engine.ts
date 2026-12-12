@@ -34,6 +34,7 @@ import {
 	type VoiceProvider,
 	type VoiceSession,
 } from './ports.ts';
+import { nearlySame, normaliseRequest } from './same.ts';
 import { speakable } from './speakable.ts';
 
 export interface LiveEngine {
@@ -70,7 +71,21 @@ interface SpeechItem {
 	delegationId?: string;
 	/** Last chunk of its delegation: log `said` once spoken. */
 	last: boolean;
+	/** First chunk: `answer` is the whole result, checked against what was just said. */
+	first: boolean;
+	answer: string;
+	/** Older results for the same request that this one replaces: heard when it is. */
+	covers: string[];
 	enqueuedAt: number;
+}
+
+/** A distinct request handed off on a call. */
+interface Request {
+	delegationId: string;
+	/** When its result came; unset while it runs. */
+	doneAt?: number;
+	/** Repeats that joined it. */
+	joined: number;
 }
 
 interface Call {
@@ -91,6 +106,17 @@ interface Call {
 	cancelGrace?: () => void;
 	cancelPump?: () => void;
 	queue: SpeechItem[];
+	/** Requests handed off on this call, by normalised text: a repeat joins the one here. */
+	requests: Map<string, Request>;
+	/** Lasse's utterances so far (a new user transcript item counts one). */
+	turn: number;
+	lastUserItem?: string;
+	/** The utterance each request on this call was handed off in. */
+	turnOf: Map<string, number>;
+	/** The utterance of the latest distinct handoff: results for requests from before it are stale. */
+	latestTurn?: number;
+	/** What the voice said lately, to not say it again. */
+	heard: Array<{ text: string; at: number }>;
 	lastTranscriptAt: number;
 	busyUntil: number;
 	saying: boolean;
@@ -116,6 +142,10 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 	const entries = new Map<string, LogEntry[]>();
 	const seenDelegations = new Set<string>();
 	const pending = new Map<string, { lineId: string; asker?: Conn }>();
+	/** Running requests handed off on a call, so their result can mark them done. */
+	const requestOf = new Map<string, Request>();
+	/** Normalised request text per delegation: results for the same request replace each other. */
+	const requestKeys = new Map<string, string>();
 	const endedCalls = new Map<string, EndReason>();
 	let active: Call | null = null;
 	let gen = 0;
@@ -269,7 +299,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		const call: Call = {
 			callId: msg.callId, lineId: line.id, deviceId: conn.device.id, gen: ++gen, since: iso(),
 			phase: 'connecting', ended: false, connected: false, held: false, abort: new AbortController(),
-			queue: [], lastTranscriptAt: 0, busyUntil: 0, saying: false,
+			queue: [], requests: new Map(), turn: 0, turnOf: new Map(), heard: [], lastTranscriptAt: 0, busyUntil: 0, saying: false,
 		};
 		active = call;
 		await emit({ at: iso(), lineId: call.lineId, kind: 'call-start', callId: call.callId, deviceId: call.deviceId });
@@ -319,14 +349,23 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		return speakUnheard(call);
 	}
 
-	/** Queues the line's unheard results on the call (after connect, or when taken off hold). */
+	/**
+	 * Queues the line's unheard results on the call (after connect, or when taken off hold). Of
+	 * several results for the same request only the newest is queued; it covers the older ones.
+	 */
 	function speakUnheard(call: Call): Promise<void> {
 		return lineEntries(call.lineId).then((list) => {
 			if (call.ended || call.held) return;
-			for (const u of foldLine(list).unheard) {
-				if (call.queue.some((q) => q.delegationId === u.delegationId)) continue;
-				enqueue(call, u.text, u.delegationId);
+			const queued = new Set(call.queue.flatMap((q) => (q.delegationId ? [q.delegationId, ...q.covers] : [])));
+			const unheard = foldLine(list).unheard.filter((u) => !queued.has(u.delegationId));
+			const newest = new Map<string, { delegationId: string; text: string; covers: string[] }>();
+			for (const u of unheard) {
+				const key = requestKey(call.lineId, u.delegationId) ?? `#${u.delegationId}`;
+				const older = newest.get(key);
+				newest.delete(key); // re-insert: the newest decides the order
+				newest.set(key, { delegationId: u.delegationId, text: u.text, covers: older ? [...older.covers, older.delegationId] : [] });
 			}
+			for (const n of newest.values()) enqueue(call, n.text, n.delegationId, n.covers);
 		});
 	}
 
@@ -356,11 +395,16 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 					? { at: iso(), lineId: call.lineId, kind: 'utterance', role: ev.role, text: ev.text, callId: call.callId, ...(call.session ? { providerSessionId: call.session.providerSessionId } : {}), deviceId: call.deviceId }
 					: null;
 				void emit(entry, () => broadcast(lineEvent(call.lineId, event, call.callId)));
+				if (ev.role === 'user' && ev.itemId !== call.lastUserItem) {
+					call.turn++;
+					call.lastUserItem = ev.itemId;
+				}
+				if (ev.role === 'assistant' && ev.final) heardNow(call, ev.text);
 				schedulePump(call);
 				break;
 			}
 			case 'handoff':
-				delegate(call.lineId, ev.id, ev.text, call.callId);
+				handoff(call, ev.id, ev.text);
 				touch(call);
 				break;
 			case 'closed':
@@ -371,10 +415,38 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 
 	// ---------- delegation ----------
 
+	/**
+	 * The voice provider re-emits the handoff for one utterance, each time with a new id (16:17 on
+	 * 12 Dec: 74 times). A handoff with the same normalised text as a request on this call that is
+	 * running, or finished within `handoffJoinMs`, joins it: no new turn, no extra result.
+	 */
+	function handoff(call: Call, delegationId: string, text: string): void {
+		if (seenDelegations.has(delegationId)) return;
+		const key = normaliseRequest(text);
+		const prior = call.requests.get(key);
+		if (prior && (prior.doneAt === undefined || clock.now() - prior.doneAt <= policy.handoffJoinMs)) {
+			seenDelegations.add(delegationId);
+			prior.joined++;
+			void emit({ at: iso(), lineId: call.lineId, kind: 'joined', delegationId, joins: prior.delegationId, callId: call.callId });
+			report('info', `handoff ${delegationId} joins ${prior.delegationId} (${prior.joined} so far)`);
+			return;
+		}
+		const request: Request = { delegationId, joined: 0 };
+		call.requests.set(key, request);
+		requestOf.set(delegationId, request);
+		call.turnOf.set(delegationId, call.turn);
+		call.latestTurn = call.turn;
+		dropStale(call);
+		delegate(call.lineId, delegationId, text, call.callId);
+	}
+
 	function delegate(lineId: string, delegationId: string, text: string, callId?: string, asker?: Conn): void {
 		if (seenDelegations.has(delegationId)) return;
 		seenDelegations.add(delegationId);
 		pending.set(delegationId, { lineId, ...(asker ? { asker } : {}) });
+		requestKeys.set(delegationId, normaliseRequest(text));
+		// Typed during a call on the line: as fresh as what he last said.
+		if (!callId && active && !active.ended && active.lineId === lineId) active.turnOf.set(delegationId, active.turn);
 		void emit(
 			{ at: iso(), lineId, kind: 'delegation', delegationId, text, ...(callId ? { callId } : {}) },
 			() => {
@@ -391,6 +463,11 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 			final = true;
 			const asker = pending.get(delegationId)?.asker;
 			pending.delete(delegationId);
+			const request = requestOf.get(delegationId);
+			if (request) {
+				request.doneAt = clock.now();
+				requestOf.delete(delegationId);
+			}
 			const state = status === 'ok' ? 'done' : status === 'question' ? 'question' : 'failed';
 			void emit({ at: iso(), lineId, kind: 'result', delegationId, text: answer, status }, () => {
 				broadcast(lineEvent(lineId, { type: 'delegation', delegationId, state, text: answer }));
@@ -432,22 +509,103 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 	}
 
 	// ---------- speech queue ----------
+	// The queue never replays: of several results for one request only the newest is spoken; a
+	// result nearly the same as what the voice said within `repeatWindowMs` is counted heard
+	// without being said; and once Lasse has handed off something newer, results for older
+	// requests are not spoken on this call (they stay unheard, to be read in the app).
 
-	function enqueue(call: Call, text: string, delegationId?: string): void {
+	/** The normalised text of the request a delegation answers, from memory or the line's log. */
+	function requestKey(lineId: string, delegationId: string): string | undefined {
+		let key = requestKeys.get(delegationId);
+		if (key === undefined) {
+			const asked = entries.get(lineId)?.find((e) => e.kind === 'delegation' && e.delegationId === delegationId);
+			if (!asked) return undefined;
+			key = normaliseRequest(asked.text ?? '');
+			requestKeys.set(delegationId, key);
+		}
+		return key;
+	}
+
+	/** Asked before the latest handoff on this call (or before the call). */
+	function isStale(call: Call, delegationId: string): boolean {
+		return call.latestTurn !== undefined && (call.turnOf.get(delegationId) ?? -1) < call.latestTurn;
+	}
+
+	function heardNow(call: Call, text: string): void {
+		call.heard.push({ text, at: clock.now() });
+	}
+
+	function saidLately(call: Call, text: string): boolean {
+		const since = clock.now() - policy.repeatWindowMs;
+		call.heard = call.heard.filter((h) => h.at >= since);
+		return call.heard.some((h) => nearlySame(h.text, text));
+	}
+
+	function markSaid(call: Call, delegationIds: string[]): void {
+		for (const delegationId of delegationIds) void emit({ at: iso(), lineId: call.lineId, kind: 'said', delegationId, callId: call.callId });
+		void emit(null, broadcastLines);
+	}
+
+	/** Takes results for requests older than the latest handoff out of the queue. */
+	function dropStale(call: Call): void {
+		const stale = new Set(call.queue.flatMap((q) => (q.delegationId && isStale(call, q.delegationId) ? [q.delegationId] : [])));
+		if (stale.size === 0) return;
+		call.queue = call.queue.filter((q) => !q.delegationId || !stale.has(q.delegationId));
+		report('info', `not speaking ${[...stale].join(', ')}: a newer request came after`);
+	}
+
+	function enqueue(call: Call, text: string, delegationId?: string, covers: string[] = []): void {
+		if (delegationId) {
+			if (isStale(call, delegationId)) {
+				report('info', `not speaking ${delegationId}: a newer request came after`);
+				return;
+			}
+			if (saidLately(call, text)) {
+				report('info', `not speaking ${delegationId}: just said`);
+				markSaid(call, [delegationId, ...covers]);
+				return;
+			}
+			// Older results for the same request still waiting are replaced by this one.
+			const key = requestKey(call.lineId, delegationId);
+			const older = new Set(key === undefined ? [] : call.queue.flatMap((q) =>
+				q.delegationId && q.delegationId !== delegationId && requestKey(call.lineId, q.delegationId) === key ? [q.delegationId] : []));
+			if (older.size > 0) {
+				for (const q of call.queue) if (q.delegationId && older.has(q.delegationId)) covers.push(...q.covers);
+				covers.push(...older);
+				call.queue = call.queue.filter((q) => !q.delegationId || !older.has(q.delegationId));
+				report('info', `${delegationId} replaces ${[...older].join(', ')} in the speech queue`);
+			}
+		}
 		const chunks = speakable(text, { maxChars: policy.maxAnswerChars, maxChunkChars: voice.capabilities().maxSayChars });
 		const now = clock.now();
 		if (chunks.length === 0 && delegationId) {
-			void emit({ at: iso(), lineId: call.lineId, kind: 'said', delegationId, callId: call.callId }, broadcastLines);
+			markSaid(call, [delegationId, ...covers]);
 			return;
 		}
-		chunks.forEach((c, i) => call.queue.push({ text: c, last: i === chunks.length - 1, enqueuedAt: now, ...(delegationId ? { delegationId } : {}) }));
+		const covered = [...new Set(covers)];
+		chunks.forEach((c, i) => call.queue.push({
+			text: c, first: i === 0, last: i === chunks.length - 1, answer: text, covers: covered, enqueuedAt: now,
+			...(delegationId ? { delegationId } : {}),
+		}));
 		schedulePump(call);
+	}
+
+	/** Before a result is begun: drop it if it has gone stale or was said meanwhile. */
+	function dropUnwanted(call: Call): void {
+		dropStale(call);
+		for (let head = call.queue[0]; head?.first && head.delegationId && saidLately(call, head.answer); head = call.queue[0]) {
+			const id = head.delegationId;
+			report('info', `not speaking ${id}: just said`);
+			markSaid(call, [id, ...head.covers]);
+			call.queue = call.queue.filter((q) => q.delegationId !== id);
+		}
 	}
 
 	function schedulePump(call: Call): void {
 		call.cancelPump?.();
 		call.cancelPump = undefined;
 		if (call.ended || !call.connected || call.saying || call.held) return;
+		dropUnwanted(call);
 		const head = call.queue[0];
 		if (!head) return;
 		const now = clock.now();
@@ -470,9 +628,8 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		try {
 			await session.say(item.text);
 			call.busyUntil = clock.now() + (item.text.length / policy.charsPerSec) * 1000 + 1000;
-			if (item.last && item.delegationId) {
-				void emit({ at: iso(), lineId: call.lineId, kind: 'said', delegationId: item.delegationId, callId: call.callId }, broadcastLines);
-			}
+			if (item.first && item.delegationId) heardNow(call, item.answer);
+			if (item.last && item.delegationId) markSaid(call, [item.delegationId, ...item.covers]);
 		} catch (e) {
 			report('warn', `say failed: ${String(e)}`);
 			if (!call.ended) call.queue.unshift(item);

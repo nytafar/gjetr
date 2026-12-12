@@ -12,7 +12,7 @@ const settle = async () => {
 
 const OFFER = { kind: 'webrtc' as const, sdp: 'v=0 offer' };
 
-function setup(opts: { targets?: Targets; initialLog?: LogEntry[]; prompts?: EngineConfig['prompts']; features?: Features } = {}) {
+function setup(opts: { targets?: Targets; initialLog?: LogEntry[]; prompts?: EngineConfig['prompts']; features?: Features; report?: (level: 'info' | 'warn' | 'error', msg: string) => void } = {}) {
 	const clock = fakeClock(Date.parse('2026-12-12T10:00:00Z'));
 	const voice = fakeVoiceProvider();
 	const targets = opts.targets ?? fakeTargets();
@@ -22,7 +22,7 @@ function setup(opts: { targets?: Targets; initialLog?: LogEntry[]; prompts?: Eng
 		prompts: opts.prompts ?? { cos: 'COS-PROMPT', session: 'SESSION-PROMPT' },
 		policy: DEFAULT_POLICY,
 	};
-	const engine = createLiveEngine({ voice, targets, store, clock, config, ...(opts.features ? { features: opts.features } : {}) });
+	const engine = createLiveEngine({ voice, targets, store, clock, config, ...(opts.features ? { features: opts.features } : {}), ...(opts.report ? { report: opts.report } : {}) });
 
 	async function connect(id = 'phone-1', kind: Device['kind'] = 'phone', features?: string[]) {
 		const { server, client } = linkPair();
@@ -425,6 +425,200 @@ describe('delegation and speech', () => {
 		t.clock.advance(DEFAULT_POLICY.maxHoldMs);
 		await settle();
 		expect(t.voice.last().said).toEqual(['Du sa: hei']);
+	});
+});
+
+describe('repeated handoffs', () => {
+	it('a handoff repeating a running request joins it: one target turn, one answer spoken, the repeats logged', async () => {
+		const ft = fakeTargets();
+		const reports: string[] = [];
+		const t = setup({ targets: ft, report: (_l, m) => reports.push(m) });
+		const d = await t.connect();
+		await t.call(d);
+		const v = t.voice.last();
+		v.handoff('h1', 'Sjekk økta som kopierer telefonen');
+		v.handoff('h2', 'sjekk økta som kopierer telefonen.');
+		v.handoff('h3', ' Sjekk økta, som kopierer telefonen ');
+		await settle();
+		expect(ft.requests.map((r) => r.req.id)).toEqual(['h1']);
+		ft.push('h1', { type: 'result', text: 'Kopieringen står.', status: 'ok', final: true });
+		await settle();
+		t.clock.advance(DEFAULT_POLICY.quietMs);
+		await settle();
+		expect(v.said).toEqual(['Kopieringen står.']);
+		expect(t.store.all.filter((e) => e.kind === 'joined')).toEqual([
+			expect.objectContaining({ delegationId: 'h2', joins: 'h1', callId: 'c1' }),
+			expect.objectContaining({ delegationId: 'h3', joins: 'h1', callId: 'c1' }),
+		]);
+		expect(reports.filter((m) => m.includes('joins h1'))).toHaveLength(2);
+		// Only the request itself is a delegation clients see.
+		const sent = d.of('event').map((e) => e.event).filter((e) => e.type === 'delegation' && e.state === 'sent');
+		expect(sent).toHaveLength(1);
+	});
+
+	it(`joins within ${DEFAULT_POLICY.handoffJoinMs / 1000} s after the request finished, not later`, async () => {
+		const ft = fakeTargets();
+		const t = setup({ targets: ft });
+		const d = await t.connect();
+		await t.call(d);
+		const v = t.voice.last();
+		v.handoff('h1', 'Hvor mange terminaler kjører?');
+		await settle();
+		ft.push('h1', { type: 'result', text: 'Tre.', status: 'ok', final: true });
+		await settle();
+		t.clock.advance(DEFAULT_POLICY.handoffJoinMs - 1000);
+		v.handoff('h2', 'Hvor mange terminaler kjører');
+		await settle();
+		expect(ft.requests.map((r) => r.req.id)).toEqual(['h1']);
+		t.clock.advance(2000);
+		v.handoff('h3', 'Hvor mange terminaler kjører?');
+		await settle();
+		expect(ft.requests.map((r) => r.req.id)).toEqual(['h1', 'h3']);
+	});
+
+	it('does not merge a different request, nor the same words on another call', async () => {
+		const ft = fakeTargets();
+		const t = setup({ targets: ft });
+		const d = await t.connect();
+		await t.call(d, 'c1');
+		t.voice.last().handoff('h1', 'Sjekk økta');
+		t.voice.last().handoff('h2', 'Start økta');
+		await settle();
+		await t.call(d, 'c2');
+		t.voice.last().handoff('h3', 'Sjekk økta');
+		await settle();
+		expect(ft.requests.map((r) => r.req.id)).toEqual(['h1', 'h2', 'h3']);
+	});
+});
+
+describe('the speech queue does not replay', () => {
+	const at = (s: number) => new Date(Date.parse('2026-12-12T09:00:00Z') + s * 1000).toISOString();
+	const said = (t: ReturnType<typeof setup>) => t.store.all.filter((e) => e.kind === 'said').map((e) => e.delegationId);
+
+	it('speaks only the newest of several results for the same request, and counts the older ones heard with it', async () => {
+		const log: LogEntry[] = [];
+		const results: Array<[string, string, string]> = [['d1', 'Sjekk økta', 'Økta venter.'], ['d2', 'sjekk økta.', 'Økta venter fortsatt.'], ['d4', 'Sjekk CI', 'CI er grønn.'], ['d3', 'Sjekk økta', 'Økta kopierer igjen.']];
+		results.forEach(([id, ask, answer], i) => {
+			log.push({ at: at(i * 2), lineId: 'cos', kind: 'delegation', delegationId: id, text: ask });
+			log.push({ at: at(i * 2 + 1), lineId: 'cos', kind: 'result', delegationId: id, text: answer, status: 'ok' });
+		});
+		const t = setup({ initialLog: log });
+		const d = await t.connect();
+		await t.call(d);
+		t.clock.advance(DEFAULT_POLICY.maxHoldMs * 4);
+		await settle();
+		expect(t.voice.last().said).toEqual(['CI er grønn.', 'Økta kopierer igjen.']);
+		expect(said(t).sort()).toEqual(['d1', 'd2', 'd3', 'd4']);
+		expect(d.of('lines').at(-1)!.lines.find((l) => l.id === 'cos')!.unheard).toBe(0);
+	});
+
+	it('does not speak a result that nearly repeats what was said in the last minute, and counts it heard', async () => {
+		const ft = fakeTargets();
+		const t = setup({ targets: ft });
+		const d = await t.connect();
+		await t.call(d);
+		const v = t.voice.last();
+		v.handoff('h1', 'sjekk testene');
+		await settle();
+		ft.push('h1', { type: 'result', text: 'Testene er grønne, alle sammen.', status: 'ok', final: true });
+		await settle();
+		t.clock.advance(DEFAULT_POLICY.maxHoldMs);
+		await settle();
+		v.handoff('h2', 'og testene i appen?');
+		await settle();
+		ft.push('h2', { type: 'result', text: 'Testene er grønne alle sammen!', status: 'ok', final: true });
+		await settle();
+		t.clock.advance(DEFAULT_POLICY.maxHoldMs);
+		await settle();
+		expect(v.said).toEqual(['Testene er grønne, alle sammen.']);
+		expect(said(t)).toEqual(['h1', 'h2']);
+		// A minute later the same words are news again.
+		t.clock.advance(DEFAULT_POLICY.repeatWindowMs);
+		v.handoff('h3', 'sjekk testene en gang til');
+		await settle();
+		ft.push('h3', { type: 'result', text: 'Testene er grønne, alle sammen.', status: 'ok', final: true });
+		await settle();
+		t.clock.advance(DEFAULT_POLICY.maxHoldMs);
+		await settle();
+		expect(v.said).toEqual(['Testene er grønne, alle sammen.', 'Testene er grønne, alle sammen.']);
+	});
+
+	it('also counts what the voice said itself', async () => {
+		const ft = fakeTargets();
+		const t = setup({ targets: ft });
+		const d = await t.connect();
+		await t.call(d);
+		const v = t.voice.last();
+		v.handoff('h1', 'sjekk testene');
+		v.assistant('Testene er grønne, alle sammen.');
+		await settle();
+		ft.push('h1', { type: 'result', text: 'Testene er grønne alle sammen.', status: 'ok', final: true });
+		await settle();
+		t.clock.advance(DEFAULT_POLICY.maxHoldMs);
+		await settle();
+		expect(v.said).toEqual([]);
+		expect(said(t)).toEqual(['h1']);
+	});
+
+	it('once Lasse has moved on to a new request, results for older ones are not spoken; they stay unheard', async () => {
+		const ft = fakeTargets();
+		const t = setup({ targets: ft });
+		const d = await t.connect();
+		await t.call(d);
+		const v = t.voice.last();
+		v.handoff('h1', 'sjekk økta');
+		v.user('sjekk økta');
+		await settle();
+		// The answer comes while he is talking again, so it waits in the queue...
+		v.user('nei, send den en beskjed', false);
+		ft.push('h1', { type: 'result', text: 'Økta venter.', status: 'ok', final: true });
+		await settle();
+		expect(v.said).toEqual([]);
+		// ...and his new request makes it stale.
+		v.handoff('h2', 'nei, send den en beskjed');
+		v.user('nei, send den en beskjed');
+		await settle();
+		t.clock.advance(DEFAULT_POLICY.maxHoldMs * 2);
+		await settle();
+		expect(v.said).toEqual([]);
+		// Taking the call off hold does not bring it back either.
+		await d.send({ t: 'call.state', callId: 'c1', held: true });
+		await d.send({ t: 'call.state', callId: 'c1', held: false });
+		t.clock.advance(DEFAULT_POLICY.maxHoldMs * 2);
+		await settle();
+		expect(v.said).toEqual([]);
+		ft.push('h2', { type: 'result', text: 'Beskjeden er sendt.', status: 'ok', final: true });
+		await settle();
+		t.clock.advance(DEFAULT_POLICY.maxHoldMs);
+		await settle();
+		expect(v.said).toEqual(['Beskjeden er sendt.']);
+		expect(said(t)).toEqual(['h2']);
+		expect(d.of('lines').at(-1)!.lines.find((l) => l.id === 'cos')!.unheard).toBe(1);
+		await d.send({ t: 'line.history', reqId: 'r1', lineId: 'cos' });
+		expect(d.of('line.history')[0]!.items.filter((i) => i.kind === 'result')).toEqual([
+			expect.objectContaining({ delegationId: 'h1', text: 'Økta venter.', unheard: true }),
+			expect.objectContaining({ delegationId: 'h2', text: 'Beskjeden er sendt.' }),
+		]);
+	});
+
+	it('two requests in one breath are both answered', async () => {
+		const ft = fakeTargets();
+		const t = setup({ targets: ft });
+		const d = await t.connect();
+		await t.call(d);
+		const v = t.voice.last();
+		v.user('sjekk CI og disken', false);
+		v.handoff('h1', 'sjekk CI');
+		v.handoff('h2', 'sjekk disken');
+		await settle();
+		ft.push('h2', { type: 'result', text: 'Disken er full.', status: 'ok', final: true });
+		ft.push('h1', { type: 'result', text: 'CI er grønn.', status: 'ok', final: true });
+		await settle();
+		for (let i = 0; i < 4; i++) {
+			t.clock.advance(DEFAULT_POLICY.maxHoldMs);
+			await settle();
+		}
+		expect(v.said).toEqual(['Disken er full.', 'CI er grønn.']);
 	});
 });
 
