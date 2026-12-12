@@ -270,13 +270,21 @@ enum class ParkCue { PARK_TONE, LISTEN_TONE, MIC_ON, MIC_OFF }
 
 /**
  * Turns the call's views into cues: the park tone on parking, the listening tone when the voice is
- * connected again after a resume, and the parked mic on while parked and neither muted nor held.
+ * connected again after a resume, and the parked mic on while parked and neither muted nor held. No
+ * listening tone after a resume by speech: Lasse is already talking, and the tone would be in what
+ * the voice hears.
  */
 class ParkCues {
     private var phase: CallPhase? = null
     private var callId: String? = null
     private var resumed = false
     private var mic = false
+    @Volatile private var bySpeech = false
+
+    /** The parked mic heard Lasse start to talk (any thread). */
+    fun speech() {
+        bySpeech = true
+    }
 
     fun next(call: CallView?): List<ParkCue> {
         val out = mutableListOf<ParkCue>()
@@ -289,9 +297,10 @@ class ParkCues {
         if (p == CallPhase.PARKED && phase != CallPhase.PARKED && phase != CallPhase.RESUMING) out += ParkCue.PARK_TONE
         if (p == CallPhase.RESUMING) resumed = true
         if (p == CallPhase.ACTIVE && phase != CallPhase.ACTIVE && resumed) {
-            out += ParkCue.LISTEN_TONE
+            if (!bySpeech) out += ParkCue.LISTEN_TONE
             resumed = false
         }
+        if (p != CallPhase.PARKED && p != CallPhase.RESUMING && p != CallPhase.CONNECTING) bySpeech = false
         val listen = p == CallPhase.PARKED && call.muted.not() && call.held.not()
         if (listen && !mic) out += ParkCue.MIC_ON
         if (!listen && mic) out += ParkCue.MIC_OFF

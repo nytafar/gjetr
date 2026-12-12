@@ -7,6 +7,8 @@
     <string name="gjetr_status_active">I samtale</string>
     <string name="gjetr_status_muted">Mikrofonen er dempet</string>
     <string name="gjetr_status_held">På vent</string>
+    <string name="gjetr_status_parked">Venter på %1$s …</string>
+    <string name="gjetr_status_resuming">Kobler opp igjen…</string>
     <string name="gjetr_action_mute">Demp</string>
     <string name="gjetr_action_unmute">Slå på lyd</string>
     <string name="gjetr_action_hold">Sett på vent</string>

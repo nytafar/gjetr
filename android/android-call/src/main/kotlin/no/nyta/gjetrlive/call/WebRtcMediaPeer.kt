@@ -77,6 +77,8 @@ class WebRtcMediaPeer(context: Context, private val ownsAudio: Boolean) : MediaP
                     override fun onWebRtcAudioRecordStartError(code: JavaAudioDeviceModule.AudioRecordStartErrorCode?, message: String?) = failOwner("record start", message)
                     override fun onWebRtcAudioRecordError(message: String?) = failOwner("record", message)
                 })
+                // Design 06: a parked call's lookback goes into the mic track here (MicTap).
+                .setAudioBufferCallback(MicTap::onBuffer)
                 .setAudioTrackErrorCallback(object : JavaAudioDeviceModule.AudioTrackErrorCallback {
                     override fun onWebRtcAudioTrackInitError(message: String?) = failOwner("track init", message)
                     override fun onWebRtcAudioTrackStartError(code: JavaAudioDeviceModule.AudioTrackStartErrorCode?, message: String?) = failOwner("track start", message)

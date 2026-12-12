@@ -102,6 +102,8 @@ fun SettingsScreen(state: ClientState, onBack: () -> Unit) {
                 if (repair) PairForm(onPair = { graph.pairing.save(it).also { ok -> if (ok) repair = false } }, title = false)
             }
             Section(stringResource(R.string.settings_approval)) { ApprovalSection(state) }
+            // Only a host that parks calls says how soon (design 06).
+            if (state.parkAfterSec != null) Section(stringResource(R.string.settings_park)) { ParkSection(state) }
             Section(stringResource(R.string.settings_hook)) { HookSection(state) }
             Section(stringResource(R.string.watch_title)) { WatchSection() }
             Section(stringResource(R.string.settings_assist)) {
@@ -174,6 +176,46 @@ private fun ApprovalSection(state: ClientState) {
     if (on == null) Text(stringResource(R.string.settings_require_tap_unknown), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
 }
+
+/**
+ * «Parker samtalen etter» (design 06): stored on the host like «Krev trykk». A call whose line is working
+ * and where nothing has been said for this long lets the voice go and comes back when there is
+ * something to say. Av: never.
+ */
+@Composable
+private fun ParkSection(state: ClientState) {
+    val client by LocalContext.current.graph.client.collectAsState()
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val current = state.parkAfterSec ?: return
+    val enabled = !busy && state.link == LinkState.UP && client != null
+    Text(stringResource(R.string.settings_park_after), style = MaterialTheme.typography.titleSmall)
+    for (sec in (PARK_CHOICES + current).distinct().sorted()) {
+        val label = if (sec == 0) stringResource(R.string.settings_park_off) else stringResource(R.string.settings_park_seconds, sec)
+        Choice(label, current == sec) {
+            val c = client ?: return@Choice
+            if (!enabled || sec == current) return@Choice
+            busy = true
+            error = null
+            scope.launch {
+                try {
+                    c.setParkAfter(sec)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: RequestException) {
+                    error = e.message ?: e.code
+                } finally {
+                    busy = false
+                }
+            }
+        }
+    }
+    Text(stringResource(R.string.settings_park_help), style = MaterialTheme.typography.bodySmall)
+    error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+}
+
+private val PARK_CHOICES = listOf(0, 10, 15, 30, 60)
 
 /** «Installer Claude-krok» per machine, after consent (spec 05, 11.3). */
 @Composable

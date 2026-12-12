@@ -40,6 +40,7 @@ import kotlinx.coroutines.launch
 import no.nyta.gjetrlive.core.CallClient
 import no.nyta.gjetrlive.core.CallPhase
 import no.nyta.gjetrlive.core.ClientState
+import no.nyta.gjetrlive.core.ResumeWhy
 import no.nyta.gjetrlive.core.Role
 
 @Composable
@@ -61,7 +62,7 @@ fun CallScreen(client: CallClient, state: ClientState, onMinimize: () -> Unit) {
         }
         Text(title, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         Text(
-            listOfNotNull(callStatus(call), elapsed).joinToString(" · "),
+            listOfNotNull(callStatus(call, title), elapsed.takeUnless { call.parked }).joinToString(" · "),
             style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
@@ -109,9 +110,15 @@ fun CallScreen(client: CallClient, state: ClientState, onMinimize: () -> Unit) {
             }
             OutlinedButton(
                 onClick = { client.setHeld(!call.held) },
-                enabled = call.phase == CallPhase.ACTIVE,
+                enabled = call.phase == CallPhase.ACTIVE || call.phase == CallPhase.PARKED,
                 modifier = Modifier.weight(1f),
             ) { Text(stringResource(if (call.held) R.string.resume else R.string.hold)) }
+        }
+        if (call.phase == CallPhase.PARKED && !call.held) {
+            Spacer(Modifier.height(8.dp))
+            FilledTonalButton(onClick = { scope.launch { client.resume(ResumeWhy.TAP) } }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.resume_call))
+            }
         }
         Spacer(Modifier.height(8.dp))
         Button(

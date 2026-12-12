@@ -34,11 +34,14 @@ object CallNotifications {
         )
     }
 
-    fun status(context: Context, call: CallView?): String = when {
+    /** [lineTitle] names what a parked call waits for (design 06). */
+    fun status(context: Context, call: CallView?, lineTitle: String = ""): String = when {
         call == null -> context.getString(R.string.gjetr_status_starting)
         call.phase == CallPhase.STARTING -> context.getString(R.string.gjetr_status_starting)
         call.phase == CallPhase.CONNECTING -> context.getString(R.string.gjetr_status_connecting)
         call.held -> context.getString(R.string.gjetr_status_held)
+        call.phase == CallPhase.PARKED -> context.getString(R.string.gjetr_status_parked, lineTitle.ifBlank { call.lineId })
+        call.phase == CallPhase.RESUMING -> context.getString(R.string.gjetr_status_resuming)
         call.muted -> context.getString(R.string.gjetr_status_muted)
         else -> context.getString(R.string.gjetr_status_active)
     }

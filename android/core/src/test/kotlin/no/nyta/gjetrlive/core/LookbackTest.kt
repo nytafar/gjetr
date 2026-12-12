@@ -166,6 +166,21 @@ class LookbackTest {
         assertEquals(emptyList<ParkCue>(), cues.next(null))
     }
 
+    @Test
+    fun `no listening tone after a resume by speech, but again after the next one by tap`() {
+        val cues = ParkCues()
+        val c = CallView("c1", "cos", CallPhase.ACTIVE, muted = false)
+        cues.next(c)
+        cues.next(c.copy(phase = CallPhase.PARKED))
+        cues.speech()
+        assertEquals(listOf(ParkCue.MIC_OFF), cues.next(c.copy(phase = CallPhase.RESUMING)))
+        cues.next(c.copy(phase = CallPhase.CONNECTING))
+        assertEquals(emptyList<ParkCue>(), cues.next(c))
+        assertEquals(listOf(ParkCue.PARK_TONE, ParkCue.MIC_ON), cues.next(c.copy(phase = CallPhase.PARKED)))
+        cues.next(c.copy(phase = CallPhase.RESUMING))
+        assertEquals(listOf(ParkCue.LISTEN_TONE), cues.next(c))
+    }
+
     // ---------- the whole route on a real clip ----------
 
     /** e2e/audio/remember.wav: «Hei, bare så du vet det, kodeordet for i dag er blåbærsyltetøy. Bekreft kort …» (16 kHz). */

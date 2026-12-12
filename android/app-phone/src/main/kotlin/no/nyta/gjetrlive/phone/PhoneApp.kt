@@ -112,7 +112,7 @@ class PhoneGraph(private val app: Application) {
         mediaFactory = { WebRtcMediaPeer(app, ownsAudio = false) }, // Telecom owns audio on the phone
         scope = scope,
         app = AppInfo("gjetr-live-android", BuildConfig.VERSION_NAME),
-        features = listOf(Feature.WORKSPACE, Feature.TERM, Feature.SESSION, Feature.UI),
+        features = listOf(Feature.WORKSPACE, Feature.TERM, Feature.SESSION, Feature.UI, Feature.PARK),
     )
 
     /**

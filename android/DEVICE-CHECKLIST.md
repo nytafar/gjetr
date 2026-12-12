@@ -210,6 +210,39 @@ Start, stop, settings
 - [ ] **Krev trykk for godkjenning** toggles on the host and shows the same value on a second phone.
 - [ ] **Installer Claude-krok** asks first, then a new Claude in that machine gets Økt.
 
+## Phone, parking (design 06)
+
+Set «Parker samtalen etter» to 10 s in Settings, call CoS and give it something that takes a minute
+(or call «Treg (test)» on `serve --fake`, which answers after 20 s). Logcat tags: GjetrParkedMic,
+GjetrMicTap.
+
+Parking
+- [ ] **Parks**: 10 s after the last words with the job running, a short falling tone; the strip and the
+      notification say «Venter på CoS …», the call stays in the system (call chip, Bluetooth headset
+      still shows a call, the audio route is unchanged).
+- [ ] **Not while talking or listening**: it does not park while the voice speaks or while you talk, and
+      not on a call with nothing running (that one still closes as idle after the usual time).
+- [ ] **Av**: with «Parker samtalen etter» on Av it never parks.
+- [ ] **The mic indicator** stays on while parked (the phone listens for you), and goes off on mute or
+      hold.
+
+Coming back
+- [ ] **On the answer**: the call wakes by itself, a short rising tone, and the answer is said.
+- [ ] **On a tap**: tapping the strip, «Snakk nå» on the call screen, or the notification brings the
+      voice back with the rising tone; it asks or waits for you.
+- [ ] **On speech**: start talking to a parked call with a full sentence («Hei, hvordan går det med
+      jobben?»). The voice comes back without a tone and answers the whole sentence, first words
+      included. Logcat: «speech: N ms kept», «first buffer … ms after the start», «caught up …».
+- [ ] **Lookback over Bluetooth**: the same with a Bluetooth headset as the route.
+- [ ] **Hand-over without a gap**: speak a long sentence just as the voice reconnects; no words are lost
+      or doubled at the hand-over from the parked mic to WebRTC (the parked mic must stop at WebRTC's
+      first buffer, not fail it; note the phone model and Android version).
+- [ ] **No false starts** from room noise, a TV at normal volume, or typing; note what does start it.
+- [ ] **Hold**: a held parked call does not wake on an answer; taking it off hold brings the answer.
+- [ ] **Mute**: a muted parked call does not listen; the answer still wakes it.
+- [ ] **Hang up while parked** from the strip, the notification and the headset; the mic indicator goes.
+- [ ] **Old host**: against a host without `park`, nothing changes (no setting shown, never parks).
+
 ## Watch (same Wi-Fi as the host, or tailnet through the phone: A6)
 
 - [ ] **Pairing push**: `gjetr-live pair --name klokke --kind watch`; paste it in the phone app's

@@ -20,10 +20,20 @@ import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import no.nyta.gjetrlive.call.CallIntents
 import no.nyta.gjetrlive.call.CallNotifications
 import no.nyta.gjetrlive.call.NotificationCallSurface
+import no.nyta.gjetrlive.call.ParkTones
+import no.nyta.gjetrlive.call.ParkedMic
+import no.nyta.gjetrlive.core.CallClient
+import no.nyta.gjetrlive.core.ParkCue
+import no.nyta.gjetrlive.core.ParkCues
+import no.nyta.gjetrlive.core.ResumeWhy
+import no.nyta.gjetrlive.core.Tones
 import no.nyta.gjetrlive.core.LineInfo
 import no.nyta.gjetrlive.core.LineKind
 import no.nyta.gjetrlive.core.LineState
@@ -125,7 +135,11 @@ class CallService : LifecycleService() {
             }
             val surface = TelecomCallSurface(this, NotificationCallSurface(this, intents, post))
             graph.surface.value = surface
-            surface.present(client, line)
+            coroutineScope {
+                val parking = launch { parking(client) }
+                surface.present(client, line)
+                parking.cancel()
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -134,6 +148,30 @@ class CallService : LifecycleService() {
         } finally {
             graph.surface.value = null
             finish()
+        }
+    }
+
+    /**
+     * Design 06 on the phone: the tones in and out of parking, and the parked mic, which brings the
+     * voice back when Lasse starts to talk and hands what it heard to the new session.
+     */
+    private suspend fun parking(client: CallClient) {
+        val cues = ParkCues()
+        val mic = ParkedMic {
+            cues.speech()
+            graph.scope.launch { client.resume(ResumeWhy.SPEECH) }
+        }
+        try {
+            client.state.map { it.call }.distinctUntilChanged().collect { call ->
+                for (cue in cues.next(call)) when (cue) {
+                    ParkCue.PARK_TONE -> ParkTones.play(Tones.park(ParkTones.rate()))
+                    ParkCue.LISTEN_TONE -> ParkTones.play(Tones.listening(ParkTones.rate()))
+                    ParkCue.MIC_ON -> mic.start()
+                    ParkCue.MIC_OFF -> mic.stop()
+                }
+            }
+        } finally {
+            mic.stop(force = true)
         }
     }
 

@@ -61,6 +61,8 @@ import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.min
 import kotlinx.coroutines.launch
 import no.nyta.gjetrlive.core.CallClient
+import no.nyta.gjetrlive.core.CallPhase
+import no.nyta.gjetrlive.core.ResumeWhy
 import no.nyta.gjetrlive.core.ClientState
 import no.nyta.gjetrlive.core.LineInfo
 import no.nyta.gjetrlive.core.LineOrder
@@ -170,9 +172,16 @@ fun CallStrip(
                 val connectedAt by graph.connectedAt.collectAsState()
                 val surface by graph.surface.collectAsState()
                 val title = state.lines.firstOrNull { it.id == call.lineId }?.title ?: call.lineId
-                val status = rememberElapsed(connectedAt) ?: callStatus(call)
+                val elapsed = rememberElapsed(connectedAt)
+                val status = if (call.parked) callStatus(call, title) else elapsed ?: callStatus(call, title)
                 Row(
-                    Modifier.fillMaxWidth().height(CallStripSpec.callRow).clickable(onClickLabel = stringResource(R.string.open_call), onClick = onOpenCall),
+                    Modifier.fillMaxWidth().height(CallStripSpec.callRow).clickable(
+                        onClickLabel = stringResource(if (call.phase == CallPhase.PARKED) R.string.resume_call else R.string.open_call),
+                    ) {
+                        // A tap on a parked call brings the voice back (design 06) as well as opening it.
+                        if (call.phase == CallPhase.PARKED) scope.launch { client.resume(ResumeWhy.TAP) }
+                        onOpenCall()
+                    },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {

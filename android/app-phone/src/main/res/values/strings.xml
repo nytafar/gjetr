@@ -61,6 +61,9 @@
     <string name="call_active">I samtale</string>
     <string name="call_muted">Mikrofonen er dempet</string>
     <string name="call_held">På vent</string>
+    <string name="call_parked">Venter på %1$s …</string>
+    <string name="call_resuming">Kobler opp igjen…</string>
+    <string name="resume_call">Snakk nå</string>
     <string name="caption_you">Du</string>
     <string name="mute">Demp</string>
     <string name="unmute">Slå på lyd</string>
@@ -155,6 +158,11 @@
     <string name="settings_require_tap">Krev trykk for godkjenning</string>
     <string name="settings_require_tap_help">Når den er på, kan bare et trykk på telefonen eller klokka godkjenne. CoS, stemmen og de lokale klientene på maskinen kan ikke. Det stopper feiltrinn, ikke en CoS som vil rundt det: CoS kjører med full tilgang som samme bruker. Ekte skille krever en CoS i sandkasse.</string>
     <string name="settings_require_tap_unknown">Hosten har ikke sagt hva innstillingen står på ennå.</string>
+    <string name="settings_park">Samtalen</string>
+    <string name="settings_park_after">Parker samtalen etter</string>
+    <string name="settings_park_off">Av</string>
+    <string name="settings_park_seconds">%1$d s</string>
+    <string name="settings_park_help">Når noe jobber for deg og ingen har sagt noe så lenge, slipper telefonen stemmen og venter. Samtalen står. Den kommer tilbake når svaret er klart, når du trykker på samtalen, eller når du begynner å snakke. Telefonen lytter selv mens den venter, og de siste sekundene blir på telefonen til du snakker.</string>
     <string name="settings_hook">Claude-krok</string>
     <string name="settings_hook_help">Økt for Claude krever sesjonskroken på maskinen. Den er den samme som Gjetr Obsidian bruker.</string>
     <string name="settings_hook_install">Installer Claude-krok</string>

@@ -57,6 +57,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import no.nyta.gjetrlive.core.AgentList
 import no.nyta.gjetrlive.core.CallClient
+import no.nyta.gjetrlive.core.CallPhase
+import no.nyta.gjetrlive.core.ResumeWhy
 import no.nyta.gjetrlive.core.ClientState
 import no.nyta.gjetrlive.core.Feature
 import no.nyta.gjetrlive.core.Focus
@@ -100,7 +102,11 @@ fun AppScaffold(
         requests.filterNotNull().collect { r ->
             consumed(r)
             when (r) {
-                is UiRequest.OpenCall -> if (client.state.value.call != null) onOpenCall()
+                is UiRequest.OpenCall -> client.state.value.call?.let { call ->
+                    // The call notification's tap on a parked call brings the voice back (design 06).
+                    if (call.phase == CallPhase.PARKED) launch { client.resume(ResumeWhy.TAP) }
+                    onOpenCall()
+                }
                 is UiRequest.OpenLine -> {
                     // On a cold start the lines arrive with welcome; the kind picks the middle.
                     withTimeoutOrNull(5_000) { client.state.first { s -> s.lines.any { it.id == r.lineId } } }

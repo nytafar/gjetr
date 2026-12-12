@@ -113,16 +113,20 @@ fun rememberElapsed(since: Long?): String? {
     return formatElapsed(now - since)
 }
 
+/** [title] names what a parked call waits for (design 06). */
 @Composable
-fun callStatus(call: CallView): String = stringResource(
-    when {
-        call.phase == CallPhase.STARTING -> R.string.call_starting
-        call.phase == CallPhase.CONNECTING -> R.string.call_connecting
-        call.held -> R.string.call_held
-        call.muted -> R.string.call_muted
-        else -> R.string.call_active
-    },
-)
+fun callStatus(call: CallView, title: String = call.lineId): String = when {
+    call.phase == CallPhase.STARTING -> stringResource(R.string.call_starting)
+    call.phase == CallPhase.CONNECTING -> stringResource(R.string.call_connecting)
+    call.held -> stringResource(R.string.call_held)
+    call.phase == CallPhase.PARKED -> stringResource(R.string.call_parked, title)
+    call.phase == CallPhase.RESUMING -> stringResource(R.string.call_resuming)
+    call.muted -> stringResource(R.string.call_muted)
+    else -> stringResource(R.string.call_active)
+}
+
+/** Parked or on the way back: the time since connecting says nothing then. */
+val CallView.parked: Boolean get() = phase == CallPhase.PARKED || phase == CallPhase.RESUMING
 
 /** The state tag of a line. «Venter» stands out: it needs Lasse. */
 @Composable

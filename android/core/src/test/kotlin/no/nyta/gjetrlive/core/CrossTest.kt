@@ -73,6 +73,57 @@ class CrossTest {
     }
 
     /**
+     * Design 06: the fake host's slow line answers after 20 s. With «Parker samtalen etter» at 10 s the
+     * call parks, the answer wakes it, the client resumes with a new peer, and the answer is said on it.
+     */
+    @Test
+    fun `a call parks while the slow line works and comes back with its answer`() = runBlocking {
+        assumeTrue("GJETR_LIVE_ENDPOINT is not set", endpoint.isNotEmpty())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val peers = mutableListOf<FakeMediaPeer>()
+        val client = CallClient(
+            connector = OkHttpConnector(), endpoint = endpoint, device = LocalDevice(DeviceKind.PHONE, "cross-park"),
+            mediaFactory = { FakeMediaPeer().also { synchronized(peers) { peers.add(it) } } }, scope = scope,
+            app = AppInfo("gjetr-live-cross", "0"), features = listOf(Feature.SESSION, Feature.PARK), // the settings come with session
+        )
+        try {
+            val up = withTimeout(10_000) { client.state.first { it.link == LinkState.UP && it.parkAfterSec != null && it.lines.any { l -> l.id == "slow" } } }
+            println("cross: park after ${up.parkAfterSec} s by default")
+            client.setParkAfter(10)
+            withTimeout(5_000) { client.state.first { it.parkAfterSec == 10 } }
+
+            client.dial("slow")
+            withTimeout(10_000) { client.state.first { it.call?.phase == CallPhase.CONNECTING } }
+            synchronized(peers) { peers.single() }.emit(MediaState.CONNECTED)
+            withTimeout(5_000) { client.state.first { it.call?.phase == CallPhase.ACTIVE } }
+            val t0 = System.currentTimeMillis()
+
+            withTimeout(15_000) { client.state.first { it.call?.phase == CallPhase.PARKED } }
+            println("cross: parked after ${System.currentTimeMillis() - t0} ms")
+            assertEquals(true, synchronized(peers) { peers.single() }.closed)
+
+            // The answer wakes it; the client answers call.wake with a fresh offer by itself.
+            withTimeout(20_000) { client.state.first { it.call?.phase == CallPhase.CONNECTING && synchronized(peers) { peers.size } == 2 } }
+            val second = synchronized(peers) { peers[1] }
+            assertEquals(true, second.answer != null)
+            second.emit(MediaState.CONNECTED)
+            val said = withTimeout(10_000) {
+                client.state.first { s -> s.captions.any { it.role == Role.ASSISTANT && it.final && it.lineId == "slow" && answerPrefix in it.text } }
+            }
+            println("cross: resumed after ${System.currentTimeMillis() - t0} ms, said ${said.captions.last { it.role == Role.ASSISTANT }.text}")
+            assertEquals(CallPhase.ACTIVE, said.call?.phase)
+            assertNull(said.lastError)
+
+            client.setParkAfter(15) // the fake host's default, for whatever runs next
+            client.hangUp()
+            assertNull(client.state.value.call)
+        } finally {
+            client.close()
+            scope.cancel()
+        }
+    }
+
+    /**
      * Spec 04 phase 1 against the fake host's herdr side: the workspace arrives, `t1` (a Claude Code
      * recording) streams over binary frames with credit, and typed keys come back. Skipped against a
      * host without `workspace`/`term`.
