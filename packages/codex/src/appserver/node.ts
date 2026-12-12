@@ -56,7 +56,9 @@ export function stdioChannel(argv: string[], opts: StdioOptions = {}): Promise<M
 		child.once('spawn', () =>
 			resolve({
 				send(text) {
-					if (!ended) child.stdin.write(text + '\n');
+					if (ended || child.stdin.destroyed || !child.stdin.writable) return false;
+					child.stdin.write(text + '\n');
+					return true;
 				},
 				onMessage(h) {
 					msgHandlers.push(h);

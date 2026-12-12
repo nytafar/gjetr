@@ -136,7 +136,8 @@ export function codexReply(r: CodexRequest, decision: CodexDecision): { decision
 	return a ? { decision: a } : null;
 }
 
-export type CodexSent = Map<string, 'sent' | 'uncertain'>;
+/** Answers we sent, by request id, with the epoch they went on (a replay on a later epoch means it never landed). */
+export type CodexSent = Map<string, { state: 'sent' | 'uncertain'; epoch: number }>;
 
 const METHOD_LABEL: Record<string, string> = {
 	'item/fileChange/requestApproval': 'Codex vil endre filer',
@@ -154,7 +155,7 @@ export function codexCard(s: CodexState, bindingId: string, voice: boolean, sent
 	const p = r.params;
 	if (r.method === 'item/commandExecution/requestApproval' && !p.networkApprovalContext) {
 		const command = Array.isArray(p.command) ? p.command.join(' ') : typeof p.command === 'string' ? p.command : '';
-		const state = sent.get(id) ?? 'open';
+		const state = sent.get(id)?.state ?? 'open';
 		const amendment = codexAmendment(r);
 		return {
 			request: r,

@@ -140,11 +140,10 @@ export class ThreadConversation {
 		return this.#as.request<T>(method, { threadId: this.#o.threadId, ...params }, { timeoutMs });
 	}
 
-	/** Answers a server request on the epoch it came on; false when that link is gone. */
+	/** Answers a server request on the epoch it came on; false when that link is gone or the answer did not go out. */
 	reply(r: CodexRequest, result: unknown): boolean {
 		if (!this.#as || r.epoch !== this.#epoch || this.#as.ended) return false;
-		this.#as.reply(r.rpcId, result);
-		return true;
+		return this.#as.reply(r.rpcId, result);
 	}
 
 	close(): void {

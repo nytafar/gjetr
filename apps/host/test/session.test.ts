@@ -45,10 +45,14 @@ function recorded(id: number) {
 function fakeServer(version = '0.174.0') {
 	const replies: unknown[] = [];
 	let toClient: ((t: string) => void) | null = null;
+	let ended: ((e: { reason: string }) => void) | null = null;
+	/** A closing socket: sends are refused, though the end has not come yet. */
+	const link = { refuse: false, opens: 0 };
 	const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
 	const turn = { id: 'tu1', status: 'completed', startedAt: 1_700_000_000, items: [{ type: 'userMessage', id: 'u1', content: [{ type: 'text', text: 'hello' }] }, { type: 'agentMessage', id: 'a1', text: 'hi there', phase: 'final' }] };
-	const open = async (): Promise<MessageChannel> => ({
+	const open = async (): Promise<MessageChannel> => (link.opens++, {
 		send(text) {
+			if (link.refuse) return false;
 			const m = JSON.parse(text) as { id?: number | string; method?: string; params?: Record<string, unknown>; result?: unknown };
 			if (m.method === undefined) return void replies.push(m);
 			if (m.id === undefined) return;
@@ -62,12 +66,19 @@ function fakeServer(version = '0.174.0') {
 		onMessage(h) {
 			toClient = h;
 		},
-		onEnd() {},
+		onEnd(h) {
+			ended = h;
+		},
 		close() {},
 	});
 	return {
-		open, replies, calls,
+		open, replies, calls, link,
 		push: (msg: unknown) => toClient?.(JSON.stringify(msg)),
+		/** The App Server link falls; the thread reconnects after RECONNECT_MS[0]. */
+		drop: () => {
+			toClient = null;
+			ended?.({ reason: 'gone' });
+		},
 	};
 }
 
@@ -306,6 +317,64 @@ describe('SessionService: Codex 0.174 decisions (recorded)', () => {
 		expect(t.svc.extras(parseTerminal(codexTerms[1])!).request).toMatchObject({ decidable: false });
 		expect(await t.svc.engine.answer('t2', t.svc.engine.pending('t2')!.id, 'deny', 'voice')).toMatchObject({ outcome: 'refused', code: 'unsupported' });
 		expect(t.server.replies).toEqual([]);
+	});
+
+	it('claims a request only once the answer went out; a failed send leaves it open', async () => {
+		const { t, phone, key } = await opened();
+		t.server.push(recorded(0).request);
+		await t.step();
+		const id = phone.held().pending!.id;
+		t.server.link.refuse = true;
+		await phone.send({ t: 'term.decide', reqId: 'd1', addr: 't2', requestId: id, decision: 'approve' });
+		expect(phone.of('error').at(-1)).toMatchObject({ reqId: 'd1', code: 'unavailable' });
+		expect(phone.held().pending).toMatchObject({ id, state: 'open' });
+		t.server.link.refuse = false;
+		await phone.send({ t: 'session.answer', reqId: 'a2', sessionKey: key, requestId: id, answer: { t: 'codex', decision: 'accept' } });
+		expect(phone.of('session.answered').at(-1)).toMatchObject({ reqId: 'a2', ok: true, outcome: 'sent' });
+		expect(t.server.replies).toEqual([{ id: 0, result: { decision: 'accept' } }]);
+	});
+
+	it('an answer while the link is down is refused; the replay on the new epoch is answered', async () => {
+		const { t, phone } = await opened();
+		const amend = recorded(0);
+		t.server.push(amend.request);
+		await t.step();
+		const id = phone.held().pending!.id;
+		t.server.drop();
+		await t.step(10);
+		await phone.send({ t: 'term.decide', reqId: 'd1', addr: 't2', requestId: id, decision: 'approve' });
+		expect(phone.of('error').at(-1)).toMatchObject({ reqId: 'd1', code: 'unavailable' });
+		expect(phone.of('session.answered').filter((m) => m.reqId === 'd1')).toEqual([]);
+		// Reconnect: a new epoch, and Codex replays the unanswered request with the same id.
+		await t.step(1500);
+		await t.step();
+		expect(t.server.link.opens).toBe(2);
+		t.server.push(amend.request);
+		await t.step();
+		expect(phone.held().pending).toMatchObject({ id, state: 'open' });
+		await phone.send({ t: 'term.decide', reqId: 'd2', addr: 't2', requestId: id, decision: 'approve' });
+		expect(phone.of('session.answered').at(-1)).toMatchObject({ reqId: 'd2', ok: true, outcome: 'sent' });
+		expect(t.server.replies).toEqual([{ id: 0, result: { decision: 'accept' } }]);
+	});
+
+	it('a sent answer that never landed: the replay on a new epoch clears the claim', async () => {
+		const { t, phone } = await opened();
+		const amend = recorded(0);
+		t.server.push(amend.request);
+		await t.step();
+		const id = phone.held().pending!.id;
+		expect(await t.svc.engine.answer('t2', id, 'approve', 'voice')).toMatchObject({ outcome: 'sent' });
+		await t.step();
+		expect(phone.held().pending).toMatchObject({ state: 'sent' });
+		// The link falls before Codex took it; Codex replays it on the next epoch.
+		t.server.drop();
+		await t.step(1500);
+		await t.step();
+		t.server.push(amend.request);
+		await t.step();
+		expect(phone.held().pending).toMatchObject({ id, state: 'open', answerable: { now: 'yes' } });
+		expect(await t.svc.engine.answer('t2', id, 'approve', 'voice')).toMatchObject({ outcome: 'sent' });
+		expect(t.server.replies).toEqual([amend.reply, amend.reply]);
 	});
 
 	it('refuses the amendment when Codex did not offer one', async () => {

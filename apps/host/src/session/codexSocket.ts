@@ -30,8 +30,11 @@ export function unixSocketChannel(sock: string, opts: { openTimeoutMs?: number }
 		ws.on('open', () => {
 			opened = true;
 			resolve({
+				// False unless the socket is open: a CLOSING socket would drop the text without a word.
 				send(text) {
-					if (!ended && ws.readyState === WebSocket.OPEN) ws.send(text);
+					if (ended || ws.readyState !== WebSocket.OPEN) return false;
+					ws.send(text);
+					return true;
 				},
 				onMessage(h) {
 					msg.push(h);

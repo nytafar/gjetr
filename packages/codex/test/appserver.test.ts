@@ -18,7 +18,7 @@ function replayChannel(file: string): { channel: MessageChannel; sent: string[];
 	let h: ((t: string) => void) | null = null;
 	return {
 		sent,
-		channel: { send: (t) => sent.push(t), onMessage: (x) => (h = x), onEnd: () => {}, close: () => {} },
+		channel: { send: (t) => void sent.push(t), onMessage: (x) => (h = x), onEnd: () => {}, close: () => {} },
 		flush: () => { for (const t of incoming) h?.(t); },
 	};
 }
@@ -39,7 +39,7 @@ describe('AppServer', () => {
 	it('times out on the clock', async () => {
 		const clock = fakeClock();
 		const sent: string[] = [];
-		const server = createAppServer({ send: (t) => sent.push(t), onMessage: () => {}, onEnd: () => {}, close: () => {} }, clock);
+		const server = createAppServer({ send: (t) => void sent.push(t), onMessage: () => {}, onEnd: () => {}, close: () => {} }, clock);
 		const p = server.request('slow', undefined, { timeoutMs: 1000 });
 		clock.advance(1000);
 		await expect(p).rejects.toBeInstanceOf(RpcTimeoutError);
@@ -48,7 +48,7 @@ describe('AppServer', () => {
 	it('server request handlers: result, error reply, and -32601 fallback', async () => {
 		let deliver!: (t: string) => void;
 		const sent: unknown[] = [];
-		const server = createAppServer({ send: (t) => sent.push(JSON.parse(t)), onMessage: (h) => (deliver = h), onEnd: () => {}, close: () => {} }, realClock);
+		const server = createAppServer({ send: (t) => void sent.push(JSON.parse(t)), onMessage: (h) => (deliver = h), onEnd: () => {}, close: () => {} }, realClock);
 		server.onServerRequest((r) => (r.method === 'item/commandExecution/requestApproval' ? { decision: 'decline' } : undefined));
 		server.onServerRequest((r) => { if (r.method === 'bad') throw new RpcReplyError(-32000, 'nope'); return undefined; });
 		deliver(JSON.stringify({ id: 0, method: 'item/commandExecution/requestApproval', params: {} }));
@@ -65,7 +65,7 @@ describe('AppServer', () => {
 	it("unhandled: 'leave' sends nothing for a request nobody answers; reply answers it later (B20)", async () => {
 		let deliver!: (t: string) => void;
 		const sent: unknown[] = [];
-		const server = createAppServer({ send: (t) => sent.push(JSON.parse(t)), onMessage: (h) => (deliver = h), onEnd: () => {}, close: () => {} }, realClock, { unhandled: 'leave' });
+		const server = createAppServer({ send: (t) => void sent.push(JSON.parse(t)), onMessage: (h) => (deliver = h), onEnd: () => {}, close: () => {} }, realClock, { unhandled: 'leave' });
 		const seen: unknown[] = [];
 		server.onServerRequest((r) => void seen.push(r.id));
 		deliver(JSON.stringify({ id: 7, method: 'item/fileChange/requestApproval', params: {} }));
@@ -73,8 +73,19 @@ describe('AppServer', () => {
 		await tick();
 		expect(seen).toEqual([7, 8]);
 		expect(sent).toEqual([]);
-		server.reply(8, { decision: 'accept' });
+		expect(server.reply(8, { decision: 'accept' })).toBe(true);
 		expect(sent).toEqual([{ id: 8, result: { decision: 'accept' } }]);
+	});
+
+	it('reply says false when the channel did not take it, or the link has ended', () => {
+		let up = false;
+		let end!: (e: { reason: string }) => void;
+		const server = createAppServer({ send: () => up, onMessage: () => {}, onEnd: (h) => (end = h), close: () => {} }, realClock, { unhandled: 'leave' });
+		expect(server.reply(1, {})).toBe(false);
+		up = true;
+		expect(server.reply(1, {})).toBe(true);
+		end({ reason: 'gone' });
+		expect(server.reply(1, {})).toBe(false);
 	});
 
 	it('replays the recorded 0.174 call through the client', async () => {

@@ -10,7 +10,8 @@ export interface ChannelEnd {
 
 /** A text message channel (one JSON value per message). */
 export interface MessageChannel {
-	send(text: string): void;
+	/** False when the text did not go out (the channel is closing or closed); void counts as sent. */
+	send(text: string): boolean | void;
 	onMessage(h: (text: string) => void): void;
 	onEnd(h: (end: ChannelEnd) => void): void;
 	close(): void;
@@ -74,8 +75,8 @@ export interface AppServer {
 	 */
 	onServerRequest(h: (req: ServerRequest) => unknown): () => void;
 	onEnd(h: (end: ChannelEnd) => void): void;
-	/** Answers a server request later (a request left unanswered, `unhandled: 'leave'`). */
-	reply(id: string | number, result: unknown): void;
+	/** Answers a server request later (a request left unanswered, `unhandled: 'leave'`). False when it did not go out. */
+	reply(id: string | number, result: unknown): boolean;
 	replyError(id: string | number, code: number, message: string): void;
 	readonly ended: boolean;
 	close(): void;
@@ -99,16 +100,16 @@ export function createAppServer(channel: MessageChannel, clock: Clock, options: 
 	const endHandlers: Array<(end: ChannelEnd) => void> = [];
 	let ended: ChannelEnd | null = null;
 
-	const send = (obj: unknown) => channel.send(JSON.stringify(obj));
+	const send = (obj: unknown): boolean => !ended && channel.send(JSON.stringify(obj)) !== false;
 
 	async function answer(req: ServerRequest): Promise<void> {
 		for (const h of requestHandlers) {
 			try {
 				const r = await h(req);
-				if (r !== undefined) return send({ id: req.id, result: r });
+				if (r !== undefined) return void send({ id: req.id, result: r });
 			} catch (e) {
-				if (e instanceof RpcReplyError) return send({ id: req.id, error: { code: e.code, message: e.message } });
-				return send({ id: req.id, error: { code: -32603, message: e instanceof Error ? e.message : String(e) } });
+				if (e instanceof RpcReplyError) return void send({ id: req.id, error: { code: e.code, message: e.message } });
+				return void send({ id: req.id, error: { code: -32603, message: e instanceof Error ? e.message : String(e) } });
 			}
 		}
 		if (options.unhandled !== 'leave') send({ id: req.id, error: { code: -32601, message: `method not supported: ${req.method}` } });
@@ -195,7 +196,7 @@ export function createAppServer(channel: MessageChannel, clock: Clock, options: 
 			else endHandlers.push(h);
 		},
 		reply(id, result) {
-			if (!ended) send({ id, result });
+			return send({ id, result });
 		},
 		replyError(id, code, message) {
 			if (!ended) send({ id, error: { code, message } });

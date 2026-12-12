@@ -145,7 +145,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	const log = d.log ?? (() => {});
 	const sessions = new Map<string, Sess>();
 	const links = new Set<LinkState>();
-	const claims = new Set<string>();
+	/** The first answer to a request wins (U120): request id → the epoch it went on. */
+	const claims = new Map<string, number>();
 	let bindings = readBindings(d.herdr.terminals());
 	let touch = () => {};
 	const allow = d.allow ?? (() => true);
@@ -252,7 +253,18 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	function pendingOf(s: Sess): { card: PendingRequest; request?: CodexRequest } | null {
 		const voice = !d.settings.get().requireTap;
-		if (s.conv instanceof ThreadConversation && s.target.via === 'thread') return codexCard(s.conv.state, s.target.binding.bindingId, voice, s.codexSent);
+		if (s.conv instanceof ThreadConversation && s.target.via === 'thread') {
+			const p = codexCard(s.conv.state, s.target.binding.bindingId, voice, s.codexSent);
+			// Codex replays only unanswered requests: the same id on a newer epoch means our answer never
+			// landed, so its claim and sent mark go and the card is open again.
+			const sent = p ? s.codexSent.get(p.card.id) : undefined;
+			if (p && sent && sent.epoch !== p.request.epoch) {
+				s.codexSent.delete(p.card.id);
+				claims.delete(p.card.id);
+				return codexCard(s.conv.state, s.target.binding.bindingId, voice, s.codexSent);
+			}
+			return p;
+		}
 		if (s.conv instanceof TranscriptConversation) {
 			const t = terminalOf(s);
 			const card = t ? claudeCard(s.conv.state, t, voice) : null;
@@ -523,12 +535,13 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		if (p.card.state !== 'open' || claims.has(requestId)) return { outcome: 'gone', code: 'request-gone', error: 'Allerede besvart' };
 		const reply = codexReply(p.request, a.decision);
 		if (!reply) return { outcome: 'refused', code: 'unsupported', error: `Codex tilbyr ikke ${a.decision} her.` };
-		claims.add(requestId);
-		const ok = s.conv.reply(p.request, reply);
-		s.codexSent.set(requestId, ok ? 'sent' : 'uncertain');
+		// Claimed only once the answer really went out; a link that is down leaves the request open.
+		if (!s.conv.reply(p.request, reply)) return { outcome: 'refused', code: 'unavailable', error: 'Lenka til Codex er nede. Svaret ble ikke sendt; prøv igjen.' };
+		claims.set(requestId, p.request.epoch);
+		s.codexSent.set(requestId, { state: 'sent', epoch: p.request.epoch });
 		schedule(s);
 		touch();
-		return ok ? { outcome: 'sent', sent: DECISION_TEXT[a.decision] } : { outcome: 'uncertain', error: 'Lenka til Codex falt. Svaret ble ikke sendt.' };
+		return { outcome: 'sent', sent: DECISION_TEXT[a.decision] };
 	}
 
 	// ---------- herdr changes: rotation, exits, pokes ----------
