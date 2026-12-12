@@ -20,6 +20,19 @@ describe('combineTargets', () => {
 		expect(await collect(t.delegate('nope', { id: 'e', text: 'x' }))).toEqual([{ type: 'failed', message: 'ukjent linje nope' }]);
 	});
 
+	it('watch subscribes to every source that can watch, and stops them all', async () => {
+		const fires: Array<() => void> = [];
+		let stops = 0;
+		const watching = (): Targets => ({ ...echoTargets(), watch: (h) => (fires.push(h), () => void stops++) });
+		const t = combineTargets(watching(), echoTargets(), watching());
+		let changes = 0;
+		const stop = t.watch!(() => changes++);
+		fires.forEach((f) => f());
+		expect(changes).toBe(2);
+		stop();
+		expect(stops).toBe(2);
+	});
+
 	it('forwards read to the owner of the line; lines without read are not terminals', async () => {
 		const a = echoTargets({ lines: [{ id: 'cos', kind: 'cos', title: 'CoS', state: 'idle', unheard: 0 }] });
 		const b: Targets = { ...echoTargets({ lines: [{ id: 'hc:t1', kind: 'session', title: 'S', state: 'idle', unheard: 0 }] }), read: async (id, n) => `${id} ${n}` };

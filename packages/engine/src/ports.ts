@@ -81,6 +81,11 @@ export interface Targets {
 	 * Only targets whose lines are terminals have it; it throws NotATerminal for other lines.
 	 */
 	read?(lineId: string, lines: number): Promise<string>;
+	/**
+	 * Calls `onChange` when the lines may have changed (activity, where, state, the set of lines).
+	 * Bursts are fine: the engine debounces and lists again. Returns a stop function.
+	 */
+	watch?(onChange: () => void): () => void;
 	delegate(lineId: string, req: DelegationRequest): AsyncIterable<DelegationEvent>;
 	cancel(lineId: string, delegationId: string): Promise<void>;
 }

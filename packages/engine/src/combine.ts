@@ -32,6 +32,10 @@ export function combineTargets(...sources: Targets[]): Targets {
 				yield* t.delegate(lineId, req);
 			})();
 		},
+		watch(onChange) {
+			const stops = sources.flatMap((s) => (s.watch ? [s.watch(onChange)] : []));
+			return () => stops.forEach((stop) => stop());
+		},
 		async read(lineId, lines) {
 			const t = await find(lineId);
 			if (!t?.read) throw new NotATerminal(lineId);

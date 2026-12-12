@@ -93,6 +93,8 @@ const READ_MAX = 2000;
 /** `line.history`: items. */
 const HISTORY_DEFAULT = 50;
 const HISTORY_MAX = 500;
+/** Quiet spell after a change report before the lines are listed again. */
+const LINES_DEBOUNCE_MS = 300;
 
 export function createLiveEngine(deps: EngineDeps): LiveEngine {
 	const { voice, targets, store, clock, config } = deps;
@@ -182,6 +184,21 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 	function broadcastLines(): void {
 		broadcast({ t: 'lines', lines: linesWithCounts() });
 	}
+
+	// The targets say lines may have changed (hc events, polling): look again after a short quiet
+	// spell and tell clients only when something they see changed. Nobody connected: skip.
+	let cancelLinesCheck: (() => void) | null = null;
+	const unwatch = targets.watch?.(() => {
+		if (closed || cancelLinesCheck) return;
+		cancelLinesCheck = clock.after(LINES_DEBOUNCE_MS, () => {
+			cancelLinesCheck = null;
+			if (closed || ![...conns].some((c) => c.ready)) return;
+			const before = JSON.stringify(linesWithCounts());
+			void refreshLines().then(() => {
+				if (!closed && JSON.stringify(linesWithCounts()) !== before) broadcastLines();
+			});
+		});
+	});
 
 	// ---------- call lifecycle ----------
 
@@ -598,6 +615,8 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 
 	async function shutdown(): Promise<void> {
 		closed = true;
+		unwatch?.();
+		cancelLinesCheck?.();
 		if (active) endCall(active, 'hangup');
 		await logChain;
 		for (const c of [...conns]) c.link.close('shutdown');

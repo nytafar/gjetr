@@ -1,6 +1,7 @@
 // The real HcCli: runs the `hc` binary. Node only.
-import { execFile } from 'node:child_process';
-import type { HcCli, HcSendResult, HcTerminal } from './index.ts';
+import { execFile, spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import type { HcCli, HcFacts, HcSendResult, HcTerminal } from './index.ts';
 
 function hcRun(args: string[], timeoutMs: number, bin: string): Promise<string> {
 	return new Promise((resolve, reject) => {
@@ -36,6 +37,33 @@ export function realHcCli(bin = 'hc'): HcCli {
 		readFile: (machine, path) => hcRun(['file', 'read', ...(machine ? ['--on', machine] : []), path], 30_000, bin),
 		async interrupt(addr) {
 			await hcRun(['interrupt', addr], 15_000, bin);
+		},
+		events(onFacts, onEnd) {
+			const child = spawn(bin, ['events', '--json'], { stdio: ['ignore', 'pipe', 'pipe'] });
+			let stopped = false;
+			let ended = false;
+			let stderr = '';
+			const end = (reason: string) => {
+				if (ended || stopped) return;
+				ended = true;
+				onEnd(reason);
+			};
+			child.stderr.on('data', (d: Buffer) => (stderr = (stderr + d.toString()).slice(-500)));
+			createInterface({ input: child.stdout }).on('line', (line) => {
+				if (stopped) return;
+				try {
+					const o = JSON.parse(line) as { terminals?: HcFacts[] };
+					onFacts(Array.isArray(o.terminals) ? o.terminals : []);
+				} catch {
+					// not a fact line: ignore
+				}
+			});
+			child.on('error', (e) => end(`hc events: ${e.message}`));
+			child.on('exit', (code) => end(`hc events exited ${code}${stderr.trim() ? `: ${stderr.trim()}` : ''}`));
+			return () => {
+				stopped = true;
+				child.kill();
+			};
 		},
 	};
 }
