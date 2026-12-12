@@ -29,8 +29,18 @@ import kotlin.coroutines.ContinuationInterceptor
 @Serializable
 enum class LinkState { @SerialName("down") DOWN, @SerialName("connecting") CONNECTING, @SerialName("up") UP }
 
+/**
+ * PARKED (design 06): the host stopped the voice session and the peer is gone; the call goes on.
+ * RESUMING: a fresh offer is on its way (`call.resume`); `call.resumed` makes it CONNECTING again.
+ */
 @Serializable
-enum class CallPhase { @SerialName("starting") STARTING, @SerialName("connecting") CONNECTING, @SerialName("active") ACTIVE }
+enum class CallPhase {
+    @SerialName("starting") STARTING,
+    @SerialName("connecting") CONNECTING,
+    @SerialName("active") ACTIVE,
+    @SerialName("parked") PARKED,
+    @SerialName("resuming") RESUMING,
+}
 
 @Serializable
 data class CallView(val callId: String, val lineId: String, val phase: CallPhase, val muted: Boolean, val held: Boolean = false)
@@ -283,18 +293,7 @@ class CallClient(
                 val peer = media
                 if (call == null || call.callId != m.callId || call.phase != CallPhase.STARTING || peer == null) return // duplicate or stale
                 set { copy(call = call.copy(phase = CallPhase.CONNECTING)) }
-                val gen = mediaGen
-                scope.launch {
-                    try {
-                        peer.accept(m.media)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        if (gen != mediaGen) return@launch
-                        send(ClientMessage.CallState(call.callId, media = MediaState.FAILED))
-                        endLocally(ClientError("bad-media", e.message ?: e.toString()))
-                    }
-                }
+                acceptAnswer(peer, call.callId, m.media)
             }
             is HostMessage.CallRejected ->
                 if (state.value.call?.callId == m.callId) endLocally(ClientError(m.code.wire, m.message))
@@ -332,7 +331,26 @@ class CallClient(
             is HostMessage.SessionItemData -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.SessionSnapshot, is HostMessage.SessionPatch, is HostMessage.SessionClosed -> sessions.onMessage(m)
             is HostMessage.HostSettings -> set { copy(requireTap = m.requireTap, parkAfterSec = m.parkAfterSec) }
-            is HostMessage.CallParked, is HostMessage.CallWake, is HostMessage.CallResumed -> Unit // design 06: next step
+            is HostMessage.CallParked -> {
+                val call = state.value.call
+                if (call == null || call.callId != m.callId || (call.phase != CallPhase.ACTIVE && call.phase != CallPhase.CONNECTING)) return
+                // The peer goes without a word to the host: its states are not about the call any more.
+                mediaGen++
+                media?.close()
+                media = null
+                set { copy(call = call.copy(phase = CallPhase.PARKED)) }
+            }
+            is HostMessage.CallWake -> {
+                val call = state.value.call
+                if (call != null && call.callId == m.callId) resumeHere(ResumeWhy.WAKE)
+            }
+            is HostMessage.CallResumed -> {
+                val call = state.value.call
+                val peer = media
+                if (call == null || call.callId != m.callId || call.phase != CallPhase.RESUMING || peer == null) return // duplicate or stale
+                set { copy(call = call.copy(phase = CallPhase.CONNECTING)) }
+                acceptAnswer(peer, call.callId, m.media)
+            }
             is HostMessage.UiNavigate -> Unit // phase 3
             is HostMessage.Workspace -> {
                 val step = workspaceState.apply(m)
@@ -374,6 +392,53 @@ class CallClient(
         }
         if (gen != mediaGen) return
         send(ClientMessage.CallStart(callId, lineId, offer))
+    }
+
+    private fun acceptAnswer(peer: MediaPeer, callId: String, answer: MediaAnswer) {
+        val gen = mediaGen
+        scope.launch {
+            try {
+                peer.accept(answer)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (gen != mediaGen) return@launch
+                send(ClientMessage.CallState(callId, media = MediaState.FAILED))
+                endLocally(ClientError("bad-media", e.message ?: e.toString()))
+            }
+        }
+    }
+
+    /**
+     * Brings the voice back on a parked call (design 06): a new peer, its offer in `call.resume`. Does
+     * nothing unless the call is parked, off hold and the host is here. [why]: speech (the phone heard
+     * Lasse start to talk), tap (strip, notification), wake (the host has something to say).
+     */
+    suspend fun resume(why: ResumeWhy) = scope.async { resumeHere(why) }.await()
+
+    private suspend fun resumeHere(why: ResumeWhy) {
+        val call = state.value.call ?: return
+        val plan = plan
+        if (call.phase != CallPhase.PARKED || call.held || !ready || plan == null) return
+        val gen = ++mediaGen
+        val peer = mediaFactory()
+        media = peer
+        if (call.muted) peer.setMuted(true)
+        set { copy(call = call.copy(phase = CallPhase.RESUMING)) }
+        watch(peer, gen, call.callId)
+        val offer = try {
+            peer.offer(plan)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (gen == mediaGen) {
+                send(ClientMessage.CallEnd(call.callId, "bad-media"))
+                endLocally(ClientError("bad-media", e.message ?: e.toString()))
+            }
+            return
+        }
+        if (gen != mediaGen) return
+        send(ClientMessage.CallResume(call.callId, offer, why))
     }
 
     /** Reports every state change of [peer] after its initial value, while it is the current peer. */

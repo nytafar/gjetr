@@ -15,7 +15,8 @@ fun screenFor(paired: Boolean, state: ClientState?): Screen {
         call != null -> when (call.phase) {
             CallPhase.STARTING -> Screen.CALLING
             CallPhase.CONNECTING -> Screen.CONNECTING
-            CallPhase.ACTIVE -> Screen.IN_CALL
+            // The watch never asks to be parked (design 06); a parked call is still a call.
+            CallPhase.ACTIVE, CallPhase.PARKED, CallPhase.RESUMING -> Screen.IN_CALL
         }
         state.link != LinkState.UP -> Screen.OFFLINE
         else -> Screen.LINES

@@ -1,0 +1,201 @@
+package no.nyta.gjetrlive.core
+
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import no.nyta.gjetrlive.core.testing.FAKE_OFFER_SDP
+import no.nyta.gjetrlive.core.testing.FakeConnector
+import no.nyta.gjetrlive.core.testing.FakeMediaPeer
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Design 06: CallClient on a parked call. Only this client parks (the TS and Rust clients never ask for
+ * `park`), so these steps live here rather than in fixtures/client-scenarios.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ParkClientTest {
+    private val welcome = HostMessage.Welcome(
+        protocol = 1,
+        host = HostInfo("h", "lasse-x1", "0"),
+        mediaPlan = MediaPlan(MediaKind.WEBRTC, listOf("oai-events")),
+        limits = Limits(30_000),
+        snapshot = Snapshot(emptyList(), emptyList()),
+        features = listOf("park"),
+    )
+    private val answer = MediaAnswer.webrtc("v=0 fake-answer")
+    private val answer2 = MediaAnswer.webrtc("v=0 fake-answer 2")
+    private val offer = MediaOffer.webrtc(FAKE_OFFER_SDP)
+
+    private class Rig(val conn: FakeConnector, val client: CallClient, val peers: MutableList<FakeMediaPeer>) {
+        val call: CallView? get() = client.state.value.call
+    }
+
+    /** A connected call on cos. */
+    private fun TestScope.rig(): Rig {
+        val conn = FakeConnector()
+        val peers = mutableListOf<FakeMediaPeer>()
+        var n = 0
+        val client = CallClient(
+            connector = conn, endpoint = "ws://test#t", device = LocalDevice(DeviceKind.PHONE, "test"),
+            mediaFactory = { FakeMediaPeer().also(peers::add) }, scope = backgroundScope,
+            app = AppInfo("test", "0"), newId = { "id${++n}" }, features = listOf(Feature.SESSION, Feature.PARK),
+        )
+        runCurrent()
+        assertEquals(ClientMessage.Hello(listOf(1), AppInfo("test", "0"), listOf("session", "park")), conn.sent.first())
+        conn.deliver(welcome)
+        runCurrent()
+        launch { client.dial("cos") }
+        runCurrent()
+        conn.deliver(HostMessage.CallAccepted("id1", answer))
+        runCurrent()
+        peers.last().emit(MediaState.CONNECTED)
+        runCurrent()
+        conn.sent.clear()
+        return Rig(conn, client, peers)
+    }
+
+    @Test
+    fun `parked drops the peer without a word, keeps the call, and ignores the old peer`() = runTest {
+        val r = rig()
+        val first = r.peers.single()
+        r.conn.deliver(HostMessage.CallParked("id1"))
+        runCurrent()
+        assertEquals(CallPhase.PARKED, r.call?.phase)
+        assertTrue(first.closed)
+        first.emit(MediaState.FAILED) // the host stopped the session; the dropped peer says so
+        runCurrent()
+        assertEquals(CallPhase.PARKED, r.call?.phase)
+        assertEquals(emptyList<ClientMessage>(), r.conn.sent.toList())
+        // Parked for another call, or twice: ignored.
+        r.conn.deliver(HostMessage.CallParked("other"))
+        r.conn.deliver(HostMessage.CallParked("id1"))
+        runCurrent()
+        assertEquals(CallPhase.PARKED, r.call?.phase)
+    }
+
+    @Test
+    fun `wake resumes with a fresh offer, and resumed connects the new peer`() = runTest {
+        val r = rig()
+        r.conn.deliver(HostMessage.CallParked("id1"))
+        r.conn.deliver(HostMessage.CallWake("id1"))
+        runCurrent()
+        assertEquals(2, r.peers.size)
+        assertEquals(CallPhase.RESUMING, r.call?.phase)
+        assertEquals(listOf<ClientMessage>(ClientMessage.CallResume("id1", offer, ResumeWhy.WAKE)), r.conn.sent.toList())
+        r.conn.deliver(HostMessage.CallAccepted("id1", answer2)) // not the answer to a resume: ignored
+        runCurrent()
+        assertEquals(CallPhase.RESUMING, r.call?.phase)
+        r.conn.deliver(HostMessage.CallResumed("id1", answer2))
+        runCurrent()
+        assertEquals(CallPhase.CONNECTING, r.call?.phase)
+        assertEquals(answer2, r.peers.last().answer)
+        r.peers.last().emit(MediaState.CONNECTED)
+        runCurrent()
+        assertEquals(CallPhase.ACTIVE, r.call?.phase)
+        assertEquals(ClientMessage.CallState("id1", media = MediaState.CONNECTED), r.conn.sent.last())
+        // A second resumed is stale.
+        r.conn.deliver(HostMessage.CallResumed("id1", answer))
+        runCurrent()
+        assertEquals(answer2, r.peers.last().answer)
+    }
+
+    @Test
+    fun `resume by speech or tap only from parked, once, and not while held`() = runTest {
+        val r = rig()
+        r.client.resume(ResumeWhy.TAP) // not parked
+        assertEquals(1, r.peers.size)
+        r.conn.deliver(HostMessage.CallParked("id1"))
+        runCurrent()
+        r.client.setHeld(true)
+        runCurrent()
+        r.client.resume(ResumeWhy.SPEECH)
+        r.conn.deliver(HostMessage.CallWake("id1"))
+        runCurrent()
+        assertEquals(1, r.peers.size)
+        r.client.setHeld(false)
+        runCurrent()
+        r.conn.sent.clear()
+        r.client.resume(ResumeWhy.SPEECH)
+        r.client.resume(ResumeWhy.TAP)
+        r.conn.deliver(HostMessage.CallWake("id1"))
+        runCurrent()
+        assertEquals(2, r.peers.size)
+        assertEquals(listOf<ClientMessage>(ClientMessage.CallResume("id1", offer, ResumeWhy.SPEECH)), r.conn.sent.toList())
+    }
+
+    @Test
+    fun `mute and hold go to the host while parked, and the new peer starts muted`() = runTest {
+        val r = rig()
+        r.conn.deliver(HostMessage.CallParked("id1"))
+        runCurrent()
+        r.client.setMuted(true)
+        runCurrent()
+        assertEquals(ClientMessage.CallState("id1", muted = true), r.conn.sent.last())
+        r.client.resume(ResumeWhy.TAP)
+        runCurrent()
+        assertTrue(r.peers.last().muted)
+    }
+
+    @Test
+    fun `call ended while parked ends the call`() = runTest {
+        val r = rig()
+        r.conn.deliver(HostMessage.CallParked("id1"))
+        runCurrent()
+        r.conn.deliver(HostMessage.CallEnded("id1", EndReason.IDLE))
+        runCurrent()
+        assertEquals(null, r.call)
+        assertEquals("idle", r.client.state.value.lastError?.code)
+    }
+
+    @Test
+    fun `the new peer failing ends the call as before`() = runTest {
+        val r = rig()
+        r.conn.deliver(HostMessage.CallParked("id1"))
+        r.conn.deliver(HostMessage.CallWake("id1"))
+        runCurrent()
+        r.conn.deliver(HostMessage.CallResumed("id1", answer2))
+        runCurrent()
+        r.peers.last().emit(MediaState.FAILED)
+        runCurrent()
+        assertEquals(null, r.call)
+        assertEquals(ClientMessage.CallState("id1", media = MediaState.FAILED), r.conn.sent.last())
+    }
+
+    @Test
+    fun `a parked call survives a short link drop and resumes after it`() = runTest {
+        val r = rig()
+        r.conn.deliver(HostMessage.CallParked("id1"))
+        runCurrent()
+        r.conn.drop()
+        runCurrent()
+        r.client.resume(ResumeWhy.TAP) // no host: nothing happens
+        assertEquals(CallPhase.PARKED, r.call?.phase)
+        r.conn.up = true
+        advanceTimeBy(1_100)
+        runCurrent()
+        r.conn.deliver(welcome.copy(snapshot = Snapshot(emptyList(), listOf(CallInfo("id1", "cos", "d", CallInfoState.ACTIVE, "t")))))
+        runCurrent()
+        assertEquals(CallPhase.PARKED, r.call?.phase)
+        r.conn.deliver(HostMessage.CallWake("id1"))
+        runCurrent()
+        assertEquals(CallPhase.RESUMING, r.call?.phase)
+    }
+
+    @Test
+    fun `the park setting comes with host settings and is set with host setting`() = runTest {
+        val r = rig()
+        r.conn.deliver(HostMessage.HostSettings(requireTap = false, parkAfterSec = 15))
+        runCurrent()
+        assertEquals(15, r.client.state.value.parkAfterSec)
+        launch { r.client.setParkAfter(30) }
+        runCurrent()
+        assertEquals(ClientMessage.HostSetting("id2", parkAfterSec = 30), r.conn.sent.last())
+        r.conn.deliver(HostMessage.Ack("id2"))
+        runCurrent()
+    }
+}

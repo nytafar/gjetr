@@ -31,6 +31,9 @@ val fixturesDir = (findProperty("gjetr.fixtures") as String?)?.let(::file) ?: ro
 
 tasks.test {
     systemProperty("gjetr.fixtures", fixturesDir.absolutePath)
+    // Design 06: the lookback simulation plays a real clip; -Pgjetr.lookbackOut=<file> writes what it would send.
+    systemProperty("gjetr.audio", rootDir.resolve("../e2e/audio").absolutePath)
+    (findProperty("gjetr.lookbackOut") as String?)?.let { systemProperty("gjetr.lookbackOut", it) }
     filter { excludeTestsMatching("*CrossTest") }
     inputs.dir(fixturesDir).withPropertyName("fixtures")
 }
