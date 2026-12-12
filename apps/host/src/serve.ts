@@ -1,6 +1,8 @@
 // Composition root: config → provider, targets, store, transport → engine.
+import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createLiveEngine, type LiveEngine, type Targets, type VoiceProvider } from '@gjetr-live/engine';
+import { formatEndpoint } from '@gjetr-live/transport';
 import { wsHostTransport, type HostTransport } from '@gjetr-live/transport/ws-host';
 import { systemClock } from './clock.ts';
 import { loadConfig, loadPrompt, type HostConfig } from './config.ts';
@@ -18,7 +20,7 @@ export interface ServeOptions {
 	hosts?: string[];
 	config?: HostConfig;
 	/** Real composition (codex). Injected so tests can stub it. */
-	compose?: (cfg: HostConfig) => Promise<{ voice: VoiceProvider; targets: Targets; close(): Promise<void> }>;
+	compose?: (cfg: HostConfig, log: (level: 'info' | 'warn' | 'error', msg: string) => void) => Promise<{ voice: VoiceProvider; targets: Targets; close(): Promise<void> }>;
 	log?: (level: 'info' | 'warn' | 'error', msg: string) => void;
 }
 
@@ -53,7 +55,7 @@ export async function serve(opts: ServeOptions = {}): Promise<RunningHost> {
 		composition = { ...f, close: async () => {} };
 	} else {
 		if (!opts.compose) throw new Error('no real composition available yet (use --fake)');
-		composition = await opts.compose(cfg);
+		composition = await opts.compose(cfg, log);
 	}
 
 	const engine = createLiveEngine({
@@ -77,6 +79,10 @@ export async function serve(opts: ServeOptions = {}): Promise<RunningHost> {
 	});
 	const { endpoints } = await transport.listen((link, device) => engine.attach(link, device));
 	log('info', `listening on ${endpoints.join(', ')}${opts.fake ? ' (fake voice + echo targets)' : ''}`);
+	// Local clients (local mode, CLI, herdr mod) find the host here.
+	const loopback = endpoints.find((e) => e.includes('//127.0.0.1:')) ?? endpoints[0];
+	const localEndpointFile = join(runtimeDir(), 'local.endpoint');
+	if (loopback) writeFileSync(localEndpointFile, formatEndpoint(loopback, localToken) + '\n', { mode: 0o600 });
 
 	return {
 		endpoints,
@@ -86,6 +92,7 @@ export async function serve(opts: ServeOptions = {}): Promise<RunningHost> {
 			await engine.shutdown();
 			await transport.close();
 			await composition.close();
+			rmSync(localEndpointFile, { force: true });
 		},
 	};
 }

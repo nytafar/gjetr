@@ -10,7 +10,7 @@ for (const group of ['packages', 'apps']) {
 	const base = join(root, group);
 	if (!existsSync(base)) continue;
 	for (const name of readdirSync(base)) {
-		for (const cfg of ['tsconfig.json', 'tsconfig.test.json']) {
+		for (const cfg of ['tsconfig.json', 'tsconfig.test.json', 'tsconfig.browser.json']) {
 			const p = join(base, name, cfg);
 			if (!existsSync(p)) continue;
 			try {

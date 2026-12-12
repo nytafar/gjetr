@@ -1,0 +1,64 @@
+import type { DelegationEvent } from '@gjetr-live/engine';
+import { describe, expect, it } from 'vitest';
+import { connectAppServer } from '../src/index.ts';
+import { cosTargets } from '../src/cos/index.ts';
+import { fakeAppServer, type FakeCodexOptions } from '../src/testing/fakeCodex.ts';
+
+const realClock = { now: () => Date.now(), after: (ms: number, fn: () => void) => { const t = setTimeout(fn, ms); return () => clearTimeout(t); } };
+
+async function setup(opts: FakeCodexOptions = {}, saved: string | null = null) {
+	const fake = fakeAppServer({ clock: realClock, turnDelayMs: 20, ...opts });
+	const as = await connectAppServer(fake.open, { client: { name: 't', version: '0' }, clock: realClock });
+	let stored = saved;
+	const cos = cosTargets({
+		appServer: () => as, instructions: 'COS', cwd: '/tmp/cos', approvalPolicy: 'never', sandbox: 'danger-full-access',
+		threadStore: { load: () => stored, save: (id) => (stored = id) },
+	});
+	return { fake, cos, stored: () => stored };
+}
+async function collect(it: AsyncIterable<DelegationEvent>) {
+	const out: DelegationEvent[] = [];
+	for await (const e of it) out.push(e);
+	return out;
+}
+
+describe('cosTargets', () => {
+	it('starts the CoS thread once with its instructions and answers each delegation in order', async () => {
+		const { fake, cos, stored } = await setup({ turnReply: (s) => `Svar på ${s.length}` });
+		const [a, b] = await Promise.all([collect(cos.delegate('cos', { id: 'd1', text: 'en' })), collect(cos.delegate('cos', { id: 'd2', text: 'to' }))]);
+		expect(a).toEqual([{ type: 'accepted' }, { type: 'result', text: expect.stringMatching(/^Svar på/), status: 'ok', final: true }]);
+		expect(b.at(-1)).toMatchObject({ type: 'result', final: true });
+		expect(fake.core.calls('thread/start')).toHaveLength(1);
+		expect(fake.core.calls('thread/start')[0]!.params).toMatchObject({ developerInstructions: 'COS', approvalPolicy: 'never', sandbox: 'danger-full-access', cwd: '/tmp/cos' });
+		const turns = fake.core.calls('turn/start').map((c) => c.params);
+		expect(turns.map((t) => t.clientUserMessageId)).toEqual(['d1', 'd2']);
+		expect(turns[0].input[0].text).toContain('«en»');
+		expect(stored()).toMatch(/^thread-/);
+	});
+
+	it('resumes a saved thread', async () => {
+		const { fake, cos } = await setup({}, 'thread-saved');
+		await collect(cos.delegate('cos', { id: 'd1', text: 'hei' }));
+		expect(fake.core.calls('thread/start')).toHaveLength(0);
+		expect(fake.core.calls('thread/resume')[0]!.params).toMatchObject({ threadId: 'thread-saved', developerInstructions: 'COS' });
+	});
+
+	it('cancels a running turn with turn/interrupt', async () => {
+		const { fake, cos } = await setup({ turnDelayMs: 5000 });
+		const run = collect(cos.delegate('cos', { id: 'd1', text: 'lang jobb' }));
+		await new Promise((r) => setTimeout(r, 30));
+		expect(cos.busy).toBe(true);
+		await cos.cancel('cos', 'd1');
+		expect(await run).toEqual([{ type: 'accepted' }, { type: 'failed', message: 'avbrutt' }]);
+		expect(fake.core.calls('turn/interrupt')).toHaveLength(1);
+	});
+
+	it('fails cleanly for an unknown line and when Codex is gone', async () => {
+		const { cos, fake } = await setup({ turnDelayMs: 5000 });
+		expect(await collect(cos.delegate('nope', { id: 'x', text: 'y' }))).toEqual([{ type: 'failed', message: 'ukjent linje nope' }]);
+		const run = collect(cos.delegate('cos', { id: 'd1', text: 'hei' }));
+		await new Promise((r) => setTimeout(r, 30));
+		fake.kill();
+		expect((await run).at(-1)).toEqual({ type: 'failed', message: 'Codex stoppet' });
+	});
+});

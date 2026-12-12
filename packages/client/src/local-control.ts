@@ -3,47 +3,18 @@
 import { createConnection, createServer } from 'node:net';
 import { mkdirSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
-import type { CallClient, ClientState } from './callClient.ts';
+import type { CallClient } from './callClient.ts';
 
-export type LocalCommand =
-	| { cmd: 'toggle' | 'dial'; line?: string }
-	| { cmd: 'hangup' | 'status' }
-	| { cmd: 'ptt'; down: boolean };
-export type LocalReply = { ok: true; state: ClientState } | { ok: false; error: string; state?: ClientState };
+import { handleLocalCommand, type LocalCommand, type LocalReply } from './commands.ts';
 
-const DEFAULT_LINE = 'cos';
+export { handleLocalCommand, type LocalCommand, type LocalReply };
 
-export async function handleLocalCommand(client: CallClient, c: LocalCommand): Promise<LocalReply> {
-	try {
-		switch (c.cmd) {
-			case 'status':
-				break;
-			case 'dial':
-				await client.dial(c.line ?? DEFAULT_LINE);
-				break;
-			case 'hangup':
-				await client.hangUp();
-				break;
-			case 'toggle':
-				if (client.state.call) await client.hangUp();
-				else await client.dial(c.line ?? DEFAULT_LINE);
-				break;
-			case 'ptt':
-				if (c.down) {
-					if (!client.state.call) await client.dial(DEFAULT_LINE);
-					else client.setMuted(false);
-				} else if (client.state.call) client.setMuted(true);
-				break;
-			default:
-				return { ok: false, error: `unknown command` };
-		}
-		return { ok: true, state: client.state };
-	} catch (e) {
-		return { ok: false, error: e instanceof Error ? e.message : String(e), state: client.state };
-	}
-}
-
-export async function serveLocalControl(client: CallClient, socketPath: string): Promise<{ close(): Promise<void> }> {
+/** `extra` answers app-specific commands (e.g. audio levels in sim mode); return undefined to fall through. */
+export async function serveLocalControl(
+	client: CallClient,
+	socketPath: string,
+	extra?: (cmd: { cmd: string } & Record<string, unknown>) => Promise<object | undefined> | object | undefined,
+): Promise<{ close(): Promise<void> }> {
 	mkdirSync(dirname(socketPath), { recursive: true, mode: 0o700 });
 	rmSync(socketPath, { force: true });
 	const server = createServer((sock) => {
@@ -60,7 +31,10 @@ export async function serveLocalControl(client: CallClient, socketPath: string):
 				sock.end(JSON.stringify({ ok: false, error: 'bad request' }) + '\n');
 				return;
 			}
-			void handleLocalCommand(client, cmd).then((r) => sock.end(JSON.stringify(r) + '\n'));
+			void (async () => {
+				const special = extra ? await extra(cmd as { cmd: string } & Record<string, unknown>) : undefined;
+				return special ?? (await handleLocalCommand(client, cmd));
+			})().then((r) => sock.end(JSON.stringify(r) + '\n'));
 		});
 		sock.on('error', () => {});
 	});
@@ -77,7 +51,7 @@ export async function serveLocalControl(client: CallClient, socketPath: string):
 	};
 }
 
-export function localControl(socketPath: string, cmd: LocalCommand, timeoutMs = 15_000): Promise<LocalReply> {
+export function localControl<R = LocalReply>(socketPath: string, cmd: LocalCommand | ({ cmd: string } & Record<string, unknown>), timeoutMs = 15_000): Promise<R> {
 	return new Promise((resolve, reject) => {
 		const sock = createConnection(socketPath);
 		let buf = '';
@@ -91,7 +65,7 @@ export function localControl(socketPath: string, cmd: LocalCommand, timeoutMs = 
 		sock.on('end', () => {
 			clearTimeout(timer);
 			try {
-				resolve(JSON.parse(buf.trim()) as LocalReply);
+				resolve(JSON.parse(buf.trim()) as R);
 			} catch {
 				reject(new Error('bad reply from local control'));
 			}

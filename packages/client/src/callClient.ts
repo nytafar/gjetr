@@ -5,6 +5,7 @@ import {
 	clientMessage,
 	PROTOCOL,
 	type Clock,
+	type Device,
 	type ClientBody,
 	type ClientLink,
 	type HostMessage,
@@ -25,7 +26,7 @@ export interface MediaPeer {
 	close(): void;
 }
 
-export type ClientConnect = (endpoint: string, device: { kind: string; name: string }) => Promise<ClientLink>;
+export type ClientConnect = (endpoint: string, device: Pick<Device, 'kind' | 'name'>) => Promise<ClientLink>;
 
 export type CallPhase = 'starting' | 'connecting' | 'active';
 
@@ -51,7 +52,7 @@ export interface CallClient {
 
 export interface CallClientDeps {
 	endpoint: string;
-	device: { kind: string; name: string };
+	device: Pick<Device, 'kind' | 'name'>;
 	connect: ClientConnect;
 	media: () => MediaPeer;
 	clock: Clock;
