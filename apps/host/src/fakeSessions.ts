@@ -46,6 +46,7 @@ export function sessionTerminals(now: number): Array<Record<string, unknown>> {
 		t('t7', { name: 'demo-ask', argv: ['claude'], cwd, reported: true, turn: 1, status_ms: now - 20_000, status: claude('blocked', { kind: 'question', msg: 'Which validation library?' }), labels: {} }),
 		t('t8', { name: 'gjetr-codex-6f1c2d3e', argv: ['sh', '-c', 'codex app-server'], cwd, reported: false, turn: 0, status_ms: null, status: null, labels: { 'gjetr.codex': '6f1c2d3e-0000-4000-8000-00000000f1r5', 'gjetr.codex.role': 'server' } }),
 		t('t9', { name: 'demo-count', argv: ['codex'], cwd, reported: true, turn: 1, status_ms: now - 60_000, status: codex('idle'), labels: { 'herdr.seen': '1' } }),
+		t('t12', { name: 'demo-plain-codex', argv: ['codex'], cwd, reported: true, turn: 0, status_ms: now - 30_000, status: codex('idle'), labels: {} }),
 		t('t10', { name: 'demo-big', argv: ['claude'], cwd, reported: true, turn: 2, status_ms: now - 60_000, status: claude('idle'), labels: { 'herdr.seen': '2' } }),
 	];
 }
@@ -162,8 +163,14 @@ export function fakeSessions(o: { clock: Clock; cases?: Case[] }): SessionFeatur
 							const turns = Array.from({ length: before - from }, (_, i) => longTurn(from + i));
 							return send({ t: 'session.page', reqId: m.reqId, sessionKey: m.sessionKey, turns, earlier: from - 1 });
 						}
-						case 'session.prompt':
-							return react(m, { promptId: m.promptId, text: m.text }, () => send({ t: 'ack', reqId: m.reqId }));
+						case 'session.prompt': {
+							// Acked as the real host does; the case's own patches (rows, turns) follow.
+							const s = sessionOf(m);
+							if (!s) return;
+							send({ t: 'ack', reqId: m.reqId });
+							play(s, s.c.script.filter((l) => l.on === m.t && l.msg.t !== 'ack'), { reqId: m.reqId, promptId: m.promptId, text: m.text });
+							return;
+						}
 						case 'session.answer':
 							if (requireTap && link.device.kind === 'cli') return err(m.reqId, 'tap-required', 'Du må svare i appen eller i varselet');
 							return react(m, {}, () => err(m.reqId, 'unsupported', 'Svar på denne forespørselen kommer i fase 3.'));
@@ -186,7 +193,11 @@ export function fakeSessions(o: { clock: Clock; cases?: Case[] }): SessionFeatur
 							for (const l of links) if (l.features.has('session')) l.send({ t: 'host.settings', requireTap });
 							return send({ t: 'ack', reqId: m.reqId });
 						case 'term.start':
-							return send({ t: 'term.started', reqId: m.reqId, addr: m.agent === 'codex' ? 't8' : 't6', ...(m.agent === 'claude' ? { lineId: 'hc:t6' } : {}) });
+						{
+							// Managed Codex opens on its server (t8); plain Codex is a terminal without Økt (t12).
+							const addr = m.agent === 'codex' ? 't8' : m.agent === 'codex-plain' ? 't12' : 't6';
+							return send({ t: 'term.started', reqId: m.reqId, addr, lineId: `hc:${addr}` });
+						}
 						case 'term.stop':
 							return send({ t: 'ack', reqId: m.reqId });
 						case 'claude.hook':

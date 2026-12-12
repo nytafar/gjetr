@@ -117,4 +117,28 @@ describe('fake host sessions', () => {
 		await t.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
 		expect(t.of('error')[0]).toMatchObject({ reqId: 'o1', code: 'no-session' });
 	});
+
+	it('acks every session.prompt once, as the real host does, before the case plays its rows', async () => {
+		for (const addr of ['t6', 't9']) {
+			const t = await setup();
+			await t.send({ t: 'session.open', reqId: 'o1', addr });
+			const key = t.of('session.snapshot')[0]!.sessionKey;
+			await t.send({ t: 'session.prompt', reqId: 'p1', sessionKey: key, promptId: 'pr1', text: 'hei', when: addr === 't6' ? 'steer' : 'now' });
+			t.clock.advance(5000);
+			await flush();
+			expect(t.of('ack').filter((a) => a.reqId === 'p1')).toHaveLength(1);
+		}
+	});
+
+	it('starts plain Codex as a terminal without Økt, managed Codex on its server', async () => {
+		const t = await setup();
+		await t.send({ t: 'term.start', reqId: 's1', cwd: '/home/user/code/demo', agent: 'codex-plain' });
+		await t.send({ t: 'term.start', reqId: 's2', cwd: '/home/user/code/demo', agent: 'codex' });
+		const [plain, managed] = t.of('term.started');
+		const terms = t.of('workspace')[0]!.terms;
+		const p = terms.find((x) => x.addr === plain!.addr)!;
+		expect(p.session).toBeUndefined();
+		expect(p.sessionWhy).toMatch(/managed/);
+		expect(terms.find((x) => x.addr === managed!.addr)?.session).toBe('codex');
+	});
 });
