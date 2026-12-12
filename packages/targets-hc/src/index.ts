@@ -2,8 +2,8 @@
 // (design 02, 4.4, extra). A delegation pastes the request into the terminal when it is idle, waits
 // for the turn, and answers with the agent's last message from its transcript; the screen is a
 // marked low-fidelity fallback. Internal seam: HcCli (real adapter in ./node, fake in tests).
-import type { Clock, LineInfo } from '@gjetr-live/protocol';
-import type { DelegationEvent, DelegationRequest, Targets } from '@gjetr-live/engine';
+import type { Clock, LineActivity, LineInfo } from '@gjetr-live/protocol';
+import { NotATerminal, type DelegationEvent, type DelegationRequest, type Targets } from '@gjetr-live/engine';
 
 export interface HcTerminal {
 	address: string;
@@ -14,6 +14,7 @@ export interface HcTerminal {
 	where?: string | null;
 	state?: string;
 	status?: string | null;
+	turn?: number;
 }
 export interface HcSendResult {
 	started: boolean;
@@ -26,6 +27,7 @@ export interface HcCli {
 	labels(addr: string): Promise<Record<string, string>>;
 	send(addr: string, text: string, opts: { timeoutS: number }): Promise<HcSendResult>;
 	wait(addr: string, opts: { timeoutS: number }): Promise<{ status?: string; reason?: string }>;
+	/** `hc read <addr> --lines N`: the screen plus N lines of history above it. */
 	screen(addr: string, lines: number): Promise<string>;
 	readFile(machine: string | null, path: string): Promise<string>;
 	interrupt(addr: string): Promise<void>;
@@ -37,6 +39,26 @@ const PREFIX = 'hc:';
 export const lineIdOf = (t: HcTerminal) => `${PREFIX}${t.machine ? `${t.machine}/` : ''}${t.address}`;
 export const addrOf = (lineId: string) => lineId.slice(PREFIX.length);
 const machineOf = (addr: string) => (addr.includes('/') ? addr.split('/')[0]! : null);
+
+/** hc's status → LineInfo.activity. `error` is news like a finished turn; unknown values are idle. */
+export function activityOf(status: string | null | undefined): LineActivity {
+	switch (status) {
+		case 'working':
+			return 'working';
+		case 'done':
+		case 'error':
+			return 'done';
+		case 'blocked':
+			return 'waiting';
+		default:
+			return 'idle';
+	}
+}
+
+// CSI, OSC (BEL or ST terminated), other two-byte escapes, and stray carriage returns.
+// eslint-disable-next-line no-control-regex
+const ANSI = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]|\r(?=\n)/g;
+export const stripAnsi = (s: string) => s.replace(ANSI, '');
 
 /**
  * The agent's last message in a transcript: Claude Code (`type: assistant`, text blocks merged by
@@ -95,6 +117,8 @@ export interface HcTargetsOptions {
 	maxRounds?: number;
 	/** Claude writes its last message a moment after the turn ends: re-read for a few seconds. */
 	clock?: Clock;
+	/** This machine's name, for terminals hc lists without one (welcome.host.name). */
+	machine?: string;
 	log?: (level: 'info' | 'warn', msg: string) => void;
 }
 
@@ -104,6 +128,29 @@ export function hcSessionTargets(opts: HcTargetsOptions): Targets & { owns(lineI
 	const maxRounds = opts.maxRounds ?? 6;
 
 	const sleep = (ms: number) => new Promise<void>((r) => (opts.clock ? opts.clock.after(ms, r) : r()));
+	const nowIso = () => new Date(opts.clock ? opts.clock.now() : Date.now()).toISOString();
+
+	/** Per line: the last activity seen and when it changed. */
+	const seen = new Map<string, { activity: LineActivity; at: string }>();
+	/**
+	 * Lines whose `hc send` came back blocked (a dialog or a question in the terminal). hc's own
+	 * status may not say so, so the line is `waiting` until hc shows it moved on (status or turn
+	 * changed since we first listed it blocked). `null`: not listed since it blocked.
+	 */
+	const blocked = new Map<string, { status: string | null; turn: number | null } | null>();
+	const markBlocked = (addr: string) => blocked.set(`${PREFIX}${addr}`, null);
+
+	function activityFor(id: string, t: HcTerminal): LineActivity {
+		const status = t.status ?? null;
+		const turn = t.turn ?? null;
+		if (blocked.has(id)) {
+			const at = blocked.get(id);
+			if (at === null) blocked.set(id, { status, turn });
+			else if (at && (at.status !== status || at.turn !== turn)) blocked.delete(id);
+			if (blocked.has(id)) return 'waiting';
+		}
+		return activityOf(status);
+	}
 
 	async function answer(addr: string, marker: string): Promise<{ text: string; lowFidelity: boolean } | null> {
 		try {
@@ -127,6 +174,7 @@ export function hcSessionTargets(opts: HcTargetsOptions): Targets & { owns(lineI
 		const sent = await hc.send(addr, sessionPrompt(req), { timeoutS: waitS });
 		opts.log?.('info', `hc send ${addr}: ${JSON.stringify(sent)}`);
 		if (!sent.started && sent.status === 'blocked') {
+			markBlocked(addr);
 			yield { type: 'result', text: 'Sesjonen venter på et valg fra deg i terminalen.', status: 'question', final: true };
 			return;
 		}
@@ -134,6 +182,7 @@ export function hcSessionTargets(opts: HcTargetsOptions): Targets & { owns(lineI
 			yield { type: 'failed', message: sent.status === 'working' ? 'Sesjonen er opptatt' : `Sesjonen tok ikke imot (${sent.status ?? 'ukjent'})` };
 			return;
 		}
+		blocked.delete(`${PREFIX}${addr}`);
 		yield { type: 'accepted' };
 		let status = sent.wait?.status;
 		for (let round = 1; status === 'working' && round < maxRounds; round++) {
@@ -145,6 +194,7 @@ export function hcSessionTargets(opts: HcTargetsOptions): Targets & { owns(lineI
 			return;
 		}
 		if (status === 'blocked') {
+			markBlocked(addr);
 			yield { type: 'result', text: 'Sesjonen venter på et valg fra deg i terminalen.', status: 'question', final: true };
 			return;
 		}
@@ -159,11 +209,22 @@ export function hcSessionTargets(opts: HcTargetsOptions): Targets & { owns(lineI
 			const ts = await hc.ls().catch(() => []);
 			return ts
 				.filter((t) => t.state === 'live' && t.agent && AGENTS.has(t.agent))
-				.map((t) => {
+				.map((t): LineInfo => {
+					const id = lineIdOf(t);
 					const base = t.cwd?.split('/').filter(Boolean).at(-1) ?? t.address;
 					const title = t.name ?? base;
 					const subtitle = [t.machine, t.where ?? (t.name ? base : null)].filter(Boolean).join(' · ');
-					return { id: lineIdOf(t), kind: 'session' as const, title, ...(subtitle ? { subtitle } : {}), state: t.status === 'working' ? ('working' as const) : ('idle' as const), unheard: 0 };
+					const machine = t.machine ?? machineOf(t.address) ?? opts.machine;
+					const activity = activityFor(id, t);
+					const prev = seen.get(id);
+					const changedAt = prev && prev.activity === activity ? prev.at : nowIso();
+					seen.set(id, { activity, at: changedAt });
+					return {
+						id, kind: 'session', title, ...(subtitle ? { subtitle } : {}),
+						state: t.status === 'working' ? 'working' : 'idle', unheard: 0,
+						...(machine ? { machine } : {}), activity, ...(t.agent ? { agent: t.agent } : {}),
+						...(t.where ? { where: t.where } : {}), ...(t.cwd ? { cwd: t.cwd } : {}), changedAt,
+					};
 				});
 		},
 		delegate(lineId, req) {
@@ -175,6 +236,10 @@ export function hcSessionTargets(opts: HcTargetsOptions): Targets & { owns(lineI
 					yield { type: 'failed', message: e instanceof Error ? e.message : String(e) } as DelegationEvent;
 				}
 			})();
+		},
+		async read(lineId, lines) {
+			if (!lineId.startsWith(PREFIX)) throw new NotATerminal(lineId);
+			return stripAnsi(await hc.screen(addrOf(lineId), lines));
 		},
 		async cancel(lineId) {
 			await hc.interrupt(addrOf(lineId)).catch(() => {});

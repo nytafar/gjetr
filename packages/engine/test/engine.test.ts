@@ -1,7 +1,8 @@
 import { clientMessage, fakeClock, linkPair, type ClientBody, type Device, type HostMessage } from '@gjetr-live/protocol';
 import { describe, expect, it } from 'vitest';
+import type { LineInfo } from '@gjetr-live/protocol';
 import { createLiveEngine, DEFAULT_POLICY, type EngineConfig, type LogEntry, type Targets } from '../src/index.ts';
-import { echoTargets, fakeTargets, fakeVoiceProvider, memoryLineStore } from '../src/testing/index.ts';
+import { ECHO_LINES, echoTargets, fakeTargets, fakeVoiceProvider, memoryLineStore } from '../src/testing/index.ts';
 
 const settle = async () => {
 	for (let i = 0; i < 5; i++) {
@@ -397,5 +398,153 @@ describe('continuity', () => {
 			{ role: 'user', text: 'Start en agent i prosjekt A' },
 			{ role: 'assistant', text: 'Sendt videre.' },
 		]);
+	});
+});
+
+describe('hold', () => {
+	it('a held call speaks nothing; results wait as unheard and are spoken when taken off hold', async () => {
+		const ft = fakeTargets();
+		const t = setup({ targets: ft });
+		const d = await t.connect();
+		await t.call(d);
+		const v = t.voice.last();
+		v.handoff('h1', 'sjekk testene');
+		await settle();
+		await d.send({ t: 'call.state', callId: 'c1', held: true });
+		ft.push('h1', { type: 'result', text: 'Testene er grønne.', status: 'ok', final: true });
+		await settle();
+		t.clock.advance(DEFAULT_POLICY.maxHoldMs * 2);
+		await settle();
+		expect(v.said).toEqual([]);
+		expect(d.of('event').map((e) => e.event)).toContainEqual(expect.objectContaining({ type: 'attention', delegationId: 'h1' }));
+		expect(d.of('lines').at(-1)!.lines.find((l) => l.id === 'cos')!.unheard).toBe(1);
+		expect(d.of('call.ended')).toHaveLength(0);
+
+		await d.send({ t: 'call.state', callId: 'c1', held: false });
+		t.clock.advance(DEFAULT_POLICY.maxHoldMs);
+		await settle();
+		expect(v.said).toEqual(['Testene er grønne.']);
+		expect(d.of('lines').at(-1)!.lines.find((l) => l.id === 'cos')!.unheard).toBe(0);
+	});
+
+	it('stops speaking queued chunks when put on hold, and the idle limit still applies', async () => {
+		const ft = fakeTargets();
+		const t = setup({ targets: ft });
+		const d = await t.connect();
+		await t.call(d);
+		const v = t.voice.last();
+		v.handoff('h1', 'x');
+		v.user('mens vi venter', false);
+		await settle();
+		ft.push('h1', { type: 'result', text: 'Svaret.', status: 'ok', final: true });
+		await settle();
+		await d.send({ t: 'call.state', callId: 'c1', held: true });
+		t.clock.advance(DEFAULT_POLICY.maxHoldMs * 2);
+		await settle();
+		expect(v.said).toEqual([]);
+		t.clock.advance(DEFAULT_POLICY.idleCloseMs);
+		await settle();
+		expect(d.of('call.ended')[0]).toMatchObject({ reason: 'idle' });
+		expect(t.store.all.some((e) => e.kind === 'said')).toBe(false);
+	});
+});
+
+describe('line.history and line.heard', () => {
+	const at = (s: number) => new Date(Date.parse('2026-12-12T09:00:00Z') + s * 1000).toISOString();
+	const log: LogEntry[] = [
+		{ at: at(0), lineId: 'cos', kind: 'call-start', callId: 'c0' },
+		{ at: at(1), lineId: 'cos', kind: 'utterance', role: 'user', text: 'Tell terminalene' },
+		{ at: at(2), lineId: 'cos', kind: 'utterance', role: 'assistant', text: 'Jeg spør.' },
+		{ at: at(3), lineId: 'cos', kind: 'delegation', delegationId: 'd1', text: 'Tell terminalene' },
+		{ at: at(4), lineId: 'cos', kind: 'progress', delegationId: 'd1', text: 'jobber' },
+		{ at: at(5), lineId: 'cos', kind: 'result', delegationId: 'd1', text: '114.', status: 'ok' },
+		{ at: at(6), lineId: 'cos', kind: 'said', delegationId: 'd1' },
+		{ at: at(7), lineId: 'cos', kind: 'call-end', callId: 'c0', status: 'hangup' },
+		{ at: at(8), lineId: 'cos', kind: 'delegation', delegationId: 'd2', text: 'Sjekk CI' },
+		{ at: at(9), lineId: 'cos', kind: 'result', delegationId: 'd2', text: 'CI er grønn.', status: 'ok' },
+		{ at: at(10), lineId: 'cos', kind: 'delegation', delegationId: 'd3', text: 'Sjekk disk' },
+		{ at: at(11), lineId: 'cos', kind: 'result', delegationId: 'd3', text: 'Disken er full.', status: 'ok' },
+	];
+
+	it('answers line.history with the log, oldest first, unheard results marked', async () => {
+		const t = setup({ initialLog: log });
+		const d = await t.connect();
+		await d.send({ t: 'line.history', reqId: 'r1', lineId: 'cos' });
+		expect(d.of('line.history')).toEqual([{
+			v: 1, t: 'line.history', reqId: 'r1', lineId: 'cos', items: [
+				{ at: at(1), kind: 'said', text: 'Tell terminalene' },
+				{ at: at(2), kind: 'heard', text: 'Jeg spør.' },
+				{ at: at(3), kind: 'delegation', text: 'Tell terminalene', delegationId: 'd1' },
+				{ at: at(5), kind: 'result', text: '114.', delegationId: 'd1' },
+				{ at: at(8), kind: 'delegation', text: 'Sjekk CI', delegationId: 'd2' },
+				{ at: at(9), kind: 'result', text: 'CI er grønn.', delegationId: 'd2', unheard: true },
+				{ at: at(10), kind: 'delegation', text: 'Sjekk disk', delegationId: 'd3' },
+				{ at: at(11), kind: 'result', text: 'Disken er full.', delegationId: 'd3', unheard: true },
+			],
+		}]);
+		await d.send({ t: 'line.history', reqId: 'r2', lineId: 'cos', limit: 2 });
+		expect(d.of('line.history')[1]!.items.map((i) => i.at)).toEqual([at(10), at(11)]);
+	});
+
+	it('answers an unknown line with an error carrying the reqId', async () => {
+		const t = setup();
+		const d = await t.connect();
+		await d.send({ t: 'line.history', reqId: 'r1', lineId: 'nope' });
+		expect(d.of('error')).toEqual([{ v: 1, t: 'error', reqId: 'r1', code: 'unknown-line', message: 'no line nope', fatal: false }]);
+	});
+
+	it('line.heard marks results heard: unheard drops, and the next call does not speak them', async () => {
+		const t = setup({ initialLog: log });
+		const d = await t.connect();
+		const other = await t.connect('watch-1', 'watch');
+		expect(d.of('welcome')[0]!.snapshot.lines.find((l) => l.id === 'cos')!.unheard).toBe(2);
+		await d.send({ t: 'line.heard', lineId: 'cos', delegationIds: ['d2', 'd1', 'unknown'] });
+		expect(other.of('lines').at(-1)!.lines.find((l) => l.id === 'cos')!.unheard).toBe(1);
+		expect(t.store.all.filter((e) => e.kind === 'said').map((e) => e.delegationId)).toEqual(['d1', 'd2']);
+		await t.call(d);
+		t.clock.advance(DEFAULT_POLICY.maxHoldMs);
+		await settle();
+		expect(t.voice.last().said).toEqual(['Disken er full.']);
+	});
+
+	it('line.heard during a call drops the result from the speech queue', async () => {
+		const t = setup({ initialLog: log });
+		const d = await t.connect();
+		await t.call(d);
+		// The first is spoken at once on connect; the second waits for it to finish.
+		expect(t.voice.last().said).toEqual(['CI er grønn.']);
+		await d.send({ t: 'line.heard', lineId: 'cos', delegationIds: ['d3'] });
+		t.clock.advance(DEFAULT_POLICY.maxHoldMs * 3);
+		await settle();
+		expect(t.voice.last().said).toEqual(['CI er grønn.']);
+		expect(t.store.all.filter((e) => e.kind === 'said').map((e) => e.delegationId)).toEqual(['d1', 'd2', 'd3']);
+	});
+});
+
+describe('line.read', () => {
+	const terminal: LineInfo = { id: 'hc:t1', kind: 'session', title: 'gjetr', state: 'idle', unheard: 0 };
+
+	it('answers with the terminal screen from the targets', async () => {
+		const ft = fakeTargets([...ECHO_LINES, terminal]);
+		const reads: Array<[string, number]> = [];
+		const t = setup({ targets: { ...ft, read: async (lineId, lines) => (reads.push([lineId, lines]), 'skjerm\n') } });
+		const d = await t.connect();
+		await d.send({ t: 'line.read', reqId: 'r1', lineId: 'hc:t1' });
+		await d.send({ t: 'line.read', reqId: 'r2', lineId: 'hc:t1', lines: 50 });
+		expect(reads).toEqual([['hc:t1', 200], ['hc:t1', 50]]);
+		expect(d.of('line.screen')).toEqual([
+			{ v: 1, t: 'line.screen', reqId: 'r1', lineId: 'hc:t1', text: 'skjerm\n', at: '2026-12-12T10:00:00.000Z' },
+			{ v: 1, t: 'line.screen', reqId: 'r2', lineId: 'hc:t1', text: 'skjerm\n', at: '2026-12-12T10:00:00.000Z' },
+		]);
+	});
+
+	it('CoS is not a terminal; a failing read is an error with the reqId', async () => {
+		const ft = fakeTargets([...ECHO_LINES, terminal]);
+		const t = setup({ targets: { ...ft, read: async () => { throw new Error('hc read: no such terminal'); } } });
+		const d = await t.connect();
+		await d.send({ t: 'line.read', reqId: 'r1', lineId: 'cos' });
+		await d.send({ t: 'line.read', reqId: 'r2', lineId: 'hc:t1' });
+		await d.send({ t: 'line.read', reqId: 'r3', lineId: 'nope' });
+		expect(d.of('error').map((e) => [e.reqId, e.code, e.fatal])).toEqual([['r1', 'not-a-terminal', false], ['r2', 'read-failed', false], ['r3', 'unknown-line', false]]);
 	});
 });

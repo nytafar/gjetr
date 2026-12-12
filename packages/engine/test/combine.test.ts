@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { combineTargets } from '../src/combine.ts';
 import { echoTargets } from '../src/testing/index.ts';
-import type { DelegationEvent, Targets } from '../src/ports.ts';
+import { NotATerminal, type DelegationEvent, type Targets } from '../src/ports.ts';
 
 const collect = async (it: AsyncIterable<DelegationEvent>) => {
 	const out: DelegationEvent[] = [];
@@ -18,5 +18,14 @@ describe('combineTargets', () => {
 		expect((await t.list()).map((l) => l.id)).toEqual(['cos', 'hc:t1']);
 		expect((await collect(t.delegate('hc:t1', { id: 'd', text: 'hei' }))).at(-1)).toMatchObject({ type: 'result', text: 'B: hei' });
 		expect(await collect(t.delegate('nope', { id: 'e', text: 'x' }))).toEqual([{ type: 'failed', message: 'ukjent linje nope' }]);
+	});
+
+	it('forwards read to the owner of the line; lines without read are not terminals', async () => {
+		const a = echoTargets({ lines: [{ id: 'cos', kind: 'cos', title: 'CoS', state: 'idle', unheard: 0 }] });
+		const b: Targets = { ...echoTargets({ lines: [{ id: 'hc:t1', kind: 'session', title: 'S', state: 'idle', unheard: 0 }] }), read: async (id, n) => `${id} ${n}` };
+		const t = combineTargets(a, b);
+		expect(await t.read!('hc:t1', 10)).toBe('hc:t1 10');
+		await expect(t.read!('cos', 10)).rejects.toBeInstanceOf(NotATerminal);
+		await expect(t.read!('nope', 10)).rejects.toBeInstanceOf(NotATerminal);
 	});
 });

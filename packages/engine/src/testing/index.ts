@@ -165,7 +165,7 @@ class EventQueue<T> implements AsyncIterable<T> {
 }
 
 export const ECHO_LINES: LineInfo[] = [
-	{ id: 'cos', kind: 'cos', title: 'Chief of Staff (echo)', state: 'idle', unheard: 0 },
+	{ id: 'cos', kind: 'cos', title: 'Chief of Staff (echo)', state: 'idle', unheard: 0, pinned: true, activity: 'idle' },
 	{ id: 'echo', kind: 'test', title: 'Echo', state: 'idle', unheard: 0 },
 ];
 

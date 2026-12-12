@@ -76,8 +76,20 @@ export type DelegationEvent =
  */
 export interface Targets {
 	list(): Promise<LineInfo[]>;
+	/**
+	 * The terminal's screen plus `lines` of history above it, as plain text (no escape sequences).
+	 * Only targets whose lines are terminals have it; it throws NotATerminal for other lines.
+	 */
+	read?(lineId: string, lines: number): Promise<string>;
 	delegate(lineId: string, req: DelegationRequest): AsyncIterable<DelegationEvent>;
 	cancel(lineId: string, delegationId: string): Promise<void>;
+}
+
+export class NotATerminal extends Error {
+	constructor(lineId: string) {
+		super(`${lineId} is not a terminal`);
+		this.name = 'NotATerminal';
+	}
 }
 
 // ---------- LineStore ----------

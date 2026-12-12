@@ -36,6 +36,15 @@ describe('cosTargets', () => {
 		expect(stored()).toMatch(/^thread-/);
 	});
 
+	it('lists CoS pinned, working while a turn runs', async () => {
+		const { cos } = await setup({ turnDelayMs: 200 });
+		expect(await cos.list()).toEqual([{ id: 'cos', kind: 'cos', title: 'Chief of Staff', state: 'idle', unheard: 0, pinned: true, activity: 'idle' }]);
+		const run = collect(cos.delegate('cos', { id: 'd1', text: 'hei' }));
+		await new Promise((r) => setTimeout(r, 30));
+		expect(await cos.list()).toMatchObject([{ state: 'working', activity: 'working', pinned: true }]);
+		await run;
+	});
+
 	it('resumes a saved thread', async () => {
 		const { fake, cos } = await setup({}, 'thread-saved');
 		await collect(cos.delegate('cos', { id: 'd1', text: 'hei' }));

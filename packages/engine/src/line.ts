@@ -2,6 +2,7 @@
 // LiveBridge Call/Continuity.swift:16-19, 145-165 (MIT): open tasks first, then the newest
 // lines that fit the provider's limits. Unheard results are not seeded (a seed is not spoken);
 // the engine speaks them after connect.
+import type { HistoryItem } from '@gjetr-live/protocol';
 import type { LogEntry, SeedItem } from './ports.ts';
 
 export interface LineMemory {
@@ -42,6 +43,36 @@ export function foldLine(entries: readonly LogEntry[]): LineMemory {
 		open: [...open].map(([delegationId, text]) => ({ delegationId, text })),
 		unheard: [...results].map(([delegationId, r]) => ({ delegationId, ...r })),
 	};
+}
+
+/**
+ * The line's message log for `line.history`: what Lasse said, what the voice said, delegations and
+ * results (unheard ones marked), oldest first, the newest `limit`. Partials, progress and call
+ * bookkeeping are left out.
+ */
+export function historyItems(entries: readonly LogEntry[], limit: number): HistoryItem[] {
+	const unheard = new Set(foldLine(entries).unheard.map((u) => u.delegationId));
+	const items: HistoryItem[] = [];
+	for (const e of entries) {
+		switch (e.kind) {
+			case 'utterance':
+				if (e.role && e.text) items.push({ at: e.at, kind: e.role === 'user' ? 'said' : 'heard', text: e.text });
+				break;
+			case 'delegation':
+				items.push({ at: e.at, kind: 'delegation', text: e.text ?? '', ...(e.delegationId ? { delegationId: e.delegationId } : {}) });
+				break;
+			case 'result':
+				items.push({
+					at: e.at, kind: 'result', text: e.text ?? '',
+					...(e.delegationId ? { delegationId: e.delegationId } : {}),
+					...(e.delegationId && unheard.has(e.delegationId) ? { unheard: true } : {}),
+				});
+				break;
+			default:
+				break;
+		}
+	}
+	return items.slice(-limit);
 }
 
 /** Token estimate used by Codex for seed limits: (utf8 bytes + 3) / 4. */
