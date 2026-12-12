@@ -1,4 +1,5 @@
-import type { DelegationEvent } from '@gjetr-live/engine';
+import { NotATerminal, type DelegationEvent } from '@gjetr-live/engine';
+import { fakeClock } from '@gjetr-live/protocol';
 import { describe, expect, it } from 'vitest';
 import { hcSessionTargets, lastAssistantText, type HcCli, type HcSendResult } from '../src/index.ts';
 
@@ -63,10 +64,68 @@ describe('lastAssistantText', () => {
 describe('hcSessionTargets', () => {
 	it('lists agent terminals as session lines', async () => {
 		const { hc } = fakeHc();
-		expect(await hcSessionTargets({ hc }).list()).toEqual([
-			{ id: 'hc:t1', kind: 'session', title: 'gjetr', subtitle: 'gjetr / review', state: 'idle', unheard: 0 },
-			{ id: 'hc:asher/t3', kind: 'session', title: 'app', subtitle: 'asher', state: 'working', unheard: 0 },
+		const clock = fakeClock(Date.parse('2026-12-12T10:00:00Z'));
+		expect(await hcSessionTargets({ hc, clock, machine: 'oma' }).list()).toEqual([
+			{
+				id: 'hc:t1', kind: 'session', title: 'gjetr', subtitle: 'gjetr / review', state: 'idle', unheard: 0,
+				machine: 'oma', activity: 'done', agent: 'claude-code', where: 'gjetr / review', cwd: '/home/x/gjetr', changedAt: '2026-12-12T10:00:00.000Z',
+			},
+			{
+				id: 'hc:asher/t3', kind: 'session', title: 'app', subtitle: 'asher', state: 'working', unheard: 0,
+				machine: 'asher', activity: 'working', agent: 'codex', cwd: '/srv/app', changedAt: '2026-12-12T10:00:00.000Z',
+			},
 		]);
+	});
+
+	it('maps hc status to activity and keeps changedAt until the activity changes', async () => {
+		let status = 'idle';
+		const { hc } = fakeHc({ ls: async () => [{ address: 'asher/t9', agent: 'claude-code', cwd: '/a', state: 'live', status, turn: 1 }] });
+		const clock = fakeClock(Date.parse('2026-12-12T10:00:00Z'));
+		const targets = hcSessionTargets({ hc, clock, machine: 'oma' });
+		const one = async () => (await targets.list())[0]!;
+		expect(await one()).toMatchObject({ id: 'hc:asher/t9', machine: 'asher', activity: 'idle', changedAt: '2026-12-12T10:00:00.000Z' });
+		clock.advance(1000);
+		expect((await one()).changedAt).toBe('2026-12-12T10:00:00.000Z');
+		const seen: Array<[string, string | undefined]> = [];
+		for (const s of ['working', 'done', 'blocked', 'error', 'something-new']) {
+			status = s;
+			clock.advance(1000);
+			const l = await one();
+			seen.push([l.activity!, l.changedAt]);
+		}
+		expect(seen).toEqual([
+			['working', '2026-12-12T10:00:02.000Z'],
+			['done', '2026-12-12T10:00:03.000Z'],
+			['waiting', '2026-12-12T10:00:04.000Z'],
+			['done', '2026-12-12T10:00:05.000Z'],
+			['idle', '2026-12-12T10:00:06.000Z'],
+		]);
+	});
+
+	it('a session that refused a send as blocked is waiting until hc shows it moved on', async () => {
+		let status = 'done';
+		let turn = 4;
+		const { hc } = fakeHc({
+			ls: async () => [{ address: 't1', agent: 'claude-code', cwd: '/a', state: 'live', status, turn }],
+			sendResult: { started: false, status: 'blocked' },
+		});
+		const targets = hcSessionTargets({ hc });
+		expect((await targets.list())[0]!.activity).toBe('done');
+		await collect(targets.delegate('hc:t1', { id: 'd', text: 'x' }));
+		expect((await targets.list())[0]!.activity).toBe('waiting');
+		expect((await targets.list())[0]!.activity).toBe('waiting');
+		turn = 5;
+		status = 'working';
+		expect((await targets.list())[0]!.activity).toBe('working');
+	});
+
+	it('reads a terminal: hc read with history lines, escape sequences stripped', async () => {
+		const reads: string[] = [];
+		const { hc } = fakeHc({ screen: async (addr, lines) => (reads.push(`${addr} ${lines}`), '\x1b[1mfet\x1b[0m tekst\x1b]0;tittel\x07\r\nneste\n') });
+		const targets = hcSessionTargets({ hc });
+		expect(await targets.read!('hc:asher/t3', 200)).toBe('fet tekst\nneste\n');
+		expect(reads).toEqual(['asher/t3 200']);
+		await expect(targets.read!('cos', 200)).rejects.toBeInstanceOf(NotATerminal);
 	});
 
 	it('sends when idle, waits, and answers from the transcript', async () => {

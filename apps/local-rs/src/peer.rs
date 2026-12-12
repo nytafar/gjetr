@@ -36,6 +36,7 @@ pub enum PeerEvent {
 enum Command {
     Accept(String),
     Mute(bool),
+    Hold(bool),
     Close,
 }
 
@@ -87,6 +88,10 @@ impl Peer {
     }
     pub fn set_muted(&self, muted: bool) {
         let _ = self.tx.send(Command::Mute(muted));
+    }
+    /// On hold: the mic sends silence and nothing is played.
+    pub fn set_held(&self, held: bool) {
+        let _ = self.tx.send(Command::Hold(held));
     }
     pub fn close(&self) {
         let _ = self.tx.send(Command::Close);
@@ -191,8 +196,17 @@ impl Running {
             })
             .collect();
 
-        let mut st =
-            Loop { muted: false, connected: false, ever_connected: false, opus_pt: None, rtp_time: 0, deadline: None, events, shared };
+        let mut st = Loop {
+            muted: false,
+            held: false,
+            connected: false,
+            ever_connected: false,
+            opus_pt: None,
+            rtp_time: 0,
+            deadline: None,
+            events,
+            shared,
+        };
         let result = self.run_loop(&mut cmds, &mut net_rx, &mut st).await;
         for r in readers {
             r.abort();
@@ -238,6 +252,7 @@ impl Running {
                 cmd = cmds.recv() => match cmd {
                     None | Some(Command::Close) => return Ok(()),
                     Some(Command::Mute(m)) => st.muted = m,
+                    Some(Command::Hold(h)) => st.held = h,
                     Some(Command::Accept(sdp)) => {
                         let applied = SdpAnswer::from_sdp_string(&sdp)
                             .map_err(|e| anyhow!("bad answer: {}", e.to_string().lines().next().unwrap_or("unparsable SDP")))
@@ -281,7 +296,7 @@ impl Running {
         }
         let Some(pt) = st.opus_pt.or_else(|| self.opus_pt()) else { return Ok(()) };
         st.opus_pt = Some(pt);
-        let pcm = if st.muted { vec![0.0; SEND_FRAME] } else { frame };
+        let pcm = if st.muted || st.held { vec![0.0; SEND_FRAME] } else { frame };
         let mut out = [0u8; 1500];
         let n = self.encoder.encode_float(&pcm, &mut out)?;
         let Some(writer) = self.rtc.writer(self.mid) else { return Ok(()) };
@@ -341,7 +356,9 @@ impl Running {
                     sh.levels.in_energy += audio::energy(&pcm);
                     sh.levels.in_bytes += data.data.len() as u64;
                     drop(sh);
-                    let _ = self.audio.play.send(pcm);
+                    if !st.held {
+                        let _ = self.audio.play.send(pcm);
+                    }
                 }
             }
             Event::ChannelData(_) => st.shared.lock().unwrap().levels.data_events += 1,
@@ -359,6 +376,7 @@ impl Running {
 
 struct Loop {
     muted: bool,
+    held: bool,
     connected: bool,
     ever_connected: bool,
     opus_pt: Option<Pt>,

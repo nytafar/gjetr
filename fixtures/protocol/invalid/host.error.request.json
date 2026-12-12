@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "t": "error",
+  "reqId": 5,
+  "code": "not-a-terminal",
+  "message": "x",
+  "fatal": false
+}

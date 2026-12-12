@@ -48,6 +48,7 @@ pub struct CallView {
     pub line_id: String,
     pub phase: CallPhase,
     pub muted: bool,
+    pub held: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -122,6 +123,11 @@ pub enum MediaCommand {
         call_id: Id,
         muted: bool,
     },
+    /// On hold: mic and playback shut, independent of `Mute`.
+    Hold {
+        call_id: Id,
+        held: bool,
+    },
     /// Close the peer and release mic and speaker.
     Close {
         call_id: Id,
@@ -149,6 +155,8 @@ struct Call {
     line: Id,
     phase: CallPhase,
     muted: bool,
+    /// On hold: mic shut (whatever `muted` says); the host keeps results unheard meanwhile.
+    held: bool,
     /// Our offer, once media made it. `call.start` is idempotent on the call id, so it is
     /// sent again on a new link while the host hasn't answered.
     offer: Option<Sdp>,
@@ -364,6 +372,10 @@ impl Session {
                 }
                 LineEvent::Delegation { .. } => {}
             },
+            // Answers to requests this client doesn't make.
+            HostMessage::LineScreen { .. } | HostMessage::LineHistory { .. } => {}
+            // An error answering a request: this client makes none, so there is nobody to tell.
+            HostMessage::Error { req_id: Some(_), .. } => {}
             HostMessage::Error { code, message, .. } => self.update(|s| s.last_error = Some(ErrorView { code, message })),
         }
     }
@@ -382,7 +394,7 @@ impl Session {
                 break id;
             }
         };
-        self.call = Some(Call { id: id.clone(), line, phase: CallPhase::Starting, muted: false, offer: None });
+        self.call = Some(Call { id: id.clone(), line, phase: CallPhase::Starting, muted: false, held: false, offer: None });
         self.update(|s| s.last_error = None);
         self.sync_call();
         self.out.push_back(Output::Media(MediaCommand::Open { call_id: id.clone(), plan }));
@@ -402,7 +414,27 @@ impl Session {
         let call_id = call.id.clone();
         self.sync_call();
         self.out.push_back(Output::Media(MediaCommand::Mute { call_id: call_id.clone(), muted }));
-        self.send(ClientMessage::CallState { call_id, media: None, muted: Some(muted) });
+        self.send(ClientMessage::CallState { call_id, media: None, muted: Some(muted), held: None });
+    }
+
+    /// Puts the call on hold or takes it off: mic and playback are shut while held; `muted`
+    /// keeps its own value.
+    pub fn set_held(&mut self, held: bool) {
+        let Some(call) = self.call.as_mut() else { return };
+        call.held = held;
+        let call_id = call.id.clone();
+        self.sync_call();
+        self.out.push_back(Output::Media(MediaCommand::Hold { call_id: call_id.clone(), held }));
+        self.send(ClientMessage::CallState { call_id, media: None, muted: None, held: Some(held) });
+    }
+
+    /// Tells the host these results on `line` were read, so the voice won't read them out.
+    pub fn mark_heard(&mut self, line: Id, delegation_ids: Vec<Id>) -> Result<(), CommandError> {
+        if !self.ready() {
+            return Err(CommandError::NotConnected);
+        }
+        self.send(ClientMessage::LineHeard { line_id: line, delegation_ids });
+        Ok(())
     }
 
     pub fn send_text(&mut self, line: Id, text: Text) -> Result<(), CommandError> {
@@ -441,7 +473,7 @@ impl Session {
         if !self.is_current(call_id) {
             return;
         }
-        self.send(ClientMessage::CallState { call_id: call_id.clone(), media: Some(MediaState::Failed), muted: None });
+        self.send(ClientMessage::CallState { call_id: call_id.clone(), media: Some(MediaState::Failed), muted: None, held: None });
         self.end_call(Some(ErrorView::new("bad-media", error)));
     }
 
@@ -449,7 +481,7 @@ impl Session {
         if !self.is_current(call_id) {
             return;
         }
-        self.send(ClientMessage::CallState { call_id: call_id.clone(), media: Some(media), muted: None });
+        self.send(ClientMessage::CallState { call_id: call_id.clone(), media: Some(media), muted: None, held: None });
         let call = self.call.as_mut().expect("current call");
         match media {
             MediaState::Connected if call.phase != CallPhase::Active => {
@@ -480,8 +512,13 @@ impl Session {
     }
 
     fn sync_call(&mut self) {
-        let view =
-            self.call.as_ref().map(|c| CallView { call_id: c.id.to_string(), line_id: c.line.to_string(), phase: c.phase, muted: c.muted });
+        let view = self.call.as_ref().map(|c| CallView {
+            call_id: c.id.to_string(),
+            line_id: c.line.to_string(),
+            phase: c.phase,
+            muted: c.muted,
+            held: c.held,
+        });
         self.update(|s| s.call = view);
     }
 

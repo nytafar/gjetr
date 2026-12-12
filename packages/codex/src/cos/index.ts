@@ -170,6 +170,8 @@ export function cosTargets(opts: CosOptions): Targets & { readonly busy: boolean
 				title: opts.title ?? 'Chief of Staff',
 				state: opts.appServer() ? (current ? 'working' : 'idle') : 'offline',
 				unheard: 0,
+				pinned: true,
+				activity: current ? 'working' : 'idle',
 			}];
 		},
 		delegate(target, req) {

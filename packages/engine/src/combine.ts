@@ -1,7 +1,7 @@
 // Several Targets behind one: lines are listed from all of them, a delegation goes to the one that
 // listed its line. A failing source does not hide the others' lines.
 import type { LineInfo } from '@gjetr-live/protocol';
-import type { DelegationEvent, Targets } from './ports.ts';
+import { NotATerminal, type DelegationEvent, type Targets } from './ports.ts';
 
 export function combineTargets(...sources: Targets[]): Targets {
 	const owner = new Map<string, Targets>();
@@ -31,6 +31,11 @@ export function combineTargets(...sources: Targets[]): Targets {
 				}
 				yield* t.delegate(lineId, req);
 			})();
+		},
+		async read(lineId, lines) {
+			const t = await find(lineId);
+			if (!t?.read) throw new NotATerminal(lineId);
+			return t.read(lineId, lines);
 		},
 		async cancel(lineId, delegationId) {
 			await (await find(lineId))?.cancel(lineId, delegationId);

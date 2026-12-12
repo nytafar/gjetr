@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "t": "line.history",
+  "reqId": "r-3",
+  "lineId": "cos",
+  "items": [
+    {
+      "at": "2026-12-12T09:14:02.000Z",
+      "kind": "note",
+      "text": "x"
+    }
+  ]
+}

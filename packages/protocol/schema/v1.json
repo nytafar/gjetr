@@ -146,6 +146,9 @@
             },
             "muted": {
               "type": "boolean"
+            },
+            "held": {
+              "type": "boolean"
             }
           },
           "required": [
@@ -214,6 +217,109 @@
             "lineId",
             "delegationId",
             "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
+              "const": "line.read"
+            },
+            "reqId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "lineId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "lines": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "reqId",
+            "lineId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
+              "const": "line.history"
+            },
+            "reqId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "lineId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "limit": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "reqId",
+            "lineId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
+              "const": "line.heard"
+            },
+            "lineId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "delegationIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "lineId",
+            "delegationIds"
           ],
           "additionalProperties": false
         }
@@ -331,6 +437,33 @@
                         "type": "integer",
                         "minimum": 0,
                         "maximum": 9007199254740991
+                      },
+                      "pinned": {
+                        "type": "boolean"
+                      },
+                      "machine": {
+                        "type": "string"
+                      },
+                      "activity": {
+                        "type": "string",
+                        "enum": [
+                          "waiting",
+                          "working",
+                          "done",
+                          "idle"
+                        ]
+                      },
+                      "agent": {
+                        "type": "string"
+                      },
+                      "where": {
+                        "type": "string"
+                      },
+                      "cwd": {
+                        "type": "string"
+                      },
+                      "changedAt": {
+                        "type": "string"
                       }
                     },
                     "required": [
@@ -454,6 +587,33 @@
                         "type": "integer",
                         "minimum": 0,
                         "maximum": 9007199254740991
+                      },
+                      "pinned": {
+                        "type": "boolean"
+                      },
+                      "machine": {
+                        "type": "string"
+                      },
+                      "activity": {
+                        "type": "string",
+                        "enum": [
+                          "waiting",
+                          "working",
+                          "done",
+                          "idle"
+                        ]
+                      },
+                      "agent": {
+                        "type": "string"
+                      },
+                      "where": {
+                        "type": "string"
+                      },
+                      "cwd": {
+                        "type": "string"
+                      },
+                      "changedAt": {
+                        "type": "string"
                       }
                     },
                     "required": [
@@ -570,6 +730,33 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 9007199254740991
+                  },
+                  "pinned": {
+                    "type": "boolean"
+                  },
+                  "machine": {
+                    "type": "string"
+                  },
+                  "activity": {
+                    "type": "string",
+                    "enum": [
+                      "waiting",
+                      "working",
+                      "done",
+                      "idle"
+                    ]
+                  },
+                  "agent": {
+                    "type": "string"
+                  },
+                  "where": {
+                    "type": "string"
+                  },
+                  "cwd": {
+                    "type": "string"
+                  },
+                  "changedAt": {
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -863,6 +1050,11 @@
             },
             "fatal": {
               "type": "boolean"
+            },
+            "reqId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
             }
           },
           "required": [
@@ -871,6 +1063,112 @@
             "code",
             "message",
             "fatal"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
+              "const": "line.screen"
+            },
+            "reqId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "lineId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "text": {
+              "type": "string"
+            },
+            "at": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "reqId",
+            "lineId",
+            "text",
+            "at"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
+              "const": "line.history"
+            },
+            "reqId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "lineId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "at": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "said",
+                      "heard",
+                      "result",
+                      "delegation"
+                    ]
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "delegationId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "unheard": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "at",
+                  "kind",
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "reqId",
+            "lineId",
+            "items"
           ],
           "additionalProperties": false
         }

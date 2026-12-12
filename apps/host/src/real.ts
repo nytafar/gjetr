@@ -10,7 +10,7 @@ import { realHcCli } from '@gjetr-live/targets-hc/node';
 import { execFileSync } from 'node:child_process';
 import { systemClock } from './clock.ts';
 import { loadPrompt, type HostConfig } from './config.ts';
-import { stateDir } from './platform.ts';
+import { hostName, stateDir } from './platform.ts';
 
 type Log = (level: 'info' | 'warn' | 'error', msg: string) => void;
 
@@ -79,7 +79,7 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 	});
 	// herdr sessions as lines (`hc:<terminal>`), when hc is installed.
 	let targets: Targets = cos;
-	if (cfg.sessions.hc && hasHc()) targets = combineTargets(cos, hcSessionTargets({ hc: realHcCli(), clock: systemClock, log }));
+	if (cfg.sessions.hc && hasHc()) targets = combineTargets(cos, hcSessionTargets({ hc: realHcCli(), clock: systemClock, machine: hostName(), log }));
 	return {
 		voice,
 		targets,

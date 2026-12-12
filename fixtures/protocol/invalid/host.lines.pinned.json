@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "t": "lines",
+  "lines": [
+    {
+      "id": "cos",
+      "kind": "cos",
+      "title": "Chief of Staff",
+      "state": "working",
+      "unheard": 15,
+      "pinned": "yes",
+      "activity": "working"
+    }
+  ]
+}

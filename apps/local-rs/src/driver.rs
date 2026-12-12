@@ -316,6 +316,11 @@ impl Driver {
                         p.set_muted(muted);
                     }
                 }
+                Output::Media(MediaCommand::Hold { call_id, held }) => {
+                    if let Some((_, p)) = self.peer.as_ref().filter(|(id, _)| *id == call_id) {
+                        p.set_held(held);
+                    }
+                }
                 Output::Media(MediaCommand::Close { call_id }) => {
                     if self.peer.as_ref().is_some_and(|(id, _)| *id == call_id)
                         && let Some((_, p)) = self.peer.take()

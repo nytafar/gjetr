@@ -24,6 +24,19 @@ export const LineInfo = z.object({
 	subtitle: z.string().optional(),
 	state: z.enum(['idle', 'working', 'offline']),
 	unheard: z.number().int().nonnegative(),
+	/** True for CoS; clients put pinned lines on top. */
+	pinned: z.boolean().optional(),
+	/** The hc machine; for terminals on the host's own machine, the host's name (welcome.host.name). */
+	machine: z.string().optional(),
+	/** Finer than state: waiting = needs Lasse (dialog, question, blocked send); done = turn ended, not seen since. */
+	activity: z.enum(['waiting', 'working', 'done', 'idle']).optional(),
+	/** 'claude-code' | 'codex' | ... */
+	agent: z.string().optional(),
+	/** hc's one-line summary of the terminal. */
+	where: z.string().optional(),
+	cwd: z.string().optional(),
+	/** ISO time `activity` last changed (sorting within a group). */
+	changedAt: z.string().optional(),
 });
 export const CallInfo = z.object({
 	callId: id,
@@ -41,6 +54,16 @@ export const LineEvent = z.discriminatedUnion('type', [
 	z.object({ type: z.literal('attention'), kind: z.literal('result-waiting'), text: z.string(), delegationId: id.optional() }),
 ]);
 
+/** One entry of a line's message log (`line.history`). said = Lasse (transcript), heard = the voice, result = answer from CoS/session. */
+export const HistoryItem = z.object({
+	at: z.string(),
+	kind: z.enum(['said', 'heard', 'result', 'delegation']),
+	text: z.string(),
+	delegationId: id.optional(),
+	/** Only on results: not heard yet. */
+	unheard: z.boolean().optional(),
+});
+
 export const RejectCode = z.enum([
 	'busy', 'unknown-line', 'provider-unavailable', 'not-logged-in', 'too-old', 'quota', 'bad-media', 'no-answer', 'internal',
 ]);
@@ -53,9 +76,16 @@ const m = <T extends string, S extends z.ZodRawShape>(t: T, shape: S) =>
 export const Hello = m('hello', { protocols: z.array(z.number().int()).min(1), app: z.object({ name: z.string(), version: z.string() }) });
 export const Sync = m('sync', {});
 export const CallStart = m('call.start', { callId: id, lineId: id, media: MediaOffer });
-export const CallStateMsg = m('call.state', { callId: id, media: MediaState.optional(), muted: z.boolean().optional() });
+export const CallStateMsg = m('call.state', { callId: id, media: MediaState.optional(), muted: z.boolean().optional(), held: z.boolean().optional() });
 export const CallEnd = m('call.end', { callId: id, reason: z.string().optional() });
 export const LineSend = m('line.send', { lineId: id, delegationId: id, text: z.string().min(1) });
+// Requests: the host answers with the same reqId (or `error` carrying it).
+/** The terminal's screen plus `lines` of history above it (default 200). */
+export const LineRead = m('line.read', { reqId: id, lineId: id, lines: z.number().int().positive().optional() });
+/** The line's message log, the newest `limit` items (default 50). */
+export const LineHistoryRequest = m('line.history', { reqId: id, lineId: id, limit: z.number().int().positive().optional() });
+/** Lasse has read these results in the app: they count as heard. */
+export const LineHeard = m('line.heard', { lineId: id, delegationIds: z.array(id) });
 
 // Host → client
 export const Welcome = m('welcome', {
@@ -71,11 +101,15 @@ export const CallAccepted = m('call.accepted', { callId: id, media: MediaAnswer 
 export const CallRejected = m('call.rejected', { callId: id, code: RejectCode, message: z.string() });
 export const CallEnded = m('call.ended', { callId: id, reason: EndReason, message: z.string().optional() });
 export const EventMsg = m('event', { at: z.string(), lineId: id, callId: id.optional(), event: LineEvent });
-export const ErrorMsg = m('error', { code: z.string(), message: z.string(), fatal: z.boolean() });
+export const ErrorMsg = m('error', { code: z.string(), message: z.string(), fatal: z.boolean(), reqId: id.optional() });
+export const LineScreen = m('line.screen', { reqId: id, lineId: id, text: z.string(), at: z.string() });
+export const LineHistory = m('line.history', { reqId: id, lineId: id, items: z.array(HistoryItem) });
 
-export const ClientMessage = z.discriminatedUnion('t', [Hello, Sync, CallStart, CallStateMsg, CallEnd, LineSend]);
+export const ClientMessage = z.discriminatedUnion('t', [
+	Hello, Sync, CallStart, CallStateMsg, CallEnd, LineSend, LineRead, LineHistoryRequest, LineHeard,
+]);
 export const HostMessage = z.discriminatedUnion('t', [
-	Welcome, SnapshotMsg, Lines, CallAccepted, CallRejected, CallEnded, EventMsg, ErrorMsg,
+	Welcome, SnapshotMsg, Lines, CallAccepted, CallRejected, CallEnded, EventMsg, ErrorMsg, LineScreen, LineHistory,
 ]);
 
 export type MediaPlan = z.infer<typeof MediaPlan>;
@@ -88,6 +122,8 @@ export type LineInfo = z.infer<typeof LineInfo>;
 export type CallInfo = z.infer<typeof CallInfo>;
 export type Snapshot = z.infer<typeof Snapshot>;
 export type LineEvent = z.infer<typeof LineEvent>;
+export type LineActivity = NonNullable<LineInfo['activity']>;
+export type HistoryItem = z.infer<typeof HistoryItem>;
 export type DelegationState = z.infer<typeof DelegationState>;
 export type RejectCode = z.infer<typeof RejectCode>;
 export type EndReason = z.infer<typeof EndReason>;

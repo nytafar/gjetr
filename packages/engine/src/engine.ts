@@ -17,8 +17,9 @@ import {
 	type ServerLink,
 	type Snapshot,
 } from '@gjetr-live/protocol';
-import { buildSeed, foldLine } from './line.ts';
+import { buildSeed, foldLine, historyItems } from './line.ts';
 import {
+	NotATerminal,
 	VoiceOpenError,
 	type Clock,
 	type EngineConfig,
@@ -72,6 +73,8 @@ interface Call {
 	phase: 'connecting' | 'active' | 'ending';
 	ended: boolean;
 	connected: boolean;
+	/** On hold (client's call.state): nothing is spoken; results stay unheard until taken off hold. */
+	held: boolean;
 	abort: AbortController;
 	session?: VoiceSession;
 	answer?: MediaAnswer;
@@ -83,6 +86,13 @@ interface Call {
 	busyUntil: number;
 	saying: boolean;
 }
+
+/** `line.read`: history lines above the screen. */
+const READ_DEFAULT = 200;
+const READ_MAX = 2000;
+/** `line.history`: items. */
+const HISTORY_DEFAULT = 50;
+const HISTORY_MAX = 500;
 
 export function createLiveEngine(deps: EngineDeps): LiveEngine {
 	const { voice, targets, store, clock, config } = deps;
@@ -157,7 +167,8 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 			const list = entries.get(l.id);
 			const unheard = list ? foldLine(list).unheard.length : 0;
 			const working = [...pending.values()].some((p) => p.lineId === l.id);
-			return { ...l, unheard, state: l.state === 'offline' ? 'offline' : working ? 'working' : l.state };
+			const activity = working && l.activity && l.activity !== 'waiting' ? 'working' : l.activity;
+			return { ...l, unheard, state: l.state === 'offline' ? 'offline' : working ? 'working' : l.state, ...(activity ? { activity } : {}) };
 		});
 	}
 
@@ -231,7 +242,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 
 		const call: Call = {
 			callId: msg.callId, lineId: line.id, deviceId: conn.device.id, gen: ++gen, since: iso(),
-			phase: 'connecting', ended: false, connected: false, abort: new AbortController(),
+			phase: 'connecting', ended: false, connected: false, held: false, abort: new AbortController(),
 			queue: [], lastTranscriptAt: 0, busyUntil: 0, saying: false,
 		};
 		active = call;
@@ -279,13 +290,34 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		call.connected = true;
 		call.phase = 'active';
 		touch(call);
+		return speakUnheard(call);
+	}
+
+	/** Queues the line's unheard results on the call (after connect, or when taken off hold). */
+	function speakUnheard(call: Call): Promise<void> {
 		return lineEntries(call.lineId).then((list) => {
-			if (call.ended) return;
+			if (call.ended || call.held) return;
 			for (const u of foldLine(list).unheard) {
 				if (call.queue.some((q) => q.delegationId === u.delegationId)) continue;
 				enqueue(call, u.text, u.delegationId);
 			}
 		});
+	}
+
+	async function setHeld(call: Call, held: boolean): Promise<void> {
+		if (call.held === held) return;
+		call.held = held;
+		report('info', `call ${call.callId} ${held ? 'on hold' : 'off hold'}`);
+		if (held) {
+			// What was queued stays unheard (`said` is logged only once spoken) and is spoken later.
+			call.queue = [];
+			call.cancelPump?.();
+			call.cancelPump = undefined;
+			broadcastLines();
+		} else if (call.connected) {
+			await speakUnheard(call);
+		}
+		touch(call);
 	}
 
 	function onVoiceEvent(call: Call, ev: VoiceEvent): void {
@@ -338,7 +370,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 				broadcast(lineEvent(lineId, { type: 'delegation', delegationId, state, text: answer }));
 				// An open call on the line speaks it. Otherwise, asked in text by a device that is still
 				// here: it has the answer, so it is heard. Otherwise it waits as unheard.
-				const onCall = active && !active.ended && active.lineId === lineId && active.connected;
+				const onCall = active && !active.ended && active.lineId === lineId && active.connected && !active.held;
 				if (!onCall && asker && conns.has(asker)) void emit({ at: iso(), lineId, kind: 'said', delegationId, deviceId: asker.device.id }, broadcastLines);
 				else deliver(lineId, delegationId, status === 'failed' ? `Det gikk ikke: ${answer}` : answer);
 			});
@@ -363,7 +395,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 	/** Speaks a final answer on the line's open call, or stores it as unheard and notifies. */
 	function deliver(lineId: string, delegationId: string, text: string): void {
 		const call = active;
-		if (call && !call.ended && call.lineId === lineId && call.connected) {
+		if (call && !call.ended && call.lineId === lineId && call.connected && !call.held) {
 			enqueue(call, text, delegationId);
 			touch(call);
 			return;
@@ -389,7 +421,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 	function schedulePump(call: Call): void {
 		call.cancelPump?.();
 		call.cancelPump = undefined;
-		if (call.ended || !call.connected || call.saying) return;
+		if (call.ended || !call.connected || call.saying || call.held) return;
 		const head = call.queue[0];
 		if (!head) return;
 		const now = clock.now();
@@ -466,6 +498,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 			case 'call.state': {
 				const call = active;
 				if (!call || call.callId !== msg.callId || call.ended) return;
+				if (msg.held !== undefined) await setHeld(call, msg.held);
 				if (msg.media === 'connected' && !call.connected) await onConnected(call);
 				else if (msg.media === 'failed') endCall(call, 'error', 'media failed');
 				else if (msg.media === 'closed') endCall(call, 'hangup');
@@ -485,7 +518,57 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 				}
 				delegate(msg.lineId, msg.delegationId, msg.text, undefined, conn);
 				return;
+			case 'line.heard':
+				return markHeard(conn, msg.lineId, msg.delegationIds);
+			case 'line.history':
+			case 'line.read':
+				// Answered off the connection's chain: a slow `hc read` must not hold up call.state.
+				void answer(conn, msg).catch((e: unknown) => {
+					report('error', `${msg.t} failed: ${String(e)}`);
+					sendTo(conn, { t: 'error', reqId: msg.reqId, code: 'internal', message: 'internal error', fatal: false });
+				});
+				return;
 		}
+	}
+
+	async function knownLine(lineId: string): Promise<LineInfo | undefined> {
+		if (!lines.some((l) => l.id === lineId)) await refreshLines();
+		return lines.find((l) => l.id === lineId);
+	}
+
+	async function answer(conn: Conn, msg: Extract<ClientMessage, { t: 'line.read' | 'line.history' }>): Promise<void> {
+		const fail = (code: string, message: string) => sendTo(conn, { t: 'error', reqId: msg.reqId, code, message, fatal: false });
+		const line = await knownLine(msg.lineId);
+		if (!line) return fail('unknown-line', `no line ${msg.lineId}`);
+		if (msg.t === 'line.history') {
+			const items = historyItems(await lineEntries(line.id), Math.min(msg.limit ?? HISTORY_DEFAULT, HISTORY_MAX));
+			sendTo(conn, { t: 'line.history', reqId: msg.reqId, lineId: line.id, items });
+			return;
+		}
+		if (line.kind !== 'session' || !targets.read) return fail('not-a-terminal', `${line.id} is not a terminal`);
+		let text: string;
+		try {
+			text = await targets.read(line.id, Math.min(msg.lines ?? READ_DEFAULT, READ_MAX));
+		} catch (e) {
+			if (e instanceof NotATerminal) return fail('not-a-terminal', e.message);
+			return fail('read-failed', e instanceof Error ? e.message : String(e));
+		}
+		sendTo(conn, { t: 'line.screen', reqId: msg.reqId, lineId: line.id, text, at: iso() });
+	}
+
+	/** Lasse read these results in the app: log them as heard, drop them from the speech queue. */
+	async function markHeard(conn: Conn, lineId: string, delegationIds: string[]): Promise<void> {
+		if (!(await knownLine(lineId))) {
+			sendTo(conn, { t: 'error', code: 'unknown-line', message: `no line ${lineId}`, fatal: false });
+			return;
+		}
+		const wanted = new Set(delegationIds);
+		const heard = foldLine(await lineEntries(lineId)).unheard.filter((u) => wanted.has(u.delegationId));
+		if (!heard.length) return;
+		const call = active;
+		if (call && call.lineId === lineId) call.queue = call.queue.filter((q) => !q.delegationId || !wanted.has(q.delegationId));
+		for (const u of heard) void emit({ at: iso(), lineId, kind: 'said', delegationId: u.delegationId, deviceId: conn.device.id });
+		await emit(null, broadcastLines);
 	}
 
 	function attach(link: ServerLink, device: Device): void {

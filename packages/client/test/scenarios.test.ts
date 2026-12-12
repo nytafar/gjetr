@@ -100,6 +100,8 @@ describe('client scenarios', () => {
 					if ('dial' in d) void client.dial(d.dial as string);
 					else if ('hangUp' in d) void client.hangUp();
 					else if ('mute' in d) client.setMuted(d.mute as boolean);
+					else if ('hold' in d) client.setHeld(d.hold as boolean);
+					else if ('markHeard' in d) { const h = d.markHeard as { line: string; delegationIds: string[] }; void client.markHeard(h.line, h.delegationIds); }
 					else if ('sendText' in d) { const s = d.sendText as { line: string; text: string }; void client.sendText(s.line, s.text); }
 					else if ('media' in d) peers.at(-1)!.emit(d.media as MediaState);
 					else if ('link' in d) { if (d.link === 'down') conn.drop(); else conn.up = true; }
