@@ -1,6 +1,6 @@
 // Renderer: the TS CallClient with the browser's WebRTC, plus the local control socket.
 // Node integration is on (local files only), so the socket is served from here.
-import { createCallClient } from '@gjetr-live/client';
+import { createCallClient, handleLocalCommand } from '@gjetr-live/client';
 import { browserMediaPeer, type BrowserMediaPeer } from '@gjetr-live/client/browser';
 import { serveLocalControl } from '@gjetr-live/client/local-control';
 import { wsConnect } from '@gjetr-live/transport';
@@ -33,6 +33,8 @@ const view = document.getElementById('state');
 client.subscribe((s) => {
 	if (view) view.textContent = JSON.stringify(s, null, 2);
 });
+
+ipcRenderer.on('toggle', () => void handleLocalCommand(client, { cmd: 'toggle' }));
 
 (window as unknown as { gjetr: unknown }).gjetr = { client, get peer() { return peer; } };
 

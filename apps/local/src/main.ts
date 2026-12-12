@@ -1,13 +1,18 @@
 // Electron main: Chromium switches, a hidden window running the renderer, and process lifecycle.
-import { app, BrowserWindow, ipcMain, session } from 'electron';
+import { app, BrowserWindow, globalShortcut, ipcMain, session } from 'electron';
 import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { LocalOptions } from './options.ts';
 
+// Must match apps/host/src/platform.ts: the host writes local.endpoint there.
 function runtimeDir(): string {
 	if (process.env.GJETR_LIVE_RUNTIME_DIR) return process.env.GJETR_LIVE_RUNTIME_DIR;
-	if (process.env.XDG_RUNTIME_DIR) return join(process.env.XDG_RUNTIME_DIR, 'gjetr-live');
-	return join(app.getPath('temp'), 'gjetr-live');
+	const mac = process.platform === 'darwin';
+	if (!mac && process.env.XDG_RUNTIME_DIR) return join(process.env.XDG_RUNTIME_DIR, 'gjetr-live');
+	if (process.env.GJETR_LIVE_STATE_DIR) return join(process.env.GJETR_LIVE_STATE_DIR, 'run');
+	if (mac) return join(homedir(), 'Library', 'Application Support', 'gjetr-live', 'state', 'run');
+	return join(process.env.XDG_STATE_HOME ?? join(homedir(), '.local', 'state'), 'gjetr-live', 'run');
 }
 
 function parse(argv: string[]): LocalOptions {
@@ -28,6 +33,7 @@ function parse(argv: string[]): LocalOptions {
 	}
 	const fakeAudio = value('fake-audio');
 	const autodial = value('autodial');
+	const key = value('key') ?? (process.platform === 'darwin' && !sim ? 'Control+Alt+Space' : undefined);
 	return {
 		endpoint,
 		socket: value('socket') ?? join(dir, sim ? 'sim.sock' : 'local.sock'),
@@ -37,6 +43,7 @@ function parse(argv: string[]): LocalOptions {
 		show: flag('show'),
 		...(fakeAudio ? { fakeAudio } : {}),
 		...(autodial ? { autodial } : {}),
+		...(key ? { key } : {}),
 	};
 }
 
@@ -76,6 +83,9 @@ void app.whenReady().then(() => {
 		app.exit(1);
 	});
 	ipcMain.on('quit', () => app.quit());
+	// A global toggle key (macOS has no window-manager binding; on Linux bind `gjetr-live toggle` instead).
+	if (opts.key && !globalShortcut.register(opts.key, () => win.webContents.send('toggle'))) console.error(`could not register ${opts.key}`);
+	app.on('will-quit', () => globalShortcut.unregisterAll());
 	void win.loadFile(join(__dirname, '..', 'index.html'), { query: { opts: JSON.stringify(opts) } });
 });
 

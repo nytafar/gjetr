@@ -1,0 +1,35 @@
+#!/bin/sh
+# Installs gjetr-live for this user on macOS (untested on a Mac so far; see the README). Idempotent.
+#   1. ~/.local/bin/gjetr-live shim, 2. apps/local built,
+#   3. a LaunchAgent for the host, written but not loaded:
+#        launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/no.nyta.gjetr-live.plist
+# Local mode: `gjetr-live local` (global key Control+Alt+Space; macOS asks for microphone access once).
+set -eu
+repo=$(cd "$(dirname "$0")/.." && pwd -P)
+bin="$HOME/.local/bin"
+mkdir -p "$bin"
+printf '#!/bin/sh\nexec node "%s/apps/host/bin/gjetr-live.mjs" "$@"\n' "$repo" > "$bin/gjetr-live"
+chmod +x "$bin/gjetr-live"
+(cd "$repo" && npm run build -w @gjetr-live/local >/dev/null)
+logs="$HOME/Library/Logs/gjetr-live"
+mkdir -p "$logs" "$HOME/Library/LaunchAgents"
+plist="$HOME/Library/LaunchAgents/no.nyta.gjetr-live.plist"
+cat > "$plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>no.nyta.gjetr-live</string>
+  <key>ProgramArguments</key>
+  <array><string>$(command -v node)</string><string>$repo/apps/host/bin/gjetr-live.mjs</string><string>serve</string></array>
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>$bin:$(dirname "$(command -v node)"):/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string></dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>StandardOutPath</key><string>$logs/host.log</string>
+  <key>StandardErrorPath</key><string>$logs/host.log</string>
+</dict>
+</plist>
+PLIST
+echo "shim: $bin/gjetr-live"
+echo "LaunchAgent: $plist (not loaded)"

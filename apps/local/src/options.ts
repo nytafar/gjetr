@@ -9,4 +9,6 @@ export interface LocalOptions {
 	show: boolean;
 	/** Dial this line right after connecting (tests). */
 	autodial?: string;
+	/** Electron accelerator for a global toggle key, e.g. Control+Alt+Space. */
+	key?: string;
 }

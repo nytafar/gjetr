@@ -23,6 +23,8 @@ Lines: `cos` (the Chief of Staff) and, with `hc` installed, every live Claude Co
 
 herdr: the palette entry «Gjetr Live» opens a panel: call the CoS (c), call the focused terminal (t), hang up (h). It starts local mode in a kept hc terminal when needed.
 
+macOS (not yet tried on a Mac): `./scripts/install-macos.sh` writes the shim and a LaunchAgent; `gjetr-live local` registers the global key Control+Alt+Space (`--key <accelerator>` for another).
+
 Hyprland: `bind = SUPER, F9, exec, gjetr-live toggle`. Push-to-talk: `bind = SUPER, F10, exec, gjetr-live ptt down` and `bindr = SUPER, F10, exec, gjetr-live ptt up`.
 
 Prompts live in `prompts/`; a file with the same name in `~/.config/gjetr-live/prompts/` overrides it (`status` warns). Config: `~/.config/gjetr-live/config.json` (`listen`, `codex`, `cos`, `policy`).
