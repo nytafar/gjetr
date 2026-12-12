@@ -35,6 +35,7 @@ class CallService : LifecycleService() {
         private const val ACTION_DIAL = "no.nyta.gjetrlive.DIAL"
         private const val ACTION_HANG_UP = "no.nyta.gjetrlive.HANG_UP"
         private const val ACTION_TOGGLE_MUTE = "no.nyta.gjetrlive.TOGGLE_MUTE"
+        private const val ACTION_TOGGLE_HOLD = "no.nyta.gjetrlive.TOGGLE_HOLD"
         private const val EXTRA_LINE = "line"
 
         /** Call from a visible activity, after RECORD_AUDIO is granted. */
@@ -56,16 +57,18 @@ class CallService : LifecycleService() {
     private val intents by lazy {
         CallIntents(
             open = PendingIntent.getActivity(
-                this, 1, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                this, 1, MainActivity.openCall(this),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             ),
             hangUp = pending(this, ACTION_HANG_UP, 2),
             toggleMute = pending(this, ACTION_TOGGLE_MUTE, 3),
+            toggleHold = pending(this, ACTION_TOGGLE_HOLD, 4),
         )
     }
 
     override fun onCreate() {
         super.onCreate()
+        graph.serviceRunning.value = true
         CallNotifications.ensureChannels(this)
         val first = CallNotifications.ongoing(this, "", CallNotifications.status(this, null), intents).build()
         try {
@@ -97,6 +100,8 @@ class CallService : LifecycleService() {
             }
             ACTION_HANG_UP -> lifecycleScope.launch { client?.hangUp() }
             ACTION_TOGGLE_MUTE -> client?.state?.value?.call?.let { client.setMuted(!it.muted) }
+            // Telecom follows: TelecomCallSurface calls setInactive/setActive when `held` changes.
+            ACTION_TOGGLE_HOLD -> client?.state?.value?.call?.let { client.setHeld(!it.held) }
         }
         if (running == null && intent?.action != ACTION_DIAL) finish()
         return START_NOT_STICKY
@@ -144,6 +149,7 @@ class CallService : LifecycleService() {
         // The service going away ends the call: nothing else holds the mic.
         val client = graph.client.value
         if (running?.isActive == true && client != null) graph.scope.launch { client.hangUp() }
+        graph.serviceRunning.value = false
         super.onDestroy()
     }
 }

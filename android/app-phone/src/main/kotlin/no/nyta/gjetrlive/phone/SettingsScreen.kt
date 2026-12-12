@@ -1,0 +1,159 @@
+// Settings (spec 03), its own screen behind the cog on home: host and pairing, the watch, what the
+// assistant gesture does, the list's machine filter and sort, about.
+package no.nyta.gjetrlive.phone
+
+import android.app.role.RoleManager
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import kotlinx.coroutines.launch
+import no.nyta.gjetrlive.core.ClientState
+import no.nyta.gjetrlive.core.LineOrder
+import no.nyta.gjetrlive.core.LineSort
+
+private fun isAssistant(context: Context): Boolean =
+    context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true
+
+/** Apps can't ask for the assistant role; the user picks it in the system's default-apps settings. */
+private fun openAssistantSettings(context: Context) {
+    for (action in listOf(Settings.ACTION_VOICE_INPUT_SETTINGS, Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) {
+        try {
+            context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        } catch (_: ActivityNotFoundException) {
+            // Try the next one.
+        }
+    }
+}
+
+@Composable
+fun SettingsScreen(state: ClientState, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val graph = context.graph
+    val pairing by graph.pairing.pairing.collectAsState()
+    val assist by graph.settings.assist.collectAsState()
+    val machine by graph.settings.machine.collectAsState()
+    val sort by graph.settings.sort.collectAsState()
+    var resumed by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumed++ }
+    val assistant = remember(resumed) { isAssistant(context) }
+    var repair by remember { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxSize()) {
+        BackBar(stringResource(R.string.settings), onBack = onBack)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            Section(stringResource(R.string.settings_host)) {
+                pairing?.let { p ->
+                    Text(stringResource(R.string.settings_host_line, state.host?.name ?: p.address, p.address))
+                    Text(linkLabel(state, p.address), style = MaterialTheme.typography.bodySmall)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { repair = !repair }) { Text(stringResource(R.string.settings_repair)) }
+                    TextButton(onClick = { graph.pairing.clear() }) { Text(stringResource(R.string.unpair)) }
+                }
+                if (repair) PairForm(onPair = { graph.pairing.save(it).also { ok -> if (ok) repair = false } }, title = false)
+            }
+            Section(stringResource(R.string.watch_title)) { WatchSection() }
+            Section(stringResource(R.string.settings_assist)) {
+                Choice(stringResource(R.string.assist_call_cos), assist == AssistAction.CALL_COS) { graph.settings.setAssist(AssistAction.CALL_COS) }
+                Choice(stringResource(R.string.assist_open_app), assist == AssistAction.OPEN_APP) { graph.settings.setAssist(AssistAction.OPEN_APP) }
+                Text(
+                    stringResource(if (assistant) R.string.assist_is_default else R.string.assist_not_default),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                OutlinedButton(onClick = { openAssistantSettings(context) }) { Text(stringResource(R.string.assist_choose)) }
+            }
+            Section(stringResource(R.string.settings_lists)) {
+                Text(stringResource(R.string.settings_default_machine), style = MaterialTheme.typography.titleSmall)
+                val machines = (LineOrder.machines(state.lines) + listOfNotNull(machine)).distinct()
+                Choice(stringResource(R.string.filter_all), machine == null) { graph.settings.setMachine(null) }
+                for (m in machines) Choice(m, machine == m) { graph.settings.setMachine(m) }
+                Spacer(Modifier.height(8.dp))
+                Text(stringResource(R.string.settings_default_sort), style = MaterialTheme.typography.titleSmall)
+                for (s in LineSort.entries) Choice(sortLabel(s), sort == s) { graph.settings.setSort(s) }
+            }
+            Section(stringResource(R.string.settings_about)) {
+                Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE))
+                state.host?.let { Text(stringResource(R.string.settings_host_version, it.name, it.version), style = MaterialTheme.typography.bodySmall) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Spacer(Modifier.height(12.dp))
+    Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+    Spacer(Modifier.height(4.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
+    Spacer(Modifier.height(12.dp))
+    HorizontalDivider()
+}
+
+@Composable
+private fun Choice(label: String, selected: Boolean, onSelect: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().selectable(selected = selected, onClick = onSelect, role = Role.RadioButton).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Text(label, modifier = Modifier.padding(start = 8.dp))
+    }
+}
+
+@Composable
+private fun WatchSection() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var text by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf<String?>(null) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = text, onValueChange = { text = it; result = null }, modifier = Modifier.weight(1f),
+            label = { Text(stringResource(R.string.watch_endpoint)) }, singleLine = true,
+        )
+        OutlinedButton(onClick = {
+            scope.launch {
+                val error = WatchPairing.push(context, text)
+                result = error ?: context.getString(R.string.watch_sent)
+            }
+        }, enabled = text.isNotBlank()) { Text(stringResource(R.string.watch_send)) }
+    }
+    result?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+}

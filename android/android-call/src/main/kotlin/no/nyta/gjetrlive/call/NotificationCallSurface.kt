@@ -42,7 +42,7 @@ class NotificationCallSurface(
 
     private fun build(line: LineInfo, view: CallView, connectedAt: Long?): Notification {
         val status = CallNotifications.status(context, view)
-        val builder = CallNotifications.ongoing(context, line.title, status, intents, connectedAt, view.muted)
+        val builder = CallNotifications.ongoing(context, line.title, status, intents, connectedAt, view.muted, view.held)
         decorate(builder, status)
         return builder.build()
     }

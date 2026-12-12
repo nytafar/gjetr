@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,6 +24,7 @@ import no.nyta.gjetrlive.call.PairingStore
 import no.nyta.gjetrlive.call.WebRtcMediaPeer
 import no.nyta.gjetrlive.core.AppInfo
 import no.nyta.gjetrlive.core.CallClient
+import no.nyta.gjetrlive.core.CallPhase
 import no.nyta.gjetrlive.core.DeviceKind
 import no.nyta.gjetrlive.core.LocalDevice
 import no.nyta.gjetrlive.core.OkHttpConnector
@@ -59,12 +61,38 @@ class PhoneGraph(private val app: Application) {
     /** Why the last dial didn't start, for the UI. */
     val dialError = MutableStateFlow<String?>(null)
 
+    /** The phone's own choices (filter, sort, assistant gesture). */
+    val settings = PhoneSettings(app)
+
+    /** Wall-clock time the current call became active (for the call screen, the call bar), else null. */
+    val connectedAt = MutableStateFlow<Long?>(null)
+
+    /** Whether CallService exists; a new dial waits for the old service to go after a hang-up. */
+    val serviceRunning = MutableStateFlow(false)
+
     init {
         scope.launch {
             pairing.pairing.map { it?.endpoint }.distinctUntilChanged().collectLatest { endpoint ->
                 mutableClient.value?.close()
                 mutableClient.value = endpoint?.let(::newClient)
-                mutableClient.value?.let { watchAttention(it) }
+                mutableClient.value?.let { c ->
+                    coroutineScope {
+                        launch { watchAttention(c) }
+                        launch { watchCallClock(c) }
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun watchCallClock(client: CallClient) {
+        var callId: String? = null
+        client.state.collect { s ->
+            val call = s.call
+            when {
+                call == null -> { callId = null; connectedAt.value = null }
+                call.callId != callId && call.phase == CallPhase.ACTIVE -> { callId = call.callId; connectedAt.value = System.currentTimeMillis() }
+                call.callId != callId -> connectedAt.value = null
             }
         }
     }
@@ -92,8 +120,9 @@ class PhoneGraph(private val app: Application) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(app, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
+        // Tapping opens the line (CoS: its messages), so the answer can be read without calling.
         val open = PendingIntent.getActivity(
-            app, 0, Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            app, lineId.hashCode(), MainActivity.openLine(app, lineId),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         NotificationManagerCompat.from(app).notify(lineId, ATTENTION_NOTIFICATION, CallNotifications.attention(app, title, text, open).build())

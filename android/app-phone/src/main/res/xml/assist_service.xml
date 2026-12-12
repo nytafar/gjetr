@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The digital-assistant entry (spec 03). Over the lock screen is out of scope for this round. -->
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sessionService="no.nyta.gjetrlive.phone.assist.GjetrSessionService"
+    android:recognitionService="no.nyta.gjetrlive.phone.assist.GjetrRecognitionService"
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="false" />

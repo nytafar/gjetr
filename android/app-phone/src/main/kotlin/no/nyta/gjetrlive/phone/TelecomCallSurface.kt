@@ -10,6 +10,7 @@ import android.net.Uri
 import android.telecom.DisconnectCause
 import android.util.Log
 import androidx.core.telecom.CallAttributesCompat
+import androidx.core.telecom.CallControlResult
 import androidx.core.telecom.CallEndpointCompat
 import androidx.core.telecom.CallsManager
 import kotlinx.coroutines.CancellationException
@@ -20,7 +21,10 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -30,6 +34,7 @@ import no.nyta.gjetrlive.core.CallClient
 import no.nyta.gjetrlive.core.CallPhase
 import no.nyta.gjetrlive.core.CallSurface
 import no.nyta.gjetrlive.core.LineInfo
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Audio routes as Telecom reports them. */
 data class Routes(val current: CallEndpointCompat? = null, val available: List<CallEndpointCompat> = emptyList())
@@ -69,14 +74,19 @@ class TelecomCallSurface(
                     address = Uri.fromParts("gjetr", line.id, null),
                     direction = CallAttributesCompat.DIRECTION_OUTGOING,
                     callType = CallAttributesCompat.CALL_TYPE_AUDIO_CALL,
+                    callCapabilities = CallAttributesCompat.SUPPORTS_SET_INACTIVE,
                 )
+                // Hold goes both ways (spec 03): the system's hold (a GSM call, a car) comes in through
+                // onSetInactive/onSetActive and holds the call; the app's hold (screen, notification)
+                // is told to Telecom with setInactive/setActive. [telecomHeld] is what Telecom knows.
+                val telecomHeld = AtomicBoolean(false)
                 // The lambdas must finish within 5 s (remote surfaces: watch, headset, car).
                 callsManager.addCall(
                     attributes,
                     onAnswer = { },
                     onDisconnect = { call.hangUp() },
-                    onSetActive = { },
-                    onSetInactive = { },
+                    onSetActive = { telecomHeld.set(false); call.setHeld(false) },
+                    onSetInactive = { telecomHeld.set(true); call.setHeld(true) },
                 ) {
                     launch { currentCallEndpoint.collect { ep -> mutableRoutes.update { it.copy(current = ep) } } }
                     launch { availableEndpoints.collect { eps -> mutableRoutes.update { it.copy(available = eps) } } }
@@ -84,8 +94,19 @@ class TelecomCallSurface(
                     launch { for (ep in routeRequests) requestEndpointChange(ep) }
                     launch {
                         val phase = call.state.first { it.call == null || it.call?.phase == CallPhase.ACTIVE }.call?.phase
-                        if (phase == CallPhase.ACTIVE) setActive()
+                        val holds = if (phase == CallPhase.ACTIVE) {
+                            setActive()
+                            launch {
+                                call.state.map { it.call?.held }.filterNotNull().distinctUntilChanged().collect { held ->
+                                    if (held == telecomHeld.get()) return@collect
+                                    val result = if (held) setInactive() else setActive()
+                                    if (result is CallControlResult.Success) telecomHeld.set(held)
+                                    else Log.w(TAG, "telecom refused ${if (held) "hold" else "resume"}: $result")
+                                }
+                            }
+                        } else null
                         val end = call.state.first { it.call == null }
+                        holds?.cancel()
                         disconnect(DisconnectCause(if (end.lastError == null) DisconnectCause.LOCAL else DisconnectCause.ERROR))
                         disconnected.complete(Unit)
                     }

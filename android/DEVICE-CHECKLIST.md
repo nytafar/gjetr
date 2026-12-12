@@ -40,6 +40,52 @@ on failure.
 - [ ] **Attention**: with no call open, send `gjetr-live ask "…"`; when the answer is waiting, a
       notification names the line (not the content).
 
+## Phone, round 2 (spec 03-telefon-ux)
+
+Needs a host with the spec-03 protocol (`line.read`, `line.history`, `line.heard`, `held`). On an older
+host the lists still work, the terminal and message screens show an error, and hold only holds locally.
+
+- [ ] **Home**: CoS is a card at the top with its state and "N uhørte"; under it the hc sessions with
+      title, `where`, machine, agent and a state tag. A session waiting for you shows a red «Venter på deg».
+- [ ] **Sort**: the list icon switches Tilstand / Navn / Nylig. Under Tilstand: waiting, working, done,
+      idle, offline, newest first within each. CoS stays on top in all three.
+- [ ] **Machine filter**: chips «Alle» + one per machine (e.g. oma, asher, martinmain). Picking one
+      filters; CoS stays. Kill the app and reopen: the same chip is still selected.
+- [ ] **Read a terminal without calling**: tap a session. The terminal opens at the bottom, monospace,
+      and updates about every 2 s (watch the host log for `line.read`). Scroll up: it stops following and
+      «Til bunnen» shows. Background the app: `line.read` stops; foreground: it starts again.
+      «Bryt linjer» toggles wrapping.
+- [ ] **Send text**: type in a session's field and send; the session gets it (`line.send`).
+- [ ] **CoS messages**: tap the CoS card. The log shows said / heard / delegations / results, oldest
+      first, unheard results highlighted «Ny». Back on home, the unheard count is 0 (`line.heard` sent,
+      host pushed new `lines`). Call CoS: the voice does not read those results out again.
+- [ ] **Attention notification** opens the line it is about (CoS: the message log).
+- [ ] **Call screen**: dial from home; the call screen opens full screen with name, status and a ticking
+      time, captions, Demp / Sett på vent / route chips / Legg på.
+- [ ] **Call bar**: minimise (arrow top left). On every other screen a bar at the bottom shows the line,
+      the time, Demp and Legg på; tapping it goes back to the call. Open a session and read its terminal
+      while talking: audio continues.
+- [ ] **Call another line during a call**: tap the phone icon on another line; a dialog asks to hang up
+      and call; the new call starts (the old service must have stopped; note if it doesn't).
+- [ ] **Notification buttons**: the CallStyle notification shows Legg på, Demp/Slå på lyd and
+      Sett på vent/Fortsett; each works and the label flips. Tapping the notification opens the call screen.
+- [ ] **Hold**: hold from the app and from the notification. The other side hears nothing and you hear
+      nothing (mic and playout off); host logs `call.state{held:true}`; results that arrive meanwhile are
+      not read out, and are read out after Fortsett. Mute, hold, resume: still muted.
+- [ ] **System hold**: during a call, take a GSM call. Our call should go on hold (Telecom
+      `onSetInactive`: status «På vent», host logs held). End the GSM call: note whether Telecom resumes
+      ours on its own (`onSetActive`) or you have to tap Fortsett.
+- [ ] **Hold in the system UI**: if the dialer or a car/watch shows our call, its hold button holds and
+      resumes it (`setInactive`/`setActive` accepted; `adb logcat -s GjetrTelecom` shows no "telecom refused").
+- [ ] **Assistant entry**: Settings → Apps → Default apps → Digital assistant app lists gjetr-live and it
+      can be chosen. Settings in the app says «gjetr-live er digital assistent».
+- [ ] **Assistant gesture, «Ring Chief of Staff direkte»**: with the app killed, long-press power (or swipe
+      from the corner). The app opens and calls CoS once the host is connected (within 10 s). With a call
+      running, the gesture opens the call instead.
+- [ ] **Assistant gesture, «Åpne appen»**: switch the setting; the gesture only opens the app on home.
+- [ ] **Settings screen**: the cog on home opens it; host and address, Bytt endepunkt / Koble fra, the
+      watch field, assistant choice, machine filter and sort (the same values the chips use), version.
+
 ## Watch (same Wi-Fi as the host, or tailnet through the phone: A6)
 
 - [ ] **Pairing push**: `gjetr-live pair --name klokke --kind watch`; paste it in the phone app's

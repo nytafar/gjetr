@@ -13,7 +13,12 @@ import no.nyta.gjetrlive.core.CallPhase
 import no.nyta.gjetrlive.core.CallView
 
 /** What the call notification's taps do. */
-data class CallIntents(val open: PendingIntent, val hangUp: PendingIntent, val toggleMute: PendingIntent? = null)
+data class CallIntents(
+    val open: PendingIntent,
+    val hangUp: PendingIntent,
+    val toggleMute: PendingIntent? = null,
+    val toggleHold: PendingIntent? = null,
+)
 
 object CallNotifications {
     const val CALL_CHANNEL = "gjetr_call"
@@ -33,6 +38,7 @@ object CallNotifications {
         call == null -> context.getString(R.string.gjetr_status_starting)
         call.phase == CallPhase.STARTING -> context.getString(R.string.gjetr_status_starting)
         call.phase == CallPhase.CONNECTING -> context.getString(R.string.gjetr_status_connecting)
+        call.held -> context.getString(R.string.gjetr_status_held)
         call.muted -> context.getString(R.string.gjetr_status_muted)
         else -> context.getString(R.string.gjetr_status_active)
     }
@@ -48,6 +54,7 @@ object CallNotifications {
         intents: CallIntents,
         connectedAtMs: Long? = null,
         muted: Boolean = false,
+        held: Boolean = false,
     ): NotificationCompat.Builder {
         val name = title.ifBlank { context.getString(R.string.gjetr_call_default_title) }.take(120)
         val builder = NotificationCompat.Builder(context, CALL_CHANNEL)
@@ -63,6 +70,11 @@ object CallNotifications {
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         intents.toggleMute?.let {
             val label = context.getString(if (muted) R.string.gjetr_action_unmute else R.string.gjetr_action_mute)
+            builder.addAction(NotificationCompat.Action.Builder(null, label, it).build())
+        }
+        // CallStyle shows at most three actions: hang up, mute, hold.
+        intents.toggleHold?.let {
+            val label = context.getString(if (held) R.string.gjetr_action_resume else R.string.gjetr_action_hold)
             builder.addAction(NotificationCompat.Action.Builder(null, label, it).build())
         }
         if (connectedAtMs != null) builder.setWhen(connectedAtMs).setUsesChronometer(true).setShowWhen(true)
