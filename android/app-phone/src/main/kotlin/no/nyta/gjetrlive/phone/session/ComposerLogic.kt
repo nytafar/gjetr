@@ -56,14 +56,15 @@ data class CardAction(val label: String, val decision: CodexDecision? = null, va
 
 object WaitingCards {
     /**
-     * The answer buttons for [p] in phase 2: Codex command approvals (Tillat, Avslå, «Tillat for økta» only
-     * when announced; `decline` always, U69) and trust («Stol på mappa»). Empty when the card only shows.
+     * The answer buttons for [p] in phase 2: Codex command approvals (Tillat, «Tillat alltid» and «Tillat for
+     * økta» only when announced, Avslå) and trust («Stol på mappa»). Empty when the card only shows.
      */
     fun actions(p: PendingRequest): List<CardAction> {
         if (p.answerable.now != AnswerableNow.YES) return emptyList()
         return when (p) {
             is PendingRequest.CodexCommand -> buildList {
                 add(CardAction("Tillat", CodexDecision.ACCEPT, primary = true))
+                if (CodexDecision.ACCEPT_ALWAYS in p.decisions) add(CardAction("Tillat alltid", CodexDecision.ACCEPT_ALWAYS))
                 if (CodexDecision.ACCEPT_FOR_SESSION in p.decisions) add(CardAction("Tillat for økta", CodexDecision.ACCEPT_FOR_SESSION))
                 add(CardAction("Avslå", CodexDecision.DECLINE))
             }

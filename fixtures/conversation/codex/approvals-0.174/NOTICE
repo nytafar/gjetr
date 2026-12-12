@@ -1,0 +1,15 @@
+Recorded 2026-12-12 by `node scripts/record-approvals.ts --out fixtures/conversation/codex/approvals-0.174`
+against codex-cli 0.174.0: a throwaway App Server on a Unix socket in a temp folder, a scratch
+CODEX_HOME whose only provider is a local Responses stub (scripts/lib/responsesStub.ts). No account;
+synthetic data. Scratch paths are rewritten to /rig, the machine to rig-host.
+
+- Request 0 (`run amend`) answered with Codex's own `acceptWithExecpolicyAmendment` in its tagged
+  shape: the command ran, and Codex appended
+  `prefix_rule(pattern=["/usr/bin/bash", "-lc", "echo amend >> <count> && echo 42"], decision="allow")`
+  to `$CODEX_HOME/rules/default.rules`. The same command then ran again without a request (twice:
+  once later in the same turn, once in the next turn).
+- Request 1 (`run deny`) answered `decline` (not in availableDecisions, but taken): the item is
+  `declined`, nothing ran, the turn completed.
+- Request 2 (`run cancel`) answered `cancel`: the item is `declined`, nothing ran, the turn was
+  `interrupted`.
+results.json has the facts.

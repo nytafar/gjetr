@@ -71,13 +71,54 @@ export function sessionInfo(agent: 'claude-code' | 'codex', s: ConversationState
 
 // ---------- the waiting request ----------
 
-/** The decisions we may send for a command approval: accept; decline when offered or on a tested version; acceptForSession when offered (05 3.5). */
+type Amendment = { acceptWithExecpolicyAmendment: { execpolicy_amendment: string[] } };
+const isAmendment = (d: unknown): d is Amendment => {
+	if (typeof d !== 'object' || d === null) return false;
+	const a = (d as Record<string, unknown>).acceptWithExecpolicyAmendment;
+	if (typeof a !== 'object' || a === null) return false;
+	const argv = (a as Record<string, unknown>).execpolicy_amendment;
+	return Array.isArray(argv) && argv.length > 0 && argv.every((x) => typeof x === 'string');
+};
+
+/** Codex's own amendment offer on a command approval (0.174: `{acceptWithExecpolicyAmendment: {execpolicy_amendment}}`), when there is one. */
+export function codexAmendment(r: CodexRequest): Amendment | null {
+	const offered: unknown[] = Array.isArray(r.params.availableDecisions) ? r.params.availableDecisions : [];
+	return offered.find(isAmendment) ?? null;
+}
+
+/** An argv as one shell line, quoted where needed. */
+export function shellLine(argv: readonly string[]): string {
+	return argv.map((a) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`)).join(' ');
+}
+
+/**
+ * The decisions we may send for a command approval (05 3.5): accept; acceptForSession and
+ * acceptWithExecpolicyAmendment when offered; decline when offered or on a tested version.
+ */
 export function codexDecisions(r: CodexRequest, version: string | undefined): CodexDecision[] {
 	const offered = Array.isArray(r.params.availableDecisions) ? r.params.availableDecisions.filter((d): d is string => typeof d === 'string') : null;
 	const out: CodexDecision[] = ['accept'];
 	if (offered?.includes('acceptForSession')) out.push('acceptForSession');
+	if (codexAmendment(r)) out.push('acceptWithExecpolicyAmendment');
 	if (offered?.includes('decline') || (version !== undefined && TESTED_CODEX_VERSIONS.includes(version))) out.push('decline');
 	return out;
+}
+
+/**
+ * The lasting approval when Codex offers one («tillat alltid er gullstandarden», 05 §7, §11): the
+ * exec policy amendment first (it outlives the session), then acceptForSession, else accept.
+ */
+export function lastingDecision(decisions: readonly CodexDecision[]): CodexDecision {
+	if (decisions.includes('acceptWithExecpolicyAmendment')) return 'acceptWithExecpolicyAmendment';
+	if (decisions.includes('acceptForSession')) return 'acceptForSession';
+	return 'accept';
+}
+
+/** The JSON-RPC result for a decision in Codex's shape: the amendment is the tagged value Codex offered, unchanged. Null when it was not offered. */
+export function codexReply(r: CodexRequest, decision: CodexDecision): { decision: unknown } | null {
+	if (decision !== 'acceptWithExecpolicyAmendment') return { decision };
+	const a = codexAmendment(r);
+	return a ? { decision: a } : null;
 }
 
 export type CodexSent = Map<string, 'sent' | 'uncertain'>;
@@ -99,6 +140,7 @@ export function codexCard(s: CodexState, bindingId: string, voice: boolean, sent
 	if (r.method === 'item/commandExecution/requestApproval' && !p.networkApprovalContext) {
 		const command = Array.isArray(p.command) ? p.command.join(' ') : typeof p.command === 'string' ? p.command : '';
 		const state = sent.get(id) ?? 'open';
+		const amendment = codexAmendment(r);
 		return {
 			request: r,
 			card: {
@@ -108,6 +150,7 @@ export function codexCard(s: CodexState, bindingId: string, voice: boolean, sent
 				cwd: typeof p.cwd === 'string' ? p.cwd : (s.facts.cwd ?? ''),
 				...(typeof p.reason === 'string' && p.reason ? { reason: firstLine(p.reason, 300) } : {}),
 				decisions: codexDecisions(r, s.facts.version),
+				...(amendment ? { amendment: cutText(shellLine(amendment.acceptWithExecpolicyAmendment.execpolicy_amendment), WIRE_LIMITS.text).text } : {}),
 				state,
 			},
 		};

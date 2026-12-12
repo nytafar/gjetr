@@ -478,10 +478,12 @@ enum class PermitOption { @SerialName("allow") ALLOW, @SerialName("allow-always"
 @Serializable
 data class PermissionOption(val id: PermitOption, val label: String)
 
+/** A command approval's answer. ACCEPT_ALWAYS: «Tillat alltid», Codex's exec policy amendment (the card's `amendment`). */
 @Serializable
 enum class CodexDecision {
     @SerialName("accept") ACCEPT,
     @SerialName("acceptForSession") ACCEPT_FOR_SESSION,
+    @SerialName("acceptWithExecpolicyAmendment") ACCEPT_ALWAYS,
     @SerialName("decline") DECLINE,
 }
 
@@ -545,6 +547,8 @@ sealed interface PendingRequest {
         val cwd: String,
         val reason: String? = null,
         val decisions: List<CodexDecision>,
+        /** What «Tillat alltid» allows from now on: the command prefix Codex adds to its policy. */
+        val amendment: String? = null,
         val state: CodexRequestState,
     ) : PendingRequest {
         init { requireId("id", id) }

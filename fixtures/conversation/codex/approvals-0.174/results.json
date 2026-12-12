@@ -1,0 +1,63 @@
+{
+  "version": "codex-cli 0.174.0",
+  "amend": {
+    "offered": [
+      "accept",
+      {
+        "acceptWithExecpolicyAmendment": {
+          "execpolicy_amendment": [
+            "/usr/bin/bash",
+            "-lc",
+            "echo amend >> /rig/count && echo 42"
+          ]
+        }
+      },
+      "cancel"
+    ],
+    "runs": 2,
+    "rulesAdded": {
+      "CODEX_HOME/rules/default.rules": "prefix_rule(pattern=[\"/usr/bin/bash\", \"-lc\", \"echo amend >> /rig/count && echo 42\"], decision=\"allow\")\n"
+    },
+    "status": "completed"
+  },
+  "amendAgain": {
+    "asked": 0,
+    "runs": 3
+  },
+  "decline": {
+    "offered": [
+      "accept",
+      {
+        "acceptWithExecpolicyAmendment": {
+          "execpolicy_amendment": [
+            "/usr/bin/bash",
+            "-lc",
+            "echo deny >> /rig/count && echo 42"
+          ]
+        }
+      },
+      "cancel"
+    ],
+    "runs": 0,
+    "item": "declined",
+    "turn": "completed"
+  },
+  "cancel": {
+    "offered": [
+      "accept",
+      {
+        "acceptWithExecpolicyAmendment": {
+          "execpolicy_amendment": [
+            "/usr/bin/bash",
+            "-lc",
+            "echo cancel >> /rig/count && echo 42"
+          ]
+        }
+      },
+      "cancel"
+    ],
+    "runs": 0,
+    "item": "declined",
+    "turn": "interrupted"
+  }
+}

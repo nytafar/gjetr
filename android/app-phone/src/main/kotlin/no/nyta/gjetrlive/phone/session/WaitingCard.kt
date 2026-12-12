@@ -1,6 +1,6 @@
 // The waiting card (spec 05, 6.6): it takes the write field's place while the agent waits, at most half
 // the height, its content folding rather than scrolling. Phase 2 answers Codex command approvals (Tillat,
-// Avslå, «Tillat for økta» when announced) and trust («Stol på mappa»); Claude's question, permission and
+// Avslå, «Tillat alltid» with the rule it adds and «Tillat for økta» when announced) and trust («Stol på mappa»); Claude's question, permission and
 // plan are shown with «Åpne terminal». «Åpne terminal» is always there (U119). The card shows what was
 // sent and goes away on the host's proof (a new pending), not on the tap. It folds to a strip (U123).
 package no.nyta.gjetrlive.phone.session
@@ -144,6 +144,7 @@ private fun actionLabel(a: CardAction): String = when {
     a.trust -> stringResource(R.string.okt_trust)
     a.decision == no.nyta.gjetrlive.core.CodexDecision.ACCEPT -> stringResource(R.string.okt_allow)
     a.decision == no.nyta.gjetrlive.core.CodexDecision.ACCEPT_FOR_SESSION -> stringResource(R.string.okt_allow_session)
+    a.decision == no.nyta.gjetrlive.core.CodexDecision.ACCEPT_ALWAYS -> stringResource(R.string.okt_allow_always)
     a.decision == no.nyta.gjetrlive.core.CodexDecision.DECLINE -> stringResource(R.string.okt_deny)
     else -> a.label
 }
@@ -158,6 +159,10 @@ private fun CardBody(memory: SessionMemory, sessionKey: String, p: PendingReques
             MonoText(p.command)
             Text(p.cwd, style = small, color = muted, fontFamily = FontFamily.Monospace)
             p.reason?.let { Text(it, style = small) }
+            p.amendment?.let {
+                Text(stringResource(R.string.okt_allow_always_adds), style = small, color = muted)
+                MonoText(it)
+            }
         }
         is PendingRequest.Trust -> {
             Text(stringResource(R.string.okt_trust_question), style = MaterialTheme.typography.bodyMedium)

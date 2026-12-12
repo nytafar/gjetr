@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "t": "session.patch",
+  "sessionKey": "codex:b1:th1",
+  "rev": 7,
+  "pending": {
+    "kind": "codex-command",
+    "id": "b1:1:0",
+    "answerable": {
+      "now": "yes",
+      "voice": true
+    },
+    "command": "/usr/bin/bash -lc 'echo amend >> /rig/count && echo 42'",
+    "cwd": "/rig/work",
+    "decisions": [
+      "accept",
+      "acceptWithExecpolicyAmendment",
+      "decline"
+    ],
+    "amendment": "/usr/bin/bash -lc 'echo amend >> /rig/count && echo 42'",
+    "state": "open"
+  }
+}

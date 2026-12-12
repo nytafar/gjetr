@@ -279,6 +279,8 @@
     <string name="okt_request_gone">Allerede besvart</string>
     <string name="okt_allow">Tillat</string>
     <string name="okt_allow_session">Tillat for økta</string>
+    <string name="okt_allow_always">Tillat alltid</string>
+    <string name="okt_allow_always_adds">«Tillat alltid» lar Codex kjøre dette uten å spørre igjen:</string>
     <string name="okt_deny">Avslå</string>
     <string name="okt_trust">Stol på mappa</string>
     <string name="okt_trust_question">Stoler du på filene i denne mappa?</string>

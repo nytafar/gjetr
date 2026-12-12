@@ -204,7 +204,12 @@ export const Answerable = z.object({
 	voice: z.boolean(),
 });
 export const PermitOption = z.enum(['allow', 'allow-always', 'deny']);
-export const CodexDecision = z.enum(['accept', 'acceptForSession', 'decline']);
+/**
+ * A command approval's answer. acceptWithExecpolicyAmendment: «Tillat alltid», the amendment Codex
+ * proposed goes into its exec policy (0.174 writes a prefix_rule to $CODEX_HOME/rules/default.rules);
+ * the host sends Codex's own tagged value, never one from the client.
+ */
+export const CodexDecision = z.enum(['accept', 'acceptForSession', 'acceptWithExecpolicyAmendment', 'decline']);
 
 export const QuestionRequest = z.object({
 	kind: z.literal('question'),
@@ -243,6 +248,8 @@ export const CodexCommandRequest = z.object({
 	cwd: z.string(),
 	reason: z.string().optional(),
 	decisions: z.array(CodexDecision),
+	/** What «Tillat alltid» (acceptWithExecpolicyAmendment) allows from now on: the command prefix Codex adds to its policy. */
+	amendment: z.string().optional(),
 	/** open: answerable; sent: our answer went, no word back yet; uncertain: the link fell after sending; carried: delivered again after a reconnect. */
 	state: z.enum(['open', 'sent', 'uncertain', 'carried']),
 });

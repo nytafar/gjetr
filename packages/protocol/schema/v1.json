@@ -827,6 +827,7 @@
                       "enum": [
                         "accept",
                         "acceptForSession",
+                        "acceptWithExecpolicyAmendment",
                         "decline"
                       ]
                     }
@@ -4557,9 +4558,13 @@
                             "enum": [
                               "accept",
                               "acceptForSession",
+                              "acceptWithExecpolicyAmendment",
                               "decline"
                             ]
                           }
+                        },
+                        "amendment": {
+                          "type": "string"
                         },
                         "state": {
                           "type": "string",
@@ -7351,9 +7356,13 @@
                             "enum": [
                               "accept",
                               "acceptForSession",
+                              "acceptWithExecpolicyAmendment",
                               "decline"
                             ]
                           }
+                        },
+                        "amendment": {
+                          "type": "string"
                         },
                         "state": {
                           "type": "string",

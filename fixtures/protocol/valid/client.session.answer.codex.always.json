@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "t": "session.answer",
+  "reqId": "r5",
+  "sessionKey": "codex:b1:th1",
+  "requestId": "b1:1:0",
+  "answer": {
+    "t": "codex",
+    "decision": "acceptWithExecpolicyAmendment"
+  }
+}

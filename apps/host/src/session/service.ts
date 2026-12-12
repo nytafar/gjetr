@@ -17,7 +17,7 @@ import type { TermExtras } from '../herdr/workspaceFeed.ts';
 import { readBindings, type ManagedBinding, type ManagedCodex } from './managed.ts';
 import { ThreadConversation } from './thread.ts';
 import { TranscriptConversation } from './transcript.ts';
-import { claudeCard, codexCard, CODEX_MODES, recentTexts, sameWords, sessionInfo, summaryOf, type CodexModels, type CodexSent } from './view.ts';
+import { claudeCard, codexCard, CODEX_MODES, codexReply, lastingDecision, recentTexts, sameWords, sessionInfo, summaryOf, type CodexModels, type CodexSent } from './view.ts';
 import type { AppServer } from '@gjetr-live/codex';
 
 export const CLAUDE_LABEL = 'obsidian-herdr.session';
@@ -503,7 +503,12 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		await d.request('terminal.interrupt', { terminal: s.target.addr });
 	}
 
-	const DECISION_TEXT: Record<CodexDecision, string> = { accept: 'Tillat (accept)', acceptForSession: 'Tillat for økta (acceptForSession)', decline: 'Avslå (decline)' };
+	const DECISION_TEXT: Record<CodexDecision, string> = {
+		accept: 'Tillat (accept)',
+		acceptForSession: 'Tillat for økta (acceptForSession)',
+		acceptWithExecpolicyAmendment: 'Tillat alltid (acceptWithExecpolicyAmendment)',
+		decline: 'Avslå (decline)',
+	};
 
 	/** One answer to the request shown now. `requestId` must still be it; the first claim wins (U120). */
 	async function answer(s: Sess, requestId: string, a: WaitingAnswer): Promise<AnswerResult> {
@@ -515,8 +520,10 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		if (a.t !== 'codex') return { outcome: 'refused', code: 'unsupported', error: 'Feil svartype for en Codex-kommando.' };
 		if (!p.card.decisions.includes(a.decision)) return { outcome: 'refused', code: 'unsupported', error: `Codex tilbyr ikke ${a.decision} her.` };
 		if (p.card.state !== 'open' || claims.has(requestId)) return { outcome: 'gone', code: 'request-gone', error: 'Allerede besvart' };
+		const reply = codexReply(p.request, a.decision);
+		if (!reply) return { outcome: 'refused', code: 'unsupported', error: `Codex tilbyr ikke ${a.decision} her.` };
 		claims.add(requestId);
-		const ok = s.conv.reply(p.request, { decision: a.decision });
+		const ok = s.conv.reply(p.request, reply);
 		s.codexSent.set(requestId, ok ? 'sent' : 'uncertain');
 		schedule(s);
 		touch();
@@ -864,8 +871,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 				if (a === 'approve' || a === 'deny') {
 					const p = pendingOf(s)?.card;
 					// «Tillat alltid er gullstandarden»: the lasting approval when one is offered (§7, §11).
-					const lasting = p?.kind === 'codex-command' && p.decisions.includes('acceptForSession');
-					w = { t: 'codex', decision: a === 'deny' ? 'decline' : lasting ? 'acceptForSession' : 'accept' };
+					const lasting = p?.kind === 'codex-command' ? lastingDecision(p.decisions) : 'accept';
+					w = { t: 'codex', decision: a === 'deny' ? 'decline' : lasting };
 				} else w = a;
 				log('info', `session: ${origin} answers ${requestId} on ${addr}`);
 				return answer(s, requestId, w);

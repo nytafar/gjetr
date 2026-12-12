@@ -118,7 +118,10 @@ class SessionLogicTest {
         val cmd = PendingRequest.CodexCommand("r", yes, "npm test", "/x", decisions = listOf(CodexDecision.ACCEPT, CodexDecision.DECLINE), state = CodexRequestState.OPEN)
         assertEquals(listOf(CodexDecision.ACCEPT, CodexDecision.DECLINE), WaitingCards.actions(cmd).map { it.decision })
         val all = cmd.copy(decisions = CodexDecision.entries)
-        assertEquals(3, WaitingCards.actions(all).size)
+        assertEquals(4, WaitingCards.actions(all).size)
+        // Codex 0.174 (recorded): accept, the exec policy amendment, cancel; the host adds decline.
+        val real = cmd.copy(decisions = listOf(CodexDecision.ACCEPT, CodexDecision.ACCEPT_ALWAYS, CodexDecision.DECLINE), amendment = "/usr/bin/bash -lc 'npm test'")
+        assertEquals(listOf("Tillat", "Tillat alltid", "Avslå"), WaitingCards.actions(real).map { it.label })
         assertEquals(emptyList<CardAction>(), WaitingCards.actions(cmd.copy(answerable = Answerable(AnswerableNow.TERMINAL, voice = false))))
         assertEquals("kjør npm test", WaitingCards.summary(cmd))
     }

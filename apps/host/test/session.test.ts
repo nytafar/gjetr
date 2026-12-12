@@ -1,6 +1,8 @@
 // SessionService (design 05, 5.5) through join() with a fake link, a real HerdrState, a fake hc
 // (file.read, terminal.send) and a fake managed App Server: snapshots and patches by rev, prompt
 // rows landing, the approval rule, one claim per request, and the targets.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { connectAppServer, type MessageChannel } from '@gjetr-live/codex';
 import { fakeClock, hostMessage, parseHostMessage, type HostBody, type HostMessage } from '@gjetr-live/protocol';
@@ -10,6 +12,7 @@ import { applyTurnPatch, type Turn } from '@gjetr-live/conversation';
 import { readBindings } from '../src/session/managed.ts';
 import type { ManagedCodex } from '../src/session/managed.ts';
 import { createSessionService, resolveTarget, WHY } from '../src/session/service.ts';
+import { shellLine } from '../src/session/view.ts';
 
 type FeatureBody = FeatureMessage extends infer M ? (M extends unknown ? Omit<M, 'v'> : never) : never;
 const micro = async (n = 30) => {
@@ -27,6 +30,16 @@ const claudeTerm = (pid: number, fg: number, state = 'idle') => term('t3', { arg
 
 const userLine = (uuid: string, parent: string | null, text: string) => JSON.stringify({ type: 'user', uuid, parentUuid: parent, origin: { kind: 'human' }, message: { role: 'user', content: text }, timestamp: '2026-12-12T10:00:00Z', sessionId: 'cs1' });
 const replyLine = (uuid: string, parent: string, id: string, text: string) => JSON.stringify({ type: 'assistant', uuid, parentUuid: parent, message: { id, role: 'assistant', content: [{ type: 'text', text }] }, timestamp: '2026-12-12T10:00:01Z', sessionId: 'cs1' });
+
+/** Real Codex 0.174 command approvals and the replies it took (scripts/record-approvals.ts; NOTICE there). */
+const RECORDED = readFileSync(join(import.meta.dirname, '../../../fixtures/conversation/codex/approvals-0.174/messages.jsonl'), 'utf8')
+	.split('\n').filter(Boolean).map((l) => JSON.parse(l) as { dir: string; msg: { id?: number; method?: string; params?: Record<string, unknown>; result?: unknown } });
+/** Recorded request `id` (0: amend, 1: decline, 2: cancel) on our fake thread, and the reply Codex 0.174 took for it. */
+function recorded(id: number) {
+	const req = RECORDED.find((l) => l.dir === 'in' && l.msg.method === 'item/commandExecution/requestApproval' && l.msg.id === id)!.msg;
+	const reply = RECORDED.find((l) => l.dir === 'out' && l.msg.id === id && 'result' in l.msg)!.msg;
+	return { request: { ...req, params: { ...req.params, threadId: 'th' } }, reply };
+}
 
 /** A fake managed App Server on a socket: thread/resume answers the scripted thread; requests can be pushed. */
 function fakeServer() {
@@ -217,6 +230,60 @@ describe('SessionService: managed Codex', () => {
 		expect(phone.held().rows).toEqual([]);
 		await phone.send({ t: 'session.prompt', reqId: 'p2', sessionKey: key, promptId: 'pr2', text: 'more', when: 'steer' });
 		expect(t.server.calls.find((c) => c.method === 'turn/steer')?.params).toMatchObject({ expectedTurnId: 'tu3', clientUserMessageId: 'gjetr:h:pr2' });
+	});
+});
+
+describe('SessionService: Codex 0.174 decisions (recorded)', () => {
+	async function opened() {
+		const t = await setup(codexTerms);
+		const phone = t.link('phone');
+		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
+		await t.step();
+		return { t, phone, key: phone.of('session.snapshot').at(-1)!.sessionKey };
+	}
+
+	it('shows «Tillat alltid» with the rule it adds, and voice approves with it in Codex\'s tagged shape', async () => {
+		const { t, phone } = await opened();
+		const amend = recorded(0);
+		t.server.push(amend.request);
+		await t.step();
+		const card = t.svc.engine.pending('t2');
+		expect(card).toMatchObject({
+			kind: 'codex-command',
+			decisions: ['accept', 'acceptWithExecpolicyAmendment', 'decline'],
+			amendment: shellLine(['/usr/bin/bash', '-lc', 'echo amend >> /rig/count && echo 42']),
+		});
+		expect(phone.held().pending).toMatchObject({ amendment: "/usr/bin/bash -lc 'echo amend >> /rig/count && echo 42'" });
+		expect(await t.svc.engine.answer('t2', card!.id, 'approve', 'cos')).toMatchObject({ outcome: 'sent', sent: 'Tillat alltid (acceptWithExecpolicyAmendment)' });
+		// The very reply real Codex 0.174 took (and wrote a prefix_rule for).
+		expect(t.server.replies).toEqual([amend.reply]);
+	});
+
+	it('takes «Tillat alltid» from the card, and a plain accept stays one decision', async () => {
+		const { t, phone, key } = await opened();
+		const amend = recorded(0);
+		t.server.push(amend.request);
+		await t.step();
+		const id = phone.held().pending!.id;
+		await phone.send({ t: 'session.answer', reqId: 'a1', sessionKey: key, requestId: id, answer: { t: 'codex', decision: 'acceptWithExecpolicyAmendment' } });
+		expect(phone.of('session.answered').at(-1)).toMatchObject({ reqId: 'a1', ok: true, sent: 'Tillat alltid (acceptWithExecpolicyAmendment)' });
+		expect(t.server.replies).toEqual([amend.reply]);
+
+		const again = await opened();
+		again.t.server.push(recorded(0).request);
+		await again.t.step();
+		await again.phone.send({ t: 'term.decide', reqId: 'd1', addr: 't2', requestId: again.phone.held().pending!.id, decision: 'approve' });
+		expect(again.t.server.replies).toEqual([{ id: 0, result: { decision: 'accept' } }]);
+	});
+
+	it('refuses the amendment when Codex did not offer one', async () => {
+		const { t, phone, key } = await opened();
+		t.server.push({ id: 4, method: 'item/commandExecution/requestApproval', params: { threadId: 'th', turnId: 'tu1', itemId: 'cy', command: 'ls', cwd: '/w', availableDecisions: ['accept', 'cancel'] } });
+		await t.step();
+		expect(phone.held().pending).not.toHaveProperty('amendment');
+		await phone.send({ t: 'session.answer', reqId: 'a1', sessionKey: key, requestId: phone.held().pending!.id, answer: { t: 'codex', decision: 'acceptWithExecpolicyAmendment' } });
+		expect(phone.of('error').at(-1)).toMatchObject({ reqId: 'a1', code: 'unsupported' });
+		expect(t.server.replies).toEqual([]);
 	});
 });
 
