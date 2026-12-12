@@ -56,6 +56,9 @@ describe('speakable', () => {
 		expect(chunks.every((c) => c.length <= 60)).toBe(true);
 		expect(chunks.join(' ')).toBe(text);
 	});
+	it('speaks only the part before a --- line', () => {
+		expect(speakable('Ferdig, tre filer endret.\n---\nsrc/a.ts\nsrc/b.ts', o)).toEqual(['Ferdig, tre filer endret.']);
+	});
 	it('returns nothing for code only', () => {
 		expect(speakable('```\nx\n```', o)).toEqual([CODE_OMITTED]);
 	});

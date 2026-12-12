@@ -1,0 +1,126 @@
+// WebSocket host transport (Node). First frame authenticates; then protocol JSON messages.
+import { WebSocketServer, type WebSocket } from 'ws';
+import {
+	hostMessage,
+	LinkCore,
+	MAX_MESSAGE_BYTES,
+	parseClientMessage,
+	ProtocolError,
+	type ClientMessage,
+	type Device,
+	type HostMessage,
+	type ServerLink,
+} from '@gjetr-live/protocol';
+import type { AuthFrame, AuthReply } from './endpoint.ts';
+
+export interface HostTransport {
+	listen(onLink: (link: ServerLink, device: Device) => void): Promise<{ endpoints: string[] }>;
+	close(): Promise<void>;
+}
+
+export interface WsHostOptions {
+	hosts: string[];
+	port: number;
+	path?: string;
+	/** Maps a token to a device, or null to refuse. */
+	authorize(token: string, hint: AuthFrame['device']): Device | null;
+	pingMs?: number;
+	deadMs?: number;
+	authTimeoutMs?: number;
+	log?: (level: 'info' | 'warn', msg: string) => void;
+}
+
+export function wsHostTransport(opts: WsHostOptions): HostTransport {
+	const path = opts.path ?? '/v1';
+	const servers: WebSocketServer[] = [];
+	const timers = new Set<ReturnType<typeof setInterval>>();
+	const log = opts.log ?? (() => {});
+
+	function accept(ws: WebSocket, onLink: (link: ServerLink, device: Device) => void) {
+		let authed = false;
+		const authTimer = setTimeout(() => ws.close(4401, 'auth timeout'), opts.authTimeoutMs ?? 10_000);
+		let link: LinkCore<ClientMessage, HostMessage> | null = null;
+		let lastPong = Date.now();
+		ws.on('pong', () => (lastPong = Date.now()));
+		const ping = setInterval(() => {
+			if (Date.now() - lastPong > (opts.deadMs ?? 30_000)) {
+				ws.terminate();
+				return;
+			}
+			try { ws.ping(); } catch { /* closed */ }
+		}, opts.pingMs ?? 10_000);
+		timers.add(ping);
+		ws.on('close', (code, reason) => {
+			clearTimeout(authTimer);
+			clearInterval(ping);
+			timers.delete(ping);
+			link?.ended({ reason: reason.toString() || `ws-close-${code}` });
+		});
+		ws.on('error', (e) => log('warn', `ws error: ${e.message}`));
+		ws.on('message', (data, isBinary) => {
+			if (isBinary) return;
+			const text = data.toString();
+			if (!authed) {
+				let frame: AuthFrame;
+				try { frame = JSON.parse(text) as AuthFrame; } catch { ws.close(4400, 'bad auth frame'); return; }
+				const device = typeof frame.auth === 'string' ? opts.authorize(frame.auth, frame.device) : null;
+				if (!device) {
+					const reply: AuthReply = { ok: false, error: 'unknown token' };
+					ws.send(JSON.stringify(reply));
+					ws.close(4401, 'unauthorized');
+					log('warn', 'refused a connection with an unknown token');
+					return;
+				}
+				authed = true;
+				clearTimeout(authTimer);
+				const reply: AuthReply = { ok: true, deviceId: device.id };
+				ws.send(JSON.stringify(reply));
+				link = new LinkCore<ClientMessage, HostMessage>(
+					(msg) => ws.send(JSON.stringify(msg)),
+					(reason) => ws.close(1000, reason.slice(0, 100)),
+				);
+				log('info', `device ${device.name} (${device.kind}) connected`);
+				onLink(link, device);
+				return;
+			}
+			try {
+				const msg = parseClientMessage(JSON.parse(text));
+				if (msg) link?.deliver(msg);
+			} catch (e) {
+				const message = e instanceof ProtocolError ? e.message : 'invalid JSON';
+				ws.send(JSON.stringify(hostMessage({ t: 'error', code: 'bad-message', message, fatal: false })));
+			}
+		});
+	}
+
+	return {
+		async listen(onLink) {
+			const endpoints: string[] = [];
+			for (const host of opts.hosts) {
+				const wss = new WebSocketServer({ host, port: opts.port, path, maxPayload: MAX_MESSAGE_BYTES });
+				await new Promise<void>((resolve, reject) => {
+					wss.once('listening', resolve);
+					wss.once('error', reject);
+				});
+				wss.on('connection', (ws) => accept(ws, onLink));
+				servers.push(wss);
+				const addr = wss.address();
+				const port = typeof addr === 'object' && addr ? addr.port : opts.port;
+				endpoints.push(`ws://${host.includes(':') ? `[${host}]` : host}:${port}${path}`);
+			}
+			return { endpoints };
+		},
+		async close() {
+			for (const t of timers) clearInterval(t);
+			await Promise.all(
+				servers.map(
+					(s) =>
+						new Promise<void>((r) => {
+							for (const c of s.clients) c.terminate();
+							s.close(() => r());
+						}),
+				),
+			);
+		},
+	};
+}

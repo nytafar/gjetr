@@ -5,7 +5,8 @@ export const CODE_OMITTED = '(kode utelatt, se sesjonen)';
 
 /** Returns the chunks to speak, in order. Empty if nothing speakable remains. */
 export function speakable(text: string, opts: { maxChars: number; maxChunkChars: number }): string[] {
-	let t = text.replace(/\r\n/g, '\n');
+	// only the part before a `---` line is spoken; the rest is for screens
+	let t = text.replace(/\r\n/g, '\n').split(/^\s*---\s*$/m)[0] ?? '';
 	// fenced code blocks
 	t = t.replace(/```[\s\S]*?(```|$)/g, `\n${CODE_OMITTED}\n`);
 	// markdown tables: runs of lines starting with |

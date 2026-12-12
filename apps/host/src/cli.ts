@@ -1,0 +1,101 @@
+// gjetr-live command line.
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+import { parseArgs } from 'node:util';
+import type { DeviceKind } from '@gjetr-live/protocol';
+import { formatEndpoint } from '@gjetr-live/transport';
+import { loadConfig } from './config.ts';
+import { DeviceRegistry } from './devices.ts';
+import { resolveHosts, serve, VERSION } from './serve.ts';
+import { stateDir } from './platform.ts';
+
+const HELP = `gjetr-live ${VERSION}
+
+  serve [--fake] [--port N] [--host ADDR]...   run the host
+  pair --name NAME [--kind phone|watch] [--host ADDR] [--json]
+                                               pair a device; prints its endpoint (and a QR code)
+  devices ls | devices rm <id|name>            list or revoke paired devices
+  ask [--line cos] <text>                      send text to a line and print the answer
+  dial [line] | hangup | toggle [line] | ptt down|up | status [--json]
+                                               control local mode
+`;
+
+export async function main(argv: string[]): Promise<number> {
+	const [cmd, ...rest] = argv;
+	switch (cmd) {
+		case 'serve': {
+			const { values } = parseArgs({ args: rest, options: { fake: { type: 'boolean' }, port: { type: 'string' }, host: { type: 'string', multiple: true } } });
+			const { realComposition } = await import('./real.ts').catch(() => ({ realComposition: undefined }));
+			const host = await serve({
+				fake: values.fake ?? false,
+				...(values.port ? { port: Number(values.port) } : {}),
+				...(values.host ? { hosts: values.host } : {}),
+				...(realComposition ? { compose: realComposition } : {}),
+			});
+			for (const e of host.endpoints) console.log(`endpoint ${e}`);
+			await new Promise<void>((resolve) => {
+				const stop = () => void host.stop().then(resolve);
+				process.once('SIGINT', stop);
+				process.once('SIGTERM', stop);
+			});
+			return 0;
+		}
+		case 'pair': {
+			const { values } = parseArgs({ args: rest, options: { name: { type: 'string' }, kind: { type: 'string' }, host: { type: 'string' }, json: { type: 'boolean' } } });
+			if (!values.name) return usage('pair needs --name');
+			const kind = (values.kind ?? 'phone') as DeviceKind;
+			const cfg = loadConfig();
+			const hosts = resolveHosts(values.host ? [values.host] : cfg.listen.hosts).filter((h) => h !== '127.0.0.1');
+			const host = hosts[0] ?? '127.0.0.1';
+			const { device, token } = new DeviceRegistry(join(stateDir(), 'devices.json')).add(values.name, kind);
+			const endpoint = formatEndpoint(`ws://${host}:${cfg.listen.port}/v1`, token);
+			if (values.json) console.log(JSON.stringify({ device, endpoint }));
+			else {
+				console.log(`paired ${device.name} (${device.kind}) as ${device.id}`);
+				console.log(endpoint);
+				try {
+					console.log(execFileSync('qrencode', ['-t', 'ansiutf8', endpoint], { encoding: 'utf8' }));
+				} catch {
+					// no qrencode: the text endpoint is enough
+				}
+			}
+			return 0;
+		}
+		case 'devices': {
+			const reg = new DeviceRegistry(join(stateDir(), 'devices.json'));
+			if (rest[0] === 'rm') {
+				if (!rest[1]) return usage('devices rm needs an id or name');
+				const ok = reg.remove(rest[1]);
+				console.log(ok ? `revoked ${rest[1]}` : `no device ${rest[1]}`);
+				return ok ? 0 : 1;
+			}
+			for (const d of reg.list()) console.log(`${d.id}\t${d.kind}\t${d.name}\t${d.createdAt}`);
+			return 0;
+		}
+		case 'ask':
+		case 'dial':
+		case 'hangup':
+		case 'toggle':
+		case 'ptt':
+		case 'status': {
+			const { runClientCommand } = await import('./clientCommands.ts');
+			return runClientCommand(cmd, rest);
+		}
+		case undefined:
+		case '-h':
+		case '--help':
+		case 'help':
+			console.log(HELP);
+			return 0;
+		case '--version':
+			console.log(VERSION);
+			return 0;
+		default:
+			return usage(`unknown command ${cmd}`);
+	}
+}
+
+function usage(msg: string): number {
+	console.error(`${msg}\n\n${HELP}`);
+	return 2;
+}

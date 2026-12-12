@@ -1,0 +1,91 @@
+// Composition root: config → provider, targets, store, transport → engine.
+import { join } from 'node:path';
+import { createLiveEngine, type LiveEngine, type Targets, type VoiceProvider } from '@gjetr-live/engine';
+import { wsHostTransport, type HostTransport } from '@gjetr-live/transport/ws-host';
+import { systemClock } from './clock.ts';
+import { loadConfig, loadPrompt, type HostConfig } from './config.ts';
+import { DeviceRegistry } from './devices.ts';
+import { fakeComposition } from './fake.ts';
+import { fileLineStore } from './fileLineStore.ts';
+import { authorizeLocal, createLocalToken } from './localToken.ts';
+import { hostName, runtimeDir, stateDir, tailscaleIp } from './platform.ts';
+
+export const VERSION = '0.1.0';
+
+export interface ServeOptions {
+	fake?: boolean;
+	port?: number;
+	hosts?: string[];
+	config?: HostConfig;
+	/** Real composition (codex). Injected so tests can stub it. */
+	compose?: (cfg: HostConfig) => Promise<{ voice: VoiceProvider; targets: Targets; close(): Promise<void> }>;
+	log?: (level: 'info' | 'warn' | 'error', msg: string) => void;
+}
+
+export interface RunningHost {
+	endpoints: string[];
+	localToken: string;
+	engine: LiveEngine;
+	stop(): Promise<void>;
+}
+
+export function resolveHosts(hosts: string[]): string[] {
+	const out: string[] = [];
+	for (const h of hosts) {
+		if (h === 'tailscale') {
+			const ip = tailscaleIp();
+			if (ip) out.push(ip);
+		} else out.push(h);
+	}
+	return [...new Set(out)];
+}
+
+export async function serve(opts: ServeOptions = {}): Promise<RunningHost> {
+	const cfg = opts.config ?? loadConfig();
+	const log = opts.log ?? ((level, msg) => console.error(`[${level}] ${msg}`));
+	const state = stateDir();
+	const registry = new DeviceRegistry(join(state, 'devices.json'));
+	const localToken = createLocalToken(runtimeDir());
+
+	let composition: { voice: VoiceProvider; targets: Targets; close(): Promise<void> };
+	if (opts.fake) {
+		const f = fakeComposition(systemClock);
+		composition = { ...f, close: async () => {} };
+	} else {
+		if (!opts.compose) throw new Error('no real composition available yet (use --fake)');
+		composition = await opts.compose(cfg);
+	}
+
+	const engine = createLiveEngine({
+		voice: composition.voice,
+		targets: composition.targets,
+		store: fileLineStore(join(state, 'log')),
+		clock: systemClock,
+		config: {
+			host: { id: `host-${hostName()}`, name: hostName(), version: VERSION },
+			prompts: { cos: loadPrompt('voice.md'), session: loadPrompt('session-voice.md') },
+			policy: cfg.policy,
+		},
+		report: log,
+	});
+
+	const transport: HostTransport = wsHostTransport({
+		hosts: resolveHosts(opts.hosts ?? cfg.listen.hosts),
+		port: opts.port ?? cfg.listen.port,
+		authorize: (token, hint) => authorizeLocal(localToken, token, hint) ?? registry.authorize(token),
+		log: (level, msg) => log(level, msg),
+	});
+	const { endpoints } = await transport.listen((link, device) => engine.attach(link, device));
+	log('info', `listening on ${endpoints.join(', ')}${opts.fake ? ' (fake voice + echo targets)' : ''}`);
+
+	return {
+		endpoints,
+		localToken,
+		engine,
+		async stop() {
+			await engine.shutdown();
+			await transport.close();
+			await composition.close();
+		},
+	};
+}

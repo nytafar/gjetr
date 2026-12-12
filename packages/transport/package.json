@@ -1,0 +1,10 @@
+{
+  "name": "@gjetr-live/transport",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./ws-host": "./src/ws-host.ts" },
+  "scripts": { "test": "vitest run --root ../.. packages/transport" },
+  "dependencies": { "@gjetr-live/protocol": "0.1.0", "ws": "^8.23.2" },
+  "devDependencies": { "@types/ws": "^8.18.2" }
+}

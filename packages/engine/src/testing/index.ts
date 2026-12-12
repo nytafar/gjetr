@@ -30,6 +30,7 @@ export interface FakeVoiceSession extends VoiceSession {
 }
 
 export interface FakeVoiceProvider extends VoiceProvider {
+	open(req: VoiceOpenRequest, signal: AbortSignal): Promise<FakeVoiceSession>;
 	readonly sessions: FakeVoiceSession[];
 	last(): FakeVoiceSession;
 	/** The next open() fails with this code. */
