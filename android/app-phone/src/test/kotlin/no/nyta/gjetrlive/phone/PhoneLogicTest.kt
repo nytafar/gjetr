@@ -36,6 +36,21 @@ class PhoneLogicTest {
     }
 
     @Test
+    fun `only rows mostly on screen count as read`() {
+        // Viewport 0..1000. Row 0 is above it, row 1 is cut in half, row 2 shows a quarter, row 3 is a tall
+        // row filling the viewport, row 4 is just below.
+        val rows = listOf(
+            RowSpan(0, -300, 200),
+            RowSpan(1, -100, 200),
+            RowSpan(2, 950, 200),
+            RowSpan(3, 100, 3000),
+            RowSpan(4, 1000, 100),
+        )
+        assertEquals(setOf(1, 3), readIndices(rows, 0, 1000))
+        assertEquals(emptySet<Int>(), readIndices(emptyList(), 0, 1000))
+    }
+
+    @Test
     fun `elapsed and times`() {
         assertEquals("0:00", formatElapsed(-5))
         assertEquals("1:05", formatElapsed(65_000))

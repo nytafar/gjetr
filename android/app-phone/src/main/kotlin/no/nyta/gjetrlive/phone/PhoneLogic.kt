@@ -24,6 +24,18 @@ fun opensHistory(line: LineInfo): Boolean = line.kind == LineKind.COS
 fun unheardIds(items: List<HistoryItem>): List<String> =
     items.filter { it.kind == HistoryKind.RESULT && it.unheard == true }.mapNotNull { it.delegationId }.distinct()
 
+/** One row of a lazy list on screen: its index and where it sits, in the viewport's pixels. */
+data class RowSpan(val index: Int, val offset: Int, val size: Int)
+
+/** Rows that count as read: at least half the row is on screen, or the visible part fills half the viewport. */
+fun readIndices(rows: List<RowSpan>, viewportStart: Int, viewportEnd: Int): Set<Int> {
+    val viewport = viewportEnd - viewportStart
+    return rows.filter { r ->
+        val shown = minOf(r.offset + r.size, viewportEnd) - maxOf(r.offset, viewportStart)
+        shown > 0 && (shown * 2 >= r.size || shown * 2 >= viewport)
+    }.map { it.index }.toSet()
+}
+
 /** Call time as m:ss, or h:mm:ss past an hour. */
 fun formatElapsed(ms: Long): String {
     val s = (ms.coerceAtLeast(0) / 1000)
