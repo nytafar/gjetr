@@ -28,6 +28,8 @@ export interface Composition {
 	targets: Targets;
 	/** The herdr client (design 04), when hc is installed. */
 	features?: Features;
+	/** «Parker samtalen etter» as stored now (design 06), in ms; 0 = never. */
+	parkAfterMs(): number;
 	close(): Promise<void>;
 	/** Current app-server, for status and CLI commands. */
 	appServer(): AppServer | null;
@@ -125,6 +127,7 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 		voice,
 		targets,
 		...(features ? { features } : {}),
+		parkAfterMs: () => settings.get().parkAfterSec * 1000,
 		appServer: () => current,
 		async close() {
 			stopped = true;

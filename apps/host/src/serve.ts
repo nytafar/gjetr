@@ -29,6 +29,8 @@ export interface Composed {
 	voice: VoiceProvider;
 	targets: Targets;
 	features?: Features;
+	/** «Parker samtalen etter» as stored now (design 06), in ms; 0 = never. */
+	parkAfterMs?: () => number;
 	close(): Promise<void>;
 }
 
@@ -70,6 +72,7 @@ export async function serve(opts: ServeOptions = {}): Promise<RunningHost> {
 		voice: composition.voice,
 		targets: composition.targets,
 		...(composition.features ? { features: composition.features } : {}),
+		...(composition.parkAfterMs ? { parkAfterMs: composition.parkAfterMs } : {}),
 		store: fileLineStore(join(state, 'log')),
 		clock: systemClock,
 		config: {

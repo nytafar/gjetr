@@ -142,9 +142,10 @@ export interface Features {
 /**
  * `joined`: a handoff that repeated a running or just finished request; no work was started for it.
  * Timing trace, by id only and never with text: `handoff` when the voice provider hands one off
- * (every arrival, repeats included), `speak` when a chunk is sent to be spoken (say()).
+ * (every arrival, repeats included), `speak` when a chunk is sent to be spoken (say()), `park` when
+ * the voice session was stopped on a call that goes on, `resume` when it was asked back (status: why).
  */
-export type LogKind = 'call-start' | 'call-end' | 'utterance' | 'delegation' | 'joined' | 'progress' | 'result' | 'said' | 'handoff' | 'speak';
+export type LogKind = 'call-start' | 'call-end' | 'utterance' | 'delegation' | 'joined' | 'progress' | 'result' | 'said' | 'handoff' | 'speak' | 'park' | 'resume';
 
 export interface LogEntry {
 	at: string;
@@ -200,6 +201,14 @@ export interface EnginePolicy {
 	handoffJoinMs: number;
 	/** A result nearly the same as something the voice said this recently is not spoken again. */
 	repeatWindowMs: number;
+	/**
+	 * Design 06: park a call (stop the voice session, keep the call) when a delegation on its line is
+	 * open, nothing waits to be said, and nothing was heard or said this long. 0 = never. The host's
+	 * setting (`EngineDeps.parkAfterMs`) wins over this.
+	 */
+	parkAfterMs: number;
+	/** Longest a parked call waits on an open delegation before it is hung up (`idle`). */
+	parkedMaxMs: number;
 }
 
 export const DEFAULT_POLICY: EnginePolicy = {
@@ -212,6 +221,10 @@ export const DEFAULT_POLICY: EnginePolicy = {
 	maxAnswerChars: 2_000,
 	handoffJoinMs: 30_000,
 	repeatWindowMs: 60_000,
+	parkAfterMs: 15_000,
+	// targets-hc follows a session turn for at most 6 × 300 s and then always gives a final result;
+	// twice that leaves room for a CoS turn (no cap of its own) and still ends a forgotten call.
+	parkedMaxMs: 3_600_000,
 };
 
 export type { Clock };

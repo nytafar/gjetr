@@ -23,6 +23,9 @@ export const DEMO_ANSWER_PREFIX = 'Falsk CoS svarer';
 /** The outcome the fake CoS reports with each answer, as the real one does with its status word. */
 export const DEMO_OUTCOME = 'checked';
 export const FAKE_TURN_MS = 20_000;
+/** The slow test line (design 06): long enough to be parked at the shortest setting, short enough for a test. */
+export const SLOW_LINE = { id: 'slow', kind: 'test', title: 'Treg (test)', state: 'idle', unheard: 0 } as const;
+export const FAKE_SLOW_MS = 20_000;
 
 const SESSION = JSON.stringify({ v: 1, session: '00000000-0000-4000-8000-000000000001', transcript: '/home/user/.claude/projects/-home-user-hvelv/00000000-0000-4000-8000-000000000001.jsonl' });
 
@@ -112,17 +115,22 @@ function fakeHcCli(): HcCli {
 	};
 }
 
-export function fakeComposition(clock: Clock, opts: { scriptDelayMs?: number; answerDelayMs?: number; hostName?: string } = {}): { voice: VoiceProvider; targets: Targets; features: Features; close(): void } {
+export function fakeComposition(clock: Clock, opts: { scriptDelayMs?: number; answerDelayMs?: number; slowMs?: number; hostName?: string } = {}): { voice: VoiceProvider; targets: Targets; features: Features; parkAfterMs: () => number; close(): void } {
 	const inner = fakeVoiceProvider({ echoSpeech: true });
+	// The script plays once per call: a resumed call (design 06) opens a new session without it.
+	const scripted = new Set<string>();
 	const voice: VoiceProvider = {
 		id: 'fake-demo',
 		capabilities: () => inner.capabilities(),
 		async open(req, signal) {
 			const s = await inner.open(req, signal);
-			clock.after(opts.scriptDelayMs ?? 800, () => {
-				s.user(DEMO_UTTERANCE);
-				s.handoff(`demo-${req.callId}`, DEMO_UTTERANCE);
-			});
+			if (!scripted.has(req.callId)) {
+				scripted.add(req.callId);
+				clock.after(opts.scriptDelayMs ?? 800, () => {
+					s.user(DEMO_UTTERANCE);
+					s.handoff(`demo-${req.callId}`, DEMO_UTTERANCE);
+				});
+			}
 			return s;
 		},
 	};
@@ -130,12 +138,16 @@ export function fakeComposition(clock: Clock, opts: { scriptDelayMs?: number; an
 	const fake = fakeWorkspaceCore(clock);
 	const hub = startHerdr({ spawn: fake.core.spawn, clock });
 	const echo = echoTargets({ clock, delayMs: opts.answerDelayMs ?? 500, prefix: DEMO_ANSWER_PREFIX, outcome: DEMO_OUTCOME });
-	const targets = combineTargets(echo, hcSessionTargets({ hc: fakeHcCli(), state: hub.state, clock, machine: hostName }));
-	const features = herdrFeatures({ hub, clock, hostName, lineIdOf, session: fakeSessions({ clock }) });
+	// A line whose answers take a while, so a call on it gets parked (design 06).
+	const slow = echoTargets({ lines: [{ ...SLOW_LINE }], clock, delayMs: opts.slowMs ?? FAKE_SLOW_MS, prefix: DEMO_ANSWER_PREFIX, outcome: DEMO_OUTCOME });
+	const targets = combineTargets(echo, slow, hcSessionTargets({ hc: fakeHcCli(), state: hub.state, clock, machine: hostName }));
+	const sessions = fakeSessions({ clock });
+	const features = herdrFeatures({ hub, clock, hostName, lineIdOf, session: sessions });
 	return {
 		voice,
 		targets,
 		features,
+		parkAfterMs: () => sessions.parkAfterSec * 1000,
 		close() {
 			fake.stop();
 			features.close();

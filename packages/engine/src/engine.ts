@@ -1,7 +1,8 @@
 // LiveEngine: the deep module behind wire protocol v1 (design 02, 4.2).
 // Interface: attach(link, device) + shutdown(). Everything else is hidden here: the call
 // lifecycle, one active call per host, routing of handoffs to targets, the speech queue,
-// continuity (seed + unheard), idle close, link grace, fan-out and verbatim logging.
+// continuity (seed + unheard), idle close, link grace, fan-out and verbatim logging, and
+// parking (design 06): the voice session stopped while a delegation runs, the call kept.
 import {
 	hostMessage,
 	negotiate,
@@ -14,6 +15,7 @@ import {
 	type LineEvent,
 	type LineInfo,
 	type MediaAnswer,
+	type MediaOffer,
 	type RejectCode,
 	type ServerLink,
 	type Snapshot,
@@ -33,6 +35,7 @@ import {
 	type LogEntry,
 	type Targets,
 	type VoiceEvent,
+	type VoiceOpenRequest,
 	type VoiceProvider,
 	type VoiceSession,
 } from './ports.ts';
@@ -56,6 +59,8 @@ export interface EngineDeps {
 	features?: Features;
 	/** Operational log; never receives utterance text. */
 	report?: (level: 'info' | 'warn' | 'error', msg: string) => void;
+	/** «Parker samtalen etter» as the host stores it now (design 06), in ms; 0 = never. Default: policy.parkAfterMs. */
+	parkAfterMs?: () => number;
 }
 
 interface Conn {
@@ -107,6 +112,19 @@ interface Call {
 	cancelIdle?: () => void;
 	cancelGrace?: () => void;
 	cancelPump?: () => void;
+	cancelPark?: () => void;
+	/**
+	 * Design 06. parked: the voice session is stopped and the device has dropped its media; the call
+	 * goes on. resuming: a `call.resume` is opening a new session. woken: `call.wake` went to the device.
+	 */
+	parked: boolean;
+	resuming: boolean;
+	woken: boolean;
+	/** Why the last resume came, until its media connects. */
+	resumedBy?: 'speech' | 'tap' | 'wake';
+	/** When the media last connected, and when the latest distinct delegation on the line started: quiet counts from the later. */
+	connectedAt: number;
+	delegatedAt: number;
 	queue: SpeechItem[];
 	/** Requests handed off on this call, by normalised text: a repeat joins the one here. */
 	requests: Map<string, Request>;
@@ -132,6 +150,8 @@ const HISTORY_DEFAULT = 50;
 const HISTORY_MAX = 500;
 /** Quiet spell after a change report before the lines are listed again. */
 const LINES_DEBOUNCE_MS = 300;
+/** Features the engine itself offers (design 06: park); the rest belong to deps.features. */
+const ENGINE_FEATURES: ReadonlySet<string> = new Set(['park']);
 
 export function createLiveEngine(deps: EngineDeps): LiveEngine {
 	const { voice, targets, store, clock, config } = deps;
@@ -247,12 +267,125 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		return active === call && !call.ended;
 	}
 
+	function lineBusy(lineId: string): boolean {
+		return [...pending.values()].some((p) => p.lineId === lineId);
+	}
+
 	function touch(call: Call): void {
 		if (call.ended) return;
 		call.cancelIdle?.();
-		const waiting = [...pending.values()].some((p) => p.lineId === call.lineId) || call.queue.length > 0;
-		const ms = waiting ? policy.pendingHoldMs : policy.idleCloseMs;
+		const waiting = lineBusy(call.lineId) || call.queue.length > 0;
+		// A parked call's life follows the target (design 06), up to parkedMaxMs.
+		const ms = !waiting ? policy.idleCloseMs : call.parked || call.resuming ? policy.parkedMaxMs : policy.pendingHoldMs;
 		call.cancelIdle = clock.after(ms, () => endCall(call, 'idle'));
+		schedulePark(call);
+	}
+
+	// ---------- parking (design 06) ----------
+
+	function parkAfter(): number {
+		return deps.parkAfterMs ? deps.parkAfterMs() : policy.parkAfterMs;
+	}
+
+	/** The device that owns the call is here and said it can be parked. */
+	function parkableOwner(call: Call): Conn | undefined {
+		const owner = connOf(call.deviceId);
+		return owner?.features.has('park') ? owner : undefined;
+	}
+
+	/**
+	 * When the call may be parked, or null when it may not at all now. Quiet counts from the last
+	 * transcript (either role, partials too), the end of what the host had spoken, the connect and the
+	 * latest new delegation; re-emitted handoffs are not speech and do not count.
+	 */
+	function parkAt(call: Call): number | null {
+		const after = parkAfter();
+		if (after <= 0 || call.ended || !call.connected || call.held || call.parked || call.resuming) return null;
+		if (!lineBusy(call.lineId) || call.queue.length > 0 || call.saying || !parkableOwner(call)) return null;
+		return Math.max(call.lastTranscriptAt, call.busyUntil, call.connectedAt, call.delegatedAt) + after;
+	}
+
+	function schedulePark(call: Call): void {
+		call.cancelPark?.();
+		call.cancelPark = undefined;
+		const at = parkAt(call);
+		if (at === null) return;
+		const now = clock.now();
+		if (at > now) {
+			call.cancelPark = clock.after(at - now, () => schedulePark(call));
+			return;
+		}
+		park(call);
+	}
+
+	/** Stops the voice session; the device keeps its call and waits (`call.parked` goes first). */
+	function park(call: Call): void {
+		const owner = parkableOwner(call);
+		const session = call.session;
+		if (!owner || !session) return;
+		call.parked = true;
+		call.connected = false;
+		call.woken = false;
+		call.session = undefined;
+		call.answer = undefined;
+		call.gen = ++gen; // whatever the old session still says is ignored
+		call.cancelPump?.();
+		call.cancelPump = undefined;
+		sendTo(owner, { t: 'call.parked', callId: call.callId });
+		session.close().catch((e: unknown) => report('warn', `voice close failed: ${String(e)}`));
+		void emit({ at: iso(), lineId: call.lineId, kind: 'park', callId: call.callId, providerSessionId: session.providerSessionId });
+		report('info', `call ${call.callId} parked`);
+		touch(call);
+	}
+
+	/** Something waits to be said on a parked call that is not on hold: ask the device for the voice back. */
+	function wake(call: Call): void {
+		if (!call.parked || call.resuming || call.woken || call.held || call.ended || call.queue.length === 0) return;
+		const owner = connOf(call.deviceId);
+		if (!owner) return; // asked again when it says hello
+		call.woken = true;
+		sendTo(owner, { t: 'call.wake', callId: call.callId });
+		report('info', `call ${call.callId} woken`);
+	}
+
+	/** `call.resume`: a new voice session with the line's seed; what waits is spoken once media connects. */
+	async function resume(conn: Conn, msg: Extract<ClientMessage, { t: 'call.resume' }>): Promise<void> {
+		const call = active;
+		if (!call || call.callId !== msg.callId) {
+			const ended = endedCalls.get(msg.callId);
+			if (ended) sendTo(conn, { t: 'call.ended', callId: msg.callId, reason: ended });
+			return;
+		}
+		if (!call.parked || call.resuming || conn.device.id !== call.deviceId) return; // a repeat, or not the owner's
+		const line = lines.find((l) => l.id === call.lineId);
+		if (!line) return endCall(call, 'error', `no line ${call.lineId}`);
+		call.resuming = true;
+		call.woken = false;
+		call.resumedBy = msg.why;
+		void emit({ at: iso(), lineId: call.lineId, kind: 'resume', callId: call.callId, status: msg.why });
+		report('info', `call ${call.callId} resuming (${msg.why})`);
+		touch(call);
+		let session: VoiceSession;
+		try {
+			session = await voice.open(await voiceRequest(call, line, msg.media), call.abort.signal);
+		} catch (e) {
+			if (!isCurrent(call)) return;
+			call.resuming = false;
+			const message = e instanceof Error ? e.message : String(e);
+			report('warn', `call ${call.callId} could not resume: ${message}`);
+			endCall(call, 'error', message);
+			return;
+		}
+		if (!isCurrent(call)) {
+			session.close().catch(() => {});
+			return;
+		}
+		call.parked = false;
+		call.resuming = false;
+		attachSession(call, session);
+		const owner = connOf(call.deviceId);
+		if (owner) sendTo(owner, { t: 'call.resumed', callId: call.callId, media: session.media });
+		touch(call);
 	}
 
 	function endCall(call: Call, reason: EndReason, message?: string): void {
@@ -262,6 +395,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		call.cancelIdle?.();
 		call.cancelGrace?.();
 		call.cancelPump?.();
+		call.cancelPark?.();
 		call.abort.abort();
 		if (active === call) active = null;
 		endedCalls.set(call.callId, reason);
@@ -302,19 +436,14 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 			callId: msg.callId, lineId: line.id, deviceId: conn.device.id, gen: ++gen, since: iso(),
 			phase: 'connecting', ended: false, connected: false, held: false, abort: new AbortController(),
 			queue: [], requests: new Map(), turn: 0, turnOf: new Map(), heard: [], lastTranscriptAt: 0, busyUntil: 0, saying: false,
+			parked: false, resuming: false, woken: false, connectedAt: 0, delegatedAt: 0,
 		};
 		active = call;
 		await emit({ at: iso(), lineId: call.lineId, kind: 'call-start', callId: call.callId, deviceId: call.deviceId });
 
-		const caps = voice.capabilities();
-		const memory = foldLine(await lineEntries(line.id));
-		const seed = caps.seed ? buildSeed(memory, caps.seed) : [];
-		const template = line.kind === 'cos' ? config.prompts.cos : line.kind === 'test' ? (config.prompts.test ?? config.prompts.session) : config.prompts.session;
-		const instructions = template.replaceAll('{{line}}', line.title);
-
 		let session: VoiceSession;
 		try {
-			session = await voice.open({ callId: call.callId, instructions, seed, media: msg.media }, call.abort.signal);
+			session = await voice.open(await voiceRequest(call, line, msg.media), call.abort.signal);
 		} catch (e) {
 			if (!isCurrent(call)) return;
 			const code: RejectCode = e instanceof VoiceOpenError ? e.code : 'internal';
@@ -332,23 +461,42 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 			session.close().catch(() => {});
 			return;
 		}
-		call.session = session;
-		call.answer = session.media;
-		const myGen = call.gen;
-		session.onEvent((ev) => {
-			if (call.gen !== myGen || call.ended) return; // late event from an old session
-			onVoiceEvent(call, ev);
-		});
+		attachSession(call, session);
 		const owner = connOf(call.deviceId);
 		if (owner) sendTo(owner, { t: 'call.accepted', callId: call.callId, media: session.media });
 		touch(call);
 	}
 
+	/** The voice for a call: the line's prompt and a seed from its log (the same on a resume). */
+	async function voiceRequest(call: Call, line: LineInfo, media: MediaOffer): Promise<VoiceOpenRequest> {
+		const caps = voice.capabilities();
+		const memory = foldLine(await lineEntries(line.id));
+		const seed = caps.seed ? buildSeed(memory, caps.seed) : [];
+		const template = line.kind === 'cos' ? config.prompts.cos : line.kind === 'test' ? (config.prompts.test ?? config.prompts.session) : config.prompts.session;
+		return { callId: call.callId, instructions: template.replaceAll('{{line}}', line.title), seed, media };
+	}
+
+	function attachSession(call: Call, session: VoiceSession): void {
+		call.session = session;
+		call.answer = session.media;
+		call.gen = ++gen;
+		const myGen = call.gen;
+		session.onEvent((ev) => {
+			if (call.gen !== myGen || call.ended) return; // late event from an old session
+			onVoiceEvent(call, ev);
+		});
+	}
+
 	function onConnected(call: Call): Promise<void> {
 		call.connected = true;
 		call.phase = 'active';
+		call.connectedAt = clock.now();
+		// Resumed because Lasse started to talk: he is talking now, so nothing queued cuts in before he is done.
+		if (call.resumedBy === 'speech') call.lastTranscriptAt = call.connectedAt;
+		call.resumedBy = undefined;
 		touch(call);
-		return speakUnheard(call);
+		// After a resume the queue may already hold what woke it.
+		return speakUnheard(call).then(() => schedulePump(call));
 	}
 
 	/**
@@ -358,6 +506,17 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 	function speakUnheard(call: Call): Promise<void> {
 		return lineEntries(call.lineId).then((list) => {
 			if (call.ended || call.held) return;
+			if (call.parked) {
+				// Off hold while parked: what is unheard brings the voice back; it is queued again on connect.
+				if (foldLine(list).unheard.length > 0 && !call.resuming && !call.woken) {
+					const owner = connOf(call.deviceId);
+					if (owner) {
+						call.woken = true;
+						sendTo(owner, { t: 'call.wake', callId: call.callId });
+					}
+				}
+				return;
+			}
 			const queued = new Set(call.queue.flatMap((q) => (q.delegationId ? [q.delegationId, ...q.covers] : [])));
 			const unheard = foldLine(list).unheard.filter((u) => !queued.has(u.delegationId));
 			const newest = new Map<string, { delegationId: string; text: string; covers: string[] }>();
@@ -381,7 +540,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 			call.cancelPump?.();
 			call.cancelPump = undefined;
 			broadcastLines();
-		} else if (call.connected) {
+		} else if (call.connected || call.parked) {
 			await speakUnheard(call);
 		}
 		touch(call);
@@ -458,6 +617,10 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 			},
 		);
 		void run(lineId, { id: delegationId, text, via: callId ? 'call' : 'text' });
+		if (active && !active.ended && active.lineId === lineId) {
+			active.delegatedAt = clock.now();
+			touch(active);
+		}
 	}
 
 	async function run(lineId: string, req: DelegationRequest): Promise<void> {
@@ -479,7 +642,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 				broadcast(lineEvent(lineId, { type: 'delegation', delegationId, state, text: answer, ...reported }));
 				// An open call on the line speaks it. Otherwise, asked in text by a device that is still
 				// here: it has the answer, so it is heard. Otherwise it waits as unheard.
-				const onCall = active && !active.ended && active.lineId === lineId && active.connected && !active.held;
+				const onCall = active && onLine(active, lineId);
 				if (!onCall && asker && conns.has(asker)) void emit({ at: iso(), lineId, kind: 'said', delegationId, deviceId: asker.device.id }, broadcastLines);
 				else deliver(lineId, delegationId, status === 'failed' ? `Det gikk ikke: ${answer}` : answer);
 			});
@@ -501,11 +664,17 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		}
 	}
 
+	/** An open call on the line that will speak a result: connected, parked or coming back, and not on hold. */
+	function onLine(call: Call, lineId: string): boolean {
+		return !call.ended && call.lineId === lineId && !call.held && (call.connected || call.parked || call.resuming);
+	}
+
 	/** Speaks a final answer on the line's open call, or stores it as unheard and notifies. */
 	function deliver(lineId: string, delegationId: string, text: string): void {
 		const call = active;
-		if (call && !call.ended && call.lineId === lineId && call.connected && !call.held) {
+		if (call && onLine(call, lineId)) {
 			enqueue(call, text, delegationId);
+			wake(call);
 			touch(call);
 			return;
 		}
@@ -670,14 +839,19 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 			}
 			await refreshLines();
 			conn.ready = true;
-			const offered = new Set(deps.features?.offered() ?? []);
+			const offered = new Set([...(deps.features?.offered() ?? []), ...ENGINE_FEATURES]);
 			for (const f of msg.features ?? []) if (offered.has(f)) conn.features.add(f);
 			sendTo(conn, {
 				t: 'welcome', protocol, host: config.host, mediaPlan: voice.capabilities().mediaPlan,
 				limits: { linkGraceMs: policy.linkGraceMs }, snapshot: snapshot(),
 				...(msg.features ? { features: [...conn.features] } : {}),
 			});
-			if (conn.features.size > 0 && deps.features && !conn.session) {
+			if (active && active.deviceId === conn.device.id && active.parked) {
+				// Results came while its link was down: ask for the voice back now.
+				active.woken = false;
+				wake(active);
+			}
+			if ([...conn.features].some((f) => !ENGINE_FEATURES.has(f)) && deps.features && !conn.session) {
 				conn.session = deps.features.open({
 					device: conn.device,
 					features: conn.features,
@@ -706,11 +880,15 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 				const call = active;
 				if (!call || call.callId !== msg.callId || call.ended) return;
 				if (msg.held !== undefined) await setHeld(call, msg.held);
+				// Parked: media states are the dropped peer's, not the call's (design 06).
+				if (call.parked && !call.resuming) return;
 				if (msg.media === 'connected' && !call.connected) await onConnected(call);
 				else if (msg.media === 'failed') endCall(call, 'error', 'media failed');
 				else if (msg.media === 'closed') endCall(call, 'hangup');
 				return;
 			}
+			case 'call.resume':
+				return resume(conn, msg);
 			case 'call.end': {
 				const call = active;
 				if (call && call.callId === msg.callId) endCall(call, 'hangup');
@@ -773,7 +951,10 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		const heard = foldLine(await lineEntries(lineId)).unheard.filter((u) => wanted.has(u.delegationId));
 		if (!heard.length) return;
 		const call = active;
-		if (call && call.lineId === lineId) call.queue = call.queue.filter((q) => !q.delegationId || !wanted.has(q.delegationId));
+		if (call && call.lineId === lineId) {
+			call.queue = call.queue.filter((q) => !q.delegationId || !wanted.has(q.delegationId));
+			touch(call); // the idle limit may be shorter now (a parked call with nothing left to wait for)
+		}
 		for (const u of heard) void emit({ at: iso(), lineId, kind: 'said', delegationId: u.delegationId, deviceId: conn.device.id });
 		await emit(null, broadcastLines);
 	}
