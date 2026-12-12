@@ -222,9 +222,11 @@ class CallClient(
             is HostMessage.Event -> when (val ev = m.event) {
                 is LineEvent.Transcript -> set {
                     val caps = captions.toMutableList()
-                    val last = caps.lastOrNull()
-                    if (last != null && !last.final && last.role == ev.role && last.lineId == m.lineId) caps.removeAt(caps.size - 1)
-                    caps.add(Caption(m.lineId, ev.role, ev.text, ev.final))
+                    // A partial is replaced in place by the next caption of the same role and line, even
+                    // when the other role spoke in between (the voice often answers before the user's final).
+                    val caption = Caption(m.lineId, ev.role, ev.text, ev.final)
+                    val i = caps.indexOfLast { !it.final && it.role == ev.role && it.lineId == m.lineId }
+                    if (i >= 0) caps[i] = caption else caps.add(caption)
                     copy(captions = caps.takeLast(MAX_CAPTIONS))
                 }
                 is LineEvent.Attention -> set { copy(attention = attention + Attention(m.lineId, ev.text, ev.delegationId)) }
