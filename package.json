@@ -1,26 +1,26 @@
 {
-  "name": "gjetr-live",
-  "private": true,
-  "type": "module",
-  "workspaces": [
-    "packages/*",
-    "apps/*"
-  ],
-  "engines": {
-    "node": ">=24"
-  },
-  "scripts": {
-    "typecheck": "node scripts/typecheck.mjs",
-    "test": "vitest run",
-    "check": "npm run typecheck && vitest run",
-    "test:sim": "npm run build -w @gjetr-live/local && vitest run --config e2e/vitest.sim.config.ts",
-    "test:cross": "node scripts/test-cross.mjs",
-    "test:live": "npm run build -w @gjetr-live/local && GJETR_LIVE_E2E=1 vitest run --config e2e/vitest.live.config.ts",
-    "schema": "node packages/protocol/scripts/write-schema.ts"
-  },
-  "devDependencies": {
-    "@types/node": "^26.6.12",
-    "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
-  }
+	"name": "gjetr-live",
+	"private": true,
+	"type": "module",
+	"workspaces": [
+		"packages/*",
+		"apps/*"
+	],
+	"engines": {
+		"node": ">=24"
+	},
+	"scripts": {
+		"typecheck": "node scripts/typecheck.mjs",
+		"test": "vitest run",
+		"check": "npm run typecheck && vitest run",
+		"test:sim": "npm run build -w @gjetr-live/local && vitest run --config e2e/vitest.sim.config.ts",
+		"test:cross": "node scripts/test-cross.mjs",
+		"test:live": "npm run build -w @gjetr-live/local && (! command -v cargo >/dev/null || cargo build --release --quiet --manifest-path apps/local-rs/Cargo.toml) && GJETR_LIVE_E2E=1 vitest run --config e2e/vitest.live.config.ts",
+		"schema": "node packages/protocol/scripts/write-schema.ts"
+	},
+	"devDependencies": {
+		"@types/node": "^26.6.12",
+		"typescript": "^7.0.2",
+		"vitest": "^5.1.2"
+	}
 }
