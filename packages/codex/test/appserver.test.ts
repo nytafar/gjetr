@@ -62,6 +62,21 @@ describe('AppServer', () => {
 		]);
 	});
 
+	it("unhandled: 'leave' sends nothing for a request nobody answers; reply answers it later (B20)", async () => {
+		let deliver!: (t: string) => void;
+		const sent: unknown[] = [];
+		const server = createAppServer({ send: (t) => sent.push(JSON.parse(t)), onMessage: (h) => (deliver = h), onEnd: () => {}, close: () => {} }, realClock, { unhandled: 'leave' });
+		const seen: unknown[] = [];
+		server.onServerRequest((r) => void seen.push(r.id));
+		deliver(JSON.stringify({ id: 7, method: 'item/fileChange/requestApproval', params: {} }));
+		deliver(JSON.stringify({ id: 8, method: 'item/commandExecution/requestApproval', params: {} }));
+		await tick();
+		expect(seen).toEqual([7, 8]);
+		expect(sent).toEqual([]);
+		server.reply(8, { decision: 'accept' });
+		expect(sent).toEqual([{ id: 8, result: { decision: 'accept' } }]);
+	});
+
 	it('replays the recorded 0.174 call through the client', async () => {
 		const r = replayChannel(join(import.meta.dirname, '../../../fixtures/codex-0.174/s2v3-webrtc-call.jsonl'));
 		const server = createAppServer(r.channel, realClock);

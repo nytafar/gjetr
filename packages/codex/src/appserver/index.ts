@@ -1,6 +1,6 @@
 // JSON-RPC client for `codex app-server` (design 02, 4.6). Core: no host APIs; time via Clock.
 // Ported from Gjetr src/codex/rpc.ts (ours): no `jsonrpc` field, ids keep their type, unknown
-// fields ignored. Unlike Gjetr's peer, a server request without a handler gets -32601.
+// fields ignored. A server request without a handler gets -32601, or nothing with `unhandled: 'leave'`.
 import type { Clock } from '@gjetr-live/protocol';
 
 export interface ChannelEnd {
@@ -74,13 +74,24 @@ export interface AppServer {
 	 */
 	onServerRequest(h: (req: ServerRequest) => unknown): () => void;
 	onEnd(h: (end: ChannelEnd) => void): void;
+	/** Answers a server request later (a request left unanswered, `unhandled: 'leave'`). */
+	reply(id: string | number, result: unknown): void;
+	replyError(id: string | number, code: number, message: string): void;
 	readonly ended: boolean;
 	close(): void;
 }
 
+export interface AppServerOptions {
+	/**
+	 * What a server request no handler answers gets: `error` (-32601, the default) or `leave`,
+	 * which sends nothing; the owner answers with `reply` or never (design 05 B20).
+	 */
+	unhandled?: 'error' | 'leave';
+}
+
 export const DEFAULT_TIMEOUT_MS = 30_000;
 
-export function createAppServer(channel: MessageChannel, clock: Clock): AppServer {
+export function createAppServer(channel: MessageChannel, clock: Clock, options: AppServerOptions = {}): AppServer {
 	let nextId = 1;
 	const pending = new Map<number, { method: string; resolve(v: unknown): void; reject(e: Error): void; cancel: () => void }>();
 	const listeners = new Map<string, Set<(params: any, method: string) => void>>();
@@ -100,7 +111,7 @@ export function createAppServer(channel: MessageChannel, clock: Clock): AppServe
 				return send({ id: req.id, error: { code: -32603, message: e instanceof Error ? e.message : String(e) } });
 			}
 		}
-		send({ id: req.id, error: { code: -32601, message: `method not supported: ${req.method}` } });
+		if (options.unhandled !== 'leave') send({ id: req.id, error: { code: -32601, message: `method not supported: ${req.method}` } });
 	}
 
 	channel.onMessage((text) => {
@@ -183,6 +194,12 @@ export function createAppServer(channel: MessageChannel, clock: Clock): AppServe
 			if (ended) h(ended);
 			else endHandlers.push(h);
 		},
+		reply(id, result) {
+			if (!ended) send({ id, result });
+		},
+		replyError(id, code, message) {
+			if (!ended) send({ id, error: { code, message } });
+		},
 		close() {
 			channel.close();
 			finish({ reason: 'closed' });
@@ -190,14 +207,14 @@ export function createAppServer(channel: MessageChannel, clock: Clock): AppServe
 	};
 }
 
-export interface ConnectOptions {
+export interface ConnectOptions extends AppServerOptions {
 	client: { name: string; title?: string; version: string };
 	clock: Clock;
 }
 
 /** Opens a channel, performs `initialize` (experimentalApi on) + `initialized`. */
 export async function connectAppServer(open: () => Promise<MessageChannel>, opts: ConnectOptions): Promise<AppServer> {
-	const server = createAppServer(await open(), opts.clock);
+	const server = createAppServer(await open(), opts.clock, opts.unhandled ? { unhandled: opts.unhandled } : {});
 	await server.request('initialize', {
 		clientInfo: { name: opts.client.name, title: opts.client.title ?? opts.client.name, version: opts.client.version },
 		capabilities: { experimentalApi: true },

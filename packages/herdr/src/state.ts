@@ -38,6 +38,10 @@ export interface HerdrTerminal {
 	statusMs: number | null;
 	cols: number | null;
 	rows: number | null;
+	/** The terminal's own process (its shell). */
+	pid: number | null;
+	/** The foreground program's pid, when hc knows it: a session label's pid must match it (U2). */
+	fgPid: number | null;
 }
 
 export interface HerdrTab {
@@ -128,6 +132,8 @@ export function parseTerminal(v: unknown): HerdrTerminal | null {
 		statusMs: numOrNull(v.status_ms),
 		cols: numOrNull(v.cols),
 		rows: numOrNull(v.rows),
+		pid: numOrNull(v.pid),
+		fgPid: numOrNull(fg?.pid),
 	};
 }
 
@@ -345,7 +351,9 @@ export class HerdrState {
 				return changed({ ...cur, state: 'finished', status: null });
 			case 'foreground': {
 				const cwd = isRecord(ev.data) ? str(ev.data.cwd) : '';
-				return cwd && cwd !== cur.cwd ? changed({ ...cur, cwd }) : null;
+				const fgPid = isRecord(ev.data) && 'pid' in ev.data ? numOrNull(ev.data.pid) : cur.fgPid;
+				if ((!cwd || cwd === cur.cwd) && fgPid === cur.fgPid) return null;
+				return changed({ ...cur, ...(cwd ? { cwd } : {}), fgPid });
 			}
 			default:
 				// lost, keep and newer types: nothing shown changes.
