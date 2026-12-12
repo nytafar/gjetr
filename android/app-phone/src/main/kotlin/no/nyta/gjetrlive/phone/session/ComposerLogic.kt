@@ -1,0 +1,103 @@
+// What the write field's button does, and what the waiting card can offer (spec 05, 6.6-6.7, U97),
+// as pure functions with tests.
+package no.nyta.gjetrlive.phone.session
+
+import no.nyta.gjetrlive.core.AnswerableNow
+import no.nyta.gjetrlive.core.CodexDecision
+import no.nyta.gjetrlive.core.Earlier
+import no.nyta.gjetrlive.core.Item
+import no.nyta.gjetrlive.core.PendingRequest
+import no.nyta.gjetrlive.core.PromptWhen
+import no.nyta.gjetrlive.core.SessionAgent
+import no.nyta.gjetrlive.core.SessionView
+import no.nyta.gjetrlive.core.Term
+import no.nyta.gjetrlive.core.TermAttention
+import no.nyta.gjetrlive.core.TodoStatus
+
+enum class SendMode {
+    /** idle/done: «Send» (`now`). */
+    SEND,
+    /** working: «Styr» (`steer`), taken in at the next step. */
+    STEER,
+    /** Managed Codex before its first message: «Start» (`now`). */
+    START,
+    /** The waiting card hides the field. */
+    BLOCKED,
+    /** Nothing to send to; [Composer.why] says why. */
+    OFF,
+}
+
+data class Composer(val mode: SendMode, val why: String? = null) {
+    val whenTo: PromptWhen? get() = when (mode) {
+        SendMode.SEND, SendMode.START -> PromptWhen.NOW
+        SendMode.STEER -> PromptWhen.STEER
+        else -> null
+    }
+
+    /** «Stopp» stands beside the button while the agent works. */
+    val canStop: Boolean get() = mode == SendMode.STEER
+
+    companion object {
+        fun of(term: Term?, view: SessionView?, linkUp: Boolean): Composer = when {
+            !linkUp -> Composer(SendMode.OFF, "Ikke koblet til hosten")
+            view == null -> Composer(SendMode.OFF, "Økta er ikke åpen")
+            view.pending != null -> Composer(SendMode.BLOCKED)
+            term == null -> Composer(SendMode.OFF, "Agenten finnes ikke lenger")
+            term.attention == TermAttention.BLOCKED -> Composer(SendMode.BLOCKED)
+            view.agent == SessionAgent.CODEX && view.turns.isEmpty() && view.earlier == Earlier.Count(0) -> Composer(SendMode.START)
+            term.attention == TermAttention.WORKING -> Composer(SendMode.STEER)
+            else -> Composer(SendMode.SEND)
+        }
+    }
+}
+
+/** A button on the waiting card. */
+data class CardAction(val label: String, val decision: CodexDecision? = null, val trust: Boolean = false, val primary: Boolean = false)
+
+object WaitingCards {
+    /**
+     * The answer buttons for [p] in phase 2: Codex command approvals (Tillat, Avslå, «Tillat for økta» only
+     * when announced; `decline` always, U69) and trust («Stol på mappa»). Empty when the card only shows.
+     */
+    fun actions(p: PendingRequest): List<CardAction> {
+        if (p.answerable.now != AnswerableNow.YES) return emptyList()
+        return when (p) {
+            is PendingRequest.CodexCommand -> buildList {
+                add(CardAction("Tillat", CodexDecision.ACCEPT, primary = true))
+                if (CodexDecision.ACCEPT_FOR_SESSION in p.decisions) add(CardAction("Tillat for økta", CodexDecision.ACCEPT_FOR_SESSION))
+                add(CardAction("Avslå", CodexDecision.DECLINE))
+            }
+            is PendingRequest.Trust -> listOf(CardAction("Stol på mappa", trust = true, primary = true))
+            else -> emptyList()
+        }
+    }
+
+    /** One line for the folded strip (U123) and the notification: «Venter på deg: …». */
+    fun summary(p: PendingRequest): String = when (p) {
+        is PendingRequest.CodexCommand -> "kjør ${p.command.lineSequence().firstOrNull().orEmpty()}"
+        is PendingRequest.Trust -> "stol på ${p.folder}"
+        is PendingRequest.Question -> p.questions.firstOrNull()?.question ?: "Claude spør deg om noe"
+        is PendingRequest.Permission -> "${p.tool}: ${p.title}"
+        is PendingRequest.Plan -> "godkjenn planen"
+        is PendingRequest.Other -> p.msg ?: p.label
+    }
+
+    /** What the Codex card says about where its answer is (U70). */
+    fun codexState(p: PendingRequest.CodexCommand): String? = when (p.state) {
+        no.nyta.gjetrlive.core.CodexRequestState.OPEN -> null
+        no.nyta.gjetrlive.core.CodexRequestState.SENT -> "Sendt, venter på Codex"
+        no.nyta.gjetrlive.core.CodexRequestState.UNCERTAIN -> "Sjekker…"
+        no.nyta.gjetrlive.core.CodexRequestState.CARRIED -> "Besvart et annet sted"
+    }
+}
+
+/** The to-do chip over the field (U46): the newest list, «3/5» and the current item. */
+data class TodoSummary(val done: Int, val total: Int, val current: String?, val list: Item.Todo)
+
+fun currentTodo(view: SessionView?): TodoSummary? {
+    val todo = view?.turns?.asReversed()?.firstNotNullOfOrNull { t -> t.items.lastOrNull { it is Item.Todo } as Item.Todo? } ?: return null
+    if (todo.items.isEmpty()) return null
+    val done = todo.items.count { it.status == TodoStatus.COMPLETED }
+    val current = todo.items.firstOrNull { it.status == TodoStatus.IN_PROGRESS }?.text ?: todo.items.firstOrNull { it.status == TodoStatus.PENDING }?.text
+    return TodoSummary(done, todo.items.size, current, todo)
+}
