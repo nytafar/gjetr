@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">gjetr-live</string>
+    <string name="unpaired">Pair from the phone app: Watch, paste the endpoint, Send.</string>
+    <string name="offline">Cannot reach %1$s</string>
+    <string name="unheard">Waiting: %1$d</string>
+    <string name="calling">Calling…</string>
+    <string name="connecting">Connecting…</string>
+    <string name="in_call">In call</string>
+    <string name="muted">Muted</string>
+    <string name="mute">Mute</string>
+    <string name="unmute">Unmute</string>
+    <string name="end">End</string>
+</resources>
