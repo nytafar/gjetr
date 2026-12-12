@@ -48,5 +48,7 @@ Prompts live in `prompts/`; a file with the same name in `~/.config/gjetr-live/p
 - `cargo test` in `apps/local-rs`: protocol fixtures, client scenarios, AEC and a no-quota media test (the Rust peer against a str0m answerer)
 - `node scripts/check-herdr.ts`: the herdr client features against a real `serve` on a spare port and the real hc: `workspace` from herdr-app, a terminal stream both ways with credit on a throwaway Claude Code terminal, `herdr.seen` and `herdr.pinned` read back with `hc get`
 - `node scripts/record-attach.ts claude-code|codex`: records a real attach stream into `fixtures/terminal/`
+- `node scripts/check-approvals.ts`: Codex approvals through a real `serve` on a spare port and `gjetr-live pending`/`answer`, on a throwaway managed Codex in a temp folder with a scratch `CODEX_HOME` and a local Responses stub (no account): approve as «Tillat alltid» (the rule lands in the scratch home), «Krev trykk» refusing the CLI and CoS's hc, and deny as decline
+- `node scripts/record-approvals.ts --out fixtures/conversation/codex/approvals-0.174`: re-records the approval fixtures the tests answer against
 
 herdr client (design 04): a client that asks for `features: ["workspace", "term"]` in `hello` gets the workspace (machines, herdr-app's spaces and tabs, every terminal with its attention) and can attach to terminals as binary frames on the same WebSocket. The host keeps one `hc connect` for it. `serve --fake` runs the same on a made-up workspace; `t1` and `t2` replay the recordings.
