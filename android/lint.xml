@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- Version-bump nags: versions are pinned in design 02, ch. 6. -->
+    <issue id="GradleDependency" severity="informational" />
+    <issue id="NewerVersionAvailable" severity="informational" />
+    <issue id="AndroidGradlePluginVersion" severity="informational" />
+    <issue id="OldTargetApi" severity="informational" />
+    <!-- Phone and watch apps; no ChromeOS build. -->
+    <issue id="ChromeOsAbiSupport" severity="ignore" />
+    <!-- CLI flags in help text, not prose. -->
+    <issue id="TypographyDashes" severity="ignore" />
+</lint>

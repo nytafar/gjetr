@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The host is reached over ws:// on a tailnet (100.64.0.0/10) or, by opt-in, a LAN address; the
+  tailnet is the security boundary (design 02, A10). Network security config can't express address
+  ranges, so cleartext is allowed in general; the app only ever connects to the paired endpoint.
+-->
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration" />
+</network-security-config>

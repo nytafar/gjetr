@@ -1,0 +1,79 @@
+# The Android gate (design 02, ch. 6-7): :core JVM tests against the shared fixtures, then assemble,
+# lint and unit tests of the Android modules. Unsigned debug builds; JDK 21 as on the dev machine
+# (android/mise.toml). Toolchain steps follow livesync-native's android-env action, without Rust/NDK.
+# The cross-language test (npm run test:cross) also runs here, against `gjetr-live serve --fake`.
+name: android
+
+on:
+  push:
+    branches: ["**"]
+    paths: ["android/**", "fixtures/**", "packages/protocol/**", ".github/workflows/android.yml"]
+  pull_request:
+    paths: ["android/**", "fixtures/**", "packages/protocol/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Android SDK packages
+        run: |
+          set -euo pipefail
+          sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}
+          sdkmanager=$(ls "$sdk"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$sdkmanager" --licenses >/dev/null || true
+          "$sdkmanager" --install "platforms;android-36" "build-tools;35.0.0" >/dev/null
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+      - name: core tests
+        run: ./gradlew :core:test --console=plain
+      - name: assemble, lint, unit tests
+        run: >-
+          ./gradlew --console=plain
+          :android-call:assembleDebug :android-call:lint
+          :app-phone:assembleDebug :app-phone:lint :app-phone:testDebugUnitTest
+          :app-wear:assembleDebug :app-wear:lint :app-wear:testDebugUnitTest
+      - uses: actions/setup-node@v4
+        with: { node-version: 26, cache: npm }
+      - name: cross-language test (Kotlin core against the fake host)
+        working-directory: .
+        run: |
+          npm ci
+          # test-cross.mjs runs Gradle through mise; on CI the JDK comes from setup-java.
+          mkdir -p "$RUNNER_TEMP/bin"
+          printf '#!/bin/sh\n[ "$1" = exec ] && shift && [ "$1" = -- ] && shift\nexec "$@"\n' > "$RUNNER_TEMP/bin/mise"
+          chmod +x "$RUNNER_TEMP/bin/mise"
+          PATH="$RUNNER_TEMP/bin:$PATH" npm run test:cross
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apks-debug
+          path: |
+            android/app-phone/build/outputs/apk/debug/*.apk
+            android/app-wear/build/outputs/apk/debug/*.apk
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: android-reports
+          path: |
+            android/*/build/reports/
+            android/*/build/test-results/
+          retention-days: 7

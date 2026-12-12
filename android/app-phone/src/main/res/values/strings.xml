@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">gjetr-live</string>
+    <string name="pair_title">Pair with a host</string>
+    <string name="pair_help">On the host, run `gjetr-live pair --name phone` and paste the endpoint it prints (ws://…/v1#…).</string>
+    <string name="pair_endpoint">Endpoint</string>
+    <string name="pair_action">Pair</string>
+    <string name="unpair">Unpair</string>
+    <string name="link_up">Connected to %1$s</string>
+    <string name="link_connecting">Connecting to %1$s…</string>
+    <string name="link_down">Cannot reach %1$s</string>
+    <string name="watch_title">Watch</string>
+    <string name="watch_endpoint">Watch endpoint (pair --kind watch)</string>
+    <string name="watch_send">Send</string>
+    <string name="watch_sent">Sent to the watch</string>
+    <string name="call_starting">Calling…</string>
+    <string name="call_connecting">Connecting…</string>
+    <string name="call_active">In call</string>
+    <string name="call_muted">Muted</string>
+    <string name="caption_you">You</string>
+    <string name="mute">Mute</string>
+    <string name="unmute">Unmute</string>
+    <string name="hang_up">Hang up</string>
+</resources>
