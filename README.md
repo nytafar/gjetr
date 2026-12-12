@@ -43,3 +43,7 @@ Prompts live in `prompts/`; a file with the same name in `~/.config/gjetr-live/p
 - `npm run test:cross`: Kotlin `:core` against `gjetr-live serve --fake`
 - `npm run test:live`: real GPT-Live through codex (uses the ChatGPT quota; skips above 95 %); `e2e/live/rust-local.live.test.ts` runs the Rust client (build it first)
 - `cargo test` in `apps/local-rs`: protocol fixtures, client scenarios, AEC and a no-quota media test (the Rust peer against a str0m answerer)
+- `node scripts/check-herdr.ts`: the herdr client features against a real `serve` on a spare port and the real hc: `workspace` from herdr-app, a terminal stream both ways with credit on a throwaway Claude Code terminal, `herdr.seen` and `herdr.pinned` read back with `hc get`
+- `node scripts/record-attach.ts claude-code|codex`: records a real attach stream into `fixtures/terminal/`
+
+herdr client (design 04): a client that asks for `features: ["workspace", "term"]` in `hello` gets the workspace (machines, herdr-app's spaces and tabs, every terminal with its attention) and can attach to terminals as binary frames on the same WebSocket. The host keeps one `hc connect` for it. `serve --fake` runs the same on a made-up workspace; `t1` and `t2` replay the recordings.
