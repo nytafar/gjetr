@@ -1,0 +1,4 @@
+export * from './ports.ts';
+export { createLiveEngine, type LiveEngine, type EngineDeps } from './engine.ts';
+export { foldLine, buildSeed, estimateTokens, type LineMemory } from './line.ts';
+export { speakable, cutAtSentence, CODE_OMITTED } from './speakable.ts';

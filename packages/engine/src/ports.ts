@@ -1,0 +1,142 @@
+// Ports of the engine (design 02, 4.3–4.5). Adapters live in other packages; fakes in ./testing.
+import type { Clock, LineInfo, MediaAnswer, MediaOffer, MediaPlan, RejectCode } from '@gjetr-live/protocol';
+
+// ---------- VoiceProvider ----------
+
+export interface SeedItem {
+	role: 'user' | 'assistant' | 'developer';
+	text: string;
+}
+
+export interface VoiceCapabilities {
+	mediaPlan: MediaPlan;
+	seed: { maxItems: number; maxTokens: number } | null;
+	/** Longest text one say() may carry. */
+	maxSayChars: number;
+}
+
+export interface VoiceOpenRequest {
+	callId: string;
+	/** System instructions for the voice model. */
+	instructions: string;
+	seed: SeedItem[];
+	media: MediaOffer;
+}
+
+export type VoiceEvent =
+	| { type: 'transcript'; role: 'user' | 'assistant'; text: string; final: boolean; itemId: string }
+	| { type: 'handoff'; id: string; text: string }
+	| { type: 'closed'; reason: 'requested' | 'provider' | 'error'; code?: OpenErrorCode; message?: string };
+
+export interface VoiceSession {
+	readonly media: MediaAnswer;
+	readonly providerSessionId: string;
+	onEvent(h: (e: VoiceEvent) => void): void;
+	/** Speaks one chunk. Only the engine's speech queue calls this. */
+	say(text: string): Promise<void>;
+	/** Idempotent. */
+	close(): Promise<void>;
+}
+
+export interface VoiceProvider {
+	readonly id: string;
+	capabilities(): VoiceCapabilities;
+	/** Throws VoiceOpenError. */
+	open(req: VoiceOpenRequest, signal: AbortSignal): Promise<VoiceSession>;
+}
+
+export type OpenErrorCode = Extract<RejectCode, 'not-logged-in' | 'too-old' | 'quota' | 'bad-media' | 'no-answer' | 'busy' | 'provider-unavailable'>;
+
+export class VoiceOpenError extends Error {
+	readonly code: OpenErrorCode;
+	constructor(code: OpenErrorCode, message: string) {
+		super(message);
+		this.code = code;
+		this.name = 'VoiceOpenError';
+	}
+}
+
+// ---------- Targets ----------
+
+export interface DelegationRequest {
+	id: string;
+	text: string;
+}
+
+export type DelegationEvent =
+	| { type: 'accepted' }
+	| { type: 'progress'; text: string }
+	| { type: 'result'; text: string; status: 'ok' | 'question'; final: boolean }
+	| { type: 'failed'; message: string };
+
+/**
+ * Who receives delegations on a line.
+ * Invariants: the same req.id never starts work twice; the stream ends with exactly one
+ * result{final:true} or failed; work continues even if nobody iterates.
+ */
+export interface Targets {
+	list(): Promise<LineInfo[]>;
+	delegate(lineId: string, req: DelegationRequest): AsyncIterable<DelegationEvent>;
+	cancel(lineId: string, delegationId: string): Promise<void>;
+}
+
+// ---------- LineStore ----------
+
+export type LogKind = 'call-start' | 'call-end' | 'utterance' | 'delegation' | 'progress' | 'result' | 'said';
+
+export interface LogEntry {
+	at: string;
+	lineId: string;
+	kind: LogKind;
+	callId?: string;
+	providerSessionId?: string;
+	deviceId?: string;
+	role?: 'user' | 'assistant';
+	text?: string;
+	delegationId?: string;
+	status?: string;
+}
+
+/** Append-only. `append` resolves once the entry is durable. */
+export interface LineStore {
+	append(entry: LogEntry): Promise<void>;
+	read(lineId: string, opts?: { last?: number }): Promise<LogEntry[]>;
+}
+
+// ---------- Config ----------
+
+export interface EngineConfig {
+	host: { id: string; name: string; version: string };
+	/** Voice instructions per line kind. */
+	prompts: { cos: string; session: string; test?: string };
+	policy: EnginePolicy;
+}
+
+export interface EnginePolicy {
+	/** Hang up after this much silence with no pending delegation. */
+	idleCloseMs: number;
+	/** Cap for keeping a call open while a delegation is pending. */
+	pendingHoldMs: number;
+	/** The call survives a lost control link this long. */
+	linkGraceMs: number;
+	/** Transcript silence before the host speaks. */
+	quietMs: number;
+	/** Speak anyway after a chunk has waited this long. */
+	maxHoldMs: number;
+	/** Estimate of speaking rate, to guess when the previous chunk is done. */
+	charsPerSec: number;
+	/** Cap on a spoken answer, cut at a sentence end. */
+	maxAnswerChars: number;
+}
+
+export const DEFAULT_POLICY: EnginePolicy = {
+	idleCloseMs: 120_000,
+	pendingHoldMs: 600_000,
+	linkGraceMs: 30_000,
+	quietMs: 2_000,
+	maxHoldMs: 8_000,
+	charsPerSec: 15,
+	maxAnswerChars: 2_000,
+};
+
+export type { Clock };
