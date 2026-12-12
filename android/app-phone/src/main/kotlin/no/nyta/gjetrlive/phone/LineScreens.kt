@@ -52,6 +52,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import no.nyta.gjetrlive.core.CallClient
 import no.nyta.gjetrlive.core.ClientState
@@ -66,6 +68,7 @@ import no.nyta.gjetrlive.core.RequestException
 private const val POLL_MS = 2_000L
 private const val SCREEN_LINES = 200
 private const val HISTORY_LIMIT = 50
+private const val READ_DWELL_MS = 1000L
 
 private fun lineOf(state: ClientState, id: String, kind: LineKind): LineInfo =
     state.lines.firstOrNull { it.id == id } ?: LineInfo(id, kind, id, state = LineState.OFFLINE, unheard = 0)
@@ -190,7 +193,7 @@ fun CosPane(client: CallClient, state: ClientState, lineId: String) {
     val line = lineOf(state, lineId, LineKind.COS)
     var items by remember { mutableStateOf<List<HistoryItem>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    // Results that were unheard when shown here stay highlighted for this visit, after line.heard.
+    // Results marked heard here stay highlighted for this visit, after line.heard.
     var fresh by remember { mutableStateOf(emptySet<String>()) }
     var reload by remember { mutableIntStateOf(0) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -203,17 +206,36 @@ fun CosPane(client: CallClient, state: ClientState, lineId: String) {
                 val loaded = client.history(lineId, HISTORY_LIMIT)
                 items = loaded
                 error = null
-                val unheard = unheardIds(loaded)
-                if (unheard.isNotEmpty()) {
-                    fresh = fresh + unheard
-                    // Composed by now; the host stops counting them and the voice won't read them out.
-                    delay(300)
-                    client.markHeard(lineId, unheard)
-                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 error = e.short()
+            }
+        }
+    }
+    // Only results actually read count as heard: on screen (half the row, or half the viewport) for
+    // READ_DWELL_MS with the app in front. Results scrolled out of view stay unheard, so the voice still
+    // reads them out (e.g. on resuming a held call).
+    val marked = remember(lineId) { mutableSetOf<String>() }
+    LaunchedEffect(client, lineId, items) {
+        val loaded = items ?: return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            snapshotFlow {
+                val info = listState.layoutInfo
+                val read = readIndices(info.visibleItemsInfo.map { RowSpan(it.index, it.offset, it.size) }, info.viewportStartOffset, info.viewportEndOffset)
+                unheardIds(loaded.filterIndexed { i, _ -> i in read }).toSet() - marked
+            }.distinctUntilChanged().collectLatest { ids ->
+                if (ids.isEmpty()) return@collectLatest
+                delay(READ_DWELL_MS)
+                try {
+                    client.markHeard(lineId, ids.toList())
+                    marked += ids
+                    fresh = fresh + ids
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    error = e.short()
+                }
             }
         }
     }

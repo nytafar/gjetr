@@ -57,8 +57,13 @@ host the lists still work, the terminal and message screens show an error, and h
       «Bryt linjer» toggles wrapping.
 - [ ] **Send text**: type in a session's field and send; the session gets it (`line.send`).
 - [ ] **CoS messages**: tap the CoS card. The log shows said / heard / delegations / results, oldest
-      first, unheard results highlighted «Ny». Back on home, the unheard count is 0 (`line.heard` sent,
-      host pushed new `lines`). Call CoS: the voice does not read those results out again.
+      first, unheard results highlighted «Ny». A result counts as read only after it has been on screen
+      (half the row, or half the viewport) for about a second with the app in front; results scrolled out
+      of view stay unheard. Back on home, the count drops by the ones you read. Call CoS: the voice does
+      not read those out again.
+- [ ] **Read only what you saw** (v0.2.1 fix): have two CoS results arrive while a CoS call is on hold,
+      far enough apart in the log that only one fits on screen. Open the log, look at only one, go back,
+      resume the call. The voice reads out the other one; the unheard count showed 1 before resuming.
 - [ ] **Attention notification** opens the line it is about (CoS: the message log).
 - [ ] **Call screen**: dial from home; the call screen opens full screen with name, status and a ticking
       time, captions, Demp / Sett på vent / route chips / Legg på.
