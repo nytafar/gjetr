@@ -27,7 +27,7 @@ Placeholders in string values: `"$callId"` binds to the first call id the client
 Client rules the scenarios pin down:
 - Connect on creation; send `hello` with `protocols: [1]` first on every link.
 - Reconnect after a lost link or failed connect with delays 1 s, 2 s, 5 s, 5 s …; reset after `welcome`.
-- `ClientState`: `link` (`down|connecting|up`), `host`, `lines`, `call` (`null` or `{callId, lineId, phase: starting|connecting|active, muted}`), `captions` (`{lineId, role, text, final}`; a partial is replaced by the next caption of the same role and line; last 20), `attention` (`{lineId, text, delegationId?}`), `lastError` (`null` or `{code, message}`).
+- `ClientState`: `link` (`down|connecting|up`), `host`, `lines`, `call` (`null` or `{callId, lineId, phase: starting|connecting|active, muted}`), `captions` (`{lineId, role, text, final}`; a partial is replaced, in place, by the next caption of the same role and line, also when the other role spoke in between; last 20), `attention` (`{lineId, text, delegationId?}`), `lastError` (`null` or `{code, message}`).
 - `dial`: new call id, `phase: starting`, `lastError: null`, offer, then `call.start`. `call.accepted` → `connecting` (a duplicate is ignored). Media `connected` → `active`. Every media state is reported with `call.state{media}`.
 - `call.rejected` → `call: null`, `lastError = {code, message}`. `call.ended` → `call: null`; reason `hangup` leaves `lastError` alone, any other reason sets `{code: reason, message: message ?? reason}`.
 - Media `failed` → report it, then `call: null`, `lastError: {code: "media-failed", message: "media connection failed"}`.

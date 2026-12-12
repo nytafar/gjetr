@@ -1,0 +1,16 @@
+{
+  "name": "@gjetr-live/codex",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./appserver/node": "./src/appserver/node.ts",
+    "./realtime": "./src/realtime/index.ts",
+    "./cos": "./src/cos/index.ts",
+    "./testing": "./src/testing/fakeCodex.ts"
+  },
+  "bin": { "fake-codex": "./bin/fake-codex.mjs" },
+  "scripts": { "test": "vitest run --root ../.. packages/codex" },
+  "dependencies": { "@gjetr-live/engine": "0.1.0", "@gjetr-live/protocol": "0.1.0" }
+}

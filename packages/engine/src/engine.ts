@@ -255,7 +255,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 			await emit({ at: iso(), lineId: call.lineId, kind: 'call-end', callId: call.callId, deviceId: call.deviceId, status: `rejected:${code}` });
 			const owner = connOf(call.deviceId) ?? conn;
 			reject(owner, call.callId, code, message);
-			report('warn', `call ${call.callId} rejected: ${code}`);
+			report('warn', `call ${call.callId} rejected: ${code}: ${message}`);
 			return;
 		}
 		if (!isCurrent(call)) {

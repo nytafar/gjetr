@@ -1,0 +1,18 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`dialect > replays s2v3-webrtc-call.jsonl without duplicated lines 1`] = `
+[
+  "user: Hi, please ask Codex to count how many files are in the current folder, and tell me the number",
+  "assistant: On it, I’ll check and give you the number.",
+  "assistant: There are three files in that folder.",
+]
+`;
+
+exports[`dialect > replays s4-mediated.jsonl without duplicated lines 1`] = `
+[
+  "user: Hi, please ask Codex to count how many files are in the current folder and tell me the number",
+  "assistant: It's forty-two.",
+  "user: Hi, please ask Codex to count how many files are in the current folder and tell me the number",
+  "assistant: It's seventeen.",
+]
+`;

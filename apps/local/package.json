@@ -1,0 +1,19 @@
+{
+  "name": "@gjetr-live/local",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.cjs",
+  "bin": { "gjetr-live-local": "./bin/gjetr-live-local.mjs" },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node build.mjs && vitest run --root ../.. apps/local"
+  },
+  "dependencies": {
+    "@gjetr-live/client": "0.1.0",
+    "@gjetr-live/protocol": "0.1.0",
+    "@gjetr-live/transport": "0.1.0",
+    "electron": "^43.0.0"
+  },
+  "devDependencies": { "esbuild": "^0.28.2" }
+}

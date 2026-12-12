@@ -3,12 +3,21 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "bin": { "gjetr-live": "./bin/gjetr-live.mjs" },
-  "exports": { ".": "./src/serve.ts", "./fake": "./src/fake.ts" },
-  "scripts": { "test": "vitest run --root ../.. apps/host" },
+  "bin": {
+    "gjetr-live": "./bin/gjetr-live.mjs"
+  },
+  "exports": {
+    ".": "./src/serve.ts",
+    "./fake": "./src/fake.ts"
+  },
+  "scripts": {
+    "test": "vitest run --root ../.. apps/host"
+  },
   "dependencies": {
     "@gjetr-live/engine": "0.1.0",
     "@gjetr-live/protocol": "0.1.0",
-    "@gjetr-live/transport": "0.1.0"
+    "@gjetr-live/transport": "0.1.0",
+    "@gjetr-live/codex": "0.1.0",
+    "@gjetr-live/client": "0.1.0"
   }
 }
