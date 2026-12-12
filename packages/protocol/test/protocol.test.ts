@@ -2,6 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+	ClientMessage,
+	HostMessage,
 	clientMessage,
 	creditPayload,
 	decodeTermFrame,
@@ -37,13 +39,8 @@ describe('fixtures', () => {
 	}
 	it('covers every message type in both directions', () => {
 		const ts = new Set(load('valid').map(({ json }) => (json as { t: string }).t));
-		expect([...ts].sort()).toEqual(
-			[
-				'call.accepted', 'call.end', 'call.ended', 'call.rejected', 'call.start', 'call.state', 'error', 'event', 'hello', 'line.heard',
-				'line.history', 'line.read', 'line.screen', 'line.send', 'lines', 'snapshot', 'sync', 'welcome',
-				'ack', 'workspace', 'workspace.patch', 'workspace.sync', 'term.looking', 'term.mark', 'term.attach', 'term.attached', 'term.detach', 'term.closed',
-			].sort(),
-		);
+		const all = [...ClientMessage.options, ...HostMessage.options].map((o) => o.shape.t.value as string);
+		expect([...ts].sort()).toEqual([...new Set(all)].sort());
 	});
 });
 

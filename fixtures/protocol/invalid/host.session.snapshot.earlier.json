@@ -1,0 +1,105 @@
+{
+  "v": 1,
+  "t": "session.snapshot",
+  "sessionKey": "claude:s",
+  "addr": "t7",
+  "agent": "claude-code",
+  "rev": 1,
+  "info": {
+    "agent": "claude-code",
+    "agentVersion": "2.1.318",
+    "title": "Fix the parser",
+    "cwd": "/home/user/code/demo",
+    "branch": "main",
+    "model": {
+      "current": {
+        "id": "claude-opus-4-5",
+        "label": "claude-opus-4-5"
+      },
+      "asOf": "live",
+      "options": [
+        {
+          "id": "claude-opus-4-5",
+          "label": "claude-opus-4-5"
+        },
+        {
+          "id": "claude-sonnet-4-5",
+          "label": "claude-sonnet-4-5"
+        }
+      ],
+      "scopes": [
+        "session"
+      ],
+      "enabled": false,
+      "why": "Endres i fase 3"
+    },
+    "effort": {
+      "current": {
+        "id": "high",
+        "label": "high"
+      },
+      "asOf": "live",
+      "options": [
+        {
+          "id": "low",
+          "label": "low"
+        },
+        {
+          "id": "medium",
+          "label": "medium"
+        },
+        {
+          "id": "high",
+          "label": "high"
+        }
+      ],
+      "scopes": [
+        "session"
+      ],
+      "enabled": false,
+      "why": "Endres i fase 3"
+    },
+    "mode": {
+      "current": {
+        "id": "default",
+        "label": "default"
+      },
+      "asOf": "live",
+      "options": [
+        {
+          "id": "default",
+          "label": "default"
+        },
+        {
+          "id": "acceptEdits",
+          "label": "acceptEdits"
+        },
+        {
+          "id": "plan",
+          "label": "plan"
+        }
+      ],
+      "scopes": [
+        "session"
+      ],
+      "enabled": false,
+      "why": "Endres i fase 3"
+    },
+    "context": {
+      "used": 23000,
+      "window": 200000,
+      "windowSource": "runtime",
+      "warn": false
+    },
+    "diag": {
+      "raw": {
+        "file-history-snapshot": 2
+      },
+      "sourceVersion": "2.1.318"
+    }
+  },
+  "turns": [],
+  "earlier": "some",
+  "pending": null,
+  "rows": []
+}

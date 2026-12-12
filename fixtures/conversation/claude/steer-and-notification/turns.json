@@ -1,0 +1,61 @@
+{
+  "turns": [
+    {
+      "id": "u6",
+      "n": 1,
+      "prompt": {
+        "text": "Start the long job"
+      },
+      "items": [
+        {
+          "key": "text:msg_7",
+          "t": "text",
+          "md": "Starting it."
+        },
+        {
+          "key": "g:toolu_a1",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "agent": 1
+          },
+          "failed": 0,
+          "durationMs": 300,
+          "calls": [
+            {
+              "id": "toolu_a1",
+              "kind": "agent",
+              "name": "Agent",
+              "title": "Check the styles",
+              "status": "done",
+              "durationMs": 300,
+              "subagent": {
+                "label": "general-purpose",
+                "running": false,
+                "calls": 0
+              }
+            }
+          ]
+        },
+        {
+          "key": "steer:at1",
+          "t": "steer",
+          "text": "also check the styles"
+        },
+        {
+          "key": "text:msg_8",
+          "t": "text",
+          "md": "Styles checked too."
+        }
+      ],
+      "live": true,
+      "startedAt": "2026-09-15T09:40:00.000Z"
+    }
+  ],
+  "earlier": 0,
+  "removed": [],
+  "facts": {},
+  "raw": {},
+  "pending": null,
+  "inAgent": []
+}

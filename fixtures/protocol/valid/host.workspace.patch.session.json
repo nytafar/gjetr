@@ -1,0 +1,42 @@
+{
+  "v": 1,
+  "t": "workspace.patch",
+  "rev": 9,
+  "terms": [
+    {
+      "addr": "t9",
+      "machine": "box",
+      "name": "demo-codex",
+      "agent": "codex",
+      "isAgent": true,
+      "cwd": "/home/user/code/demo",
+      "status": {
+        "state": "blocked",
+        "kind": "permission",
+        "msg": "approve command"
+      },
+      "attention": "blocked",
+      "turn": 2,
+      "pinned": false,
+      "lineId": "hc:t9",
+      "session": "codex",
+      "request": {
+        "id": "b1:1:0",
+        "kind": "codex-command",
+        "summary": "npm test",
+        "decidable": true
+      }
+    },
+    {
+      "addr": "t10",
+      "machine": "box",
+      "agent": "codex",
+      "isAgent": true,
+      "cwd": "/home/user",
+      "attention": "idle",
+      "turn": 0,
+      "pinned": false,
+      "sessionWhy": "Codex startet utenfor Gjetr. Start den som Codex (managed) for Økt."
+    }
+  ]
+}

@@ -1,0 +1,112 @@
+{
+  "turns": [
+    {
+      "id": "01a24df0-f56f-7350-aba9-7afa0928ed21",
+      "n": 1,
+      "prompt": {
+        "text": "hello first"
+      },
+      "items": [
+        {
+          "key": "text:msg-1",
+          "t": "text",
+          "md": "ok hello first"
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-07T00:39:26.000Z",
+      "endedAt": "2026-12-07T00:39:26.000Z",
+      "workedMs": 99
+    },
+    {
+      "id": "01a24df1-0196-7011-a6d8-f18824d81955",
+      "n": 2,
+      "prompt": {
+        "text": "hello second"
+      },
+      "items": [
+        {
+          "key": "text:msg-2",
+          "t": "text",
+          "md": "ok hello second"
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-07T00:39:29.000Z",
+      "endedAt": "2026-12-07T00:39:29.000Z",
+      "workedMs": 20
+    },
+    {
+      "id": "01a24df1-212e-7023-9183-c65936e4f34f",
+      "n": 3,
+      "prompt": {
+        "text": "hello parity1"
+      },
+      "items": [
+        {
+          "key": "text:msg-4",
+          "t": "text",
+          "md": "ok hello parity1"
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-07T00:39:38.000Z",
+      "endedAt": "2026-12-07T00:39:38.000Z",
+      "workedMs": 18
+    },
+    {
+      "id": "01a24df1-2339-7132-bb36-edd1b43a14d3",
+      "n": 4,
+      "prompt": {
+        "text": "hello parity2"
+      },
+      "items": [
+        {
+          "key": "text:msg-5",
+          "t": "text",
+          "md": "ok hello parity2"
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-07T00:39:38.000Z",
+      "endedAt": "2026-12-07T00:39:38.000Z",
+      "workedMs": 19
+    }
+  ],
+  "earlier": 0,
+  "facts": {
+    "cwd": "/rig/work space",
+    "version": "0.174.0",
+    "model": {
+      "value": "gpt-6.2-astra",
+      "asOf": "live"
+    },
+    "codexMode": {
+      "approvalPolicy": "never",
+      "sandbox": "readOnly",
+      "reviewer": "user"
+    },
+    "context": {
+      "used": 18520,
+      "window": 258400,
+      "windowSource": "agent"
+    },
+    "title": "hello second",
+    "effort": {
+      "value": "ultra",
+      "asOf": "live"
+    }
+  },
+  "raw": {},
+  "pending": null,
+  "landed": [
+    "intent-53be4dc5-838f-497d-b973-5ec6b05e3e50",
+    "intent-366857bb-78ed-46a6-9f5e-1290913cd1db",
+    "intent-c2ae5a74-1663-4f5c-9d47-c6a1443245cf",
+    "intent-00cc8515-3cd8-4083-8001-07ec08821c9f"
+  ]
+}

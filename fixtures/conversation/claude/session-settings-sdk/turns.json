@@ -1,0 +1,68 @@
+{
+  "turns": [
+    {
+      "id": "fb3217d4-1d4b-4482-a0fa-b61aba784890",
+      "n": 1,
+      "prompt": {
+        "text": "Reply with the single word: ok",
+        "mode": "default"
+      },
+      "items": [
+        {
+          "key": "text:msg_011Cgn1AzXWxwmWntxrqbtza",
+          "t": "text",
+          "md": "ok"
+        }
+      ],
+      "live": false,
+      "startedAt": "2026-11-06T16:38:52.477Z"
+    },
+    {
+      "id": "70e7c7bc-2dc2-447a-a725-fa36ed01ce92",
+      "n": 2,
+      "prompt": {
+        "text": "/model sonnet"
+      },
+      "items": [],
+      "live": false,
+      "startedAt": "2026-11-06T16:39:03.706Z"
+    },
+    {
+      "id": "97ab41e3-18cb-495b-9f4e-2ded901e4f85",
+      "n": 3,
+      "prompt": {
+        "text": "Reply with the single word: two",
+        "mode": "default"
+      },
+      "items": [
+        {
+          "key": "text:msg_011Cgn1CM6oah4nJ8UoFLRwL",
+          "t": "text",
+          "md": "two"
+        }
+      ],
+      "live": true,
+      "startedAt": "2026-11-06T16:39:10.789Z"
+    }
+  ],
+  "earlier": 0,
+  "removed": [],
+  "facts": {
+    "version": "2.1.318",
+    "cwd": "/home/user/project",
+    "mode": {
+      "value": "default",
+      "asOf": "prompt"
+    },
+    "model": {
+      "value": "claude-sonnet-5-5",
+      "asOf": "reply"
+    },
+    "context": {
+      "used": 20987
+    }
+  },
+  "raw": {},
+  "pending": null,
+  "inAgent": []
+}

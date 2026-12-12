@@ -100,8 +100,13 @@ export class NotATerminal extends Error {
 // ---------- Features (design 04, 4.1) ----------
 
 /** Client messages that belong to an opt-in feature: the engine routes them to the feature session. */
-export type FeatureMessage = Extract<ClientMessage, { t: 'workspace.sync' | 'term.looking' | 'term.mark' | 'term.attach' | 'term.detach' }>;
-export const FEATURE_MESSAGES: ReadonlySet<string> = new Set(['workspace.sync', 'term.looking', 'term.mark', 'term.attach', 'term.detach']);
+export type FeatureMessage = Extract<ClientMessage, { t: (typeof FEATURE_MESSAGE_TYPES)[number] }>;
+export const FEATURE_MESSAGE_TYPES = [
+	'workspace.sync', 'term.looking', 'term.mark', 'term.attach', 'term.detach',
+	'session.open', 'session.close', 'session.earlier', 'session.prompt', 'session.queue', 'session.answer', 'session.interrupt', 'session.setting',
+	'session.complete', 'session.item', 'term.decide', 'host.setting', 'term.start', 'term.stop', 'ui.focus', 'claude.hook',
+] as const;
+export const FEATURE_MESSAGES: ReadonlySet<string> = new Set(FEATURE_MESSAGE_TYPES);
 
 /** One device link with features turned on, as the feature session sees it. */
 export interface FeatureLink {

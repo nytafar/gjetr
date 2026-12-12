@@ -1,0 +1,13 @@
+{
+  "turns": [],
+  "earlier": 0,
+  "removed": [],
+  "facts": {},
+  "raw": {
+    "atis-latch": 1,
+    "compact_boundary": 1,
+    "(unparsed)": 1
+  },
+  "pending": null,
+  "inAgent": []
+}

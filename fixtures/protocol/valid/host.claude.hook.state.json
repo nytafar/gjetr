@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "t": "claude.hook.state",
+  "reqId": "r14",
+  "machine": "mac",
+  "state": "installed",
+  "settingsPath": "/Users/user/.claude/settings.json",
+  "scriptPath": "/Users/user/.claude/hooks/obsidian-herdr-session.sh"
+}

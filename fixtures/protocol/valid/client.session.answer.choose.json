@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "t": "session.answer",
+  "reqId": "r5",
+  "sessionKey": "claude:s",
+  "requestId": "toolu_q1",
+  "answer": {
+    "t": "choose",
+    "answers": [
+      {
+        "chosen": [
+          "zod"
+        ]
+      },
+      {
+        "chosen": [],
+        "other": "neither"
+      }
+    ]
+  }
+}

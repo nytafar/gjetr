@@ -1,0 +1,104 @@
+{
+  "turns": [
+    {
+      "id": "183668fd-8b4e-4bf0-b132-7850188948d2",
+      "n": 1,
+      "prompt": {
+        "text": "Plan a one-step change and ask me to approve it.",
+        "mode": "plan"
+      },
+      "items": [
+        {
+          "key": "change:toolu_01KSHzs8noSTZEJuRBUGTiCA",
+          "t": "change",
+          "path": "/home/user/.claude/plans/plan-a-one-step-change-quirky-cosmos.md",
+          "op": "created",
+          "added": 1,
+          "status": "done"
+        },
+        {
+          "key": "g:toolu_016CzMn7aoJVa9MnPFDaXckj",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "search": 1
+          },
+          "failed": 0,
+          "durationMs": 146,
+          "calls": [
+            {
+              "id": "toolu_016CzMn7aoJVa9MnPFDaXckj",
+              "kind": "search",
+              "name": "ToolSearch",
+              "title": "select:ExitPlanMode",
+              "status": "done",
+              "durationMs": 146
+            }
+          ]
+        },
+        {
+          "key": "plan:toolu_01ABvLikPjzsNLcWz645fVPY",
+          "t": "plan",
+          "md": "Create c.txt.\n",
+          "outcome": "approved",
+          "feedback": "also write the word twice"
+        },
+        {
+          "key": "change:toolu_01XmSJztxKhdohYZh63ryere",
+          "t": "change",
+          "path": "/home/user/project/c.txt",
+          "op": "created",
+          "added": 1,
+          "status": "done"
+        },
+        {
+          "key": "g:toolu_01KitrnFHLe8e1x4ANMpgHkv",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "read": 1
+          },
+          "failed": 0,
+          "durationMs": 1123,
+          "calls": [
+            {
+              "id": "toolu_01KitrnFHLe8e1x4ANMpgHkv",
+              "kind": "read",
+              "name": "Read",
+              "title": "/home/user/project/c.txt",
+              "status": "done",
+              "durationMs": 1123
+            }
+          ]
+        },
+        {
+          "key": "text:msg_011CgmwFbsRtsHaFHxuvZxos",
+          "t": "text",
+          "md": "Done: the file holds the word twice."
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-11-06T15:47:10.689Z",
+      "endedAt": "2026-11-06T15:47:29.232Z",
+      "workedMs": 11244
+    }
+  ],
+  "earlier": 0,
+  "removed": [],
+  "facts": {
+    "version": "2.1.318",
+    "cwd": "/home/user/project",
+    "mode": {
+      "value": "plan",
+      "asOf": "prompt"
+    },
+    "model": {
+      "value": "claude-haiku-5-5",
+      "asOf": "reply"
+    }
+  },
+  "raw": {},
+  "pending": null,
+  "inAgent": []
+}

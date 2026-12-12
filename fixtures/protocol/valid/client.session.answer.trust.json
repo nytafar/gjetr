@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "t": "session.answer",
+  "reqId": "r5",
+  "sessionKey": "claude:s",
+  "requestId": "trust:/home/user/code/new",
+  "answer": {
+    "t": "trust"
+  }
+}

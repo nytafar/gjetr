@@ -1,0 +1,99 @@
+{
+  "turns": [
+    {
+      "id": "01a24cde-f115-7090-822a-83bcb1600c80",
+      "n": 1,
+      "prompt": {
+        "text": "hello first"
+      },
+      "items": [
+        {
+          "key": "text:msg-1",
+          "t": "text",
+          "md": "ok hello first"
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-06T19:40:08.000Z",
+      "endedAt": "2026-12-06T19:40:09.000Z",
+      "workedMs": 155
+    },
+    {
+      "id": "01a24cde-fdf7-73d0-a77d-fb8d7801c856",
+      "n": 2,
+      "prompt": {
+        "text": "hello second"
+      },
+      "items": [
+        {
+          "key": "text:msg-2",
+          "t": "text",
+          "md": "ok hello second"
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-06T19:40:12.000Z",
+      "endedAt": "2026-12-06T19:40:12.000Z",
+      "workedMs": 17
+    },
+    {
+      "id": "01a24cde-fe12-7be1-918a-abbf9bd8b5e5",
+      "n": 3,
+      "prompt": {
+        "text": "slow s2"
+      },
+      "items": [
+        {
+          "key": "text:msg-3",
+          "t": "text",
+          "md": "w0 "
+        },
+        {
+          "key": "steer:01a24cde-feef-7a50-93c0-3061860405d5",
+          "t": "steer",
+          "text": "steered text"
+        },
+        {
+          "key": "text:msg-5",
+          "t": "text",
+          "md": "ok steered text"
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-06T19:40:12.000Z",
+      "endedAt": "2026-12-06T19:40:12.000Z",
+      "workedMs": 235
+    }
+  ],
+  "earlier": 0,
+  "facts": {
+    "cwd": "/rig/work space",
+    "version": "0.174.0",
+    "model": {
+      "value": "mock-model",
+      "asOf": "live"
+    },
+    "codexMode": {
+      "approvalPolicy": "on-request",
+      "sandbox": "dangerFullAccess",
+      "reviewer": "user"
+    },
+    "context": {
+      "used": 0,
+      "window": 258400,
+      "windowSource": "agent"
+    },
+    "title": "hello second"
+  },
+  "raw": {},
+  "pending": null,
+  "landed": [
+    "intent-7e910b2e-bd4e-4ef6-8264-7ee7ec70a580",
+    "intent-24f86f95-d8db-4cd9-99cb-d6cdfd442fba",
+    "intent-3f03ad8b-7917-4385-813b-809a5816ec16",
+    "gjetr:rig:steer-85dd8c44-0293-4358-9d0b-2481b556039f"
+  ]
+}

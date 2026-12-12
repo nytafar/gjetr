@@ -1,0 +1,33 @@
+{
+  "v": 1,
+  "t": "session.patch",
+  "sessionKey": "claude:s",
+  "rev": 14,
+  "pending": {
+    "kind": "question",
+    "id": "toolu_q1",
+    "answerable": {
+      "now": "later",
+      "why": "Svar herfra kommer i fase 3",
+      "voice": false
+    },
+    "allowOther": true,
+    "questions": [
+      {
+        "header": "Lib",
+        "question": "Which library?",
+        "multiSelect": false,
+        "options": [
+          {
+            "label": "zod",
+            "description": "Schema first",
+            "recommended": true
+          },
+          {
+            "label": "valibot"
+          }
+        ]
+      }
+    ]
+  }
+}

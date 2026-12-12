@@ -13,6 +13,7 @@ import { combineTargets, type Features, type Targets, type VoiceProvider } from 
 import { echoTargets, fakeVoiceProvider } from '@gjetr-live/engine/testing';
 import { fakeCore, parseRecording, type FakeCore, type RecordedFrame } from '@gjetr-live/hc/testing';
 import { hcSessionTargets, lineIdOf, type HcCli } from '@gjetr-live/targets-hc';
+import { fakeSessions, sessionTerminals } from './fakeSessions.ts';
 import { herdrFeatures } from './herdr/front.ts';
 import { startHerdr } from './herdr/hub.ts';
 
@@ -72,7 +73,7 @@ export function fakeWorkspaceCore(clock?: Clock): { core: FakeCore; stop(): void
 	let cancel: (() => void) | null = null;
 	const now = clock?.now() ?? Date.now();
 	const core = fakeCore({
-		terminals: fakeTerminals(now),
+		terminals: [...fakeTerminals(now), ...sessionTerminals(now)],
 		docs: { 'herdr-app': FAKE_DOC },
 		machines: FAKE_MACHINES,
 		recordings: { t1: loadRecording('claude-code'), t2: loadRecording('codex') },
@@ -127,7 +128,7 @@ export function fakeComposition(clock: Clock, opts: { scriptDelayMs?: number; an
 	const hub = startHerdr({ spawn: fake.core.spawn, clock });
 	const echo = echoTargets({ clock, delayMs: opts.answerDelayMs ?? 500, prefix: DEMO_ANSWER_PREFIX });
 	const targets = combineTargets(echo, hcSessionTargets({ hc: fakeHcCli(), state: hub.state, clock, machine: hostName }));
-	const features = herdrFeatures({ hub, clock, hostName, lineIdOf });
+	const features = herdrFeatures({ hub, clock, hostName, lineIdOf, session: fakeSessions({ clock }) });
 	return {
 		voice,
 		targets,

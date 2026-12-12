@@ -20,3 +20,5 @@ interface TextDecoder {
 	decode(input?: Uint8Array, options?: { stream?: boolean }): string;
 }
 declare var TextDecoder: { prototype: TextDecoder; new (label?: string, options?: { fatal?: boolean }): TextDecoder };
+/** Every host has it (Node 17+, browsers, Electron, Android WebView). */
+declare function structuredClone<T>(value: T): T;

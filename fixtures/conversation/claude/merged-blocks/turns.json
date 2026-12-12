@@ -1,0 +1,36 @@
+{
+  "turns": [
+    {
+      "id": "u2",
+      "n": 1,
+      "prompt": {
+        "text": "Explain the turn rule"
+      },
+      "items": [
+        {
+          "key": "thinking:th:msg_2",
+          "t": "thinking",
+          "md": "weighing the rule"
+        },
+        {
+          "key": "text:msg_2",
+          "t": "text",
+          "md": "A turn starts at a human prompt.\n\nEverything after it belongs to that turn."
+        },
+        {
+          "key": "text:msg_3",
+          "t": "text",
+          "md": "A second message stays its own block."
+        }
+      ],
+      "live": true,
+      "startedAt": "2026-09-15T09:10:00.000Z"
+    }
+  ],
+  "earlier": 0,
+  "removed": [],
+  "facts": {},
+  "raw": {},
+  "pending": null,
+  "inAgent": []
+}

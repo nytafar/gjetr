@@ -1,0 +1,1076 @@
+{
+  "v": 1,
+  "t": "session.snapshot",
+  "sessionKey": "claude:00000000-0000-4000-8000-000000000500",
+  "addr": "t4",
+  "agent": "claude-code",
+  "rev": 500,
+  "info": {
+    "agent": "claude-code",
+    "agentVersion": "2.1.318",
+    "title": "Long session",
+    "cwd": "/home/user/code/demo",
+    "branch": "main",
+    "model": {
+      "current": {
+        "id": "claude-opus-4-5",
+        "label": "claude-opus-4-5"
+      },
+      "asOf": "live",
+      "options": [
+        {
+          "id": "claude-opus-4-5",
+          "label": "claude-opus-4-5"
+        },
+        {
+          "id": "claude-sonnet-4-5",
+          "label": "claude-sonnet-4-5"
+        },
+        {
+          "id": "claude-haiku-4-5",
+          "label": "claude-haiku-4-5"
+        }
+      ],
+      "scopes": [
+        "session"
+      ],
+      "enabled": false,
+      "why": "Endres i fase 3"
+    },
+    "effort": {
+      "current": {
+        "id": "high",
+        "label": "high"
+      },
+      "asOf": "live",
+      "options": [
+        {
+          "id": "low",
+          "label": "low"
+        },
+        {
+          "id": "medium",
+          "label": "medium"
+        },
+        {
+          "id": "high",
+          "label": "high"
+        },
+        {
+          "id": "xhigh",
+          "label": "xhigh"
+        },
+        {
+          "id": "max",
+          "label": "max"
+        }
+      ],
+      "scopes": [
+        "session"
+      ],
+      "enabled": false,
+      "why": "Endres i fase 3"
+    },
+    "mode": {
+      "current": {
+        "id": "default",
+        "label": "default"
+      },
+      "asOf": "live",
+      "options": [
+        {
+          "id": "default",
+          "label": "default"
+        },
+        {
+          "id": "acceptEdits",
+          "label": "acceptEdits"
+        },
+        {
+          "id": "plan",
+          "label": "plan"
+        },
+        {
+          "id": "auto",
+          "label": "auto"
+        }
+      ],
+      "scopes": [
+        "session"
+      ],
+      "enabled": false,
+      "why": "Endres i fase 3"
+    },
+    "context": {
+      "used": 23000,
+      "window": 200000,
+      "windowSource": "runtime",
+      "warn": false
+    }
+  },
+  "turns": [
+    {
+      "id": "u-long-481",
+      "n": 481,
+      "prompt": {
+        "text": "Step 481: continue"
+      },
+      "items": [
+        {
+          "key": "g:u-long-481-r",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "read": 1,
+            "command": 1
+          },
+          "failed": 0,
+          "calls": [
+            {
+              "id": "u-long-481-r",
+              "kind": "read",
+              "name": "Read",
+              "title": "src/parser.ts",
+              "status": "done"
+            },
+            {
+              "id": "u-long-481-c",
+              "kind": "command",
+              "name": "Bash",
+              "title": "npm test",
+              "status": "done",
+              "exitCode": 0,
+              "output": "Tests  12 passed (12)"
+            }
+          ],
+          "durationMs": 4200
+        },
+        {
+          "key": "text:u-long-481-a",
+          "t": "text",
+          "md": "Done with step 481. Changed 1 files."
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-12T23:21:40.000Z",
+      "endedAt": "2026-12-12T23:22:58.000Z",
+      "workedMs": 78000
+    },
+    {
+      "id": "u-long-482",
+      "n": 482,
+      "prompt": {
+        "text": "Step 482: continue"
+      },
+      "items": [
+        {
+          "key": "g:u-long-482-r",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "read": 1,
+            "command": 1
+          },
+          "failed": 0,
+          "calls": [
+            {
+              "id": "u-long-482-r",
+              "kind": "read",
+              "name": "Read",
+              "title": "src/parser.ts",
+              "status": "done"
+            },
+            {
+              "id": "u-long-482-c",
+              "kind": "command",
+              "name": "Bash",
+              "title": "npm test",
+              "status": "done",
+              "exitCode": 0,
+              "output": "Tests  12 passed (12)"
+            }
+          ],
+          "durationMs": 4200
+        },
+        {
+          "key": "text:u-long-482-a",
+          "t": "text",
+          "md": "Done with step 482. Changed 2 files."
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-12T23:23:20.000Z",
+      "endedAt": "2026-12-12T23:24:38.000Z",
+      "workedMs": 78000
+    },
+    {
+      "id": "u-long-483",
+      "n": 483,
+      "prompt": {
+        "text": "Step 483: continue"
+      },
+      "items": [
+        {
+          "key": "g:u-long-483-r",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "read": 1,
+            "command": 1
+          },
+          "failed": 0,
+          "calls": [
+            {
+              "id": "u-long-483-r",
+              "kind": "read",
+              "name": "Read",
+              "title": "src/parser.ts",
+              "status": "done"
+            },
+            {
+              "id": "u-long-483-c",
+              "kind": "command",
+              "name": "Bash",
+              "title": "npm test",
+              "status": "done",
+              "exitCode": 0,
+              "output": "Tests  12 passed (12)"
+            }
+          ],
+          "durationMs": 4200
+        },
+        {
+          "key": "text:u-long-483-a",
+          "t": "text",
+          "md": "## Step 483\n\nA table:\n\n| file | lines |\n|---|---|\n| a.ts | 483 |\n| b.ts | 966 |\n\n```ts\nexport const n = 483;\n```"
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-12T23:25:00.000Z",
+      "endedAt": "2026-12-12T23:26:18.000Z",
+      "workedMs": 78000
+    },
+    {
+      "id": "u-long-484",
+      "n": 484,
+      "prompt": {
+        "text": "Step 484: continue"
+      },
+      "items": [
+        {
+          "key": "g:u-long-484-r",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "read": 1,
+            "command": 1
+          },
+          "failed": 0,
+          "calls": [
+            {
+              "id": "u-long-484-r",
+              "kind": "read",
+              "name": "Read",
+              "title": "src/parser.ts",
+              "status": "done"
+            },
+            {
+              "id": "u-long-484-c",
+              "kind": "command",
+              "name": "Bash",
+              "title": "npm test",
+              "status": "done",
+              "exitCode": 0,
+              "output": "Tests  12 passed (12)"
+            }
+          ],
+          "durationMs": 4200
+        },
+        {
+          "key": "text:u-long-484-a",
+          "t": "text",
+          "md": "Done with step 484. Changed 4 files."
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-12T23:26:40.000Z",
+      "endedAt": "2026-12-12T23:27:58.000Z",
+      "workedMs": 78000
+    },
+    {
+      "id": "u-long-485",
+      "n": 485,
+      "prompt": {
+        "text": "Step 485: continue"
+      },
+      "items": [
+        {
+          "key": "g:u-long-485-r",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "read": 1,
+            "command": 1
+          },
+          "failed": 0,
+          "calls": [
+            {
+              "id": "u-long-485-r",
+              "kind": "read",
+              "name": "Read",
+              "title": "src/parser.ts",
+              "status": "done"
+            },
+            {
+              "id": "u-long-485-c",
+              "kind": "command",
+              "name": "Bash",
+              "title": "npm test",
+              "status": "done",
+              "exitCode": 0,
+              "output": "Tests  12 passed (12)"
+            }
+          ],
+          "durationMs": 4200
+        },
+        {
+          "key": "text:u-long-485-a",
+          "t": "text",
+          "md": "Done with step 485. Changed 0 files."
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-12T23:28:20.000Z",
+      "endedAt": "2026-12-12T23:29:38.000Z",
+      "workedMs": 78000
+    },
+    {
+      "id": "u-long-486",
+      "n": 486,
+      "prompt": {
+        "text": "Step 486: continue"
+      },
+      "items": [
+        {
+          "key": "g:u-long-486-r",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "read": 1,
+            "command": 1
+          },
+          "failed": 0,
+          "calls": [
+            {
+              "id": "u-long-486-r",
+              "kind": "read",
+              "name": "Read",
+              "title": "src/parser.ts",
+              "status": "done"
+            },
+            {
+              "id": "u-long-486-c",
+              "kind": "command",
+              "name": "Bash",
+              "title": "npm test",
+              "status": "done",
+              "exitCode": 0,
+              "output": "Tests  12 passed (12)"
+            }
+          ],
+          "durationMs": 4200
+        },
+        {
+          "key": "text:u-long-486-a",
+          "t": "text",
+          "md": "Done with step 486. Changed 1 files."
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-12T23:30:00.000Z",
+      "endedAt": "2026-12-12T23:31:18.000Z",
+      "workedMs": 78000
+    },
+    {
+      "id": "u-long-487",
+      "n": 487,
+      "prompt": {
+        "text": "Step 487: continue"
+      },
+      "items": [
+        {
+          "key": "g:u-long-487-r",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "read": 1,
+            "command": 1
+          },
+          "failed": 0,
+          "calls": [
+            {
+              "id": "u-long-487-r",
+              "kind": "read",
+              "name": "Read",
+              "title": "src/parser.ts",
+              "status": "done"
+            },
+            {
+              "id": "u-long-487-c",
+              "kind": "command",
+              "name": "Bash",
+              "title": "npm test",
+              "status": "done",
+              "exitCode": 0,
+              "output": "Tests  12 passed (12)"
+            }
+          ],
+          "durationMs": 4200
+        },
+        {
+          "key": "text:u-long-487-a",
+          "t": "text",
+          "md": "Done with step 487. Changed 2 files."
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-12T23:31:40.000Z",
+      "endedAt": "2026-12-12T23:32:58.000Z",
+      "workedMs": 78000
+    },
+    {
+      "id": "u-long-488",
+      "n": 488,
+      "prompt": {
+        "text": "Step 488: continue"
+      },
+      "items": [
+        {
+          "key": "g:u-long-488-r",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "read": 1,
+            "command": 1
+          },
+          "failed": 0,
+          "calls": [
+            {
+              "id": "u-long-488-r",
+              "kind": "read",
+              "name": "Read",
+              "title": "src/parser.ts",
+              "status": "done"
+            },
+            {
+              "id": "u-long-488-c",
+              "kind": "command",
+              "name": "Bash",
+              "title": "npm test",
+              "status": "done",
+              "exitCode": 0,
+              "output": "Tests  12 passed (12)"
+            }
+          ],
+          "durationMs": 4200
+        },
+        {
+          "key": "text:u-long-488-a",
+          "t": "text",
+          "md": "Done with step 488. Changed 3 files."
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-12T23:33:20.000Z",
+      "endedAt": "2026-12-12T23:34:38.000Z",
+      "workedMs": 78000
+    },
+    {
+      "id": "u-long-489",
+      "n": 489,
+      "prompt": {
+        "text": "Step 489: continue"
+      },
+      "items": [
+        {
+          "key": "g:u-long-489-r",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "read": 1,
+            "command": 1
+          },
+          "failed": 0,
+          "calls": [
+            {
+              "id": "u-long-489-r",
+              "kind": "read",
+              "name": "Read",
+              "title": "src/parser.ts",
+              "status": "done"
+            },
+            {
+              "id": "u-long-489-c",
+              "kind": "command",
+              "name": "Bash",
+              "title": "npm test",
+              "status": "done",
+              "exitCode": 0,
+              "output": "Tests  12 passed (12)"
+            }
+          ],
+          "durationMs": 4200
+        },
+        {
+          "key": "text:u-long-489-a",
+          "t": "text",
+          "md": "Done with step 489. Changed 4 files."
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-12T23:35:00.000Z",
+      "endedAt": "2026-12-12T23:36:18.000Z",
+      "workedMs": 78000
+    },
+    {
+      "id": "u-long-490",
+      "n": 490,
+      "prompt": {
+        "text": "Step 490: continue"
+      },
+      "items": [
+        {
+          "key": "g:u-long-490-r",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "read": 1,
+            "command": 1
+          },
+          "failed": 0,
+          "calls": [
+            {
+              "id": "u-long-490-r",
+              "kind": "read",
+              "name": "Read",
+              "title": "src/parser.ts",
+              "status": "done"
+            },
+            {
+              "id": "u-long-490-c",
+              "kind": "command",
+              "name": "Bash",
+              "title": "npm test",
+              "status": "done",
+              "exitCode": 0,
+              "output": "Tests  12 passed (12)"
+            }
+          ],
+          "durationMs": 4200
+        },
+        {
+          "key": "text:u-long-490-a",
+          "t": "text",
+          "md": "## Step 490\n\nA table:\n\n| file | lines |\n|---|---|\n| a.ts | 490 |\n| b.ts | 980 |\n\n```ts\nexport const n = 490;\n```"
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-12T23:36:40.000Z",
+      "endedAt": "2026-12-12T23:37:58.000Z",
+      "workedMs": 78000
+    },
+    {
+      "id": "u-long-491",
+      "n": 491,
+      "prompt": {
+        "text": "Step 491: continue"
+      },
+      "items": [
+        {
+          "key": "g:u-long-491-r",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "read": 1,
+            "command": 1
+          },
+          "failed": 0,
+          "calls": [
+            {
+              "id": "u-long-491-r",
+              "kind": "read",
+              "name": "Read",
+              "title": "src/parser.ts",
+              "status": "done"
+            },
+            {
+              "id": "u-long-491-c",
+              "kind": "command",
+              "name": "Bash",
+              "title": "npm test",
+              "status": "done",
+              "exitCode": 0,
+              "output": "Tests  12 passed (12)"
+            }
+          ],
+          "durationMs": 4200
+        },
+        {
+          "key": "text:u-long-491-a",
+          "t": "text",
+          "md": "Done with step 491. Changed 1 files."
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-12T23:38:20.000Z",
+      "endedAt": "2026-12-12T23:39:38.000Z",
+      "workedMs": 78000
+    },
+    {
+      "id": "u-long-492",
+      "n": 492,
+      "prompt": {
+        "text": "Step 492: continue"
+      },
+      "items": [
+        {
+          "key": "g:u-long-492-r",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "read": 1,
+            "command": 1
+          },
+          "failed": 0,
+          "calls": [
+            {
+              "id": "u-long-492-r",
+              "kind": "read",
+              "name": "Read",
+              "title": "src/parser.ts",
+              "status": "done"
+            },
+            {
+              "id": "u-long-492-c",
+              "kind": "command",
+              "name": "Bash",
+              "title": "npm test",
+              "status": "done",
+              "exitCode": 0,
+              "output": "Tests  12 passed (12)"
+            }
+          ],
+          "durationMs": 4200
+        },
+        {
+          "key": "text:u-long-492-a",
+          "t": "text",
+          "md": "Done with step 492. Changed 2 files."
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-12T23:40:00.000Z",
+      "endedAt": "2026-12-12T23:41:18.000Z",
+      "workedMs": 78000
+    },
+    {
+      "id": "u-long-493",
+      "n": 493,
+      "prompt": {
+        "text": "Step 493: continue"
+      },
+      "items": [
+        {
+          "key": "g:u-long-493-r",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "read": 1,
+            "command": 1
+          },
+          "failed": 0,
+          "calls": [
+            {
+              "id": "u-long-493-r",
+              "kind": "read",
+              "name": "Read",
+              "title": "src/parser.ts",
+              "status": "done"
+            },
+            {
+              "id": "u-long-493-c",
+              "kind": "command",
+              "name": "Bash",
+              "title": "npm test",
+              "status": "done",
+              "exitCode": 0,
+              "output": "Tests  12 passed (12)"
+            }
+          ],
+          "durationMs": 4200
+        },
+        {
+          "key": "text:u-long-493-a",
+          "t": "text",
+          "md": "Done with step 493. Changed 3 files."
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-12T23:41:40.000Z",
+      "endedAt": "2026-12-12T23:42:58.000Z",
+      "workedMs": 78000
+    },
+    {
+      "id": "u-long-494",
+      "n": 494,
+      "prompt": {
+        "text": "Step 494: continue"
+      },
+      "items": [
+        {
+          "key": "g:u-long-494-r",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "read": 1,
+            "command": 1
+          },
+          "failed": 0,
+          "calls": [
+            {
+              "id": "u-long-494-r",
+              "kind": "read",
+              "name": "Read",
+              "title": "src/parser.ts",
+              "status": "done"
+            },
+            {
+              "id": "u-long-494-c",
+              "kind": "command",
+              "name": "Bash",
+              "title": "npm test",
+              "status": "done",
+              "exitCode": 0,
+              "output": "Tests  12 passed (12)"
+            }
+          ],
+          "durationMs": 4200
+        },
+        {
+          "key": "text:u-long-494-a",
+          "t": "text",
+          "md": "Done with step 494. Changed 4 files."
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-12T23:43:20.000Z",
+      "endedAt": "2026-12-12T23:44:38.000Z",
+      "workedMs": 78000
+    },
+    {
+      "id": "u-long-495",
+      "n": 495,
+      "prompt": {
+        "text": "Step 495: continue"
+      },
+      "items": [
+        {
+          "key": "g:u-long-495-r",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "read": 1,
+            "command": 1
+          },
+          "failed": 0,
+          "calls": [
+            {
+              "id": "u-long-495-r",
+              "kind": "read",
+              "name": "Read",
+              "title": "src/parser.ts",
+              "status": "done"
+            },
+            {
+              "id": "u-long-495-c",
+              "kind": "command",
+              "name": "Bash",
+              "title": "npm test",
+              "status": "done",
+              "exitCode": 0,
+              "output": "Tests  12 passed (12)"
+            }
+          ],
+          "durationMs": 4200
+        },
+        {
+          "key": "text:u-long-495-a",
+          "t": "text",
+          "md": "Done with step 495. Changed 0 files."
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-12T23:45:00.000Z",
+      "endedAt": "2026-12-12T23:46:18.000Z",
+      "workedMs": 78000
+    },
+    {
+      "id": "u-long-496",
+      "n": 496,
+      "prompt": {
+        "text": "Step 496: continue"
+      },
+      "items": [
+        {
+          "key": "g:u-long-496-r",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "read": 1,
+            "command": 1
+          },
+          "failed": 0,
+          "calls": [
+            {
+              "id": "u-long-496-r",
+              "kind": "read",
+              "name": "Read",
+              "title": "src/parser.ts",
+              "status": "done"
+            },
+            {
+              "id": "u-long-496-c",
+              "kind": "command",
+              "name": "Bash",
+              "title": "npm test",
+              "status": "done",
+              "exitCode": 0,
+              "output": "Tests  12 passed (12)"
+            }
+          ],
+          "durationMs": 4200
+        },
+        {
+          "key": "text:u-long-496-a",
+          "t": "text",
+          "md": "Done with step 496. Changed 1 files."
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-12T23:46:40.000Z",
+      "endedAt": "2026-12-12T23:47:58.000Z",
+      "workedMs": 78000
+    },
+    {
+      "id": "u-long-497",
+      "n": 497,
+      "prompt": {
+        "text": "Step 497: continue"
+      },
+      "items": [
+        {
+          "key": "g:u-long-497-r",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "read": 1,
+            "command": 1
+          },
+          "failed": 0,
+          "calls": [
+            {
+              "id": "u-long-497-r",
+              "kind": "read",
+              "name": "Read",
+              "title": "src/parser.ts",
+              "status": "done"
+            },
+            {
+              "id": "u-long-497-c",
+              "kind": "command",
+              "name": "Bash",
+              "title": "npm test",
+              "status": "done",
+              "exitCode": 0,
+              "output": "Tests  12 passed (12)"
+            }
+          ],
+          "durationMs": 4200
+        },
+        {
+          "key": "text:u-long-497-a",
+          "t": "text",
+          "md": "## Step 497\n\nA table:\n\n| file | lines |\n|---|---|\n| a.ts | 497 |\n| b.ts | 994 |\n\n```ts\nexport const n = 497;\n```"
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-12T23:48:20.000Z",
+      "endedAt": "2026-12-12T23:49:38.000Z",
+      "workedMs": 78000
+    },
+    {
+      "id": "u-long-498",
+      "n": 498,
+      "prompt": {
+        "text": "Step 498: continue"
+      },
+      "items": [
+        {
+          "key": "g:u-long-498-r",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "read": 1,
+            "command": 1
+          },
+          "failed": 0,
+          "calls": [
+            {
+              "id": "u-long-498-r",
+              "kind": "read",
+              "name": "Read",
+              "title": "src/parser.ts",
+              "status": "done"
+            },
+            {
+              "id": "u-long-498-c",
+              "kind": "command",
+              "name": "Bash",
+              "title": "npm test",
+              "status": "done",
+              "exitCode": 0,
+              "output": "Tests  12 passed (12)"
+            }
+          ],
+          "durationMs": 4200
+        },
+        {
+          "key": "text:u-long-498-a",
+          "t": "text",
+          "md": "Done with step 498. Changed 3 files."
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-12T23:50:00.000Z",
+      "endedAt": "2026-12-12T23:51:18.000Z",
+      "workedMs": 78000
+    },
+    {
+      "id": "u-long-499",
+      "n": 499,
+      "prompt": {
+        "text": "Step 499: continue"
+      },
+      "items": [
+        {
+          "key": "g:u-long-499-r",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "read": 1,
+            "command": 1
+          },
+          "failed": 0,
+          "calls": [
+            {
+              "id": "u-long-499-r",
+              "kind": "read",
+              "name": "Read",
+              "title": "src/parser.ts",
+              "status": "done"
+            },
+            {
+              "id": "u-long-499-c",
+              "kind": "command",
+              "name": "Bash",
+              "title": "npm test",
+              "status": "done",
+              "exitCode": 0,
+              "output": "Tests  12 passed (12)"
+            }
+          ],
+          "durationMs": 4200
+        },
+        {
+          "key": "text:u-long-499-a",
+          "t": "text",
+          "md": "Done with step 499. Changed 4 files."
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-12T23:51:40.000Z",
+      "endedAt": "2026-12-12T23:52:58.000Z",
+      "workedMs": 78000
+    },
+    {
+      "id": "u-long-500",
+      "n": 500,
+      "prompt": {
+        "text": "Step 500: continue"
+      },
+      "items": [
+        {
+          "key": "g:u-long-500-r",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "read": 1,
+            "command": 1
+          },
+          "failed": 0,
+          "calls": [
+            {
+              "id": "u-long-500-r",
+              "kind": "read",
+              "name": "Read",
+              "title": "src/parser.ts",
+              "status": "done"
+            },
+            {
+              "id": "u-long-500-c",
+              "kind": "command",
+              "name": "Bash",
+              "title": "npm test",
+              "status": "done",
+              "exitCode": 0,
+              "output": "Tests  12 passed (12)"
+            }
+          ],
+          "durationMs": 4200
+        },
+        {
+          "key": "text:u-long-500-a",
+          "t": "text",
+          "md": "Done with step 500. Changed 0 files."
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-12T23:53:20.000Z",
+      "endedAt": "2026-12-12T23:54:38.000Z",
+      "workedMs": 78000
+    }
+  ],
+  "earlier": 480,
+  "pending": null,
+  "rows": []
+}

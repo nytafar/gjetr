@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "t": "session.patch",
+  "sessionKey": "claude:s",
+  "rev": 15,
+  "pending": {
+    "kind": "plan",
+    "id": "toolu_pl1",
+    "answerable": {
+      "now": "later",
+      "voice": true
+    },
+    "md": "# Plan\n\n1. Write the test",
+    "slug": "fix-parser"
+  }
+}

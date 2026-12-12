@@ -1,0 +1,132 @@
+{
+  "v": 1,
+  "t": "session.snapshot",
+  "sessionKey": "codex:6f1c2d3e-0000-4000-8000-00000000cafe:01a24cb7-37a4-72e0-be41-410787a7cfbc",
+  "addr": "t9",
+  "agent": "codex",
+  "rev": 9,
+  "info": {
+    "agent": "codex",
+    "agentVersion": "0.174.0",
+    "title": "Count",
+    "cwd": "/home/user/code/demo",
+    "model": {
+      "current": {
+        "id": "gpt-5.4",
+        "label": "gpt-5.4"
+      },
+      "asOf": "live",
+      "options": [
+        {
+          "id": "gpt-5.4",
+          "label": "gpt-5.4"
+        },
+        {
+          "id": "gpt-5.4-mini",
+          "label": "gpt-5.4-mini"
+        }
+      ],
+      "scopes": [
+        "session"
+      ],
+      "enabled": true
+    },
+    "effort": {
+      "current": {
+        "id": "medium",
+        "label": "medium"
+      },
+      "asOf": "live",
+      "options": [
+        {
+          "id": "low",
+          "label": "low"
+        },
+        {
+          "id": "medium",
+          "label": "medium"
+        },
+        {
+          "id": "high",
+          "label": "high"
+        }
+      ],
+      "scopes": [
+        "session"
+      ],
+      "enabled": true
+    },
+    "mode": {
+      "current": {
+        "id": "ask",
+        "label": "Spør"
+      },
+      "asOf": "live",
+      "options": [
+        {
+          "id": "ask",
+          "label": "Spør"
+        },
+        {
+          "id": "auto-review",
+          "label": "Godkjenn for meg"
+        },
+        {
+          "id": "read-only",
+          "label": "Bare les"
+        },
+        {
+          "id": "full-access",
+          "label": "Full tilgang"
+        }
+      ],
+      "scopes": [
+        "session"
+      ],
+      "enabled": true,
+      "confirm": {
+        "full-access": "Full tilgang lar Codex kjøre alt uten å spørre. Slå på?"
+      }
+    },
+    "context": {
+      "used": 18500,
+      "window": 258400,
+      "windowSource": "agent",
+      "warn": false
+    }
+  },
+  "turns": [
+    {
+      "id": "turn-u1",
+      "n": 1,
+      "prompt": {
+        "text": "Count the files"
+      },
+      "items": [
+        {
+          "key": "text:m1",
+          "t": "text",
+          "md": "There are 42 files.",
+          "phase": "final"
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-12T10:00:00.000Z",
+      "endedAt": "2026-12-12T10:00:05.000Z",
+      "workedMs": 5000
+    }
+  ],
+  "earlier": 0,
+  "pending": null,
+  "rows": [
+    {
+      "promptId": "p-lost-1",
+      "text": "And the folders?",
+      "state": "unconfirmed",
+      "by": "Pixel",
+      "at": "2026-12-12T10:00:30.000Z",
+      "error": "Codex bekreftet ikke. Prøv igjen, eller send likevel."
+    }
+  ]
+}

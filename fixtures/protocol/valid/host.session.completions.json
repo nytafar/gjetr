@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "t": "session.completions",
+  "reqId": "r8",
+  "items": [
+    {
+      "insert": "/review",
+      "label": "review",
+      "detail": "Review the diff",
+      "scope": "builtin"
+    }
+  ]
+}

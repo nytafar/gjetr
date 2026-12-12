@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "t": "session.item",
+  "reqId": "r9",
+  "sessionKey": "claude:s",
+  "turnId": "u-0001",
+  "key": "g:toolu_1",
+  "callId": "toolu_2"
+}

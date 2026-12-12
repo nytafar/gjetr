@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "t": "session.prompt",
+  "reqId": "r3",
+  "sessionKey": "claude:s",
+  "promptId": "p-1",
+  "text": "Fix the failing test",
+  "when": "now"
+}

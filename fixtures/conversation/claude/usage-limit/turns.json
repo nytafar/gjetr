@@ -1,0 +1,81 @@
+{
+  "turns": [
+    {
+      "id": "nop:c0f78a6f-d88c-4be0-bf6f-5129566ce3fa",
+      "n": 1,
+      "prompt": null,
+      "items": [
+        {
+          "key": "text:msg_011CfuQYprSnE3BtJLdd8BJk",
+          "t": "text",
+          "md": "CI is green on everything."
+        },
+        {
+          "key": "g:toolu_015sSUK1xNkFMzjjiT8adMbD",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "other": 1
+          },
+          "failed": 0,
+          "durationMs": 551,
+          "calls": [
+            {
+              "id": "toolu_015sSUK1xNkFMzjjiT8adMbD",
+              "kind": "other",
+              "name": "ScheduleWakeup",
+              "title": "ScheduleWakeup",
+              "status": "done",
+              "durationMs": 551,
+              "output": "scrubbed output"
+            }
+          ]
+        },
+        {
+          "key": "notice:f5b5d2ec-c9b6-4c2b-8ca3-961f1bcac7a3",
+          "t": "notice",
+          "text": "You've hit your session limit · resets 3:10am (UTC)",
+          "tone": "warn",
+          "at": "2026-10-10T23:19:17.055Z"
+        },
+        {
+          "key": "notice:20397692-e7ae-400b-8726-897c1aa718bb",
+          "t": "notice",
+          "text": "Usage limit reached · continuing automatically at 3:10am · esc to cancel",
+          "tone": "info",
+          "at": "2026-10-10T23:19:17.060Z"
+        },
+        {
+          "key": "notice:a8df9bd3-c719-47d1-9b0b-9543d1eff5a3",
+          "t": "notice",
+          "text": "Usage limit reset · continuing automatically",
+          "tone": "info",
+          "at": "2026-10-11T01:10:47.161Z"
+        },
+        {
+          "key": "text:msg_011CfuZNRVnZh5K69UrNy9wL",
+          "t": "text",
+          "md": "The usage limit has reset; carrying on."
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-10-10T23:15:11.814Z",
+      "endedAt": "2026-10-10T23:19:17.071Z",
+      "workedMs": 8844895
+    }
+  ],
+  "earlier": 0,
+  "removed": [],
+  "facts": {
+    "version": "2.1.286",
+    "cwd": "/home/user/project",
+    "model": {
+      "value": "claude-fable-5",
+      "asOf": "reply"
+    }
+  },
+  "raw": {},
+  "pending": null,
+  "inAgent": []
+}

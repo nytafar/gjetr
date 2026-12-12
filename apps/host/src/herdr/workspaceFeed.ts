@@ -14,6 +14,8 @@ type Send = (body: HostBody) => void;
 export interface WorkspaceFeed {
 	/** Sends `workspace` to the link now, then patches until the returned function is called. */
 	join(send: Send): () => void;
+	/** Something outside HerdrState changed a terminal (its session extras): patch soon. */
+	touch(): void;
 	/** `workspace.sync`: the whole workspace again, to this link. */
 	resend(send: Send): void;
 	close(): void;
@@ -26,6 +28,10 @@ export interface WorkspaceFeedOptions {
 	hostName: string;
 	/** The line a terminal can be called on, if any (targets-hc). */
 	lineIdOf: (t: HerdrTerminal) => string | null;
+	/** The session view's fields of a terminal (design 05, 4.5), from SessionService. Default: a Claude terminal with a session label. */
+	extras?: (t: HerdrTerminal) => TermExtras;
+	/** Terminals not shown at all (a managed Codex App Server once its TUI runs). */
+	hidden?: (t: HerdrTerminal) => boolean;
 	patchEveryMs?: number;
 	trimBytes?: number;
 }
@@ -33,7 +39,11 @@ export interface WorkspaceFeedOptions {
 /** The session view is offered for Claude Code terminals Gjetr knows the transcript of (phase 2). */
 const LABEL_SESSION = 'obsidian-herdr.session';
 
-export function termOf(o: Pick<WorkspaceFeedOptions, 'state' | 'hostName' | 'lineIdOf'>, t: HerdrTerminal): Term {
+export type TermExtras = Partial<Pick<Term, 'session' | 'sessionWhy' | 'request'>>;
+
+const defaultExtras = (t: HerdrTerminal): TermExtras => (agentOf(t) === 'claude-code' && t.labels[LABEL_SESSION] ? { session: 'claude-code' } : {});
+
+export function termOf(o: Pick<WorkspaceFeedOptions, 'state' | 'hostName' | 'lineIdOf' | 'extras'>, t: HerdrTerminal): Term {
 	const { state } = o;
 	const agent = agentOf(t);
 	const seen = seenTurn(t);
@@ -58,7 +68,7 @@ export function termOf(o: Pick<WorkspaceFeedOptions, 'state' | 'hostName' | 'lin
 		pinned: state.pinned(t),
 		...(t.statusMs !== null ? { statusAt: new Date(t.statusMs).toISOString() } : {}),
 		...(lineId ? { lineId } : {}),
-		...(agent === 'claude-code' && t.labels[LABEL_SESSION] ? { session: 'claude-code' as const } : {}),
+		...(o.extras ?? defaultExtras)(t),
 		...(t.cols && t.rows ? { size: { cols: t.cols, rows: t.rows } } : {}),
 	};
 }
@@ -93,7 +103,7 @@ export function workspaceFeed(o: WorkspaceFeedOptions): WorkspaceFeed {
 
 	const currentTerms = () => {
 		const m = new Map<string, Term>();
-		for (const t of state.terminals()) if (t.state === 'live') m.set(t.address, termOf(o, t));
+		for (const t of state.terminals()) if (t.state === 'live' && !o.hidden?.(t)) m.set(t.address, termOf(o, t));
 		return m;
 	};
 
@@ -177,6 +187,9 @@ export function workspaceFeed(o: WorkspaceFeedOptions): WorkspaceFeed {
 			send(whole());
 			links.add(send);
 			return () => void links.delete(send);
+		},
+		touch() {
+			schedule();
 		},
 		resend(send) {
 			flush();

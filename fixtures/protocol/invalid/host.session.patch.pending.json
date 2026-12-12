@@ -1,0 +1,22 @@
+{
+  "v": 1,
+  "t": "session.patch",
+  "sessionKey": "claude:s",
+  "rev": 13,
+  "pending": {
+    "kind": "codex-command",
+    "id": "b1:1:0",
+    "answerable": {
+      "now": "yes",
+      "voice": true
+    },
+    "command": "/usr/bin/bash -lc 'npm test'",
+    "cwd": "/home/user/code/demo",
+    "reason": "Run the tests",
+    "decisions": [
+      "accept",
+      "decline"
+    ],
+    "state": "answered"
+  }
+}

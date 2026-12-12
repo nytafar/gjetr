@@ -1,0 +1,285 @@
+{
+  "v": 1,
+  "t": "session.snapshot",
+  "sessionKey": "codex:b1:th1",
+  "replaces": "codex:b1:new",
+  "addr": "t9",
+  "agent": "codex",
+  "rev": 1,
+  "info": {
+    "agent": "codex",
+    "agentVersion": "0.174.0",
+    "title": "hello second",
+    "cwd": "/home/user/code/demo",
+    "model": {
+      "current": {
+        "id": "gpt-5.4",
+        "label": "gpt-5.4"
+      },
+      "asOf": "live",
+      "options": [
+        {
+          "id": "gpt-5.4",
+          "label": "gpt-5.4"
+        },
+        {
+          "id": "gpt-5.4-mini",
+          "label": "gpt-5.4-mini"
+        }
+      ],
+      "scopes": [
+        "session"
+      ],
+      "enabled": true
+    },
+    "effort": {
+      "current": {
+        "id": "medium",
+        "label": "medium"
+      },
+      "asOf": "live",
+      "options": [
+        {
+          "id": "low",
+          "label": "low"
+        },
+        {
+          "id": "medium",
+          "label": "medium"
+        },
+        {
+          "id": "high",
+          "label": "high"
+        }
+      ],
+      "scopes": [
+        "session"
+      ],
+      "enabled": true
+    },
+    "mode": {
+      "current": {
+        "id": "ask",
+        "label": "ask"
+      },
+      "asOf": "live",
+      "options": [
+        {
+          "id": "ask",
+          "label": "ask"
+        },
+        {
+          "id": "auto-review",
+          "label": "auto-review"
+        },
+        {
+          "id": "read-only",
+          "label": "read-only"
+        },
+        {
+          "id": "full-access",
+          "label": "full-access"
+        }
+      ],
+      "scopes": [
+        "session"
+      ],
+      "enabled": true,
+      "confirm": {
+        "full-access": "Full tilgang lar Codex kjøre alt uten å spørre. Slå på?"
+      }
+    },
+    "context": {
+      "used": 18500,
+      "window": 258400,
+      "windowSource": "agent",
+      "warn": false
+    },
+    "limits": [
+      {
+        "name": "primary",
+        "usedPercent": 12.5
+      }
+    ]
+  },
+  "turns": [
+    {
+      "id": "u-0003",
+      "n": 3,
+      "prompt": null,
+      "items": [
+        {
+          "key": "text:a",
+          "t": "text",
+          "md": "xxxxxxxxxx",
+          "cut": {
+            "omitted": 120
+          }
+        },
+        {
+          "key": "thinking:b",
+          "t": "thinking",
+          "md": null
+        },
+        {
+          "key": "sources:c",
+          "t": "sources",
+          "query": "zod partialRecord",
+          "links": [
+            {
+              "url": "https://zod.dev/api",
+              "title": "Zod API"
+            }
+          ]
+        },
+        {
+          "key": "steer:d",
+          "t": "steer",
+          "text": "also check the styles",
+          "spoken": true
+        },
+        {
+          "key": "notice:e",
+          "t": "notice",
+          "text": "The issues are being filed.",
+          "tone": "recap",
+          "at": "2026-12-12T10:03:00.000Z"
+        },
+        {
+          "key": "compaction:f",
+          "t": "compaction",
+          "md": null,
+          "trigger": "auto",
+          "preTokens": 170000,
+          "postTokens": 9000
+        },
+        {
+          "key": "shell:g",
+          "t": "shell",
+          "command": "git status",
+          "stdout": "On branch main",
+          "stderr": ""
+        },
+        {
+          "key": "todo:h",
+          "t": "todo",
+          "explanation": "Plan",
+          "items": [
+            {
+              "text": "Write test",
+              "status": "completed"
+            },
+            {
+              "text": "Fix parser",
+              "status": "in_progress"
+            }
+          ]
+        },
+        {
+          "key": "asked:i",
+          "t": "asked",
+          "dismissed": false,
+          "questions": [
+            {
+              "header": "Lib",
+              "question": "Which library?",
+              "options": [
+                "zod",
+                "valibot"
+              ],
+              "chosen": [
+                "zod"
+              ]
+            }
+          ]
+        },
+        {
+          "key": "plan:j",
+          "t": "plan",
+          "md": "1. Do it",
+          "outcome": "rejected",
+          "feedback": "smaller steps"
+        },
+        {
+          "key": "diff:k",
+          "t": "diff",
+          "unified": "diff --git a/pf.txt b/pf.txt\n+hello\n",
+          "files": [
+            "pf.txt"
+          ]
+        },
+        {
+          "key": "image:l",
+          "t": "image",
+          "mediaType": "image/png",
+          "ref": "img-1"
+        },
+        {
+          "key": "g:m",
+          "t": "tools",
+          "state": "waiting",
+          "counts": {
+            "other": 1,
+            "mcp": 1
+          },
+          "failed": 0,
+          "more": 3,
+          "calls": [
+            {
+              "id": "m",
+              "kind": "other",
+              "name": "collabAgentToolCall",
+              "title": "collabAgentToolCall",
+              "status": "unknown",
+              "raw": "{\"type\":\"collabAgentToolCall\"}"
+            },
+            {
+              "id": "n",
+              "kind": "agent",
+              "name": "Task",
+              "title": "Explore the repo",
+              "status": "running",
+              "subagent": {
+                "label": "Explore",
+                "running": true,
+                "calls": 4,
+                "latest": "Read src/a.ts"
+              }
+            },
+            {
+              "id": "o",
+              "kind": "mcp",
+              "name": "mcpToolCall",
+              "title": "github · search",
+              "status": "declined",
+              "continues": "n"
+            }
+          ]
+        }
+      ],
+      "live": false,
+      "outcome": "aborted",
+      "waitedMs": 18000,
+      "backgroundRunning": 1
+    }
+  ],
+  "earlier": "unknown",
+  "pending": {
+    "kind": "codex-command",
+    "id": "b1:1:0",
+    "answerable": {
+      "now": "yes",
+      "voice": true
+    },
+    "command": "/usr/bin/bash -lc 'npm test'",
+    "cwd": "/home/user/code/demo",
+    "reason": "Run the tests",
+    "decisions": [
+      "accept",
+      "decline"
+    ],
+    "state": "open"
+  },
+  "rows": [],
+  "problem": "App Server stoppet"
+}

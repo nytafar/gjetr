@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "t": "error",
+  "reqId": "r5",
+  "code": "tap-required",
+  "message": "Du må svare i appen eller i varselet",
+  "fatal": false
+}

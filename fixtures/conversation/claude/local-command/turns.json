@@ -1,0 +1,25 @@
+{
+  "turns": [
+    {
+      "id": "u9",
+      "n": 1,
+      "prompt": {
+        "text": "/model opus"
+      },
+      "items": [],
+      "live": true,
+      "startedAt": "2026-09-15T09:50:01.000Z"
+    }
+  ],
+  "earlier": 0,
+  "removed": [],
+  "facts": {
+    "model": {
+      "value": "Opus 5",
+      "asOf": "command"
+    }
+  },
+  "raw": {},
+  "pending": null,
+  "inAgent": []
+}

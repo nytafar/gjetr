@@ -1,0 +1,52 @@
+{
+  "turns": [
+    {
+      "id": "u1",
+      "n": 1,
+      "prompt": {
+        "text": "Start the long job"
+      },
+      "items": [
+        {
+          "key": "text:msg_1",
+          "t": "text",
+          "md": "Starting it."
+        },
+        {
+          "key": "steer:at1",
+          "t": "steer",
+          "text": "again"
+        },
+        {
+          "key": "text:msg_2",
+          "t": "text",
+          "md": "Done twice."
+        }
+      ],
+      "live": false,
+      "startedAt": "2026-09-15T11:00:00.000Z"
+    },
+    {
+      "id": "u2",
+      "n": 2,
+      "prompt": {
+        "text": "again"
+      },
+      "items": [
+        {
+          "key": "text:msg_3",
+          "t": "text",
+          "md": "Doing it once more."
+        }
+      ],
+      "live": true,
+      "startedAt": "2026-09-15T11:05:00.000Z"
+    }
+  ],
+  "earlier": 0,
+  "removed": [],
+  "facts": {},
+  "raw": {},
+  "pending": null,
+  "inAgent": []
+}

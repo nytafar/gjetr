@@ -1,0 +1,101 @@
+{
+  "v": 1,
+  "t": "session.snapshot",
+  "sessionKey": "codex:6f1c2d3e-0000-4000-8000-00000000f1r5:new",
+  "addr": "t8",
+  "agent": "codex",
+  "rev": 0,
+  "info": {
+    "agent": "codex",
+    "agentVersion": "0.174.0",
+    "cwd": "/home/user/code/demo",
+    "model": {
+      "current": {
+        "id": "gpt-5.4",
+        "label": "gpt-5.4"
+      },
+      "asOf": "live",
+      "options": [
+        {
+          "id": "gpt-5.4",
+          "label": "gpt-5.4"
+        },
+        {
+          "id": "gpt-5.4-mini",
+          "label": "gpt-5.4-mini"
+        }
+      ],
+      "scopes": [
+        "session"
+      ],
+      "enabled": true
+    },
+    "effort": {
+      "current": {
+        "id": "medium",
+        "label": "medium"
+      },
+      "asOf": "live",
+      "options": [
+        {
+          "id": "low",
+          "label": "low"
+        },
+        {
+          "id": "medium",
+          "label": "medium"
+        },
+        {
+          "id": "high",
+          "label": "high"
+        }
+      ],
+      "scopes": [
+        "session"
+      ],
+      "enabled": true
+    },
+    "mode": {
+      "current": {
+        "id": "ask",
+        "label": "Spør"
+      },
+      "asOf": "live",
+      "options": [
+        {
+          "id": "ask",
+          "label": "Spør"
+        },
+        {
+          "id": "auto-review",
+          "label": "Godkjenn for meg"
+        },
+        {
+          "id": "read-only",
+          "label": "Bare les"
+        },
+        {
+          "id": "full-access",
+          "label": "Full tilgang"
+        }
+      ],
+      "scopes": [
+        "session"
+      ],
+      "enabled": true,
+      "confirm": {
+        "full-access": "Full tilgang lar Codex kjøre alt uten å spørre. Slå på?"
+      }
+    },
+    "context": {
+      "used": 18500,
+      "window": 258400,
+      "windowSource": "agent",
+      "warn": false
+    }
+  },
+  "turns": [],
+  "earlier": 0,
+  "pending": null,
+  "rows": []
+}

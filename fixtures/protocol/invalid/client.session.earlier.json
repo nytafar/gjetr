@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "t": "session.earlier",
+  "reqId": "r2",
+  "sessionKey": "claude:s",
+  "before": "u-0001",
+  "turns": 0
+}

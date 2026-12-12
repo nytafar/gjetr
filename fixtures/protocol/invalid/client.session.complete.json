@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "t": "session.complete",
+  "reqId": "r8",
+  "sessionKey": "claude:s",
+  "trigger": "#",
+  "query": "rev"
+}

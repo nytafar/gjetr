@@ -1,0 +1,13 @@
+{
+  "turns": [],
+  "earlier": 0,
+  "removed": [],
+  "facts": {},
+  "raw": {
+    "sidechain:user": 1,
+    "sidechain:attachment": 10,
+    "sidechain:assistant": 1
+  },
+  "pending": null,
+  "inAgent": []
+}

@@ -44,7 +44,7 @@ describe('gjetr-live serve --fake', () => {
 		link.onBinary((d) => frames.push(d));
 		link.send(clientMessage({ t: 'hello', protocols: [1], app: { name: 'test', version: '0' }, features: ['workspace', 'term', 'session'] }));
 		const welcome = await until(() => inbox.find((m) => m.t === 'welcome'));
-		expect(welcome.t === 'welcome' && welcome.features).toEqual(['workspace', 'term']);
+		expect(welcome.t === 'welcome' && welcome.features).toEqual(['workspace', 'term', 'session']);
 		const ws = await until(() => inbox.find((m) => m.t === 'workspace' && m.terms.length > 0));
 		expect(ws.t === 'workspace' && ws.spaces.map((s) => s.name)).toEqual(['hvelv', 'gjetr']);
 		expect(welcome.t === 'welcome' && welcome.snapshot.lines.map((l) => l.id)).toContain('hc:t1');
@@ -58,6 +58,26 @@ describe('gjetr-live serve --fake', () => {
 		link.send(clientMessage({ t: 'term.detach', streamId: 1 }));
 		await until(() => inbox.find((m) => m.t === 'term.closed'));
 		link.close();
+	});
+
+	it('a phase 1 link (no session feature) gets the workspace in the shape it can decode', async () => {
+		const { token } = new DeviceRegistry(join(state, 'devices.json')).add('Old phone', 'phone');
+		host = await serve({ fake: true, hosts: ['127.0.0.1'], port: 0, config: DEFAULT_CONFIG, log: () => {} });
+		const connect = async (features: string[]) => {
+			const link = await wsConnect()(formatEndpoint(host!.endpoints[0]!, token), { kind: 'phone', name: 'x' });
+			const inbox: HostMessage[] = [];
+			link.onMessage((m) => inbox.push(m));
+			link.send(clientMessage({ t: 'hello', protocols: [1], app: { name: 'test', version: '0' }, features: features as never }));
+			const ws = await until(() => inbox.find((m) => m.t === 'workspace' && m.terms.length > 0));
+			link.close();
+			return ws.t === 'workspace' ? ws.terms : [];
+		};
+		const old = await connect(['workspace', 'term']);
+		expect(new Set(old.map((t) => t.session))).toEqual(new Set([undefined, 'claude-code']));
+		expect(old.some((t) => t.request || t.sessionWhy)).toBe(false);
+		const now = await connect(['workspace', 'term', 'session']);
+		expect(now.some((t) => t.session === 'codex')).toBe(true);
+		expect(now.some((t) => t.request)).toBe(true);
 	});
 
 	it('a paired phone completes a call with the demo script; the log has the utterances (0600)', async () => {

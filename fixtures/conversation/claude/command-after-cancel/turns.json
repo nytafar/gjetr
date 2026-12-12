@@ -1,0 +1,64 @@
+{
+  "turns": [
+    {
+      "id": "cade618e-248a-48e8-91ab-6ec92279e06f",
+      "n": 1,
+      "prompt": {
+        "text": "first draft",
+        "mode": "auto"
+      },
+      "items": [],
+      "live": false,
+      "startedAt": "2026-09-26T06:19:04.574Z"
+    },
+    {
+      "id": "a9da4a97-d54a-479e-8506-ba222565e706",
+      "n": 2,
+      "prompt": {
+        "text": "second draft",
+        "mode": "auto"
+      },
+      "items": [],
+      "live": false,
+      "startedAt": "2026-09-26T06:24:46.990Z"
+    },
+    {
+      "id": "df73abd1-ac8e-4ea4-ab11-34a85ab949cc",
+      "n": 3,
+      "prompt": {
+        "text": "/model"
+      },
+      "items": [],
+      "live": false,
+      "startedAt": "2026-09-26T06:25:15.309Z"
+    },
+    {
+      "id": "3fc4e61e-a4f2-4ea1-bf16-92f4ec8b0353",
+      "n": 4,
+      "prompt": {
+        "text": "next",
+        "mode": "auto"
+      },
+      "items": [],
+      "live": true,
+      "startedAt": "2026-09-26T06:25:20.707Z"
+    }
+  ],
+  "earlier": 0,
+  "removed": [],
+  "facts": {
+    "version": "2.1.281",
+    "cwd": "/home/user/project",
+    "mode": {
+      "value": "auto",
+      "asOf": "prompt"
+    },
+    "model": {
+      "value": "Opus 5.5 (1M context)",
+      "asOf": "command"
+    }
+  },
+  "raw": {},
+  "pending": null,
+  "inAgent": []
+}

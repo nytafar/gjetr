@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "t": "session.patch",
+  "sessionKey": "claude:s",
+  "rev": 13,
+  "turns": [
+    {
+      "head": {
+        "live": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "turns": [
+    {
+      "id": "u1",
+      "n": 1,
+      "prompt": {
+        "text": "Summarise the native view design for me"
+      },
+      "items": [
+        {
+          "key": "text:msg_1",
+          "t": "text",
+          "md": "The design settles two seams."
+        }
+      ],
+      "live": true,
+      "startedAt": "2026-09-15T09:00:00.000Z"
+    }
+  ],
+  "earlier": 0,
+  "removed": [],
+  "facts": {
+    "cwd": "/home/user/notes"
+  },
+  "raw": {},
+  "pending": null,
+  "inAgent": []
+}

@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "t": "session.patch",
+  "sessionKey": "codex:b1:th1",
+  "rev": 3,
+  "pending": {
+    "kind": "other",
+    "id": "other:abc",
+    "answerable": {
+      "now": "terminal",
+      "voice": true
+    },
+    "label": "Codex vil endre filer",
+    "msg": "approve file change"
+  }
+}

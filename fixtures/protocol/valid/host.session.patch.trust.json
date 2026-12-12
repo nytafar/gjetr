@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "t": "session.patch",
+  "sessionKey": "claude:s",
+  "rev": 16,
+  "pending": {
+    "kind": "trust",
+    "id": "trust:/home/user/code/new",
+    "answerable": {
+      "now": "yes",
+      "voice": true
+    },
+    "folder": "/home/user/code/new"
+  },
+  "problem": "Kan ikke lese transkriptet: not_found"
+}

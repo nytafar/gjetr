@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "t": "session.setting",
+  "reqId": "r7",
+  "sessionKey": "codex:b1:th1",
+  "setting": "theme",
+  "value": "dark",
+  "scope": "session"
+}

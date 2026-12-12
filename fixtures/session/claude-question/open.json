@@ -1,0 +1,196 @@
+{
+  "v": 1,
+  "t": "session.snapshot",
+  "sessionKey": "claude:00000000-0000-4000-8000-0000000000c2",
+  "addr": "t7",
+  "agent": "claude-code",
+  "rev": 7,
+  "info": {
+    "agent": "claude-code",
+    "agentVersion": "2.1.318",
+    "title": "Input validation",
+    "cwd": "/home/user/code/demo",
+    "branch": "main",
+    "model": {
+      "current": {
+        "id": "claude-opus-4-5",
+        "label": "claude-opus-4-5"
+      },
+      "asOf": "live",
+      "options": [
+        {
+          "id": "claude-opus-4-5",
+          "label": "claude-opus-4-5"
+        },
+        {
+          "id": "claude-sonnet-4-5",
+          "label": "claude-sonnet-4-5"
+        },
+        {
+          "id": "claude-haiku-4-5",
+          "label": "claude-haiku-4-5"
+        }
+      ],
+      "scopes": [
+        "session"
+      ],
+      "enabled": false,
+      "why": "Endres i fase 3"
+    },
+    "effort": {
+      "current": {
+        "id": "high",
+        "label": "high"
+      },
+      "asOf": "live",
+      "options": [
+        {
+          "id": "low",
+          "label": "low"
+        },
+        {
+          "id": "medium",
+          "label": "medium"
+        },
+        {
+          "id": "high",
+          "label": "high"
+        },
+        {
+          "id": "xhigh",
+          "label": "xhigh"
+        },
+        {
+          "id": "max",
+          "label": "max"
+        }
+      ],
+      "scopes": [
+        "session"
+      ],
+      "enabled": false,
+      "why": "Endres i fase 3"
+    },
+    "mode": {
+      "current": {
+        "id": "default",
+        "label": "default"
+      },
+      "asOf": "live",
+      "options": [
+        {
+          "id": "default",
+          "label": "default"
+        },
+        {
+          "id": "acceptEdits",
+          "label": "acceptEdits"
+        },
+        {
+          "id": "plan",
+          "label": "plan"
+        },
+        {
+          "id": "auto",
+          "label": "auto"
+        }
+      ],
+      "scopes": [
+        "session"
+      ],
+      "enabled": false,
+      "why": "Endres i fase 3"
+    },
+    "context": {
+      "used": 23000,
+      "window": 200000,
+      "windowSource": "runtime",
+      "warn": false
+    }
+  },
+  "turns": [
+    {
+      "id": "u-c2-1",
+      "n": 1,
+      "prompt": {
+        "text": "Add input validation to the API"
+      },
+      "items": [
+        {
+          "key": "g:tu-q0",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "search": 1
+          },
+          "failed": 0,
+          "calls": [
+            {
+              "id": "tu-q0",
+              "kind": "search",
+              "name": "Grep",
+              "title": "validate",
+              "status": "done"
+            }
+          ],
+          "durationMs": 900
+        },
+        {
+          "key": "text:m1",
+          "t": "text",
+          "md": "Two libraries would fit. I will ask which one you want."
+        },
+        {
+          "key": "g:tu-q1",
+          "t": "tools",
+          "state": "waiting",
+          "counts": {
+            "question": 1
+          },
+          "failed": 0,
+          "calls": [
+            {
+              "id": "tu-q1",
+              "kind": "question",
+              "name": "AskUserQuestion",
+              "title": "Which validation library?",
+              "status": "pending"
+            }
+          ]
+        }
+      ],
+      "live": true,
+      "startedAt": "2026-12-12T10:00:00.000Z"
+    }
+  ],
+  "earlier": 0,
+  "pending": {
+    "kind": "question",
+    "id": "tu-q1",
+    "answerable": {
+      "now": "later",
+      "why": "Svar herfra kommer i fase 3. Svar i terminalen.",
+      "voice": true
+    },
+    "allowOther": true,
+    "questions": [
+      {
+        "header": "Library",
+        "question": "Which validation library?",
+        "multiSelect": false,
+        "options": [
+          {
+            "label": "zod",
+            "description": "Schema first, inferred types",
+            "recommended": true
+          },
+          {
+            "label": "valibot",
+            "description": "Smaller bundle"
+          }
+        ]
+      }
+    ]
+  },
+  "rows": []
+}

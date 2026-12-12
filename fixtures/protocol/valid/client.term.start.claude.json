@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "t": "term.start",
+  "reqId": "r12",
+  "machine": "mac",
+  "cwd": "/Users/user/app",
+  "agent": "claude",
+  "prompt": "Read the README"
+}

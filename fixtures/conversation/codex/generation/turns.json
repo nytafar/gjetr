@@ -1,0 +1,380 @@
+{
+  "turns": [
+    {
+      "id": "01a24cb7-5ec6-7c73-9fbc-632c586d9d96",
+      "n": 1,
+      "prompt": {
+        "text": "hello first"
+      },
+      "items": [
+        {
+          "key": "text:msg-3",
+          "t": "text",
+          "md": "ok hello first"
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-06T18:56:55.000Z",
+      "endedAt": "2026-12-06T18:56:55.000Z",
+      "workedMs": 26
+    },
+    {
+      "id": "01a24cb7-6aa4-7b13-ab45-6bb7f0ebdf68",
+      "n": 2,
+      "prompt": {
+        "text": "hello second"
+      },
+      "items": [
+        {
+          "key": "text:msg-4",
+          "t": "text",
+          "md": "ok hello second"
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-06T18:56:58.000Z",
+      "endedAt": "2026-12-06T18:56:58.000Z",
+      "workedMs": 18
+    },
+    {
+      "id": "01a24cb7-6abf-7561-acab-12ce5af9ad96",
+      "n": 3,
+      "prompt": {
+        "text": "run h1"
+      },
+      "items": [
+        {
+          "key": "g:call-h1-5",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "command": 1
+          },
+          "failed": 0,
+          "durationMs": 166,
+          "calls": [
+            {
+              "id": "call-h1-5",
+              "kind": "command",
+              "name": "commandExecution",
+              "title": "/usr/bin/bash -lc 'echo h1 >> /rig/count && echo 42'",
+              "status": "done",
+              "exitCode": 0,
+              "durationMs": 0,
+              "output": "42\n"
+            }
+          ]
+        },
+        {
+          "key": "text:msg-7",
+          "t": "text",
+          "md": "done call-h1-5"
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-06T18:56:58.000Z",
+      "endedAt": "2026-12-06T18:56:58.000Z",
+      "workedMs": 224
+    },
+    {
+      "id": "01a24cb7-6cd3-7e52-8906-73704f076856",
+      "n": 4,
+      "prompt": {
+        "text": "run h2"
+      },
+      "items": [
+        {
+          "key": "g:call-h2-8",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "command": 1
+          },
+          "failed": 0,
+          "durationMs": 2358,
+          "calls": [
+            {
+              "id": "call-h2-8",
+              "kind": "command",
+              "name": "commandExecution",
+              "title": "/usr/bin/bash -lc 'echo h2 >> /rig/count && echo 42'",
+              "status": "done",
+              "exitCode": 0,
+              "durationMs": 0,
+              "output": "42\n"
+            }
+          ]
+        },
+        {
+          "key": "text:msg-9",
+          "t": "text",
+          "md": "done call-h2-8"
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-06T18:56:59.000Z",
+      "endedAt": "2026-12-06T18:57:01.000Z",
+      "workedMs": 2404
+    },
+    {
+      "id": "01a24cb7-7975-78e0-ab2f-597d091127b3",
+      "n": 5,
+      "prompt": {
+        "text": "run h3"
+      },
+      "items": [
+        {
+          "key": "g:call-h3-10",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "command": 1
+          },
+          "failed": 0,
+          "durationMs": 189,
+          "calls": [
+            {
+              "id": "call-h3-10",
+              "kind": "command",
+              "name": "commandExecution",
+              "title": "/usr/bin/bash -lc 'echo h3 >> /rig/count && echo 42'",
+              "status": "done",
+              "exitCode": 0,
+              "durationMs": 0,
+              "output": "42\n"
+            }
+          ]
+        },
+        {
+          "key": "text:msg-11",
+          "t": "text",
+          "md": "done call-h3-10"
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-06T18:57:02.000Z",
+      "endedAt": "2026-12-06T18:57:02.000Z",
+      "workedMs": 235
+    },
+    {
+      "id": "01a24cb7-7b94-7c61-ad2f-36ce46026459",
+      "n": 6,
+      "prompt": {
+        "text": "run g3"
+      },
+      "items": [
+        {
+          "key": "g:call-g3-12",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "command": 1
+          },
+          "failed": 0,
+          "durationMs": 376,
+          "calls": [
+            {
+              "id": "call-g3-12",
+              "kind": "command",
+              "name": "commandExecution",
+              "title": "/usr/bin/bash -lc 'echo g3 >> /rig/count && echo 42'",
+              "status": "done",
+              "exitCode": 0,
+              "durationMs": 0,
+              "output": "42\n"
+            }
+          ]
+        },
+        {
+          "key": "text:msg-13",
+          "t": "text",
+          "md": "done call-g3-12"
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-06T18:57:02.000Z",
+      "endedAt": "2026-12-06T18:57:03.000Z",
+      "workedMs": 421
+    },
+    {
+      "id": "01a24cb7-7d41-7fd0-aeb9-8fb0425fb805",
+      "n": 7,
+      "prompt": {
+        "text": "run g3b"
+      },
+      "items": [
+        {
+          "key": "g:call-g3b-14",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "command": 1
+          },
+          "failed": 0,
+          "durationMs": 367,
+          "calls": [
+            {
+              "id": "call-g3b-14",
+              "kind": "command",
+              "name": "commandExecution",
+              "title": "/usr/bin/bash -lc 'echo g3b >> /rig/count && echo 42'",
+              "status": "done",
+              "exitCode": 0,
+              "durationMs": 0,
+              "output": "42\n"
+            }
+          ]
+        },
+        {
+          "key": "text:msg-15",
+          "t": "text",
+          "md": "done call-g3b-14"
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-06T18:57:03.000Z",
+      "endedAt": "2026-12-06T18:57:03.000Z",
+      "workedMs": 411
+    },
+    {
+      "id": "01a24cb7-f3f5-7c80-894f-dd8562664195",
+      "n": 8,
+      "prompt": {
+        "text": "slow s2"
+      },
+      "items": [
+        {
+          "key": "text:msg-28",
+          "t": "text",
+          "md": "ok steered text"
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-06T18:57:33.000Z",
+      "endedAt": "2026-12-06T18:57:33.000Z",
+      "workedMs": 230
+    },
+    {
+      "id": "01a24cb7-f4df-7790-89b2-6cd9a131bced",
+      "n": 9,
+      "prompt": {
+        "text": "slow s3"
+      },
+      "items": [
+        {
+          "key": "text:msg-30",
+          "t": "text",
+          "md": "ok second while running"
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-06T18:57:33.000Z",
+      "endedAt": "2026-12-06T18:57:34.000Z",
+      "workedMs": 227
+    },
+    {
+      "id": "01a24cb7-f5c5-7550-a3ae-52857779e0f7",
+      "n": 10,
+      "prompt": {
+        "text": "patch pf"
+      },
+      "items": [
+        {
+          "key": "text:msg-32",
+          "t": "text",
+          "md": "done call-pf-31"
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-06T18:57:34.000Z",
+      "endedAt": "2026-12-06T18:57:34.000Z",
+      "workedMs": 208
+    },
+    {
+      "id": "01a24cb8-0548-7cc2-9dc4-81c8e2e1704e",
+      "n": 11,
+      "prompt": {
+        "text": "run gen2"
+      },
+      "items": [
+        {
+          "key": "g:call-gen2-33",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "command": 1
+          },
+          "failed": 0,
+          "durationMs": 163,
+          "calls": [
+            {
+              "id": "call-gen2-33",
+              "kind": "command",
+              "name": "commandExecution",
+              "title": "/usr/bin/bash -lc 'echo gen2 >> /rig/count && echo 42'",
+              "status": "done",
+              "exitCode": 0,
+              "durationMs": 0,
+              "output": "42\n"
+            }
+          ]
+        },
+        {
+          "key": "text:msg-34",
+          "t": "text",
+          "md": "done call-gen2-33"
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-06T18:57:38.000Z",
+      "endedAt": "2026-12-06T18:57:38.000Z",
+      "workedMs": 220
+    }
+  ],
+  "earlier": 0,
+  "facts": {
+    "title": "hello second",
+    "cwd": "/rig/work space",
+    "version": "0.174.0",
+    "model": {
+      "value": "mock-model",
+      "asOf": "live"
+    },
+    "codexMode": {
+      "approvalPolicy": "on-request",
+      "sandbox": "dangerFullAccess",
+      "reviewer": "user"
+    },
+    "context": {
+      "used": 0,
+      "window": 258400,
+      "windowSource": "agent"
+    }
+  },
+  "raw": {},
+  "pending": null,
+  "landed": [
+    "intent-e9d7e2cb-634a-4c87-9def-a679f6c2f4a6",
+    "intent-f9725564-ee4d-42a5-846d-c48e09a1e131",
+    "intent-2cd0b8a2-c997-4b98-8c8f-d1eb0650e206",
+    "intent-ae6c2d05-5aa7-4ee5-b2d0-60dc577334e5",
+    "intent-f0854279-80c6-4e9f-88e8-0cf72265cc1c",
+    "intent-07a87cb4-0ab3-4b99-9628-7c7f975bc73b",
+    "intent-8e09eb83-f984-44f3-86fe-8ab5a89ebcdf",
+    "intent-85e70ac7-f4e8-4577-ae6d-62446ece24e3",
+    "intent-dcf016e7-feae-463f-9970-3aa03609fcc1",
+    "intent-e281d7fa-09ff-4f15-8e4b-f8b65bb19337",
+    "intent-34af2913-fd57-4d97-9b00-89e14ae31d45"
+  ]
+}

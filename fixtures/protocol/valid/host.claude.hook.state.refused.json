@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "t": "claude.hook.state",
+  "reqId": "r14",
+  "machine": "box",
+  "state": "refused",
+  "settingsPath": "/home/user/.claude/settings.json",
+  "why": "it is not valid JSON"
+}

@@ -1,0 +1,40 @@
+{
+  "turns": [
+    {
+      "id": "u2",
+      "n": 1,
+      "prompt": {
+        "text": "Start afresh",
+        "mode": "auto"
+      },
+      "items": [
+        {
+          "key": "text:msg_2",
+          "t": "text",
+          "md": "A clean slate."
+        }
+      ],
+      "live": true,
+      "startedAt": "2026-10-15T13:38:42.000Z"
+    }
+  ],
+  "earlier": 0,
+  "removed": [
+    "u1"
+  ],
+  "facts": {
+    "version": "2.1.286",
+    "cwd": "/home/user/project",
+    "mode": {
+      "value": "auto",
+      "asOf": "prompt"
+    },
+    "model": {
+      "value": "claude-opus-5-5",
+      "asOf": "reply"
+    }
+  },
+  "raw": {},
+  "pending": null,
+  "inAgent": []
+}

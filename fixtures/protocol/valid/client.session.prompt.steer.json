@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "t": "session.prompt",
+  "reqId": "r3",
+  "sessionKey": "codex:b1:th1",
+  "promptId": "p-2",
+  "text": "also check the styles",
+  "when": "steer"
+}

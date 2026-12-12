@@ -2,6 +2,7 @@
 // JSON text messages. Every message has `v: 1` and `t`. Unknown `t` and unknown fields are
 // ignored by receivers, so additions do not bump the version.
 import { z } from 'zod';
+import { Cut, PendingRequest, PromptRow, RequestKind, SessionInfo, Turn, TurnPatch, WaitingAnswer } from '@gjetr-live/conversation';
 
 export const PROTOCOL = 1;
 export const MAX_MESSAGE_BYTES = 256 * 1024;
@@ -116,8 +117,12 @@ export const Term = z.object({
 	statusAt: z.string().optional(),
 	/** = LineInfo.id when it can be called. */
 	lineId: id.optional(),
-	/** Has a session label and a known format: the session view is offered (phase 2). */
-	session: z.literal('claude-code').optional(),
+	/** The session view (Økt) is offered, for this agent (design 05, 4.5). */
+	session: z.enum(['claude-code', 'codex']).optional(),
+	/** Why the session view is not offered, when the agent is known. */
+	sessionWhy: z.string().max(400).optional(),
+	/** The agent waits on a request (design 05, 4.8). decidable: approve/deny can answer it from here (term.decide). */
+	request: z.object({ id: z.string().min(1).max(300), kind: RequestKind, summary: z.string().max(400), decidable: z.boolean() }).optional(),
 	size: z.object({ cols: count, rows: count }).optional(),
 });
 
@@ -221,13 +226,136 @@ export const TermClosed = m('term.closed', {
 	signal: z.string().nullable().optional(),
 });
 
+// ---------- design 05: the session view (Økt), start and stop, focus, approval setting ----------
+// Feature `session` (session.*, term.start/stop/decide, host.setting, claude.hook); feature `ui` (ui.focus).
+
+const sessionKey = z.string().min(1).max(400);
+const turnCount = z.number().int().min(1).max(50);
+const earlier = z.union([count, z.literal('unknown')]);
+const promptText = z.string().min(1).max(100_000);
+/** The agents `term.start` starts. codex: managed Codex (App Server + TUI, has Økt); codex-plain: Codex in a plain terminal (no Økt). */
+export const StartAgent = z.enum(['claude', 'codex', 'codex-plain', 'shell']);
+export const UiView = z.enum(['workspace', 'agents', 'terminal', 'session', 'cos', 'call']);
+
+/** → session.snapshot (with reqId) | error{no-session | unknown-terminal | too-many-sessions}. turns: default 20. */
+export const SessionOpen = m('session.open', { reqId: id, addr, turns: turnCount.optional() });
+export const SessionClose = m('session.close', { sessionKey });
+/** → session.page. `before`: the oldest turn id the client holds. */
+export const SessionEarlier = m('session.earlier', { reqId: id, sessionKey, before: id, turns: turnCount });
+/** → ack (the row shows in patches) | error{busy | not-working | blocked | stale}. now: idle/done; steer: into the running turn; queue: phase 3. */
+export const SessionPrompt = m('session.prompt', { reqId: id, sessionKey, promptId: id, text: promptText, when: z.enum(['now', 'steer', 'queue']) });
+/** → ack | error. retry/send-anyway on unconfirmed and failed rows; edit/discard/send-now: phase 3. */
+export const SessionQueue = m('session.queue', { reqId: id, sessionKey, promptId: id, action: z.enum(['edit', 'discard', 'send-now', 'retry', 'send-anyway']) });
+/** → session.answered | error{request-gone | unsupported | tap-required}. */
+export const SessionAnswer = m('session.answer', { reqId: id, sessionKey, requestId: z.string().min(1).max(300), answer: WaitingAnswer });
+/** → ack. */
+export const SessionInterrupt = m('session.interrupt', { reqId: id, sessionKey });
+/** → ack once the agent took it (info shows it) | error{unsupported}. */
+export const SessionSetting = m('session.setting', { reqId: id, sessionKey, setting: z.enum(['model', 'effort', 'mode']), value: z.string().min(1).max(200), scope: z.enum(['session', 'default']) });
+/** Phase 3: → session.completions. */
+export const SessionComplete = m('session.complete', { reqId: id, sessionKey, trigger: z.enum(['/', '@']), query: z.string().max(400) });
+/** Phase 3: the full text of an item → session.itemData. */
+export const SessionItem = m('session.item', { reqId: id, sessionKey, turnId: id, key: id, callId: id.optional() });
+/** From a notification's Approve/Deny → session.answered | error{request-gone}. */
+export const TermDecide = m('term.decide', { reqId: id, addr, requestId: z.string().min(1).max(300), decision: z.enum(['approve', 'deny']) });
+/** «Krev trykk for godkjenning» → host.settings to every link, and ack. */
+export const HostSetting = m('host.setting', { reqId: id, requireTap: z.boolean() });
+/** → term.started | error. machine: omitted = the host's own. prompt: Claude's first message (managed Codex takes its first message through session.prompt). */
+export const TermStart = m('term.start', {
+	reqId: id,
+	machine: z.string().min(1).max(100).optional(),
+	cwd: z.string().min(1).max(4096),
+	agent: StartAgent,
+	spaceId: z.string().min(1).max(200).optional(),
+	name: z.string().min(1).max(32).optional(),
+	prompt: promptText.optional(),
+});
+/** → ack. kill = kill, then remove. */
+export const TermStop = m('term.stop', { reqId: id, addr, how: z.enum(['interrupt', 'kill']) });
+/** What is in the middle of the screen (sent after 300 ms of quiet). Session view: the top visible turn, the card shown, following. */
+export const UiFocus = m('ui.focus', {
+	rev: count,
+	view: UiView,
+	addr: addr.optional(),
+	lineId: id.optional(),
+	turnId: id.optional(),
+	requestId: z.string().min(1).max(300).optional(),
+	following: z.boolean().optional(),
+});
+/** The Claude session hook (ADR-0006 label) on a machine: check, or install with Lasse's consent → claude.hook.state. */
+export const ClaudeHook = m('claude.hook', { reqId: id, machine: z.string().min(1).max(100).optional(), action: z.enum(['check', 'install']) });
+
+export const SessionSnapshot = m('session.snapshot', {
+	reqId: id.optional(),
+	sessionKey,
+	/** Rotation (/clear, --resume, a new thread): the key this one replaces. */
+	replaces: sessionKey.optional(),
+	addr,
+	agent: z.enum(['claude-code', 'codex']),
+	rev: count,
+	info: SessionInfo,
+	turns: z.array(Turn),
+	earlier,
+	pending: PendingRequest.nullable(),
+	rows: z.array(PromptRow),
+	problem: z.string().max(400).optional(),
+});
+/** Applies only when rev is exactly one above the client's; otherwise session.open again. */
+export const SessionPatch = m('session.patch', {
+	sessionKey,
+	rev: count,
+	turns: z.array(TurnPatch).optional(),
+	removed: z.array(id).optional(),
+	info: SessionInfo.optional(),
+	pending: PendingRequest.nullable().optional(),
+	rows: z.array(PromptRow).optional(),
+	earlier: earlier.optional(),
+	problem: z.string().max(400).nullable().optional(),
+});
+export const SessionPage = m('session.page', { reqId: id, sessionKey, turns: z.array(Turn), earlier });
+export const SessionAnswered = m('session.answered', {
+	reqId: id,
+	ok: z.boolean(),
+	/** What was sent, in words: «Tillat (accept)». */
+	sent: z.string().max(400).optional(),
+	outcome: z.enum(['sent', 'refused', 'gone', 'uncertain']).optional(),
+	error: z.string().max(400).optional(),
+});
+export const SessionClosed = m('session.closed', { sessionKey, reason: z.enum(['no-session', 'exited', 'switched', 'host']) });
+export const SessionCompletions = m('session.completions', {
+	reqId: id,
+	items: z.array(z.object({ insert: z.string(), label: z.string(), detail: z.string().optional(), scope: z.string().optional() })).max(200),
+});
+export const SessionItemData = m('session.itemData', { reqId: id, text: z.string(), cut: Cut.optional() });
+/** At welcome (feature session) and on every change. */
+export const HostSettings = m('host.settings', { requireTap: z.boolean() });
+export const TermStarted = m('term.started', { reqId: id, addr, lineId: id.optional() });
+export const ClaudeHookState = m('claude.hook.state', {
+	reqId: id,
+	machine: z.string(),
+	/** installed: ours (or Gjetr Obsidian's) is there and current; outdated: an older one; missing: none; refused: the settings file cannot be changed safely (why). */
+	state: z.enum(['installed', 'outdated', 'missing', 'refused', 'unavailable']),
+	settingsPath: z.string().optional(),
+	scriptPath: z.string().optional(),
+	why: z.string().max(400).optional(),
+});
+
+/** Error codes of the session feature (`error{reqId, code}`). */
+export const SESSION_ERRORS = [
+	'unknown-terminal', 'no-session', 'busy', 'not-working', 'blocked', 'tap-required', 'request-gone', 'unsupported', 'stale', 'too-many-sessions', 'unavailable',
+] as const;
+
 export const ClientMessage = z.discriminatedUnion('t', [
 	Hello, Sync, CallStart, CallStateMsg, CallEnd, LineSend, LineRead, LineHistoryRequest, LineHeard,
 	WorkspaceSync, TermLooking, TermMark, TermAttach, TermDetach,
+	SessionOpen, SessionClose, SessionEarlier, SessionPrompt, SessionQueue, SessionAnswer, SessionInterrupt, SessionSetting,
+	SessionComplete, SessionItem, TermDecide, HostSetting, TermStart, TermStop, UiFocus, ClaudeHook,
 ]);
 export const HostMessage = z.discriminatedUnion('t', [
 	Welcome, SnapshotMsg, Lines, CallAccepted, CallRejected, CallEnded, EventMsg, ErrorMsg, LineScreen, LineHistory,
 	Ack, Workspace, WorkspacePatch, TermAttached, TermClosed,
+	SessionSnapshot, SessionPatch, SessionPage, SessionAnswered, SessionClosed, SessionCompletions, SessionItemData,
+	HostSettings, TermStarted, ClaudeHookState,
 ]);
 
 export type MediaPlan = z.infer<typeof MediaPlan>;
@@ -250,6 +378,11 @@ export type Tab = z.infer<typeof Tab>;
 export type Space = z.infer<typeof Space>;
 export type Attention = z.infer<typeof Attention>;
 export type Term = z.infer<typeof Term>;
+export type StartAgent = z.infer<typeof StartAgent>;
+export type UiView = z.infer<typeof UiView>;
+export type SessionSnapshot = z.infer<typeof SessionSnapshot>;
+export type SessionPatch = z.infer<typeof SessionPatch>;
+export type SessionError = (typeof SESSION_ERRORS)[number];
 export type ClientMessage = z.infer<typeof ClientMessage>;
 export type HostMessage = z.infer<typeof HostMessage>;
 

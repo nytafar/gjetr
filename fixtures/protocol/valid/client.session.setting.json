@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "t": "session.setting",
+  "reqId": "r7",
+  "sessionKey": "codex:b1:th1",
+  "setting": "model",
+  "value": "gpt-5.4-mini",
+  "scope": "session"
+}

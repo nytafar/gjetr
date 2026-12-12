@@ -1,0 +1,45 @@
+{
+  "turns": [
+    {
+      "id": "01a24cb7-1fce-7ae1-9fc4-b83fba196138",
+      "n": 1,
+      "prompt": {
+        "text": "hello b10"
+      },
+      "items": [
+        {
+          "key": "text:msg-1",
+          "t": "text",
+          "md": "ok hello b10"
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-06T18:56:39.000Z",
+      "endedAt": "2026-12-06T18:56:39.000Z",
+      "workedMs": 111
+    }
+  ],
+  "earlier": 0,
+  "facts": {
+    "cwd": "/rig/work space",
+    "version": "0.174.0",
+    "model": {
+      "value": "mock-model",
+      "asOf": "live"
+    },
+    "codexMode": {
+      "approvalPolicy": "on-request",
+      "sandbox": "dangerFullAccess",
+      "reviewer": "user"
+    },
+    "context": {
+      "used": 0,
+      "window": 258400,
+      "windowSource": "agent"
+    }
+  },
+  "raw": {},
+  "pending": null,
+  "landed": []
+}

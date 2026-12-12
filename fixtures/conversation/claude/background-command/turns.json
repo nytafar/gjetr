@@ -1,0 +1,111 @@
+{
+  "turns": [
+    {
+      "id": "6ed00c9d-861f-4cf3-a49b-190976e255ed",
+      "n": 1,
+      "prompt": {
+        "text": "great, wait for the other session and check back",
+        "mode": "auto"
+      },
+      "items": [
+        {
+          "key": "g:toolu_01Uk3bY33vKsWX4rJ7DkXsA1",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "other": 1,
+            "command": 2
+          },
+          "failed": 0,
+          "durationMs": 5710,
+          "calls": [
+            {
+              "id": "toolu_01Uk3bY33vKsWX4rJ7DkXsA1",
+              "kind": "other",
+              "name": "ListAgents",
+              "title": "ListAgents",
+              "status": "done",
+              "durationMs": 93,
+              "output": "scrubbed output"
+            },
+            {
+              "id": "toolu_01A33MC8USCwTrLZnPZCMkZR",
+              "kind": "command",
+              "name": "Bash",
+              "title": "echo scrubbed",
+              "status": "done",
+              "exitCode": 0,
+              "durationMs": 593
+            },
+            {
+              "id": "toolu_01Vpq9MfsBGVmWbbgwWf3Ssk",
+              "kind": "command",
+              "name": "Bash",
+              "title": "echo scrubbed",
+              "status": "done",
+              "exitCode": 0,
+              "durationMs": 1782,
+              "output": "scrubbed output"
+            }
+          ]
+        },
+        {
+          "key": "text:msg_011Cgmg48c34AACR3pmERPGX",
+          "t": "text",
+          "md": "I'll check back in 30 minutes."
+        },
+        {
+          "key": "notice:019004ef-bdf6-44b8-b6c7-2a727acae3fd",
+          "t": "notice",
+          "text": "Waiting on the other session.",
+          "tone": "recap",
+          "at": "2026-11-06T12:31:15.831Z"
+        },
+        {
+          "key": "g:toolu_01SKNXp8itSVM3h4M518FTBu",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "command": 1
+          },
+          "failed": 0,
+          "durationMs": 1164,
+          "calls": [
+            {
+              "id": "toolu_01SKNXp8itSVM3h4M518FTBu",
+              "kind": "command",
+              "name": "Bash",
+              "title": "echo scrubbed",
+              "status": "done",
+              "exitCode": 0,
+              "durationMs": 1164,
+              "output": "scrubbed output"
+            }
+          ]
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-11-06T12:28:00.586Z",
+      "endedAt": "2026-11-06T12:28:13.880Z",
+      "workedMs": 13359
+    }
+  ],
+  "earlier": 0,
+  "removed": [],
+  "facts": {
+    "version": "2.1.318",
+    "cwd": "/home/user/project",
+    "mode": {
+      "value": "auto",
+      "asOf": "prompt"
+    },
+    "model": {
+      "value": "claude-opus-5-5",
+      "asOf": "reply"
+    }
+  },
+  "raw": {},
+  "pending": null,
+  "inAgent": []
+}

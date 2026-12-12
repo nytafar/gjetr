@@ -1,0 +1,255 @@
+{
+  "v": 1,
+  "t": "session.snapshot",
+  "sessionKey": "claude:00000000-0000-4000-8000-0000000000c1",
+  "addr": "t6",
+  "agent": "claude-code",
+  "rev": 40,
+  "info": {
+    "agent": "claude-code",
+    "agentVersion": "2.1.318",
+    "title": "Fix the parser",
+    "cwd": "/home/user/code/demo",
+    "branch": "main",
+    "model": {
+      "current": {
+        "id": "claude-opus-4-5",
+        "label": "claude-opus-4-5"
+      },
+      "asOf": "live",
+      "options": [
+        {
+          "id": "claude-opus-4-5",
+          "label": "claude-opus-4-5"
+        },
+        {
+          "id": "claude-sonnet-4-5",
+          "label": "claude-sonnet-4-5"
+        },
+        {
+          "id": "claude-haiku-4-5",
+          "label": "claude-haiku-4-5"
+        }
+      ],
+      "scopes": [
+        "session"
+      ],
+      "enabled": false,
+      "why": "Endres i fase 3"
+    },
+    "effort": {
+      "current": {
+        "id": "high",
+        "label": "high"
+      },
+      "asOf": "live",
+      "options": [
+        {
+          "id": "low",
+          "label": "low"
+        },
+        {
+          "id": "medium",
+          "label": "medium"
+        },
+        {
+          "id": "high",
+          "label": "high"
+        },
+        {
+          "id": "xhigh",
+          "label": "xhigh"
+        },
+        {
+          "id": "max",
+          "label": "max"
+        }
+      ],
+      "scopes": [
+        "session"
+      ],
+      "enabled": false,
+      "why": "Endres i fase 3"
+    },
+    "mode": {
+      "current": {
+        "id": "default",
+        "label": "default"
+      },
+      "asOf": "live",
+      "options": [
+        {
+          "id": "default",
+          "label": "default"
+        },
+        {
+          "id": "acceptEdits",
+          "label": "acceptEdits"
+        },
+        {
+          "id": "plan",
+          "label": "plan"
+        },
+        {
+          "id": "auto",
+          "label": "auto"
+        }
+      ],
+      "scopes": [
+        "session"
+      ],
+      "enabled": false,
+      "why": "Endres i fase 3"
+    },
+    "context": {
+      "used": 23000,
+      "window": 200000,
+      "windowSource": "runtime",
+      "warn": false
+    }
+  },
+  "turns": [
+    {
+      "id": "u-c1-1",
+      "n": 1,
+      "prompt": {
+        "text": "Find why the parser drops the last line"
+      },
+      "items": [
+        {
+          "key": "g:u-c1-1-r",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "read": 1,
+            "command": 1
+          },
+          "failed": 0,
+          "calls": [
+            {
+              "id": "u-c1-1-r",
+              "kind": "read",
+              "name": "Read",
+              "title": "src/parser.ts",
+              "status": "done"
+            },
+            {
+              "id": "u-c1-1-c",
+              "kind": "command",
+              "name": "Bash",
+              "title": "npm test",
+              "status": "done",
+              "exitCode": 0,
+              "output": "Tests  12 passed (12)"
+            }
+          ],
+          "durationMs": 4200
+        },
+        {
+          "key": "text:u-c1-1-a",
+          "t": "text",
+          "md": "The splitter ignores a line without a trailing newline."
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-12T10:00:00.000Z",
+      "endedAt": "2026-12-12T10:01:18.000Z",
+      "workedMs": 78000
+    },
+    {
+      "id": "u-c1-2",
+      "n": 2,
+      "prompt": {
+        "text": "Write a test for it"
+      },
+      "items": [
+        {
+          "key": "g:u-c1-2-r",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "read": 1,
+            "command": 1
+          },
+          "failed": 0,
+          "calls": [
+            {
+              "id": "u-c1-2-r",
+              "kind": "read",
+              "name": "Read",
+              "title": "src/parser.ts",
+              "status": "done"
+            },
+            {
+              "id": "u-c1-2-c",
+              "kind": "command",
+              "name": "Bash",
+              "title": "npm test",
+              "status": "done",
+              "exitCode": 0,
+              "output": "Tests  12 passed (12)"
+            }
+          ],
+          "durationMs": 4200
+        },
+        {
+          "key": "text:u-c1-2-a",
+          "t": "text",
+          "md": "Added `parser.test.ts` with the failing case."
+        }
+      ],
+      "live": false,
+      "outcome": "completed",
+      "startedAt": "2026-12-12T10:03:20.000Z",
+      "endedAt": "2026-12-12T10:04:38.000Z",
+      "workedMs": 78000
+    },
+    {
+      "id": "u-c1-3",
+      "n": 3,
+      "prompt": {
+        "text": "Now fix it and run the suite"
+      },
+      "items": [
+        {
+          "key": "thinking:m3",
+          "t": "thinking",
+          "md": "Keep the last partial line when the stream ends.",
+          "seconds": 2
+        },
+        {
+          "key": "g:tu-31",
+          "t": "tools",
+          "state": "running",
+          "counts": {
+            "read": 1,
+            "edit": 1
+          },
+          "failed": 0,
+          "calls": [
+            {
+              "id": "tu-31",
+              "kind": "read",
+              "name": "Read",
+              "title": "src/splitter.ts",
+              "status": "done"
+            },
+            {
+              "id": "tu-32",
+              "kind": "edit",
+              "name": "Edit",
+              "title": "src/splitter.ts",
+              "status": "running"
+            }
+          ]
+        }
+      ],
+      "live": true,
+      "startedAt": "2026-12-12T10:06:40.000Z"
+    }
+  ],
+  "earlier": 0,
+  "pending": null,
+  "rows": []
+}

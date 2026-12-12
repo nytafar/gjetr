@@ -1,0 +1,242 @@
+{
+  "turns": [
+    {
+      "id": "f9e6d336-8fab-4f4d-a1d7-b86364d583bc",
+      "n": 1,
+      "prompt": {
+        "text": "Reply with one word, the colour of this image: /tmp/oh-test-img/red.png",
+        "mode": "auto"
+      },
+      "items": [
+        {
+          "key": "g:toolu_017o2rQseK4NVrb8CKHgcRf6",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "read": 1
+          },
+          "failed": 0,
+          "durationMs": 132,
+          "calls": [
+            {
+              "id": "toolu_017o2rQseK4NVrb8CKHgcRf6",
+              "kind": "read",
+              "name": "Read",
+              "title": "/tmp/oh-test-img/red.png",
+              "status": "done",
+              "durationMs": 132
+            }
+          ]
+        },
+        {
+          "key": "text:msg_011CgmxfgBRSVtkzWtBtvumj",
+          "t": "text",
+          "md": "Red"
+        }
+      ],
+      "live": false,
+      "startedAt": "2026-11-06T16:05:59.783Z"
+    },
+    {
+      "id": "30056f89-170d-450f-85d0-62aa64e64722",
+      "n": 2,
+      "prompt": {
+        "text": "[Image #1]One word: what colour is it?",
+        "mode": "auto",
+        "images": 1
+      },
+      "items": [
+        {
+          "key": "image:30056f89-170d-450f-85d0-62aa64e64722:1",
+          "t": "image",
+          "mediaType": "image/png",
+          "ref": "30056f89-170d-450f-85d0-62aa64e64722:1"
+        },
+        {
+          "key": "text:msg_011CgmxjwMbZvWMfGrqTJjMJ",
+          "t": "text",
+          "md": "Blue"
+        }
+      ],
+      "live": false,
+      "startedAt": "2026-11-06T16:06:59.085Z"
+    },
+    {
+      "id": "228db872-52cc-4026-8743-c4710f548d05",
+      "n": 3,
+      "prompt": {
+        "text": "Run the shell command: sleep 10 ; then reply done.",
+        "mode": "auto"
+      },
+      "items": [
+        {
+          "key": "g:toolu_01DdyRn6646gukNQwwv9U8NW",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "command": 1
+          },
+          "failed": 0,
+          "durationMs": 576,
+          "calls": [
+            {
+              "id": "toolu_01DdyRn6646gukNQwwv9U8NW",
+              "kind": "command",
+              "name": "Bash",
+              "title": "sleep 10",
+              "status": "done",
+              "exitCode": 0,
+              "durationMs": 576,
+              "output": "scrubbed output"
+            }
+          ]
+        },
+        {
+          "key": "text:msg_011Cgmxos3z2sPoE6YarpToS",
+          "t": "text",
+          "md": "The `sleep 10` is running in the background, since this environment doesn't allow sleep in the foreground. I'll reply \"done\" when it finishes."
+        }
+      ],
+      "live": false,
+      "startedAt": "2026-11-06T16:07:49.554Z"
+    },
+    {
+      "id": "58e8b56a-a834-443c-aaa9-97a032f89ee4",
+      "n": 4,
+      "prompt": {
+        "text": "[Image #4]Also: colour of this image, one word.",
+        "mode": "auto",
+        "images": 1
+      },
+      "items": [
+        {
+          "key": "image:58e8b56a-a834-443c-aaa9-97a032f89ee4:1",
+          "t": "image",
+          "mediaType": "image/png",
+          "ref": "58e8b56a-a834-443c-aaa9-97a032f89ee4:1"
+        },
+        {
+          "key": "text:msg_011CgmxozC7RVwnq8DW89kKP",
+          "t": "text",
+          "md": "Red"
+        },
+        {
+          "key": "text:msg_011CgmxpbuCGB4FMJ7ovLZdP",
+          "t": "text",
+          "md": "done"
+        }
+      ],
+      "live": false,
+      "startedAt": "2026-11-06T16:07:54.013Z"
+    },
+    {
+      "id": "28584f5f-0cf1-48e0-b56e-f17dda3ce257",
+      "n": 5,
+      "prompt": {
+        "text": "Run this in the foreground, not background: python3 -c 'import time; time.sleep(12)' then reply ok.",
+        "mode": "auto"
+      },
+      "items": [
+        {
+          "key": "g:toolu_01VH8hiE2j9WiTrrDia713hF",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "command": 1
+          },
+          "failed": 0,
+          "durationMs": 12514,
+          "calls": [
+            {
+              "id": "toolu_01VH8hiE2j9WiTrrDia713hF",
+              "kind": "command",
+              "name": "Bash",
+              "title": "python3 -c 'import time; time.sleep(12)'",
+              "status": "done",
+              "exitCode": 0,
+              "durationMs": 12514,
+              "output": "scrubbed output"
+            }
+          ]
+        },
+        {
+          "key": "steer:8564865f-ec5c-47d9-851f-16e508f72806",
+          "t": "steer",
+          "text": "[Image #5]Queued: colour of this one, one word.\n"
+        },
+        {
+          "key": "text:msg_011CgmxsGQmJwUjxfyBMkkV2",
+          "t": "text",
+          "md": "ok\n\nBlue"
+        }
+      ],
+      "live": false,
+      "startedAt": "2026-11-06T16:08:24.395Z"
+    },
+    {
+      "id": "60578b23-ae84-4d3c-bedd-493754a01454",
+      "n": 6,
+      "prompt": {
+        "text": "[Image #6] [Image #7]Two words: the colours, in order.",
+        "mode": "auto",
+        "images": 2
+      },
+      "items": [
+        {
+          "key": "image:60578b23-ae84-4d3c-bedd-493754a01454:1",
+          "t": "image",
+          "mediaType": "image/png",
+          "ref": "60578b23-ae84-4d3c-bedd-493754a01454:1"
+        },
+        {
+          "key": "image:60578b23-ae84-4d3c-bedd-493754a01454:2",
+          "t": "image",
+          "mediaType": "image/png",
+          "ref": "60578b23-ae84-4d3c-bedd-493754a01454:2"
+        },
+        {
+          "key": "text:msg_011CgmyBYJjuy1cVLrp4uvfc",
+          "t": "text",
+          "md": "Red blue"
+        }
+      ],
+      "live": false,
+      "startedAt": "2026-11-06T16:12:46.392Z"
+    },
+    {
+      "id": "a19e5160-1592-46e3-89f8-a43cc99758cc",
+      "n": 7,
+      "prompt": {
+        "text": "[Image #8]One word: colour?",
+        "mode": "auto",
+        "images": 1
+      },
+      "items": [
+        {
+          "key": "image:a19e5160-1592-46e3-89f8-a43cc99758cc:1",
+          "t": "image",
+          "mediaType": "image/png",
+          "ref": "a19e5160-1592-46e3-89f8-a43cc99758cc:1"
+        },
+        {
+          "key": "text:msg_011CgmyDEpKZw3LiPfHd9YSk",
+          "t": "text",
+          "md": "Blue"
+        }
+      ],
+      "live": true,
+      "startedAt": "2026-11-06T16:13:09.442Z"
+    }
+  ],
+  "earlier": 0,
+  "removed": [],
+  "facts": {
+    "mode": {
+      "value": "auto",
+      "asOf": "prompt"
+    }
+  },
+  "raw": {},
+  "pending": null,
+  "inAgent": []
+}

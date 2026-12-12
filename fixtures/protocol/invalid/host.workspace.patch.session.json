@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "t": "workspace.patch",
+  "rev": 9,
+  "terms": [
+    {
+      "addr": "t9",
+      "machine": "box",
+      "agent": "codex",
+      "isAgent": true,
+      "cwd": "/home/user",
+      "attention": "idle",
+      "turn": 0,
+      "pinned": false,
+      "session": "gemini"
+    }
+  ]
+}

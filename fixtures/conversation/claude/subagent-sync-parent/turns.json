@@ -1,0 +1,52 @@
+{
+  "turns": [
+    {
+      "id": "80b2dbe4-5676-4ff8-9316-df96bafd40ef",
+      "n": 1,
+      "prompt": {
+        "text": "Ask a subagent and wait for it."
+      },
+      "items": [
+        {
+          "key": "g:toolu_013JsCtA7Bd4sEwgyaSZFWFv",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "agent": 1
+          },
+          "failed": 0,
+          "durationMs": 716,
+          "calls": [
+            {
+              "id": "toolu_013JsCtA7Bd4sEwgyaSZFWFv",
+              "kind": "agent",
+              "name": "Agent",
+              "title": "Sort the pane snapshots",
+              "status": "done",
+              "durationMs": 716,
+              "subagent": {
+                "label": "general-purpose",
+                "running": false,
+                "calls": 0,
+                "reportMd": "Scrubbed text 1."
+              }
+            }
+          ]
+        }
+      ],
+      "live": true,
+      "startedAt": "2026-09-25T17:37:50.396Z"
+    }
+  ],
+  "earlier": 0,
+  "removed": [],
+  "facts": {
+    "model": {
+      "value": "claude-sonnet-5",
+      "asOf": "reply"
+    }
+  },
+  "raw": {},
+  "pending": null,
+  "inAgent": []
+}

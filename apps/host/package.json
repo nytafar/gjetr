@@ -21,6 +21,7 @@
     "@gjetr-live/client": "0.1.0",
     "@gjetr-live/targets-hc": "0.1.0",
     "@gjetr-live/hc": "0.1.0",
-    "@gjetr-live/herdr": "0.1.0"
+    "@gjetr-live/herdr": "0.1.0",
+    "@gjetr-live/conversation": "0.1.0"
   }
 }

@@ -1,0 +1,51 @@
+{
+  "turns": [
+    {
+      "id": "e763089d-dd21-4d62-9df4-e9ad4725c5c7",
+      "n": 1,
+      "prompt": {
+        "text": "Sort the pane snapshots in the background."
+      },
+      "items": [
+        {
+          "key": "g:toolu_01YMWC8bF9UHG7kbsWpcQewh",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "agent": 1
+          },
+          "failed": 0,
+          "durationMs": 639,
+          "calls": [
+            {
+              "id": "toolu_01YMWC8bF9UHG7kbsWpcQewh",
+              "kind": "agent",
+              "name": "Agent",
+              "title": "Sort the pane snapshots",
+              "status": "done",
+              "durationMs": 639,
+              "subagent": {
+                "label": "analyst",
+                "running": false,
+                "calls": 0
+              }
+            }
+          ]
+        }
+      ],
+      "live": true,
+      "startedAt": "2026-10-26T15:29:28.204Z"
+    }
+  ],
+  "earlier": 0,
+  "removed": [],
+  "facts": {
+    "model": {
+      "value": "claude-opus-5-5",
+      "asOf": "reply"
+    }
+  },
+  "raw": {},
+  "pending": null,
+  "inAgent": []
+}

@@ -1,40 +1,86 @@
 // The herdr client's features (design 04, 4.1-4.4) behind the engine's Features port: one
-// workspace feed and one seen writer for the host, one terminal relay per link.
+// workspace feed and one seen writer for the host, one terminal relay per link. With a session
+// feature (design 05) the links that ask for `session`/`ui` get session.*, term.start/stop/decide,
+// host.setting, claude.hook and ui.focus through it, and the workspace carries its Term fields.
 import type { Clock } from '@gjetr-live/protocol';
 import { HcError } from '@gjetr-live/hc';
-import type { Features, FeatureSession } from '@gjetr-live/engine';
+import type { FeatureLink, FeatureMessage, Features, FeatureSession } from '@gjetr-live/engine';
 import type { HerdrTerminal } from '@gjetr-live/herdr';
 import type { HerdrHub } from './hub.ts';
 import { seenWriter, UnknownTerminal } from './seenWriter.ts';
 import { termRelay, type TermRelay } from './termRelay.ts';
-import { workspaceFeed } from './workspaceFeed.ts';
+import { workspaceFeed, type TermExtras } from './workspaceFeed.ts';
 
 export const PHASE1_FEATURES = ['workspace', 'term'] as const;
+export const SESSION_FEATURES = ['session', 'ui'] as const;
+
+/** Messages of the session feature; ui.focus belongs to `ui`. */
+const SESSION_MESSAGES = new Set([
+	'session.open', 'session.close', 'session.earlier', 'session.prompt', 'session.queue', 'session.answer', 'session.interrupt', 'session.setting',
+	'session.complete', 'session.item', 'term.decide', 'host.setting', 'term.start', 'term.stop', 'claude.hook',
+]);
+
+type HostBody = Parameters<FeatureLink['send']>[0];
+
+/**
+ * The workspace as a phase 1 client reads it: no `request`/`sessionWhy`, and `session` only as
+ * `claude-code` (a phase 1 decoder knows no other format). Links that asked for `session` get it all.
+ */
+export function phaseOne(b: HostBody): HostBody {
+	if ((b.t !== 'workspace' && b.t !== 'workspace.patch') || !b.terms) return b;
+	return {
+		...b,
+		terms: b.terms.map(({ request: _request, sessionWhy: _why, session, ...rest }) => ({ ...rest, ...(session === 'claude-code' ? { session } : {}) })),
+	};
+}
+
+/** The session view and agent control (design 05) as the front sees it: the real SessionService, or the fake host's replay. */
+export interface SessionFeature {
+	/** Term.session, sessionWhy and request for the workspace. */
+	extras(t: HerdrTerminal): TermExtras;
+	/** Terminals the workspace leaves out. */
+	hidden(t: HerdrTerminal): boolean;
+	/** Called once with the feed's touch: the feature says when extras changed. */
+	bind(touch: () => void): void;
+	/** One per link that turned on `session` or `ui`. Sends host.settings first when the link has `session`. */
+	join(link: FeatureLink): { message(m: FeatureMessage): void; close(): void };
+	close(): void;
+}
 
 export function herdrFeatures(o: {
 	hub: HerdrHub;
 	clock: Clock;
 	hostName: string;
 	lineIdOf: (t: HerdrTerminal) => string | null;
+	session?: SessionFeature;
 	log?: (level: 'info' | 'warn', msg: string) => void;
 }): Features & { close(): void } {
-	const feed = workspaceFeed({ state: o.hub.state, clock: o.clock, hostName: o.hostName, lineIdOf: o.lineIdOf });
+	const feed = workspaceFeed({
+		state: o.hub.state, clock: o.clock, hostName: o.hostName, lineIdOf: o.lineIdOf,
+		...(o.session ? { extras: (t: HerdrTerminal) => o.session!.extras(t), hidden: (t: HerdrTerminal) => o.session!.hidden(t) } : {}),
+	});
+	o.session?.bind(() => feed.touch());
 	const seen = seenWriter({ state: o.hub.state, hc: o.hub.hc, ...(o.log ? { log: o.log } : {}) });
+	const offered = o.session ? [...PHASE1_FEATURES, ...SESSION_FEATURES] : [...PHASE1_FEATURES];
 	return {
-		offered: () => PHASE1_FEATURES,
+		offered: () => offered,
 		open(link): FeatureSession {
 			const who = {};
-			const leave = link.features.has('workspace') ? feed.join((b) => link.send(b)) : null;
+			const toLink = (b: HostBody) => link.send(link.features.has('session') ? b : phaseOne(b));
+			const leave = link.features.has('workspace') ? feed.join(toLink) : null;
 			const relay: TermRelay | null = link.features.has('term')
 				? termRelay({ hc: o.hub.hc, send: (b) => link.send(b), sendBinary: (d) => link.sendBinary(d), ...(o.log ? { log: o.log } : {}) })
 				: null;
+			const sessions = o.session && (link.features.has('session') || link.features.has('ui')) ? o.session.join(link) : null;
 			const off = (t: string, reqId?: string) =>
 				link.send({ t: 'error', code: 'feature-off', message: `${t} needs a feature this link did not turn on`, fatal: false, ...(reqId ? { reqId } : {}) });
 			return {
 				message(m) {
+					if (m.t === 'ui.focus') return link.features.has('ui') && sessions ? sessions.message(m) : off(m.t);
+					if (SESSION_MESSAGES.has(m.t)) return link.features.has('session') && sessions ? sessions.message(m) : off(m.t, 'reqId' in m ? m.reqId : undefined);
 					switch (m.t) {
 						case 'workspace.sync':
-							return leave ? feed.resend((b) => link.send(b)) : off(m.t);
+							return leave ? feed.resend(toLink) : off(m.t);
 						case 'term.looking':
 							return seen.looking(who, m.addr, m.looking);
 						case 'term.mark':
@@ -58,6 +104,7 @@ export function herdrFeatures(o: {
 				close() {
 					leave?.();
 					relay?.close();
+					sessions?.close();
 					seen.forget(who);
 				},
 			};
@@ -65,6 +112,7 @@ export function herdrFeatures(o: {
 		close() {
 			feed.close();
 			seen.close();
+			o.session?.close();
 		},
 	};
 }

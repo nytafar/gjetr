@@ -1,0 +1,67 @@
+{
+  "turns": [
+    {
+      "id": "8d59b7c5-123a-4bcf-938b-9ae19c97eb74",
+      "n": 1,
+      "prompt": {
+        "text": "Use the Bash tool with run_in_background true to run: sleep 4 && echo finished. Then reply with the single word: started. When the background command later reports, reply with one line saying what it printed.",
+        "mode": "default"
+      },
+      "items": [
+        {
+          "key": "g:toolu_01LccoRh94FLz9uwqefdDQ66",
+          "t": "tools",
+          "state": "settled",
+          "counts": {
+            "command": 1
+          },
+          "failed": 0,
+          "durationMs": 54,
+          "calls": [
+            {
+              "id": "toolu_01LccoRh94FLz9uwqefdDQ66",
+              "kind": "command",
+              "name": "Bash",
+              "title": "sleep 4 && echo finished",
+              "status": "done",
+              "exitCode": 0,
+              "durationMs": 54
+            }
+          ]
+        },
+        {
+          "key": "text:msg_011Cgn52vdcKwqUcc4vCEfTN",
+          "t": "text",
+          "md": "started"
+        },
+        {
+          "key": "text:msg_011Cgn53E3rmQSAmD3Vcix25",
+          "t": "text",
+          "md": "finished"
+        }
+      ],
+      "live": true,
+      "startedAt": "2026-11-06T17:29:29.304Z"
+    }
+  ],
+  "earlier": 0,
+  "removed": [],
+  "facts": {
+    "version": "2.1.318",
+    "cwd": "/home/user/project",
+    "mode": {
+      "value": "default",
+      "asOf": "prompt"
+    },
+    "model": {
+      "value": "claude-haiku-5-5",
+      "asOf": "reply"
+    },
+    "context": {
+      "used": 19865
+    }
+  },
+  "raw": {},
+  "pending": null,
+  "inAgent": []
+}

@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "t": "ui.focus",
+  "rev": 14,
+  "view": "session",
+  "addr": "t7",
+  "lineId": "hc:t7",
+  "turnId": "u-0002",
+  "requestId": "b1:1:0",
+  "following": true
+}
