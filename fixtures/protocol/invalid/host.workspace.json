@@ -1,0 +1,80 @@
+{
+  "v": 1,
+  "t": "workspace",
+  "rev": 7,
+  "machines": [
+    {
+      "name": "oma",
+      "state": "local"
+    },
+    {
+      "name": "mac",
+      "state": "unreachable",
+      "why": "cannot reach mac: ssh: connect to host mac port 22: Connection timed out"
+    },
+    {
+      "name": "rohan",
+      "state": "connected"
+    }
+  ],
+  "spaces": [
+    {
+      "id": "sp-hvelv",
+      "name": "hvelv",
+      "folder": "/home/user/hvelv",
+      "tabs": [
+        {
+          "id": "tb-1",
+          "name": "",
+          "terminals": [
+            "t7",
+            "t9"
+          ]
+        },
+        {
+          "id": "tb-2",
+          "name": "review",
+          "terminals": [
+            "rohan/t3"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sp-empty",
+      "name": "",
+      "folder": "/home/user/scratch",
+      "tabs": []
+    }
+  ],
+  "terms": [
+    {
+      "addr": "t7",
+      "machine": "oma",
+      "name": "hvelv-2",
+      "title": "✳ Refactor the parser",
+      "agent": "claude-code",
+      "isAgent": true,
+      "cwd": "/home/user/hvelv",
+      "where": "hvelv / 1",
+      "spaceId": "sp-hvelv",
+      "tabId": "tb-1",
+      "status": {
+        "state": "blocked",
+        "kind": "permission",
+        "msg": "approve Bash: npm test"
+      },
+      "attention": "busy",
+      "turn": 4,
+      "seenTurn": 3,
+      "pinned": true,
+      "statusAt": "2026-12-12T12:58:03.120Z",
+      "lineId": "hc:t7",
+      "session": "claude-code",
+      "size": {
+        "cols": 52,
+        "rows": 30
+      }
+    }
+  ]
+}

@@ -254,7 +254,7 @@ impl Session {
         self.connecting = false;
         self.link = Some(Link::default());
         // hello goes first on every link, before `ready`.
-        self.out.push_back(Output::Send(ClientMessage::Hello { protocols: Protocols::current(), app: self.app.clone() }));
+        self.out.push_back(Output::Send(ClientMessage::Hello { protocols: Protocols::current(), app: self.app.clone(), features: None }));
     }
 
     pub fn link_failed(&mut self, now: Instant) {
@@ -565,6 +565,7 @@ mod tests {
             media_plan: MediaPlan { kind: MediaKind::Webrtc, data_channels: vec!["oai-events".into()] },
             limits: Limits { link_grace_ms: 30_000 },
             snapshot: Snapshot { lines: vec![], calls: vec![] },
+            features: None,
         }
     }
 

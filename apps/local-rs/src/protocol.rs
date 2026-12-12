@@ -357,7 +357,13 @@ pub struct Limits {
 #[serde(tag = "t")]
 pub enum ClientMessage {
     #[serde(rename = "hello")]
-    Hello { protocols: Protocols, app: AppInfo },
+    Hello {
+        protocols: Protocols,
+        app: AppInfo,
+        /// Opt-in features (design 04, 4.1). The local client asks for none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        features: Option<Vec<String>>,
+    },
     #[serde(rename = "sync")]
     Sync {},
     #[serde(rename = "call.start", rename_all = "camelCase")]
@@ -427,7 +433,16 @@ impl From<Protocols> for Vec<i64> {
 #[serde(tag = "t")]
 pub enum HostMessage {
     #[serde(rename = "welcome", rename_all = "camelCase")]
-    Welcome { protocol: i64, host: HostInfo, media_plan: MediaPlan, limits: Limits, snapshot: Snapshot },
+    Welcome {
+        protocol: i64,
+        host: HostInfo,
+        media_plan: MediaPlan,
+        limits: Limits,
+        snapshot: Snapshot,
+        /// Features the host turned on for this link; none unless asked for.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        features: Option<Vec<String>>,
+    },
     #[serde(rename = "snapshot")]
     Snapshot { snapshot: Snapshot },
     #[serde(rename = "lines")]
@@ -549,15 +564,25 @@ mod tests {
         out
     }
 
+    /// Whether this client knows the fixture's message type. The others (design 04: workspace,
+    /// term.*, ack) are for the phone; this client must ignore them.
+    fn known(name: &str, json: &Value) -> bool {
+        let t = json["t"].as_str().unwrap_or_default();
+        if name.starts_with("client.") { CLIENT_TYPES.contains(&t) } else { HOST_TYPES.contains(&t) }
+    }
+
     #[test]
     fn accepts_and_reencodes_every_valid_fixture() {
         for (name, json) in fixtures("valid") {
-            let again = if name.starts_with("client.") {
-                ClientMessage::decode_value(json.clone()).unwrap_or_else(|e| panic!("{name}: {e}")).unwrap().to_value()
+            let decoded = if name.starts_with("client.") {
+                ClientMessage::decode_value(json.clone()).unwrap_or_else(|e| panic!("{name}: {e}")).map(|m| m.to_value())
             } else {
-                HostMessage::decode_value(json.clone()).unwrap_or_else(|e| panic!("{name}: {e}")).unwrap().to_value()
+                HostMessage::decode_value(json.clone()).unwrap_or_else(|e| panic!("{name}: {e}")).map(|m| m.to_value())
             };
-            assert_eq!(again, json, "{name} re-encodes to equal JSON");
+            match decoded {
+                Some(again) => assert_eq!(again, json, "{name} re-encodes to equal JSON"),
+                None => assert!(!known(&name, &json), "{name} is a known type but decoded to nothing"),
+            }
         }
     }
 
@@ -565,11 +590,23 @@ mod tests {
     fn rejects_every_invalid_fixture() {
         for (name, json) in fixtures("invalid") {
             let r = if name.starts_with("client.") {
-                ClientMessage::decode_value(json).map(|m| m.is_some())
+                ClientMessage::decode_value(json.clone()).map(|m| m.is_some())
             } else {
-                HostMessage::decode_value(json).map(|m| m.is_some())
+                HostMessage::decode_value(json.clone()).map(|m| m.is_some())
             };
-            assert!(r.is_err(), "{name} must be rejected, got {r:?}");
+            // A type this client does not know is ignored, valid or not, unless its version is wrong.
+            if !known(&name, &json) && json["v"] == 1 {
+                assert_eq!(r, Ok(false), "{name} is unknown here and must be ignored");
+            } else {
+                assert!(r.is_err(), "{name} must be rejected, got {r:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn ignores_the_herdr_client_messages() {
+        for t in ["workspace", "workspace.patch", "ack", "term.attached", "term.closed"] {
+            assert_eq!(HostMessage::decode(&format!(r#"{{"v":1,"t":"{t}","rev":1}}"#)), Ok(None), "{t}");
         }
     }
 

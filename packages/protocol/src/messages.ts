@@ -64,6 +64,71 @@ export const HistoryItem = z.object({
 	unheard: z.boolean().optional(),
 });
 
+// ---------- design 04: the herdr client (workspace, terminals) ----------
+
+/**
+ * Opt-in features (design 04, 4.1). A client asks for them in `hello.features`; the host answers
+ * with those it turned on in `welcome.features`. Known: workspace, term (phase 1), session, ui (later).
+ * Unknown names are allowed on the wire and simply not turned on.
+ */
+export const FEATURES = ['workspace', 'term', 'session', 'ui'] as const;
+export type Feature = (typeof FEATURES)[number];
+const featureList = z.array(z.string().min(1).max(40)).max(16);
+
+const addr = z.string().min(1).max(200);
+const count = z.number().int().nonnegative();
+const u16 = z.number().int().min(1).max(65535);
+
+export const Machine = z.object({
+	name: z.string(),
+	state: z.enum(['local', 'connected', 'unreachable']),
+	why: z.string().optional(),
+});
+/** A tab of a space. `name` '' means the user gave none: show its 1-based position. */
+export const Tab = z.object({ id: z.string(), name: z.string(), terminals: z.array(addr) });
+export const Space = z.object({ id: z.string(), name: z.string(), folder: z.string(), tabs: z.array(Tab) });
+export const Attention = z.enum(['blocked', 'done', 'working', 'idle']);
+export const Term = z.object({
+	/** 't7' | 'mac/t7', as seen from the host's core. */
+	addr,
+	/** The host's name (welcome.host.name) for local terminals. */
+	machine: z.string(),
+	name: z.string().optional(),
+	title: z.string().optional(),
+	/** hc: 'claude-code' | 'codex' | 'bash' | ... */
+	agent: z.string().optional(),
+	/** Reported a status (hc `reported`) or is a known agent. */
+	isAgent: z.boolean(),
+	cwd: z.string(),
+	where: z.string().optional(),
+	parent: z.string().optional(),
+	/** From `herdr.space` and the herdr-app layout. */
+	spaceId: z.string().optional(),
+	tabId: z.string().optional(),
+	/** hc's OSC 7501 root status, as reported. */
+	status: z.object({ state: z.string(), kind: z.string().optional(), msg: z.string().optional() }).optional(),
+	/** blocked|error → blocked; working → working; else done while turn > seenTurn, idle when not (labels.md). */
+	attention: Attention,
+	turn: count,
+	seenTurn: count.optional(),
+	pinned: z.boolean(),
+	/** ISO time of hc's last status change (status_ms). */
+	statusAt: z.string().optional(),
+	/** = LineInfo.id when it can be called. */
+	lineId: id.optional(),
+	/** Has a session label and a known format: the session view is offered (phase 2). */
+	session: z.literal('claude-code').optional(),
+	size: z.object({ cols: count, rows: count }).optional(),
+});
+
+/** Binary frames (design 04, 4.4): `[streamId u32 LE][kind u8][payload]` on the same WebSocket. */
+export const TermFrameKind = { Data: 0, Credit: 1, Resize: 3, Focus: 4, AutomaticInput: 6 } as const;
+/** DATA from the host is cut into pieces of at most this many bytes. */
+export const MAX_TERM_DATA = 64 * 1024;
+export const MAX_TERM_STREAMS = 4;
+export const TERM_HISTORY_DEFAULT = 2000;
+export const TERM_HISTORY_MAX = 10_000;
+
 export const RejectCode = z.enum([
 	'busy', 'unknown-line', 'provider-unavailable', 'not-logged-in', 'too-old', 'quota', 'bad-media', 'no-answer', 'internal',
 ]);
@@ -73,7 +138,12 @@ const m = <T extends string, S extends z.ZodRawShape>(t: T, shape: S) =>
 	z.object({ v: z.literal(PROTOCOL), t: z.literal(t), ...shape });
 
 // Client → host
-export const Hello = m('hello', { protocols: z.array(z.number().int()).min(1), app: z.object({ name: z.string(), version: z.string() }) });
+export const Hello = m('hello', {
+	protocols: z.array(z.number().int()).min(1),
+	app: z.object({ name: z.string(), version: z.string() }),
+	/** Features the client asks for (FEATURES). The watch asks for none. */
+	features: featureList.optional(),
+});
 export const Sync = m('sync', {});
 export const CallStart = m('call.start', { callId: id, lineId: id, media: MediaOffer });
 export const CallStateMsg = m('call.state', { callId: id, media: MediaState.optional(), muted: z.boolean().optional(), held: z.boolean().optional() });
@@ -86,6 +156,23 @@ export const LineRead = m('line.read', { reqId: id, lineId: id, lines: z.number(
 export const LineHistoryRequest = m('line.history', { reqId: id, lineId: id, limit: z.number().int().positive().optional() });
 /** Lasse has read these results in the app: they count as heard. */
 export const LineHeard = m('line.heard', { lineId: id, delegationIds: z.array(id) });
+/** Send `workspace` again (feature workspace). */
+export const WorkspaceSync = m('workspace.sync', {});
+/** The terminal (or its session) is in the middle, the app in the foreground and the screen on. */
+export const TermLooking = m('term.looking', { addr, looking: z.boolean() });
+/** → ack | error. unread: herdr.seen = turn - 1; pinned: herdr.pinned = 1 or removed. */
+export const TermMark = m('term.mark', { reqId: id, addr, unread: z.literal(true).optional(), pinned: z.boolean().optional() });
+/** → term.attached | error{reqId, code: unknown-terminal | unavailable | too-many-streams}. */
+export const TermAttach = m('term.attach', {
+	reqId: id,
+	addr,
+	cols: u16,
+	rows: u16,
+	observe: z.boolean(),
+	/** Scrollback lines in the first paint: default TERM_HISTORY_DEFAULT, at most TERM_HISTORY_MAX. */
+	history: z.number().int().min(0).max(TERM_HISTORY_MAX).optional(),
+});
+export const TermDetach = m('term.detach', { streamId: z.number().int().min(1).max(0xffffffff) });
 
 // Host → client
 export const Welcome = m('welcome', {
@@ -94,6 +181,8 @@ export const Welcome = m('welcome', {
 	mediaPlan: MediaPlan,
 	limits: z.object({ linkGraceMs: z.number().int().nonnegative() }),
 	snapshot: Snapshot,
+	/** The features the host turned on for this link (a subset of hello.features). */
+	features: featureList.optional(),
 });
 export const SnapshotMsg = m('snapshot', { snapshot: Snapshot });
 export const Lines = m('lines', { lines: z.array(LineInfo) });
@@ -104,12 +193,41 @@ export const EventMsg = m('event', { at: z.string(), lineId: id, callId: id.opti
 export const ErrorMsg = m('error', { code: z.string(), message: z.string(), fatal: z.boolean(), reqId: id.optional() });
 export const LineScreen = m('line.screen', { reqId: id, lineId: id, text: z.string(), at: z.string() });
 export const LineHistory = m('line.history', { reqId: id, lineId: id, items: z.array(HistoryItem) });
+/** A request without an answer of its own went well. */
+export const Ack = m('ack', { reqId: id });
+export const Workspace = m('workspace', { rev: count, machines: z.array(Machine), spaces: z.array(Space), terms: z.array(Term) });
+/** Applies only when `rev` is exactly one above the client's; otherwise send workspace.sync. Whole Term per changed terminal. */
+export const WorkspacePatch = m('workspace.patch', {
+	rev: count,
+	terms: z.array(Term).optional(),
+	removed: z.array(addr).optional(),
+	spaces: z.array(Space).optional(),
+	machines: z.array(Machine).optional(),
+});
+export const TermAttached = m('term.attached', {
+	reqId: id,
+	streamId: z.number().int().min(1).max(0xffffffff),
+	addr,
+	observe: z.boolean(),
+	/** Send emulator replies as AUTOMATIC_INPUT (kind 6); false: as DATA. */
+	automaticInput: z.boolean(),
+	/** Observers: RESIZE arrives before the DATA it applies to. */
+	resizeNotifications: z.boolean(),
+});
+export const TermClosed = m('term.closed', {
+	streamId: z.number().int().min(1).max(0xffffffff),
+	reason: z.string(),
+	exitCode: z.number().int().nullable().optional(),
+	signal: z.string().nullable().optional(),
+});
 
 export const ClientMessage = z.discriminatedUnion('t', [
 	Hello, Sync, CallStart, CallStateMsg, CallEnd, LineSend, LineRead, LineHistoryRequest, LineHeard,
+	WorkspaceSync, TermLooking, TermMark, TermAttach, TermDetach,
 ]);
 export const HostMessage = z.discriminatedUnion('t', [
 	Welcome, SnapshotMsg, Lines, CallAccepted, CallRejected, CallEnded, EventMsg, ErrorMsg, LineScreen, LineHistory,
+	Ack, Workspace, WorkspacePatch, TermAttached, TermClosed,
 ]);
 
 export type MediaPlan = z.infer<typeof MediaPlan>;
@@ -127,6 +245,11 @@ export type HistoryItem = z.infer<typeof HistoryItem>;
 export type DelegationState = z.infer<typeof DelegationState>;
 export type RejectCode = z.infer<typeof RejectCode>;
 export type EndReason = z.infer<typeof EndReason>;
+export type Machine = z.infer<typeof Machine>;
+export type Tab = z.infer<typeof Tab>;
+export type Space = z.infer<typeof Space>;
+export type Attention = z.infer<typeof Attention>;
+export type Term = z.infer<typeof Term>;
 export type ClientMessage = z.infer<typeof ClientMessage>;
 export type HostMessage = z.infer<typeof HostMessage>;
 

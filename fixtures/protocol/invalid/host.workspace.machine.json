@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "t": "workspace",
+  "rev": 7,
+  "machines": [
+    {
+      "name": "mac",
+      "state": "asleep"
+    }
+  ],
+  "spaces": [],
+  "terms": []
+}

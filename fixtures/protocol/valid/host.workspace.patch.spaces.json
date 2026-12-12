@@ -1,0 +1,43 @@
+{
+  "v": 1,
+  "t": "workspace.patch",
+  "rev": 9,
+  "spaces": [
+    {
+      "id": "sp-hvelv",
+      "name": "hvelv",
+      "folder": "/home/user/hvelv",
+      "tabs": [
+        {
+          "id": "tb-1",
+          "name": "",
+          "terminals": [
+            "t7",
+            "t9"
+          ]
+        },
+        {
+          "id": "tb-2",
+          "name": "review",
+          "terminals": [
+            "rohan/t3"
+          ]
+        }
+      ]
+    }
+  ],
+  "machines": [
+    {
+      "name": "oma",
+      "state": "local"
+    },
+    {
+      "name": "mac",
+      "state": "connected"
+    },
+    {
+      "name": "rohan",
+      "state": "connected"
+    }
+  ]
+}

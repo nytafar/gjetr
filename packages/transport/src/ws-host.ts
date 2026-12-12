@@ -30,6 +30,13 @@ export interface WsHostOptions {
 	log?: (level: 'info' | 'warn', msg: string) => void;
 }
 
+function toBytes(data: unknown): Uint8Array {
+	if (Array.isArray(data)) return new Uint8Array(Buffer.concat(data as Buffer[]));
+	if (data instanceof ArrayBuffer) return new Uint8Array(data);
+	const b = data as Buffer;
+	return new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
+}
+
 export function wsHostTransport(opts: WsHostOptions): HostTransport {
 	const path = opts.path ?? '/v1';
 	const servers: WebSocketServer[] = [];
@@ -58,7 +65,11 @@ export function wsHostTransport(opts: WsHostOptions): HostTransport {
 		});
 		ws.on('error', (e) => log('warn', `ws error: ${e.message}`));
 		ws.on('message', (data, isBinary) => {
-			if (isBinary) return;
+			if (isBinary) {
+				// Terminal frames (design 04, 4.4); before auth they mean nothing.
+				if (authed) link?.deliverBinary(toBytes(data));
+				return;
+			}
 			const text = data.toString();
 			if (!authed) {
 				let frame: AuthFrame;
@@ -78,6 +89,7 @@ export function wsHostTransport(opts: WsHostOptions): HostTransport {
 				link = new LinkCore<ClientMessage, HostMessage>(
 					(msg) => ws.send(JSON.stringify(msg)),
 					(reason) => ws.close(1000, reason.slice(0, 100)),
+					(bytes) => ws.send(bytes, { binary: true }),
 				);
 				log('info', `device ${device.name} (${device.kind}) connected`);
 				onLink(link, device);

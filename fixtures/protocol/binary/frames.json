@@ -1,0 +1,59 @@
+[
+  {
+    "name": "data from host",
+    "dir": "host",
+    "streamId": 1,
+    "kind": 0,
+    "payloadHex": "1b5b324a68656c6c6f",
+    "hex": "01000000001b5b324a68656c6c6f"
+  },
+  {
+    "name": "keys from client",
+    "dir": "client",
+    "streamId": 1,
+    "kind": 0,
+    "payloadHex": "6c730d",
+    "hex": "01000000006c730d"
+  },
+  {
+    "name": "credit 65536",
+    "dir": "client",
+    "streamId": 1,
+    "kind": 1,
+    "credit": 65536,
+    "hex": "010000000100000100"
+  },
+  {
+    "name": "resize 52x30",
+    "dir": "both",
+    "streamId": 2,
+    "kind": 3,
+    "cols": 52,
+    "rows": 30,
+    "hex": "020000000334001e00"
+  },
+  {
+    "name": "focus gained",
+    "dir": "client",
+    "streamId": 1,
+    "kind": 4,
+    "payloadHex": "01",
+    "hex": "010000000401"
+  },
+  {
+    "name": "automatic input (DA1 reply)",
+    "dir": "client",
+    "streamId": 3,
+    "kind": 6,
+    "payloadHex": "1b5b3f363263",
+    "hex": "03000000061b5b3f363263"
+  },
+  {
+    "name": "stream 258, empty data",
+    "dir": "host",
+    "streamId": 258,
+    "kind": 0,
+    "payloadHex": "",
+    "hex": "0201000000"
+  }
+]

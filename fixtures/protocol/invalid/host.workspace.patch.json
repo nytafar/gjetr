@@ -1,0 +1,32 @@
+{
+  "v": 1,
+  "t": "workspace.patch",
+  "terms": [
+    {
+      "addr": "t7",
+      "machine": "oma",
+      "name": "hvelv-2",
+      "title": "✳ Refactor the parser",
+      "agent": "claude-code",
+      "isAgent": true,
+      "cwd": "/home/user/hvelv",
+      "where": "hvelv / 1",
+      "spaceId": "sp-hvelv",
+      "tabId": "tb-1",
+      "status": {
+        "state": "working"
+      },
+      "attention": "working",
+      "turn": 4,
+      "seenTurn": 3,
+      "pinned": true,
+      "statusAt": "2026-12-12T13:02:00.000Z",
+      "lineId": "hc:t7",
+      "session": "claude-code",
+      "size": {
+        "cols": 52,
+        "rows": 30
+      }
+    }
+  ]
+}

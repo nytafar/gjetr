@@ -5,7 +5,8 @@ import { parseEndpoint, type AuthFrame, type AuthReply } from './endpoint.ts';
 /** The subset of the WHATWG WebSocket we use. */
 export interface WebSocketLike {
 	readonly readyState: number;
-	send(data: string): void;
+	binaryType?: string;
+	send(data: string | Uint8Array): void;
 	close(code?: number, reason?: string): void;
 	onopen: ((ev: unknown) => void) | null;
 	onmessage: ((ev: { data: unknown }) => void) | null;
@@ -23,6 +24,8 @@ export function wsConnect(opts: { WebSocket?: WebSocketCtor; timeoutMs?: number;
 			const Ctor = opts.WebSocket ?? (globalThis as unknown as { WebSocket?: WebSocketCtor }).WebSocket;
 			if (!Ctor) return reject(new Error('no WebSocket available'));
 			const ws = new Ctor(url);
+			// Terminal frames (design 04) arrive as binary messages: as ArrayBuffer, not Blob.
+			try { ws.binaryType = 'arraybuffer'; } catch { /* not settable: binary is then dropped */ }
 			let link: LinkCore<HostMessage, ClientMessage> | null = null;
 			let settled = false;
 			const cancel = opts.after?.(opts.timeoutMs ?? 10_000, () => fail(new Error('connect timeout')));
@@ -43,7 +46,10 @@ export function wsConnect(opts: { WebSocket?: WebSocketCtor; timeoutMs?: number;
 				link?.ended({ reason: ev.reason || `ws-close-${ev.code}` });
 			};
 			ws.onmessage = (ev) => {
-				if (typeof ev.data !== 'string') return;
+				if (typeof ev.data !== 'string') {
+					if (settled && ev.data instanceof ArrayBuffer) link?.deliverBinary(new Uint8Array(ev.data));
+					return;
+				}
 				if (!settled) {
 					let reply: AuthReply;
 					try { reply = JSON.parse(ev.data) as AuthReply; } catch { return fail(new Error('bad auth reply')); }
@@ -53,6 +59,7 @@ export function wsConnect(opts: { WebSocket?: WebSocketCtor; timeoutMs?: number;
 					link = new LinkCore<HostMessage, ClientMessage>(
 						(msg) => ws.send(JSON.stringify(msg)),
 						(reason) => ws.close(1000, reason.slice(0, 100)),
+						(bytes) => ws.send(bytes),
 					);
 					resolve(link);
 					return;

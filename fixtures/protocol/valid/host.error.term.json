@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "t": "error",
+  "code": "too-many-streams",
+  "message": "at most 4 terminal streams per link",
+  "fatal": false,
+  "reqId": "r-32"
+}

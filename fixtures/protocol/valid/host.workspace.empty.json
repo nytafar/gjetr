@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "t": "workspace",
+  "rev": 0,
+  "machines": [
+    {
+      "name": "oma",
+      "state": "local"
+    }
+  ],
+  "spaces": [],
+  "terms": []
+}

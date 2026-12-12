@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "t": "term.attach",
+  "reqId": "r-30",
+  "addr": "t7",
+  "cols": 52,
+  "rows": 30,
+  "observe": false,
+  "history": 20000
+}

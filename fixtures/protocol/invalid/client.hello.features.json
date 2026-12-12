@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "t": "hello",
+  "protocols": [
+    1
+  ],
+  "app": {
+    "name": "x",
+    "version": "0"
+  },
+  "features": "workspace"
+}

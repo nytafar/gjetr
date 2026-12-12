@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "t": "term.attached",
+  "reqId": "r-30",
+  "streamId": 1,
+  "addr": "t7",
+  "observe": false,
+  "automaticInput": true,
+  "resizeNotifications": false
+}
