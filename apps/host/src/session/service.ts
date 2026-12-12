@@ -132,7 +132,12 @@ interface LinkState {
 	open: Set<string>;
 }
 
-const DEVICE_KINDS = new Set(['phone', 'watch', 'local', 'mod']);
+/**
+ * Links whose tap counts as Lasse's own for «Krev trykk for godkjenning» (04 §6): paired phones and
+ * watches. Links on the host-local token (local mode, the herdr mod, the CLI) count as `cli` here
+ * whatever kind they claim: the token is readable by anything running as the same user, CoS too.
+ */
+const TAP_KINDS = new Set(['phone', 'watch']);
 
 export function createSessionService(d: SessionDeps): SessionFeature & {
 	engine: {
@@ -679,8 +684,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	}
 
 	async function onAnswer(ls: LinkState, reqId: string, s: Sess, requestId: string, a: WaitingAnswer): Promise<void> {
-		// A device link's answer is always taken (04 §6); a CLI link's only with «Krev trykk» off.
-		if (d.settings.get().requireTap && !DEVICE_KINDS.has(ls.link.device.kind)) return err(ls, reqId, 'tap-required', WHY.tapRequired);
+		// A phone or watch's answer is always taken (04 §6); any other link's only with «Krev trykk» off.
+		if (d.settings.get().requireTap && !TAP_KINDS.has(ls.link.device.kind)) return err(ls, reqId, 'tap-required', WHY.tapRequired);
 		const r = await answer(s, requestId, a);
 		if (r.code && r.outcome !== 'sent') {
 			if (r.code === 'request-gone') return ls.link.send({ t: 'session.answered', reqId, ok: false, outcome: 'gone', error: r.error ?? 'Allerede besvart' });
@@ -904,7 +909,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 								return err(ls, m.reqId, r.code ?? 'unavailable', r.error ?? 'Ble ikke sendt.');
 							}));
 						case 'host.setting':
-							if (!DEVICE_KINDS.has(link.device.kind)) return err(ls, m.reqId, 'tap-required', 'Innstillingen endres fra appen.');
+							if (!TAP_KINDS.has(link.device.kind)) return err(ls, m.reqId, 'tap-required', 'Innstillingen endres fra appen.');
 							d.settings.set({ requireTap: m.requireTap });
 							broadcastSettings();
 							return ls.link.send({ t: 'ack', reqId: m.reqId });

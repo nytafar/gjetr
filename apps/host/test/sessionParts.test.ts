@@ -140,9 +140,13 @@ describe("CoS's hc guard", () => {
 	it('refuses keys and send to a blocked terminal only while «Krev trykk» is on', () => {
 		const dir = mkdtempSync(join(tmpdir(), 'gjetr-cos-hc-'));
 		const fake = join(dir, 'real-hc');
-		writeFileSync(fake, '#!/bin/sh\nif [ "$1" = get ]; then case $2 in tb) echo \'{"state":"live","status":{"app":"codex","state":"blocked"}}\';; *) echo \'{"state":"live","status":{"app":"codex","state":"idle"}}\';; esac; exit 0; fi\necho "ran $*"\n', { mode: 0o755 });
+		// hc get --json <t>: tb is blocked, tz does not exist, the rest are idle. Anything else prints what ran.
+		writeFileSync(fake, '#!/bin/sh\nif [ "$1" = get ]; then case $3 in tb) echo \'{"address":"tb","state":"live","status":{"app":"codex","state":"blocked"}}\';; tz) echo \'{"error":{"kind":"not_found"}}\'; exit 3;; *) echo "{\\"address\\":\\"$3\\",\\"state\\":\\"live\\",\\"status\\":{\\"app\\":\\"codex\\",\\"state\\":\\"idle\\"}}";; esac; exit 0; fi\necho "ran $*"\n', { mode: 0o755 });
+		// The host's view (gjetr-live pending <addr> --json): tc has a card though hc says idle; th fails.
+		const cli = join(dir, 'gjetr-live');
+		writeFileSync(cli, '#!/bin/sh\ncase $2 in tc) echo \'[{"addr":"tc","request":{"id":"b:1:0"}}]\';; th) exit 1;; *) echo \'[]\';; esac\n', { mode: 0o755 });
 		const settings = fileSettings(dir);
-		const hc = cosHcWrapper(join(dir, 'bin'), fake, settings.path);
+		const hc = cosHcWrapper(join(dir, 'bin'), fake, settings.path, [cli]);
 		const run = (...args: string[]) => {
 			try {
 				return { code: 0, out: execFileSync(hc, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim() };
@@ -156,9 +160,27 @@ describe("CoS's hc guard", () => {
 		expect(run('send', '--force', 'tb', 'yes').code).toBe(3);
 		expect(run('send', 'ti', 'hello')).toEqual({ code: 0, out: 'ran send ti hello' });
 		expect(run('read', 'tb')).toEqual({ code: 0, out: 'ran read tb' });
+		// Global flags before the subcommand, options with values, and `--`.
+		expect(run('--json', 'keys', 'tb', 'enter').code).toBe(3);
+		expect(run('send', '--if', 'idle', 'tb', 'yes').code).toBe(3);
+		expect(run('send', '--timeout=5', '--wait', 'tb', 'yes').code).toBe(3);
+		expect(run('send', '--if', 'tb', 'ti', 'x')).toEqual({ code: 0, out: 'ran send --if tb ti x' });
+		expect(run('keys', '--', 'tb', 'y').code).toBe(3);
+		expect(run('interrupt', '--timeout', '3', 'tb').code).toBe(3);
+		// The host's card counts though hc says idle; a check that fails is a no.
+		expect(run('keys', 'tc', 'y').code).toBe(3);
+		expect(run('keys', 'th', 'y').code).toBe(3);
+		expect(run('keys', 'tz', 'y').code).toBe(3);
+		expect(run('keys').code).toBe(3);
+		// The ways around it are closed while the setting is on.
+		for (const sub of ['connect', 'exec', 'run', 'attach']) expect(run('--json', sub, 'ls').code).toBe(3);
 		expect(fileSettings(dir).get()).toEqual({ requireTap: true });
 		// A file it cannot read is on for the guard too.
 		writeFileSync(settings.path, '{"requireTap":');
 		expect(run('keys', 'tb', 'enter').code).toBe(3);
+		// Off again: everything passes, connect, exec and run too.
+		settings.set({ requireTap: false });
+		expect(run('exec', 'ls')).toEqual({ code: 0, out: 'ran exec ls' });
+		expect(run('keys', 'tb', 'enter')).toEqual({ code: 0, out: 'ran keys tb enter' });
 	});
 });

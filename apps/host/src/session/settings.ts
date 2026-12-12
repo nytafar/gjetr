@@ -37,36 +37,91 @@ export function fileSettings(stateDir: string, log: (level: 'warn', msg: string)
 }
 
 /**
- * CoS's `hc`: a wrapper first on the PATH of the host's own App Server. With «Krev trykk» on it
- * refuses `keys` and `send` to a terminal that is blocked (waiting on an answer), so CoS cannot
- * answer an agent's dialog by typing; everything else goes to the real hc unchanged.
+ * CoS's `hc`: a wrapper first on the PATH of the host's own App Server (04 §6). With «Krev trykk for
+ * godkjenning» on (or its file unreadable) it refuses:
+ * - `connect`, `exec`, `run` and `attach`, the ways around the checks below;
+ * - `keys`, `send` and `interrupt` to a terminal that waits on an answer: hc's own status says
+ *   `blocked`, or the host's session view has a card for it (`gjetr-live pending <addr>`, the
+ *   service's view of blocked()); and to any terminal it cannot check (hc get or the host failing,
+ *   or no terminal named).
+ * Global flags before the subcommand are skipped, and hc's real arguments are parsed, with the
+ * options that take values. Everything else goes to the real hc unchanged.
+ *
+ * This stops mistakes, not a determined CoS: CoS runs at full access as the same user and can reach
+ * the real hc, the socket or the settings file around it. Real isolation needs a sandboxed CoS.
  */
-export function cosHcWrapper(dir: string, realHc: string, settingsPath: string): string {
+export function cosHcWrapper(dir: string, realHc: string, settingsPath: string, cli: readonly string[] | null = null, node = process.execPath): string {
 	mkdirSync(dir, { recursive: true });
-	const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
-	const script = `#!/bin/sh
-# gjetr-live: CoS's hc. With «Krev trykk for godkjenning» on, keys and send to a
-# terminal that waits on an answer are refused; all else runs the real hc.
-real=${q(realHc)}
-settings=${q(settingsPath)}
-case "$1" in
-keys|send)
-	if [ -e "$settings" ] && ! grep -qx '{"requireTap":false}' "$settings"; then
-		t=
-		shift_done=0
-		for a in "$@"; do
-			if [ $shift_done = 0 ]; then shift_done=1; continue; fi
-			case $a in -*) continue ;; esac
-			t=$a; break
-		done
-		if [ -n "$t" ] && "$real" get "$t" 2>/dev/null | grep -q '"status":{[^}]*"state":"blocked"'; then
-			echo "hc: $t venter på et svar, og «Krev trykk for godkjenning» er på. Lasse må svare i appen eller i varselet." >&2
-			exit 3
-		fi
-	fi
-	;;
-esac
-exec "$real" "$@"
+	const script = `#!${node}
+'use strict';
+// gjetr-live: CoS's hc (apps/host/src/session/settings.ts). Generated; do not edit.
+const { spawnSync } = require('node:child_process');
+const { existsSync, readFileSync } = require('node:fs');
+const REAL = ${JSON.stringify(realHc)};
+const SETTINGS = ${JSON.stringify(settingsPath)};
+const CLI = ${JSON.stringify(cli)};
+const args = process.argv.slice(2);
+const pass = () => {
+	const r = spawnSync(REAL, args, { stdio: 'inherit' });
+	process.exit(r.status ?? 1);
+};
+// Absent: off (the default). A clear false: off. Anything else, unreadable included: on.
+const requireTap = () => {
+	if (!existsSync(SETTINGS)) return false;
+	try {
+		return JSON.parse(readFileSync(SETTINGS, 'utf8'))?.requireTap !== false;
+	} catch {
+		return true;
+	}
+};
+if (!requireTap()) pass();
+const refuse = (why) => {
+	process.stderr.write('hc: ' + why + ' «Krev trykk for godkjenning» er på, så Lasse må svare i appen eller i varselet.\\n');
+	process.exit(3);
+};
+// hc's global flags (--json, -V, --version, --licenses, -h) take no values.
+let i = 0;
+while (i < args.length && args[i].startsWith('-')) i++;
+const sub = args[i];
+const rest = args.slice(i + 1);
+if (['connect', 'exec', 'run', 'attach'].includes(sub)) refuse('hc ' + sub + ' er stengt for CoS.');
+// The options of keys, send and interrupt that take a value (hc 0.1: send --if/--timeout, interrupt --timeout).
+const VALUED = { keys: [], send: ['--if', '--timeout'], interrupt: ['--timeout'] };
+if (Object.prototype.hasOwnProperty.call(VALUED, sub)) {
+	let target;
+	for (let j = 0; j < rest.length; j++) {
+		const a = rest[j];
+		if (a === '--') {
+			target = rest[j + 1];
+			break;
+		}
+		if (a.startsWith('--')) {
+			if (!a.includes('=') && VALUED[sub].includes(a)) j++;
+			continue;
+		}
+		if (a.startsWith('-') && a.length > 1) continue;
+		target = a;
+		break;
+	}
+	if (!target) refuse('hc ' + sub + ' uten terminal kan ikke sjekkes.');
+	const g = spawnSync(REAL, ['get', '--json', target], { encoding: 'utf8' });
+	let term = null;
+	try {
+		term = g.status === 0 ? JSON.parse(g.stdout) : null;
+	} catch {}
+	if (!term) refuse(target + ' kan ikke sjekkes (hc get feilet).');
+	if (term.status && term.status.state === 'blocked') refuse(target + ' venter på et svar.');
+	if (CLI) {
+		const p = spawnSync(CLI[0], [...CLI.slice(1), 'pending', String(term.address || target), '--json'], { encoding: 'utf8', timeout: 20000 });
+		let waiting = null;
+		try {
+			waiting = p.status === 0 ? JSON.parse(p.stdout) : null;
+		} catch {}
+		if (!Array.isArray(waiting)) refuse(target + ' kan ikke sjekkes hos hosten.');
+		if (waiting.length) refuse(target + ' venter på et svar (' + String(waiting[0].request && waiting[0].request.id) + '); bruk gjetr-live answer.');
+	}
+}
+pass();
 `;
 	const file = join(dir, 'hc');
 	writeFileSync(file, script, { mode: 0o755 });

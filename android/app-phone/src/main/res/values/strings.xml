@@ -153,7 +153,7 @@
     <!-- Settings, phase 2 -->
     <string name="settings_approval">Godkjenning</string>
     <string name="settings_require_tap">Krev trykk for godkjenning</string>
-    <string name="settings_require_tap_help">Når den er på, kan bare et trykk på telefonen godkjenne. CoS og stemmen kan ikke.</string>
+    <string name="settings_require_tap_help">Når den er på, kan bare et trykk på telefonen eller klokka godkjenne. CoS, stemmen og de lokale klientene på maskinen kan ikke. Det stopper feiltrinn, ikke en CoS som vil rundt det: CoS kjører med full tilgang som samme bruker. Ekte skille krever en CoS i sandkasse.</string>
     <string name="settings_require_tap_unknown">Hosten har ikke sagt hva innstillingen står på ennå.</string>
     <string name="settings_hook">Claude-krok</string>
     <string name="settings_hook_help">Økt for Claude krever sesjonskroken på maskinen. Den er den samme som Gjetr Obsidian bruker.</string>

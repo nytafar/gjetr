@@ -112,7 +112,7 @@ async function setup(terms: unknown[], o: { file?: string[]; version?: string } 
 		clock.advance(ms);
 		await micro();
 	};
-	const link = (kind: 'phone' | 'cli' = 'phone') => {
+	const link = (kind: 'phone' | 'watch' | 'local' | 'mod' | 'cli' = 'phone') => {
 		const inbox: HostMessage[] = [];
 		const fs = svc.join({ device: { id: kind, kind, name: kind }, features: new Set(['workspace', 'term', 'session', 'ui']), send: (b: HostBody) => inbox.push(parseHostMessage(JSON.parse(JSON.stringify(hostMessage(b))))!), sendBinary: () => {} });
 		const send = async (m: FeatureBody) => {
@@ -192,12 +192,16 @@ describe('SessionService: managed Codex', () => {
 		expect(h.pending).toMatchObject({ kind: 'codex-command', id: `${BINDING}:1:5`, decisions: ['accept', 'acceptForSession', 'decline', 'cancel'], state: 'open' });
 		expect(t.svc.extras(parseTerminal(codexTerms[1])!).request).toMatchObject({ kind: 'codex-command', decidable: true });
 
-		// «Krev trykk» on: a CLI link and voice are refused, nothing is sent.
+		// «Krev trykk» on: links on the local token (whatever kind they claim) and voice are refused, nothing is sent.
 		t.setTap(true);
-		const cli = t.link('cli');
-		await cli.send({ t: 'session.open', reqId: 'o2', addr: 't2' });
-		await cli.send({ t: 'session.answer', reqId: 'a0', sessionKey: key, requestId: h.pending!.id, answer: { t: 'codex', decision: 'accept' } });
-		expect(cli.of('error').at(-1)).toMatchObject({ reqId: 'a0', code: 'tap-required' });
+		for (const kind of ['cli', 'local', 'mod'] as const) {
+			const cli = t.link(kind);
+			await cli.send({ t: 'session.open', reqId: 'o2', addr: 't2' });
+			await cli.send({ t: 'session.answer', reqId: 'a0', sessionKey: key, requestId: h.pending!.id, answer: { t: 'codex', decision: 'accept' } });
+			expect(cli.of('error').at(-1)).toMatchObject({ reqId: 'a0', code: 'tap-required' });
+			await cli.send({ t: 'term.decide', reqId: 'd0', addr: 't2', requestId: h.pending!.id, decision: 'approve' });
+			expect(cli.of('error').at(-1)).toMatchObject({ reqId: 'd0', code: 'tap-required' });
+		}
 		expect(await t.svc.engine.answer('t2', h.pending!.id, 'approve', 'voice')).toMatchObject({ outcome: 'refused', code: 'tap-required' });
 		expect(t.server.replies).toEqual([]);
 
@@ -489,13 +493,15 @@ describe('SessionService: Claude transcript', () => {
 		expect(p.of('error').at(-1)).toMatchObject({ reqId: 'a1', code: 'stale' });
 	});
 
-	it('host.setting from a device goes to every session link and is kept; a CLI link cannot change it', async () => {
+	it('host.setting from a device goes to every session link and is kept; a local-token link cannot change it', async () => {
 		const t = await setup([claudeTerm(42, 42)]);
 		const phone = t.link('phone');
 		const other = t.link('phone');
-		const cli = t.link('cli');
-		await cli.send({ t: 'host.setting', reqId: 'c1', requireTap: true });
-		expect(cli.of('error').at(-1)).toMatchObject({ code: 'tap-required' });
+		for (const kind of ['cli', 'local', 'mod'] as const) {
+			const cli = t.link(kind);
+			await cli.send({ t: 'host.setting', reqId: 'c1', requireTap: true });
+			expect(cli.of('error').at(-1)).toMatchObject({ code: 'tap-required' });
+		}
 		await phone.send({ t: 'host.setting', reqId: 'h1', requireTap: true });
 		expect(phone.of('ack').at(-1)).toMatchObject({ reqId: 'h1' });
 		expect(other.of('host.settings').at(-1)).toMatchObject({ requireTap: true });

@@ -16,6 +16,9 @@ import type { CodexDecision } from '@gjetr-live/conversation';
 import type { PendingRequest } from '@gjetr-live/conversation';
 import { decidable, DECISION_TEXT, denyDecision, lastingDecision } from './session/view.ts';
 
+/** As the real host: only a paired phone or watch answers while «Krev trykk» is on. */
+const TAP_KINDS = new Set(['phone', 'watch']);
+
 type Msg = Record<string, unknown> & { t: string };
 type Line = { after: number; on?: string; msg: Msg };
 interface Case {
@@ -175,7 +178,7 @@ export function fakeSessions(o: { clock: Clock; cases?: Case[] }): SessionFeatur
 							return;
 						}
 						case 'session.answer':
-							if (requireTap && link.device.kind === 'cli') return err(m.reqId, 'tap-required', 'Du må svare i appen eller i varselet');
+							if (requireTap && !TAP_KINDS.has(link.device.kind)) return err(m.reqId, 'tap-required', 'Du må svare i appen eller i varselet');
 							return react(m, {}, () => err(m.reqId, 'unsupported', 'Svar på denne forespørselen kommer i fase 3.'));
 						case 'session.queue':
 						case 'session.interrupt':
@@ -186,6 +189,7 @@ export function fakeSessions(o: { clock: Clock; cases?: Case[] }): SessionFeatur
 						case 'session.item':
 							return err(m.reqId, 'unsupported', 'Kommer i fase 3');
 						case 'term.decide': {
+							if (requireTap && !TAP_KINDS.has(link.device.kind)) return err(m.reqId, 'tap-required', 'Du må svare i appen eller i varselet');
 							const c = byAddr.get(m.addr);
 							const p = c?.open.pending as { id?: string } | null | undefined;
 							if (!p || p.id !== m.requestId) return err(m.reqId, 'request-gone', 'Allerede besvart');
@@ -206,6 +210,7 @@ export function fakeSessions(o: { clock: Clock; cases?: Case[] }): SessionFeatur
 							return send({ t: 'session.answered', reqId: m.reqId, ok: true, outcome: 'sent', sent: DECISION_TEXT[decision] });
 						}
 						case 'host.setting':
+							if (!TAP_KINDS.has(link.device.kind)) return err(m.reqId, 'tap-required', 'Innstillingen endres fra appen.');
 							requireTap = m.requireTap;
 							for (const l of links) if (l.features.has('session')) l.send({ t: 'host.settings', requireTap });
 							return send({ t: 'ack', reqId: m.reqId });

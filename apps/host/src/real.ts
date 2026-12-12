@@ -50,7 +50,8 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 	// CoS's hc goes through a guard that honours «Krev trykk for godkjenning» (design 05, 04 §6).
 	const realHc = withHc ? which('hc') : null;
 	const cosEnv = realHc ? { ...process.env, PATH: `${join(state, 'cos-bin')}:${process.env.PATH ?? ''}` } : undefined;
-	if (realHc) cosHcWrapper(join(state, 'cos-bin'), realHc, settings.path);
+	// Its check asks this host (gjetr-live pending) as well as hc; the CLI finds the host through the inherited runtime dir.
+	if (realHc) cosHcWrapper(join(state, 'cos-bin'), realHc, settings.path, [process.execPath, join(import.meta.dirname, '../bin/gjetr-live.mjs')]);
 
 	async function start(): Promise<void> {
 		const as = await connectAppServer(
