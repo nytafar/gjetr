@@ -7,4 +7,6 @@
     <issue id="OldTargetApi" severity="informational" />
     <!-- Phone and watch apps; no ChromeOS build. -->
     <issue id="ChromeOsAbiSupport" severity="ignore" />
+    <!-- CLI flags in help text, not prose. -->
+    <issue id="TypographyDashes" severity="ignore" />
 </lint>
