@@ -4,10 +4,12 @@
   "private": true,
   "type": "module",
   "main": "dist/main.cjs",
-  "bin": { "gjetr-live-local": "./bin/gjetr-live-local.mjs" },
+  "bin": {
+    "gjetr-live-local": "./bin/gjetr-live-local.mjs"
+  },
   "scripts": {
     "build": "node build.mjs",
-    "test": "node build.mjs && vitest run --root ../.. apps/local"
+    "test": "node build.mjs && cd ../.. && vitest run --config e2e/vitest.sim.config.ts"
   },
   "dependencies": {
     "@gjetr-live/client": "0.1.0",
@@ -15,5 +17,7 @@
     "@gjetr-live/transport": "0.1.0",
     "electron": "^43.0.0"
   },
-  "devDependencies": { "esbuild": "^0.28.2" }
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
 }

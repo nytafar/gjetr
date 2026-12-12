@@ -16,8 +16,10 @@ const HELP = `gjetr-live ${VERSION}
                                                pair a device; prints its endpoint (and a QR code)
   devices ls | devices rm <id|name>            list or revoke paired devices
   ask [--line cos] <text>                      send text to a line and print the answer
-  dial [line] | hangup | toggle [line] | ptt down|up | status [--json]
-                                               control local mode
+  status [--json]                              host, lines and local mode
+  local [--show] [--sim --fake-audio WAV]      run local mode (Electron, this machine's mic/speaker)
+  dial [line] | hangup | toggle [line] | ptt down|up
+                                               control local mode (bind toggle to a key)
 `;
 
 export async function main(argv: string[]): Promise<number> {
@@ -71,6 +73,13 @@ export async function main(argv: string[]): Promise<number> {
 			}
 			for (const d of reg.list()) console.log(`${d.id}\t${d.kind}\t${d.name}\t${d.createdAt}`);
 			return 0;
+		}
+		case 'local': {
+			// Local mode: the Electron client with this machine's mic and speaker.
+			const { spawn } = await import('node:child_process');
+			const bin = new URL('../../local/bin/gjetr-live-local.mjs', import.meta.url).pathname;
+			const child = spawn(process.execPath, [bin, ...rest], { stdio: 'inherit' });
+			return await new Promise<number>((resolve) => child.on('exit', (code) => resolve(code ?? 1)));
 		}
 		case 'ask':
 		case 'dial':

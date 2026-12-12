@@ -354,6 +354,9 @@ describe('delegation and speech', () => {
 		await d.send({ t: 'line.send', lineId: 'echo', delegationId: 'd1', text: 'hei' });
 		const evs = d.of('event').map((e) => e.event);
 		expect(evs).toContainEqual({ type: 'delegation', delegationId: 'd1', state: 'done', text: 'Du sa: hei' });
+		// The asker got the answer as text: no attention, not unheard on the next call.
+		expect(evs.some((e) => e.type === 'attention')).toBe(false);
+		expect(t.store.all.at(-1)).toMatchObject({ kind: 'said', delegationId: 'd1' });
 	});
 });
 

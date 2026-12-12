@@ -94,7 +94,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 	let lines: LineInfo[] = [];
 	const entries = new Map<string, LogEntry[]>();
 	const seenDelegations = new Set<string>();
-	const pending = new Map<string, { lineId: string }>();
+	const pending = new Map<string, { lineId: string; asker?: Conn }>();
 	const endedCalls = new Map<string, EndReason>();
 	let active: Call | null = null;
 	let gen = 0;
@@ -312,10 +312,10 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 
 	// ---------- delegation ----------
 
-	function delegate(lineId: string, delegationId: string, text: string, callId?: string): void {
+	function delegate(lineId: string, delegationId: string, text: string, callId?: string, asker?: Conn): void {
 		if (seenDelegations.has(delegationId)) return;
 		seenDelegations.add(delegationId);
-		pending.set(delegationId, { lineId });
+		pending.set(delegationId, { lineId, ...(asker ? { asker } : {}) });
 		void emit(
 			{ at: iso(), lineId, kind: 'delegation', delegationId, text, ...(callId ? { callId } : {}) },
 			() => {
@@ -330,11 +330,14 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		let final = false;
 		const finish = (status: 'ok' | 'question' | 'failed', answer: string) => {
 			final = true;
+			const asker = pending.get(delegationId)?.asker;
 			pending.delete(delegationId);
 			const state = status === 'ok' ? 'done' : status === 'question' ? 'question' : 'failed';
 			void emit({ at: iso(), lineId, kind: 'result', delegationId, text: answer, status }, () => {
 				broadcast(lineEvent(lineId, { type: 'delegation', delegationId, state, text: answer }));
-				deliver(lineId, delegationId, status === 'failed' ? `Det gikk ikke: ${answer}` : answer);
+				// Asked in text by a device that is still here: it has the answer, so it is heard.
+				if (asker && conns.has(asker)) void emit({ at: iso(), lineId, kind: 'said', delegationId, deviceId: asker.device.id }, broadcastLines);
+				else deliver(lineId, delegationId, status === 'failed' ? `Det gikk ikke: ${answer}` : answer);
 			});
 		};
 		try {
@@ -477,7 +480,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 					sendTo(conn, { t: 'error', code: 'unknown-line', message: `no line ${msg.lineId}`, fatal: false });
 					return;
 				}
-				delegate(msg.lineId, msg.delegationId, msg.text);
+				delegate(msg.lineId, msg.delegationId, msg.text, undefined, conn);
 				return;
 		}
 	}
