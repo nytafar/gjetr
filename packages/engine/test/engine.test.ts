@@ -521,6 +521,50 @@ describe('line.history and line.heard', () => {
 	});
 });
 
+describe('lines stay fresh', () => {
+	it('broadcasts lines when the targets report a real change, debounced; no sync needed', async () => {
+		const lines: LineInfo[] = [...ECHO_LINES, { id: 'hc:t1', kind: 'session', title: 'gjetr', state: 'idle', unheard: 0, activity: 'idle', where: 'a' }];
+		let fire: (() => void) | null = null;
+		let lists = 0;
+		let unwatched = false;
+		const targets: Targets = {
+			...fakeTargets(),
+			list: async () => (lists++, lines.map((l) => ({ ...l }))),
+			watch: (h) => ((fire = h), () => void (unwatched = true)),
+		};
+		const t = setup({ targets });
+		const d = await t.connect();
+		const before = lists;
+		// A burst of events becomes one look at the lines.
+		fire!();
+		fire!();
+		fire!();
+		t.clock.advance(300);
+		await settle();
+		expect(lists).toBe(before + 1);
+		expect(d.of('lines')).toHaveLength(0); // nothing changed: nothing sent
+		lines[2] = { ...lines[2]!, activity: 'working', state: 'working', where: 'b' };
+		fire!();
+		t.clock.advance(300);
+		await settle();
+		expect(d.of('lines')).toHaveLength(1);
+		expect(d.of('lines')[0]!.lines.find((l) => l.id === 'hc:t1')).toMatchObject({ activity: 'working', where: 'b' });
+		await t.engine.shutdown();
+		expect(unwatched).toBe(true);
+	});
+
+	it('does not list targets for a change while no client is connected', async () => {
+		let fire: (() => void) | null = null;
+		let lists = 0;
+		const targets: Targets = { ...fakeTargets(), list: async () => (lists++, ECHO_LINES.map((l) => ({ ...l }))), watch: (h) => ((fire = h), () => {}) };
+		const t = setup({ targets });
+		fire!();
+		t.clock.advance(300);
+		await settle();
+		expect(lists).toBe(0);
+	});
+});
+
 describe('line.read', () => {
 	const terminal: LineInfo = { id: 'hc:t1', kind: 'session', title: 'gjetr', state: 'idle', unheard: 0 };
 

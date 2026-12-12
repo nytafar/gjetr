@@ -16,6 +16,11 @@ export interface HcTerminal {
 	status?: string | null;
 	turn?: number;
 }
+/** What this module reads from an `hc events` fact: hc's time of the last status change. */
+export interface HcFacts {
+	address: string;
+	status_ms?: number | null;
+}
 export interface HcSendResult {
 	started: boolean;
 	status?: string;
@@ -31,7 +36,16 @@ export interface HcCli {
 	screen(addr: string, lines: number): Promise<string>;
 	readFile(machine: string | null, path: string): Promise<string>;
 	interrupt(addr: string): Promise<void>;
+	/**
+	 * Follows `hc events`: `onFacts` per event with the terminals it carries (the first is all of
+	 * them); `onEnd` once when the stream stops. Returns a stop function (no onEnd after it).
+	 */
+	events?(onFacts: (terminals: HcFacts[]) => void, onEnd: (reason: string) => void): () => void;
 }
+
+/** Without `hc events`: how often the lines are looked at again, and when events is tried again. */
+export const POLL_MS = 5000;
+export const EVENTS_RETRY_MS = 30_000;
 
 export const AGENTS = new Set(['claude-code', 'claude', 'codex']);
 const PREFIX = 'hc:';
@@ -130,6 +144,8 @@ export function hcSessionTargets(opts: HcTargetsOptions): Targets & { owns(lineI
 	const sleep = (ms: number) => new Promise<void>((r) => (opts.clock ? opts.clock.after(ms, r) : r()));
 	const nowIso = () => new Date(opts.clock ? opts.clock.now() : Date.now()).toISOString();
 
+	/** hc's own time of each terminal's last status change (from `hc events`): survives our restarts. */
+	const statusMs = new Map<string, number>();
 	/** Per line: the last activity seen and when it changed. */
 	const seen = new Map<string, { activity: LineActivity; at: string }>();
 	/**
@@ -217,7 +233,8 @@ export function hcSessionTargets(opts: HcTargetsOptions): Targets & { owns(lineI
 					const machine = t.machine ?? machineOf(t.address) ?? opts.machine;
 					const activity = activityFor(id, t);
 					const prev = seen.get(id);
-					const changedAt = prev && prev.activity === activity ? prev.at : nowIso();
+					const hcMs = activity === 'waiting' ? undefined : statusMs.get(t.machine ? `${t.machine}/${t.address}` : t.address);
+					const changedAt = hcMs !== undefined ? new Date(hcMs).toISOString() : prev && prev.activity === activity ? prev.at : nowIso();
 					seen.set(id, { activity, at: changedAt });
 					return {
 						id, kind: 'session', title, ...(subtitle ? { subtitle } : {}),
@@ -236,6 +253,43 @@ export function hcSessionTargets(opts: HcTargetsOptions): Targets & { owns(lineI
 					yield { type: 'failed', message: e instanceof Error ? e.message : String(e) } as DelegationEvent;
 				}
 			})();
+		},
+		watch(onChange) {
+			let stopped = false;
+			let stopEvents: (() => void) | null = null;
+			let cancelTimer: (() => void) | null = null;
+			const clock = opts.clock;
+			const poll = (since: number) => {
+				if (!clock) return;
+				cancelTimer = clock.after(POLL_MS, () => {
+					if (stopped) return;
+					onChange();
+					if (hc.events && clock.now() - since >= EVENTS_RETRY_MS) follow();
+					else poll(since);
+				});
+			};
+			const follow = () => {
+				if (!hc.events) return poll(clock?.now() ?? 0);
+				stopEvents = hc.events(
+					(facts) => {
+						if (stopped) return;
+						for (const f of facts) if (typeof f.status_ms === 'number') statusMs.set(f.address, f.status_ms);
+						onChange();
+					},
+					(reason) => {
+						if (stopped) return;
+						stopEvents = null;
+						opts.log?.('warn', `hc events stopped (${reason}); polling hc ls every ${POLL_MS / 1000} s`);
+						poll(clock?.now() ?? 0);
+					},
+				);
+			};
+			follow();
+			return () => {
+				stopped = true;
+				stopEvents?.();
+				cancelTimer?.();
+			};
 		},
 		async read(lineId, lines) {
 			if (!lineId.startsWith(PREFIX)) throw new NotATerminal(lineId);

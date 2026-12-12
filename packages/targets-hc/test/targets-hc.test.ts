@@ -119,6 +119,65 @@ describe('hcSessionTargets', () => {
 		expect((await targets.list())[0]!.activity).toBe('working');
 	});
 
+	it('watch: every hc event is a change; changedAt comes from hc status_ms, so it survives host restarts', async () => {
+		let status = 'working';
+		let push: ((ts: Array<{ address: string; status_ms?: number | null }>) => void) | null = null;
+		let stopped = false;
+		const { hc } = fakeHc({
+			ls: async () => [{ address: 'asher/t9', agent: 'claude-code', cwd: '/a', state: 'live', status }],
+			events: (onFacts) => {
+				push = onFacts;
+				return () => void (stopped = true);
+			},
+		});
+		const clock = fakeClock(Date.parse('2026-12-12T10:00:00Z'));
+		const targets = hcSessionTargets({ hc, clock });
+		let changes = 0;
+		const stop = targets.watch!(() => changes++);
+		push!([{ address: 'asher/t9', status_ms: Date.parse('2026-12-12T09:30:00Z') }, { address: 't1', status_ms: null }]);
+		expect(changes).toBe(1);
+		expect((await targets.list())[0]!.changedAt).toBe('2026-12-12T09:30:00.000Z');
+		status = 'done';
+		push!([{ address: 'asher/t9', status_ms: Date.parse('2026-12-12T09:59:00Z') }]);
+		expect(changes).toBe(2);
+		expect(await targets.list()).toMatchObject([{ activity: 'done', changedAt: '2026-12-12T09:59:00.000Z' }]);
+		stop();
+		expect(stopped).toBe(true);
+	});
+
+	it('watch: polls every 5 s when hc events ends or is missing, and tries events again later', async () => {
+		let starts = 0;
+		let end: ((reason: string) => void) | null = null;
+		const { hc } = fakeHc({
+			events: (_onFacts, onEnd) => {
+				starts++;
+				end = onEnd;
+				return () => {};
+			},
+		});
+		const clock = fakeClock(0);
+		let changes = 0;
+		const stop = hcSessionTargets({ hc, clock }).watch!(() => changes++);
+		expect(starts).toBe(1);
+		end!('hc events: exited 1');
+		clock.advance(5000);
+		expect(changes).toBe(1);
+		clock.advance(10_000);
+		expect(changes).toBe(3);
+		clock.advance(15_000);
+		expect(starts).toBe(2);
+		stop();
+		const before = changes;
+		clock.advance(60_000);
+		expect(changes).toBe(before);
+
+		const { hc: noEvents } = fakeHc();
+		let polled = 0;
+		hcSessionTargets({ hc: noEvents, clock }).watch!(() => polled++);
+		clock.advance(10_000);
+		expect(polled).toBe(2);
+	});
+
 	it('reads a terminal: hc read with history lines, escape sequences stripped', async () => {
 		const reads: string[] = [];
 		const { hc } = fakeHc({ screen: async (addr, lines) => (reads.push(`${addr} ${lines}`), '\x1b[1mfet\x1b[0m tekst\x1b]0;tittel\x07\r\nneste\n') });
