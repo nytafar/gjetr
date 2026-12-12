@@ -36,6 +36,32 @@ describe('cosTargets', () => {
 		expect(stored()).toMatch(/^thread-/);
 	});
 
+	it('reads the status word the answer opens with as its outcome, and keeps the word in the text', async () => {
+		const replies: Record<string, string> = {
+			a: 'Sendt. api fikk beskjeden.',
+			b: '**Sjekket**: api står ved prompten.',
+			c: 'Venter: hvilken økt mener du?',
+			d: 'feilet, hc svarte ikke.',
+			e: 'Startet ios-økta.',
+			f: 'Ferdig.',
+			g: 'Ferdigstilt er ikke et statusord.',
+			h: 'Jeg vet ikke.',
+		};
+		const { cos } = await setup({ turnReply: (s) => replies[/«(.)»/.exec(s)![1]!]! });
+		const results = [];
+		for (const k of Object.keys(replies)) results.push((await collect(cos.delegate('cos', { id: `d-${k}`, text: k }))).at(-1));
+		expect(results).toEqual([
+			{ type: 'result', text: replies.a, status: 'ok', final: true, outcome: 'sent' },
+			{ type: 'result', text: replies.b, status: 'ok', final: true, outcome: 'checked' },
+			{ type: 'result', text: replies.c, status: 'question', final: true, outcome: 'waiting' },
+			{ type: 'result', text: replies.d, status: 'ok', final: true, outcome: 'failed' },
+			{ type: 'result', text: replies.e, status: 'ok', final: true, outcome: 'started' },
+			{ type: 'result', text: replies.f, status: 'ok', final: true, outcome: 'done' },
+			{ type: 'result', text: replies.g, status: 'ok', final: true },
+			{ type: 'result', text: replies.h, status: 'ok', final: true },
+		]);
+	});
+
 	it('runs the thread on the configured model and tier, and each turn at the configured effort', async () => {
 		const { fake, cos } = await setup({}, null, { model: 'gpt-6.2-sol', effort: 'medium', serviceTier: 'priority' });
 		await collect(cos.delegate('cos', { id: 'd1', text: 'en' }));

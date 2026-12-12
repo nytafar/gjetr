@@ -64,6 +64,17 @@ class ProtocolTest {
     }
 
     @Test
+    fun `a delegation outcome is optional and an unknown one decodes as UNKNOWN`() {
+        val event = """{"v":1,"t":"event","at":"x","lineId":"cos","event":{"type":"delegation","delegationId":"d1","state":"done"%s}}"""
+        fun outcome(extra: String) = ((Protocol.decodeHostText(event.format(extra)) as HostMessage.Event).event as LineEvent.Delegation).outcome
+        assertNull(outcome(""))
+        assertEquals(DelegationOutcome.SENT, outcome(""","outcome":"sent""""))
+        assertEquals(DelegationOutcome.UNKNOWN, outcome(""","outcome":"pondered""""))
+        val history = """{"v":1,"t":"line.history","reqId":"r","lineId":"cos","items":[{"at":"x","kind":"result","text":"t","outcome":"later"}]}"""
+        assertEquals(DelegationOutcome.UNKNOWN, (Protocol.decodeHostText(history) as HostMessage.LineHistory).items.single().outcome)
+    }
+
+    @Test
     fun `wire names of codes`() {
         assertEquals("not-logged-in", RejectCode.NOT_LOGGED_IN.wire)
         assertEquals("taken-over", EndReason.TAKEN_OVER.wire)

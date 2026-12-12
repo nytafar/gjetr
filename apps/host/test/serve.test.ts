@@ -6,7 +6,7 @@ import { formatEndpoint, wsConnect } from '@gjetr-live/transport';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG } from '../src/config.ts';
 import { DeviceRegistry } from '../src/devices.ts';
-import { DEMO_UTTERANCE } from '../src/fake.ts';
+import { DEMO_OUTCOME, DEMO_UTTERANCE } from '../src/fake.ts';
 import { serve, type RunningHost } from '../src/serve.ts';
 
 let host: RunningHost | null = null;
@@ -97,6 +97,8 @@ describe('gjetr-live serve --fake', () => {
 		const spoken = await until(() =>
 			inbox.find((m) => m.t === 'event' && m.event.type === 'transcript' && m.event.role === 'assistant'), 8000);
 		expect(spoken.t === 'event' && spoken.event.type === 'transcript' && spoken.event.text).toContain(DEMO_UTTERANCE);
+		const done = inbox.find((m) => m.t === 'event' && m.event.type === 'delegation' && m.event.state === 'done');
+		expect(done?.t === 'event' && done.event.type === 'delegation' && done.event.outcome).toBe(DEMO_OUTCOME);
 		link.send(clientMessage({ t: 'call.end', callId: 'c1' }));
 		await until(() => inbox.find((m) => m.t === 'call.ended'));
 

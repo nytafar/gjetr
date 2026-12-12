@@ -1,5 +1,5 @@
 // Ports of the engine (design 02, 4.3–4.5). Adapters live in other packages; fakes in ./testing.
-import type { ClientMessage, Clock, Device, HostBody, LineInfo, MediaAnswer, MediaOffer, MediaPlan, RejectCode } from '@gjetr-live/protocol';
+import type { ClientMessage, Clock, DelegationOutcome, Device, HostBody, LineInfo, MediaAnswer, MediaOffer, MediaPlan, RejectCode } from '@gjetr-live/protocol';
 
 // ---------- VoiceProvider ----------
 
@@ -66,7 +66,8 @@ export interface DelegationRequest {
 export type DelegationEvent =
 	| { type: 'accepted' }
 	| { type: 'progress'; text: string }
-	| { type: 'result'; text: string; status: 'ok' | 'question'; final: boolean }
+	/** `outcome`: what the target says it did (CoS: its opening status word); final results only. */
+	| { type: 'result'; text: string; status: 'ok' | 'question'; final: boolean; outcome?: DelegationOutcome }
 	| { type: 'failed'; message: string };
 
 /**
@@ -156,6 +157,8 @@ export interface LogEntry {
 	/** `joined`: the delegation it joined. */
 	joins?: string;
 	status?: string;
+	/** `result`: what the target says it did. */
+	outcome?: DelegationOutcome;
 }
 
 /** Append-only. `append` resolves once the entry is durable. */

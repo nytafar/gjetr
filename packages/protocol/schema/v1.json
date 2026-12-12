@@ -2049,6 +2049,17 @@
                     },
                     "text": {
                       "type": "string"
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "sent",
+                        "started",
+                        "done",
+                        "checked",
+                        "waiting",
+                        "failed"
+                      ]
                     }
                   },
                   "required": [
@@ -2218,6 +2229,17 @@
                   },
                   "unheard": {
                     "type": "boolean"
+                  },
+                  "outcome": {
+                    "type": "string",
+                    "enum": [
+                      "sent",
+                      "started",
+                      "done",
+                      "checked",
+                      "waiting",
+                      "failed"
+                    ]
                   }
                 },
                 "required": [

@@ -3,7 +3,7 @@
 // time in arrival order; a request that arrives while a turn runs waits for it (steering would merge
 // two answers into one; deferred until we see that queueing is too slow in use).
 // Commentary messages become progress, the final answer becomes the result.
-import type { LineInfo } from '@gjetr-live/protocol';
+import type { DelegationOutcome, LineInfo } from '@gjetr-live/protocol';
 import type { DelegationEvent, DelegationRequest, Targets } from '@gjetr-live/engine';
 import type { AppServer } from '../appserver/index.ts';
 
@@ -53,6 +53,17 @@ function channel<T>(): { push(v: T | null): void; iterable: AsyncIterable<T> } {
 			},
 		},
 	};
+}
+
+/** The status words prompts/cos.md tells CoS to open each answer with. */
+const STATUS_WORDS: Record<string, DelegationOutcome> = {
+	sendt: 'sent', startet: 'started', ferdig: 'done', sjekket: 'checked', venter: 'waiting', feilet: 'failed',
+};
+
+/** The outcome CoS reports with its answer's first word (markdown around it allowed), if it is one. */
+export function statusWord(text: string): DelegationOutcome | undefined {
+	const m = /^[\s*_#>"«'`-]*([\p{L}]+)/u.exec(text);
+	return m ? STATUS_WORDS[m[1]!.toLowerCase()] : undefined;
 }
 
 export function formatRequest(req: DelegationRequest): string {
@@ -123,7 +134,11 @@ export function cosTargets(opts: CosOptions): Targets & { readonly busy: boolean
 			offs.push(server.on('turn/completed', (p) => {
 				if (p?.threadId !== threadId || (job.turnId && p.turn?.id !== job.turnId)) return;
 				const status = p.turn?.status;
-				if (status === 'completed' && finalText !== null) job.push({ type: 'result', text: finalText, status: 'ok', final: true });
+				if (status === 'completed' && finalText !== null) {
+					// The word stays in the text; Venter (on Lasse) makes it a question.
+					const outcome = statusWord(finalText);
+					job.push({ type: 'result', text: finalText, status: outcome === 'waiting' ? 'question' : 'ok', final: true, ...(outcome ? { outcome } : {}) });
+				}
 				else if (status === 'completed') job.push({ type: 'result', text: 'Ferdig, men uten svar.', status: 'ok', final: true });
 				else if (status === 'interrupted') job.push({ type: 'failed', message: 'avbrutt' });
 				else job.push({ type: 'failed', message: String(p.turn?.error?.message ?? status ?? 'turn failed') });

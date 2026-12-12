@@ -1,5 +1,6 @@
 // The fake host (`gjetr-live serve --fake`): the real engine with a fake voice and echo targets.
-// After each call opens it plays a short script: user utterance → delegation → answer → spoken.
+// After each call opens it plays a short script: user utterance → delegation → answer (outcome
+// `checked`) → spoken.
 // The Kotlin track and the cross-language tests run against this.
 //
 // Design 04: it also runs the real herdr front (workspace, terminal streams, seen/pinned) on a
@@ -19,6 +20,8 @@ import { startHerdr } from './herdr/hub.ts';
 
 export const DEMO_UTTERANCE = 'Hvor mange terminaler kjører?';
 export const DEMO_ANSWER_PREFIX = 'Falsk CoS svarer';
+/** The outcome the fake CoS reports with each answer, as the real one does with its status word. */
+export const DEMO_OUTCOME = 'checked';
 export const FAKE_TURN_MS = 20_000;
 
 const SESSION = JSON.stringify({ v: 1, session: '00000000-0000-4000-8000-000000000001', transcript: '/home/user/.claude/projects/-home-user-hvelv/00000000-0000-4000-8000-000000000001.jsonl' });
@@ -126,7 +129,7 @@ export function fakeComposition(clock: Clock, opts: { scriptDelayMs?: number; an
 	const hostName = opts.hostName ?? 'fake-host';
 	const fake = fakeWorkspaceCore(clock);
 	const hub = startHerdr({ spawn: fake.core.spawn, clock });
-	const echo = echoTargets({ clock, delayMs: opts.answerDelayMs ?? 500, prefix: DEMO_ANSWER_PREFIX });
+	const echo = echoTargets({ clock, delayMs: opts.answerDelayMs ?? 500, prefix: DEMO_ANSWER_PREFIX, outcome: DEMO_OUTCOME });
 	const targets = combineTargets(echo, hcSessionTargets({ hc: fakeHcCli(), state: hub.state, clock, machine: hostName }));
 	const features = herdrFeatures({ hub, clock, hostName, lineIdOf, session: fakeSessions({ clock }) });
 	return {

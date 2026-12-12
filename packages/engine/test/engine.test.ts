@@ -292,6 +292,36 @@ describe('call lifecycle', () => {
 });
 
 describe('delegation and speech', () => {
+	it('carries the outcome a target reports to clients and the history, and speaks the text as it is', async () => {
+		const ft = fakeTargets();
+		const t = setup({ targets: ft });
+		const d = await t.connect();
+		await t.call(d);
+		const v = t.voice.last();
+		v.handoff('h1', 'Si til api at den skal fortsette');
+		v.handoff('h2', 'Hvordan går det med ios');
+		v.handoff('h3', 'Start en ny økt');
+		await settle();
+		ft.push('h1', { type: 'result', text: 'Sendt til api.', status: 'ok', final: true, outcome: 'sent' });
+		ft.push('h2', { type: 'result', text: 'Venter: hvilken ios-økt?', status: 'question', final: true, outcome: 'waiting' });
+		ft.push('h3', { type: 'result', text: 'Feilet: hc svarte ikke.', status: 'ok', final: true, outcome: 'failed' });
+		await settle();
+		const finals = d.of('event').map((e) => e.event).filter((e) => e.type === 'delegation' && e.state !== 'sent' && e.state !== 'working');
+		expect(finals).toEqual([
+			{ type: 'delegation', delegationId: 'h1', state: 'done', text: 'Sendt til api.', outcome: 'sent' },
+			{ type: 'delegation', delegationId: 'h2', state: 'question', text: 'Venter: hvilken ios-økt?', outcome: 'waiting' },
+			{ type: 'delegation', delegationId: 'h3', state: 'failed', text: 'Feilet: hc svarte ikke.', outcome: 'failed' },
+		]);
+		for (let i = 0; i < 6; i++) {
+			t.clock.advance(DEFAULT_POLICY.maxHoldMs);
+			await settle();
+		}
+		// The word stays in what is spoken, with nothing added (a reported failure is not a failed turn).
+		expect(v.said).toEqual(['Sendt til api.', 'Venter: hvilken ios-økt?', 'Feilet: hc svarte ikke.']);
+		await d.send({ t: 'line.history', reqId: 'r1', lineId: 'cos' });
+		expect(d.of('line.history')[0]!.items.filter((i) => i.kind === 'result').map((i) => [i.delegationId, i.outcome])).toEqual([['h1', 'sent'], ['h2', 'waiting'], ['h3', 'failed']]);
+	});
+
 	it('routes a handoff to the line target once and speaks the answer when quiet', async () => {
 		const ft = fakeTargets();
 		const t = setup({ targets: ft });

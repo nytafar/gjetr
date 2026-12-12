@@ -66,6 +66,7 @@ export function historyItems(entries: readonly LogEntry[], limit: number): Histo
 					at: e.at, kind: 'result', text: e.text ?? '',
 					...(e.delegationId ? { delegationId: e.delegationId } : {}),
 					...(e.delegationId && unheard.has(e.delegationId) ? { unheard: true } : {}),
+					...(e.outcome ? { outcome: e.outcome } : {}),
 				});
 				break;
 			default:

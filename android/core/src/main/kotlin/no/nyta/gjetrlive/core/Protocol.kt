@@ -224,6 +224,26 @@ enum class DelegationState {
     @SerialName("cancelled") CANCELLED,
 }
 
+/**
+ * What the target says it did, from the status word CoS opens its answer with (Sendt, Startet,
+ * Ferdig, Sjekket, Venter, Feilet). Lenient: a word a newer host adds decodes as [UNKNOWN].
+ */
+@Serializable(with = DelegationOutcomeSerializer::class)
+enum class DelegationOutcome(val wire: String) {
+    SENT("sent"), STARTED("started"), DONE("done"), CHECKED("checked"), WAITING("waiting"), FAILED("failed"),
+    /** A value this client does not know; treat it as absent. */
+    UNKNOWN("unknown"),
+}
+
+internal object DelegationOutcomeSerializer : KSerializer<DelegationOutcome> {
+    override val descriptor = PrimitiveSerialDescriptor("DelegationOutcome", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: DelegationOutcome) = encoder.encodeString(value.wire)
+    override fun deserialize(decoder: Decoder): DelegationOutcome {
+        val w = decoder.decodeString()
+        return DelegationOutcome.entries.firstOrNull { it.wire == w } ?: DelegationOutcome.UNKNOWN
+    }
+}
+
 @Serializable
 enum class Role { @SerialName("user") USER, @SerialName("assistant") ASSISTANT }
 
@@ -237,7 +257,12 @@ sealed interface LineEvent {
     data class Transcript(val role: Role, val text: String, val final: Boolean) : LineEvent
 
     @Serializable @SerialName("delegation")
-    data class Delegation(val delegationId: String, val state: DelegationState, val text: String? = null) : LineEvent {
+    data class Delegation(
+        val delegationId: String,
+        val state: DelegationState,
+        val text: String? = null,
+        val outcome: DelegationOutcome? = null,
+    ) : LineEvent {
         init { requireId("delegationId", delegationId) }
     }
 
@@ -292,6 +317,8 @@ data class HistoryItem(
     val text: String,
     val delegationId: String? = null,
     @Serializable(with = StrictBoolean::class) val unheard: Boolean? = null,
+    /** Only on results: what the target says it did. */
+    val outcome: DelegationOutcome? = null,
 ) {
     init { delegationId?.let { requireId("delegationId", it) } }
 }
