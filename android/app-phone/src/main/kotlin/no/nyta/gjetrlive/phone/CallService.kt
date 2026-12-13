@@ -108,7 +108,7 @@ class CallService : LifecycleService() {
                     finish()
                 }
             }
-            ACTION_HANG_UP -> lifecycleScope.launch { client?.hangUp() }
+            ACTION_HANG_UP -> lifecycleScope.launch { client?.hangUp("notification") }
             ACTION_TOGGLE_MUTE -> client?.state?.value?.call?.let { client.setMuted(!it.muted) }
             // Telecom follows: TelecomCallSurface calls setInactive/setActive when `held` changes.
             ACTION_TOGGLE_HOLD -> client?.state?.value?.call?.let { client.setHeld(!it.held) }
@@ -157,9 +157,16 @@ class CallService : LifecycleService() {
      */
     private suspend fun parking(client: CallClient) {
         val cues = ParkCues()
-        val mic = ParkedMic {
+        lateinit var mic: ParkedMic
+        mic = ParkedMic {
             cues.speech()
-            graph.scope.launch { client.resume(ResumeWhy.SPEECH) }
+            graph.scope.launch {
+                // Not sent (no host, on hold, already resuming): keep listening for the next start.
+                if (!client.resume(ResumeWhy.SPEECH)) {
+                    cues.speechDropped()
+                    mic.relisten()
+                }
+            }
         }
         try {
             client.state.map { it.call }.distinctUntilChanged().collect { call ->
@@ -186,7 +193,7 @@ class CallService : LifecycleService() {
     override fun onDestroy() {
         // The service going away ends the call: nothing else holds the mic.
         val client = graph.client.value
-        if (running?.isActive == true && client != null) graph.scope.launch { client.hangUp() }
+        if (running?.isActive == true && client != null) graph.scope.launch { client.hangUp("service-gone") }
         graph.serviceRunning.value = false
         super.onDestroy()
     }

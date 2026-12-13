@@ -241,6 +241,20 @@ Coming back
 - [ ] **Hold**: a held parked call does not wake on an answer; taking it off hold brings the answer.
 - [ ] **Mute**: a muted parked call does not listen; the answer still wakes it.
 - [ ] **Hang up while parked** from the strip, the notification and the headset; the mic indicator goes.
+      The host's journal names who: `ended: hangup (user, parked)`, `(notification, parked)`,
+      `(telecom, parked)` for the headset, car or watch.
+
+Staying parked (13 Dec 13:14:50: a parked call ended «hangup» 12 s after parking)
+- [ ] **Stays up for minutes**: park, keep quiet for 3 min with the job running; the call is still there
+      and the host journal has no `ended:` line. If it ends, the journal says why in brackets
+      (`bad-media` would be an older app; `telecom` the system/headset; `service-gone` the service died).
+- [ ] **The park tone does not wake it**: right after parking, on speaker and on the earpiece, the call
+      stays parked (no `resuming (speech)` within 2 s in the journal while you are quiet).
+- [ ] **A failed resume stays parked**: with the host unreachable (Wi-Fi and data off for 30 s), talk to
+      the parked call; it stays «Venter på …» and is not hung up. Turn the network on and talk again:
+      the voice comes back. Logcat GjetrParkedMic: «listening again».
+- [ ] **Speech after a wake that failed**: talk again 30 s after a start that did not bring the voice
+      back; it still wakes (the mic does not go deaf after its 20 s hand-over limit).
 - [ ] **Old host**: against a host without `park`, nothing changes (no setting shown, never parks).
 
 ## Watch (same Wi-Fi as the host, or tailnet through the phone: A6)

@@ -1,6 +1,9 @@
 package no.nyta.gjetrlive.core
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -33,6 +36,8 @@ class ParkClientTest {
 
     private class Rig(val conn: FakeConnector, val client: CallClient, val peers: MutableList<FakeMediaPeer>) {
         val call: CallView? get() = client.state.value.call
+        /** How the next peer's offer behaves (see [FakeMediaPeer.onOffer]). */
+        var nextOffer: (suspend () -> Unit)? = null
     }
 
     /** A connected call on cos. */
@@ -40,9 +45,10 @@ class ParkClientTest {
         val conn = FakeConnector()
         val peers = mutableListOf<FakeMediaPeer>()
         var n = 0
+        var rig: Rig? = null
         val client = CallClient(
             connector = conn, endpoint = "ws://test#t", device = LocalDevice(DeviceKind.PHONE, "test"),
-            mediaFactory = { FakeMediaPeer().also(peers::add) }, scope = backgroundScope,
+            mediaFactory = { FakeMediaPeer().also { p -> p.onOffer = rig?.nextOffer; rig?.nextOffer = null; peers.add(p) } }, scope = backgroundScope,
             app = AppInfo("test", "0"), newId = { "id${++n}" }, features = listOf(Feature.SESSION, Feature.PARK),
         )
         runCurrent()
@@ -56,7 +62,7 @@ class ParkClientTest {
         peers.last().emit(MediaState.CONNECTED)
         runCurrent()
         conn.sent.clear()
-        return Rig(conn, client, peers)
+        return Rig(conn, client, peers).also { rig = it }
     }
 
     @Test
@@ -197,5 +203,88 @@ class ParkClientTest {
         assertEquals(ClientMessage.HostSetting("id2", parkAfterSec = 30), r.conn.sent.last())
         r.conn.deliver(HostMessage.Ack("id2"))
         runCurrent()
+    }
+
+    // 13 Dec 13:14:38-50: the call parked, and 12 s later the host had call.end («hangup») with no
+    // call.resume before it. A resume whose new offer failed sent exactly that: call.end(bad-media),
+    // and the Android call went with it. Parking must keep the call; a failed resume parks it again.
+    @Test
+    fun `a resume whose new offer fails keeps the call parked, and the next resume works`() = runTest {
+        val r = rig()
+        r.conn.deliver(HostMessage.CallParked("id1"))
+        runCurrent()
+        r.nextOffer = { throw IllegalStateException("createOffer: boom") }
+        assertEquals(false, r.client.resume(ResumeWhy.SPEECH))
+        runCurrent()
+        assertEquals(CallPhase.PARKED, r.call?.phase)
+        assertTrue(r.peers.last().closed)
+        assertEquals(emptyList<ClientMessage>(), r.conn.sent.toList())
+        assertEquals("resume-failed", r.client.state.value.lastError?.code)
+        // Speech, a tap or a wake still bring the voice back.
+        assertEquals(true, r.client.resume(ResumeWhy.SPEECH))
+        runCurrent()
+        assertEquals(CallPhase.RESUMING, r.call?.phase)
+        assertEquals(listOf<ClientMessage>(ClientMessage.CallResume("id1", offer, ResumeWhy.SPEECH)), r.conn.sent.toList())
+        assertEquals(null, r.client.state.value.lastError) // it worked this time
+    }
+
+    @Test
+    fun `a failed resume is not why a later hang-up ends the call`() = runTest {
+        val r = rig()
+        r.conn.deliver(HostMessage.CallParked("id1"))
+        runCurrent()
+        r.nextOffer = { throw IllegalStateException("boom") }
+        r.client.resume(ResumeWhy.TAP)
+        r.client.hangUp("user")
+        runCurrent()
+        assertEquals(null, r.call)
+        assertEquals(null, r.client.state.value.lastError)
+        assertEquals(ClientMessage.CallEnd("id1", "user"), r.conn.sent.last())
+    }
+
+    @Test
+    fun `a resume whose ICE gathering times out goes back to parked instead of hanging in resuming`() = runTest {
+        val r = rig()
+        r.conn.deliver(HostMessage.CallParked("id1"))
+        runCurrent()
+        r.nextOffer = { withTimeout(25_000) { awaitCancellation() } }
+        val resumed = async { r.client.resume(ResumeWhy.SPEECH) }
+        runCurrent()
+        assertEquals(CallPhase.RESUMING, r.call?.phase)
+        advanceTimeBy(25_001)
+        runCurrent()
+        assertEquals(false, resumed.await())
+        assertEquals(CallPhase.PARKED, r.call?.phase)
+        assertEquals(emptyList<ClientMessage>(), r.conn.sent.toList())
+        r.conn.deliver(HostMessage.CallWake("id1"))
+        runCurrent()
+        assertEquals(CallPhase.RESUMING, r.call?.phase)
+        assertEquals(ClientMessage.CallResume("id1", offer, ResumeWhy.WAKE), r.conn.sent.last())
+    }
+
+    @Test
+    fun `resume says whether it asked the host, so the parked mic can listen again`() = runTest {
+        val r = rig()
+        r.conn.deliver(HostMessage.CallParked("id1"))
+        runCurrent()
+        r.client.setHeld(true)
+        runCurrent()
+        assertEquals(false, r.client.resume(ResumeWhy.SPEECH))
+        r.client.setHeld(false)
+        runCurrent()
+        assertEquals(true, r.client.resume(ResumeWhy.SPEECH))
+        assertEquals(false, r.client.resume(ResumeWhy.SPEECH)) // already resuming
+    }
+
+    @Test
+    fun `hanging up a parked call still ends it, and says who hung up`() = runTest {
+        val r = rig()
+        r.conn.deliver(HostMessage.CallParked("id1"))
+        runCurrent()
+        r.client.hangUp("telecom")
+        runCurrent()
+        assertEquals(null, r.call)
+        assertEquals(listOf<ClientMessage>(ClientMessage.CallEnd("id1", "telecom")), r.conn.sent.toList())
+        assertEquals(null, r.client.state.value.lastError)
     }
 }

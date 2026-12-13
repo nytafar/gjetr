@@ -36,8 +36,12 @@ class FakeMediaPeer : MediaPeer {
     private val mutable = MutableStateFlow(MediaState.CONNECTING)
     override val state: StateFlow<MediaState> = mutable.asStateFlow()
 
+    /** Runs inside [offer] before it answers: throw to fail it, suspend to make it slow. */
+    var onOffer: (suspend () -> Unit)? = null
+
     override suspend fun offer(plan: MediaPlan): MediaOffer {
         this.plan = plan
+        onOffer?.invoke()
         return MediaOffer.webrtc(FAKE_OFFER_SDP)
     }
 

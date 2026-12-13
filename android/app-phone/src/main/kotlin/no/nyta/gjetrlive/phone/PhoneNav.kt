@@ -100,7 +100,7 @@ private fun rememberDialer(client: CallClient, state: ClientState, openCall: () 
                 TextButton(onClick = {
                     confirm = null
                     scope.launch {
-                        client.hangUp()
+                        client.hangUp("switch")
                         // The old CallService has to go before a new one can take the next dial.
                         withTimeoutOrNull(6_000) { graph.serviceRunning.first { !it } }
                         start(next)

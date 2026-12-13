@@ -99,14 +99,33 @@ class ParkedMic(private val onSpeech: () -> Unit) {
 
     @Volatile private var thread: Thread? = null
     @Volatile private var handover = false
+    /** Between [start] and [stop]: the call is parked and the mic should be listening. */
+    @Volatile private var wanted = false
+    /** A start that will not reach WebRTC: drop it and listen for the next one. */
+    @Volatile private var again = false
 
     val listening: Boolean get() = thread != null
 
+    /**
+     * Listens. While a start is still being handed over (the call went back to parked because the
+     * resume failed), that start is dropped and the mic listens again: speech must still wake the call.
+     */
     @Synchronized
     fun start() {
-        if (thread != null) return
+        wanted = true
+        if (thread != null) {
+            if (handover) again = true
+            return
+        }
         handover = false
+        again = false
         thread = Thread(::run, "gjetr-parked-mic").also { it.start() }
+    }
+
+    /** The start just heard did not send a resume (no host, on hold): listen for the next one. */
+    @Synchronized
+    fun relisten() {
+        if (thread != null && handover && wanted) again = true
     }
 
     /**
@@ -115,6 +134,8 @@ class ParkedMic(private val onSpeech: () -> Unit) {
      */
     @Synchronized
     fun stop(force: Boolean = false) {
+        wanted = false
+        again = false
         if (force) {
             MicTap.disarm()
             handover = false
@@ -135,7 +156,7 @@ class ParkedMic(private val onSpeech: () -> Unit) {
             thread = null
             return
         }
-        val vad = Vad()
+        var vad = Vad()
         val ring = FrameRing(Lookback.RING_MS / Pcm.FRAME_MS)
         var feed: LookbackFeed? = null
         var handedAt = 0L
@@ -146,6 +167,15 @@ class ParkedMic(private val onSpeech: () -> Unit) {
             }
             record.startRecording()
             while (thread === me) {
+                if (again) {
+                    // The start went nowhere: back to listening, with a fresh detector and an empty ring.
+                    MicTap.disarm()
+                    synchronized(this) { again = false; handover = false }
+                    feed = null
+                    ring.clear()
+                    vad = Vad()
+                    Log.i(TAG, "listening again")
+                }
                 val samples = ShortArray(n)
                 var got = 0
                 while (got < n) {
@@ -168,7 +198,7 @@ class ParkedMic(private val onSpeech: () -> Unit) {
                         handover = true
                         handedAt = SystemClock.elapsedRealtime()
                         // From here on the WebRTC thread pushes; this one stops at its first buffer.
-                        MicTap.arm(vad, started) { synchronized(this) { handover = false; if (thread === me) thread = null } }
+                        MicTap.arm(vad, started) { synchronized(this) { handover = false; if (thread === me) { if (wanted) again = true else thread = null } } }
                         Log.i(TAG, "speech: ${picked.size * Pcm.FRAME_MS} ms kept from before it")
                         onSpeech()
                     }
@@ -176,8 +206,8 @@ class ParkedMic(private val onSpeech: () -> Unit) {
                     f.push(frame)
                     if (SystemClock.elapsedRealtime() - handedAt > HANDOVER_MS) {
                         Log.w(TAG, "the voice did not come back in time: lookback dropped")
-                        MicTap.disarm()
-                        synchronized(this) { handover = false; if (thread === me) thread = null }
+                        // Still parked: listen again rather than leave the call deaf to speech.
+                        synchronized(this) { if (wanted) again = true else { MicTap.disarm(); handover = false; if (thread === me) thread = null } }
                     }
                 }
             }

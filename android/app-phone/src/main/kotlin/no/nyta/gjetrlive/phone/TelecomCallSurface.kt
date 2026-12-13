@@ -84,7 +84,7 @@ class TelecomCallSurface(
                 callsManager.addCall(
                     attributes,
                     onAnswer = { },
-                    onDisconnect = { call.hangUp() },
+                    onDisconnect = { call.hangUp("telecom") }, // the system, a car, a headset or the watch
                     onSetActive = { telecomHeld.set(false); call.setHeld(false) },
                     onSetInactive = { telecomHeld.set(true); call.setHeld(true) },
                 ) {

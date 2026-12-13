@@ -104,6 +104,8 @@ class CallClient(
         const val DEFAULT_GRACE_MS = 30_000L
         const val REQUEST_TIMEOUT_MS = 10_000L
         const val FOCUS_QUIET_MS = 300L
+        /** [ClientState.lastError] code: a resume never reached the host and the call is parked again. */
+        const val RESUME_FAILED = "resume-failed"
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -413,13 +415,17 @@ class CallClient(
      * Brings the voice back on a parked call (design 06): a new peer, its offer in `call.resume`. Does
      * nothing unless the call is parked, off hold and the host is here. [why]: speech (the phone heard
      * Lasse start to talk), tap (strip, notification), wake (the host has something to say).
+     *
+     * Returns whether `call.resume` went to the host. An offer that fails or never finishes gathering
+     * parks the call again (the peer goes, the call stays, `lastError` says resume-failed): parking
+     * must never end the Android call by itself (13 Dec 13:14:50).
      */
-    suspend fun resume(why: ResumeWhy) = scope.async { resumeHere(why) }.await()
+    suspend fun resume(why: ResumeWhy): Boolean = scope.async { resumeHere(why) }.await()
 
-    private suspend fun resumeHere(why: ResumeWhy) {
-        val call = state.value.call ?: return
+    private suspend fun resumeHere(why: ResumeWhy): Boolean {
+        val call = state.value.call ?: return false
         val plan = plan
-        if (call.phase != CallPhase.PARKED || call.held || !ready || plan == null) return
+        if (call.phase != CallPhase.PARKED || call.held || !ready || plan == null) return false
         val gen = ++mediaGen
         val peer = mediaFactory()
         media = peer
@@ -428,17 +434,32 @@ class CallClient(
         watch(peer, gen, call.callId)
         val offer = try {
             peer.offer(plan)
+        } catch (e: TimeoutCancellationException) {
+            // ICE gathering gave up: a failure of this peer, not a cancellation of the client.
+            if (gen == mediaGen) parkAgain(call.callId, e)
+            return false
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (gen == mediaGen) {
-                send(ClientMessage.CallEnd(call.callId, "bad-media"))
-                endLocally(ClientError("bad-media", e.message ?: e.toString()))
-            }
-            return
+            if (gen == mediaGen) parkAgain(call.callId, e)
+            return false
         }
-        if (gen != mediaGen) return
+        if (gen != mediaGen) return false
+        set { copy(lastError = lastError?.takeUnless { it.code == RESUME_FAILED }) }
         send(ClientMessage.CallResume(call.callId, offer, why))
+        return true
+    }
+
+    /** A resume that never reached the host: drop its peer and stay parked (the host still is). */
+    private fun parkAgain(callId: String, e: Exception) {
+        mediaGen++
+        media?.close()
+        media = null
+        set {
+            val c = call
+            if (c == null || c.callId != callId || c.phase != CallPhase.RESUMING) this
+            else copy(call = c.copy(phase = CallPhase.PARKED), lastError = ClientError(RESUME_FAILED, "could not bring the voice back: ${e.message ?: e}"))
+        }
     }
 
     /** Reports every state change of [peer] after its initial value, while it is the current peer. */
@@ -461,11 +482,14 @@ class CallClient(
         }
     }
 
-    suspend fun hangUp() = scope.async { hangUpHere() }.await()
+    /** Ends the call. [why] goes to the host as `call.end`'s reason (who hung up: user, telecom, …) for its log. */
+    suspend fun hangUp(why: String? = null) = scope.async { hangUpHere(why) }.await()
 
-    private suspend fun hangUpHere() {
+    private suspend fun hangUpHere(why: String? = null) {
         val call = state.value.call ?: return
-        send(ClientMessage.CallEnd(call.callId))
+        send(ClientMessage.CallEnd(call.callId, why))
+        // A resume that failed earlier is not why this call ends.
+        set { copy(lastError = lastError?.takeUnless { it.code == RESUME_FAILED }) }
         endLocally(null)
     }
 

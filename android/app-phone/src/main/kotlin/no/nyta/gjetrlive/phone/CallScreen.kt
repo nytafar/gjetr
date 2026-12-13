@@ -122,7 +122,7 @@ fun CallScreen(client: CallClient, state: ClientState, onMinimize: () -> Unit) {
         }
         Spacer(Modifier.height(8.dp))
         Button(
-            onClick = { scope.launch { client.hangUp() } },
+            onClick = { scope.launch { client.hangUp("user") } },
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.hang_up)) }

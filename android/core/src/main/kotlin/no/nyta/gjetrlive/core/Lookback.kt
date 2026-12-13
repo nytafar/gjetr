@@ -286,6 +286,11 @@ class ParkCues {
         bySpeech = true
     }
 
+    /** That start did not bring the voice back (the resume was not sent): the next resume is not his. */
+    fun speechDropped() {
+        bySpeech = false
+    }
+
     fun next(call: CallView?): List<ParkCue> {
         val out = mutableListOf<ParkCue>()
         if (call?.callId != callId) {
@@ -296,6 +301,11 @@ class ParkCues {
         val p = call?.phase
         if (p == CallPhase.PARKED && phase != CallPhase.PARKED && phase != CallPhase.RESUMING) out += ParkCue.PARK_TONE
         if (p == CallPhase.RESUMING) resumed = true
+        // A resume that failed parks the call again: listen again, and the next resume starts afresh.
+        if (p == CallPhase.PARKED && phase == CallPhase.RESUMING) {
+            resumed = false
+            bySpeech = false
+        }
         if (p == CallPhase.ACTIVE && phase != CallPhase.ACTIVE && resumed) {
             if (!bySpeech) out += ParkCue.LISTEN_TONE
             resumed = false

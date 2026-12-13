@@ -99,7 +99,7 @@ class CallService : LifecycleService() {
                 val lineId = intent.getStringExtra(EXTRA_LINE)
                 if (running == null && lineId != null && client != null) running = lifecycleScope.launch { runCall(lineId) }
             }
-            ACTION_HANG_UP -> lifecycleScope.launch { client?.hangUp() }
+            ACTION_HANG_UP -> lifecycleScope.launch { client?.hangUp("notification") }
             ACTION_TOGGLE_MUTE -> client?.state?.value?.call?.let { client.setMuted(!it.muted) }
         }
         if (running == null) finish()
@@ -141,7 +141,7 @@ class CallService : LifecycleService() {
 
     override fun onDestroy() {
         val client = graph.client.value
-        if (running?.isActive == true && client != null) graph.scope.launch { client.hangUp() }
+        if (running?.isActive == true && client != null) graph.scope.launch { client.hangUp("service-gone") }
         super.onDestroy()
     }
 }

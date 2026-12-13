@@ -130,7 +130,7 @@ private fun InCall(client: CallClient, state: ClientState, screen: Screen) {
             Button(onClick = { client.setMuted(!call.muted) }, colors = ButtonDefaults.secondaryButtonColors()) {
                 Text(if (call.muted) stringResource(R.string.unmute) else stringResource(R.string.mute))
             }
-            Button(onClick = { scope.launch { client.hangUp() } }, colors = ButtonDefaults.buttonColors(backgroundColor = MaterialTheme.colors.error)) {
+            Button(onClick = { scope.launch { client.hangUp("user") } }, colors = ButtonDefaults.buttonColors(backgroundColor = MaterialTheme.colors.error)) {
                 Text(stringResource(R.string.end))
             }
         }

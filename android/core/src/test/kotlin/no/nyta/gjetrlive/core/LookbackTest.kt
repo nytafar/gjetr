@@ -181,6 +181,34 @@ class LookbackTest {
         assertEquals(listOf(ParkCue.LISTEN_TONE), cues.next(c))
     }
 
+    @Test
+    fun `a resume by speech that fails listens again, quietly, and the next wake has its tone`() {
+        val cues = ParkCues()
+        val c = CallView("c1", "cos", CallPhase.ACTIVE, muted = false)
+        cues.next(c)
+        cues.next(c.copy(phase = CallPhase.PARKED))
+        cues.speech()
+        assertEquals(listOf(ParkCue.MIC_OFF), cues.next(c.copy(phase = CallPhase.RESUMING)))
+        // The offer failed: parked again, no park tone, the mic back on.
+        assertEquals(listOf(ParkCue.MIC_ON), cues.next(c.copy(phase = CallPhase.PARKED)))
+        assertEquals(listOf(ParkCue.MIC_OFF), cues.next(c.copy(phase = CallPhase.RESUMING)))
+        cues.next(c.copy(phase = CallPhase.CONNECTING))
+        assertEquals(listOf(ParkCue.LISTEN_TONE), cues.next(c))
+    }
+
+    @Test
+    fun `a speech start whose resume was not sent does not silence the next listening tone`() {
+        val cues = ParkCues()
+        val c = CallView("c1", "cos", CallPhase.ACTIVE, muted = false)
+        cues.next(c)
+        cues.next(c.copy(phase = CallPhase.PARKED))
+        cues.speech()
+        cues.speechDropped()
+        cues.next(c.copy(phase = CallPhase.RESUMING))
+        cues.next(c.copy(phase = CallPhase.CONNECTING))
+        assertEquals(listOf(ParkCue.LISTEN_TONE), cues.next(c))
+    }
+
     // ---------- the whole route on a real clip ----------
 
     /** e2e/audio/remember.wav: «Hei, bare så du vet det, kodeordet for i dag er blåbærsyltetøy. Bekreft kort …» (16 kHz). */

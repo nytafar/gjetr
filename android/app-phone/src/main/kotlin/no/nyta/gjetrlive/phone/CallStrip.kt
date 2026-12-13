@@ -199,7 +199,7 @@ fun CallStrip(
                             }) { Text(routes.current?.name?.toString() ?: stringResource(R.string.route), maxLines = 1) }
                         }
                     }
-                    IconButton(onClick = { scope.launch { client.hangUp() } }) {
+                    IconButton(onClick = { scope.launch { client.hangUp("user") } }) {
                         Icon(Icons.Filled.Call, contentDescription = stringResource(R.string.hang_up), tint = colors.error)
                     }
                 }
