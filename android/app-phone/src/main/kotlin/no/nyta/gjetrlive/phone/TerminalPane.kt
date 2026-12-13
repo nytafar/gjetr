@@ -27,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -134,7 +135,10 @@ private fun LiveTerminal(client: CallClient, state: ClientState, addr: String, l
                 )
             }
         }
-        Box(Modifier.weight(1f).fillMaxWidth().background(Color(0xFF101010))) {
+        // Clipped: the Ghostty view clips to its grid, not to its own bounds, and sizes the grid for the
+        // height it predicts during a keyboard transition, so without this it can paint over the rows
+        // below (which still take the touches). Compose does not clip an AndroidView by itself.
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(Color(0xFF101010))) {
             TerminalSurface(
                 engine,
                 TerminalProps(
