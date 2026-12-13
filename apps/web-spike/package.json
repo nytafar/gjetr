@@ -1,0 +1,16 @@
+{
+  "name": "@gjetr-live/web-spike",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Spike: the Gjetr Obsidian plugin's native view in a plain web page, behind an `obsidian` shim.",
+  "scripts": {
+    "build": "node build.mjs",
+    "shot": "node build.mjs && node shot.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "*",
+    "lucide": "^0.469.0",
+    "marked": "^15.0.0"
+  }
+}
