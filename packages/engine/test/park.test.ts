@@ -23,7 +23,8 @@ function setup(opts: { policy?: Partial<EnginePolicy>; parkAfterMs?: () => numbe
 		prompts: { cos: 'COS-PROMPT', session: 'SESSION-PROMPT' },
 		policy: { ...DEFAULT_POLICY, ...opts.policy },
 	};
-	const engine = createLiveEngine({ voice, targets, store, clock, config, report: (_l, m) => process.env.PARK_DEBUG && console.log(clock.now() - Date.parse('2026-12-12T10:00:00Z'), m), ...(opts.parkAfterMs ? { parkAfterMs: opts.parkAfterMs } : {}) });
+	const reports: string[] = [];
+	const engine = createLiveEngine({ voice, targets, store, clock, config, report: (_l, m) => { reports.push(m); if (process.env.PARK_DEBUG) console.log(clock.now() - Date.parse('2026-12-12T10:00:00Z'), m); }, ...(opts.parkAfterMs ? { parkAfterMs: opts.parkAfterMs } : {}) });
 
 	async function connect(features: string[] | null = ["park"], id = "phone-1") {
 		const { server, client } = linkPair();
@@ -53,7 +54,7 @@ function setup(opts: { policy?: Partial<EnginePolicy>; parkAfterMs?: () => numbe
 		clock.advance(ms);
 		await settle();
 	}
-	return { clock, voice, targets, store, engine, connect, waiting, advance };
+	return { clock, voice, targets, store, engine, connect, waiting, advance, reports };
 }
 
 describe('parking (design 06)', () => {
@@ -292,5 +293,30 @@ describe('parking (design 06)', () => {
 		expect(t.voice.sessions).toHaveLength(2);
 		expect(d.of('call.resumed')).toHaveLength(1);
 		expect(other.of('call.resumed')).toEqual([]);
+	});
+
+	// 13 Dec 13:14:50: a parked call ended «hangup» 12 s after parking, and nothing said why. The
+	// phone's call.end carries its reason (bad-media from a failed resume, or who hung up); it has to
+	// reach the line log and the journal so hangup and a failed wake can be told apart.
+	it('keeps the reason a device gives in call.end: in the line log and the journal', async () => {
+		const t = setup();
+		const d = await t.connect();
+		await t.waiting(d);
+		await t.advance(PARK);
+		expect(d.of('call.parked')).toHaveLength(1);
+		await d.send({ t: 'call.end', callId: 'c1', reason: 'bad-media' });
+		expect(d.of('call.ended')).toEqual([{ v: 1, t: 'call.ended', callId: 'c1', reason: 'hangup' }]);
+		expect(t.store.all.find((e) => e.kind === 'call-end')).toMatchObject({ callId: 'c1', status: 'hangup', endedBy: 'bad-media' });
+		expect(t.reports).toContain('call c1 ended: hangup (bad-media, parked)');
+	});
+
+	it('says in the journal that a call ended while parked, also without a reason', async () => {
+		const t = setup();
+		const d = await t.connect();
+		await t.waiting(d);
+		await t.advance(PARK);
+		await d.send({ t: 'call.end', callId: 'c1' });
+		expect(t.reports).toContain('call c1 ended: hangup (parked)');
+		expect(t.store.all.find((e) => e.kind === 'call-end')).not.toHaveProperty('endedBy');
 	});
 });

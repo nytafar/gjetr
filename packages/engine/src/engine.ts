@@ -388,8 +388,13 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		touch(call);
 	}
 
-	function endCall(call: Call, reason: EndReason, message?: string): void {
+	/**
+	 * [endedBy]: the reason the device gave in `call.end` (who hung up, or `bad-media`), kept in the
+	 * line log and the journal so a hang-up and a failed wake can be told apart afterwards.
+	 */
+	function endCall(call: Call, reason: EndReason, message?: string, endedBy?: string): void {
 		if (call.ended) return;
+		const wasParked = call.parked || call.resuming;
 		call.ended = true;
 		call.phase = 'ending';
 		call.cancelIdle?.();
@@ -403,10 +408,11 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		const session = call.session;
 		if (session) session.close().catch((e: unknown) => report('warn', `voice close failed: ${String(e)}`));
 		void emit(
-			{ at: iso(), lineId: call.lineId, kind: 'call-end', callId: call.callId, deviceId: call.deviceId, status: reason, ...(session ? { providerSessionId: session.providerSessionId } : {}) },
+			{ at: iso(), lineId: call.lineId, kind: 'call-end', callId: call.callId, deviceId: call.deviceId, status: reason, ...(endedBy ? { endedBy } : {}), ...(session ? { providerSessionId: session.providerSessionId } : {}) },
 			() => broadcast({ t: 'call.ended', callId: call.callId, reason, ...(message ? { message } : {}) }),
 		);
-		report('info', `call ${call.callId} ended: ${reason}`);
+		const why = [endedBy, wasParked ? (call.resuming ? 'resuming' : 'parked') : undefined].filter(Boolean).join(', ');
+		report('info', `call ${call.callId} ended: ${reason}${why ? ` (${why})` : ''}`);
 	}
 
 	function reject(conn: Conn, callId: string, code: RejectCode, message: string): void {
@@ -891,7 +897,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 				return resume(conn, msg);
 			case 'call.end': {
 				const call = active;
-				if (call && call.callId === msg.callId) endCall(call, 'hangup');
+				if (call && call.callId === msg.callId) endCall(call, 'hangup', undefined, msg.reason?.slice(0, 64) || undefined);
 				else if (!endedCalls.has(msg.callId)) sendTo(conn, { t: 'call.ended', callId: msg.callId, reason: 'hangup' });
 				return;
 			}

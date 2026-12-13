@@ -160,6 +160,8 @@ export interface LogEntry {
 	/** `joined`: the delegation it joined. */
 	joins?: string;
 	status?: string;
+	/** `call-end`: the reason the device gave in `call.end` (who hung up, or `bad-media`). */
+	endedBy?: string;
 	/** `result`: what the target says it did. */
 	outcome?: DelegationOutcome;
 }
