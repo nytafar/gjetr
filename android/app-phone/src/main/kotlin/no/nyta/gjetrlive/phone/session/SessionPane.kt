@@ -79,6 +79,11 @@ fun SessionPane(
     tocOpen: Boolean,
     onTocClose: () -> Unit,
     onOpenTerminal: () -> Unit,
+    /**
+     * Read only (CoS's own Codex thread): no write field, no settings, no terminal to open, and not
+     * a terminal Lasse is looking at (`term.looking`).
+     */
+    readOnly: Boolean = false,
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var session by remember(addr) { mutableStateOf<Sessions.Session?>(null) }
@@ -93,7 +98,7 @@ fun SessionPane(
         }
     }
     // In the middle with the app in front: herdr.seen follows, as for the terminal (spec 05, 6.1).
-    LaunchedEffect(client, addr) {
+    if (!readOnly) LaunchedEffect(client, addr) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             client.setLooking(addr, true)
             try {
@@ -125,11 +130,11 @@ fun SessionPane(
     val view = ui.view
     when {
         view == null -> when (val p = ui.phase) {
-            is SessionPhase.Failed -> Notice(p.message.ifBlank { stringResource(R.string.okt_unavailable, p.code) }, stringResource(R.string.okt_open_terminal), onOpenTerminal)
-            is SessionPhase.Closed -> Notice(closedText(p.reason), stringResource(R.string.okt_open_terminal), onOpenTerminal)
+            is SessionPhase.Failed -> Notice(p.message.ifBlank { stringResource(R.string.okt_unavailable, p.code) }, stringResource(R.string.okt_open_terminal), onOpenTerminal.takeUnless { readOnly })
+            is SessionPhase.Closed -> Notice(closedText(p.reason), stringResource(R.string.okt_open_terminal), onOpenTerminal.takeUnless { readOnly })
             else -> Centered { if (linkProblem) Text(stringResource(R.string.term_waiting)) else CircularProgressIndicator() }
         }
-        else -> SessionBody(client, state, addr, lineId, memory, s, ui, view, linkProblem, tocOpen, onTocClose, onOpenTerminal)
+        else -> SessionBody(client, state, addr, lineId, memory, s, ui, view, linkProblem, tocOpen, onTocClose, onOpenTerminal, readOnly)
     }
 }
 
@@ -149,10 +154,10 @@ private fun Centered(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Notice(text: String, action: String, onAction: () -> Unit) {
+private fun Notice(text: String, action: String, onAction: (() -> Unit)?) {
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text(text, style = MaterialTheme.typography.bodyMedium)
-        TextButton(onClick = onAction) { Text(action) }
+        if (onAction != null) TextButton(onClick = onAction) { Text(action) }
     }
 }
 
@@ -170,6 +175,7 @@ private fun SessionBody(
     tocOpen: Boolean,
     onTocClose: () -> Unit,
     onOpenTerminal: () -> Unit,
+    readOnly: Boolean,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -333,16 +339,19 @@ private fun SessionBody(
                 }
             }
             currentTodo(view)?.let { t -> TodoChip(t) { todoSheet = t.list } }
-            PromptRows(session, ui, view.rows)
             val pending = view.pending
-            if (pending != null) {
-                WaitingCard(memory, key, session, pending, cardMax, onOpenTerminal, onPlan = { planSheet = it })
-            } else {
-                Composer(memory, key, session, composer, fieldMax)
+            if (!readOnly) {
+                PromptRows(session, ui, view.rows)
+                if (pending != null) {
+                    WaitingCard(memory, key, session, pending, cardMax, onOpenTerminal, onPlan = { planSheet = it })
+                } else {
+                    Composer(memory, key, session, composer, fieldMax)
+                }
             }
+            // Read only: the bar still shows model, effort and mode, without changing them.
             SessionBar(
                 view.info,
-                enabled = pending == null && state.link == LinkState.UP,
+                enabled = !readOnly && pending == null && state.link == LinkState.UP,
                 onSet = { name, value -> session.setting(name, value) },
                 onContext = { contextSheet = true },
             )

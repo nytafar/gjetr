@@ -141,6 +141,13 @@ private fun Main(client: CallClient, requests: StateFlow<UiRequest?>, consumed: 
         }
     }
 
+    // An edge swipe on the call screen or in settings goes back to the main screen with that panel open.
+    var drawerAsk by remember { mutableStateOf<DrawerSide?>(null) }
+    fun toDrawer(side: DrawerSide) {
+        drawerAsk = side
+        if (!nav.popBackStack(Screens.MAIN, inclusive = false)) nav.navigate(Screens.MAIN)
+    }
+
     NavHost(nav, startDestination = Screens.MAIN, modifier = Modifier.fillMaxSize()) {
         composable(Screens.MAIN) {
             AppScaffold(
@@ -151,15 +158,17 @@ private fun Main(client: CallClient, requests: StateFlow<UiRequest?>, consumed: 
                 consumed = consumed,
                 onOpenCall = ::openCall,
                 onSettings = { nav.navigate(Screens.SETTINGS) { launchSingleTop = true } },
+                drawerAsk = drawerAsk,
+                onDrawerAsked = { drawerAsk = null },
             )
         }
         composable(Screens.CALL) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            Column(Modifier.fillMaxSize().edgeSwipes(onOpen = ::toDrawer).safeDrawingPadding()) {
                 CallScreen(client, state, onMinimize = { if (!nav.popBackStack()) nav.navigate(Screens.MAIN) })
             }
         }
         composable(Screens.SETTINGS) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            Column(Modifier.fillMaxSize().edgeSwipes(onOpen = ::toDrawer).safeDrawingPadding()) {
                 SettingsScreen(state, onBack = { nav.popBackStack() })
             }
         }
