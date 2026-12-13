@@ -22,6 +22,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Card
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,6 +61,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import no.nyta.gjetrlive.core.CallClient
 import no.nyta.gjetrlive.core.ClientState
+import no.nyta.gjetrlive.core.Feature
 import no.nyta.gjetrlive.core.HistoryItem
 import no.nyta.gjetrlive.core.HistoryKind
 import no.nyta.gjetrlive.core.LineInfo
@@ -64,6 +69,7 @@ import no.nyta.gjetrlive.core.LineKind
 import no.nyta.gjetrlive.core.LineState
 import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.RequestException
+import no.nyta.gjetrlive.phone.session.SessionPane
 
 private const val POLL_MS = 2_000L
 private const val SCREEN_LINES = 200
@@ -188,9 +194,54 @@ fun SendField(client: CallClient, line: LineInfo, enabled: Boolean, onSent: () -
     }
 }
 
+/**
+ * CoS in the middle: its state at the top, then [Meldinger | Økt]. Økt is CoS's own Codex thread,
+ * read-only (what it ran and answered); talking to CoS stays in Meldinger and on the call.
+ */
 @Composable
 fun CosPane(client: CallClient, state: ClientState, lineId: String) {
     val line = lineOf(state, lineId, LineKind.COS)
+    val sessionFeature = Feature.SESSION.wire in state.hostFeatures
+    var picked by rememberSaveable(lineId) { mutableStateOf<CosTab?>(null) }
+    val tab = cosTab(sessionFeature, picked)
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ActivityBadge(line)
+            cosStatusDetail(line)?.let {
+                Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (sessionFeature) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
+                SegmentedButton(
+                    selected = tab == CosTab.MESSAGES,
+                    onClick = { picked = CosTab.MESSAGES },
+                    shape = SegmentedButtonDefaults.itemShape(0, 2),
+                ) { Text(stringResource(R.string.cos_messages_tab)) }
+                SegmentedButton(
+                    selected = tab == CosTab.SESSION,
+                    onClick = { picked = CosTab.SESSION },
+                    shape = SegmentedButtonDefaults.itemShape(1, 2),
+                ) { Text(stringResource(R.string.okt_tab)) }
+            }
+        }
+        if (tab == CosTab.SESSION) {
+            SessionPane(
+                client, state, addr = lineId, lineId = lineId, memory = LocalContext.current.graph.okt,
+                tocOpen = false, onTocClose = {}, onOpenTerminal = {}, readOnly = true,
+            )
+        } else {
+            CosMessages(client, state, line, lineId)
+        }
+    }
+}
+
+@Composable
+private fun CosMessages(client: CallClient, state: ClientState, line: LineInfo, lineId: String) {
     var items by remember { mutableStateOf<List<HistoryItem>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     // Results marked heard here stay highlighted for this visit, after line.heard.

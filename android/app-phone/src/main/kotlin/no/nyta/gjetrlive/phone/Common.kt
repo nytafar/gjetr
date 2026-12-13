@@ -1,6 +1,12 @@
 // Pieces several screens share.
 package no.nyta.gjetrlive.phone
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +38,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 import no.nyta.gjetrlive.core.CallPhase
 import no.nyta.gjetrlive.core.ClientState
 import no.nyta.gjetrlive.core.LinkState
@@ -142,5 +149,63 @@ fun ActivityBadge(line: LineInfo) {
     }
     Surface(color = bg, contentColor = fg, shape = MaterialTheme.shapes.small) {
         Text(stringResource(label), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+    }
+}
+
+// ---------- edge swipes ----------
+
+/** How far in from each edge a swipe that opens a side panel may start. */
+val EDGE_ZONE = 40.dp
+/** How far it has to go inward before the panel opens. */
+val EDGE_OPEN_AFTER = 48.dp
+
+/**
+ * Edge swipes that open the side panels from any screen, also over a terminal, whose own drags would
+ * otherwise win. The touch is watched in the Initial pass, before the content sees it: one that starts
+ * in an edge zone and moves inward horizontally past the touch slop is taken (consumed, so the terminal
+ * or a list lets go) and opens that side's panel once it has gone [EDGE_OPEN_AFTER]. Taps, vertical
+ * drags and touches starting in the middle are left alone. Under gesture navigation the outermost
+ * ~24 dp of each edge are the system's back gesture; the zone reaches past that.
+ */
+@Composable
+fun Modifier.edgeSwipes(enabled: Boolean = true, onOpen: (DrawerSide) -> Unit): Modifier {
+    val open by rememberUpdatedState(onOpen)
+    if (!enabled) return this
+    return pointerInput(Unit) {
+        val zone = EDGE_ZONE.toPx()
+        val threshold = EDGE_OPEN_AFTER.toPx()
+        val slop = viewConfiguration.touchSlop
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val side = edgeSideAt(down.position.x, size.width.toFloat(), zone) ?: return@awaitEachGesture
+            var dx = 0f
+            var dy = 0f
+            var taken = false
+            while (true) {
+                val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed) break
+                val d = change.positionChange()
+                dx += d.x
+                dy += d.y
+                if (!taken) {
+                    val inward = if (side == DrawerSide.WORKSPACE) dx > 0 else dx < 0
+                    if (abs(dy) > slop && abs(dy) > abs(dx)) break // a vertical drag: the content's
+                    if (abs(dx) > slop && !inward) break // outward: not ours
+                    if (abs(dx) > slop) taken = true
+                }
+                if (taken) {
+                    change.consume()
+                    if (edgeSwipeOpens(dx, side, threshold)) {
+                        open(side)
+                        // Swallow the rest of this touch.
+                        do {
+                            val rest = awaitPointerEvent(PointerEventPass.Initial)
+                            rest.changes.forEach { it.consume() }
+                        } while (rest.changes.any { it.pressed })
+                        break
+                    }
+                }
+            }
+        }
     }
 }

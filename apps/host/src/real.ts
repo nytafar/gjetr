@@ -119,6 +119,8 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 			managed: new ManagedCodex({ request, connect: connectCodex, newId: () => randomUUID(), now: () => Date.now() }),
 			hook: claudeHook(request, hostName()),
 			focus: (device, m) => log('info', `ui.focus ${device.name}: ${m.view} ${m.addr ?? ''} ${m.turnId ?? ''}`),
+			// Økt on the CoS line: CoS's own Codex thread, read on its App Server.
+			cos,
 			...(only.length ? { allow: (t) => only.some((dir) => t.cwd === dir || t.cwd.startsWith(`${dir}/`)) } : {}),
 		});
 		features = herdrFeatures({ hub: h, clock: systemClock, hostName: hostName(), lineIdOf, log, session });

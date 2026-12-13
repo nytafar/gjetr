@@ -86,12 +86,30 @@ export function formatRequest(req: DelegationRequest, open: readonly DelegationR
 	return `Forespørsel ${req.id}${via}. ${others}\n${words}`;
 }
 
-export function cosTargets(opts: CosOptions): Targets & { readonly busy: boolean } {
+/** What Økt needs to show CoS's own Codex thread (design 05 §10, now in scope). */
+export interface CosThreadSource {
+	readonly lineId: string;
+	/** The thread CoS uses (or will resume on its next turn); null before its first. */
+	threadId(): string | null;
+	/** CoS's App Server, the one its turns run on; null while it restarts. */
+	appServer(): AppServer | null;
+	/** A new thread replaced the old one (the old could not be resumed). */
+	onThread(h: (threadId: string) => void): () => void;
+}
+
+export function cosTargets(opts: CosOptions): Targets & CosThreadSource & { readonly busy: boolean } {
 	const lineId = opts.lineId ?? 'cos';
 	const log = opts.log ?? (() => {});
 	const queue: Job[] = [];
 	let current: Job | null = null;
 	let thread: { server: AppServer; id: string } | null = null;
+	const threadListeners = new Set<(id: string) => void>();
+	/** How CoS's last turn ended, for the line's activity: waiting (on Lasse), done, or failed. */
+	let last: { outcome: 'waiting' | 'done'; at: string } | null = null;
+	let changedAt = new Date().toISOString();
+	const changed = () => {
+		changedAt = new Date().toISOString();
+	};
 
 	const threadParams = () => ({
 		cwd: opts.cwd,
@@ -117,6 +135,7 @@ export function cosTargets(opts: CosOptions): Targets & { readonly busy: boolean
 		const r = await server.request<{ thread: { id: string } }>('thread/start', threadParams(), { timeoutMs: 30_000 });
 		opts.threadStore.save(r.thread.id);
 		thread = { server, id: r.thread.id };
+		for (const h of [...threadListeners]) h(r.thread.id);
 		return r.thread.id;
 	}
 
@@ -150,6 +169,9 @@ export function cosTargets(opts: CosOptions): Targets & { readonly busy: boolean
 			offs.push(server.on('turn/completed', (p) => {
 				if (p?.threadId !== threadId || (job.turnId && p.turn?.id !== job.turnId)) return;
 				const status = p.turn?.status;
+				// Interrupted or failed: neither waiting nor done.
+				last = status === 'completed' ? { outcome: finalText !== null && statusWord(finalText) === 'waiting' ? 'waiting' : 'done', at: new Date().toISOString() } : null;
+				changed();
 				if (status === 'completed' && finalText !== null) {
 					// The word stays in the text; Venter (on Lasse) makes it a question.
 					const outcome = statusWord(finalText);
@@ -188,27 +210,43 @@ export function cosTargets(opts: CosOptions): Targets & { readonly busy: boolean
 		if (current) return;
 		while ((current = queue.shift() ?? null)) {
 			const job = current;
+			changed();
 			if (!job.cancelled) {
 				job.push({ type: 'accepted' });
 				await runJob(job).catch((e: unknown) => job.push({ type: 'failed', message: String(e) }));
 			}
 			job.push(null);
 		}
+		changed();
 	}
 
 	return {
 		get busy() {
 			return current !== null;
 		},
+		lineId,
+		threadId() {
+			return thread?.id ?? (opts.threadStore.load() || null);
+		},
+		appServer: opts.appServer,
+		onThread(h) {
+			threadListeners.add(h);
+			return () => threadListeners.delete(h);
+		},
 		async list(): Promise<LineInfo[]> {
+			const queued = queue.filter((j) => !j.cancelled).length;
+			// Working, else how the last turn ended: waiting on Lasse (Venter …) or done.
+			const activity = current ? 'working' : last?.outcome ?? 'idle';
 			return [{
 				id: lineId,
 				kind: 'cos',
 				title: opts.title ?? 'Chief of Staff',
+				...(queued ? { subtitle: `${queued} i kø` } : {}),
 				state: opts.appServer() ? (current ? 'working' : 'idle') : 'offline',
 				unheard: 0,
 				pinned: true,
-				activity: current ? 'working' : 'idle',
+				activity,
+				changedAt,
 			}];
 		},
 		delegate(target, req) {
@@ -219,6 +257,7 @@ export function cosTargets(opts: CosOptions): Targets & { readonly busy: boolean
 				return ch.iterable;
 			}
 			queue.push({ req, push: ch.push, turnId: null, cancelled: false });
+			changed();
 			void pump();
 			return ch.iterable;
 		},

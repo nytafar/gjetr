@@ -1,11 +1,15 @@
 package no.nyta.gjetrlive.phone
 
+import no.nyta.gjetrlive.core.CallPhase
+import no.nyta.gjetrlive.core.CallView
+import no.nyta.gjetrlive.core.ClientState
 import no.nyta.gjetrlive.core.HistoryItem
 import no.nyta.gjetrlive.core.HistoryKind
 import no.nyta.gjetrlive.core.LineInfo
 import no.nyta.gjetrlive.core.LineKind
 import no.nyta.gjetrlive.core.LineSort
 import no.nyta.gjetrlive.core.LineState
+import no.nyta.gjetrlive.phone.session.AgentTab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -69,5 +73,67 @@ class PhoneLogicTest {
         assertEquals(LineSort.NAME, enumOr("NAME", LineSort.STATE))
         assertEquals(LineSort.STATE, enumOr("nope", LineSort.STATE))
         assertEquals(LineSort.STATE, enumOr(null, LineSort.STATE))
+    }
+
+    @Test
+    fun `cos opens on Meldinger, Økt only from a host with session`() {
+        assertEquals(CosTab.MESSAGES, cosTab(sessionFeature = true, picked = null))
+        assertEquals(CosTab.SESSION, cosTab(sessionFeature = true, picked = CosTab.SESSION))
+        assertEquals(CosTab.MESSAGES, cosTab(sessionFeature = false, picked = CosTab.SESSION))
+    }
+
+    @Test
+    fun `cos status shows the queue the host reports, nothing when it says none`() {
+        val cos = line("cos", LineKind.COS)
+        assertEquals("2 i kø", cosStatusDetail(cos.copy(subtitle = "2 i kø")))
+        assertNull(cosStatusDetail(cos))
+        assertNull(cosStatusDetail(cos.copy(subtitle = "  ")))
+    }
+
+    @Test
+    fun `back from a terminal goes to its Økt, the drawer, the previous middle, then home`() {
+        val t7 = Center.Terminal("t7", "hc:t7")
+        val cos = Center.Cos("cos")
+        val t2 = Center.Terminal("t2", null)
+        // The agent's Terminal tab goes to its Økt first, when it has one.
+        assertEquals(BackStep.ToSession("t7"), backStep(t7, AgentTab.TERMINAL, sessionOffered = true, DrawerSide.AGENTS, listOf(cos), cos))
+        // On Økt (or without one): the drawer it was picked from.
+        assertEquals(BackStep.Reopen(DrawerSide.AGENTS), backStep(t7, AgentTab.SESSION, true, DrawerSide.AGENTS, listOf(cos), cos))
+        assertEquals(BackStep.Reopen(DrawerSide.WORKSPACE), backStep(t7, AgentTab.TERMINAL, sessionOffered = false, DrawerSide.WORKSPACE, emptyList(), cos))
+        // Then the previous middle.
+        assertEquals(BackStep.To(t2), backStep(t7, AgentTab.SESSION, true, null, listOf(cos, t2), cos))
+        // A terminal with nothing before it goes home; home with nothing before it leaves it to the system.
+        assertEquals(BackStep.To(cos), backStep(t7, AgentTab.TERMINAL, false, null, emptyList(), cos))
+        assertNull(backStep(cos, null, false, null, emptyList(), cos))
+        assertNull(backStep(t7, AgentTab.TERMINAL, false, null, emptyList(), null))
+    }
+
+    @Test
+    fun `history keeps the middles before, not twice in a row, at most max`() {
+        assertEquals(listOf("a"), pushHistory(emptyList(), "a"))
+        assertEquals(listOf("a"), pushHistory(listOf("a"), "a"))
+        assertEquals(listOf("a", "b", "a"), pushHistory(listOf("a", "b"), "a"))
+        assertEquals(listOf("c", "d"), pushHistory(listOf("b", "c"), "d", max = 2))
+    }
+
+    @Test
+    fun `edge swipes start in the zones and open inward past the threshold`() {
+        assertEquals(DrawerSide.WORKSPACE, edgeSideAt(10f, 1000f, 100f))
+        assertEquals(DrawerSide.AGENTS, edgeSideAt(950f, 1000f, 100f))
+        assertNull(edgeSideAt(500f, 1000f, 100f))
+        assertEquals(true, edgeSwipeOpens(120f, DrawerSide.WORKSPACE, 100f))
+        assertEquals(false, edgeSwipeOpens(-120f, DrawerSide.WORKSPACE, 100f))
+        assertEquals(true, edgeSwipeOpens(-120f, DrawerSide.AGENTS, 100f))
+        assertEquals(false, edgeSwipeOpens(60f, DrawerSide.AGENTS, 100f))
+    }
+
+    @Test
+    fun `a terminal in the middle can be called on its line, not during a call`() {
+        val t7 = line("hc:t7")
+        val state = ClientState(lines = listOf(line("cos", LineKind.COS), t7))
+        assertEquals(t7, terminalCallTarget(Center.Terminal("t7", "hc:t7"), state))
+        assertNull(terminalCallTarget(Center.Terminal("t9", null), state))
+        assertNull(terminalCallTarget(Center.Cos("cos"), state))
+        assertNull(terminalCallTarget(Center.Terminal("t7", "hc:t7"), state.copy(call = CallView("c1", "cos", CallPhase.ACTIVE, muted = false))))
     }
 }

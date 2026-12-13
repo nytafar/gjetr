@@ -8,6 +8,7 @@ import no.nyta.gjetrlive.core.HistoryKind
 import no.nyta.gjetrlive.core.LineInfo
 import no.nyta.gjetrlive.core.LineKind
 import no.nyta.gjetrlive.core.LineOrder
+import no.nyta.gjetrlive.phone.session.AgentTab
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -110,3 +111,58 @@ fun formatAt(iso: String, zone: ZoneId = ZoneId.systemDefault(), today: java.tim
 /** The second line of a session row: where · machine · agent, the parts that exist. */
 fun sessionDetail(line: LineInfo): String =
     listOfNotNull(line.where ?: line.subtitle, line.machine, line.agent).filter { it.isNotBlank() }.joinToString(" · ")
+
+/** The tabs of CoS's pane: what it said (line history) and its Codex session (Økt). */
+enum class CosTab { MESSAGES, SESSION }
+
+/** Økt only from a host with `session`; otherwise what was picked, Meldinger at first. */
+fun cosTab(sessionFeature: Boolean, picked: CosTab?): CosTab =
+    if (!sessionFeature) CosTab.MESSAGES else picked ?: CosTab.MESSAGES
+
+/** Beside CoS's state: what the host says of its queue (the line's subtitle, «2 i kø»), if anything. */
+fun cosStatusDetail(line: LineInfo): String? = line.subtitle?.trim()?.takeIf { it.isNotEmpty() }
+
+/** The two side panels: the workspace on the left, the agents on the right. */
+enum class DrawerSide { WORKSPACE, AGENTS }
+
+/** What Back does on the main screen with both drawers closed; null leaves it to the system. */
+sealed interface BackStep {
+    /** From an agent's Terminal tab to its Økt. */
+    data class ToSession(val addr: String) : BackStep
+    /** Reopen the drawer the middle was picked from. */
+    data class Reopen(val side: DrawerSide) : BackStep
+    /** The middle before this one (or home, CoS, from a terminal with no history). */
+    data class To(val center: Center) : BackStep
+}
+
+/**
+ * Back from where Lasse is to where he came from: an agent's Terminal tab goes to its Økt (when the
+ * agent has one), then the drawer the middle was picked from, then the previous middle, and a
+ * terminal with nothing before it goes home. On home with no history the system has it (leave the app).
+ */
+fun backStep(center: Center?, terminalTab: AgentTab?, sessionOffered: Boolean, from: DrawerSide?, history: List<Center>, home: Center?): BackStep? = when {
+    center is Center.Terminal && center.addr != null && terminalTab == AgentTab.TERMINAL && sessionOffered -> BackStep.ToSession(center.addr)
+    from != null -> BackStep.Reopen(from)
+    history.isNotEmpty() -> BackStep.To(history.last())
+    center is Center.Terminal && home != null && home != center -> BackStep.To(home)
+    else -> null
+}
+
+/** The middles before this one, oldest first: [previous] added (not twice in a row), at most [max]. */
+fun pushHistory(history: List<String>, previous: String, max: Int = 20): List<String> =
+    (if (history.lastOrNull() == previous) history else history + previous).takeLast(max)
+
+/** Which edge zone a touch at [x] starts in, on a screen [width] wide with zones [zone] wide; null for the middle. */
+fun edgeSideAt(x: Float, width: Float, zone: Float): DrawerSide? = when {
+    x <= zone -> DrawerSide.WORKSPACE
+    x >= width - zone -> DrawerSide.AGENTS
+    else -> null
+}
+
+/** Whether a drag of [dx] from the [side] edge has gone far enough inward to open that drawer. */
+fun edgeSwipeOpens(dx: Float, side: DrawerSide, threshold: Float): Boolean =
+    if (side == DrawerSide.WORKSPACE) dx >= threshold else -dx >= threshold
+
+/** The line «Ring» calls from a terminal in the middle: its line, when there is one and no call yet. */
+fun terminalCallTarget(center: Center?, state: ClientState): LineInfo? =
+    if (center is Center.Terminal && state.call == null) focusedLine(center, state) else null

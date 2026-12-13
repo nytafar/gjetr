@@ -19,6 +19,13 @@ export interface ThreadOptions {
 	connect: (sock: string) => Promise<AppServer>;
 	changed: Changed;
 	log?: (level: 'info' | 'warn', msg: string) => void;
+	/**
+	 * CoS's own thread (05 §10): the server is lent by CoS and never closed here, its server requests
+	 * are CoS's, and the snapshot is read with thread/read + thread/turns/list. thread/resume would load
+	 * the thread on CoS's server with our settings instead of CoS's (measured on 0.174, 13 Dec: the two
+	 * reads leave the thread unloaded).
+	 */
+	borrowed?: boolean;
 }
 
 export class ThreadConversation {
@@ -26,6 +33,8 @@ export class ThreadConversation {
 	#o: ThreadOptions;
 	#epoch = 0;
 	#as: AppServer | null = null;
+	/** Our listeners on a borrowed server, removed instead of closing it. */
+	#offs: Array<() => void> = [];
 	#closed = false;
 	#attempt = 0;
 	#retry: (() => void) | null = null;
@@ -70,20 +79,33 @@ export class ThreadConversation {
 		} catch (e) {
 			return this.#lost(epoch, `App Server svarer ikke: ${e instanceof Error ? e.message : String(e)}`);
 		}
-		if (this.#closed || epoch !== this.#epoch) return as.close();
+		if (this.#closed || epoch !== this.#epoch) return this.#let(as);
+		this.#unhook();
 		this.#as = as;
 		const gen = this.#o.gen;
-		as.on('*', (params, method) => feed([{ epoch, gen, kind: method === 'serverRequest/resolved' ? 'resolved' : 'notification', msg: { method, params } }]));
-		as.onServerRequest((req) => {
-			feed([{ epoch, gen, kind: 'request', msg: { id: req.id, method: req.method, params: req.params } }]);
-			return undefined; // left unanswered: answered by answer(), or never
-		});
+		const borrowed = this.#o.borrowed === true;
+		this.#offs.push(as.on('*', (params, method) => {
+			// A lent server carries other threads too (CoS's voice sessions): only this thread's events.
+			if (borrowed && typeof params?.threadId === 'string' && params.threadId !== this.#o.threadId) return;
+			feed([{ epoch, gen, kind: method === 'serverRequest/resolved' ? 'resolved' : 'notification', msg: { method, params } }]);
+		}));
+		if (!borrowed) {
+			as.onServerRequest((req) => {
+				feed([{ epoch, gen, kind: 'request', msg: { id: req.id, method: req.method, params: req.params } }]);
+				return undefined; // left unanswered: answered by answer(), or never
+			});
+		}
 		as.onEnd((end) => {
 			if (this.#as === as) this.#as = null;
 			this.#lost(epoch, `App Server-lenka falt (${end.reason})`);
 		});
 		try {
-			const snap = await as.request<Record<string, unknown>>('thread/resume', { threadId: this.#o.threadId, excludeTurns: true, initialTurnsPage: { limit: INITIAL_TURNS, itemsView: 'full' } }, { timeoutMs: 30_000 });
+			const snap = borrowed
+				? {
+					...(await as.request<Record<string, unknown>>('thread/read', { threadId: this.#o.threadId, includeTurns: false }, { timeoutMs: 30_000 })),
+					page: await as.request<Record<string, unknown>>('thread/turns/list', { threadId: this.#o.threadId, limit: INITIAL_TURNS, itemsView: 'full' }, { timeoutMs: 30_000 }),
+				}
+				: await as.request<Record<string, unknown>>('thread/resume', { threadId: this.#o.threadId, excludeTurns: true, initialTurnsPage: { limit: INITIAL_TURNS, itemsView: 'full' } }, { timeoutMs: 30_000 });
 			if (this.#closed || epoch !== this.#epoch) return;
 			const first = !this.#loaded;
 			this.#apply([{ epoch, gen, kind: 'snapshot', msg: snap }, ...queued.splice(0)], first);
@@ -95,9 +117,20 @@ export class ThreadConversation {
 				this.#o.changed({ type: 'facts' });
 			}
 		} catch (e) {
-			as.close();
-			this.#lost(epoch, `thread/resume feilet: ${e instanceof Error ? e.message : String(e)}`);
+			this.#let(as);
+			if (this.#as === as) this.#as = null;
+			this.#lost(epoch, `${borrowed ? 'thread/read' : 'thread/resume'} feilet: ${e instanceof Error ? e.message : String(e)}`);
 		}
+	}
+
+	/** Lets go of a server: closes our own, only unhooks from a lent one. */
+	#let(as: AppServer): void {
+		if (this.#o.borrowed) this.#unhook();
+		else as.close();
+	}
+
+	#unhook(): void {
+		for (const off of this.#offs.splice(0)) off();
 	}
 
 	#apply(events: ThreadEvent[], replaced = false): void {
@@ -149,7 +182,8 @@ export class ThreadConversation {
 	close(): void {
 		this.#closed = true;
 		this.#retry?.();
-		this.#as?.close();
+		if (this.#as) this.#let(this.#as);
+		this.#unhook();
 		this.#as = null;
 	}
 }

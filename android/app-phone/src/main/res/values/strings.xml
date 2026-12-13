@@ -184,6 +184,7 @@
 
     <!-- Økt (spec 05) -->
     <string name="okt_tab">Økt</string>
+    <string name="cos_messages_tab">Meldinger</string>
     <string name="terminal_tab">Terminal</string>
     <string name="okt_contents">Innhold</string>
     <string name="okt_empty">Ingen samtale ennå. Skriv første melding.</string>
