@@ -1,9 +1,9 @@
 {
-  "name": "@gjetr-live/web-spike",
+  "name": "@gjetr-live/ui",
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Spike: the Gjetr Obsidian plugin's native view in a plain web page, behind an `obsidian` shim.",
+  "description": "The phone UI as web pages. For now a design gallery: tokens, the lists, the top bar, and the Gjetr plugin's native view behind an `obsidian` stand-in.",
   "scripts": {
     "build": "node build.mjs",
     "shot": "node build.mjs && node shot.mjs"
