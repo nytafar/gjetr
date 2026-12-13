@@ -8,6 +8,7 @@ import type { HerdrTerminal } from '@gjetr-live/herdr';
 import { TESTED_CODEX_VERSIONS } from './managed.ts';
 
 const PHASE3 = 'Endres i fase 3';
+const COS_FIXED = 'CoS sine innstillinger står i vertens oppsett';
 
 const pick = (cur: { value: string; asOf: 'live' | 'reply' | 'prompt' | 'command' } | undefined, options: Array<{ id: string; label: string }>, enabled: boolean, why?: string): Picker => ({
 	current: cur ? (options.find((o) => o.id === cur.value) ?? { id: cur.value, label: cur.value }) : null,
@@ -39,7 +40,8 @@ export interface CodexModels {
 	models: Array<{ id: string; label: string; efforts: string[] }>;
 }
 
-export function sessionInfo(agent: 'claude-code' | 'codex', s: ConversationState, t: HerdrTerminal | undefined, models?: CodexModels): SessionInfo {
+/** [fixed]: shown but not changeable here (CoS's own thread: its settings are the host's config). */
+export function sessionInfo(agent: 'claude-code' | 'codex', s: ConversationState, t: HerdrTerminal | undefined, models?: CodexModels, fixed = false): SessionInfo {
 	const f = s.facts;
 	const raw = Object.keys(s.raw).length ? { diag: { raw: s.raw, ...(f.version ? { sourceVersion: f.version } : {}) } } : {};
 	const context = f.context ? { context: { ...f.context, warn: f.context.window ? f.context.used >= 0.8 * f.context.window : false } } : {};
@@ -61,6 +63,7 @@ export function sessionInfo(agent: 'claude-code' | 'codex', s: ConversationState
 	const efforts = (current?.efforts ?? ['low', 'medium', 'high']).map((e) => ({ id: e, label: e }));
 	const mode = codexModeOf(f.codexMode);
 	const modes = Object.entries(CODEX_MODES).map(([id, m]) => ({ id, label: m.label }));
+	if (fixed) return { ...base, model: pick(f.model, [], false, COS_FIXED), effort: f.effort ? pick(f.effort, [], false, COS_FIXED) : null, mode: pick(mode ? { value: mode, asOf: 'live' } : undefined, [], false, COS_FIXED) };
 	return {
 		...base,
 		model: pick(f.model, modelOptions, modelOptions.length > 0),

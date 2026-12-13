@@ -27,7 +27,7 @@ export class FakeCodexCore {
 	readonly opts: FakeCodexOptions;
 	#emit: (obj: Json) => void;
 	#seq = 0;
-	#threads = new Map<string, { realtime: boolean; ephemeral: boolean; turn: string | null }>();
+	#threads = new Map<string, { realtime: boolean; ephemeral: boolean; turn: string | null; history?: Json[]; input?: string }>();
 	#realtimeThread: string | null = null;
 
 	constructor(opts: FakeCodexOptions, emit: (obj: Json) => void) {
@@ -82,6 +82,18 @@ export class FakeCodexCore {
 				if (!this.#threads.has(p.threadId)) this.#threads.set(p.threadId, { realtime: false, ephemeral: false, turn: null });
 				return reply({ thread: { id: p.threadId }, model: 'gpt-fake' });
 			}
+			// Read-only (as 0.174 measured 13 Dec): neither loads the thread. Turns newest first.
+			case 'thread/read': {
+				const t = this.#threads.get(p.threadId);
+				if (!t) return fail(-32602, 'thread not found');
+				return reply({ thread: { id: p.threadId, model: 'gpt-fake', reasoningEffort: 'medium', cwd: '/tmp/cos', status: { type: 'notLoaded' }, turns: [] } });
+			}
+			case 'thread/turns/list': {
+				const t = this.#threads.get(p.threadId);
+				if (!t) return fail(-32602, 'thread not found');
+				const all = [...(t.history ?? [])].reverse();
+				return reply({ data: all.slice(0, p.limit ?? 20), nextCursor: null, backwardsCursor: null });
+			}
 			case 'thread/realtime/start': {
 				const t = this.#threads.get(p.threadId);
 				if (!t) return fail(-32602, 'thread not found');
@@ -134,6 +146,10 @@ export class FakeCodexCore {
 				reply({ turn: { id: turnId, status: 'inProgress' } });
 				this.#notify('turn/started', { threadId: p.threadId, turn: { id: turnId, status: 'inProgress' } });
 				const input = (p.input as Json[] | undefined)?.map((i) => i.text ?? '').join('\n') ?? '';
+				t.input = input;
+				const user = { type: 'userMessage', id: this.#id('item'), content: [{ type: 'text', text: input, text_elements: [] }] };
+				this.#notify('item/started', { threadId: p.threadId, turnId, item: user });
+				this.#notify('item/completed', { threadId: p.threadId, turnId, item: user });
 				this.#later(this.opts.turnDelayMs ?? 1, () => {
 					if (t.turn !== turnId) return;
 					this.#completeTurn(p.threadId, turnId, (this.opts.turnReply ?? ((s) => `Svar: ${s}`))(input));
@@ -166,6 +182,11 @@ export class FakeCodexCore {
 		this.#notify('item/started', { threadId, turnId, item: { ...item, text: '' } });
 		this.#notify('item/completed', { threadId, turnId, item });
 		this.#notify('turn/completed', { threadId, turn: { id: turnId, status: 'completed', items: [] } });
+		if (t && !t.realtime) {
+			const user = { type: 'userMessage', id: `${turnId}-user`, content: [{ type: 'text', text: t.input ?? '', text_elements: [] }] };
+			const now = Math.floor((this.opts.clock?.now() ?? Date.now()) / 1000);
+			(t.history ??= []).push({ id: turnId, items: [user, item], itemsView: 'full', status: 'completed', error: null, startedAt: now, completedAt: now, durationMs: 0 });
+		}
 	}
 
 	pushUser(text: string): void {

@@ -18,7 +18,7 @@ import { readBindings, type ManagedBinding, type ManagedCodex } from './managed.
 import { ThreadConversation } from './thread.ts';
 import { TranscriptConversation } from './transcript.ts';
 import { claudeCard, codexCard, CODEX_MODES, codexReply, decidable, DECISION_TEXT, denyDecision, lastingDecision, recentTexts, sameWords, sessionInfo, summaryOf, type CodexModels, type CodexSent } from './view.ts';
-import type { AppServer } from '@gjetr-live/codex';
+import type { AppServer, CosThreadSource } from '@gjetr-live/codex';
 
 export const CLAUDE_LABEL = 'obsidian-herdr.session';
 export const PATCH_EVERY_MS = 150;
@@ -37,12 +37,17 @@ export const WHY = {
 	remoteCodex: 'Økt for Codex på andre maskiner kommer senere.',
 	noServer: 'App Server for denne Codex-agenten kjører ikke.',
 	tapRequired: 'Du må svare i appen eller i varselet',
+	cosNoThread: 'CoS har ingen Codex-tråd ennå. Den lages ved første forespørsel.',
+	cosReadOnly: 'CoS-økta vises bare. Skriv til CoS i Meldinger.',
+	cosDown: 'CoS sin Codex kjører ikke.',
 };
 
 export type Target =
 	| { via: 'transcript'; key: string; addr: string; machine: string | null; path: string }
 	| { via: 'thread'; key: string; addr: string; binding: ManagedBinding }
 	| { via: 'draft'; key: string; addr: string; binding: ManagedBinding }
+	/** CoS's own Codex thread on the host's App Server (05 §10): shown, never written to. */
+	| { via: 'cos'; key: string; addr: string; threadId: string }
 	| { via: 'none'; why?: string; agent?: 'claude-code' | 'codex' };
 
 /** The source for one terminal, from its labels and the bindings. */
@@ -105,6 +110,8 @@ export interface SessionDeps {
 	log?: (level: 'info' | 'warn', msg: string) => void;
 	/** Terminals Økt may open at all (default: every one). The real check narrows it to its temp folders. */
 	allow?: (t: HerdrTerminal) => boolean;
+	/** CoS's thread, for Økt on the CoS line (`session.open{addr: <its lineId>}`). */
+	cos?: CosThreadSource;
 }
 
 type Conv = TranscriptConversation | ThreadConversation;
@@ -216,8 +223,30 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		} else if (tg.via === 'thread') {
 			s.conv = new ThreadConversation({ sock: tg.binding.sock, threadId: tg.binding.thread!, gen: tg.binding.gen, clock: d.clock, connect: d.connectCodex, changed, log });
 			void loadModels(s);
+		} else if (tg.via === 'cos' && d.cos) {
+			const cos = d.cos;
+			const connect = async () => {
+				const as = cos.appServer();
+				if (!as || as.ended) throw new Error(WHY.cosDown);
+				return as;
+			};
+			s.conv = new ThreadConversation({ sock: '', threadId: tg.threadId, gen: 0, clock: d.clock, connect, changed, log, borrowed: true });
 		}
 		return s;
+	}
+
+	/** The CoS line's Økt, or why there is none. */
+	function cosTarget(): Target {
+		const id = d.cos?.threadId();
+		if (!d.cos || !id) return { via: 'none', why: WHY.cosNoThread, agent: 'codex' };
+		return { via: 'cos', key: `cos:${id}`, addr: d.cos.lineId, threadId: id };
+	}
+
+	/** CoS's Økt is read-only: its turns come from the engine's queue, not from Økt. */
+	function readOnly(ls: LinkState, reqId: string, s: Sess): boolean {
+		if (s.target.via !== 'cos') return false;
+		err(ls, reqId, 'unsupported', WHY.cosReadOnly);
+		return true;
 	}
 
 	async function loadModels(s: Sess): Promise<void> {
@@ -325,7 +354,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			s.sent.set(t.id, JSON.stringify(t));
 			s.sentTurns.set(t.id, t);
 		}
-		const info = sessionInfo(agentOf(s), stateOf(s), terminalOf(s), s.models);
+		const info = sessionInfo(agentOf(s), stateOf(s), terminalOf(s), s.models, s.target.via === 'cos');
 		const pending = pendingOf(s)?.card ?? null;
 		const rows = rowsOf(s);
 		s.sentInfo = JSON.stringify(info);
@@ -383,7 +412,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			s.sent.delete(id);
 			s.sentTurns.delete(id);
 		}
-		const info = sessionInfo(agentOf(s), stateOf(s), terminalOf(s), s.models);
+		const info = sessionInfo(agentOf(s), stateOf(s), terminalOf(s), s.models, s.target.via === 'cos');
 		const infoJson = JSON.stringify(info);
 		const pending = pendingOf(s)?.card ?? null;
 		const pendingJson = JSON.stringify(pending);
@@ -556,10 +585,34 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	// ---------- herdr changes: rotation, exits, pokes ----------
 
+	// A new CoS thread (the old one could not be resumed): its links move over, as on a rotation.
+	const unwatchCos = d.cos?.onThread(() => {
+		const now = cosTarget();
+		for (const s of [...sessions.values()]) {
+			if (s.target.via !== 'cos' || (now.via === 'cos' && now.key === s.key)) continue;
+			for (const ls of [...s.links]) {
+				ls.open.delete(s.key);
+				s.links.delete(ls);
+				if (now.via !== 'cos') {
+					ls.link.send({ t: 'session.closed', sessionKey: s.key, reason: 'switched' });
+					continue;
+				}
+				const next = ensure(now.key, now);
+				next.links.add(ls);
+				ls.open.add(next.key);
+				next.linger?.();
+				next.linger = null;
+				ls.link.send(snapshot(next, undefined, 20, s.key));
+			}
+			drop(s);
+		}
+	});
+
 	const unwatch = d.herdr.watch((c) => {
 		bindings = readBindings(d.herdr.terminals());
 		const touched = new Set(c.reset ? [...sessions.values()].map((s) => s.target.addr) : [...c.terms, ...c.removed]);
 		for (const s of [...sessions.values()]) {
+			if (s.target.via === 'cos') continue; // not a terminal: rotates through cos.onThread
 			const addrs = new Set([s.target.addr, ...(s.target.via !== 'transcript' ? [s.target.binding.server, s.target.binding.tui ?? ''] : [])]);
 			if (![...addrs].some((a) => touched.has(a)) && !c.reset) continue;
 			const now = s.target.via === 'transcript' ? target(s.target.addr) : rebind(s);
@@ -605,6 +658,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	function rebind(s: Sess): Target {
 		if (s.target.via === 'transcript') return target(s.target.addr);
+		if (s.target.via === 'cos') return cosTarget();
 		const b = bindings.get(s.target.binding.bindingId);
 		if (!b) return { via: 'none' };
 		return targetOf(d.herdr.terminal(b.tui ?? b.server)!, bindings);
@@ -624,9 +678,10 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	}
 
 	function openSession(ls: LinkState, reqId: string, addr: string, turns = 20): void {
-		const t = d.herdr.terminal(addr);
-		if (!t || t.state !== 'live') return err(ls, reqId, 'unknown-terminal', `Fant ikke ${addr}.`);
-		const tg = targetOf(t, bindings);
+		const isCos = !!d.cos && addr === d.cos.lineId;
+		const t = isCos ? undefined : d.herdr.terminal(addr);
+		if (!isCos && (!t || t.state !== 'live')) return err(ls, reqId, 'unknown-terminal', `Fant ikke ${addr}.`);
+		const tg = isCos ? cosTarget() : targetOf(t!, bindings);
 		if (tg.via === 'none') return err(ls, reqId, 'no-session', tg.why ?? 'Ingen Økt for denne terminalen.');
 		if (!ls.open.has(tg.key) && ls.open.size >= MAX_OPEN_PER_LINK) return err(ls, reqId, 'too-many-sessions', `Høyst ${MAX_OPEN_PER_LINK} åpne økter per lenke.`);
 		const s = ensure(tg.key, tg);
@@ -677,7 +732,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	async function onPrompt(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.prompt' }>, by: string): Promise<void> {
 		const s = sessionFor(ls, m.reqId, m.sessionKey);
-		if (!s) return;
+		if (!s || readOnly(ls, m.reqId, s)) return;
 		if (m.when === 'queue') return err(ls, m.reqId, 'unsupported', 'Køen kommer i fase 3.');
 		addRow(s, m.promptId, m.text, by);
 		const r = await sendPrompt(s, m.text, m.promptId, m.when);
@@ -703,7 +758,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	async function onSetting(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.setting' }>): Promise<void> {
 		const s = sessionFor(ls, m.reqId, m.sessionKey);
-		if (!s) return;
+		if (!s || readOnly(ls, m.reqId, s)) return;
 		if (!(s.conv instanceof ThreadConversation)) return err(ls, m.reqId, 'unsupported', 'Endres i fase 3');
 		if (m.scope === 'default') return err(ls, m.reqId, 'unsupported', 'Bare for denne økta i fase 2.');
 		const params: Record<string, unknown> =
@@ -882,12 +937,12 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 							return err(ls, m.reqId, 'unsupported', 'Køen kommer i fase 3.');
 						case 'session.answer': {
 							const s = sessionFor(ls, m.reqId, m.sessionKey);
-							if (s) run(onAnswer(ls, m.reqId, s, m.requestId, m.answer));
+							if (s && !readOnly(ls, m.reqId, s)) run(onAnswer(ls, m.reqId, s, m.requestId, m.answer));
 							return;
 						}
 						case 'session.interrupt': {
 							const s = sessionFor(ls, m.reqId, m.sessionKey);
-							if (s) run(interrupt(s).then(() => ls.link.send({ t: 'ack', reqId: m.reqId }), (e: unknown) => err(ls, m.reqId, 'unavailable', String(e))));
+							if (s && !readOnly(ls, m.reqId, s)) run(interrupt(s).then(() => ls.link.send({ t: 'ack', reqId: m.reqId }), (e: unknown) => err(ls, m.reqId, 'unavailable', String(e))));
 							return;
 						}
 						case 'session.setting':
@@ -941,6 +996,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		},
 		close() {
 			unwatch();
+			unwatchCos?.();
 			for (const s of [...sessions.values()]) drop(s);
 			links.clear();
 		},

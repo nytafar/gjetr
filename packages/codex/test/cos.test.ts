@@ -88,11 +88,43 @@ describe('cosTargets', () => {
 
 	it('lists CoS pinned, working while a turn runs', async () => {
 		const { cos } = await setup({ turnDelayMs: 200 });
-		expect(await cos.list()).toEqual([{ id: 'cos', kind: 'cos', title: 'Chief of Staff', state: 'idle', unheard: 0, pinned: true, activity: 'idle' }]);
+		expect(await cos.list()).toEqual([{ id: 'cos', kind: 'cos', title: 'Chief of Staff', state: 'idle', unheard: 0, pinned: true, activity: 'idle', changedAt: expect.any(String) }]);
 		const run = collect(cos.delegate('cos', { id: 'd1', text: 'hei' }));
 		await new Promise((r) => setTimeout(r, 30));
 		expect(await cos.list()).toMatchObject([{ state: 'working', activity: 'working', pinned: true }]);
 		await run;
+	});
+
+	it('says on the line whether CoS works, waits on Lasse or is done, and how many wait behind', async () => {
+		const replies: Record<string, string> = { a: 'Ferdig.', b: 'Venter: hvilken økt mener du?' };
+		const { cos } = await setup({ turnDelayMs: 100, turnReply: (s) => replies[/«(.)»/.exec(s)![1]!]! });
+		const runs = [collect(cos.delegate('cos', { id: 'd1', text: 'a' })), collect(cos.delegate('cos', { id: 'd2', text: 'b' }))];
+		await new Promise((r) => setTimeout(r, 30));
+		expect(await cos.list()).toMatchObject([{ activity: 'working', subtitle: '1 i kø' }]);
+		await runs[0];
+		await new Promise((r) => setTimeout(r, 10));
+		const [mid] = await cos.list();
+		expect(mid).toMatchObject({ activity: 'working' });
+		expect(mid).not.toHaveProperty('subtitle');
+		await runs[1];
+		expect(await cos.list()).toMatchObject([{ activity: 'waiting' }]);
+		await collect(cos.delegate('cos', { id: 'd3', text: 'a' }));
+		expect(await cos.list()).toMatchObject([{ activity: 'done' }]);
+	});
+
+	it('names its thread for Økt, and says when a new one replaces it', async () => {
+		const { cos, fake } = await setup();
+		expect(cos.threadId()).toBe(null);
+		const seen: string[] = [];
+		cos.onThread((id) => seen.push(id));
+		await collect(cos.delegate('cos', { id: 'd1', text: 'hei' }));
+		expect(cos.threadId()).toMatch(/^thread-/);
+		expect(seen).toEqual([cos.threadId()]);
+		expect(cos.appServer()).not.toBe(null);
+		expect(fake.core.calls('thread/start')).toHaveLength(1);
+		// A saved thread is named before CoS has resumed it.
+		const saved = await setup({}, 'thread-saved');
+		expect(saved.cos.threadId()).toBe('thread-saved');
 	});
 
 	it('resumes a saved thread', async () => {
