@@ -160,46 +160,57 @@ val EDGE_ZONE = 40.dp
 val EDGE_OPEN_AFTER = 48.dp
 
 /**
- * Edge swipes that open the side panels from any screen, also over a terminal, whose own drags would
- * otherwise win. The touch is watched in the Initial pass, before the content sees it: one that starts
- * in an edge zone and moves inward horizontally past the touch slop is taken (consumed, so the terminal
- * or a list lets go) and opens that side's panel once it has gone [EDGE_OPEN_AFTER]. Taps, vertical
- * drags and touches starting in the middle are left alone. Under gesture navigation the outermost
- * ~24 dp of each edge are the system's back gesture; the zone reaches past that.
+ * Swipes that open the side panels from any screen. Over a list ([anywhere]) a horizontal drag from
+ * anywhere opens one: rightward the workspace, leftward the agents. It is watched in the Main pass,
+ * after the content, so a row that scrolls sideways (chips, code) keeps its own drags. Over a terminal,
+ * whose own drags would otherwise win, only a drag from an edge zone counts, watched in the Initial
+ * pass before the content sees it and consumed once taken. Either way the panel opens once the drag
+ * has gone [EDGE_OPEN_AFTER] inward; taps and vertical drags are left alone. Under gesture navigation
+ * the outermost ~24 dp of each edge are the system's back gesture; the zone reaches past that.
  */
 @Composable
-fun Modifier.edgeSwipes(enabled: Boolean = true, onOpen: (DrawerSide) -> Unit): Modifier {
+fun Modifier.edgeSwipes(enabled: Boolean = true, anywhere: Boolean = false, onOpen: (DrawerSide) -> Unit): Modifier {
     val open by rememberUpdatedState(onOpen)
     if (!enabled) return this
-    return pointerInput(Unit) {
+    return pointerInput(anywhere) {
         val zone = EDGE_ZONE.toPx()
         val threshold = EDGE_OPEN_AFTER.toPx()
         val slop = viewConfiguration.touchSlop
+        val pass = if (anywhere) PointerEventPass.Main else PointerEventPass.Initial
         awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            val side = edgeSideAt(down.position.x, size.width.toFloat(), zone) ?: return@awaitEachGesture
+            val down = awaitFirstDown(requireUnconsumed = false, pass = pass)
+            val edge = edgeSideAt(down.position.x, size.width.toFloat(), zone)
+            if (edge == null && !anywhere) return@awaitEachGesture
+            var side: DrawerSide? = edge
             var dx = 0f
             var dy = 0f
             var taken = false
             while (true) {
-                val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                val change = awaitPointerEvent(pass).changes.firstOrNull { it.id == down.id } ?: break
                 if (!change.pressed) break
+                // Over a list, a drag the content took (a row scrolling sideways) is the content's.
+                if (anywhere && !taken && change.isConsumed) break
                 val d = change.positionChange()
                 dx += d.x
                 dy += d.y
                 if (!taken) {
-                    val inward = if (side == DrawerSide.WORKSPACE) dx > 0 else dx < 0
                     if (abs(dy) > slop && abs(dy) > abs(dx)) break // a vertical drag: the content's
-                    if (abs(dx) > slop && !inward) break // outward: not ours
-                    if (abs(dx) > slop) taken = true
+                    if (abs(dx) > slop) {
+                        val s = side ?: swipeSide(dx)
+                        val inward = if (s == DrawerSide.WORKSPACE) dx > 0 else dx < 0
+                        if (!inward) break // outward from an edge: not ours
+                        side = s
+                        taken = true
+                    }
                 }
-                if (taken) {
+                val s = side
+                if (taken && s != null) {
                     change.consume()
-                    if (edgeSwipeOpens(dx, side, threshold)) {
-                        open(side)
+                    if (edgeSwipeOpens(dx, s, threshold)) {
+                        open(s)
                         // Swallow the rest of this touch.
                         do {
-                            val rest = awaitPointerEvent(PointerEventPass.Initial)
+                            val rest = awaitPointerEvent(pass)
                             rest.changes.forEach { it.consume() }
                         } while (rest.changes.any { it.pressed })
                         break

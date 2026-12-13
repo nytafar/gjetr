@@ -2,9 +2,10 @@
 // machine · state · agents with the waiting count) and the middle (CoS's messages or a terminal); the
 // workspace drawer on the left and the agent drawer on the right. Compose's ModalNavigationDrawer only
 // opens from the start, so the right one is the same drawer under Rtl with its content back in Ltr.
-// Over a list the drawers' own swipes open them; over a terminal (whose own drags must win elsewhere)
-// edge swipes do (edgeSwipes); both open from the top field's buttons always, and a swipe closes an
-// open one. Back goes where Lasse came from (backStep): an agent's Økt, the drawer, the previous middle.
+// edgeSwipes opens them: over a list a sideways drag from anywhere, over a terminal (whose own drags
+// must win elsewhere) one from an edge. The drawers' own swipes only close them: the left one's would
+// otherwise take every sideways drag, and the right one never got one. Both also open from the top
+// field's buttons. Back goes where Lasse came from (backStep): an agent's Økt, the drawer, the previous middle.
 package no.nyta.gjetrlive.phone
 
 import android.widget.Toast
@@ -215,7 +216,7 @@ fun AppScaffold(
     ) {
         EndDrawer(
             state = right,
-            gesturesEnabled = swipeOpens || right.isOpen,
+            gesturesEnabled = right.isOpen,
             drawer = {
                 AgentDrawer(
                     client, state, rows,
@@ -227,7 +228,7 @@ fun AppScaffold(
         ) {
             ModalNavigationDrawer(
                 drawerState = left,
-                gesturesEnabled = swipeOpens || left.isOpen,
+                gesturesEnabled = left.isOpen,
                 drawerContent = {
                     ModalDrawerSheet(Modifier.width(320.dp)) {
                         WorkspaceDrawer(
@@ -245,8 +246,7 @@ fun AppScaffold(
             ) {
                 Column(
                     Modifier.fillMaxSize()
-                        // Over a terminal the drawers' own swipes are off; these open them from the edges.
-                        .edgeSwipes(enabled = !swipeOpens && !left.isOpen && !right.isOpen) { side -> scope.launch { drawer(side).open() } }
+                        .edgeSwipes(enabled = !left.isOpen && !right.isOpen, anywhere = swipeOpens) { side -> scope.launch { drawer(side).open() } }
                         .navigationBarsPadding().imePadding(),
                 ) {
                     TopField(

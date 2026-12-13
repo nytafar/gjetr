@@ -7,6 +7,7 @@ package no.nyta.gjetrlive.phone
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +25,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -42,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -96,51 +100,47 @@ fun WorkspaceDrawer(state: ClientState, selectedAddr: String?, onOpen: (Term) ->
     val graph = LocalContext.current.graph
     val machine by graph.settings.machine.collectAsState()
     val view = state.workspace
+    // Spaces start folded; these are the ones opened (saved across rotation, not across launches).
+    var opened by rememberSaveable { mutableStateOf(listOf<String>()) }
     Column(Modifier.fillMaxHeight()) {
         Text(stringResource(R.string.open_workspace), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(16.dp))
         if (view == null) {
             Text(stringResource(R.string.no_workspace), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp).weight(1f))
         } else {
-            val machines = view.machines
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { FilterChip(selected = machine == null, onClick = { graph.settings.setMachine(null) }, label = { Text(stringResource(R.string.filter_all)) }) }
-                items(WorkspaceTrees.machineNames(view)) { name ->
-                    val m = machines.firstOrNull { it.name == name }
-                    val down = m?.state == MachineState.UNREACHABLE
-                    FilterChip(
-                        selected = machine == name,
-                        onClick = { graph.settings.setMachine(name) },
-                        enabled = true,
-                        label = {
-                            Column {
-                                Text(name, color = if (down) MaterialTheme.colorScheme.outline else Color.Unspecified)
-                                if (down && m?.why != null) Text(stringResource(R.string.machine_unreachable, m.why!!), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
-                            }
-                        },
-                    )
-                }
-            }
+            MachineChips(state)
             val tree = WorkspaceTrees.build(view, machine)
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 8.dp)) {
                 for (space in tree.spaces) {
+                    val terms = space.tabs.flatMap { it.terms }
+                    val unfolded = space.id in opened
                     item(key = "space:" + space.id) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.weight(1f)) { Header(space.name, space.folder) }
+                            Box(Modifier.weight(1f).clickable { opened = if (unfolded) opened - space.id else opened + space.id }) {
+                                Header(space.name, space.folder, unfolded, terms)
+                            }
                             val raw = view.spaces.firstOrNull { it.id == space.id }
                             if (raw != null && state.link == LinkState.UP) {
                                 TextButton(onClick = { onNewAgent(raw) }) { Text("＋", style = MaterialTheme.typography.titleMedium) }
                             }
                         }
                     }
+                    if (!unfolded) continue
                     for (tab in space.tabs) {
-                        item(key = "tab:" + space.id + ":" + tab.id) {
+                        // A tab with one terminal is just that terminal; only a fuller one gets a heading.
+                        val heading = tabHeading(tab.terms.size)
+                        if (heading) item(key = "tab:" + space.id + ":" + tab.id) {
                             Text(tab.label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 24.dp, top = 6.dp))
                         }
-                        items(tab.terms, key = { "t:" + space.id + ":" + tab.id + ":" + it.addr }) { t -> TermItem(t, t.addr == selectedAddr, onOpen, indent = 32) }
+                        items(tab.terms, key = { "t:" + space.id + ":" + tab.id + ":" + it.addr }) { t -> TermItem(t, t.addr == selectedAddr, onOpen, indent = if (heading) 32 else 16) }
                     }
                 }
-                if (tree.outside.isNotEmpty()) item(key = "outside") { Header(stringResource(R.string.outside_spaces), null) }
-                for (group in tree.outside) {
+                val outsideOpen = OUTSIDE in opened
+                if (tree.outside.isNotEmpty()) item(key = "outside") {
+                    Box(Modifier.fillMaxWidth().clickable { opened = if (outsideOpen) opened - OUTSIDE else opened + OUTSIDE }) {
+                        Header(stringResource(R.string.outside_spaces), null, outsideOpen, tree.outside.flatMap { g -> g.folders.flatMap { it.second } })
+                    }
+                }
+                if (outsideOpen) for (group in tree.outside) {
                     item(key = "om:" + group.machine) {
                         Text(group.machine, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 24.dp, top = 6.dp))
                     }
@@ -173,11 +173,56 @@ fun WorkspaceDrawer(state: ClientState, selectedAddr: String?, onOpen: (Term) ->
     }
 }
 
+/** The «Utenfor rom» group's key among the opened ones. */
+private const val OUTSIDE = "\u0000outside"
+
+/** The machine filter («Alle» + one chip per machine, an unreachable one grey with its why), shared by both panels. */
 @Composable
-private fun Header(title: String, sub: String?) {
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
-        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-        sub?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+private fun MachineChips(state: ClientState) {
+    val view = state.workspace ?: return
+    val graph = LocalContext.current.graph
+    val machine by graph.settings.machine.collectAsState()
+    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        item { FilterChip(selected = machine == null, onClick = { graph.settings.setMachine(null) }, label = { Text(stringResource(R.string.filter_all)) }) }
+        items(WorkspaceTrees.machineNames(view)) { name ->
+            val m = view.machines.firstOrNull { it.name == name }
+            val down = m?.state == MachineState.UNREACHABLE
+            FilterChip(
+                selected = machine == name,
+                onClick = { graph.settings.setMachine(name) },
+                label = {
+                    Column {
+                        Text(name, color = if (down) MaterialTheme.colorScheme.outline else Color.Unspecified)
+                        if (down && m?.why != null) Text(stringResource(R.string.machine_unreachable, m.why!!), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                    }
+                },
+            )
+        }
+    }
+}
+
+/** A space's (or «Utenfor rom»'s) heading: folds open and shut; folded, it shows how many and the waiting. */
+@Composable
+private fun Header(title: String, sub: String?, unfolded: Boolean, terms: List<Term>) {
+    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            if (unfolded) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = stringResource(if (unfolded) R.string.fold else R.string.unfold),
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(4.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            sub?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+        if (!unfolded) {
+            val blocked = terms.count { it.isAgent && it.attention == TermAttention.BLOCKED }
+            if (blocked > 0) {
+                Dot(TermAttention.BLOCKED)
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(terms.size.toString(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -213,10 +258,12 @@ fun AgentDrawer(
     onOpen: (AgentRow) -> Unit,
     onDial: (AgentRow) -> Unit,
 ) {
+    val machine by LocalContext.current.graph.settings.machine.collectAsState()
     Column(Modifier.fillMaxHeight()) {
         Text(stringResource(R.string.open_agents), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(16.dp))
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp)) {
-            items(rows, key = { it.key }) { row ->
+        MachineChips(state)
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp)) {
+            items(agentsOn(rows, machine), key = { it.key }) { row ->
                 AgentItem(client, row, row.key == selectedKey, up = state.link == LinkState.UP, onOpen = { onOpen(row) }, onDial = { onDial(row) })
                 if (row.isCos) HorizontalDivider()
             }

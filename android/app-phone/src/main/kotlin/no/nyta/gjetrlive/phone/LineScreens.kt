@@ -195,8 +195,9 @@ fun SendField(client: CallClient, line: LineInfo, enabled: Boolean, onSent: () -
 }
 
 /**
- * CoS in the middle: its state at the top, then [Meldinger | Økt]. Økt is CoS's own Codex thread,
- * read-only (what it ran and answered); talking to CoS stays in Meldinger and on the call.
+ * CoS in the middle: its state at the top, then [Meldinger | Økt]. Økt is CoS's own Codex thread
+ * (what it ran and answered), read-only as a thread; its field writes to CoS as Meldinger's does
+ * (`line.send`, into CoS's queue), so a request becomes CoS's next turn there.
  */
 @Composable
 fun CosPane(client: CallClient, state: ClientState, lineId: String) {
@@ -230,10 +231,13 @@ fun CosPane(client: CallClient, state: ClientState, lineId: String) {
             }
         }
         if (tab == CosTab.SESSION) {
-            SessionPane(
-                client, state, addr = lineId, lineId = lineId, memory = LocalContext.current.graph.okt,
-                tocOpen = false, onTocClose = {}, onOpenTerminal = {}, readOnly = true,
-            )
+            Column(Modifier.weight(1f)) {
+                SessionPane(
+                    client, state, addr = lineId, lineId = lineId, memory = LocalContext.current.graph.okt,
+                    tocOpen = false, onTocClose = {}, onOpenTerminal = {}, readOnly = true,
+                )
+            }
+            SendField(client, line, enabled = state.link == LinkState.UP)
         } else {
             CosMessages(client, state, line, lineId)
         }

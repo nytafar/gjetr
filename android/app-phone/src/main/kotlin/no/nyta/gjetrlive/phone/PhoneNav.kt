@@ -163,12 +163,12 @@ private fun Main(client: CallClient, requests: StateFlow<UiRequest?>, consumed: 
             )
         }
         composable(Screens.CALL) {
-            Column(Modifier.fillMaxSize().edgeSwipes(onOpen = ::toDrawer).safeDrawingPadding()) {
+            Column(Modifier.fillMaxSize().edgeSwipes(anywhere = true, onOpen = ::toDrawer).safeDrawingPadding()) {
                 CallScreen(client, state, onMinimize = { if (!nav.popBackStack()) nav.navigate(Screens.MAIN) })
             }
         }
         composable(Screens.SETTINGS) {
-            Column(Modifier.fillMaxSize().edgeSwipes(onOpen = ::toDrawer).safeDrawingPadding()) {
+            Column(Modifier.fillMaxSize().edgeSwipes(anywhere = true, onOpen = ::toDrawer).safeDrawingPadding()) {
                 SettingsScreen(state, onBack = { nav.popBackStack() })
             }
         }

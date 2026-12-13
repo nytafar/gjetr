@@ -114,9 +114,15 @@ Layout and drawers
       done and working every 10 s without the list jumping elsewhere.
 - [ ] **Long press in the right drawer**: Fest/Løsne, Merk som ulest, Ring. Pin: the row moves up and stays
       after a restart (host `herdr.pinned`). Merk som ulest: herdr-app shows it unread too. An error shows under the row.
-- [ ] **Gestures vs. back**: with CoS in the middle an edge swipe opens a drawer; with a terminal in the middle
-      it does not (the terminal keeps its drags) but ☰ and 👤 do. Back closes an open drawer first, then
-      leaves the app. Note any clash with Android's back gesture on the left edge.
+- [ ] **Gestures vs. back**: with CoS, Økt, the call screen or Settings in the middle a sideways drag from
+      anywhere opens a drawer: rightward the workspace, leftward the agents (the right one used to open only
+      from 👤). Over a terminal only a drag from an edge does. A swipe closes an open drawer. Back closes an
+      open drawer first, then leaves the app. Note any clash with Android's back gesture on the edges.
+- [ ] **Workspace folded**: spaces and «Utenfor rom» start folded with a count (and an orange dot when an
+      agent in them waits); a tap folds them open and shut. A tab with one terminal shows just the terminal.
+- [ ] **Machine filter in the agent drawer**: the same chips as the workspace, one choice for both; CoS
+      always stays; the choice survives a restart.
+- [ ] **CoS Økt field**: write from Økt; the request shows up in Meldinger and becomes CoS's next turn in Økt.
 
 Terminal
 - [ ] **Open a terminal** from either drawer: «Kobler til terminalen…» then the screen. The agent redraws to

@@ -1,5 +1,6 @@
 package no.nyta.gjetrlive.phone
 
+import no.nyta.gjetrlive.core.AgentRow
 import no.nyta.gjetrlive.core.CallPhase
 import no.nyta.gjetrlive.core.CallView
 import no.nyta.gjetrlive.core.ClientState
@@ -135,5 +136,25 @@ class PhoneLogicTest {
         assertNull(terminalCallTarget(Center.Terminal("t9", null), state))
         assertNull(terminalCallTarget(Center.Cos("cos"), state))
         assertNull(terminalCallTarget(Center.Terminal("t7", "hc:t7"), state.copy(call = CallView("c1", "cos", CallPhase.ACTIVE, muted = false))))
+    }
+
+    @Test fun `a drag from the middle opens the panel it moves toward`() {
+        assertEquals(DrawerSide.WORKSPACE, swipeSide(30f))
+        assertEquals(DrawerSide.AGENTS, swipeSide(-30f))
+    }
+
+    private fun row(key: String, machine: String?, cos: Boolean = false) =
+        AgentRow(key, key, null, machine, null, null, pinned = false, isCos = cos, addr = null, lineId = null, agent = null, changedAtMs = null)
+
+    @Test fun `the machine filter keeps CoS and that machine's agents`() {
+        val rows = listOf(row("cos", null, cos = true), row("a", "oma"), row("b", "asher"), row("c", null))
+        assertEquals(rows, agentsOn(rows, null))
+        assertEquals(listOf("cos", "a"), agentsOn(rows, "oma").map { it.key })
+        assertEquals(listOf("cos"), agentsOn(rows, "mac").map { it.key })
+    }
+
+    @Test fun `only a tab with more than one terminal gets a heading`() {
+        assertEquals(false, tabHeading(1))
+        assertEquals(true, tabHeading(2))
     }
 }

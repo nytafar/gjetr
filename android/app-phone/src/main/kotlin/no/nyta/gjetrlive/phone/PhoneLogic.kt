@@ -159,6 +159,16 @@ fun edgeSideAt(x: Float, width: Float, zone: Float): DrawerSide? = when {
     else -> null
 }
 
+/** The panel a sideways drag from the middle opens: rightward the workspace, leftward the agents. */
+fun swipeSide(dx: Float): DrawerSide = if (dx > 0) DrawerSide.WORKSPACE else DrawerSide.AGENTS
+
+/** The agent panel under the machine filter: CoS always, the rest only on [machine] when one is picked. */
+fun agentsOn(rows: List<AgentRow>, machine: String?): List<AgentRow> =
+    if (machine == null) rows else rows.filter { it.isCos || it.machine == machine }
+
+/** A tab gets its own heading only when it holds more than one terminal; a lone one sits under the space. */
+fun tabHeading(terms: Int): Boolean = terms > 1
+
 /** Whether a drag of [dx] from the [side] edge has gone far enough inward to open that drawer. */
 fun edgeSwipeOpens(dx: Float, side: DrawerSide, threshold: Float): Boolean =
     if (side == DrawerSide.WORKSPACE) dx >= threshold else -dx >= threshold
