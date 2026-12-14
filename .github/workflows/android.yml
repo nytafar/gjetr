@@ -2,14 +2,16 @@
 # lint and unit tests of the Android modules. Unsigned debug builds; JDK 21 as on the dev machine
 # (android/mise.toml). Toolchain steps follow livesync-native's android-env action, without Rust/NDK.
 # The cross-language test (npm run test:cross) also runs here, against `gjetr-live serve --fake`.
+# :app-phone bundles the web UI (apps/ui, the hybrid preview), which Gradle builds with Node from the
+# plugin submodule (vendor/obsidian-herdr): so the checkout takes submodules, and Node and npm ci come first.
 name: android
 
 on:
   push:
     branches: ["**"]
-    paths: ["android/**", "fixtures/**", "packages/protocol/**", ".github/workflows/android.yml"]
+    paths: ["android/**", "fixtures/**", "packages/protocol/**", "apps/ui/**", "vendor/**", ".gitmodules", "package-lock.json", ".github/workflows/android.yml"]
   pull_request:
-    paths: ["android/**", "fixtures/**", "packages/protocol/**", ".github/workflows/android.yml"]
+    paths: ["android/**", "fixtures/**", "packages/protocol/**", "apps/ui/**", "vendor/**", ".gitmodules", "package-lock.json", ".github/workflows/android.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -28,6 +30,12 @@ jobs:
         working-directory: android
     steps:
       - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: 26, cache: npm }
+      - name: npm ci
+        working-directory: .
+        run: npm ci
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -51,12 +59,9 @@ jobs:
           :android-call:assembleDebug :android-call:lint
           :app-phone:assembleDebug :app-phone:lint :app-phone:testDebugUnitTest
           :app-wear:assembleDebug :app-wear:lint :app-wear:testDebugUnitTest
-      - uses: actions/setup-node@v4
-        with: { node-version: 26, cache: npm }
       - name: cross-language test (Kotlin core against the fake host)
         working-directory: .
         run: |
-          npm ci
           # test-cross.mjs runs Gradle through mise; on CI the JDK comes from setup-java.
           mkdir -p "$RUNNER_TEMP/bin"
           printf '#!/bin/sh\n[ "$1" = exec ] && shift && [ "$1" = -- ] && shift\nexec "$@"\n' > "$RUNNER_TEMP/bin/mise"

@@ -1,6 +1,7 @@
 // Navigation (spec 04, ch. 2-3): one main screen (AppScaffold.kt: call strip on top, two drawers, the
 // middle) and two more destinations, the full call screen and settings. Compose Navigation as before;
-// the spec's "Navigation 3 bare for innstillinger og fullskjermsamtale" is these two routes.
+// the spec's "Navigation 3 bare for innstillinger og fullskjermsamtale" is these two routes. A fourth,
+// the hybrid preview (design 07, F0), opens from settings only.
 package no.nyta.gjetrlive.phone
 
 import android.Manifest
@@ -40,11 +41,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 import no.nyta.gjetrlive.core.CallClient
 import no.nyta.gjetrlive.core.ClientState
 import no.nyta.gjetrlive.core.LineInfo
+import no.nyta.gjetrlive.phone.hybrid.HybridPreviewScreen
 
 object Screens {
     const val MAIN = "main"
     const val CALL = "call"
     const val SETTINGS = "settings"
+    /** The hybrid preview (design 07, F0), from settings. */
+    const val HYBRID = "hybrid"
 }
 
 @Composable
@@ -169,8 +173,14 @@ private fun Main(client: CallClient, requests: StateFlow<UiRequest?>, consumed: 
         }
         composable(Screens.SETTINGS) {
             Column(Modifier.fillMaxSize().edgeSwipes(anywhere = true, onOpen = ::toDrawer).safeDrawingPadding()) {
-                SettingsScreen(state, onBack = { nav.popBackStack() })
+                SettingsScreen(
+                    state,
+                    onBack = { nav.popBackStack() },
+                    onHybridPreview = { nav.navigate(Screens.HYBRID) { launchSingleTop = true } },
+                )
             }
         }
+        // Design 07, F0: no edge swipes to the app's drawers here, the preview has its own; back leaves.
+        composable(Screens.HYBRID) { HybridPreviewScreen() }
     }
 }

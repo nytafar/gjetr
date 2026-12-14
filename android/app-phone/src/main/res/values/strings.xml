@@ -301,4 +301,11 @@
     <string name="okt_multi_select">Flere svar kan velges</string>
     <string name="okt_recommended">Anbefalt</string>
     <string name="okt_or_own_answer">Eller skriv ditt eget svar (i terminalen)</string>
+
+    <!-- Hybrid preview (design 07, F0). English, as the app is going (design 07, 3b). -->
+    <string name="hybrid_title">Hybrid preview</string>
+    <string name="hybrid_help">The Gjetr plugin\'s native view in a WebView, with made-up data and no host. Swipe in from the right edge, or tap the handle there, for the agents panel: web content in a native drawer. Nothing you do here reaches an agent.</string>
+    <string name="hybrid_open">Open hybrid preview</string>
+    <string name="hybrid_open_agents">Open the agents panel</string>
+    <string name="hybrid_first_frames">First paint: %1$s</string>
 </resources>

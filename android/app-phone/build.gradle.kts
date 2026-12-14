@@ -1,9 +1,62 @@
 // :app-phone: Compose UI, CallService, TelecomCallSurface, pairing (design 02, 4.8 and K3).
 import java.util.Properties
+import javax.inject.Inject
+import org.gradle.process.ExecOperations
 
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+/**
+ * The web UI (apps/ui) the hybrid preview loads (design 07, F0), built into the APK's assets under ui/.
+ * Needs Node on PATH, `npm ci` at the repo root, and the plugin: the submodule vendor/obsidian-herdr, or
+ * GJETR_PLUGIN pointing at a local checkout. Any of them missing fails the build with what to do.
+ */
+abstract class BuildHybridUi : DefaultTask() {
+    @get:Inject abstract val exec: ExecOperations
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sources: ConfigurableFileCollection
+
+    /** GJETR_PLUGIN, or empty for the submodule. */
+    @get:Input abstract val plugin: Property<String>
+
+    @get:Internal abstract val repoRoot: DirectoryProperty
+
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun build() {
+        val root = repoRoot.get().asFile
+        val out = outputDir.get().asFile.resolve("ui")
+        val result = try {
+            exec.exec {
+                workingDir = root
+                commandLine("node", "apps/ui/build.mjs", "--app", "--out", out.absolutePath)
+                if (plugin.get().isNotEmpty()) environment("GJETR_PLUGIN", plugin.get())
+                isIgnoreExitValue = true
+            }
+        } catch (e: Exception) {
+            throw GradleException(
+                "The hybrid preview's web UI (apps/ui) is built with Node (>= 24), and `node` could not be started. " +
+                    "Install Node, run `npm ci` in ${root.absolutePath}, and build again.",
+                e,
+            )
+        }
+        if (result.exitValue != 0) {
+            throw GradleException("Building apps/ui failed (exit ${result.exitValue}); its output above says why.")
+        }
+    }
+}
+
+val hybridRepoRoot: File = rootProject.projectDir.parentFile
+val hybridPlugin: String = providers.environmentVariable("GJETR_PLUGIN").orElse("").get()
+val hybridPluginDir: File = if (hybridPlugin.isNotEmpty()) {
+    File(hybridPlugin.replaceFirst(Regex("^~(?=/|$)"), System.getProperty("user.home")))
+} else {
+    hybridRepoRoot.resolve("vendor/obsidian-herdr")
 }
 
 // Sideload signing, as in livesync-native: a properties file outside the repo (storeFile,
@@ -76,6 +129,26 @@ kotlin {
     }
 }
 
+androidComponents {
+    onVariants { variant ->
+        val task = tasks.register<BuildHybridUi>("buildHybridUi" + variant.name.replaceFirstChar { it.uppercase() }) {
+            group = "build"
+            description = "Builds apps/ui into the ${variant.name} APK's assets (the hybrid preview)."
+            repoRoot.set(hybridRepoRoot)
+            plugin.set(hybridPlugin)
+            sources.from(
+                fileTree(hybridRepoRoot.resolve("apps/ui/src")),
+                hybridRepoRoot.resolve("apps/ui/build.mjs"),
+                hybridRepoRoot.resolve("apps/ui/package.json"),
+                hybridRepoRoot.resolve("package-lock.json"),
+                fileTree(hybridPluginDir.resolve("src")),
+                hybridPluginDir.resolve("styles.css"),
+            )
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(task, BuildHybridUi::outputDir)
+    }
+}
+
 dependencies {
     implementation(project(":android-call"))
     implementation("androidx.core:core-telecom:1.1.0")
@@ -104,6 +177,8 @@ dependencies {
     // Links in Økt open in Custom Tabs; Godkjenn/Avslå from a notification runs as a WorkManager job.
     implementation("androidx.browser:browser:1.10.0")
     implementation("androidx.work:work-runtime-ktx:2.12.0")
+    // The hybrid preview (design 07, F0): apps/ui from the APK's assets through WebViewAssetLoader.
+    implementation("androidx.webkit:webkit:1.18.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")

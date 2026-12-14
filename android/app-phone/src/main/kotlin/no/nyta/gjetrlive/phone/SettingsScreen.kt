@@ -1,5 +1,6 @@
 // Settings (spec 03), its own screen (from the workspace drawer): host and pairing, the watch, what the
-// assistant gesture does, the terminal engine, the workspace drawer's machine filter, about.
+// assistant gesture does, the terminal engine, the workspace drawer's machine filter, the hybrid preview
+// (design 07, F0: its own screen, hybrid/HybridPreview.kt), about.
 package no.nyta.gjetrlive.phone
 
 import android.app.role.RoleManager
@@ -75,7 +76,7 @@ private fun openAssistantSettings(context: Context) {
 }
 
 @Composable
-fun SettingsScreen(state: ClientState, onBack: () -> Unit) {
+fun SettingsScreen(state: ClientState, onBack: () -> Unit, onHybridPreview: () -> Unit) {
     val context = LocalContext.current
     val graph = context.graph
     val pairing by graph.pairing.pairing.collectAsState()
@@ -124,6 +125,10 @@ fun SettingsScreen(state: ClientState, onBack: () -> Unit) {
                 val machines = (state.workspace?.let(WorkspaceTrees::machineNames).orEmpty() + LineOrder.machines(state.lines) + listOfNotNull(machine)).distinct()
                 Choice(stringResource(R.string.filter_all), machine == null) { graph.settings.setMachine(null) }
                 for (m in machines) Choice(m, machine == m) { graph.settings.setMachine(m) }
+            }
+            Section(stringResource(R.string.hybrid_title)) {
+                Text(stringResource(R.string.hybrid_help), style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = onHybridPreview) { Text(stringResource(R.string.hybrid_open)) }
             }
             Section(stringResource(R.string.settings_about)) {
                 Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE))

@@ -263,6 +263,44 @@ Staying parked (13 Dec 13:14:50: a parked call ended «hangup» 12 s after parki
       back; it still wakes (the mic does not go deaf after its 20 s hand-over limit).
 - [ ] **Old host**: against a host without `park`, nothing changes (no setting shown, never parks).
 
+## Hybrid preview (F0, design 07)
+
+Settings → Hybrid preview → Open hybrid preview. The middle is the Gjetr plugin's native view in a WebView
+(a made-up session, twelve rounds long, no host); the right drawer is the agents panel (variant A) as web
+content in a native drawer. Nothing here reaches an agent. The outcome is a go or stop for each of the two:
+the native view in a WebView, and lists as web content in the drawers.
+
+Native view
+- [ ] **Prompt box with the keyboard**: tap the prompt box; the keyboard comes up and the box sits right
+      above it, nothing hidden behind the keyboard. Close the keyboard; the box goes back to the bottom.
+- [ ] **Send keeps the keyboard up**: type something and tap Send (a toast-like notice «Sent: …» in the
+      page); the keyboard stays up and the box keeps focus.
+- [ ] **Return is a new line**: Return on the keyboard adds a line in the box, it does not send.
+- [ ] **Scrolling a long session**: fling up and down through the whole session; smooth, no blank tiles,
+      no jumps when it settles. Code blocks and the table scroll sideways on their own.
+- [ ] **Text selection and copy**: long-press a word in an answer, drag the handles, Copy; paste it in the
+      prompt box. The copy buttons under a turn work too.
+- [ ] **Back gesture**: back with the drawer closed leaves the preview to Settings; with the keyboard up
+      the first back closes the keyboard.
+- [ ] **Insets**: the page clears the status bar, the notch/camera cut-out and the gesture line; in
+      landscape too. The bars' background matches the page.
+- [ ] **System font size**: set the system font size larger (Settings → Display), reopen the preview; the
+      page's text follows it, and the prompt box and buttons still fit.
+
+Lists as web content (the agents drawer)
+- [ ] **Swipe in**: from the right edge (or the handle there) drag left; the drawer follows the finger and
+      settles open when let go past half or flung. A drag that starts on the page's middle does not open it.
+- [ ] **Swipe out**: over the open drawer drag right; the drawer follows and closes. The page does not
+      scroll or select text while the drawer moves, and a vertical drag never moves the drawer.
+- [ ] **Scrolling the list**: fling the list up and down in the open drawer; smooth, with no drawer jitter.
+      The machine chips and the four view buttons respond to taps.
+- [ ] **First frame**: the first time the drawer slides in, its list is already drawn (no white or empty
+      panel, no pop-in). About 4 s after opening the preview a toast gives the time to first paint for both
+      pages; note the numbers.
+- [ ] **Closing otherwise**: a tap on the dimmed strip left of the drawer closes it; so does back.
+- [ ] **Edge versus system back**: with gesture navigation, a swipe from the very edge at the handle's
+      height opens the drawer; elsewhere on the edge it may be the system's back (it leaves the preview).
+
 ## Watch (same Wi-Fi as the host, or tailnet through the phone: A6)
 
 - [ ] **Pairing push**: `gjetr-live pair --name klokke --kind watch`; paste it in the phone app's
