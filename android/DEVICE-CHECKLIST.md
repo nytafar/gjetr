@@ -513,14 +513,15 @@ Native view loading
 
 ## Hold music (issue #2)
 
-One stream (Settings → Voice → Hold music; REYFM #LOFI by default), played on the call's route while the
-line waits. Logcat tag `GjetrHoldMusic` says when a stream fails.
+One stream (Settings → Voice → Hold music; REYFM #LOFI by default), played in the earpiece or on Bluetooth
+(never the speaker) while the line waits. Logcat tag `GjetrHoldMusic` says when a stream fails.
 - [ ] **Hold**: Hold starts the music within a few seconds; Resume stops it at once and the voice is clean.
 - [ ] **Parked**: the music starts after the park tone, and stops when the answer comes, on a tap and on
       speech.
-- [ ] **No false wake**: on the speaker, the music alone never wakes a parked call (the parked mic listens
-      through the same route; if it wakes, note the volume and the route).
-- [ ] **Routes**: heard on earpiece, speaker and Bluetooth (on Bluetooth it goes over the call channel and
+- [ ] **Not on the speaker**: switching to the speaker while held stops the music at once; back to the
+      earpiece starts it again.
+- [ ] **No false wake**: on the earpiece, the music alone never wakes a parked call.
+- [ ] **Routes**: heard in the earpiece and on Bluetooth (on Bluetooth it goes over the call channel and
       will sound thin; note how thin).
 - [ ] **Call screen toggle**: «Hold music» off stops what plays and keeps it off on the next hold, also
       after a restart; on starts it again while held.

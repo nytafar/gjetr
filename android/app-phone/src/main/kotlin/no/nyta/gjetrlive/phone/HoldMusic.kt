@@ -1,6 +1,7 @@
 // Hold music (issue #2): one internet radio stream, played while the line waits (Hold or parked) and
-// stopped when it comes back. Android's own MediaPlayer, on the call's route: during a call Telecom holds
-// the audio focus and communication mode, so the stream plays as voice communication, as the park tones do.
+// stopped when it comes back; earpiece and Bluetooth only, never the speaker. Android's own MediaPlayer,
+// on the call's route: during a call Telecom holds the audio focus and communication mode, so the stream
+// plays as voice communication, as the park tones do.
 package no.nyta.gjetrlive.phone
 
 import android.media.AudioAttributes
@@ -25,10 +26,11 @@ data class HoldMusicPrefs(val on: Boolean = true, val url: String = HoldStreams.
 
 /**
  * Whether the music should play for [call]: on, a stream set, and the line waiting (held, or parked
- * with the voice let go). Not while it is resuming: the voice is on its way back.
+ * with the voice let go). Not while it is resuming: the voice is on its way back. Not on the [speaker]:
+ * only the earpiece and Bluetooth, so the room is spared and the parked mic does not hear it as speech.
  */
-fun holdMusicWanted(call: CallView?, prefs: HoldMusicPrefs): Boolean =
-    call != null && prefs.on && prefs.url.isNotBlank() && (call.held || call.phase == CallPhase.PARKED)
+fun holdMusicWanted(call: CallView?, prefs: HoldMusicPrefs, speaker: Boolean): Boolean =
+    call != null && prefs.on && prefs.url.isNotBlank() && !speaker && (call.held || call.phase == CallPhase.PARKED)
 
 /** Plays one stream at a time; [play] with the same url keeps what plays, [stop] lets it go. Main thread. */
 class HoldMusicPlayer {

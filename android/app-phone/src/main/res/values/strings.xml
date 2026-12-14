@@ -163,7 +163,7 @@
     <string name="hold_music_on">Play music while the line waits</string>
     <string name="hold_music_own">My own stream</string>
     <string name="hold_music_url">Stream address (MP3 or AAC)</string>
-    <string name="hold_music_help">Plays on the call\'s speaker while the call is on hold or parked, and stops when the line comes back. The call screen turns it on and off too.</string>
+    <string name="hold_music_help">Plays in the earpiece or on Bluetooth while the call is on hold or parked, never on the speaker, and stops when the line comes back. The call screen turns it on and off too.</string>
     <string name="settings_park">The call</string>
     <string name="settings_park_after">Park the call after</string>
     <string name="settings_park_off">Off</string>

@@ -16,6 +16,7 @@ import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.core.telecom.CallEndpointCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
@@ -142,7 +143,7 @@ class CallService : LifecycleService() {
             graph.surface.value = surface
             coroutineScope {
                 val parking = launch { parking(client) }
-                val music = launch { holdMusic(client) }
+                val music = launch { holdMusic(client, surface) }
                 surface.present(client, line)
                 parking.cancel()
                 music.cancel()
@@ -189,11 +190,17 @@ class CallService : LifecycleService() {
         }
     }
 
-    /** Hold music (issue #2): plays while the line waits, if it is on; the call screen's toggle stops it at once. */
-    private suspend fun holdMusic(client: CallClient) {
+    /**
+     * Hold music (issue #2): plays while the line waits, if it is on and the call is not on the speaker; the
+     * call screen's toggle, or a switch to the speaker, stops it at once.
+     */
+    private suspend fun holdMusic(client: CallClient, surface: TelecomCallSurface) {
         val player = HoldMusicPlayer()
+        val speaker = surface.routes.map { it.current?.type == CallEndpointCompat.TYPE_SPEAKER }
         try {
-            combine(client.state.map { it.call }, graph.settings.holdMusic) { call, prefs -> prefs.url.takeIf { holdMusicWanted(call, prefs) } }
+            combine(client.state.map { it.call }, graph.settings.holdMusic, speaker) { call, prefs, loud ->
+                prefs.url.takeIf { holdMusicWanted(call, prefs, loud) }
+            }
                 .distinctUntilChanged()
                 .collect { url -> if (url != null) player.play(url) else player.stop() }
         } finally {
