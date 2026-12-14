@@ -9,6 +9,7 @@
     "shot": "node build.mjs && node shot.mjs"
   },
   "devDependencies": {
+    "@xterm/addon-unicode11": "0.8.0",
     "esbuild": "*",
     "lucide": "^0.469.0",
     "marked": "^15.0.0"

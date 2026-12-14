@@ -1,7 +1,7 @@
 // The spec pages: index, tokens, the agent row, the top bar, and the bar over the plugin's native view.
 import { AGENTS, FOCUSED } from './fixture.js';
 import { icon } from './icons.js';
-import { counts, esc, galleryBar, pick, row, rowChoices, topBar } from './lib.js';
+import { counts, embedded, esc, galleryBar, pick, row, rowChoices, topBar } from './lib.js';
 
 const find = (addr) => AGENTS.find((x) => x.addr === addr);
 const cap = (title, note = '') => `<div class="gal-cap"><b>${title}</b>${note ? ` · ${note}` : ''}</div>`;
@@ -145,6 +145,12 @@ export function topbarPage(stage) {
 /** The bar over the plugin's native view (native.html): the page's other script mounts the view itself. */
 export function nativePage() {
 	const host = document.getElementById('topbar');
+	// In the phone app the frame is native, and the bar's buttons would lead nowhere: the view alone.
+	if (embedded()) {
+		host.remove();
+		galleryBar('Native visning', []);
+		return;
+	}
 	const draw = () => {
 		const call = pick('call', '') || null;
 		host.innerHTML = topBar({ agent: FOCUSED, variant: 'one', view: 'native', waiting: counts(AGENTS), call, caption: Boolean(call) });

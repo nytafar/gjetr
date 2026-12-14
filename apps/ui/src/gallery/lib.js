@@ -31,7 +31,10 @@ export function setPick(name, value) {
 	history.replaceState(null, '', `${location.pathname}?${query}`);
 }
 
-export const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+/** The page runs inside the phone app's WebView (`?embed=1`, set on <html> before the first paint). */
+export const embedded = () => document.documentElement.dataset.embed === '1';
+
+export const esc =(s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 export function applyTheme() {
 	const theme = pick('theme', 'natt');
@@ -48,6 +51,12 @@ export function applyTheme() {
  */
 export function galleryBar(title, choices, onChange) {
 	const el = document.getElementById('gal');
+	// Inside the phone app (`?embed=1`) the page is the design itself: no bar, only the theme.
+	if (embedded()) {
+		el.remove();
+		applyTheme();
+		return;
+	}
 	const draw = () => {
 		const theme = applyTheme();
 		el.innerHTML =

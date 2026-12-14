@@ -10,7 +10,7 @@ import { emptyTranscript, reduce, type TranscriptState } from '@plugin/agents/cl
 import { agentFormat } from '@plugin/agents/format';
 import type { SessionChange, SessionHandleOf, SessionModels, SessionModelView } from '@plugin/native/sessionModel';
 import type { PromptBoxStyle } from '@plugin/native/composerLook';
-import { TRANSCRIPT } from './fixture';
+import { transcript } from './fixture';
 
 const params = new URLSearchParams(location.search);
 const format = agentFormat('claude');
@@ -102,6 +102,8 @@ const surface = new NativePaneSurface({
 async function start(): Promise<void> {
 	await surface.attach(host);
 	// The whole file first, as a first read; `?stream=1` holds the last lines back and adds them as a tail.
+	// `?rounds=N` repeats the session N times, for a long one.
+	const TRANSCRIPT = transcript(Number(params.get('rounds')) || 1);
 	const hold = params.get('stream') ? 3 : 0;
 	model.feed(TRANSCRIPT.slice(0, TRANSCRIPT.length - hold));
 	for (const l of TRANSCRIPT.slice(TRANSCRIPT.length - hold)) {

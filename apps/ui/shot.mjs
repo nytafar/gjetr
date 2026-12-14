@@ -51,6 +51,9 @@ const LIST = [
 	['07-native-dag', 'native', 'theme=dag', { act: SCROLL_TOP }],
 	['08-terminal', 'terminal', '', { full: true }],
 	['08-terminal-dag', 'terminal', 'theme=dag', { full: true }],
+	// As the phone app's hybrid preview loads them (`?embed=1`: no gallery chrome; the app draws the frame).
+	['09-app-native', 'native', 'embed=1&rounds=12'],
+	['09-app-agents', 'agents', 'embed=1&v=A&preset=needs&open=all'],
 ].filter(([name]) => name.startsWith(only));
 
 await mkdir(shots, { recursive: true });

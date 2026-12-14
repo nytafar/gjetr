@@ -5,7 +5,16 @@ The phone UI as web pages. For now a design gallery with made-up data: nothing h
 ```sh
 npm run build -w @gjetr-live/ui     # dist/ (open dist/index.html, or serve the folder)
 npm run shot -w @gjetr-live/ui      # build, then a screenshot of every page and variant into shots/ (needs chromium)
+node apps/ui/build.mjs --app --out <dir>   # what the phone app bundles (Gradle runs it): minified, no maps
 ```
+
+The plugin comes from the submodule `vendor/obsidian-herdr`, pinned to a commit (`git submodule update --init`).
+`GJETR_PLUGIN=~/code/nytafar/obsidian-herdr` builds against a local checkout instead. Moving the pin is following
+the plugin: a new `obsidian` import fails the build, and the shots show what changed.
+
+The phone app (`android/app-phone`, Settings → Hybrid preview) loads `native.html` and `agents.html` with
+`?embed=1`: no gallery bar, no mock top bar, and the panel without its own scrim and gutter, since the app's
+native frame draws those. `native.html?rounds=N` repeats the fixture session N times, for a long one to scroll.
 
 | Page | What it shows |
 |---|---|

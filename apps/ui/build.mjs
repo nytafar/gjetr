@@ -1,30 +1,51 @@
 // One command: builds the design gallery into dist/.
 //   - the gallery's pages (index, tokens, row, agents, workspace, topbar, terminal): HTML + ui.js + the sheets
 //   - native.html: the Gjetr plugin's native view, bundled with the `obsidian` stand-in (src/native). The
-//     plugin is read from GJETR_PLUGIN (default ~/code/nytafar/obsidian-herdr) and is not changed. Without
-//     the plugin on disk the rest still builds and native.html is left out.
-//   node build.mjs [--minify]
+//     plugin is read from the submodule at vendor/obsidian-herdr (pinned to a commit), or from GJETR_PLUGIN
+//     when set (a local checkout), and is not changed. Without the plugin on disk the rest still builds and
+//     native.html is left out.
+//   node build.mjs [--minify] [--app] [--out <dir>]
+//   --app: what the phone app bundles into its APK (Gradle runs this): minified, no source maps, and a
+//   missing plugin is an error instead of a warning. --out: where to write (default dist/).
 import { build } from 'esbuild';
 import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { builtinModules } from 'node:module';
 
 const here = new URL('.', import.meta.url).pathname;
-const plugin = process.env.GJETR_PLUGIN ?? join(homedir(), 'code/nytafar/obsidian-herdr');
-const dist = join(here, 'dist');
-const minify = process.argv.includes('--minify');
+const root = join(here, '../..');
+const plugin = process.env.GJETR_PLUGIN ? resolve(process.env.GJETR_PLUGIN.replace(/^~(?=\/|$)/, homedir())) : join(root, 'vendor/obsidian-herdr');
+const args = process.argv.slice(2);
+const app = args.includes('--app');
+const outAt = args.indexOf('--out');
+const dist = outAt >= 0 && args[outAt + 1] ? resolve(args[outAt + 1]) : join(here, 'dist');
+const minify = app || args.includes('--minify');
+const hasPlugin = existsSync(join(plugin, 'src/native/surface.ts'));
+if (!existsSync(join(root, 'node_modules/esbuild'))) {
+	console.error('apps/ui: no node_modules at the repo root. Run `npm ci` there first.');
+	process.exit(1);
+}
+if (app && !hasPlugin) {
+	console.error(
+		`apps/ui: no Gjetr plugin source at ${plugin}.\n` +
+			'  Check out the submodule (git submodule update --init vendor/obsidian-herdr), or set GJETR_PLUGIN to a local checkout.',
+	);
+	process.exit(1);
+}
 await rm(dist, { recursive: true, force: true });
 await mkdir(dist, { recursive: true });
 
-const common = { absWorkingDir: here, bundle: true, format: 'iife', platform: 'browser', target: 'es2022', sourcemap: 'linked', minify, logLevel: 'warning' };
+const common = { absWorkingDir: here, bundle: true, format: 'iife', platform: 'browser', target: 'es2022', sourcemap: app ? false : 'linked', minify, logLevel: 'warning' };
 
-await build({ ...common, entryPoints: ['src/gallery/main.js'], outfile: 'dist/ui.js', nodePaths: [join(here, '../../node_modules')] });
+await build({ ...common, entryPoints: ['src/gallery/main.js'], outfile: join(dist, 'ui.js'), nodePaths: [join(root, 'node_modules')] });
 for (const sheet of ['tokens.css', 'ui.css', 'obsidian-vars.css', 'native-base.css']) await copyFile(join(here, 'src/styles', sheet), join(dist, sheet));
 
-// The theme is set before the first paint, from the query string or the last pick.
-const THEME = "<script>try{var t=new URLSearchParams(location.search).get('theme')||localStorage.getItem('gj.theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>";
+// The theme is set before the first paint, from the query string or the last pick. `?embed=1` is the page
+// inside the phone app: no gallery chrome, and the app draws the frame around it (ui.css, html[data-embed]).
+const THEME =
+	"<script>try{var q=new URLSearchParams(location.search);if(q.get('embed'))document.documentElement.dataset.embed='1';var t=q.get('theme')||localStorage.getItem('gj.theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>";
 const head = (title, sheets) =>
 	`<!doctype html>
 <html lang="nb" data-theme="natt">
@@ -60,18 +81,19 @@ for (const [page, title, panel] of PAGES) {
 	);
 }
 
-if (existsSync(join(plugin, 'src/native/surface.ts'))) {
+if (hasPlugin) {
 	const result = await build({
 		...common,
 		entryPoints: ['src/native/main.ts'],
-		outfile: 'dist/app.js',
+		outfile: join(dist, 'app.js'),
 		metafile: true,
 		// The plugin loads Node and Electron on demand, behind `Platform.isDesktop` (its `nodeOnDemand.ts`). Left
 		// external as in its own build: on a phone those `require`s are never reached.
 		external: ['electron', 'node:*', ...builtinModules],
 		alias: { obsidian: join(here, 'src/native/obsidian-shim.ts'), '@plugin': join(plugin, 'src') },
-		// The plugin's files resolve their own packages from the plugin's node_modules; ours from this repo's.
-		nodePaths: [join(here, '../../node_modules')],
+		// The plugin's files resolve their packages from the plugin's node_modules when it has them (a local
+		// checkout), else from this repo's, which the submodule sits under; ours from this repo's.
+		nodePaths: [join(root, 'node_modules')],
 	});
 	await copyFile(join(plugin, 'styles.css'), join(dist, 'plugin.css'));
 	// Sheet order: our tokens, Obsidian's names for them, base elements, the plugin's own sheet, then the shell.
@@ -91,8 +113,9 @@ if (existsSync(join(plugin, 'src/native/surface.ts'))) {
 	);
 	const inputs = Object.entries(result.metafile.inputs);
 	const kb = (test) => (inputs.filter(([p]) => test(p)).reduce((sum, [, v]) => sum + v.bytes, 0) / 1024).toFixed(0);
-	console.log(`native.html: plugin source ${kb((p) => p.includes('obsidian-herdr/src/'))} KB from ${inputs.filter(([p]) => p.includes('obsidian-herdr/src/')).length} files, stand-in ${kb((p) => p.startsWith('src/'))} KB`);
+	const fromPlugin = (p) => resolve(here, p).startsWith(join(plugin, 'src') + sep);
+	console.log(`native.html: plugin source ${kb(fromPlugin)} KB from ${inputs.filter(([p]) => fromPlugin(p)).length} files, stand-in ${kb((p) => p.startsWith('src/'))} KB`);
 } else {
-	console.warn(`native.html left out: no plugin at ${plugin} (set GJETR_PLUGIN)`);
+	console.warn(`native.html left out: no plugin at ${plugin} (git submodule update --init vendor/obsidian-herdr, or set GJETR_PLUGIN)`);
 }
 console.log(`built ${dist}`);

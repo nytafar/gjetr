@@ -1459,6 +1459,26 @@ html:has(.gj-page) {
 	width: 26px;
 }
 
+/* Inside the phone app (?embed=1): the app's native frame gives the panel its edge, scrim and insets ---- */
+html[data-embed] .gal,
+html[data-embed] .gal-note {
+	display: none;
+}
+
+html[data-embed]:has(.gj-page),
+html[data-embed] .gj-page,
+html[data-embed] .gj-stage {
+	background: var(--gj-surface);
+}
+
+html[data-embed] .gj-stage[data-side] {
+	padding: 0;
+}
+
+html[data-embed] .gj-panel {
+	box-shadow: none;
+}
+
 /* Gallery chrome: not part of the design ---------------------------------------------------------- */
 .gal {
 	background: var(--gj-canvas);

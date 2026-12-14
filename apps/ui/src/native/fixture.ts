@@ -78,7 +78,17 @@ The session view drew every Markdown heading at the reading view's size. On a ph
 See [the design note](https://example.com/design) for the reasoning.
 `;
 
-export const TRANSCRIPT: string[] = [
+/**
+ * The session, [rounds] times over (each round with its own ids and later timestamps): one round is a
+ * short session, more make a long one to scroll (`native.html?rounds=12`).
+ */
+export function transcript(rounds = 1): string[] {
+	const lines: string[] = [];
+	for (let i = 0; i < Math.max(1, rounds); i++) lines.push(...round());
+	return lines;
+}
+
+const round = (): string[] => [
 	human('The headings in the session view are huge on the phone. Find out why and fix it, then run the tests.'),
 	thinking('The renderer uses the reading view typography. I should check the stylesheet first.'),
 	text('I will look at how the session view sizes headings.'),

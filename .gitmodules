@@ -1,0 +1,3 @@
+[submodule "vendor/obsidian-herdr"]
+	path = vendor/obsidian-herdr
+	url = https://github.com/nytafar/obsidian-herdr.git
