@@ -155,6 +155,8 @@ class ConnectionService : LifecycleService() {
         if (v == lastPosted) return
         val wait = REDRAW_MS - (System.currentTimeMillis() - lastPostedAt)
         if (wait > 0 && v.state == lastPosted?.state) delay(wait)
+        // A call may have started while waiting: its notification is the one to show now.
+        if (graph.serviceRunning.value || !foreground) return
         val now = view()
         lastPosted = now
         lastPostedAt = System.currentTimeMillis()
