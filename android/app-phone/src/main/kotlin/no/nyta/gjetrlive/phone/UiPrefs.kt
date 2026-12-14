@@ -3,6 +3,9 @@
 // the settings page read and set the same thing; `with` is how a page's `set` lands here.
 package no.nyta.gjetrlive.phone
 
+import no.nyta.gjetrlive.core.SessionAgent
+import no.nyta.gjetrlive.phone.session.AgentTab
+
 /** Which frame the main screen is: the released Compose one, or the new one (F3a). Classic until a device has confirmed the new one. */
 enum class UiInterface(val wire: String) { CLASSIC("classic"), NEW("new") }
 
@@ -85,6 +88,15 @@ data class UiPrefs(
         "railKeys" to railKeys.toString(),
         "notify" to notifications.toString(),
     )
+
+    /** The view an agent of [agent]'s type opens in until the reader picks one (Settings → Views). */
+    fun defaultTab(agent: SessionAgent?): AgentTab = when (agent) {
+        SessionAgent.CLAUDE_CODE -> viewClaude.tab
+        SessionAgent.CODEX -> viewCodex.tab
+        null -> AgentTab.SESSION
+    }
+
+    private val ViewPick.tab: AgentTab get() = if (this == ViewPick.TERMINAL) AgentTab.TERMINAL else AgentTab.SESSION
 
     /** Whether night applies now: the choice, or the device's when it is System. */
     fun dark(systemDark: Boolean): Boolean = when (theme) {

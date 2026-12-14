@@ -88,23 +88,15 @@ fun AppScaffold(
     val scope = rememberCoroutineScope()
     val left = rememberDrawerState(DrawerValue.Closed)
     val right = rememberDrawerState(DrawerValue.Closed)
-    var saved by rememberSaveable { mutableStateOf<String?>(null) }
     val home = assistTarget(state.lines)?.let { Center.Cos(it.id) }
-    val center = Center.decode(saved) ?: home
-    // The middles before this one, and the drawer this one was picked from (for Back).
-    var history by rememberSaveable { mutableStateOf(listOf<String>()) }
-    var from by rememberSaveable { mutableStateOf<DrawerSide?>(null) }
-    fun show(c: Center?, side: DrawerSide? = null) {
-        c ?: return
-        val now = center
-        if (now != null && now != c) history = pushHistory(history, now.encode())
-        from = side
-        saved = c.encode()
+    val nav = rememberMainNav(home) {
         scope.launch {
             left.close()
             right.close()
         }
     }
+    val center = nav.center
+    fun show(c: Center?, side: DrawerSide? = null) = nav.show(c, side)
     fun drawer(side: DrawerSide) = if (side == DrawerSide.WORKSPACE) left else right
     LaunchedEffect(drawerAsk) {
         val side = drawerAsk ?: return@LaunchedEffect
@@ -115,44 +107,9 @@ fun AppScaffold(
     val rows = AgentList.rows(state)
     val waiting = AgentList.waiting(rows)
     val focused = focusedLine(center, state)
+    val ui by graph.settings.ui.collectAsState()
 
-    // Intents: a notification opens a line, the call notification the call, the assistant calls CoS.
-    val currentDialer by rememberUpdatedState(dialer)
-    LaunchedEffect(requests, client) {
-        requests.filterNotNull().collect { r ->
-            consumed(r)
-            when (r) {
-                is UiRequest.OpenCall -> client.state.value.call?.let { call ->
-                    // The call notification's tap on a parked call brings the voice back (design 06).
-                    if (call.phase == CallPhase.PARKED) launch { client.resume(ResumeWhy.TAP) }
-                    onOpenCall()
-                }
-                is UiRequest.OpenLine -> {
-                    // On a cold start the lines arrive with welcome; the kind picks the middle.
-                    withTimeoutOrNull(5_000) { client.state.first { s -> s.lines.any { it.id == r.lineId } } }
-                    show(Center.ofLine(r.lineId, client.state.value))
-                }
-                is UiRequest.OpenTerm -> show(Center.Terminal(r.addr, r.lineId))
-                is UiRequest.DialLine -> {
-                    val line = withTimeoutOrNull(5_000) { client.state.first { s -> s.lines.any { it.id == r.lineId } } }
-                        ?.lines?.firstOrNull { it.id == r.lineId }
-                    if (line != null) currentDialer.dial(line)
-                }
-                is UiRequest.Assist -> when {
-                    client.state.value.call != null -> onOpenCall()
-                    graph.settings.assist.value == AssistAction.OPEN_APP -> Unit
-                    else -> {
-                        val ready = withTimeoutOrNull(10_000) {
-                            client.state.first { it.link == LinkState.UP && assistTarget(it.lines) != null }
-                        }
-                        val target = ready?.let { assistTarget(it.lines) }
-                        if (target != null) currentDialer.dial(target)
-                        else Toast.makeText(context, R.string.assist_no_cos, Toast.LENGTH_LONG).show()
-                    }
-                }
-            }
-        }
-    }
+    HandleUiRequests(client, dialer, requests, consumed, onOpenCall) { show(it) }
 
     BackHandler(enabled = left.isOpen || right.isOpen) {
         scope.launch {
@@ -177,26 +134,23 @@ fun AppScaffold(
     }
     // A terminal keeps its own drags; Økt is a list, so the edge swipes open the drawers there.
     val centerTab = (center as? Center.Terminal)?.addr?.let { a ->
-        agentTab(state.workspace?.term(a), graph.okt.tab(a), Feature.SESSION.wire in state.hostFeatures)
+        val t = state.workspace?.term(a)
+        agentTab(t, graph.okt.tab(a), Feature.SESSION.wire in state.hostFeatures, ui.defaultTab(t?.session))
     }
     val swipeOpens = center !is Center.Terminal || centerTab == AgentTab.SESSION
     val centerTerm = (center as? Center.Terminal)?.addr?.let { state.workspace?.term(it) }
     val back = backStep(
         center, centerTab, sessionOffered = Feature.SESSION.wire in state.hostFeatures && centerTerm?.session != null,
-        from, history.mapNotNull(Center::decode), home,
+        nav.from, nav.history, home, defaultTab = centerTerm?.let { ui.defaultTab(it.session) } ?: AgentTab.SESSION,
     )
     fun goBack(step: BackStep) {
         when (step) {
             is BackStep.ToSession -> graph.okt.setTab(step.addr, AgentTab.SESSION)
             is BackStep.Reopen -> {
-                from = null
+                nav.forgetPanel()
                 scope.launch { drawer(step.side).open() }
             }
-            is BackStep.To -> {
-                history = history.dropLast(1).takeIf { history.lastOrNull()?.let(Center::decode) == step.center } ?: history
-                from = null
-                saved = step.center.encode()
-            }
+            is BackStep.To -> nav.backTo(step.center)
         }
     }
     // Declared after the drawers' handler, so it wins only while both are closed.
@@ -342,7 +296,7 @@ private fun TopField(
  * on screen, following). CallClient bumps the rev on each change and sends after 300 ms of quiet.
  */
 @Composable
-private fun FocusReporter(client: CallClient, center: Center?, tab: AgentTab?, leftOpen: Boolean, rightOpen: Boolean) {
+internal fun FocusReporter(client: CallClient, center: Center?, tab: AgentTab?, leftOpen: Boolean, rightOpen: Boolean) {
     val detail by LocalContext.current.graph.okt.focus.collectAsState()
     val focus = when {
         leftOpen -> Focus(FocusView.WORKSPACE)

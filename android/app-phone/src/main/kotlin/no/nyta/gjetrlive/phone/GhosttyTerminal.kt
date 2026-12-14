@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,8 +36,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import no.nyta.gjetrlive.core.TermOutput
 
-private const val FONT_SP = 11f
-
 /** A Ghostty sticky-modifier state at [ctrl]/[alt]; two quick toggles lock (its double-tap rule). */
 private fun stickyState(ctrl: Latch, alt: Latch): GhosttyExtraKeysState = GhosttyExtraKeysState().apply {
     repeat(ctrl.ordinal) { toggleCtrl() }
@@ -52,6 +51,8 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
     val currentOnGrid by rememberUpdatedState(props.onGrid)
     val currentOnTap by rememberUpdatedState(props.onTap)
     val latches = props.latches
+    // Settings → Terminal font size (F3a; 11 sp, as before, until changed).
+    val fontSp = context.graph.settings.ui.collectAsState().value.termFont.toFloat()
     val state = rememberGhosttyTerminalState()
     var announced by remember(stream) { mutableStateOf<Pair<Int, Int>?>(null) }
 
@@ -135,10 +136,10 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
     // Observing: fit the terminal's own grid to the view (font size), then hold the session at that grid.
     // Ghostty has no fixed-grid mode, so a later layout of the view can undo this until the next fit.
     val observedGrid = if (props.observe) announced ?: props.remoteSize?.let { it.cols to it.rows } else null
-    LaunchedEffect(observedGrid, state.view) {
+    LaunchedEffect(observedGrid, state.view, fontSp) {
         val view = state.view ?: return@LaunchedEffect
         if (observedGrid == null) {
-            view.fontSizeSp = FONT_SP
+            view.fontSizeSp = fontSp
             return@LaunchedEffect
         }
         fitGrid(view, session, observedGrid.first, observedGrid.second)
@@ -157,7 +158,7 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
         state = state,
         modifier = modifier.fillMaxSize(),
         darkColorScheme = true,
-        fontSizeSp = FONT_SP,
+        fontSizeSp = fontSp,
         focusOnAttach = false,
         configure = { view ->
             view.extraKeysState = mirror

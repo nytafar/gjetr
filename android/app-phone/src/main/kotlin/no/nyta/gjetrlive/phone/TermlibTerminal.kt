@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -118,7 +120,7 @@ fun TermlibTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
         Terminal(
             terminalEmulator = emulator,
             modifier = Modifier.fillMaxSize(),
-            initialFontSize = 11.sp,
+            initialFontSize = LocalContext.current.graph.settings.ui.collectAsState().value.termFont.sp,
             backgroundColor = BACKGROUND,
             foregroundColor = FOREGROUND,
             keyboardEnabled = props.keyboard && !props.observe,

@@ -29,24 +29,37 @@ import no.nyta.gjetrlive.phone.hybrid.WebSessionPane
 import no.nyta.gjetrlive.phone.session.AgentTab
 import no.nyta.gjetrlive.phone.session.SessionPane
 
-/** Which view [term] shows: the reader's pick, else Økt when the host offers it and has the feature. */
-fun agentTab(term: Term?, picked: AgentTab?, sessionFeature: Boolean): AgentTab {
+/**
+ * Which view [term] shows: the reader's pick, else [default] (Settings → Views, per agent type; Økt unless
+ * set) when the host offers Økt and has the feature, else the terminal.
+ */
+fun agentTab(term: Term?, picked: AgentTab?, sessionFeature: Boolean, default: AgentTab = AgentTab.SESSION): AgentTab {
     val offered = sessionFeature && term?.session != null
     return when {
         !offered -> AgentTab.TERMINAL
         picked != null -> picked
-        else -> AgentTab.SESSION
+        else -> default
     }
 }
 
 @Composable
-fun AgentPane(client: CallClient, state: ClientState, addr: String?, lineId: String?, tocOpen: Boolean, onTocClose: () -> Unit) {
+fun AgentPane(
+    client: CallClient,
+    state: ClientState,
+    addr: String?,
+    lineId: String?,
+    tocOpen: Boolean,
+    onTocClose: () -> Unit,
+    /** Classic shows Økt and Terminal as two buttons here; the new frame has one icon in its top bar instead. */
+    tabButtons: Boolean = true,
+) {
     val memory = LocalContext.current.graph.okt
     val viewEngine by LocalContext.current.graph.settings.viewEngine.collectAsState()
+    val ui by LocalContext.current.graph.settings.ui.collectAsState()
     val term = addr?.let { state.workspace?.term(it) }
     val sessionFeature = Feature.SESSION.wire in state.hostFeatures
-    val tab = agentTab(term, addr?.let { memory.tab(it) }, sessionFeature)
-    val showTabs = addr != null && term?.isAgent == true && sessionFeature
+    val tab = agentTab(term, addr?.let { memory.tab(it) }, sessionFeature, ui.defaultTab(term?.session))
+    val showTabs = tabButtons && addr != null && term?.isAgent == true && sessionFeature
     Column(Modifier.fillMaxSize()) {
         if (showTabs) {
             val offered = term?.session != null

@@ -1,7 +1,8 @@
 // Navigation (spec 04, ch. 2-3): one main screen (AppScaffold.kt: call strip on top, two drawers, the
 // middle) and two more destinations, the full call screen and settings. Compose Navigation as before;
 // the spec's "Navigation 3 bare for innstillinger og fullskjermsamtale" is these two routes. A fourth,
-// the hybrid preview (design 07, F0), opens from settings only.
+// the hybrid preview (design 07, F0), opens from settings only. With Settings → Interface → New (F3a) the
+// main screen is NewScaffold.kt and settings the web page; the Classic settings screen is then "host".
 package no.nyta.gjetrlive.phone
 
 import android.Manifest
@@ -41,6 +42,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import no.nyta.gjetrlive.core.CallClient
 import no.nyta.gjetrlive.core.ClientState
 import no.nyta.gjetrlive.core.LineInfo
+import no.nyta.gjetrlive.phone.frame.NewScaffold
+import no.nyta.gjetrlive.phone.frame.WebSettingsScreen
 import no.nyta.gjetrlive.phone.hybrid.HybridPreviewScreen
 
 object Screens {
@@ -49,6 +52,8 @@ object Screens {
     const val SETTINGS = "settings"
     /** The hybrid preview (design 07, F0), from settings. */
     const val HYBRID = "hybrid"
+    /** The Classic settings screen, reached from the new interface's settings page (F3a). */
+    const val HOST = "host"
 }
 
 @Composable
@@ -152,16 +157,34 @@ private fun Main(client: CallClient, requests: StateFlow<UiRequest?>, consumed: 
         if (!nav.popBackStack(Screens.MAIN, inclusive = false)) nav.navigate(Screens.MAIN)
     }
 
+    val ui by LocalContext.current.graph.settings.ui.collectAsState()
+    val newUi = ui.ui == UiInterface.NEW
+    fun openSettings() = nav.navigate(Screens.SETTINGS) { launchSingleTop = true }
+    fun openHost() = nav.navigate(Screens.HOST) { launchSingleTop = true }
+
     NavHost(nav, startDestination = Screens.MAIN, modifier = Modifier.fillMaxSize()) {
         composable(Screens.MAIN) {
-            AppScaffold(
+            if (newUi) {
+                NewScaffold(
+                    client = client,
+                    state = state,
+                    dialer = dialer,
+                    requests = requests,
+                    consumed = consumed,
+                    onOpenCall = ::openCall,
+                    onSettings = ::openSettings,
+                    onHost = ::openHost,
+                    drawerAsk = drawerAsk,
+                    onDrawerAsked = { drawerAsk = null },
+                )
+            } else AppScaffold(
                 client = client,
                 state = state,
                 dialer = dialer,
                 requests = requests,
                 consumed = consumed,
                 onOpenCall = ::openCall,
-                onSettings = { nav.navigate(Screens.SETTINGS) { launchSingleTop = true } },
+                onSettings = ::openSettings,
                 drawerAsk = drawerAsk,
                 onDrawerAsked = { drawerAsk = null },
             )
@@ -172,15 +195,23 @@ private fun Main(client: CallClient, requests: StateFlow<UiRequest?>, consumed: 
             }
         }
         composable(Screens.SETTINGS) {
-            Column(Modifier.fillMaxSize().edgeSwipes(anywhere = true, onOpen = ::toDrawer).safeDrawingPadding()) {
-                SettingsScreen(
-                    state,
-                    onBack = { nav.popBackStack() },
-                    onHybridPreview = { nav.navigate(Screens.HYBRID) { launchSingleTop = true } },
-                )
+            if (newUi) {
+                WebSettingsScreen(state, onBack = { nav.popBackStack() }, onHost = ::openHost)
+            } else {
+                ClassicSettings(state, nav::popBackStack, ::toDrawer) { nav.navigate(Screens.HYBRID) { launchSingleTop = true } }
             }
+        }
+        composable(Screens.HOST) {
+            ClassicSettings(state, nav::popBackStack, ::toDrawer) { nav.navigate(Screens.HYBRID) { launchSingleTop = true } }
         }
         // Design 07, F0: no edge swipes to the app's drawers here, the preview has its own; back leaves.
         composable(Screens.HYBRID) { HybridPreviewScreen() }
+    }
+}
+
+@Composable
+private fun ClassicSettings(state: ClientState, onBack: () -> Boolean, toDrawer: (DrawerSide) -> Unit, onHybridPreview: () -> Unit) {
+    Column(Modifier.fillMaxSize().edgeSwipes(anywhere = true, onOpen = toDrawer).safeDrawingPadding()) {
+        SettingsScreen(state, onBack = { onBack() }, onHybridPreview = onHybridPreview)
     }
 }

@@ -47,6 +47,9 @@ object HybridPages {
     /** The agents panel, variant A (one choice of ready views), every group open. */
     fun agents(dark: Boolean): String = "${BASE}agents.html?embed=1&theme=${theme(dark)}&v=A&preset=needs&open=all"
 
+    /** A shell page of the new interface (F3a): `agents`, `workspace` or `settings`, drawn from the app's bridge. */
+    fun shell(page: String): String = "${BASE}$page.html?embed=1&live=1"
+
     /** Whether [url] is one of ours: anything else opens outside the app. */
     fun isOwn(url: String): Boolean = try {
         val uri = URI(url)

@@ -7,6 +7,12 @@ package no.nyta.gjetrlive.phone.hybrid
 
 import android.annotation.SuppressLint
 import androidx.compose.foundation.isSystemInDarkTheme
+import kotlin.math.roundToInt
+import no.nyta.gjetrlive.phone.graph
+import no.nyta.gjetrlive.phone.UiInterface
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -84,7 +90,11 @@ fun WebSessionPane(client: CallClient, state: ClientState, addr: String, onOpenT
         return
     }
 
-    val dark = isSystemInDarkTheme()
+    // The new interface (F3a) has its own night and day, and its own text size on top of the system's.
+    val ui = LocalContext.current.graph.settings.ui.collectAsState().value
+    val systemDark = isSystemInDarkTheme()
+    val dark = if (ui.ui == UiInterface.NEW) ui.dark(systemDark) else systemDark
+    val textScale = if (ui.ui == UiInterface.NEW) ui.textScale else 100
     val scope = rememberCoroutineScope()
     val current by rememberUpdatedState(state)
     val openTerminal by rememberUpdatedState(onOpenTerminal)
@@ -108,7 +118,8 @@ fun WebSessionPane(client: CallClient, state: ClientState, addr: String, onOpenT
         bridge.start()
         onDispose { bridge.stop() }
     }
-    AndroidView(
+    // The page takes its theme from the URL: a new theme is a new page.
+    key(dark) { AndroidView(
         factory = { context ->
             hybridWebView(context, HybridPages.session(dark, addr), if (dark) SURFACE_NATT else SURFACE_DAG, null, "session") {
                 WebViewCompat.addWebMessageListener(this, BRIDGE_NAME, BRIDGE_ORIGINS) { _, message, _, isMainFrame, proxy ->
@@ -118,9 +129,10 @@ fun WebSessionPane(client: CallClient, state: ClientState, addr: String, onOpenT
                 }
             }
         },
+        update = { it.settings.textZoom = (it.context.resources.configuration.fontScale * textScale).roundToInt() },
         modifier = Modifier.fillMaxSize(),
         onRelease = { it.destroy() },
-    )
+    ) }
 }
 
 /** Where the app's messages go: the page that posted last (a reload brings a new one). Main thread only. */

@@ -1,0 +1,305 @@
+// The new interface's main screen (design 07, F3a; Settings → Interface → New): the approved frame from the
+// gallery. The voice strip and the bar on top (TopChrome.kt), the middle as before (CoS, or an agent's native
+// view or terminal, one icon switching between them), and the two panels as web pages in native frames
+// (Panels.kt) fed from `:core` over the shell bridge. Navigation, Back and the intents are the Classic
+// screen's (MainNav.kt); only the frame differs.
+package no.nyta.gjetrlive.phone.frame
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import no.nyta.gjetrlive.core.AgentList
+import no.nyta.gjetrlive.core.CallClient
+import no.nyta.gjetrlive.core.CallPhase
+import no.nyta.gjetrlive.core.ClientState
+import no.nyta.gjetrlive.core.Feature
+import no.nyta.gjetrlive.core.LineKind
+import no.nyta.gjetrlive.core.LineOrder
+import no.nyta.gjetrlive.core.LineSort
+import no.nyta.gjetrlive.core.LinkState
+import no.nyta.gjetrlive.core.ResumeWhy
+import no.nyta.gjetrlive.phone.AgentPane
+import no.nyta.gjetrlive.phone.BackStep
+import no.nyta.gjetrlive.phone.BarLines
+import no.nyta.gjetrlive.phone.Center
+import no.nyta.gjetrlive.phone.CosPane
+import no.nyta.gjetrlive.phone.Dialer
+import no.nyta.gjetrlive.phone.DrawerSide
+import no.nyta.gjetrlive.phone.FocusReporter
+import no.nyta.gjetrlive.phone.HandleUiRequests
+import no.nyta.gjetrlive.phone.NativeViewEngine
+import no.nyta.gjetrlive.phone.NewAgentAsk
+import no.nyta.gjetrlive.phone.NewAgentDialog
+import no.nyta.gjetrlive.phone.R
+import no.nyta.gjetrlive.phone.UiRequest
+import no.nyta.gjetrlive.phone.agentTab
+import no.nyta.gjetrlive.phone.assistTarget
+import no.nyta.gjetrlive.phone.backStep
+import no.nyta.gjetrlive.phone.edgeSwipes
+import no.nyta.gjetrlive.phone.focusedLine
+import no.nyta.gjetrlive.phone.graph
+import no.nyta.gjetrlive.phone.linkLabel
+import no.nyta.gjetrlive.phone.parked
+import no.nyta.gjetrlive.phone.rememberElapsed
+import no.nyta.gjetrlive.phone.rememberMainNav
+import no.nyta.gjetrlive.phone.session.AgentTab
+import no.nyta.gjetrlive.phone.shell.ShellCodec
+import no.nyta.gjetrlive.phone.shell.ShellGo
+import no.nyta.gjetrlive.phone.shell.ShellMessage
+import no.nyta.gjetrlive.phone.shell.ShellPage
+import no.nyta.gjetrlive.phone.shell.ZoneRect
+import no.nyta.gjetrlive.phone.shell.rememberShellFeed
+import no.nyta.gjetrlive.phone.theme.GjTokens
+import no.nyta.gjetrlive.phone.theme.LocalGj
+
+@Composable
+fun NewScaffold(
+    client: CallClient,
+    state: ClientState,
+    dialer: Dialer,
+    requests: StateFlow<UiRequest?>,
+    consumed: (UiRequest) -> Unit,
+    onOpenCall: () -> Unit,
+    onSettings: () -> Unit,
+    onHost: () -> Unit,
+    drawerAsk: DrawerSide? = null,
+    onDrawerAsked: () -> Unit = {},
+) {
+    val context = LocalContext.current
+    val graph = context.graph
+    val gj = LocalGj.current
+    val scope = rememberCoroutineScope()
+    val ui by graph.settings.ui.collectAsState()
+    val viewEngine by graph.settings.viewEngine.collectAsState()
+    val panels = rememberPanelState()
+    val home = assistTarget(state.lines)?.let { Center.Cos(it.id) }
+    val nav = rememberMainNav(home) { panels.close() }
+    val center = nav.center
+    LaunchedEffect(drawerAsk) {
+        val side = drawerAsk ?: return@LaunchedEffect
+        onDrawerAsked()
+        panels.open(side)
+    }
+    HandleUiRequests(client, dialer, requests, consumed, onOpenCall) { nav.show(it) }
+    BackHandler(enabled = panels.open != null) { panels.close() }
+
+    val sessionFeature = Feature.SESSION.wire in state.hostFeatures
+    val addr = (center as? Center.Terminal)?.addr
+    val term = addr?.let { state.workspace?.term(it) }
+    val defaultTab = ui.defaultTab(term?.session)
+    val centerTab = addr?.let { agentTab(term, graph.okt.tab(it), sessionFeature, defaultTab) }
+    val back = backStep(center, centerTab, sessionOffered = sessionFeature && term?.session != null, nav.from, nav.history, home, defaultTab)
+    fun goBack(step: BackStep) {
+        when (step) {
+            is BackStep.ToSession -> graph.okt.setTab(step.addr, AgentTab.SESSION)
+            is BackStep.Reopen -> {
+                nav.forgetPanel()
+                panels.open(step.side)
+            }
+            is BackStep.To -> nav.backTo(step.center)
+        }
+    }
+    // Declared after the panels' handler, so it wins only while both are out.
+    BackHandler(enabled = back != null && panels.open == null) { back?.let(::goBack) }
+    FocusReporter(client, center, centerTab, panels.open == DrawerSide.WORKSPACE, panels.open == DrawerSide.AGENTS)
+
+    var toc by remember { mutableStateOf(false) }
+    var newAgent by remember { mutableStateOf<NewAgentAsk?>(null) }
+    var actionsFor by remember { mutableStateOf<String?>(null) }
+    newAgent?.let { ask ->
+        val preferred by graph.settings.machine.collectAsState()
+        NewAgentDialog(
+            client, state.workspace, ask.space, preferred,
+            onStarted = { started ->
+                newAgent = null
+                nav.show(Center.Terminal(started.addr, started.lineId))
+            },
+            onDismiss = { newAgent = null },
+        )
+    }
+    fun dialLine(lineId: String?) {
+        lineId?.let { id -> state.lines.firstOrNull { it.id == id } }?.let(dialer.dial)
+    }
+    actionsFor?.let { key ->
+        val row = rowOf(key, state)
+        if (row == null) {
+            actionsFor = null
+        } else {
+            AgentActions(
+                client, state, row,
+                onOpen = { ShellCodec.center(key, state)?.let { nav.show(it) } },
+                onDial = { dialLine(row.lineId) },
+                onDismiss = { actionsFor = null },
+            )
+        }
+    }
+
+    // The panels' pages and what they ask for.
+    val feed = rememberShellFeed(state, ShellCodec.key(center))
+    val zones = remember { mutableStateMapOf<DrawerSide, List<ZoneRect>>() }
+    fun onShell(side: DrawerSide, m: ShellMessage) {
+        when (m) {
+            ShellMessage.Ready -> Unit
+            is ShellMessage.Open -> ShellCodec.center(m.key, state)?.let { nav.show(it, side) }
+            is ShellMessage.Menu -> actionsFor = m.key
+            is ShellMessage.Call -> dialLine(m.lineId)
+            is ShellMessage.NewAgent -> newAgent = NewAgentAsk(m.space?.let { id -> state.workspace?.spaces?.firstOrNull { it.id == id } })
+            is ShellMessage.Set -> graph.settings.applyShellSet(m.name, m.value)
+            is ShellMessage.Go -> {
+                panels.close()
+                when (m.to) {
+                    ShellGo.SETTINGS -> onSettings()
+                    ShellGo.HOST -> onHost()
+                    ShellGo.BACK -> Unit
+                }
+            }
+            is ShellMessage.Zones -> zones[side] = m.rects
+        }
+    }
+
+    val rows = AgentList.rows(state)
+    val focused = focusedLine(center, state)
+    val bar = barOf(state, center, term, centerTab, sessionFeature, waitCounts(rows))
+    val call = state.call
+    val connectedAt by graph.connectedAt.collectAsState()
+    val elapsed = rememberElapsed(connectedAt)
+    val voice = call?.let {
+        VoiceUi(
+            line = state.lines.firstOrNull { l -> l.id == it.lineId }?.title ?: it.lineId,
+            state = voiceState(it, state.captions),
+            time = elapsed.takeUnless { _ -> it.parked },
+            elsewhere = voiceElsewhere(it, focused),
+            caption = liveCaption(it, state.captions),
+        )
+    }
+    val swipeOpens = center !is Center.Terminal || centerTab == AgentTab.SESSION
+    var picking by remember { mutableStateOf(false) }
+    val callTarget = focused ?: assistTarget(state.lines)
+
+    PanelFrame(
+        panels,
+        zones = { zones[it].orEmpty() },
+        workspace = { ShellPage("workspace", feed.world, feed.prefs, gj.surface, { onShell(DrawerSide.WORKSPACE, it) }, offscreen = true) },
+        agents = { ShellPage("agents", feed.world, feed.prefs, gj.surface, { onShell(DrawerSide.AGENTS, it) }, offscreen = true) },
+    ) {
+        Column(
+            Modifier.fillMaxSize().background(gj.canvas)
+                .edgeSwipes(enabled = panels.open == null, anywhere = swipeOpens) { side -> panels.open(side) }
+                .statusBarsPadding().navigationBarsPadding().imePadding(),
+        ) {
+            fun onLine() {
+                val c = call ?: return
+                // A tap on a parked call brings the voice back (design 06); elsewhere, the strip leads to the line.
+                if (c.phase == CallPhase.PARKED) scope.launch { client.resume(ResumeWhy.TAP) }
+                if (voice?.elsewhere == true) nav.show(Center.ofLine(c.lineId, state)) else onOpenCall()
+            }
+            val twoLines = ui.barLines == BarLines.TWO
+            if (voice != null && twoLines) {
+                VoiceStrip(
+                    voice,
+                    onLine = ::onLine,
+                    onMute = { client.setMuted(!call.muted) },
+                    onHold = { client.setHeld(!call.held) },
+                    onHangUp = { scope.launch { client.hangUp("user") } },
+                )
+                CaptionLine(voice.caption, voice.line)
+            }
+            TopBar(
+                bar,
+                pillVoice = voice.takeIf { !twoLines },
+                onWaiting = { panels.open(DrawerSide.AGENTS) },
+                onToggleView = { addr?.let { a -> graph.okt.setTab(a, if (centerTab == AgentTab.SESSION) AgentTab.TERMINAL else AgentTab.SESSION) } },
+                onContents = if (centerTab == AgentTab.SESSION && viewEngine == NativeViewEngine.CLASSIC) ({ toc = true }) else null,
+                onCall = if (call == null && state.link == LinkState.UP && callTarget != null) ({ dialer.dial(callTarget) }) else null,
+                onPickLine = { picking = true },
+                onMute = { call?.let { client.setMuted(!it.muted) } },
+                onOpenCall = ::onLine,
+                onHangUp = { scope.launch { client.hangUp("user") } },
+                lineMenu = {
+                    val arranged = LineOrder.arrange(state.lines, null, LineSort.STATE)
+                    LineMenu(picking, (arranged.pinned + arranged.rest).map { it.id to it.title }, { id -> picking = false; dialLine(id) }, { picking = false })
+                },
+            )
+            if (voice != null && !twoLines) CaptionLine(voice.caption, voice.line)
+            val dialError by graph.dialError.collectAsState()
+            (dialError ?: state.lastError?.message)?.let {
+                Text(it, color = gj.error, fontSize = GjTokens.textXs, modifier = Modifier.fillMaxWidth().padding(horizontal = GjTokens.space5, vertical = 2.dp))
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when (center) {
+                    is Center.Cos -> CosPane(client, state, center.lineId)
+                    is Center.Terminal -> AgentPane(client, state, center.addr, center.lineId, tocOpen = toc, onTocClose = { toc = false }, tabButtons = false)
+                    null -> Text(linkLabel(state, graph.pairing.pairing.value?.address ?: ""), color = gj.textMuted, modifier = Modifier.padding(GjTokens.space5))
+                }
+            }
+        }
+    }
+}
+
+/** The bar for what is in the middle: its name, where it is, its mark in its state, and the view switch. */
+@Composable
+private fun barOf(
+    state: ClientState,
+    center: Center?,
+    term: no.nyta.gjetrlive.core.Term?,
+    tab: AgentTab?,
+    sessionFeature: Boolean,
+    counts: WaitCounts,
+): BarUi {
+    val graph = LocalContext.current.graph
+    val link = if (state.link != LinkState.UP) linkLabel(state, graph.pairing.pairing.value?.address ?: "") else null
+    val line = focusedLine(center, state)
+    return when {
+        term != null -> BarUi(
+            title = AgentList.displayName(term),
+            sub = listOfNotNull(link, term.machine, term.where ?: term.cwd).filter { it.isNotBlank() }.joinToString(" · "),
+            agent = term.agent,
+            look = rowLook(term),
+            counts = counts,
+            nativeShowing = if (term.isAgent && sessionFeature && term.session != null) tab == AgentTab.SESSION else null,
+        )
+        line != null -> BarUi(
+            title = line.title,
+            sub = listOfNotNull(
+                link,
+                if (line.kind == LineKind.COS) "CoS" else line.machine,
+                line.subtitle ?: line.where,
+            ).filter { it.isNotBlank() }.joinToString(" · "),
+            agent = if (line.kind == LineKind.COS) "cos" else line.agent,
+            look = rowLook(line),
+            counts = counts,
+            nativeShowing = null,
+        )
+        else -> BarUi(
+            title = (center as? Center.Terminal)?.addr ?: stringResource(R.string.app_name),
+            sub = link.orEmpty(),
+            agent = null,
+            look = RowLook.IDLE,
+            counts = counts,
+            nativeShowing = null,
+        )
+    }
+}

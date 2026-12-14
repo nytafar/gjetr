@@ -84,6 +84,7 @@ fun SettingsScreen(state: ClientState, onBack: () -> Unit, onHybridPreview: () -
     val machine by graph.settings.machine.collectAsState()
     val engine by graph.settings.engine.collectAsState()
     val viewEngine by graph.settings.viewEngine.collectAsState()
+    val ui by graph.settings.ui.collectAsState()
     var resumed by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumed++ }
     val assistant = remember(resumed) { isAssistant(context) }
@@ -92,6 +93,12 @@ fun SettingsScreen(state: ClientState, onBack: () -> Unit, onHybridPreview: () -
     Column(Modifier.fillMaxSize()) {
         BackBar(stringResource(R.string.settings), onBack = onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            // The way to the new interface (F3a) and back; in New, the rest of its settings are on its own page.
+            Section(stringResource(R.string.settings_interface)) {
+                Choice(stringResource(R.string.interface_new), ui.ui == UiInterface.NEW) { graph.settings.setUi("ui", UiInterface.NEW.wire) }
+                Choice(stringResource(R.string.interface_classic), ui.ui == UiInterface.CLASSIC) { graph.settings.setUi("ui", UiInterface.CLASSIC.wire) }
+                Text(stringResource(R.string.settings_interface_help), style = MaterialTheme.typography.bodySmall)
+            }
             Section(stringResource(R.string.settings_host)) {
                 pairing?.let { p ->
                     Text(stringResource(R.string.settings_host_line, state.host?.name ?: p.address, p.address))

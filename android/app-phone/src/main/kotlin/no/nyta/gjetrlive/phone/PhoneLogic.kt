@@ -140,8 +140,17 @@ sealed interface BackStep {
  * agent has one), then the drawer the middle was picked from, then the previous middle, and a
  * terminal with nothing before it goes home. On home with no history the system has it (leave the app).
  */
-fun backStep(center: Center?, terminalTab: AgentTab?, sessionOffered: Boolean, from: DrawerSide?, history: List<Center>, home: Center?): BackStep? = when {
-    center is Center.Terminal && center.addr != null && terminalTab == AgentTab.TERMINAL && sessionOffered -> BackStep.ToSession(center.addr)
+fun backStep(
+    center: Center?,
+    terminalTab: AgentTab?,
+    sessionOffered: Boolean,
+    from: DrawerSide?,
+    history: List<Center>,
+    home: Center?,
+    /** The view the agent opens in (Settings → Views): Back goes to Økt only when Økt is where it starts. */
+    defaultTab: AgentTab = AgentTab.SESSION,
+): BackStep? = when {
+    center is Center.Terminal && center.addr != null && terminalTab == AgentTab.TERMINAL && sessionOffered && defaultTab == AgentTab.SESSION -> BackStep.ToSession(center.addr)
     from != null -> BackStep.Reopen(from)
     history.isNotEmpty() -> BackStep.To(history.last())
     center is Center.Terminal && home != null && home != center -> BackStep.To(home)

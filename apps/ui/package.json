@@ -7,7 +7,7 @@
   "scripts": {
     "build": "node build.mjs",
     "shot": "node build.mjs && node shot.mjs",
-    "live": "node build.mjs && node live.mjs"
+    "live": "node build.mjs && node live.mjs && node shell-live.mjs"
   },
   "devDependencies": {
     "@xterm/addon-unicode11": "0.8.0",

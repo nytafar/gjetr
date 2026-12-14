@@ -71,6 +71,23 @@ class PhoneSettings(context: Context) {
     /** The new interface's settings (F3a), and which interface is on. */
     val ui: StateFlow<UiPrefs> = mutableUi.asStateFlow()
 
+    /**
+     * A shell page's `set` (design 07, F3a): the machine chips, the native view engine, or one of [ui].
+     * False for a name or value it does not know.
+     */
+    fun applyShellSet(name: String, value: String?): Boolean = when (name) {
+        "machine" -> {
+            setMachine(value)
+            true
+        }
+        "viewEngine" -> when (value) {
+            "web" -> true.also { setViewEngine(NativeViewEngine.WEB) }
+            "classic" -> true.also { setViewEngine(NativeViewEngine.CLASSIC) }
+            else -> false
+        }
+        else -> value != null && setUi(name, value)
+    }
+
     /** Sets one of [ui] by its page name; false (nothing changes) for a name or value it does not know. */
     fun setUi(name: String, value: String): Boolean {
         val next = mutableUi.value.with(name, value) ?: return false
