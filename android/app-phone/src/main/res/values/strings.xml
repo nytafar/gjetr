@@ -310,14 +310,14 @@
     <string name="hybrid_open_agents">Open the agents panel</string>
     <string name="hybrid_first_frames">First paint: %1$s</string>
     <string name="settings_view_engine">Native view engine</string>
-    <string name="view_engine_web">Web (preview)</string>
+    <string name="view_engine_web">Web</string>
     <string name="view_engine_classic">Classic</string>
     <string name="settings_view_engine_help">Web shows an agent\'s session in the Gjetr plugin\'s native view, as on the desktop, against this host. Classic is the app\'s own view. The table of contents is only in Classic for now.</string>
     <string name="web_view_unavailable">This phone\'s WebView is too old for the web view engine. Choose Classic in Settings.</string>
 
     <!-- New interface (design 07, F3a) -->
     <string name="settings_interface">Interface</string>
-    <string name="interface_new">New (preview)</string>
+    <string name="interface_new">New</string>
     <string name="interface_classic">Classic</string>
     <string name="settings_interface_help">New is the approved frame: a voice strip and one bar on top, the workspace and agents panels from the edges, and the settings page that goes with it. Classic is the app as it was.</string>
     <string name="voice_ringing">Ringing…</string>

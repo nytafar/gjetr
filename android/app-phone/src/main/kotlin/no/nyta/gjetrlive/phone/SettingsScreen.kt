@@ -95,8 +95,8 @@ fun SettingsScreen(state: ClientState, onBack: () -> Unit, onHybridPreview: () -
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             // The way to the new interface (F3a) and back; in New, the rest of its settings are on its own page.
             Section(stringResource(R.string.settings_interface)) {
-                Choice(stringResource(R.string.interface_new), ui.ui == UiInterface.NEW) { graph.settings.setUi("ui", UiInterface.NEW.wire) }
-                Choice(stringResource(R.string.interface_classic), ui.ui == UiInterface.CLASSIC) { graph.settings.setUi("ui", UiInterface.CLASSIC.wire) }
+                Choice(stringResource(R.string.interface_new), ui.ui == UiInterface.NEW) { graph.settings.setUi("interface", UiInterface.NEW.wire) }
+                Choice(stringResource(R.string.interface_classic), ui.ui == UiInterface.CLASSIC) { graph.settings.setUi("interface", UiInterface.CLASSIC.wire) }
                 Text(stringResource(R.string.settings_interface_help), style = MaterialTheme.typography.bodySmall)
             }
             Section(stringResource(R.string.settings_host)) {

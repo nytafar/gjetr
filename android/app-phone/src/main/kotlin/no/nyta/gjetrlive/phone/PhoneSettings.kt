@@ -44,7 +44,7 @@ class PhoneSettings(context: Context) {
         mutableEngine.value = engine
     }
 
-    private val mutableViewEngine = MutableStateFlow(enumOr(prefs.getString(KEY_VIEW_ENGINE, null), NativeViewEngine.CLASSIC))
+    private val mutableViewEngine = MutableStateFlow(enumOr(prefs.getString(KEY_VIEW_ENGINE, null), NativeViewEngine.WEB))
     /** Which view draws an agent's session (Settings → Native view engine); Classic until the web one has proved itself. */
     val viewEngine: StateFlow<NativeViewEngine> = mutableViewEngine.asStateFlow()
 

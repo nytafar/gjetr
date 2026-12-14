@@ -28,7 +28,7 @@ enum class ListPreset(val wire: String) { NEEDS("needs"), SPACE("space"), MACHIN
 enum class ViewPick(val wire: String) { NATIVE("native"), TERMINAL("terminal") }
 
 data class UiPrefs(
-    val ui: UiInterface = UiInterface.CLASSIC,
+    val ui: UiInterface = UiInterface.NEW,
     val theme: ThemeChoice = ThemeChoice.NIGHT,
     /** Text size in percent: one of [SCALES]. */
     val textScale: Int = 100,
