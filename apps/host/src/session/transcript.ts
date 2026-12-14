@@ -1,7 +1,9 @@
 // TranscriptConversation (design 05, 5.3): a Claude Code transcript read through hc `file.read`
 // (line based, offset from 1; answers {text, first, last, lines}). The first read goes in pages to
-// the end, later reads from `last + 1`. A partial last line is read again next time. A file that
-// shrinks or whose first line changes was replaced: the state starts over (U9).
+// the end; later reads start at the last line already held, because hc refuses an offset past the end
+// ("offset N: the file has N-1 lines") and that is where a file that has not grown would be. A partial
+// last line is read again next time. A file that shrinks, or whose held last line is no longer what it
+// was, was replaced: the state starts over (U9).
 import type { Clock } from '@gjetr-live/protocol';
 import { claudeReducer, type ClaudeState } from '@gjetr-live/conversation';
 import type { Changed } from './thread.ts';
@@ -35,7 +37,8 @@ export class TranscriptConversation {
 	state: ClaudeState = claudeReducer.empty();
 	#o: TranscriptOptions;
 	#next = 1;
-	#fingerprint: string | null = null;
+	/** The last complete line held (line `#next - 1`), read again with each later read to see the file is the same. */
+	#held: string | null = null;
 	#loaded = false;
 	#problem: string | null = null;
 	#reading: Promise<void> | null = null;
@@ -95,27 +98,23 @@ export class TranscriptConversation {
 	async #readAll(): Promise<void> {
 		try {
 			for (;;) {
-				const p = await this.#page(this.#next, PAGE_LINES);
+				const overlap = this.#next > 1 && this.#held !== null;
+				const p = await this.#page(overlap ? this.#next - 1 : this.#next, PAGE_LINES);
 				if (this.#closed) return;
 				const total = typeof p.lines === 'number' ? p.lines : 0;
-				// Shrunk below what we hold, or a new first line: another file under the same path.
-				let replaced = total < this.#next - 1;
-				if (!replaced && this.#fingerprint !== null && this.#next > 1 && p.text === '') {
-					const head = await this.#page(1, 1);
-					replaced = firstLine(head.text) !== this.#fingerprint;
-				}
-				if (replaced) {
+				const text = typeof p.text === 'string' ? p.text : '';
+				const complete = text.endsWith('\n') ? text : text.slice(0, text.lastIndexOf('\n') + 1);
+				const lines = complete ? complete.slice(0, -1).split('\n') : [];
+				// Shrunk below what we hold, or the held line changed: another file under the same path.
+				if (total < this.#next - 1 || (overlap && lines.shift() !== this.#held)) {
 					this.#reset();
 					continue;
 				}
-				const text = typeof p.text === 'string' ? p.text : '';
-				if (this.#next === 1 && text) this.#fingerprint = firstLine(text);
-				const complete = text.endsWith('\n') ? text : text.slice(0, text.lastIndexOf('\n') + 1);
-				const lines = complete ? complete.slice(0, -1).split('\n') : [];
 				const wasLoaded = this.#loaded;
 				if (lines.length) {
 					const r = claudeReducer.reduce(this.state, lines);
 					this.#next += lines.length;
+					this.#held = lines.at(-1)!;
 					if (wasLoaded && (r.changed.length || r.removed.length)) this.#o.changed({ type: 'turns', ...r });
 				}
 				const done = lines.length === 0 || this.#next > total;
@@ -152,7 +151,7 @@ export class TranscriptConversation {
 	#reset(): void {
 		this.state = claudeReducer.empty();
 		this.#next = 1;
-		this.#fingerprint = null;
+		this.#held = null;
 		this.#loaded = false;
 	}
 
@@ -172,9 +171,4 @@ export class TranscriptConversation {
 		this.#timer?.();
 		this.#poke?.();
 	}
-}
-
-function firstLine(text: string): string {
-	const i = text.indexOf('\n');
-	return i < 0 ? text : text.slice(0, i);
 }

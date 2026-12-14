@@ -109,6 +109,41 @@ describe('TranscriptConversation', () => {
 		expect(changes.filter((x) => x === 'replaced')).toHaveLength(2);
 		c.close();
 	});
+
+	// hc's file.read refuses an offset past the end ("offset N: the file has N-1 lines"), so a read with
+	// nothing new must not ask for the line after the last one.
+	it('reads a file that has not grown without a problem, and still sees a replaced one', async () => {
+		const clock = fakeClock(0);
+		let text = `${line('u1', null, 'one')}\n${line('u2', 'u1', 'two')}\n`;
+		const asked: number[] = [];
+		const request = async <T>(_m: string, p: Record<string, unknown>): Promise<T> => {
+			const all = text.split(/(?<=\n)/);
+			const from = Number(p.offset);
+			asked.push(from);
+			if (from === 0 || (from > all.length && from > 1)) throw Object.assign(new Error(`offset ${from}: the file has ${all.length} lines`), { kind: 'invalid_params' });
+			const got = all.slice(from - 1, from - 1 + Number(p.limit));
+			return { text: got.join(''), first: from, last: from + got.length - 1, lines: all.length } as T;
+		};
+		const changes: string[] = [];
+		const c = new TranscriptConversation({ request: request as never, path: '/t.jsonl', machine: null, clock, changed: (x) => changes.push(x.type), working: () => false });
+		await micro();
+		c.read();
+		await micro();
+		expect(c.problem).toBeNull();
+		expect(asked.every((n) => n <= 2)).toBe(true);
+		text += `${line('u3', 'u2', 'three')}\n`;
+		c.read();
+		await micro();
+		expect(c.problem).toBeNull();
+		expect(c.state.turns.map((t) => t.prompt?.text)).toEqual(['one', 'two', 'three']);
+		// Same length, other lines: another file.
+		text = `${line('x1', null, 'a')}\n${line('x2', 'x1', 'b')}\n${line('x3', 'x2', 'c')}\n`;
+		c.read();
+		await micro(60);
+		expect(c.state.turns.map((t) => t.prompt?.text)).toEqual(['a', 'b', 'c']);
+		expect(c.problem).toBeNull();
+		c.close();
+	});
 });
 
 describe('host settings file', () => {
