@@ -113,9 +113,13 @@ fun HybridPreviewScreen() {
         val screenPx = with(density) { maxWidth.toPx() }
         // How far the drawer is pushed out to the right: widthPx is closed, 0 is open.
         val offset = remember { Animatable(widthPx) }
-        LaunchedEffect(widthPx) { offset.updateBounds(0f, widthPx) }
-        val fraction by remember { derivedStateOf { if (widthPx <= 0f) 0f else 1f - offset.value / widthPx } }
         var open by remember { mutableStateOf(false) }
+        // A new width (rotation) puts the drawer where it was: fully in or fully out, never peeking.
+        LaunchedEffect(widthPx) {
+            offset.updateBounds(0f, widthPx)
+            offset.snapTo(if (open) 0f else widthPx)
+        }
+        val fraction by remember(widthPx) { derivedStateOf { if (widthPx <= 0f) 0f else 1f - offset.value / widthPx } }
         fun settle(toOpen: Boolean) {
             open = toOpen
             scope.launch { offset.animateTo(if (toOpen) 0f else widthPx, tween(220)) }
@@ -138,14 +142,21 @@ fun HybridPreviewScreen() {
                     var dx = 0f
                     var dy = 0f
                     var owner = DragOwner.UNDECIDED
+                    // Where the drag has put the drawer; snapTo runs later, so offset.value can lag a move.
+                    var pos = offset.value
                     while (true) {
-                        val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                        val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
+                        if (change == null) {
+                            // The touch went away without an up (cancelled): never leave the drawer half in.
+                            if (owner == DragOwner.FRAME) settle(pos < widthPx / 2)
+                            break
+                        }
                         velocity.addPosition(change.uptimeMillis, change.position)
                         if (!change.pressed) {
                             if (owner == DragOwner.FRAME) {
                                 change.consume()
                                 // Positive x velocity closes the right-hand drawer.
-                                settle(settlesOpen(fraction, -velocity.calculateVelocity().x, fling))
+                                settle(settlesOpen(1f - pos / widthPx, -velocity.calculateVelocity().x, fling))
                             }
                             break
                         }
@@ -155,11 +166,13 @@ fun HybridPreviewScreen() {
                         if (owner == DragOwner.UNDECIDED) {
                             owner = dragOwner(dx, dy, slop, toward)
                             if (owner == DragOwner.CONTENT) break
+                            if (owner == DragOwner.FRAME) pos = offset.value
                         }
                         if (owner == DragOwner.FRAME) {
                             // Consumed in the Initial pass: the WebView gets ACTION_CANCEL and lets go.
                             change.consume()
-                            val to = (offset.value + d.x).coerceIn(0f, widthPx)
+                            pos = (pos + d.x).coerceIn(0f, widthPx)
+                            val to = pos
                             scope.launch { offset.snapTo(to) }
                         }
                     }
