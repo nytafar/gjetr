@@ -20,7 +20,8 @@ enum class TerminalEngine(val label: String) { GHOSTTY("Ghostty"), TERMLIB("term
  * What a renderer gets. [stream] is null until the caller attaches (it attaches with the grid from
  * [onGrid]). While [observe] the renderer fits the terminal's own grid (the host's RESIZE, else
  * [remoteSize]) to the screen and sends nothing. [keyboard]: the terminal takes keys; [showKeyboard]
- * raises the IME. [onKeys] gets the way to type rail keys.
+ * raises the IME; [tapShowsKeyboard]: a touch on the terminal may raise it (off while the rail's keyboard
+ * key keeps it down). [onKeys] gets the way to type rail keys.
  */
 class TerminalProps(
     val stream: TermStreams.TermStream?,
@@ -28,6 +29,7 @@ class TerminalProps(
     val remoteSize: TermSize?,
     val keyboard: Boolean,
     val showKeyboard: Boolean,
+    val tapShowsKeyboard: Boolean = true,
     val latches: KeyLatches,
     val onGrid: (cols: Int, rows: Int) -> Unit,
     val onKeys: (TerminalKeys?) -> Unit,

@@ -182,9 +182,9 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
         fitGrid(view, session, observedGrid.first, observedGrid.second)
     }
 
-    LaunchedEffect(state.view, props.showKeyboard, props.keyboard, props.observe) {
+    LaunchedEffect(state.view, props.showKeyboard, props.keyboard, props.observe, props.tapShowsKeyboard) {
         val view = state.view ?: return@LaunchedEffect
-        view.showImeOnTap = props.keyboard && !props.observe
+        view.showImeOnTap = props.keyboard && !props.observe && props.tapShowsKeyboard
         view.isFocusableInTouchMode = !props.observe
         if (props.showKeyboard && props.keyboard && !props.observe) view.showIme()
         else (view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(view.windowToken, 0)

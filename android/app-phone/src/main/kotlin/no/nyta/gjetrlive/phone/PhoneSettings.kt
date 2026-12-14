@@ -68,6 +68,17 @@ class PhoneSettings(context: Context) {
         mutableRailSymbol.value = symbol
     }
 
+    private val mutableKeyboardKeptDown = MutableStateFlow(false)
+    /**
+     * The terminal rail's keyboard key put the keyboard away: a touch on a terminal (scroll, select, copy)
+     * does not raise it until the key brings it back. For this run of the app, in every terminal.
+     */
+    val keyboardKeptDown: StateFlow<Boolean> = mutableKeyboardKeptDown.asStateFlow()
+
+    fun keepKeyboardDown(down: Boolean) {
+        mutableKeyboardKeptDown.value = down
+    }
+
     private val mutableHoldMusic = MutableStateFlow(
         HoldMusicPrefs(
             on = prefs.getBoolean(KEY_HOLD_MUSIC, true),

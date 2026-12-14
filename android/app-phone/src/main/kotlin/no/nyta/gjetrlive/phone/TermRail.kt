@@ -50,6 +50,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -124,6 +125,8 @@ fun TermRail(
     latches: KeyLatches,
     keys: TerminalKeys?,
     keyboardUp: Boolean,
+    /** The key put the keyboard away and keeps it down: drawn struck through. */
+    keptDown: Boolean = false,
     onKeyboard: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -198,9 +201,21 @@ fun TermRail(
                     RailSlot.KEYBOARD -> RailKey(
                         key,
                         look = if (keyboardUp) KeyLook.ON else KeyLook.PLAIN,
-                        label = if (keyboardUp) "Hide the keyboard" else "Show the keyboard",
+                        label = if (keyboardUp) "Hide the keyboard and keep it down" else "Show the keyboard",
                         onDown = onKeyboard,
-                    ) { Icon(GjIcons.Keyboard, null, tint = gj.text, modifier = Modifier.size(GjTokens.iconS)) }
+                    ) {
+                        Icon(
+                            GjIcons.Keyboard,
+                            null,
+                            tint = gj.text,
+                            modifier = Modifier.size(GjTokens.iconS).then(
+                                if (keptDown && !keyboardUp) Modifier.drawWithContent {
+                                    drawContent()
+                                    drawLine(gj.text, Offset(0f, size.height), Offset(size.width, 0f), strokeWidth = 1.5.dp.toPx())
+                                } else Modifier,
+                            ),
+                        )
+                    }
                 }
             }
         }

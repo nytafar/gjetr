@@ -65,8 +65,11 @@ private fun LiveTerminal(client: CallClient, state: ClientState, addr: String, l
     val term = state.workspace?.term(addr)
 
     // The terminal is a terminal you type into (F4): no watch-only, no write field. The keyboard follows
-    // the IME as it is, so the rail's key and a Back that put it away agree.
+    // the IME as it is, so the rail's key and a Back that put it away agree. The rail's key is a switch:
+    // up, it puts the keyboard away and keeps it down, so touching the terminal to scroll or copy does not
+    // bring it back; down, it brings it back and touches raise it again. Back puts it away for now only.
     val imeUp = WindowInsets.isImeVisible
+    val keptDown by graph.settings.keyboardKeptDown.collectAsState()
     var showKeyboard by remember(addr) { mutableStateOf(false) }
     LaunchedEffect(imeUp) { showKeyboard = imeUp }
     var grid by remember(addr, engine) { mutableStateOf<Pair<Int, Int>?>(null) }
@@ -130,19 +133,23 @@ private fun LiveTerminal(client: CallClient, state: ClientState, addr: String, l
                     remoteSize = term?.size,
                     keyboard = true,
                     showKeyboard = showKeyboard,
+                    tapShowsKeyboard = !keptDown,
                     latches = latches,
                     onGrid = { cols, rows ->
                         grid = cols to rows
                         stream?.resize(cols, rows)
                     },
                     onKeys = { keys = it },
-                    onTap = { showKeyboard = true },
+                    onTap = { if (!keptDown) showKeyboard = true },
                 ),
                 Modifier.fillMaxSize(),
             )
         }
         if (!hardwareKeyboard) {
-            TermRail(latches = latches, keys = keys, keyboardUp = imeUp, onKeyboard = { showKeyboard = !imeUp })
+            TermRail(latches = latches, keys = keys, keyboardUp = imeUp, keptDown = keptDown, onKeyboard = {
+                graph.settings.keepKeyboardDown(imeUp)
+                showKeyboard = !imeUp
+            })
         }
     }
 }
