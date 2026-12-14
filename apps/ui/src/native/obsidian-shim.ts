@@ -1,8 +1,11 @@
 // Stand-in for the `obsidian` module (esbuild alias), covering only what the plugin's native view calls.
 // Written from Obsidian's public typings; no Obsidian code is copied. Each export says how real it is.
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { createElement, icons } from 'lucide';
+import DOMPurify from 'dompurify';
+import { createElement } from 'lucide';
 import { marked } from 'marked';
+// Only the icons the plugin's source and ours name (build.mjs, `gjetr:icons`), not all of Lucide.
+import { icons } from 'gjetr:icons';
 
 // -- Component: real (the lifecycle the plugin hangs listeners and rendered Markdown on) ----------
 export class Component {
@@ -78,7 +81,6 @@ export const Keymap = {
 
 // -- Icons: real. Obsidian's icon ids are Lucide names, drawn here from the `lucide` package -------
 const customIcons = new Map<string, string>();
-const pascal = (id: string): string => id.replace(/^lucide-/, '').replace(/(^|-)([a-z0-9])/g, (_m, _d, c: string) => c.toUpperCase());
 
 export function addIcon(id: string, svgContent: string): void {
 	customIcons.set(id, svgContent);
@@ -95,7 +97,7 @@ export function setIcon(el: HTMLElement, id: string): void {
 		el.appendChild(svg);
 		return;
 	}
-	const node = (icons as Record<string, unknown>)[pascal(id)];
+	const node = (icons as Record<string, unknown>)[id.replace(/^lucide-/, '')];
 	if (!node) {
 		el.dataset.missingIcon = id;
 		return;
@@ -283,21 +285,49 @@ export class Modal {
 	}
 }
 
-// -- MarkdownRenderer: `marked` (GFM). No wikilinks, callouts, embeds or syntax highlighting -------
+// -- MarkdownRenderer: `marked` (GFM), then DOMPurify. No wikilinks, callouts, embeds or highlighting ------
+// What an agent writes is not trusted: the HTML `marked` makes is cleaned before it reaches the page. No
+// scripts, handlers, styles, forms or frames survive; links keep http(s), mailto and in-page anchors only;
+// pictures are not fetched (a remote image would tell its server what is being read) and show as a link.
 marked.setOptions({ gfm: true, breaks: false });
+
+const PURIFY = {
+	ALLOWED_TAGS: [
+		'a', 'p', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'em', 'strong', 'del', 's', 'code', 'pre', 'kbd', 'sub', 'sup',
+		'blockquote', 'ul', 'ol', 'li', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'input', 'span', 'img', 'details', 'summary',
+	],
+	ALLOWED_ATTR: ['href', 'title', 'align', 'start', 'type', 'checked', 'disabled', 'class', 'src', 'alt'],
+	ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|#)/i,
+	RETURN_DOM_FRAGMENT: true as const,
+};
+
+/** Markdown as a cleaned fragment: what `MarkdownRenderer.render` appends. */
+export function renderMarkdownFragment(markdown: string): DocumentFragment {
+	const html = marked.parse(markdown, { async: false });
+	const fragment = DOMPurify.sanitize(html, PURIFY) ?? document.createDocumentFragment();
+	// A task list's box is shown, never ticked by a tap; any other input is dropped.
+	for (const input of fragment.querySelectorAll('input')) {
+		if (input.getAttribute('type') === 'checkbox') input.setAttribute('disabled', '');
+		else input.remove();
+	}
+	for (const img of fragment.querySelectorAll('img')) {
+		const src = img.getAttribute('src') ?? '';
+		const link = document.createElement('a');
+		link.textContent = img.getAttribute('alt') || src;
+		if (/^https?:/i.test(src)) link.setAttribute('href', src);
+		img.replaceWith(link);
+	}
+	for (const a of fragment.querySelectorAll('a[href]')) {
+		a.classList.add('external-link');
+		a.setAttribute('target', '_blank');
+		a.setAttribute('rel', 'noopener nofollow');
+	}
+	return fragment;
+}
 
 export const MarkdownRenderer = {
 	async render(_app: unknown, markdown: string, el: HTMLElement, _sourcePath: string, _component: Component): Promise<void> {
-		const html = await marked.parse(markdown);
-		const template = document.createElement('template');
-		// The spike renders its own fixture; a durable version sanitises here.
-		template.innerHTML = html;
-		for (const a of template.content.querySelectorAll('a[href]')) {
-			a.classList.add('external-link');
-			a.setAttribute('target', '_blank');
-			a.setAttribute('rel', 'noopener nofollow');
-		}
-		el.appendChild(template.content);
+		el.appendChild(renderMarkdownFragment(markdown));
 	},
 	renderMarkdown(markdown: string, el: HTMLElement, sourcePath: string, component: Component): Promise<void> {
 		return this.render(null, markdown, el, sourcePath, component);

@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "t": "reply",
+  "id": "w4",
+  "ok": true,
+  "answered": {
+    "v": 1,
+    "t": "session.answered",
+    "reqId": "r5",
+    "ok": true,
+    "sent": "Tillat (accept)",
+    "outcome": "sent"
+  }
+}

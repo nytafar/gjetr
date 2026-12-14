@@ -51,6 +51,8 @@ class HybridLogicTest {
     fun `pages load from the app's own origin, in the system's theme`() {
         assertEquals("https://appassets.androidplatform.net/assets/ui/native.html?embed=1&theme=natt&rounds=12", HybridPages.native(dark = true))
         assertEquals("https://appassets.androidplatform.net/assets/ui/agents.html?embed=1&theme=dag&v=A&preset=needs&open=all", HybridPages.agents(dark = false))
+        assertEquals("https://appassets.androidplatform.net/assets/ui/native.html?embed=1&live=1&theme=natt&addr=t7", HybridPages.session(dark = true, addr = "t7"))
+        assertEquals("https://appassets.androidplatform.net/assets/ui/native.html?embed=1&live=1&theme=dag&addr=a%26b", HybridPages.session(dark = false, addr = "a&b"))
         assertTrue(HybridPages.isOwn("https://appassets.androidplatform.net/assets/ui/app.js"))
         assertFalse(HybridPages.isOwn("https://example.com/design"))
         assertFalse(HybridPages.isOwn("https://appassets.androidplatform.net.evil.example/assets/ui/native.html"))

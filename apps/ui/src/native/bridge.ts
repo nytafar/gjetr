@@ -1,0 +1,141 @@
+// The bridge between the phone app and the native view (design 07, F2), version 1.
+//
+// The app holds the one link to the host (`:core`), so the page has no socket of its own: the app sends it
+// the session's wire frames (`session.snapshot`, `session.patch`, `session.page`, exactly as protocol v1 has
+// them) and a few small facts the frames do not carry (the session's phase, the terminal's attention, the
+// link); the page sends back what the reader did, as a short typed set whose payloads are again protocol
+// shapes (`WaitingAnswer`). Every request carries an `id` and gets one `reply`.
+//
+// On Android the transport is `WebViewCompat.addWebMessageListener`: the app injects `window.gjetrBridge`
+// for its own origin only, the page talks first (`ready`), and the app answers on that channel. The app's
+// side is `android/app-phone/.../hybrid/SessionBridge.kt`; both sides are checked against
+// `fixtures/bridge` (apps/ui/src/native/bridge.test.ts and SessionBridgeTest.kt).
+import type { HostMessage } from '@gjetr-live/protocol';
+import type { WaitingAnswer } from '@gjetr-live/conversation';
+
+export type SessionSnapshot = Extract<HostMessage, { t: 'session.snapshot' }>;
+export type SessionPatch = Extract<HostMessage, { t: 'session.patch' }>;
+export type SessionPage = Extract<HostMessage, { t: 'session.page' }>;
+export type SessionAnswered = Extract<HostMessage, { t: 'session.answered' }>;
+
+export const BRIDGE_VERSION = 1;
+
+/** Where the app's handle on the session is (`:core` `SessionPhase`). */
+export type SessionPhase = 'opening' | 'live' | 'waiting' | 'closed' | 'failed';
+export type Attention = 'blocked' | 'done' | 'working' | 'idle';
+
+/** App → page. */
+export type AppMessage =
+	| { v: 1; t: 'state'; phase: SessionPhase; code?: string; message?: string; loadingEarlier?: boolean }
+	| { v: 1; t: 'frame'; msg: SessionSnapshot | SessionPatch | SessionPage }
+	/** The terminal as the workspace has it: attention null while it is not in the workspace. link: the host link is up. */
+	| { v: 1; t: 'term'; attention: Attention | null; link: boolean; name?: string }
+	| { v: 1; t: 'reply'; id: string; ok: true; answered?: SessionAnswered }
+	| { v: 1; t: 'reply'; id: string; ok: false; code: string; message: string };
+
+/** Page → app. */
+export type PageMessage =
+	| { v: 1; t: 'ready' }
+	/** The page lost the rev chain: send the session as the app holds it now. */
+	| { v: 1; t: 'resync' }
+	| { v: 1; t: 'prompt'; id: string; promptId: string; text: string; when: 'now' | 'steer' }
+	| { v: 1; t: 'answer'; id: string; requestId: string; answer: WaitingAnswer }
+	| { v: 1; t: 'interrupt'; id: string }
+	| { v: 1; t: 'queue'; id: string; promptId: string; action: 'retry' | 'send-anyway' }
+	| { v: 1; t: 'setting'; id: string; setting: 'model' | 'effort' | 'mode'; value: string }
+	| { v: 1; t: 'earlier'; id: string }
+	/** "Open in terminal": the app switches this agent to its terminal. */
+	| { v: 1; t: 'terminal' };
+
+type Request = Extract<PageMessage, { id: string }>;
+type RequestBody = Request extends infer R ? (R extends Request ? Omit<R, 'v' | 'id'> : never) : never;
+
+/** What a page sees of the injected object (the app's `addWebMessageListener`, or a test's fake). */
+export interface BridgePort {
+	postMessage(message: string): void;
+	onmessage: ((event: { data: unknown }) => void) | null;
+}
+
+/** A failed request: the host's error code (`busy`, `request-gone`, ...) or the app's (`not-open`, `timeout`). */
+export class BridgeError extends Error {
+	constructor(
+		readonly code: string,
+		message: string,
+	) {
+		super(message || code);
+		this.name = 'BridgeError';
+	}
+}
+
+const TIMEOUT_MS = 20_000;
+const KNOWN_APP = new Set(['state', 'frame', 'term', 'reply']);
+
+/** Reads one message from the app; null for anything that is not a v1 message this page knows. */
+export function parseAppMessage(data: unknown): AppMessage | null {
+	let value: unknown = data;
+	if (typeof data === 'string') {
+		try {
+			value = JSON.parse(data);
+		} catch {
+			return null;
+		}
+	}
+	if (typeof value !== 'object' || value === null) return null;
+	const m = value as { v?: unknown; t?: unknown };
+	if (m.v !== BRIDGE_VERSION || typeof m.t !== 'string' || !KNOWN_APP.has(m.t)) return null;
+	return value as AppMessage;
+}
+
+/** The page's end: sends what the reader did, matches replies to requests, and hands the rest on. */
+export class BridgeClient {
+	private next = 0;
+	private readonly pending = new Map<string, { resolve: (m: AppMessage & { t: 'reply' }) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
+
+	constructor(
+		private readonly port: BridgePort,
+		private readonly onMessage: (m: Exclude<AppMessage, { t: 'reply' }>) => void,
+		private readonly timeoutMs = TIMEOUT_MS,
+	) {
+		port.onmessage = (event) => this.receive(event.data);
+	}
+
+	/** Says the page is up; the app answers with the session as it holds it. */
+	ready(): void {
+		this.post({ v: 1, t: 'ready' });
+	}
+
+	post(message: PageMessage): void {
+		this.port.postMessage(JSON.stringify(message));
+	}
+
+	/** Sends a request and waits for its reply; rejects with a {@link BridgeError}. */
+	request(body: RequestBody): Promise<AppMessage & { t: 'reply'; ok: true }> {
+		const id = `w${++this.next}`;
+		return new Promise((resolve, reject) => {
+			const timer = setTimeout(() => {
+				this.pending.delete(id);
+				reject(new BridgeError('timeout', 'The app did not answer.'));
+			}, this.timeoutMs);
+			this.pending.set(id, {
+				resolve: (reply) => (reply.ok ? resolve(reply) : reject(new BridgeError(reply.code, reply.message))),
+				reject,
+				timer,
+			});
+			this.post({ v: 1, ...body, id } as PageMessage);
+		});
+	}
+
+	private receive(data: unknown): void {
+		const m = parseAppMessage(data);
+		if (!m) return;
+		if (m.t !== 'reply') {
+			this.onMessage(m);
+			return;
+		}
+		const waiting = this.pending.get(m.id);
+		if (!waiting) return;
+		this.pending.delete(m.id);
+		clearTimeout(waiting.timer);
+		waiting.resolve(m);
+	}
+}

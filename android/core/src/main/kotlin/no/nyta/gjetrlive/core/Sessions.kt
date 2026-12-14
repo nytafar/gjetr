@@ -16,8 +16,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -164,6 +168,14 @@ class Sessions internal constructor(private val scope: CoroutineScope, private v
     inner class Session internal constructor(val addr: String, private val turns: Int) {
         private val mutable = MutableStateFlow(SessionUi(addr))
         val state: StateFlow<SessionUi> = mutable.asStateFlow()
+        private val appliedFrames = MutableSharedFlow<HostMessage>(extraBufferCapacity = 256, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+        /**
+         * Each `session.snapshot`, `session.patch` and `session.page` once it is in [state], in order: what the
+         * web native view (design 07, F2) is sent. A collector that falls behind loses the oldest, sees a
+         * rev hole and asks for the session again ([SessionView.toSnapshot]).
+         */
+        val applied: SharedFlow<HostMessage> = appliedFrames.asSharedFlow()
         internal var refs = 0
         internal var linger: Job? = null
         internal var openReqId: String? = null
@@ -205,6 +217,7 @@ class Sessions internal constructor(private val scope: CoroutineScope, private v
                     replacedKey = if (rotated) old else replacedKey,
                 )
             }
+            appliedFrames.tryEmit(m)
         }
 
         internal suspend fun patch(m: HostMessage.SessionPatch) {
@@ -216,6 +229,7 @@ class Sessions internal constructor(private val scope: CoroutineScope, private v
                 return
             }
             set { copy(view = next) }
+            appliedFrames.tryEmit(m)
         }
 
         /**
@@ -240,6 +254,14 @@ class Sessions internal constructor(private val scope: CoroutineScope, private v
             } catch (e: RequestException) {
                 if (row) set { copy(local = local.map { if (it.promptId == promptId) it.copy(error = errorText(e)) else it }) }
                 throw e
+            }
+        }
+
+        /** Opens it again after the host refused or closed it («Try again»); a live session is left as it is. */
+        fun retry() {
+            scope.launch {
+                val phase = state.value.phase
+                if (phase is SessionPhase.Failed || phase is SessionPhase.Closed) reopen()
             }
         }
 
@@ -285,7 +307,10 @@ class Sessions internal constructor(private val scope: CoroutineScope, private v
                 val page = port.request(REQUEST_TIMEOUT_MS) {
                     ClientMessage.SessionEarlier(it, view.sessionKey, first.id, EARLIER_TURNS)
                 } as HostMessage.SessionPage
-                scope.async { set { copy(view = this.view?.let { v -> SessionReducer.paged(v, page) }, loadingEarlier = false) } }.await()
+                scope.async {
+                    set { copy(view = this.view?.let { v -> SessionReducer.paged(v, page) }, loadingEarlier = false) }
+                    appliedFrames.tryEmit(page)
+                }.await()
             } catch (e: RequestException) {
                 set { copy(loadingEarlier = false) }
                 throw e

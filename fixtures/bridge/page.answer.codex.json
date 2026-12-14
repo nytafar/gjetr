@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "t": "answer",
+  "id": "w1",
+  "requestId": "r",
+  "answer": {
+    "t": "codex",
+    "decision": "accept"
+  }
+}

@@ -123,6 +123,13 @@ android {
     }
 }
 
+// The native view's bridge (design 07, F2) is checked against fixtures/bridge, which the page's tests share.
+val bridgeFixtures = rootDir.resolve("../fixtures/bridge")
+tasks.withType<Test>().configureEach {
+    systemProperty("gjetr.bridgeFixtures", bridgeFixtures.absolutePath)
+    inputs.dir(bridgeFixtures).withPropertyName("bridgeFixtures")
+}
+
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)

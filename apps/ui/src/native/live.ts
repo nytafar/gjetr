@@ -1,0 +1,343 @@
+// The native view against the real host (design 07, F2): a session model the plugin's surface reads, fed by
+// the bridge, and the senders it acts through. The surface, the waiting card, the queue and the prompt box
+// are the plugin's own; what is here is the seam: `SessionModelView` over the host's session (adapter.ts),
+// and `PromptSender`, `WaitingResponder`, `KeySender` and `SessionSettingsSender` over the bridge.
+import type { PendingRequest as HostRequest, PromptRow } from '@gjetr-live/conversation';
+import type { AgentVocabulary } from '@plugin/agents/format';
+import type { ConversationState, SessionInfo, Turn } from '@plugin/native/conversation';
+import type { PendingRequest, WaitingAnswer, WaitingResponder } from '@plugin/native/pendingRequest';
+import { PromptHeldBack, type KeySender, type PromptSender, type PromptSendOptions } from '@plugin/native/promptSender';
+import type { SessionChange, SessionHandleOf, SessionModels, SessionModelView } from '@plugin/native/sessionModel';
+import type { BlockKind } from '@plugin/native/sessionWatcher';
+import type { SessionSetting, SessionSettingsSender, SettingChoice, SettingQuestion } from '@plugin/native/sessionSettings';
+import type { AgentStatus } from '@plugin/herdr/types.gen';
+import { agentStatus, hostAnswer, pluginInfo, TurnCache, waitingFacts, withPendingInput, type WaitingFacts } from './adapter';
+import { BridgeError, type AppMessage, type Attention, type BridgeClient, type SessionPhase } from './bridge';
+import { HostSession } from './hostSession';
+
+/** The vocabulary each agent is shown with: the plugin's Claude format and its Codex vocabulary. */
+export interface Vocabularies {
+	claude: AgentVocabulary;
+	codex: AgentVocabulary;
+}
+
+/** Why the view has nothing to show, in words for the failure line; null while it has (or is opening). */
+function phaseProblem(phase: SessionPhase, code: string, message: string): string | null {
+	if (phase === 'closed') return message ? `The session ended (${message}). Open the terminal to see the agent.` : 'The session ended. Open the terminal to see the agent.';
+	if (phase === 'failed') return message ? `This session cannot be shown here: ${message}` : `This session cannot be shown here (${code || 'unavailable'}).`;
+	return null;
+}
+
+/** One agent's session from the host, as the plugin's session model. */
+export class LiveSession implements SessionModelView {
+	readonly host = new HostSession();
+	private readonly turns = new TurnCache();
+	private readonly listeners = new Set<(change: SessionChange) => void>();
+	state: ConversationState = { turns: [], raw: {} };
+	phase: SessionPhase = 'opening';
+	private phaseCode = '';
+	private phaseMessage = '';
+	attention: Attention | null = null;
+	link = false;
+	loadingEarlier = false;
+	private facts: WaitingFacts = waitingFacts(null);
+	private blockClaim: string | null = null;
+	private lastPendingId: string | null = null;
+	/** Asks the app for the session as it holds it (a broken rev chain), or to open it again (Try again). */
+	onResync: () => void = () => {};
+	onLoadEarlier: () => void = () => {};
+
+	constructor(private readonly vocabularies: Vocabularies) {}
+
+	get view() {
+		return this.host.view;
+	}
+	get format(): AgentVocabulary | null {
+		const agent = this.view?.agent;
+		return agent === 'codex' ? this.vocabularies.codex : agent === 'claude-code' ? this.vocabularies.claude : null;
+	}
+	get sessionInfo(): SessionInfo {
+		return this.view ? pluginInfo(this.view.info) : {};
+	}
+	get path(): string | null {
+		return this.view?.sessionKey ?? null;
+	}
+	get loaded(): boolean {
+		return this.view !== null;
+	}
+	get readProblem(): string | null {
+		return phaseProblem(this.phase, this.phaseCode, this.phaseMessage) ?? this.view?.problem ?? null;
+	}
+	get agentSession(): string {
+		return this.view?.sessionKey ?? '';
+	}
+	get agentStatus(): AgentStatus {
+		return agentStatus({ view: this.view, phase: this.phase, attention: this.attention, link: this.link });
+	}
+	get blockKind(): BlockKind | null {
+		return this.agentStatus === 'blocked' ? this.facts.blockKind : null;
+	}
+	get request(): PendingRequest | null {
+		return this.facts.request;
+	}
+	get answeredByProtocol(): boolean {
+		return this.facts.answeredByProtocol;
+	}
+	get plan(): string | null {
+		return this.facts.plan;
+	}
+	get connected(): boolean {
+		return this.link;
+	}
+	/** The host's request now, for the responder. */
+	get pending(): HostRequest | null {
+		return this.view?.pending ?? null;
+	}
+	get rows(): PromptRow[] {
+		return this.view?.rows ?? [];
+	}
+
+	claimBlock(toolUseId: string): boolean {
+		if (this.blockClaim === toolUseId) return false;
+		this.blockClaim = toolUseId;
+		return true;
+	}
+
+	retryRead(): void {
+		this.onResync();
+	}
+
+	loadEarlier(): void {
+		if (this.loadingEarlier) return;
+		this.loadingEarlier = true;
+		this.emit({ changedTurnIds: [], reset: false });
+		this.onLoadEarlier();
+	}
+
+	on(listener: (change: SessionChange) => void): () => void {
+		this.listeners.add(listener);
+		return () => this.listeners.delete(listener);
+	}
+
+	/** One message from the app. */
+	receive(m: Exclude<AppMessage, { t: 'reply' }>): void {
+		switch (m.t) {
+			case 'state': {
+				this.phase = m.phase;
+				this.phaseCode = m.code ?? '';
+				this.phaseMessage = m.message ?? '';
+				if (m.loadingEarlier === false) this.loadingEarlier = false;
+				this.emit({ changedTurnIds: [], reset: false });
+				return;
+			}
+			case 'term':
+				this.attention = m.attention;
+				this.link = m.link;
+				this.emit({ changedTurnIds: [], reset: false });
+				return;
+			case 'frame': {
+				const change = this.host.apply(m.msg);
+				if (change === 'resync') {
+					this.onResync();
+					return;
+				}
+				if (!change) return;
+				if (change.earlier) this.loadingEarlier = false;
+				this.emit({ changedTurnIds: change.changed, removedTurnIds: change.removed, reset: change.reset, ...(change.earlier ? { earlier: true } : {}) });
+				return;
+			}
+		}
+	}
+
+	/** Rebuilds the plugin's state from the host's, then tells the surface what moved. */
+	private emit(change: SessionChange): void {
+		const view = this.view;
+		const pendingNow = view?.pending?.id ?? null;
+		const pendingMoved = pendingNow !== this.lastPendingId;
+		this.lastPendingId = pendingNow;
+		this.facts = waitingFacts(view?.pending ?? null);
+		if (this.agentStatus !== 'blocked') this.blockClaim = null;
+		const agent = view?.agent ?? 'claude-code';
+		const turns: Turn[] = withPendingInput(
+			(view?.turns ?? []).map((t) => this.turns.turn(t, agent)),
+			view?.pending ?? null,
+		);
+		const earlier = view?.earlier ?? 0;
+		this.state = {
+			turns,
+			raw: {},
+			window: {
+				turns: turns.length,
+				bytes: 0,
+				earlier: typeof earlier === 'number' ? Array.from({ length: earlier }, (_, i) => `earlier:${i}`) : [],
+				weights: new Map(),
+				held: 0,
+				...(earlier === 'unknown' ? { unread: true } : {}),
+			},
+			pendingQueue: (view?.rows ?? []).filter((r) => r.state === 'in-agent').map((r) => r.text),
+		};
+		// The turn the card reads its call from changes with the request, not with a patch.
+		const last = turns.at(-1)?.id;
+		if (last && pendingMoved && !change.changedTurnIds.includes(last)) change = { ...change, changedTurnIds: [...change.changedTurnIds, last] };
+		for (const listener of [...this.listeners]) listener(change);
+	}
+}
+
+/** The registry the surface and the queue ask: one session, whatever the ids. */
+export function liveModels(model: LiveSession): SessionModels {
+	return { acquire: (): SessionHandleOf<SessionModelView> => ({ model, release: () => {} }) };
+}
+
+/** A failure in words for the prompt box and the card. */
+function readable(error: unknown): string {
+	if (error instanceof BridgeError) {
+		switch (error.code) {
+			case 'timeout':
+				return 'The phone did not hear back from the host.';
+			case 'not-open':
+				return 'The session is not open yet.';
+			case 'busy':
+				return 'The agent is busy.';
+			case 'blocked':
+				return 'The agent is waiting for an answer first.';
+			case 'request-gone':
+				return 'Already answered.';
+			case 'tap-required':
+				return 'Answer with a tap on the phone.';
+			case 'unsupported':
+				return 'The host cannot do this from the phone yet.';
+			default:
+				return error.message || error.code;
+		}
+	}
+	return error instanceof Error ? error.message : String(error);
+}
+
+const UNCONFIRMED = 'The agent has not confirmed it got this prompt.';
+
+/** How the native view reaches the host: prompts, interrupts, answers, settings. */
+export class LiveSenders implements PromptSender, WaitingResponder, KeySender {
+	/** Prompts sent from this page, by promptId: only those get "Try again" and "Send anyway" here. */
+	private readonly mine = new Map<string, string>();
+
+	constructor(
+		private readonly bridge: BridgeClient,
+		private readonly model: LiveSession,
+	) {}
+
+	async send(_paneId: string, text: string, images?: readonly unknown[], options?: PromptSendOptions): Promise<void> {
+		if (images?.length) throw new Error('Pictures cannot be sent from the phone yet.');
+		if (options?.sendAnyway) {
+			await this.queueAction(options.sendAnyway, 'send-anyway');
+			return;
+		}
+		const promptId = `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+		// A queued row goes as a new prompt, never into a running turn; the box's own send while the agent
+		// works (Send now) is taken in at the agent's next step.
+		const when = !options?.held && this.model.agentStatus === 'working' ? 'steer' : 'now';
+		this.mine.set(promptId, text);
+		try {
+			await this.bridge.request({ t: 'prompt', promptId, text, when });
+		} catch (error) {
+			this.mine.delete(promptId);
+			if (options?.held && error instanceof BridgeError && (error.code === 'busy' || error.code === 'blocked')) throw new PromptHeldBack(readable(error));
+			throw new Error(readable(error));
+		}
+	}
+
+	imagesUnavailable(): string {
+		return 'the phone cannot send pictures to agents yet';
+	}
+
+	async interrupt(): Promise<void> {
+		try {
+			await this.bridge.request({ t: 'interrupt' });
+		} catch (error) {
+			throw new Error(readable(error));
+		}
+	}
+
+	canInterrupt(): boolean {
+		return this.model.view !== null;
+	}
+
+	unconfirmed(): { message: string; intentId: string } | null {
+		const row = this.model.rows.find((r) => (r.state === 'unconfirmed' || r.state === 'failed') && this.mine.has(r.promptId));
+		if (!row) return null;
+		return { message: row.state === 'failed' ? (row.error ?? 'The prompt could not be sent.') : UNCONFIRMED, intentId: row.promptId };
+	}
+
+	delivered(_paneId: string, intentId: string): { text: string } | null {
+		const text = this.mine.get(intentId);
+		if (text === undefined || this.model.rows.some((r) => r.promptId === intentId)) return null;
+		return { text };
+	}
+
+	async recheck(_paneId: string, intentId: string): Promise<boolean> {
+		await this.queueAction(intentId, 'retry');
+		return !this.model.rows.some((r) => r.promptId === intentId && (r.state === 'unconfirmed' || r.state === 'failed'));
+	}
+
+	private async queueAction(promptId: string, action: 'retry' | 'send-anyway'): Promise<void> {
+		try {
+			await this.bridge.request({ t: 'queue', promptId, action });
+		} catch (error) {
+			throw new Error(readable(error));
+		}
+	}
+
+	/** The waiting card's answer, in the host's terms, for the request waiting now. */
+	async respond(_paneId: string, requestId: string, answer: WaitingAnswer): Promise<void> {
+		const pending = this.model.pending;
+		if (!pending || pending.id !== requestId) throw new Error('Already answered.');
+		const wire = hostAnswer(answer, pending);
+		if (!wire) throw new Error('The host cannot take this answer from the phone.');
+		let reply;
+		try {
+			reply = await this.bridge.request({ t: 'answer', requestId, answer: wire });
+		} catch (error) {
+			throw new Error(readable(error));
+		}
+		const answered = reply.answered;
+		if (!answered || answered.ok || answered.outcome === 'gone') return;
+		throw new Error(answered.error || (answered.outcome === 'refused' ? 'The agent refused the answer.' : 'The answer may not have arrived.'));
+	}
+
+	/** The one key press the plugin's card makes itself: the trust prompt's, which the host answers. */
+	async sendKeys(_paneId: string, keys: readonly string[]): Promise<void> {
+		const pending = this.model.pending;
+		if (keys.join(' ') !== 'Down Enter' || pending?.kind !== 'trust') throw new Error('Answer this in the terminal.');
+		try {
+			await this.bridge.request({ t: 'answer', requestId: pending.id, answer: { t: 'trust' } });
+		} catch (error) {
+			throw new Error(readable(error));
+		}
+	}
+
+	/** The pickers under the prompt box, for the settings the host lets the phone change; null for none. */
+	settings(): SessionSettingsSender | null {
+		const info = this.model.view?.info;
+		if (!info) return null;
+		const pickers = { model: info.model, effort: info.effort, mode: info.mode } as const;
+		const settings = (Object.keys(pickers) as SessionSetting[]).filter((s) => pickers[s]?.enabled);
+		if (!settings.length) return null;
+		const set = async (setting: SessionSetting, value: string, ask?: (q: SettingQuestion) => Promise<boolean>) => {
+			const confirm = pickers[setting]?.confirm?.[value];
+			if (confirm && ask && !(await ask({ title: 'Change it?', body: confirm, confirm: 'Yes, change it', cancel: 'Cancel' }))) return;
+			try {
+				await this.bridge.request({ t: 'setting', setting, value });
+			} catch (error) {
+				throw new Error(readable(error));
+			}
+		};
+		return {
+			scopes: ['session'],
+			settings,
+			midTurn: true,
+			choices: (_paneId, setting): readonly SettingChoice[] | null => pickers[setting]?.options.map((o) => ({ value: o.id, label: o.label })) ?? null,
+			setModel: (_paneId, model, _scope, ask) => set('model', model, ask),
+			setEffort: (_paneId, effort) => set('effort', effort),
+			setMode: (_paneId, mode, ask) => set('mode', mode, ask),
+		};
+	}
+}

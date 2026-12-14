@@ -1,19 +1,58 @@
 // The plugin's native view (`native/surface.ts`: turns, waiting card, queue, prompt box, session bar) on a
 // plain page. The plugin's source is imported by path and not changed; `obsidian` resolves to ./obsidian-shim.
-// What stands in for the host here: a session model fed from the fixture through the plugin's real reducer,
-// and senders that only log.
+//
+// Two modes:
+// - `?live=1` (the phone app, design 07 F2): an agent's real session from the host, through the app's
+//   bridge (bridge.ts, live.ts). The app injects `window.gjetrBridge` for its own origin only.
+// - otherwise the fixture (the gallery, F0's preview): a made-up session folded by the plugin's real
+//   reducer, and senders that only show what they would do.
 import './dom-polyfill';
 import type { App } from 'obsidian';
 import { Notice } from 'obsidian';
-import { NativePaneSurface } from '@plugin/native/surface';
+import { NativePaneSurface, type NativePaneSurfaceOptions } from '@plugin/native/surface';
 import { emptyTranscript, reduce, type TranscriptState } from '@plugin/agents/claude/transcript';
 import { agentFormat } from '@plugin/agents/format';
+import { CODEX_VOCABULARY } from '@plugin/agents/codex/vocabulary';
+import { PromptQueues } from '@plugin/native/promptQueue';
+import { deviceQueueStore } from '@plugin/mobile/queueStore';
 import type { SessionChange, SessionHandleOf, SessionModels, SessionModelView } from '@plugin/native/sessionModel';
 import type { PromptBoxStyle } from '@plugin/native/composerLook';
 import { transcript } from './fixture';
+import { BridgeClient, type BridgePort } from './bridge';
+import { LiveSenders, LiveSession, liveModels } from './live';
 
 const params = new URLSearchParams(location.search);
 const format = agentFormat('claude');
+
+// As much of `App` as the surface reads: device-local storage, the vault's name and config, link opening.
+const app = {
+	workspace: {
+		openLinkText: (link: string) => new Notice(`Would open ${link}`),
+		on: () => ({}),
+		offref: () => {},
+		getLeaf: () => null,
+	},
+	vault: { getName: () => 'gjetr-live', getConfig: () => true, on: () => ({}), offref: () => {}, getAbstractFileByPath: () => null },
+	metadataCache: { getFirstLinkpathDest: () => null, getFileCache: () => null },
+	loadLocalStorage: (key: string) => localStorage.getItem(key),
+	saveLocalStorage: (key: string, value: unknown) => (value == null ? localStorage.removeItem(key) : localStorage.setItem(key, String(value))),
+} as unknown as App;
+
+/** What both modes give the surface alike: the phone's choices in the plugin's mobile half (`mobile/nativeSurface.ts`). */
+const phone = {
+	app,
+	onStatus: () => undefined,
+	combineModelEffort: true,
+	sendIcon: 'corner-down-left',
+	iconsOnly: true,
+	composer: () => ({ boxStyle: (params.get('box') as PromptBoxStyle) ?? 'rounded', readout: 'gauge' as const }),
+	returnKey: () => 'auto' as const,
+	autoTrustFolders: () => false,
+	presentation: () => 'highlight' as const,
+	notify: (message: string) => void new Notice(message),
+} satisfies Partial<NativePaneSurfaceOptions>;
+
+const host = document.getElementById('session')!;
 
 class FixtureModel implements SessionModelView {
 	state: TranscriptState = emptyTranscript();
@@ -46,60 +85,33 @@ class FixtureModel implements SessionModelView {
 	}
 }
 
-const model = new FixtureModel();
-const models: SessionModels = {
-	acquire: (): SessionHandleOf<SessionModelView> => ({ model, release: () => {} }),
-};
-
-// As much of `App` as the surface reads: device-local storage, the vault's name and config, link opening.
-const app = {
-	workspace: {
-		openLinkText: (link: string) => new Notice(`Would open ${link}`),
-		on: () => ({}),
-		offref: () => {},
-		getLeaf: () => null,
-	},
-	vault: { getName: () => 'gjetr-live', getConfig: () => true, on: () => ({}), offref: () => {}, getAbstractFileByPath: () => null },
-	metadataCache: { getFirstLinkpathDest: () => null, getFileCache: () => null },
-	loadLocalStorage: (key: string) => localStorage.getItem(key),
-	saveLocalStorage: (key: string, value: unknown) => (value == null ? localStorage.removeItem(key) : localStorage.setItem(key, String(value))),
-} as unknown as App;
-
-const host = document.getElementById('session')!;
-const surface = new NativePaneSurface({
-	app,
-	identity: { paneId: 't7', mode: 'control', endpointId: 'spike' },
-	onStatus: () => undefined,
-	models,
-	// The phone's choices in the plugin's mobile half (`mobile/nativeSurface.ts`).
-	combineModelEffort: true,
-	sendIcon: 'corner-down-left',
-	iconsOnly: true,
-	composer: () => ({ boxStyle: (params.get('box') as PromptBoxStyle) ?? 'rounded', readout: 'gauge' }),
-	returnKey: () => 'auto',
-	sender: {
-		send: async (_pane, text) => {
-			new Notice(`Sent: ${text}`);
+async function startFixture(): Promise<void> {
+	const model = new FixtureModel();
+	const models: SessionModels = {
+		acquire: (): SessionHandleOf<SessionModelView> => ({ model, release: () => {} }),
+	};
+	const surface = new NativePaneSurface({
+		...phone,
+		identity: { paneId: 't7', mode: 'control', endpointId: 'spike' },
+		models,
+		sender: {
+			send: async (_pane, text) => {
+				new Notice(`Sent: ${text}`);
+			},
 		},
-	},
-	keySender: { sendKeys: async () => {} },
-	// The pickers under the prompt box: a host that takes every change, so their menus open.
-	sessionSettings: () => ({
-		scopes: ['session'],
-		settings: ['model', 'effort', 'mode'],
-		midTurn: true,
-		setModel: async (_pane, value) => void new Notice(`Model → ${value}`),
-		setEffort: async (_pane, value) => void new Notice(`Effort → ${value}`),
-		setMode: async (_pane, value) => void new Notice(`Mode → ${value}`),
-	}),
-	openInTerminal: () => new Notice('Would switch to Terminal'),
-	autoTrustFolders: () => false,
-	presentation: () => 'highlight',
-	vaultPath: () => '/home/dev/code/gjetr-live',
-	notify: (message) => new Notice(message),
-});
-
-async function start(): Promise<void> {
+		keySender: { sendKeys: async () => {} },
+		// The pickers under the prompt box: a host that takes every change, so their menus open.
+		sessionSettings: () => ({
+			scopes: ['session'],
+			settings: ['model', 'effort', 'mode'],
+			midTurn: true,
+			setModel: async (_pane, value) => void new Notice(`Model → ${value}`),
+			setEffort: async (_pane, value) => void new Notice(`Effort → ${value}`),
+			setMode: async (_pane, value) => void new Notice(`Mode → ${value}`),
+		}),
+		openInTerminal: () => new Notice('Would switch to Terminal'),
+		vaultPath: () => '/home/dev/code/gjetr-live',
+	});
 	await surface.attach(host);
 	// The whole file first, as a first read; `?stream=1` holds the last lines back and adds them as a tail.
 	// `?rounds=N` repeats the session N times, for a long one.
@@ -110,10 +122,50 @@ async function start(): Promise<void> {
 		await new Promise((r) => setTimeout(r, 800));
 		model.feed([l]);
 	}
-	document.documentElement.dataset.ready = '1';
 }
 
-start().catch((error: unknown) => {
-	document.documentElement.dataset.error = String(error);
-	console.error(error);
-});
+/** The agent's session from the host, through the app. */
+async function startLive(port: BridgePort): Promise<void> {
+	const model = new LiveSession({ claude: format!, codex: CODEX_VOCABULARY });
+	const bridge = new BridgeClient(port, (m) => model.receive(m));
+	const senders = new LiveSenders(bridge, model);
+	model.onResync = () => bridge.post({ v: 1, t: 'resync' });
+	model.onLoadEarlier = () => {
+		bridge.request({ t: 'earlier' }).catch((error: unknown) => {
+			model.receive({ v: 1, t: 'state', phase: model.phase, loadingEarlier: false });
+			new Notice(error instanceof Error ? error.message : String(error));
+		});
+	};
+	const models = liveModels(model);
+	// The plugin's queue (#159): a prompt written while the agent works waits as a row and goes when the
+	// turn ends. Kept in this page's storage, so a row outlives the view being closed.
+	const queues = new PromptQueues({ models, sender: () => senders, notify: phone.notify, store: deviceQueueStore(app, 'gjetr-live') });
+	const addr = params.get('addr') ?? 'agent';
+	const surface = new NativePaneSurface({
+		...phone,
+		identity: { paneId: addr, mode: 'control', endpointId: 'host' },
+		models,
+		queues,
+		sender: senders,
+		keySender: senders,
+		responder: senders,
+		sessionSettings: () => senders.settings(),
+		openInTerminal: () => bridge.post({ v: 1, t: 'terminal' }),
+		vaultPath: () => model.view?.info.cwd ?? '',
+	});
+	await surface.attach(host);
+	bridge.ready();
+}
+
+const port = (window as unknown as { gjetrBridge?: BridgePort }).gjetrBridge;
+const start = params.get('live') ? (port ? startLive(port) : Promise.reject(new Error('This page needs the Gjetr app: the bridge is missing.'))) : startFixture();
+start.then(
+	() => {
+		document.documentElement.dataset.ready = '1';
+	},
+	(error: unknown) => {
+		document.documentElement.dataset.error = String(error);
+		console.error(error);
+		host.textContent = String(error instanceof Error ? error.message : error);
+	},
+);

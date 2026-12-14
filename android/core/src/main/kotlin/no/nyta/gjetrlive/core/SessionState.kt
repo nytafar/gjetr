@@ -22,6 +22,20 @@ data class SessionView(
 ) {
     fun turn(id: String): Turn? = turns.firstOrNull { it.id == id }
 
+    /** The session as one `session.snapshot` (no reqId): what a client that joins late is sent first. */
+    fun toSnapshot(): HostMessage.SessionSnapshot = HostMessage.SessionSnapshot(
+        sessionKey = sessionKey,
+        addr = addr,
+        agent = agent,
+        rev = rev,
+        info = info,
+        turns = turns,
+        earlier = earlier,
+        pending = Opt.of(pending),
+        rows = rows,
+        problem = problem,
+    )
+
     companion object {
         fun of(m: HostMessage.SessionSnapshot) = SessionView(
             sessionKey = m.sessionKey,

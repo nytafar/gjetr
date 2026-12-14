@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "t": "state",
+  "phase": "failed",
+  "code": "no-session",
+  "message": "The session hook is not installed.",
+  "loadingEarlier": false
+}

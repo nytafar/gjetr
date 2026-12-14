@@ -14,6 +14,8 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -23,6 +25,7 @@ import no.nyta.gjetrlive.core.CallClient
 import no.nyta.gjetrlive.core.ClientState
 import no.nyta.gjetrlive.core.Feature
 import no.nyta.gjetrlive.core.Term
+import no.nyta.gjetrlive.phone.hybrid.WebSessionPane
 import no.nyta.gjetrlive.phone.session.AgentTab
 import no.nyta.gjetrlive.phone.session.SessionPane
 
@@ -39,6 +42,7 @@ fun agentTab(term: Term?, picked: AgentTab?, sessionFeature: Boolean): AgentTab 
 @Composable
 fun AgentPane(client: CallClient, state: ClientState, addr: String?, lineId: String?, tocOpen: Boolean, onTocClose: () -> Unit) {
     val memory = LocalContext.current.graph.okt
+    val viewEngine by LocalContext.current.graph.settings.viewEngine.collectAsState()
     val term = addr?.let { state.workspace?.term(it) }
     val sessionFeature = Feature.SESSION.wire in state.hostFeatures
     val tab = agentTab(term, addr?.let { memory.tab(it) }, sessionFeature)
@@ -63,7 +67,9 @@ fun AgentPane(client: CallClient, state: ClientState, addr: String?, lineId: Str
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 16.dp))
             }
         }
-        if (tab == AgentTab.SESSION && addr != null) {
+        if (tab == AgentTab.SESSION && addr != null && viewEngine == NativeViewEngine.WEB) {
+            WebSessionPane(client, state, addr, onOpenTerminal = { memory.setTab(addr, AgentTab.TERMINAL) })
+        } else if (tab == AgentTab.SESSION && addr != null) {
             SessionPane(
                 client, state, addr, lineId ?: term?.lineId, memory, tocOpen, onTocClose,
                 onOpenTerminal = { memory.setTab(addr, AgentTab.TERMINAL) },

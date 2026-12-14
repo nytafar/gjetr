@@ -6,10 +6,12 @@
   "description": "The phone UI as web pages. For now a design gallery: tokens, the lists, the top bar, and the Gjetr plugin's native view behind an `obsidian` stand-in.",
   "scripts": {
     "build": "node build.mjs",
-    "shot": "node build.mjs && node shot.mjs"
+    "shot": "node build.mjs && node shot.mjs",
+    "live": "node build.mjs && node live.mjs"
   },
   "devDependencies": {
     "@xterm/addon-unicode11": "0.8.0",
+    "dompurify": "^3.5.1",
     "esbuild": "*",
     "lucide": "^0.469.0",
     "marked": "^15.0.0"

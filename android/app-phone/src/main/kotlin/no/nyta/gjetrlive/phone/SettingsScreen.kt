@@ -83,6 +83,7 @@ fun SettingsScreen(state: ClientState, onBack: () -> Unit, onHybridPreview: () -
     val assist by graph.settings.assist.collectAsState()
     val machine by graph.settings.machine.collectAsState()
     val engine by graph.settings.engine.collectAsState()
+    val viewEngine by graph.settings.viewEngine.collectAsState()
     var resumed by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumed++ }
     val assistant = remember(resumed) { isAssistant(context) }
@@ -119,6 +120,11 @@ fun SettingsScreen(state: ClientState, onBack: () -> Unit, onHybridPreview: () -
             Section(stringResource(R.string.settings_terminal_engine)) {
                 for (e in TerminalEngine.entries) Choice(e.label, engine == e) { graph.settings.setEngine(e) }
                 Text(stringResource(R.string.settings_terminal_engine_help), style = MaterialTheme.typography.bodySmall)
+            }
+            Section(stringResource(R.string.settings_view_engine)) {
+                Choice(stringResource(R.string.view_engine_web), viewEngine == NativeViewEngine.WEB) { graph.settings.setViewEngine(NativeViewEngine.WEB) }
+                Choice(stringResource(R.string.view_engine_classic), viewEngine == NativeViewEngine.CLASSIC) { graph.settings.setViewEngine(NativeViewEngine.CLASSIC) }
+                Text(stringResource(R.string.settings_view_engine_help), style = MaterialTheme.typography.bodySmall)
             }
             Section(stringResource(R.string.settings_lists)) {
                 Text(stringResource(R.string.settings_default_machine), style = MaterialTheme.typography.titleSmall)

@@ -9,6 +9,9 @@ import kotlinx.coroutines.flow.asStateFlow
 /** What the assistant gesture (and ACTION_ASSIST) does. */
 enum class AssistAction { CALL_COS, OPEN_APP }
 
+/** What draws an agent's session view (design 07): the app's own Compose view, or the plugin's in a WebView (F2). */
+enum class NativeViewEngine { CLASSIC, WEB }
+
 /**
  * The phone's own choices, in app-private SharedPreferences. The machine filter is one value: the
  * chips in the workspace drawer change it, and they are remembered between sessions;
@@ -20,6 +23,7 @@ class PhoneSettings(context: Context) {
         const val KEY_MACHINE = "machine"
         const val KEY_ASSIST = "assist"
         const val KEY_ENGINE = "terminal_engine"
+        const val KEY_VIEW_ENGINE = "native_view_engine"
     }
 
     private val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -38,6 +42,15 @@ class PhoneSettings(context: Context) {
     fun setEngine(engine: TerminalEngine) {
         prefs.edit { putString(KEY_ENGINE, engine.name) }
         mutableEngine.value = engine
+    }
+
+    private val mutableViewEngine = MutableStateFlow(enumOr(prefs.getString(KEY_VIEW_ENGINE, null), NativeViewEngine.CLASSIC))
+    /** Which view draws an agent's session (Settings → Native view engine); Classic until the web one has proved itself. */
+    val viewEngine: StateFlow<NativeViewEngine> = mutableViewEngine.asStateFlow()
+
+    fun setViewEngine(engine: NativeViewEngine) {
+        prefs.edit { putString(KEY_VIEW_ENGINE, engine.name) }
+        mutableViewEngine.value = engine
     }
 
     fun setMachine(machine: String?) {

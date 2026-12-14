@@ -1,0 +1,203 @@
+{
+  "v": 1,
+  "t": "frame",
+  "msg": {
+    "v": 1,
+    "t": "session.patch",
+    "sessionKey": "claude:s",
+    "rev": 13,
+    "turns": [
+      {
+        "id": "u-0002",
+        "head": {
+          "live": false,
+          "outcome": "completed",
+          "endedAt": "2026-12-12T10:03:00.000Z",
+          "workedMs": 60000
+        },
+        "set": [
+          {
+            "key": "text:msg_9",
+            "t": "text",
+            "md": "All green."
+          }
+        ],
+        "drop": [
+          "g:toolu_8"
+        ],
+        "order": [
+          "g:toolu_9",
+          "text:msg_9"
+        ]
+      },
+      {
+        "full": {
+          "id": "u-0003",
+          "n": 3,
+          "prompt": null,
+          "items": [
+            {
+              "key": "text:a",
+              "t": "text",
+              "md": "xxxxxxxxxx",
+              "cut": {
+                "omitted": 120
+              }
+            },
+            {
+              "key": "thinking:b",
+              "t": "thinking",
+              "md": null
+            },
+            {
+              "key": "sources:c",
+              "t": "sources",
+              "query": "zod partialRecord",
+              "links": [
+                {
+                  "url": "https://zod.dev/api",
+                  "title": "Zod API"
+                }
+              ]
+            },
+            {
+              "key": "steer:d",
+              "t": "steer",
+              "text": "also check the styles",
+              "spoken": true
+            },
+            {
+              "key": "notice:e",
+              "t": "notice",
+              "text": "The issues are being filed.",
+              "tone": "recap",
+              "at": "2026-12-12T10:03:00.000Z"
+            },
+            {
+              "key": "compaction:f",
+              "t": "compaction",
+              "md": null,
+              "trigger": "auto",
+              "preTokens": 170000,
+              "postTokens": 9000
+            },
+            {
+              "key": "shell:g",
+              "t": "shell",
+              "command": "git status",
+              "stdout": "On branch main",
+              "stderr": ""
+            },
+            {
+              "key": "todo:h",
+              "t": "todo",
+              "explanation": "Plan",
+              "items": [
+                {
+                  "text": "Write test",
+                  "status": "completed"
+                },
+                {
+                  "text": "Fix parser",
+                  "status": "in_progress"
+                }
+              ]
+            },
+            {
+              "key": "asked:i",
+              "t": "asked",
+              "dismissed": false,
+              "questions": [
+                {
+                  "header": "Lib",
+                  "question": "Which library?",
+                  "options": [
+                    "zod",
+                    "valibot"
+                  ],
+                  "chosen": [
+                    "zod"
+                  ]
+                }
+              ]
+            },
+            {
+              "key": "plan:j",
+              "t": "plan",
+              "md": "1. Do it",
+              "outcome": "rejected",
+              "feedback": "smaller steps"
+            },
+            {
+              "key": "diff:k",
+              "t": "diff",
+              "unified": "diff --git a/pf.txt b/pf.txt\n+hello\n",
+              "files": [
+                "pf.txt"
+              ]
+            },
+            {
+              "key": "image:l",
+              "t": "image",
+              "mediaType": "image/png",
+              "ref": "img-1"
+            },
+            {
+              "key": "g:m",
+              "t": "tools",
+              "state": "waiting",
+              "counts": {
+                "other": 1,
+                "mcp": 1
+              },
+              "failed": 0,
+              "more": 3,
+              "calls": [
+                {
+                  "id": "m",
+                  "kind": "other",
+                  "name": "collabAgentToolCall",
+                  "title": "collabAgentToolCall",
+                  "status": "unknown",
+                  "raw": "{\"type\":\"collabAgentToolCall\"}"
+                },
+                {
+                  "id": "n",
+                  "kind": "agent",
+                  "name": "Task",
+                  "title": "Explore the repo",
+                  "status": "running",
+                  "subagent": {
+                    "label": "Explore",
+                    "running": true,
+                    "calls": 4,
+                    "latest": "Read src/a.ts"
+                  }
+                },
+                {
+                  "id": "o",
+                  "kind": "mcp",
+                  "name": "mcpToolCall",
+                  "title": "github · search",
+                  "status": "declined",
+                  "continues": "n"
+                }
+              ]
+            }
+          ],
+          "live": false,
+          "outcome": "aborted",
+          "waitedMs": 18000,
+          "backgroundRunning": 1
+        }
+      }
+    ],
+    "removed": [
+      "u-0000"
+    ],
+    "rows": [],
+    "pending": null,
+    "earlier": 2,
+    "problem": null
+  }
+}

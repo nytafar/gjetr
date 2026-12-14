@@ -9,7 +9,7 @@
 //   --app: what the phone app bundles into its APK (Gradle runs this): minified, no source maps, and a
 //   missing plugin is an error instead of a warning. --out: where to write (default dist/).
 import { build } from 'esbuild';
-import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
@@ -84,12 +84,46 @@ for (const [page, title, panel] of PAGES) {
 	);
 }
 
+/**
+ * `gjetr:icons`, the icons the stand-in's `setIcon` can draw: only the Lucide icons whose names appear as string
+ * literals in the plugin's source or ours, not the whole set (1,700 icons, half the bundle before). An id built
+ * at runtime that is not a literal anywhere would be missing; `setIcon` marks such an element
+ * (`data-missing-icon`), and `live.mjs` fails on one.
+ */
+async function iconModule() {
+	const { icons } = await import('lucide');
+	const kebab = (n) => n.replace(/([a-z0-9])([A-Z])/g, '$1-$2').replace(/([a-zA-Z])([0-9])/g, '$1-$2').toLowerCase();
+	const byId = new Map(Object.keys(icons).map((n) => [kebab(n), n]));
+	const sources = async (dir) => {
+		const out = [];
+		for (const e of await readdir(dir, { withFileTypes: true })) {
+			if (e.isDirectory()) out.push(...(await sources(join(dir, e.name))));
+			else if (e.name.endsWith('.ts')) out.push(join(dir, e.name));
+		}
+		return out;
+	};
+	const used = new Map();
+	for (const f of [...(await sources(join(plugin, 'src'))), ...(await sources(join(here, 'src/native')))]) {
+		for (const m of (await readFile(f, 'utf8')).matchAll(/['"`]([a-z0-9]+(?:-[a-z0-9]+)*)['"`]/g)) if (byId.has(m[1])) used.set(m[1], byId.get(m[1]));
+	}
+	const sorted = [...used].sort(([a], [b]) => a.localeCompare(b));
+	return `import { ${[...new Set(sorted.map(([, n]) => n))].join(', ')} } from 'lucide';\nexport const icons = {\n${sorted.map(([id, n]) => `\t'${id}': ${n},`).join('\n')}\n};\n`;
+}
+const icons = {
+	name: 'gjetr-icons',
+	setup(b) {
+		b.onResolve({ filter: /^gjetr:icons$/ }, () => ({ path: 'gjetr:icons', namespace: 'gjetr-icons' }));
+		b.onLoad({ filter: /.*/, namespace: 'gjetr-icons' }, async () => ({ contents: await iconModule(), loader: 'js', resolveDir: here }));
+	},
+};
+
 if (hasPlugin) {
 	const result = await build({
 		...common,
 		entryPoints: ['src/native/main.ts'],
 		outfile: join(dist, 'app.js'),
 		metafile: true,
+		plugins: [icons],
 		// The plugin loads Node and Electron on demand, behind `Platform.isDesktop` (its `nodeOnDemand.ts`). Left
 		// external as in its own build: on a phone those `require`s are never reached.
 		external: ['electron', 'node:*', ...builtinModules],

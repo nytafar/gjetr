@@ -2,6 +2,8 @@ package no.nyta.gjetrlive.core
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -174,6 +176,35 @@ class SessionsClientTest {
         r.conn.deliver(HostMessage.Ack("id2"))
         runCurrent()
         assertNull(r.client.state.value.lastError)
+    }
+
+    @Test
+    fun `applied passes on each frame once it is in the state, and toSnapshot gives the view back`() = runTest {
+        val r = rig()
+        val s = async { r.client.sessions.open("t7") }
+        runCurrent()
+        val session = s.await()
+        val seen = mutableListOf<HostMessage>()
+        backgroundScope.launch { session.applied.collect { seen += it } }
+        runCurrent()
+        val first = snap("id1", turns = listOf(turn("u4", 4)))
+        r.conn.deliver(first)
+        r.conn.deliver(HostMessage.SessionPatch("codex:b:th", 2, turns = listOf(TurnPatch.Full(turn("u5", 5)))))
+        r.conn.deliver(HostMessage.SessionPatch("codex:b:th", 7)) // a hole: not passed on
+        runCurrent()
+        assertEquals(listOf("session.snapshot", "session.patch"), seen.map { Protocol.encodeHost(it)["t"]!!.jsonPrimitive.content })
+        val view = SessionView.of(first)
+        val again = SessionReducer.patched(view, seen[1] as HostMessage.SessionPatch)!!.toSnapshot()
+        assertEquals(listOf("u4", "u5"), again.turns.map { it.id })
+        assertEquals(2, again.rev)
+        assertNull(again.reqId)
+
+        val e = async { session.earlier() }
+        runCurrent()
+        r.conn.deliver(HostMessage.SessionPage("id3", "codex:b:th", listOf(turn("u3", 3)), Earlier.Count(0)))
+        runCurrent()
+        e.await()
+        assertTrue(seen.last() is HostMessage.SessionPage)
     }
 
     @Test

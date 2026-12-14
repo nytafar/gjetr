@@ -83,8 +83,8 @@ import kotlin.math.roundToInt
 private const val TAG = "HybridPreview"
 
 /** The page's surface (`--gj-surface` in apps/ui tokens.css), behind the bars so the edges match the page. */
-private val SURFACE_NATT = Color(0xFF18191C)
-private val SURFACE_DAG = Color(0xFFF8F7F3)
+internal val SURFACE_NATT = Color(0xFF18191C)
+internal val SURFACE_DAG = Color(0xFFF8F7F3)
 
 /** The strip left of the open drawer where the middle shows under the scrim (`--gj-touch`, rounded up). */
 private val DRAWER_GUTTER = 48.dp
@@ -227,7 +227,7 @@ fun HybridPreviewScreen() {
  * How long each WebView took from being created to its page loaded and to its first frame with the page
  * drawn; logged as they come, and a few seconds in shown once as a toast, to put a number on first paint.
  */
-private class FirstFrames {
+internal class FirstFrames {
     private val loaded = linkedMapOf<String, Long>()
     private val drawn = linkedMapOf<String, Long>()
 
@@ -260,8 +260,17 @@ private fun HybridWebView(url: String, background: Color, frames: FirstFrames, n
     )
 }
 
+/** [before] runs on the new view before the page loads (the session pane adds its bridge there). */
 @SuppressLint("SetJavaScriptEnabled")
-private fun hybridWebView(context: Context, url: String, background: Color, frames: FirstFrames, name: String, offscreen: Boolean): WebView {
+internal fun hybridWebView(
+    context: Context,
+    url: String,
+    background: Color,
+    frames: FirstFrames?,
+    name: String,
+    offscreen: Boolean = false,
+    before: WebView.() -> Unit = {},
+): WebView {
     val started = SystemClock.elapsedRealtime()
     val assets = WebViewAssetLoader.Builder()
         .setDomain(HybridPages.HOST)
@@ -297,7 +306,7 @@ private fun hybridWebView(context: Context, url: String, background: Color, fram
             }
 
             override fun onPageFinished(view: WebView, url: String) {
-                if (reported) return
+                if (reported || frames == null) return
                 reported = true
                 frames.loaded(name, SystemClock.elapsedRealtime() - started)
                 if (WebViewFeature.isFeatureSupported(WebViewFeature.VISUAL_STATE_CALLBACK)) {
@@ -305,6 +314,7 @@ private fun hybridWebView(context: Context, url: String, background: Color, fram
                 }
             }
         }
+        before()
         loadUrl(url)
     }
 }

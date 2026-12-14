@@ -1,0 +1,17 @@
+{
+  "v": 1,
+  "t": "answer",
+  "id": "w2",
+  "requestId": "toolu_1",
+  "answer": {
+    "t": "choose",
+    "answers": [
+      {
+        "chosen": [
+          "Zod"
+        ],
+        "other": "and keep the types"
+      }
+    ]
+  }
+}

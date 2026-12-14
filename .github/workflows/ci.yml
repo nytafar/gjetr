@@ -4,7 +4,9 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
+      # The native view's tests (apps/ui) run the Gjetr plugin's own code from the submodule.
       - uses: actions/checkout@v4
+        with: { submodules: true }
       - uses: actions/setup-node@v4
         with: { node-version: 26, cache: npm }
       - run: npm ci

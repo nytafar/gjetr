@@ -3,6 +3,7 @@
 package no.nyta.gjetrlive.phone.hybrid
 
 import java.net.URI
+import java.net.URLEncoder
 import kotlin.math.abs
 
 /** Who a drag belongs to: still open, the native frame (the drawer moves), or the page (it scrolls). */
@@ -38,6 +39,10 @@ object HybridPages {
 
     /** The plugin's native view on the fixture session, twelve rounds long so there is something to scroll. */
     fun native(dark: Boolean): String = "${BASE}native.html?embed=1&theme=${theme(dark)}&rounds=12"
+
+    /** The plugin's native view on one agent's session from the host, through the app's bridge (F2). */
+    fun session(dark: Boolean, addr: String): String =
+        "${BASE}native.html?embed=1&live=1&theme=${theme(dark)}&addr=${URLEncoder.encode(addr, "UTF-8")}"
 
     /** The agents panel, variant A (one choice of ready views), every group open. */
     fun agents(dark: Boolean): String = "${BASE}agents.html?embed=1&theme=${theme(dark)}&v=A&preset=needs&open=all"

@@ -301,6 +301,52 @@ Lists as web content (the agents drawer)
 - [ ] **Edge versus system back**: with gesture navigation, a swipe from the very edge at the handle's
       height opens the drawer; elsewhere on the edge it may be the system's back (it leaves the preview).
 
+## Native view on the web engine (F2)
+
+Settings → Native view engine → Web (preview). Classic is the default and stays the app's own view; switch
+back to it to compare. Use one Claude Code agent with its session hook and one managed Codex agent.
+Headless Chromium has run the same bundle against recorded host frames (`node apps/ui/live.mjs`); what
+follows is what only a phone and a live host can show.
+
+Opening and following
+- [ ] **Opens**: tap an agent, Økt tab. The plugin's view shows the session in a second or two: the agent's
+      header, the last turns, the prompt box. No blank page, no "This page needs the Gjetr app" line.
+- [ ] **Streams**: send the agent work from the terminal or the desktop. Its turn grows in the view as it
+      runs (tools group, text appears), and the status line says Working… while it works.
+- [ ] **Link drop**: turn Wi-Fi off for 10 s and on again while the agent works. The view catches up with
+      what happened meanwhile, with no doubled or missing turn.
+- [ ] **Earlier turns**: in a long session scroll to the top; "Load earlier" (or the bar there) brings 20
+      older turns above, and the place you read stays put.
+- [ ] **Theme and font size**: the view follows the system's dark/light theme and font size.
+- [ ] **Looked at**: while the view is open the agent counts as seen (its unread mark in the drawer clears),
+      as with Classic.
+
+Sending
+- [ ] **Prompt, idle agent**: type a prompt, send. It shows as sent, and the agent's turn starts.
+- [ ] **Prompt while working**: send one while the agent works. It waits in the queue row under the turns
+      ("Queued for the next turn"); when the turn ends it goes by itself. Send now on the row steers the
+      running turn instead; Discard drops it.
+- [ ] **Stop**: while the agent works, the stop button interrupts it.
+- [ ] **Keyboard**: the prompt box stays above the keyboard; the turns are not hidden behind it.
+- [ ] **Model, effort, mode**: where the host offers a picker, the chip under the box opens it, and a pick
+      changes the setting (check in the agent's terminal).
+
+Waiting cards
+- [ ] **Codex command**: make Codex ask to run a command. The card shows the command and its folder. Allow
+      runs it; Deny refuses it; the card goes once the agent has its answer.
+- [ ] **Claude question or permission**: the card shows what is asked, says to answer in the terminal, and
+      Open in terminal switches to the terminal tab (this host does not take Claude answers from the view).
+- [ ] **Trust prompt** (a new folder): the card's button trusts it, as Enter in the terminal would.
+
+Safety and failure
+- [ ] **Links**: a link in an answer opens in a Custom Tab, not inside the view. No picture in an answer is
+      loaded; it shows as a link.
+- [ ] **No session**: an agent whose session the host cannot read shows the reason and Open in terminal.
+- [ ] **Leaving**: switch to another agent and back, and lock and unlock the phone; the view comes back on the
+      right session each time.
+- [ ] **Memory**: with the view open for 10 minutes on a busy agent, the app stays smooth (note if it
+      slows or the page reloads blank).
+
 ## Watch (same Wi-Fi as the host, or tailnet through the phone: A6)
 
 - [ ] **Pairing push**: `gjetr-live pair --name klokke --kind watch`; paste it in the phone app's

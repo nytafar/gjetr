@@ -18,6 +18,33 @@ The phone app (`android/app-phone`, Settings → Hybrid preview) loads `native.h
 `?embed=1`: no gallery bar, no mock top bar, and the panel without its own scrim and gutter, since the app's
 native frame draws those. `native.html?rounds=N` repeats the fixture session N times, for a long one to scroll.
 
+## The native view against the host (design 07, F2)
+
+With Settings → Native view engine → Web, an agent's session tab is `native.html?embed=1&live=1&addr=<terminal>`:
+the plugin's own native view on that agent's session from the host. The page never talks to the host. The app
+holds the session (`:core` `Sessions`) and passes the host's `session.snapshot`, `session.patch` and
+`session.page` frames on once they are in it; the page asks the app for a prompt, an answer, an interrupt, a
+queue action, a setting or older turns, and gets one reply each. That bridge is small and typed: `src/native/bridge.ts`
+here, `android/app-phone/.../hybrid/SessionBridge.kt` there, and `fixtures/bridge/` holds each message, which
+both sides' tests read.
+
+- `src/native/hostSession.ts` keeps the host's session as `:core` does (a patch applies only at rev + 1, a
+  hole asks the app for the session again).
+- `src/native/adapter.ts` maps the host's turns, items and waiting request to the plugin's model. The host
+  parses the agents' files once (`packages/conversation`); the plugin's own parser is not used here.
+- `src/native/live.ts` is the plugin's session model, prompt sender, waiting responder and settings, on the
+  bridge. The plugin's own queue (`PromptQueues`) holds prompts typed while the agent works, in the page.
+- Markdown is sanitised (DOMPurify, a fixed set of tags; no remote images, links open outside the app), and the
+  bundle carries only the Lucide icons the plugin's source and ours name (`gjetr:icons` in `build.mjs`).
+
+```sh
+node apps/ui/build.mjs && node apps/ui/live.mjs   # the real bundle against a fake app in headless Chromium
+```
+
+`live.mjs` plays `fixtures/session` through `testing/fake-bridge.js`, clicks and types as a reader would, checks
+what the page sends the app, and saves `shots/12-live-*.png`. It fails on a console error, an icon missing from
+the bundle, or Markdown that gets through unsanitised.
+
 | Page | What it shows |
 |---|---|
 | `tokens.html` | The design tokens in both themes. |
@@ -25,7 +52,7 @@ native frame draws those. `native.html?rounds=N` repeats the fixture session N t
 | `agents.html` | The agents panel; `?preset=needs|space|machine|recent`, `?machine=all|<name>`, `?machines=1` for one machine, `?open=all`, `?notify=off`. |
 | `workspace.html` | The workspace panel, with New agent, the bell and Settings at its foot; `?machines=1`, `?notify=off`. |
 | `topbar.html` | The top bar and the voice strip in every state; `?lines=two|one`. |
-| `native.html` | The Gjetr plugin's native view under the top bar; `?call=live`. |
+| `native.html` | The Gjetr plugin's native view under the top bar; `?call=live`. With `?live=1` it is the session from the app's bridge (above). |
 | `terminal.html` | A drawing of the one-row key rail and the direction key at 412 and 360 wide. The terminal itself is native. |
 | `notifications.html` | Android's notifications as drawings: needs you, error, done, and the permanent one. |
 | `settings.html` | The settings page; `?page=notifications` for what is sent. |
