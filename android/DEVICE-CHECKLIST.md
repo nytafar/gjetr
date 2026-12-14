@@ -347,6 +347,60 @@ Safety and failure
 - [ ] **Memory**: with the view open for 10 minutes on a busy agent, the app stays smooth (note if it
       slows or the page reloads blank).
 
+## New interface (F3a)
+
+Turn it on in Settings → Interface → New (preview); Classic is the default and should look as before, now in
+English. Compare each screen with the gallery's shots (`apps/ui/shots/`). Note anything that differs.
+
+Frame and bar
+- [ ] **Theme**: Night, Day and System on the settings page each repaint the bar, panels, settings and the
+      native view; the status bar icons stay readable in both.
+- [ ] **Text size**: 85 %–150 % scales the bar, panels and settings; the terminal follows its own font
+      size setting (9–18), not the text size.
+- [ ] **Bar**: the agent's mark in its ring (spins while working, dot when done, halo when it needs you), its
+      name, and machine · folder below. The pill counts what needs you and what finished; a tap opens the agents
+      panel.
+- [ ] **View icon**: on an agent with a native view, the icon switches between the native view and the
+      terminal. The agent stays in the view it was left in until the app restarts. A new agent opens in the
+      default for its type (Settings → Views: Claude Code, Codex).
+- [ ] **Back**: from the terminal, Back goes to the native view only when that is the agent's default.
+- [ ] **No buttons for the panels**: they open with a swipe from either edge (anywhere in CoS and the native
+      view; from the edge only over the terminal).
+
+Call
+- [ ] **Two lines** (default): during a call the strip sits above the bar: line, state (Ringing, Listening,
+      Speaking, Muted, On hold, Parked), time, mute, hold, hang up. Mute and hold are dimmed while ringing.
+- [ ] **Caption**: one line under the strip while something is said, gone about 4 s after it ends.
+- [ ] **Elsewhere**: open another agent during the call. The strip shows an arrow; a tap goes back to the
+      call's line. On the call's own line a tap opens the call screen. A tap on a parked call resumes it.
+- [ ] **One line**: Settings → Top bar → One line. The call is a pill in the bar (mute icon, time opens the
+      call screen, hang up).
+- [ ] **Call button**: with no call, the phone in the bar calls the agent on screen (or CoS); a long press
+      picks a line.
+
+Panels
+- [ ] **Real data**: both panels show this host's agents, shells and spaces, with ages that move.
+- [ ] **Sorting**: Needs me, Space, Machine and Recent; the pick survives a restart. Grouping by machine is
+      only offered under All.
+- [ ] **Machine chips**: shown only with more than one machine; one pick for both panels and the settings.
+- [ ] **Chip drag (F0 bug)**: with enough machines that the chips scroll, a sideways drag on them scrolls
+      the chips and does not close the panel. A sideways drag below them still closes it.
+- [ ] **Rows**: ring, dot, edge and tag indicators, roomy and compact density all redraw at once.
+- [ ] **Tap and long press**: a tap opens the agent and closes the panel; Back reopens the panel. A long
+      press gives Open, Pin/Unpin, Mark unread, Call, Interrupt (while working) and Stop (asks first).
+- [ ] **New agent** from the agents panel and from a space in the workspace panel.
+- [ ] **Foot of the workspace panel**: the bell switches notifications on and off (stored only for now;
+      nothing is posted differently yet), the gear opens settings.
+- [ ] **Smoothness**: the panels slide in drawn, not blank, the first time and after a minute in the
+      background.
+
+Settings page
+- [ ] **Rows**: every row changes what it says and survives a restart. Keys on the rail (10/11) is only
+      stored; the rail comes in F4.
+- [ ] **Host**: the Host and Voice rows open the Classic settings (pairing, approval, parking, hook, watch,
+      assistant gesture, engines). Back returns to the settings page.
+- [ ] **Back to Classic**: Interface → Classic in the page's Preview section switches at once.
+
 ## Watch (same Wi-Fi as the host, or tailnet through the phone: A6)
 
 - [ ] **Pairing push**: `gjetr-live pair --name klokke --kind watch`; paste it in the phone app's
