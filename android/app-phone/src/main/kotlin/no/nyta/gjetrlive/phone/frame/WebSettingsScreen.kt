@@ -1,9 +1,17 @@
 // The new interface's settings (design 07, F3a): the gallery's settings page (apps/ui settings.html) on the
 // shell bridge, so it reads and writes the phone's settings. What only the host or this phone knows (the
 // pairing, approval, parking, the Claude hook, the watch, the assistant gesture, the engines) stays on the
-// Classic settings screen, which the page's "Host" and "Voice" rows open.
+// Classic settings screen, which the page's "Host" and "Voice" rows open. F3b: the notification settings,
+// the background connection (started here, since a foreground service needs a visible app), Android's
+// permission to notify, and Android's own pages for sound and battery.
 package no.nyta.gjetrlive.phone.frame
 
+import android.Manifest
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,6 +20,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import no.nyta.gjetrlive.core.ClientState
+import no.nyta.gjetrlive.phone.AgentNotifications
+import no.nyta.gjetrlive.phone.ConnectionService
 import no.nyta.gjetrlive.phone.graph
 import no.nyta.gjetrlive.phone.shell.ShellGo
 import no.nyta.gjetrlive.phone.shell.ShellMessage
@@ -21,17 +31,33 @@ import no.nyta.gjetrlive.phone.theme.LocalGj
 
 @Composable
 fun WebSettingsScreen(state: ClientState, onBack: () -> Unit, onHost: () -> Unit) {
-    val graph = LocalContext.current.graph
+    val context = LocalContext.current
+    val graph = context.graph
     val gj = LocalGj.current
     val feed = rememberShellFeed(state, null)
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ConnectionService.sync(context) }
     Box(Modifier.fillMaxSize().background(gj.canvas).safeDrawingPadding()) {
         ShellPage("settings", feed.world, feed.prefs, gj.canvas, { m ->
             when (m) {
-                is ShellMessage.Set -> graph.settings.applyShellSet(m.name, m.value)
+                is ShellMessage.Set -> {
+                    graph.settings.applyShellSet(m.name, m.value)
+                    val on = m.value == "true"
+                    // Turning notifications or the background link on asks Android for leave to notify first.
+                    if (on && (m.name == "notify" || m.name == "background") && Build.VERSION.SDK_INT >= 33 && !AgentNotifications.allowed(context)) {
+                        ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else if (m.name == "background") {
+                        ConnectionService.sync(context) // on: starts it; off: it stops itself
+                    }
+                }
                 is ShellMessage.Go -> when (m.to) {
                     ShellGo.BACK -> onBack()
                     ShellGo.HOST -> onHost()
                     ShellGo.SETTINGS -> Unit
+                    ShellGo.ANDROID_NOTIFICATIONS -> context.startActivity(
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+                    )
+                    // The list of apps and their battery use; asking for the exemption directly needs a permission the guidelines frown on.
+                    ShellGo.BATTERY -> context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
                 }
                 else -> Unit
             }

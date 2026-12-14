@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import no.nyta.gjetrlive.core.Term
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -29,8 +28,10 @@ import no.nyta.gjetrlive.core.CallClient
 import no.nyta.gjetrlive.core.CallPhase
 import no.nyta.gjetrlive.core.DeviceKind
 import no.nyta.gjetrlive.core.Feature
+import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.LocalDevice
 import no.nyta.gjetrlive.core.OkHttpConnector
+import no.nyta.gjetrlive.phone.notify.AlertGate
 
 class PhoneApp : Application() {
     lateinit var graph: PhoneGraph
@@ -77,19 +78,44 @@ class PhoneGraph(private val app: Application) {
     /** Whether CallService exists; a new dial waits for the old service to go after a hang-up. */
     val serviceRunning = MutableStateFlow(false)
 
+    /** Agent notifications (design 07 §3c, F3b). */
+    val alerter = AgentAlerter(app, settings, scope)
+
+    private val mutableDisconnected = MutableStateFlow(false)
+    /**
+     * Disconnect from the permanent notification: the link is closed and the background connection stops until
+     * the app is opened again ([reconnect], from MainActivity).
+     */
+    val disconnected: StateFlow<Boolean> = mutableDisconnected.asStateFlow()
+
+    /** When the link was last up (wall clock), for the permanent notification's "Last heard at". */
+    val lastUp = MutableStateFlow<Long?>(null)
+
+    fun disconnect() {
+        mutableDisconnected.value = true
+    }
+
+    fun reconnect() {
+        mutableDisconnected.value = false
+    }
+
     init {
         scope.launch {
-            pairing.pairing.map { it?.endpoint }.distinctUntilChanged().collectLatest { endpoint ->
-                mutableClient.value?.close()
-                mutableClient.value = endpoint?.let(::newClient)
-                mutableClient.value?.let { c ->
-                    coroutineScope {
-                        launch { watchAttention(c) }
-                        launch { watchCallClock(c) }
-                        launch { watchAgents(c) }
+            combine(pairing.pairing.map { it?.endpoint }, disconnected) { endpoint, off -> endpoint.takeUnless { off } }
+                .distinctUntilChanged()
+                .collectLatest { endpoint ->
+                    mutableClient.value?.close()
+                    lastUp.value = null
+                    mutableClient.value = endpoint?.let(::newClient)
+                    mutableClient.value?.let { c ->
+                        coroutineScope {
+                            launch { watchAttention(c) }
+                            launch { watchCallClock(c) }
+                            launch { alerter.run(c) }
+                            launch { c.state.collect { if (it.link == LinkState.UP) lastUp.value = System.currentTimeMillis() } }
+                        }
                     }
                 }
-            }
         }
     }
 
@@ -115,44 +141,13 @@ class PhoneGraph(private val app: Application) {
         features = listOf(Feature.WORKSPACE, Feature.TERM, Feature.SESSION, Feature.UI, Feature.PARK),
     )
 
-    /**
-     * Agent notifications (AgentAlertRules): «Venter på deg» and «Ferdig» on transitions, none for the agent
-     * in the middle with the app in front; Godkjenn/Avslå follow «Krev trykk» and the request.
-     */
-    private suspend fun watchAgents(client: CallClient) {
-        var before: List<Term>? = null
-        var requireTap = client.state.value.requireTap == true
-        combine(client.state, client.looking) { s, looking -> Triple(s.workspace?.terms, s.requireTap == true, looking) }
-            .distinctUntilChanged()
-            .collect { (terms, tap, looking) ->
-                if (terms == null) return@collect
-                for (a in AgentAlertRules.changes(before, terms, looking, tap)) post(client, a)
-                if (tap != requireTap) {
-                    requireTap = tap
-                    for (a in AgentAlertRules.onRequireTap(terms, looking, tap)) post(client, a)
-                }
-                before = terms
-            }
-    }
-
-    private fun post(client: CallClient, alert: AgentAlert) {
-        when (alert) {
-            is AgentAlert.Waiting -> AgentNotifications.waiting(app, alert.term, alert.decide)
-            is AgentAlert.Clear -> AgentNotifications.clear(app, alert.addr)
-            is AgentAlert.Done -> scope.launch {
-                // The answer's first line, read through Økt when the agent has it (one turn, closed again).
-                val line = if (alert.term.session != null) runCatching { AgentNotifications.answerLine(client.sessions.peek(alert.addr)) }.getOrNull() else null
-                AgentNotifications.done(app, alert.term, line)
-            }
-        }
-    }
-
-    /** Shows a notification for every new `attention` (suspends while the client lives). */
+    /** Shows a notification for every new `attention` (suspends while the client lives); the bell and a mute hold it. */
     private suspend fun watchAttention(client: CallClient) {
         var seen = client.state.value.attention.size
         client.state.collect { s ->
             val fresh = newAttention(seen, s.attention)
             seen = s.attention.size
+            if (AlertGate.silenced(settings.ui.value.notifications, settings.muteUntil.value, System.currentTimeMillis())) return@collect
             for (a in fresh) notifyAttention(s.lines.firstOrNull { it.id == a.lineId }?.title ?: a.lineId, a.text, a.lineId)
         }
     }

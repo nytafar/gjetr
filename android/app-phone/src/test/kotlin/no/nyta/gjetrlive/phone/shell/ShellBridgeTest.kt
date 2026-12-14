@@ -17,6 +17,8 @@ import no.nyta.gjetrlive.phone.ThemeChoice
 import no.nyta.gjetrlive.phone.UiInterface
 import no.nyta.gjetrlive.phone.UiPrefs
 import no.nyta.gjetrlive.phone.ViewPick
+import no.nyta.gjetrlive.phone.notify.LockMode
+import no.nyta.gjetrlive.phone.notify.NotifyPrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -61,7 +63,21 @@ class ShellBridgeTest {
             ui = UiInterface.NEW, theme = ThemeChoice.SYSTEM, textScale = 115, barLines = BarLines.TWO,
             preset = ListPreset.SPACE, viewCodex = ViewPick.TERMINAL, termFont = 12, notifications = false,
         )
-        assertEquals(json(fixture("app.prefs")), json(ShellCodec.prefs(ui, "oma", NativeViewEngine.WEB, dark = false, version = "0.3.0-alpha.8")))
+        val notify = NotifyPrefs(done = false, quiet = true, lock = LockMode.HIDE, background = true)
+        val device = DeviceNotify(canNotify = true, batteryUnrestricted = false)
+        assertEquals(
+            json(fixture("app.prefs")),
+            json(ShellCodec.prefs(ui, "oma", NativeViewEngine.WEB, dark = false, version = "0.3.0-alpha.8", notify = notify, muteUntil = 500, device = device, now = 1_000)),
+        )
+    }
+
+    @Test
+    fun `notify is off while a mute runs, and the mute is sent until it is over`() {
+        val p = { muteUntil: Long? -> json(ShellCodec.prefs(UiPrefs(), null, NativeViewEngine.CLASSIC, true, "v", muteUntil = muteUntil, now = 1_000)) as kotlinx.serialization.json.JsonObject }
+        assertEquals("false", p(2_000)["notify"].toString())
+        assertEquals("2000", p(2_000)["muteUntil"].toString())
+        assertEquals("true", p(999)["notify"].toString())
+        assertEquals("null", p(999)["muteUntil"].toString())
     }
 
     @Test
@@ -78,6 +94,10 @@ class ShellBridgeTest {
         assertEquals(ShellMessage.Set("scale", "115"), ShellCodec.decode(fixture("page.set.scale")))
         assertEquals(ShellMessage.Set("viewEngine", "web"), ShellCodec.decode(fixture("page.set.view-engine")))
         assertEquals(ShellMessage.Go(ShellGo.SETTINGS), ShellCodec.decode(fixture("page.go")))
+        assertEquals(ShellMessage.Go(ShellGo.ANDROID_NOTIFICATIONS), ShellCodec.decode(fixture("page.go.android-notifications")))
+        assertEquals(ShellMessage.Go(ShellGo.BATTERY), ShellCodec.decode(fixture("page.go.battery")))
+        assertEquals(ShellMessage.Set("background", "true"), ShellCodec.decode(fixture("page.set.background")))
+        assertEquals(ShellMessage.Set("lock", "hide"), ShellCodec.decode(fixture("page.set.lock")))
         assertEquals(ShellMessage.Zones(listOf(ZoneRect(16f, 52f, 348f, 44f))), ShellCodec.decode(fixture("page.zones")))
     }
 

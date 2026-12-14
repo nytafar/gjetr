@@ -16,5 +16,21 @@
   "railKeys": 11,
   "notify": false,
   "viewEngine": "web",
-  "version": "0.3.0-alpha.8"
+  "version": "0.3.0-alpha.8",
+  "permission": true,
+  "question": true,
+  "error": true,
+  "done": false,
+  "machineDown": true,
+  "workers": false,
+  "onScreen": false,
+  "inCall": true,
+  "quiet": true,
+  "quietNeeds": true,
+  "actions": true,
+  "lock": "hide",
+  "background": true,
+  "muteUntil": null,
+  "canNotify": true,
+  "battery": "optimized"
 }

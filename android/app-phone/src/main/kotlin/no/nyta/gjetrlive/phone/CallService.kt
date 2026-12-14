@@ -59,22 +59,26 @@ class CallService : LifecycleService() {
             context, code, Intent(context, CallService::class.java).setAction(action),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+
+        /**
+         * The call notification's taps. ConnectionService (F3b) shares [NOTIFICATION] with this service, so the
+         * permanent notification becomes the call's while one runs; started during a call it shows this one.
+         */
+        fun intents(context: Context) = CallIntents(
+            open = PendingIntent.getActivity(
+                context, 1, MainActivity.openCall(context),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ),
+            hangUp = pending(context, ACTION_HANG_UP, 2),
+            toggleMute = pending(context, ACTION_TOGGLE_MUTE, 3),
+            toggleHold = pending(context, ACTION_TOGGLE_HOLD, 4),
+        )
     }
 
     private var running: Job? = null
     private var foreground = false
 
-    private val intents by lazy {
-        CallIntents(
-            open = PendingIntent.getActivity(
-                this, 1, MainActivity.openCall(this),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            ),
-            hangUp = pending(this, ACTION_HANG_UP, 2),
-            toggleMute = pending(this, ACTION_TOGGLE_MUTE, 3),
-            toggleHold = pending(this, ACTION_TOGGLE_HOLD, 4),
-        )
-    }
+    private val intents by lazy { intents(this) }
 
     override fun onCreate() {
         super.onCreate()

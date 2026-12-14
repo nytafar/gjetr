@@ -55,5 +55,8 @@ describe('gen-kotlin', () => {
 		for (const id of ICONS) expect(kt).toContain(`line("${id}"`);
 		expect(kt).toContain('val ClaudeCode: ImageVector');
 		expect(kt).toContain('strokeLineWidth = 1.75f');
+		// The raw path data too, for a notification's large icon.
+		expect(kt).toContain('val ClaudeCode: List<String> = listOf("M0 0L1 1")');
+		expect(kt).toContain('val Bot: List<String> = listOf(');
 	});
 });

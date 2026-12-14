@@ -109,7 +109,7 @@ const CASES = [
 		prefs: () => ({ ...fixture('app.prefs'), resolved: 'natt', theme: 'natt', scale: 100 }),
 		async run(t) {
 			await t.until('the page', '/Appearance/.test(document.body.textContent) && /Preview/.test(document.body.textContent)');
-			if (await t.eval('/What is sent|Stay connected/.test(document.body.textContent)')) throw new Error('settings that are not built yet show');
+			await t.until('the notifications (F3b)', '/What is sent/.test(document.body.textContent) && /Stay connected in the background/.test(document.body.textContent)');
 			await t.until('the version', '/0\\.3\\.0-alpha\\.8/.test(document.body.textContent)');
 			await t.until('Codex opens in the terminal', 'document.querySelector("[data-set=viewCodex][data-value=terminal]").getAttribute("aria-pressed") === "true"');
 			await t.shot('13-shell-settings');
@@ -128,6 +128,37 @@ const CASES = [
 			await t.posted('the host page', (m) => m.t === 'go' && m.to === 'host');
 			await t.click('[data-go=back]');
 			await t.posted('back', (m) => m.t === 'go' && m.to === 'back');
+		},
+	},
+	{
+		name: 'settings-notifications',
+		page: 'settings',
+		prefs: () => ({ ...fixture('app.prefs'), resolved: 'natt', theme: 'natt', scale: 100, notify: true }),
+		async run(t) {
+			await t.until('the page', '/What is sent/.test(document.body.textContent)');
+			await t.until('what is sent, from the app', '/permissions, questions, errors/.test(document.querySelector("[data-subpage=notifications]").textContent)');
+			await t.click('[data-subpage=notifications]');
+			await t.until('the notifications page, in the page', '/Send when/.test(document.body.textContent) && /Hold back/.test(document.body.textContent)');
+			if ((await t.eval('window.__posted')).some((m) => m.t === 'go')) throw new Error('going to the notifications page asked the app');
+			if (await t.eval('/Muted spaces/.test(document.body.textContent)')) throw new Error('muted spaces is not built');
+			await t.until('the app\'s values: done off, quiet hours on, hide on the lock screen', 'document.querySelector("[data-switch=done]").getAttribute("aria-checked") === "false" && /23:00/.test(document.body.textContent) && document.querySelector("[data-set=lock][data-value=hide]").getAttribute("aria-pressed") === "true"');
+			await t.until('battery optimised', '/Optimised/.test(document.body.textContent)');
+			await t.shot('13-shell-settings-notifications');
+			await t.click('[data-switch=workers]');
+			await t.posted('workers on', (m) => m.t === 'set' && m.name === 'workers' && m.value === true);
+			await t.click('[data-switch=done]');
+			await t.posted('done on', (m) => m.t === 'set' && m.name === 'done' && m.value === true);
+			await t.click('[data-set=lock][data-value=all]');
+			await t.posted('show all on the lock screen', (m) => m.t === 'set' && m.name === 'lock' && m.value === 'all');
+			await t.click('[data-switch=background]');
+			await t.posted('background off', (m) => m.t === 'set' && m.name === 'background' && m.value === false);
+			await t.click('[data-go=androidNotifications]');
+			await t.posted('Android\'s sound settings', (m) => m.t === 'go' && m.to === 'androidNotifications');
+			await t.click('[data-go=battery]');
+			await t.posted('Android\'s battery settings', (m) => m.t === 'go' && m.to === 'battery');
+			await t.click('[data-go=back]');
+			await t.until('back on the main page, without asking the app', '/Appearance/.test(document.body.textContent)');
+			if ((await t.eval('window.__posted')).some((m) => m.t === 'go' && m.to === 'back')) throw new Error('back from the notifications page left settings');
 		},
 	},
 ];

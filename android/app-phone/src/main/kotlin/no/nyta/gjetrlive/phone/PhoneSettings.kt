@@ -5,6 +5,7 @@ import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import no.nyta.gjetrlive.phone.notify.NotifyPrefs
 
 /** What the assistant gesture (and ACTION_ASSIST) does. */
 enum class AssistAction { CALL_COS, OPEN_APP }
@@ -24,6 +25,7 @@ class PhoneSettings(context: Context) {
         const val KEY_ASSIST = "assist"
         const val KEY_ENGINE = "terminal_engine"
         const val KEY_VIEW_ENGINE = "native_view_engine"
+        const val KEY_MUTE_UNTIL = "notify_mute_until"
     }
 
     private val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -71,9 +73,40 @@ class PhoneSettings(context: Context) {
     /** The new interface's settings (F3a), and which interface is on. */
     val ui: StateFlow<UiPrefs> = mutableUi.asStateFlow()
 
+    private val mutableNotify = MutableStateFlow(
+        NotifyPrefs().let { defaults ->
+            defaults.wires().keys.fold(defaults) { acc, name -> prefs.getString(NOTIFY_PREFIX + name, null)?.let { acc.with(name, it) } ?: acc }
+        },
+    )
+    /** What is sent as a notification, and the background connection (F3b). */
+    val notify: StateFlow<NotifyPrefs> = mutableNotify.asStateFlow()
+
+    /** Sets one of [notify] by its page name; false (nothing changes) for a name or value it does not know. */
+    fun setNotify(name: String, value: String): Boolean {
+        val next = mutableNotify.value.with(name, value) ?: return false
+        prefs.edit { putString(NOTIFY_PREFIX + name, next.wires().getValue(name)) }
+        mutableNotify.value = next
+        return true
+    }
+
+    private val mutableMuteUntil = MutableStateFlow(prefs.getLong(KEY_MUTE_UNTIL, 0L).takeIf { it > 0 })
+    /** Mute 1 h from the permanent notification: nothing is sent until then (wall clock), or null. */
+    val muteUntil: StateFlow<Long?> = mutableMuteUntil.asStateFlow()
+
+    fun setMuteUntil(at: Long?) {
+        prefs.edit { if (at == null) remove(KEY_MUTE_UNTIL) else putLong(KEY_MUTE_UNTIL, at) }
+        mutableMuteUntil.value = at
+    }
+
+    /** The bell: on also ends a timed mute, so "on" is what it says. */
+    fun setBell(on: Boolean) {
+        if (on) setMuteUntil(null)
+        setUi("notify", on.toString())
+    }
+
     /**
-     * A shell page's `set` (design 07, F3a): the machine chips, the native view engine, or one of [ui].
-     * False for a name or value it does not know.
+     * A shell page's `set` (design 07, F3a, F3b): the machine chips, the native view engine, the bell, what is
+     * sent (F3b), or one of [ui]. False for a name or value it does not know.
      */
     fun applyShellSet(name: String, value: String?): Boolean = when (name) {
         "machine" -> {
@@ -85,6 +118,8 @@ class PhoneSettings(context: Context) {
             "classic" -> true.also { setViewEngine(NativeViewEngine.CLASSIC) }
             else -> false
         }
+        "notify" -> value?.toBooleanStrictOrNull()?.let { setBell(it); true } ?: false
+        in NotifyPrefs.NAMES -> value != null && setNotify(name, value)
         else -> value != null && setUi(name, value)
     }
 
@@ -98,6 +133,7 @@ class PhoneSettings(context: Context) {
 }
 
 private const val UI_PREFIX = "ui."
+private const val NOTIFY_PREFIX = "notify."
 
 internal inline fun <reified E : Enum<E>> enumOr(name: String?, fallback: E): E =
     name?.let { n -> enumValues<E>().firstOrNull { it.name == n } } ?: fallback

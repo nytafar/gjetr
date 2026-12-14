@@ -94,6 +94,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Opening the app undoes Disconnect, and (re)starts the background connection when it is on (F3b).
+        graph.reconnect()
+        ConnectionService.sync(this)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handle(intent)

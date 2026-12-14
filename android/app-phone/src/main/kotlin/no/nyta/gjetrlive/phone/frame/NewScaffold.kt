@@ -173,7 +173,7 @@ fun NewScaffold(
                 when (m.to) {
                     ShellGo.SETTINGS -> onSettings()
                     ShellGo.HOST -> onHost()
-                    ShellGo.BACK -> Unit
+                    ShellGo.BACK, ShellGo.ANDROID_NOTIFICATIONS, ShellGo.BATTERY -> Unit // only the settings page asks for these
                 }
             }
             is ShellMessage.Zones -> zones[side] = m.rects

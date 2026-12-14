@@ -31,6 +31,9 @@ describe('shell bridge', () => {
 		expect(setMessage('notify', 'off')).toEqual(fixture('page.set.notify'));
 		expect(setMessage('scale', '115')).toEqual(fixture('page.set.scale'));
 		expect(setMessage('viewEngine', 'web')).toEqual(fixture('page.set.view-engine'));
+		expect(setMessage('background', 'on')).toEqual(fixture('page.set.background'));
+		expect(setMessage('lock', 'hide')).toEqual(fixture('page.set.lock'));
+		expect(setMessage('lock', 'some')).toBeNull();
 		// The gallery's own choices are not the app's.
 		expect(setMessage('machines', '1')).toBeNull();
 		expect(setMessage('page', 'notifications')).toBeNull();
@@ -54,6 +57,13 @@ describe('shell bridge', () => {
 		expect(prefValue(p, 'scale')).toBe('115');
 		expect(prefValue(p, 'theme')).toBe('system');
 		expect(prefValue(p, 'machines')).toBeUndefined();
+		// What is sent (F3b): on and off as the gallery's switches spell them, and the lock screen.
+		expect(prefValue(p, 'done')).toBe('off');
+		expect(prefValue(p, 'background')).toBe('on');
+		expect(prefValue(p, 'lock')).toBe('hide');
+		expect(p.battery).toBe('optimized');
+		// Turning notifications on ends a mute in the page's copy too.
+		expect(applySet({ ...p, muteUntil: 5 }, { v: 1, t: 'set', name: 'notify', value: true }).muteUntil).toBeNull();
 		expect(prefValue({ ...p, machine: null }, 'machine')).toBe('all');
 		// Picking a theme applies it at once; System waits for the app to say which.
 		expect(applySet(p, { v: 1, t: 'set', name: 'theme', value: 'natt' }).resolved).toBe('natt');

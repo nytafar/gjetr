@@ -32,11 +32,22 @@ import no.nyta.gjetrlive.core.TermAttention
 import no.nyta.gjetrlive.phone.Center
 import no.nyta.gjetrlive.phone.NativeViewEngine
 import no.nyta.gjetrlive.phone.UiPrefs
+import no.nyta.gjetrlive.phone.notify.AlertGate
+import no.nyta.gjetrlive.phone.notify.NotifyPrefs
 
 const val SHELL_VERSION = 1
 
-/** Where a page's `go` leads. */
-enum class ShellGo { SETTINGS, HOST, BACK }
+/** Where a page's `go` leads; the last two are Android's own pages for the app (F3b). */
+enum class ShellGo(val wire: String) {
+    SETTINGS("settings"),
+    HOST("host"),
+    BACK("back"),
+    ANDROID_NOTIFICATIONS("androidNotifications"),
+    BATTERY("battery"),
+}
+
+/** What only Android knows, for the notification settings (F3b). */
+data class DeviceNotify(val canNotify: Boolean, val batteryUnrestricted: Boolean)
 
 /** A rectangle in the page's CSS pixels, from its top left. */
 data class ZoneRect(val x: Float, val y: Float, val w: Float, val h: Float) {
@@ -72,9 +83,7 @@ object ShellCodec {
                     val v = o["value"] ?: return null
                     ShellMessage.Set(o.req("name"), if (v is JsonNull) null else (v as? JsonPrimitive)?.contentOrNull ?: return null)
                 }
-                "go" -> ShellMessage.Go(
-                    when (o.str("to")) { "settings" -> ShellGo.SETTINGS; "host" -> ShellGo.HOST; "back" -> ShellGo.BACK; else -> return null },
-                )
+                "go" -> ShellMessage.Go(ShellGo.entries.firstOrNull { it.wire == o.str("to") } ?: return null)
                 "zones" -> ShellMessage.Zones(
                     (o["rects"] as? JsonArray ?: return null).map { r ->
                         val ro = r as JsonObject
@@ -144,8 +153,22 @@ object ShellCodec {
         putJsonArray("shells") { ws?.terms?.filter { !it.isAgent }?.forEach { add(term(it, it.machine in unreachable)) } }
     }
 
-    /** The `prefs`: the settings by the pages' names, with the theme that applies now and the app's version. */
-    fun prefs(ui: UiPrefs, machine: String?, viewEngine: NativeViewEngine, dark: Boolean, version: String): String = message("prefs") {
+    /**
+     * The `prefs`: the settings by the pages' names, with the theme that applies now and the app's version, and
+     * what is sent as a notification (F3b). `notify` is whether notifications go out now: the bell, and no mute
+     * running at [now].
+     */
+    fun prefs(
+        ui: UiPrefs,
+        machine: String?,
+        viewEngine: NativeViewEngine,
+        dark: Boolean,
+        version: String,
+        notify: NotifyPrefs = NotifyPrefs(),
+        muteUntil: Long? = null,
+        device: DeviceNotify = DeviceNotify(canNotify = true, batteryUnrestricted = false),
+        now: Long = 0,
+    ): String = message("prefs") {
         put("interface", ui.ui.wire)
         put("theme", ui.theme.wire)
         put("resolved", if (dark) "natt" else "dag")
@@ -159,9 +182,16 @@ object ShellCodec {
         put("viewCodex", ui.viewCodex.wire)
         put("termFont", ui.termFont)
         put("railKeys", ui.railKeys)
-        put("notify", ui.notifications)
+        val muted = muteUntil?.takeIf { it > now }
+        put("notify", !AlertGate.silenced(ui.notifications, muted, now))
         put("viewEngine", if (viewEngine == NativeViewEngine.WEB) "web" else "classic")
         put("version", version)
+        for ((name, value) in notify.wires()) {
+            if (name == "lock") put(name, value) else put(name, value.toBooleanStrict())
+        }
+        put("muteUntil", muted?.let(::JsonPrimitive) ?: JsonNull)
+        put("canNotify", device.canNotify)
+        put("battery", if (device.batteryUnrestricted) "unrestricted" else "optimized")
     }
 
     /** A terminal as a row: its state is `error` when the agent reported one (the host's attention is then blocked). */

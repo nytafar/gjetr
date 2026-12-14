@@ -200,14 +200,17 @@ const pascal = (id) => id.replace(/(^|-)([a-z0-9])/g, (_, __, c) => c.toUpperCas
 const kstr = (s) => JSON.stringify(s).replace(/\$/g, '\\$');
 
 export function iconsKotlin(lucide, marks, stroke) {
+	const raw = [];
 	const line = ICONS.map((id) => {
 		const node = lucide[pascal(id)];
 		if (!node) throw new Error(`gen-kotlin: Lucide has no ${id}`);
 		const paths = node[2].map(elementPath);
+		raw.push(`    val ${pascal(id)}: List<String> = listOf(${paths.map(kstr).join(', ')})`);
 		return `    val ${pascal(id)}: ImageVector by lazy { line(${kstr(id)}, ${paths.map(kstr).join(', ')}) }`;
 	});
 	const mark = Object.entries(marks).map(([id, svg]) => {
 		const d = [...svg.matchAll(/d="([^"]+)"/g)].map((m) => m[1]);
+		raw.push(`    val ${pascal(id)}: List<String> = listOf(${d.map(kstr).join(', ')})`);
 		return `    val ${pascal(id)}: ImageVector by lazy { mark(${kstr(id)}, ${d.map(kstr).join(', ')}) }`;
 	});
 	return (
@@ -225,6 +228,10 @@ export function iconsKotlin(lucide, marks, stroke) {
 		line.join('\n') +
 		'\n\n' +
 		mark.join('\n') +
+		'\n}\n\n' +
+		"/** The same shapes as SVG path data, for drawing outside Compose (a notification's large icon): line icons on 24, marks on 100. */\n" +
+		'object GjPaths {\n' +
+		raw.join('\n') +
 		'\n}\n\n' +
 		`private fun line(name: String, vararg d: String): ImageVector = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {\n` +
 		`    for (p in d) addPath(addPathNodes(p), stroke = SolidColor(Color.Black), strokeLineWidth = ${stroke}f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)\n` +

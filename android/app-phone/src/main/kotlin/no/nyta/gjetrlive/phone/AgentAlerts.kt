@@ -1,9 +1,12 @@
-// Agent notifications (spec 04, ch. 3 «Varsler» and §6; spec 05, 4.8 and 11.7). Two channels, «Venter på
-// deg» (high) and «Ferdig» (low), one notification per terminal address (tag) that the next replaces.
-// Actions: Åpne and Ring; with «Krev trykk for godkjenning» on and a decidable request also Godkjenn and
-// Avslå, which go to DecideReceiver → DecideWorker → `term.decide` over the link. «Ferdig» shows the
-// answer's first line with private visibility: the lock screen shows only the agent and «Ferdig».
-// Notifications come only while the link is up (no push when the app is killed, 04 §11).
+// Agent notifications on Android (design 07 §3c, F3b; the gallery's notifications page). What notifies and
+// what it says is decided in notify/* (pure, tested); this draws it. Channels per kind, so Android's own
+// controls work: Needs you (high), Errors (high), Done (low, silent), Connection (low, the permanent one) and
+// the call's own. One notification per agent (tag) that the next replaces, one done notification for all
+// agents that finished, all in one group ordered by sort key: newest need first, then errors, then done.
+//
+// Allow and Deny (a decidable Codex command, «Answer from the notification» on) ask for the unlock first and go
+// to DecideReceiver → DecideWorker → `term.decide` over the link. The lock screen shows everything, or with
+// «Hide what it asks» who needs you and not what for.
 package no.nyta.gjetrlive.phone
 
 import android.app.NotificationChannel
@@ -13,7 +16,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -25,105 +28,229 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
-import no.nyta.gjetrlive.core.AgentList
 import no.nyta.gjetrlive.core.Decision
 import no.nyta.gjetrlive.core.HostMessage
 import no.nyta.gjetrlive.core.Item
 import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.RequestException
 import no.nyta.gjetrlive.core.SessionView
-import no.nyta.gjetrlive.core.Term
 import no.nyta.gjetrlive.core.TextPhase
+import no.nyta.gjetrlive.phone.notify.AgentMark
+import no.nyta.gjetrlive.phone.notify.AlertKind
+import no.nyta.gjetrlive.phone.notify.AlertRules
+import no.nyta.gjetrlive.phone.notify.DoneNote
+import no.nyta.gjetrlive.phone.notify.LockMode
+import no.nyta.gjetrlive.phone.notify.Note
+import no.nyta.gjetrlive.phone.notify.NoteAction
+import no.nyta.gjetrlive.phone.notify.NoteState
+import no.nyta.gjetrlive.phone.notify.NoteTexts
 import no.nyta.gjetrlive.phone.session.AnswerResult
 import no.nyta.gjetrlive.phone.session.Words
 
 object AgentNotifications {
-    const val WAITING_CHANNEL = "gjetr_agent_waiting"
+    const val NEEDS_CHANNEL = "gjetr_agent_waiting"
+    const val ERRORS_CHANNEL = "gjetr_agent_error"
     const val DONE_CHANNEL = "gjetr_agent_done"
+    const val CONNECTION_CHANNEL = "gjetr_connection"
+    private const val GROUP = "no.nyta.gjetrlive.AGENTS"
+    private const val SUMMARY_TAG = "summary"
     private const val ID = 10
 
     fun ensureChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(WAITING_CHANNEL, context.getString(R.string.channel_waiting), NotificationManager.IMPORTANCE_HIGH))
-        nm.createNotificationChannel(NotificationChannel(DONE_CHANNEL, context.getString(R.string.channel_done), NotificationManager.IMPORTANCE_LOW))
-    }
-
-    private fun allowed(context: Context) = Build.VERSION.SDK_INT < 33 ||
-        ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-
-    private fun show(context: Context, addr: String, n: android.app.Notification) {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            return
-        }
-        NotificationManagerCompat.from(context).notify(tag(addr), ID, n)
-    }
-
-    private fun tag(addr: String) = "agent:$addr"
-
-    private fun open(context: Context, term: Term): PendingIntent = PendingIntent.getActivity(
-        context, ("open:" + term.addr).hashCode(), MainActivity.openTerm(context, term.addr, term.lineId),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-    )
-
-    private fun ring(context: Context, term: Term): PendingIntent? = term.lineId?.let { line ->
-        PendingIntent.getActivity(
-            context, ("ring:" + term.addr).hashCode(), MainActivity.dialLine(context, line),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        fun channel(id: String, name: Int, about: Int, importance: Int) =
+            NotificationChannel(id, context.getString(name), importance).apply { description = context.getString(about) }
+        nm.createNotificationChannels(
+            listOf(
+                channel(NEEDS_CHANNEL, R.string.channel_waiting, R.string.channel_waiting_about, NotificationManager.IMPORTANCE_HIGH),
+                channel(ERRORS_CHANNEL, R.string.channel_errors, R.string.channel_errors_about, NotificationManager.IMPORTANCE_HIGH),
+                channel(DONE_CHANNEL, R.string.channel_done, R.string.channel_done_about, NotificationManager.IMPORTANCE_LOW),
+                channel(CONNECTION_CHANNEL, R.string.channel_connection, R.string.channel_connection_about, NotificationManager.IMPORTANCE_LOW).apply {
+                    setShowBadge(false)
+                },
+            ),
         )
     }
 
-    private fun decide(context: Context, term: Term, requestId: String, decision: Decision): PendingIntent = PendingIntent.getBroadcast(
-        context, ("decide:" + term.addr + decision.name).hashCode(),
-        DecideReceiver.intent(context, term.addr, requestId, decision),
+    fun allowed(context: Context) = android.os.Build.VERSION.SDK_INT < 33 ||
+        ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    private fun post(context: Context, tag: String, n: android.app.Notification) {
+        if (!allowed(context)) return
+        try {
+            NotificationManagerCompat.from(context).notify(tag, ID, n)
+        } catch (_: SecurityException) {
+            // Notifications were turned off meanwhile.
+        }
+        summary(context)
+    }
+
+    fun cancel(context: Context, tag: String) {
+        NotificationManagerCompat.from(context).cancel(tag, ID)
+        summary(context)
+    }
+
+    /** Takes every agent notification away (Disconnect, a new pairing). */
+    fun cancelAll(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        for (s in nm.activeNotifications) if (s.id == ID) nm.cancel(s.tag, ID)
+    }
+
+    /** The group's summary while it has children; Android draws the children, and this ties them together. */
+    private fun summary(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        val children = nm.activeNotifications.count { it.id == ID && it.tag != SUMMARY_TAG && it.notification.group == GROUP }
+        if (children == 0) {
+            nm.cancel(SUMMARY_TAG, ID)
+            return
+        }
+        if (!allowed(context)) return
+        val n = NotificationCompat.Builder(context, NEEDS_CHANNEL)
+            .setSmallIcon(R.drawable.gjetr_ic_note)
+            .setContentTitle(context.getString(R.string.notify_waiting_summary))
+            .setGroup(GROUP)
+            .setGroupSummary(true)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setSilent(true)
+            .setSortKey("0")
+            .setContentIntent(openApp(context))
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(SUMMARY_TAG, ID, n)
+        } catch (_: SecurityException) {
+        }
+    }
+
+    private fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(
+        context, "open-app".hashCode(),
+        Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    private fun base(context: Context, channel: String, term: Term) = NotificationCompat.Builder(context, channel)
-        .setSmallIcon(no.nyta.gjetrlive.call.R.drawable.gjetr_ic_call)
-        .setContentTitle(AgentList.displayName(term))
-        .setContentIntent(open(context, term))
-        .setAutoCancel(true)
-        .also { b -> ring(context, term)?.let { b.addAction(0, context.getString(R.string.call), it) } }
+    private fun open(context: Context, addr: String, lineId: String?): PendingIntent = PendingIntent.getActivity(
+        context, ("open:$addr").hashCode(), MainActivity.openTerm(context, addr, lineId),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
 
-    /** «Venter på deg»: the request in short (or hc's msg); Godkjenn/Avslå when [decideButtons]. */
-    fun waiting(context: Context, term: Term, decideButtons: Boolean, note: String? = null) {
-        if (!allowed(context)) return
-        val what = term.request?.summary ?: term.status?.msg
-        val text = listOfNotNull(note, what).joinToString(" · ").ifBlank { context.getString(R.string.activity_waiting) }
-        val b = base(context, WAITING_CHANNEL, term)
+    private fun decide(context: Context, addr: String, requestId: String, decision: Decision): PendingIntent = PendingIntent.getBroadcast(
+        context, ("decide:" + addr + decision.name).hashCode(),
+        DecideReceiver.intent(context, addr, requestId, decision),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    private fun channelOf(kind: AlertKind) = when (kind) {
+        AlertKind.PERMISSION, AlertKind.QUESTION -> NEEDS_CHANNEL
+        AlertKind.ERROR, AlertKind.MACHINE -> ERRORS_CHANNEL
+        AlertKind.DONE -> DONE_CHANNEL
+    }
+
+    /** The small icon's tint: the state's colour (night; Android shows it on both its themes). */
+    private fun colorOf(state: NoteState): Int {
+        val p = no.nyta.gjetrlive.phone.theme.GjTokens.Night
+        return when (state) {
+            NoteState.BLOCKED -> p.blocked
+            NoteState.ERROR -> p.error
+            NoteState.DONE -> p.done
+        }.toArgb()
+    }
+
+    private fun builder(context: Context, channel: String, state: NoteState, title: String, text: String, where: String, sortKey: String) =
+        NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.gjetr_ic_note)
+            .setColor(colorOf(state))
+            .setContentTitle(title)
             .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setCategory(NotificationCompat.CATEGORY_STATUS)
-            .setSubText(context.getString(R.string.activity_waiting))
-        val request = term.request
-        if (decideButtons && request != null && note == null) {
-            b.addAction(0, context.getString(R.string.notify_approve), decide(context, term, request.id, Decision.APPROVE))
-            b.addAction(0, context.getString(R.string.notify_deny), decide(context, term, request.id, Decision.DENY))
+            .setSubText(where.takeIf { it.isNotBlank() })
+            .setGroup(GROUP)
+            .setSortKey(sortKey)
+            .setAutoCancel(true)
+            .setShowWhen(true)
+
+    /** A permission, question, error or unreachable machine. [silent]: an update that should not sound again. */
+    fun show(context: Context, note: Note, lock: LockMode, silent: Boolean = false) {
+        val channel = channelOf(note.kind)
+        val tap = note.addr?.let { open(context, it, note.lineId) } ?: openApp(context)
+        val b = builder(context, channel, note.state, note.title, note.text, note.where, note.sortKey)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(note.text))
+            .setCategory(if (note.kind == AlertKind.ERROR || note.kind == AlertKind.MACHINE) NotificationCompat.CATEGORY_ERROR else NotificationCompat.CATEGORY_STATUS)
+            .setContentIntent(tap)
+            .setOnlyAlertOnce(silent)
+            .setSilent(silent)
+        if (note.kind != AlertKind.MACHINE) b.setLargeIcon(AgentMark.bitmap(context, note.agent, note.state))
+        for (a in note.actions) {
+            val action = when (a) {
+                NoteAction.ALLOW -> note.requestId?.let { r -> note.addr?.let { addr ->
+                    NotificationCompat.Action.Builder(0, context.getString(R.string.notify_approve), decide(context, addr, r, Decision.APPROVE))
+                } }
+                NoteAction.DENY -> note.requestId?.let { r -> note.addr?.let { addr ->
+                    NotificationCompat.Action.Builder(0, context.getString(R.string.notify_deny), decide(context, addr, r, Decision.DENY))
+                } }
+                NoteAction.OPEN -> NotificationCompat.Action.Builder(0, context.getString(R.string.notify_open), tap)
+            } ?: continue
+            // Answering asks for the unlock first (Android 12+); Open unlocks anyway.
+            if (a != NoteAction.OPEN) action.setAuthenticationRequired(true)
+            b.addAction(action.build())
         }
-        show(context, term.addr, b.build())
+        lockScreen(context, b, lock, channel, note.state, note.title, note.hiddenText, note.where, tap)
+        post(context, note.tag, b.build())
     }
 
-    /** «Ferdig» with the answer's first line; the lock screen shows only the agent and «Ferdig». */
-    fun done(context: Context, term: Term, firstLine: String?) {
-        if (!allowed(context)) return
-        val done = context.getString(R.string.attention_done)
-        val public = NotificationCompat.Builder(context, DONE_CHANNEL)
-            .setSmallIcon(no.nyta.gjetrlive.call.R.drawable.gjetr_ic_call)
-            .setContentTitle(AgentList.displayName(term))
-            .setContentText(done)
-            .build()
-        val b = base(context, DONE_CHANNEL, term)
-            .setContentText(firstLine?.takeIf { it.isNotBlank() } ?: done)
-            .setSubText(done)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setPublicVersion(public)
+    /** The done notification for everything that finished, or none. */
+    fun showDone(context: Context, done: DoneNote?, lock: LockMode) {
+        if (done == null) {
+            cancel(context, NoteTexts.DONE_TAG)
+            return
+        }
+        val tap = done.addr?.let { open(context, it, done.lineId) } ?: openApp(context)
+        val b = builder(context, DONE_CHANNEL, NoteState.DONE, done.title, done.text, done.where, done.sortKey)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
-        show(context, term.addr, b.build())
+            .setContentIntent(tap)
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
+            .addAction(0, context.getString(R.string.notify_open), tap)
+            .setDeleteIntent(
+                PendingIntent.getBroadcast(
+                    context, "done-dismissed".hashCode(),
+                    Intent(context, DoneDismissReceiver::class.java).setAction(DoneDismissReceiver.ACTION),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                ),
+            )
+        if (done.lines.isEmpty()) {
+            b.setStyle(NotificationCompat.BigTextStyle().bigText(done.text))
+            b.setLargeIcon(AgentMark.bitmap(context, done.agent, NoteState.DONE))
+        } else {
+            b.setStyle(NotificationCompat.InboxStyle().also { s -> done.lines.take(6).forEach { s.addLine(it) } })
+        }
+        lockScreen(context, b, lock, DONE_CHANNEL, NoteState.DONE, done.title, done.hiddenText, done.where, tap)
+        post(context, NoteTexts.DONE_TAG, b.build())
     }
 
-    fun clear(context: Context, addr: String) = NotificationManagerCompat.from(context).cancel(tag(addr), ID)
+    private fun lockScreen(
+        context: Context,
+        b: NotificationCompat.Builder,
+        lock: LockMode,
+        channel: String,
+        state: NoteState,
+        title: String,
+        hidden: String,
+        where: String,
+        tap: PendingIntent,
+    ) {
+        if (lock == LockMode.ALL) {
+            b.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            return
+        }
+        val public = NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.gjetr_ic_note)
+            .setColor(colorOf(state))
+            .setContentTitle(title)
+            .setContentText(hidden)
+            .setSubText(where.takeIf { it.isNotBlank() })
+            .setContentIntent(tap)
+            .addAction(0, context.getString(R.string.notify_open), tap)
+            .build()
+        b.setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(public)
+    }
 
     /** The first line of the last answer in [view]: Codex's `final` text, or Claude's last text. */
     fun answerLine(view: SessionView?): String? {
@@ -134,7 +261,7 @@ object AgentNotifications {
     }
 }
 
-/** Godkjenn/Avslå from a notification: hands the decision to WorkManager (spec 05, 4.8). */
+/** Allow/Deny from a notification: hands the decision to WorkManager (spec 05, 4.8). */
 class DecideReceiver : BroadcastReceiver() {
     companion object {
         private const val ACTION = "no.nyta.gjetrlive.DECIDE"
@@ -167,10 +294,15 @@ class DecideWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val decision = inputData.getString(DecideReceiver.DECISION)?.let { d -> Decision.entries.firstOrNull { it.name == d } } ?: return Result.failure()
         val context = applicationContext
         val client = context.graph.client.value ?: return Result.failure()
-        val term = client.state.value.workspace?.term(addr)
+        val ws = client.state.value.workspace
+        val term = ws?.term(addr)
+        val lock = context.graph.settings.notify.value.lock
         val up = withTimeoutOrNull(10_000) { client.state.first { it.link == LinkState.UP } }
-        fun show(note: String) {
-            term?.let { AgentNotifications.waiting(context, it, decideButtons = false, note = note) }
+        fun show(said: String) {
+            val t = term ?: return
+            // The same notification with what happened, Open only, and without sounding again.
+            val note = NoteTexts.agent(t, AlertRules.kindOf(t), ws.spaces, answerFromNotification = false, at = System.currentTimeMillis())
+            AgentNotifications.show(context, note.copy(text = said), lock, silent = true)
         }
         if (up == null) {
             show(context.getString(R.string.notify_not_sent, context.getString(R.string.link_down, "")))

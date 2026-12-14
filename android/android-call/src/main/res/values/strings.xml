@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="gjetr_channel_call">Samtaler</string>
-    <string name="gjetr_channel_attention">Svar som venter</string>
-    <string name="gjetr_status_starting">Ringer…</string>
-    <string name="gjetr_status_connecting">Kobler opp…</string>
-    <string name="gjetr_status_active">I samtale</string>
-    <string name="gjetr_status_muted">Mikrofonen er dempet</string>
-    <string name="gjetr_status_held">På vent</string>
-    <string name="gjetr_status_parked">Venter på %1$s …</string>
-    <string name="gjetr_status_resuming">Kobler opp igjen…</string>
-    <string name="gjetr_action_mute">Demp</string>
-    <string name="gjetr_action_unmute">Slå på lyd</string>
-    <string name="gjetr_action_hold">Sett på vent</string>
-    <string name="gjetr_action_resume">Fortsett</string>
-    <string name="gjetr_call_default_title">gjetr-live</string>
-    <string name="gjetr_attention_text">Et svar venter</string>
+    <string name="gjetr_channel_call">Call</string>
+    <string name="gjetr_channel_attention">Chief of Staff answers</string>
+    <string name="gjetr_status_starting">Calling…</string>
+    <string name="gjetr_status_connecting">Connecting…</string>
+    <string name="gjetr_status_active">On a call</string>
+    <string name="gjetr_status_muted">Muted</string>
+    <string name="gjetr_status_held">On hold</string>
+    <string name="gjetr_status_parked">Waiting for %1$s…</string>
+    <string name="gjetr_status_resuming">Reconnecting…</string>
+    <string name="gjetr_action_mute">Mute</string>
+    <string name="gjetr_action_unmute">Unmute</string>
+    <string name="gjetr_action_hold">Hold</string>
+    <string name="gjetr_action_resume">Resume</string>
+    <string name="gjetr_call_default_title">Gjetr</string>
+    <string name="gjetr_attention_text">An answer is waiting</string>
 </resources>

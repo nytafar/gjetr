@@ -103,15 +103,42 @@ export interface PrefsMessage {
 	viewCodex: 'native' | 'terminal';
 	termFont: number;
 	railKeys: number;
+	/** Whether notifications are sent now: the bell is on and no mute runs. Setting it on also ends a mute. */
 	notify: boolean;
 	viewEngine: 'web' | 'classic';
 	version: string;
+	// What is sent (F3b), by the names of the gallery's notification settings.
+	permission: boolean;
+	question: boolean;
+	error: boolean;
+	done: boolean;
+	machineDown: boolean;
+	workers: boolean;
+	onScreen: boolean;
+	inCall: boolean;
+	quiet: boolean;
+	quietNeeds: boolean;
+	actions: boolean;
+	lock: 'all' | 'hide';
+	/** Stay connected in the background. */
+	background: boolean;
+	/** Mute 1 h from the permanent notification runs until then (epoch ms), or null. Read only. */
+	muteUntil: number | null;
+	/** Whether Android lets the app notify at all. Read only. */
+	canNotify: boolean;
+	/** Whether Android's battery optimisation is off for the app. Read only. */
+	battery: 'unrestricted' | 'optimized';
 }
 
 export type ShellAppMessage = WorldMessage | PrefsMessage;
 
+/** The notification settings that are on or off (F3b). */
+export const NOTIFY_FLAGS = [
+	'permission', 'question', 'error', 'done', 'machineDown', 'workers', 'onScreen', 'inCall', 'quiet', 'quietNeeds', 'actions', 'background',
+] as const;
+
 /** A setting or panel choice the page can set, and its value's type. */
-export type SetName = keyof Omit<PrefsMessage, 'v' | 't' | 'resolved' | 'version'>;
+export type SetName = keyof Omit<PrefsMessage, 'v' | 't' | 'resolved' | 'version' | 'muteUntil' | 'canNotify' | 'battery'>;
 
 export interface Rect {
 	x: number;
@@ -131,8 +158,11 @@ export type ShellPageMessage =
 	/** New agent, in a space or (no space) wherever the app's dialog starts. */
 	| { v: 1; t: 'newAgent'; space?: string }
 	| { v: 1; t: 'set'; name: SetName; value: string | number | boolean | null }
-	/** Settings, the host and connection page, or back out of this page. */
-	| { v: 1; t: 'go'; to: 'settings' | 'host' | 'back' }
+	/**
+	 * Settings, the host and connection page, or back out of this page; Android's notification settings for
+	 * the app, or its battery optimisation (F3b).
+	 */
+	| { v: 1; t: 'go'; to: 'settings' | 'host' | 'back' | 'androidNotifications' | 'battery' }
 	/** Where a sideways drag is the page's own (a chip row that scrolls), in CSS px from the page's top left. */
 	| { v: 1; t: 'zones'; rects: Rect[] };
 

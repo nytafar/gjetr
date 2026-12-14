@@ -250,6 +250,20 @@ class CallClient(
         }
     }
 
+    /**
+     * Tries the link again at once instead of after the rest of the wait (the permanent notification's
+     * «Retry now»), and starts the waits over. Nothing while the link is up or an attempt is under way.
+     */
+    fun retryNow() {
+        scope.launch {
+            if (closed || retryJob == null) return@launch
+            retryJob?.cancel()
+            retryJob = null
+            attempt = 0
+            open()
+        }
+    }
+
     private fun startGrace() {
         graceJob?.cancel()
         val ms = graceMs

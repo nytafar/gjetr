@@ -11,6 +11,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
     <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+    <!-- The background connection (ConnectionService, design 07 F3b): its foreground type, and its start after a reboot. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- LAN hosts on new Android versions; unknown (and ignored) on older ones. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
@@ -47,9 +50,33 @@
             android:exported="false"
             android:foregroundServiceType="phoneCall|microphone" />
 
-        <!-- Godkjenn/Avslå from an agent notification (AgentAlerts.kt). -->
+        <!-- The background connection (design 07 F3b): holds the host link while the app is closed. -->
+        <service
+            android:name=".ConnectionService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the link to the user's own agent host open, so that agents' permission requests, questions and errors arrive as notifications while the app is closed." />
+        </service>
+
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Allow/Deny from an agent notification (AgentAlerts.kt). -->
         <receiver
             android:name=".DecideReceiver"
+            android:exported="false" />
+
+        <!-- The done notification swiped away (AgentAlerter.kt). -->
+        <receiver
+            android:name=".DoneDismissReceiver"
             android:exported="false" />
 
         <!-- Digital assistant (assist/Assist.kt). Only the system binds these. -->
