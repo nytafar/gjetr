@@ -276,6 +276,9 @@ internal fun hybridWebView(
         .setDomain(HybridPages.HOST)
         .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
         .build()
+    // Alpha: the pages can be inspected from a computer over adb (chrome://inspect). Take this out, or put it
+    // behind a setting, before a release meant for anyone else.
+    WebView.setWebContentsDebuggingEnabled(true)
     return WebView(context).apply {
         setBackgroundColor(background.toArgb())
         settings.javaScriptEnabled = true
