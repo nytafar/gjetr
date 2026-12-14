@@ -78,6 +78,19 @@ class SessionsClientTest {
     }
 
     @Test
+    fun `a snapshot for a session closed here before it came is closed on the host`() = runTest {
+        val r = rig()
+        val s = async { r.client.sessions.open("t7") }
+        runCurrent()
+        s.await().release(linger = false)
+        runCurrent()
+        r.conn.sent.clear()
+        r.conn.deliver(snap("id1"))
+        runCurrent()
+        assertEquals(listOf<ClientMessage>(ClientMessage.SessionClose("codex:b:th")), r.conn.sent.toList())
+    }
+
+    @Test
     fun `a rotation swaps the key and counts it, closed and refused show as phases`() = runTest {
         val r = rig()
         val s = async { r.client.sessions.open("t7") }

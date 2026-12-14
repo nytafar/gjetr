@@ -84,7 +84,7 @@ function fakeServer(version = '0.174.0') {
 	};
 }
 
-async function setup(terms: unknown[], o: { file?: string[]; version?: string } = {}) {
+async function setup(terms: unknown[], o: { file?: string[]; version?: string; readMs?: number } = {}) {
 	const clock = fakeClock(Date.parse('2026-12-12T12:00:00Z'));
 	const herdr = new HerdrState();
 	herdr.apply({ kind: 'snapshot', seq: 1, terminals: terms });
@@ -93,7 +93,10 @@ async function setup(terms: unknown[], o: { file?: string[]; version?: string } 
 	const file = o.file ?? [];
 	const request = async <T>(method: string, params?: Record<string, unknown>): Promise<T> => {
 		if (method === 'file.read') {
+			if (o.readMs) await new Promise((r) => clock.after(o.readMs!, () => r(undefined)));
 			const offset = Number(params?.offset ?? 1);
+			// As hc answers (herdr-core files.rs): an offset past the end is refused, not an empty read.
+			if (offset === 0 || (offset > file.length && offset > 1)) throw Object.assign(new Error(`offset ${offset}: the file has ${file.length} lines`), { kind: 'invalid_params' });
 			const lines = file.slice(offset - 1, offset - 1 + Number(params?.limit ?? 1e9));
 			return { text: lines.map((l) => `${l}\n`).join(''), first: offset, last: offset + lines.length - 1, lines: file.length } as T;
 		}
@@ -475,6 +478,28 @@ describe('SessionService: Claude transcript', () => {
 		const h = phone.held();
 		expect(h.turns.map((x) => x.prompt?.text)).toEqual(['first question', 'second question']);
 		expect(h.rows).toEqual([]);
+	});
+
+	// A long transcript takes seconds to read: the snapshot waits for it (up to READY_MS), so a view opened
+	// cold shows its turns at once instead of "No turns yet" until a patch brings them.
+	it('sends the first snapshot once a slow transcript is read, not empty before it', async () => {
+		const file = [userLine('u1', null, 'first question'), replyLine('a1', 'u1', 'm1', 'first answer')];
+		const t = await setup([claudeTerm(42, 42)], { file, readMs: 3000 });
+		const phone = t.link('phone');
+		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
+		expect(phone.of('session.snapshot')).toEqual([]);
+		for (let i = 0; i < 20; i++) await t.step();
+		const snaps = phone.of('session.snapshot');
+		expect(snaps).toHaveLength(1);
+		expect(snaps[0]!.reqId).toBe('o1');
+		expect(snaps[0]!.turns.map((x) => x.prompt?.text)).toEqual(['first question']);
+		// Closed while it still reads: no snapshot comes after.
+		const u = await setup([claudeTerm(42, 42)], { file, readMs: 3000 });
+		const p = u.link('phone');
+		await p.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
+		await p.send({ t: 'session.close', sessionKey: 'claude:cs1' });
+		for (let i = 0; i < 20; i++) await u.step();
+		expect(p.of('session.snapshot')).toEqual([]);
 	});
 
 	it('refuses Økt on a stale label and a prompt now while Claude works', async () => {

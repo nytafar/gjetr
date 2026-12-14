@@ -687,6 +687,30 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		const s = ensure(tg.key, tg);
 		s.linger?.();
 		s.linger = null;
+		if (s.conv && !s.conv.loaded && !s.links.has(ls)) {
+			// A cold session still reading its source (a long transcript takes seconds): the snapshot waits for
+			// it, up to READY_MS, so the view opens on its turns rather than on "no turns yet" until a patch
+			// brings them. The link joins only then, so no patch reaches it before its snapshot.
+			ls.open.add(s.key);
+			if (s.conv instanceof TranscriptConversation) s.conv.setLive(true);
+			const end = d.clock.now() + READY_MS;
+			const wait = (): void => {
+				if (!ls.open.has(s.key)) return; // closed meanwhile
+				// Released by its last other viewer meanwhile: open it again.
+				if (sessions.get(s.key) !== s) return openSession(ls, reqId, addr, turns);
+				if (s.conv && !s.conv.loaded && !s.conv.problem && d.clock.now() < end) {
+					d.clock.after(100, wait);
+					return;
+				}
+				joinSession(ls, reqId, s, turns);
+			};
+			wait();
+			return;
+		}
+		joinSession(ls, reqId, s, turns);
+	}
+
+	function joinSession(ls: LinkState, reqId: string, s: Sess, turns: number): void {
 		if (s.timer) {
 			// The others get what is pending first, so the joiner starts at the same rev.
 			s.timer();

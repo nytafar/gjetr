@@ -147,7 +147,12 @@ class Sessions internal constructor(private val scope: CoroutineScope, private v
                     ?: m.replaces?.let { old -> handles.values.firstOrNull { it.key == old } }
                     ?: handles.values.firstOrNull { it.key == m.sessionKey }
                     ?: handles[m.addr]
-                    ?: return true
+                    ?: run {
+                        // Closed here before its snapshot came (a cold session's snapshot waits for its source):
+                        // the host holds it open for us, so close it there too.
+                        port.send(ClientMessage.SessionClose(m.sessionKey))
+                        return true
+                    }
                 h.snapshot(m)
             }
             is HostMessage.SessionPatch -> handles.values.firstOrNull { it.key == m.sessionKey }?.patch(m)
