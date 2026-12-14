@@ -15,6 +15,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
+import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -280,6 +281,9 @@ internal fun hybridWebView(
     // behind a setting, before a release meant for anyone else.
     WebView.setWebContentsDebuggingEnabled(true)
     return WebView(context).apply {
+        // Without this the view measures as wrap-content inside Compose, and the page then gets a viewport
+        // of height zero: every vh and dvh is 0 and a page that fills the screen collapses (seen on a phone).
+        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         setBackgroundColor(background.toArgb())
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
