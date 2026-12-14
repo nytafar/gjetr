@@ -56,13 +56,17 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
     val state = rememberGhosttyTerminalState()
     var announced by remember(stream) { mutableStateOf<Pair<Int, Int>?>(null) }
 
+    val own = remember { OwnKey() }
     val session = remember {
         GhosttyTerminalSession(context, GhosttyTerminalSession.Options(columns = 80, rows = 24, reportedVersion = "gjetr")).also { s ->
             val main = Handler(Looper.getMainLooper())
             s.transport = object : GhosttyTerminalSession.Transport {
-                // Typed keys and the emulator's query replies both come here; both go as DATA.
+                // Typed keys and the emulator's query replies both come here; both go as DATA. Input that is
+                // not the rail's is the keyboard's: a Shift set for one key is spent by it too (the keyboard
+                // has its own Shift, so ours is not added to it).
                 override fun sendInput(data: ByteArray) {
                     if (!currentObserve) currentStream?.input(data)
+                    if (!own.on) main.post { if (latches.shift == Latch.ONCE) latches.shift = Latch.OFF }
                 }
 
                 override fun sendResize(columns: Int, rows: Int, widthPixels: Int, heightPixels: Int) {
@@ -91,29 +95,56 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
     }
 
     val keys = remember(state) {
-        TerminalKeys { key, mods ->
-            val view = state.view ?: return@TerminalKeys
-            val kept = view.extraKeysState
-            // Ghostty's encoder takes the modifiers from the view's sticky state; give it this press's.
-            view.extraKeysState = stickyState(if (mods.ctrl) Latch.ONCE else Latch.OFF, if (mods.alt) Latch.ONCE else Latch.OFF)
-            when (key) {
-                BarKey.ESC -> view.sendKey(KeyEvent.KEYCODE_ESCAPE)
-                BarKey.TAB -> view.sendKey(KeyEvent.KEYCODE_TAB)
-                BarKey.ENTER -> view.sendKey(KeyEvent.KEYCODE_ENTER)
-                BarKey.LEFT -> view.sendKey(KeyEvent.KEYCODE_DPAD_LEFT)
-                BarKey.UP -> view.sendKey(KeyEvent.KEYCODE_DPAD_UP)
-                BarKey.DOWN -> view.sendKey(KeyEvent.KEYCODE_DPAD_DOWN)
-                BarKey.RIGHT -> view.sendKey(KeyEvent.KEYCODE_DPAD_RIGHT)
-                BarKey.PGUP -> view.sendKey(KeyEvent.KEYCODE_PAGE_UP)
-                BarKey.PGDN -> view.sendKey(KeyEvent.KEYCODE_PAGE_DOWN)
-                BarKey.SLASH -> view.sendText("/")
-                BarKey.MINUS -> view.sendText("-")
-                BarKey.PIPE -> view.sendText("|")
-                BarKey.TILDE -> view.sendText("~")
-                BarKey.SHIFT_TAB, BarKey.ESC_ESC -> xtermBytes(key, Mods())?.let { if (!currentObserve) currentStream?.input(it) }
-                BarKey.CTRL, BarKey.ALT, BarKey.KEYBOARD -> Unit
+        object : TerminalKeys {
+            // A key goes in as a key event with this press's modifiers, Shift too (Ghostty's sticky state has
+            // only Ctrl and Alt), so Ghostty encodes it as a keyboard's would: Shift+Tab is CSI Z, and the
+            // kitty protocol when the program asks for it. The sticky state is off meanwhile, so it adds nothing.
+            override fun press(key: BarKey, mods: Mods) {
+                val view = state.view ?: return
+                lineKeyChar(key)?.let { return type(it.toString(), mods.copy(ctrl = true)) }
+                val code = when (key) {
+                    BarKey.ESC -> KeyEvent.KEYCODE_ESCAPE
+                    BarKey.TAB -> KeyEvent.KEYCODE_TAB
+                    BarKey.ENTER -> KeyEvent.KEYCODE_ENTER
+                    BarKey.LEFT -> KeyEvent.KEYCODE_DPAD_LEFT
+                    BarKey.UP -> KeyEvent.KEYCODE_DPAD_UP
+                    BarKey.DOWN -> KeyEvent.KEYCODE_DPAD_DOWN
+                    BarKey.RIGHT -> KeyEvent.KEYCODE_DPAD_RIGHT
+                    BarKey.PGUP -> KeyEvent.KEYCODE_PAGE_UP
+                    BarKey.PGDN -> KeyEvent.KEYCODE_PAGE_DOWN
+                    BarKey.HOME -> KeyEvent.KEYCODE_MOVE_HOME
+                    BarKey.END -> KeyEvent.KEYCODE_MOVE_END
+                    BarKey.BOL, BarKey.EOL -> return
+                }
+                val meta = (if (mods.ctrl) KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON else 0) or
+                    (if (mods.alt) KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON else 0) or
+                    (if (mods.shift) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0)
+                val kept = view.extraKeysState
+                view.extraKeysState = null
+                own.on = true
+                try {
+                    val now = android.os.SystemClock.uptimeMillis()
+                    view.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, meta))
+                    view.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0, meta))
+                } finally {
+                    own.on = false
+                    view.extraKeysState = kept
+                }
             }
-            view.extraKeysState = kept
+
+            // Characters through sendText, which encodes Ctrl and Alt from the sticky state: give it this press's.
+            override fun type(text: String, mods: Mods) {
+                val view = state.view ?: return
+                val kept = view.extraKeysState
+                view.extraKeysState = stickyState(if (mods.ctrl) Latch.ONCE else Latch.OFF, if (mods.alt) Latch.ONCE else Latch.OFF)
+                own.on = true
+                try {
+                    view.sendText(if (mods.shift) withModifiers(text, Mods(shift = true)) else text)
+                } finally {
+                    own.on = false
+                    view.extraKeysState = kept
+                }
+            }
         }
     }
     LaunchedEffect(keys, props.observe) { props.onKeys(if (props.observe) null else keys) }
@@ -172,6 +203,11 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
             }
         },
     )
+}
+
+/** Whether the input going out now is the rail's own (main thread). */
+private class OwnKey {
+    var on = false
 }
 
 private fun fitGrid(view: GhosttyTerminalView, session: GhosttyTerminalSession, cols: Int, rows: Int) {

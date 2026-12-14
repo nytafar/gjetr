@@ -154,7 +154,23 @@ async function startLive(port: BridgePort): Promise<void> {
 		vaultPath: () => model.view?.info.cwd ?? '',
 	});
 	await surface.attach(host);
+	// Until the first snapshot the plugin would say "No session yet." and "No agent in this pane.", which read
+	// as errors: a loading line stands in for them (ui.css, `data-loading`). The times go on the root for
+	// the app's DevTools: from page start to `ready`, and to the first snapshot.
+	const root = document.documentElement;
+	const loading = host.appendChild(document.createElement('div'));
+	loading.className = 'gj-native-loading';
+	loading.setAttribute('role', 'status');
+	loading.textContent = 'Loading the session…';
+	const showLoading = () => {
+		if (model.loading) root.dataset.loading = '1';
+		else delete root.dataset.loading;
+		if (model.loaded && !root.dataset.snapshotMs) root.dataset.snapshotMs = String(Math.round(performance.now()));
+	};
+	model.on(showLoading);
+	showLoading();
 	bridge.ready();
+	root.dataset.readyMs = String(Math.round(performance.now()));
 }
 
 const port = (window as unknown as { gjetrBridge?: BridgePort }).gjetrBridge;

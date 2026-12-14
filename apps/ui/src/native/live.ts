@@ -65,6 +65,10 @@ export class LiveSession implements SessionModelView {
 	get loaded(): boolean {
 		return this.view !== null;
 	}
+	/** The app has not handed over the session yet and nothing is wrong: the view says it is loading, not "No session yet". */
+	get loading(): boolean {
+		return this.view === null && (this.phase === 'opening' || this.phase === 'waiting');
+	}
 	get readProblem(): string | null {
 		return phaseProblem(this.phase, this.phaseCode, this.phaseMessage) ?? this.view?.problem ?? null;
 	}

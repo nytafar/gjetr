@@ -24,6 +24,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -46,6 +47,8 @@ import no.nyta.gjetrlive.phone.BackStep
 import no.nyta.gjetrlive.phone.BarLines
 import no.nyta.gjetrlive.phone.Center
 import no.nyta.gjetrlive.phone.CosPane
+import no.nyta.gjetrlive.phone.CosTab
+import no.nyta.gjetrlive.phone.cosTab
 import no.nyta.gjetrlive.phone.Dialer
 import no.nyta.gjetrlive.phone.DrawerSide
 import no.nyta.gjetrlive.phone.FocusReporter
@@ -111,6 +114,11 @@ fun NewScaffold(
     val term = addr?.let { state.workspace?.term(it) }
     val defaultTab = ui.defaultTab(term?.session)
     val centerTab = addr?.let { agentTab(term, graph.okt.tab(it), sessionFeature, defaultTab) }
+    // CoS opens on the shared native view (its own Codex thread), as an agent does. CoS has no terminal (its
+    // Codex runs on the host's App Server, not in hc), so until the voice strip's conversation view comes, the
+    // top bar's one view icon leads to the old Messages list instead: a temporary entry, not a second toggle.
+    var cosPicked by rememberSaveable { mutableStateOf<CosTab?>(null) }
+    val cosShown = (center as? Center.Cos)?.let { cosTab(sessionFeature, cosPicked ?: CosTab.SESSION) }
     val back = backStep(center, centerTab, sessionOffered = sessionFeature && term?.session != null, nav.from, nav.history, home, defaultTab)
     fun goBack(step: BackStep) {
         when (step) {
@@ -182,7 +190,7 @@ fun NewScaffold(
 
     val rows = AgentList.rows(state)
     val focused = focusedLine(center, state)
-    val bar = barOf(state, center, term, centerTab, sessionFeature, waitCounts(rows))
+    val bar = barOf(state, center, term, centerTab, sessionFeature, waitCounts(rows), cosShown)
     val call = state.call
     val connectedAt by graph.connectedAt.collectAsState()
     val elapsed = rememberElapsed(connectedAt)
@@ -231,7 +239,10 @@ fun NewScaffold(
                 bar,
                 pillVoice = voice.takeIf { !twoLines },
                 onWaiting = { panels.open(DrawerSide.AGENTS) },
-                onToggleView = { addr?.let { a -> graph.okt.setTab(a, if (centerTab == AgentTab.SESSION) AgentTab.TERMINAL else AgentTab.SESSION) } },
+                onToggleView = {
+                    if (cosShown != null) cosPicked = if (cosShown == CosTab.SESSION) CosTab.MESSAGES else CosTab.SESSION
+                    addr?.let { a -> graph.okt.setTab(a, if (centerTab == AgentTab.SESSION) AgentTab.TERMINAL else AgentTab.SESSION) }
+                },
                 onContents = if (centerTab == AgentTab.SESSION && viewEngine == NativeViewEngine.CLASSIC) ({ toc = true }) else null,
                 onCall = if (call == null && state.link == LinkState.UP && callTarget != null) ({ dialer.dial(callTarget) }) else null,
                 onPickLine = { picking = true },
@@ -250,7 +261,7 @@ fun NewScaffold(
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (center) {
-                    is Center.Cos -> CosPane(client, state, center.lineId)
+                    is Center.Cos -> CosPane(client, state, center.lineId, shown = cosShown ?: CosTab.MESSAGES)
                     is Center.Terminal -> AgentPane(client, state, center.addr, center.lineId, tocOpen = toc, onTocClose = { toc = false }, tabButtons = false)
                     null -> Text(linkLabel(state, graph.pairing.pairing.value?.address ?: ""), color = gj.textMuted, modifier = Modifier.padding(GjTokens.space5))
                 }
@@ -268,6 +279,7 @@ private fun barOf(
     tab: AgentTab?,
     sessionFeature: Boolean,
     counts: WaitCounts,
+    cosShown: CosTab?,
 ): BarUi {
     val graph = LocalContext.current.graph
     val link = if (state.link != LinkState.UP) linkLabel(state, graph.pairing.pairing.value?.address ?: "") else null
@@ -291,7 +303,8 @@ private fun barOf(
             agent = if (line.kind == LineKind.COS) "cos" else line.agent,
             look = rowLook(line),
             counts = counts,
-            nativeShowing = null,
+            nativeShowing = if (line.kind == LineKind.COS && sessionFeature) cosShown == CosTab.SESSION else null,
+            otherIsMessages = line.kind == LineKind.COS,
         )
         else -> BarUi(
             title = (center as? Center.Terminal)?.addr ?: stringResource(R.string.app_name),

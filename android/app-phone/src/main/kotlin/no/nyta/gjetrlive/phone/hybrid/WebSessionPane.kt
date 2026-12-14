@@ -57,7 +57,14 @@ private val BRIDGE_ORIGINS = setOf("https://${HybridPages.HOST}")
 
 @SuppressLint("RequiresFeature") // WEB_MESSAGE_LISTENER is checked first thing; lint doesn't follow the early return.
 @Composable
-fun WebSessionPane(client: CallClient, state: ClientState, addr: String, onOpenTerminal: () -> Unit) {
+fun WebSessionPane(
+    client: CallClient,
+    state: ClientState,
+    addr: String,
+    onOpenTerminal: () -> Unit,
+    /** Where the prompt box's text goes instead of the session (CoS: its line's queue, `line.send`); null for the session. */
+    sendPrompt: (suspend (String) -> Unit)? = null,
+) {
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
         Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) { Text(stringResource(R.string.web_view_unavailable)) }
         return
@@ -102,7 +109,7 @@ fun WebSessionPane(client: CallClient, state: ClientState, addr: String, onOpenT
     val bridge = remember(s) {
         SessionBridge(
             scope = scope,
-            session = s.asBridgeSession(),
+            session = s.asBridgeSession(sendPrompt),
             state = s.state,
             current = { s.state.value },
             applied = s.applied,
@@ -145,9 +152,10 @@ private class ReplyLink {
     }
 }
 
-private fun Sessions.Session.asBridgeSession(): BridgeSession = object : BridgeSession {
+private fun Sessions.Session.asBridgeSession(sendPrompt: (suspend (String) -> Unit)?): BridgeSession = object : BridgeSession {
     val s = this@asBridgeSession
-    override suspend fun prompt(text: String, whenTo: PromptWhen, promptId: String) = s.prompt(text, whenTo, promptId)
+    override suspend fun prompt(text: String, whenTo: PromptWhen, promptId: String) =
+        if (sendPrompt != null) sendPrompt(text) else s.prompt(text, whenTo, promptId)
     override suspend fun answer(requestId: String, answer: WaitingAnswer): HostMessage.SessionAnswered = s.answer(requestId, answer)
     override suspend fun interrupt() = s.interrupt()
     override suspend fun rowAction(promptId: String, action: QueueAction) = s.rowAction(promptId, action)

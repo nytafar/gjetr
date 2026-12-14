@@ -1,46 +1,19 @@
-// The key rail under the terminal (spec 04, 3: "Tastaturskinne"). The layout and the Ctrl/Alt latch are
-// learned from the Gjetr plugin (G/src/mobile/terminalInput.ts:21-33 rows, :192-214 latch; ours, MIT):
-// two rows that act on press rather than one scrolling row, because "a press that starts a sideways
-// scroll would type"; Ctrl and Alt go Off → Once → Locked → Off, and a Once latch is spent by the next
-// key, from the rail or the keyboard. Plus one agent row for Claude Code (⇧Tab for its mode, Esc Esc),
-// from herdr-web via the research note (not verified here). The rail types through the emulator
-// ([TerminalKeys], filled by TermlibTerminal.kt), so cursor-key mode and the like are the emulator's.
+// The terminal's key rail, as logic (design 07 F4, design 08; the gallery's terminal page is the drawing).
+// One row of ten or eleven keys: Ctrl, Alt, Shift (latches), Esc, Tab, the direction key, the symbol key,
+// `~`, `-` (eleven only), Enter, keyboard. The direction key opens a cross of PgUp, ↑, Home / start of line,
+// ←, →, end of line / PgDn, ↓, End; the symbol key's second row holds the characters without a key.
+// The Compose side is TermRail.kt. Keys go out through the emulator ([TerminalKeys], one per renderer), so
+// cursor-key mode and the kitty keyboard protocol are the emulator's. The latch rule (Off → Once → Locked →
+// Off, a Once latch spent by the next key) is learned from the Gjetr plugin (terminalInput.ts:192-214, MIT).
 package no.nyta.gjetrlive.phone
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** A latched modifier: off, armed for one key, or locked until tapped again. */
 enum class Latch {
@@ -59,48 +32,41 @@ enum class Latch {
     val active: Boolean get() = this != OFF
 }
 
-/** Ctrl and Alt as Compose state, shared by the rail and the emulator's keyboard path. */
+/** Ctrl, Alt and Shift as Compose state, shared by the rail and the emulator's keyboard path. */
 @Stable
 class KeyLatches {
     var ctrl by mutableStateOf(Latch.OFF)
     var alt by mutableStateOf(Latch.OFF)
+    var shift by mutableStateOf(Latch.OFF)
+
+    val mods: Mods get() = Mods(ctrl = ctrl.active, alt = alt.active, shift = shift.active)
 
     fun spend() {
         ctrl = ctrl.spend()
         alt = alt.spend()
+        shift = shift.spend()
     }
 }
 
-/** The keys on the rail. Arrows and page keys repeat while held, as a hardware key does. */
-enum class BarKey(val face: String, val label: String, val repeats: Boolean = false) {
-    ESC("Esc", "Escape"),
-    TAB("Tab", "Tab"),
-    CTRL("Ctrl", "Ctrl for neste tast"),
-    LEFT("←", "Venstre", repeats = true),
-    UP("↑", "Opp", repeats = true),
-    DOWN("↓", "Ned", repeats = true),
-    RIGHT("→", "Høyre", repeats = true),
-    KEYBOARD("⌨", "Vis eller skjul tastaturet"),
-    ALT("Alt", "Alt for neste tast"),
-    SLASH("/", "Skråstrek"),
-    MINUS("-", "Minus"),
-    PIPE("|", "Loddrett strek"),
-    TILDE("~", "Tilde"),
-    PGUP("PgUp", "Side opp", repeats = true),
-    PGDN("PgDn", "Side ned", repeats = true),
-    ENTER("⏎", "Enter"),
-
-    // The agent row (Claude Code).
-    SHIFT_TAB("⇧Tab modus", "Skift modus (Shift+Tab)"),
-    ESC_ESC("Esc Esc", "Escape to ganger"),
+/** The keys the rail and the cross send that are not characters. Arrows, page and line keys repeat while held. */
+enum class BarKey(val label: String, val repeats: Boolean = false) {
+    ESC("Escape"),
+    TAB("Tab"),
+    ENTER("Enter"),
+    LEFT("Left", repeats = true),
+    UP("Up", repeats = true),
+    DOWN("Down", repeats = true),
+    RIGHT("Right", repeats = true),
+    PGUP("Page up", repeats = true),
+    PGDN("Page down", repeats = true),
+    HOME("Home", repeats = true),
+    END("End", repeats = true),
+    /** Start and end of the line: Ctrl+A and Ctrl+E, which readline, Claude Code and Codex all take. */
+    BOL("Start of line", repeats = true),
+    EOL("End of line", repeats = true),
     ;
 
     companion object {
-        val ROWS: List<List<BarKey>> = listOf(
-            listOf(ESC, TAB, CTRL, LEFT, UP, DOWN, RIGHT, KEYBOARD),
-            listOf(ALT, SLASH, MINUS, PIPE, TILDE, PGUP, PGDN, ENTER),
-        )
-        val CLAUDE: List<BarKey> = listOf(SHIFT_TAB, ESC_ESC)
         const val REPEAT_DELAY_MS = 400L
         const val REPEAT_INTERVAL_MS = 60L
     }
@@ -109,44 +75,49 @@ enum class BarKey(val face: String, val label: String, val repeats: Boolean = fa
 /** The modifiers a key goes out with. */
 data class Mods(val ctrl: Boolean = false, val alt: Boolean = false, val shift: Boolean = false)
 
-/** Types a rail key through the emulator, so the emulator's modes (DECCKM etc.) apply. */
-fun interface TerminalKeys {
+/** Types rail keys through the emulator, so the emulator's modes (DECCKM, kitty keys) apply. */
+interface TerminalKeys {
     fun press(key: BarKey, mods: Mods)
+
+    /** One or more characters, as if typed, with the latched modifiers on the first. */
+    fun type(text: String, mods: Mods)
+}
+
+/** A key the line keys stand for: start and end of line are Ctrl+A and Ctrl+E. */
+fun lineKeyChar(key: BarKey): Char? = when (key) {
+    BarKey.BOL -> 'a'
+    BarKey.EOL -> 'e'
+    else -> null
 }
 
 /**
- * xterm's bytes for a rail key, for a renderer that doesn't encode keys itself (the plugin's
- * `keySequence`, terminalInput.ts:103-137): arrows `CSI 1;m X` with modifiers, else `ESC [ X` (or
- * `ESC O X` in application cursor mode); page keys `CSI 5~`/`CSI 6~`; Alt on anything else is an Esc in
- * front; Ctrl on a character is its control character. Null for keys that send nothing.
+ * xterm's bytes for a key, for a renderer that doesn't encode keys itself (the plugin's `keySequence`,
+ * terminalInput.ts:103-137): arrows `CSI 1;m X` with modifiers, else `ESC [ X` (or `ESC O X` in application
+ * cursor mode); page keys `CSI 5~`/`CSI 6~`; Home and End `CSI H`/`CSI F`; Shift+Tab `CSI Z`; Alt on
+ * anything else is an Esc in front.
  */
-fun xtermBytes(key: BarKey, mods: Mods, applicationCursorKeys: Boolean = false): ByteArray? {
+fun xtermBytes(key: BarKey, mods: Mods, applicationCursorKeys: Boolean = false): ByteArray {
     val meta = if (mods.alt) "\u001b" else ""
-    val param = 1 + (if (mods.alt) 2 else 0) + (if (mods.ctrl) 4 else 0)
+    val param = 1 + (if (mods.shift) 1 else 0) + (if (mods.alt) 2 else 0) + (if (mods.ctrl) 4 else 0)
     fun arrow(final: Char) = when {
         param != 1 -> "\u001b[1;$param$final"
         applicationCursorKeys -> "\u001bO$final"
         else -> "\u001b[$final"
     }
     fun page(code: Char) = if (param == 1) "\u001b[$code~" else "\u001b[$code;$param~"
-    fun char(c: Char) = meta + (if (mods.ctrl) controlCharacter(c) ?: c.toString() else c.toString())
     val s = when (key) {
         BarKey.ESC -> meta + "\u001b"
-        BarKey.TAB -> meta + "\t"
+        BarKey.TAB -> if (mods.shift) meta + "\u001b[Z" else meta + "\t"
         BarKey.ENTER -> meta + "\r"
         BarKey.UP -> arrow('A')
         BarKey.DOWN -> arrow('B')
         BarKey.RIGHT -> arrow('C')
         BarKey.LEFT -> arrow('D')
+        BarKey.HOME -> arrow('H')
+        BarKey.END -> arrow('F')
         BarKey.PGUP -> page('5')
         BarKey.PGDN -> page('6')
-        BarKey.SLASH -> char('/')
-        BarKey.MINUS -> char('-')
-        BarKey.PIPE -> char('|')
-        BarKey.TILDE -> char('~')
-        BarKey.SHIFT_TAB -> "\u001b[Z"
-        BarKey.ESC_ESC -> "\u001b\u001b"
-        BarKey.CTRL, BarKey.ALT, BarKey.KEYBOARD -> return null
+        BarKey.BOL, BarKey.EOL -> withModifiers(lineKeyChar(key)!!.toString(), mods.copy(ctrl = true))
     }
     return s.toByteArray()
 }
@@ -164,105 +135,84 @@ fun controlCharacter(c: Char): String? = when (c) {
     else -> null
 }
 
-/** What the keyboard typed, with the latched modifiers: Ctrl on the first character, then Alt as an Esc in front (the plugin's `withModifiers`). */
+/** Typed text with the latched modifiers: Shift upper-cases the first character, Ctrl makes it a control character, Alt puts an Esc in front. */
 fun withModifiers(typed: String, mods: Mods): String {
     if (typed.isEmpty()) return typed
-    val controlled = if (mods.ctrl) (controlCharacter(typed[0]) ?: typed[0].toString()) + typed.substring(1) else typed
+    val first = if (mods.shift) typed[0].uppercaseChar() else typed[0]
+    val controlled = (if (mods.ctrl) controlCharacter(first) ?: first.toString() else first.toString()) + typed.substring(1)
     return if (mods.alt) "\u001b" + controlled else controlled
 }
 
-/** Whether a key sends anything (the modifiers and the keyboard toggle don't). */
-fun BarKey.sends(): Boolean = this != BarKey.CTRL && this != BarKey.ALT && this != BarKey.KEYBOARD
+/** What sits on the rail, left to right. */
+enum class RailSlot { CTRL, ALT, SHIFT, ESC, TAB, DIR, SYM, TILDE, MINUS, ENTER, KEYBOARD }
 
-/** What the rail does on a press: toggles a latch, toggles the keyboard, or types with the latched modifiers and spends them. */
-fun pressRailKey(key: BarKey, latches: KeyLatches, keys: TerminalKeys?, toggleKeyboard: () -> Unit) {
-    when (key) {
-        BarKey.CTRL -> latches.ctrl = latches.ctrl.tap()
-        BarKey.ALT -> latches.alt = latches.alt.tap()
-        BarKey.KEYBOARD -> toggleKeyboard()
-        else -> {
-            keys?.press(key, Mods(ctrl = latches.ctrl.active, alt = latches.alt.active))
-            latches.spend()
+object Rail {
+    /** The rail for [keys] keys (Settings → Keys on the rail): eleven puts the direction key dead centre and gives `-` a key. */
+    fun slots(keys: Int): List<RailSlot> = buildList {
+        addAll(listOf(RailSlot.CTRL, RailSlot.ALT, RailSlot.SHIFT, RailSlot.ESC, RailSlot.TAB, RailSlot.DIR, RailSlot.SYM, RailSlot.TILDE))
+        if (keys >= 11) add(RailSlot.MINUS)
+        add(RailSlot.ENTER)
+        add(RailSlot.KEYBOARD)
+    }
+
+    /** The symbol key's second row: the characters without a key, as many as the rail has keys (the gallery's). */
+    fun rare(keys: Int): List<String> =
+        if (keys >= 11) listOf("/", "\\", "|", "_", "`", "'", "\"", "$", "&", "*", "=")
+        else listOf("/", "-", "\\", "|", "_", "`", "$", "&", "*", "=")
+
+    const val DEFAULT_SYMBOL = "/"
+
+    /**
+     * A key's size in dp on a rail [width] dp wide with [keys] keys: on the keyboard's grid (side padding and
+     * gap as its own), and it keeps its shape, so narrower is shorter (full size 36 by 44 at ten keys on 412).
+     */
+    fun keySize(width: Float, keys: Int, pad: Float = 6f, gap: Float = 4f, full: Float = 44f): Pair<Float, Float> {
+        val w = (width - 2 * pad - (keys - 1) * gap) / keys
+        return w to min(full, w * 1.22f)
+    }
+}
+
+/** The cross around the direction key (design 08), three rows: PgUp ↑ Home / ⇤ ← ● → ⇥ / PgDn ↓ End. */
+enum class CrossKey(val key: BarKey?, val col: Int, val row: Int, val span: Int = 1) {
+    PGUP(BarKey.PGUP, -2, -1, 2), UP(BarKey.UP, 0, -1), HOME(BarKey.HOME, 1, -1, 2),
+    BOL(BarKey.BOL, -2, 0), LEFT(BarKey.LEFT, -1, 0), MID(null, 0, 0), RIGHT(BarKey.RIGHT, 1, 0), EOL(BarKey.EOL, 2, 0),
+    PGDN(BarKey.PGDN, -2, 1, 2), DOWN(BarKey.DOWN, 0, 1), END(BarKey.END, 1, 1, 2),
+    ;
+
+    /** The dimmer keys: page and line keys step back, the arrows are the bright ones. */
+    val quiet: Boolean get() = this != UP && this != DOWN && this != LEFT && this != RIGHT && this != MID
+
+    companion object {
+        /** The key at a column (-2..2) and row (-1..1) from the middle. */
+        fun at(col: Int, row: Int): CrossKey {
+            val c = col.coerceIn(-2, 2)
+            return when (row.coerceIn(-1, 1)) {
+                -1 -> if (c < 0) PGUP else if (c == 0) UP else HOME
+                1 -> if (c < 0) PGDN else if (c == 0) DOWN else END
+                else -> entries.first { it.row == 0 && it.col == c }
+            }
+        }
+
+        /**
+         * The key a finger [dx], [dy] from the middle is on, with cells [pitch] apart (a cell and a gap).
+         * Rounded, so the middle cell reaches half a pitch each way; beyond the cross it is the edge key.
+         */
+        fun under(dx: Float, dy: Float, pitch: Float): CrossKey {
+            if (abs(dx) < pitch / 2 && abs(dy) < pitch / 2) return MID
+            return at((dx / pitch).roundToInt(), (dy / pitch).roundToInt())
         }
     }
 }
 
-@Composable
-fun KeyBar(
-    latches: KeyLatches,
-    keys: TerminalKeys?,
-    claude: Boolean,
-    keyboardShown: Boolean,
-    onToggleKeyboard: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 2.dp, vertical = 2.dp)) {
-        if (claude) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                for (k in BarKey.CLAUDE) RailKey(k, latches, keys, keyboardShown, onToggleKeyboard, Modifier.weight(1f))
-            }
-        }
-        for (row in BarKey.ROWS) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                for (k in row) RailKey(k, latches, keys, keyboardShown, onToggleKeyboard, Modifier.weight(1f))
-            }
-        }
+/** What a rail key does: sends with the latched modifiers and spends a Once latch. [keys] is the renderer's, null until it is ready. */
+class RailInput(private val latches: KeyLatches, private val keys: () -> TerminalKeys?) {
+    fun press(key: BarKey) {
+        keys()?.press(key, latches.mods)
+        latches.spend()
     }
-}
 
-@Composable
-private fun RailKey(
-    key: BarKey,
-    latches: KeyLatches,
-    keys: TerminalKeys?,
-    keyboardShown: Boolean,
-    onToggleKeyboard: () -> Unit,
-    modifier: Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-    val latch = when (key) {
-        BarKey.CTRL -> latches.ctrl
-        BarKey.ALT -> latches.alt
-        else -> null
-    }
-    val lit = latch?.active == true || (key == BarKey.KEYBOARD && keyboardShown)
-    val currentKeys by rememberUpdatedState(keys)
-    val toggle by rememberUpdatedState(onToggleKeyboard)
-    val press = { pressRailKey(key, latches, currentKeys, toggle) }
-    Box(
-        modifier
-            .height(38.dp)
-            .background(if (lit) colors.primaryContainer else colors.surfaceContainerHighest, MaterialTheme.shapes.extraSmall)
-            .then(if (latch == Latch.LOCKED) Modifier.border(2.dp, colors.primary, MaterialTheme.shapes.extraSmall) else Modifier)
-            .semantics {
-                role = Role.Button
-                contentDescription = key.label
-                if (latch != null) stateDescription = latch.name.lowercase()
-                onClick { press(); true }
-            }
-            // Acts on the press, and repeats while held for arrows and page keys. Touch here never takes
-            // the focus, so the soft keyboard stays up.
-            .pointerInput(key) {
-                coroutineScope {
-                    awaitEachGesture {
-                        awaitFirstDown()
-                        press()
-                        val repeat = if (key.repeats) {
-                            launch {
-                                delay(BarKey.REPEAT_DELAY_MS)
-                                while (true) {
-                                    press()
-                                    delay(BarKey.REPEAT_INTERVAL_MS)
-                                }
-                            }
-                        } else null
-                        waitForUpOrCancellation()
-                        repeat?.cancel()
-                    }
-                }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(key.face, style = MaterialTheme.typography.labelMedium, fontWeight = if (lit) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+    fun type(text: String) {
+        keys()?.type(text, latches.mods)
+        latches.spend()
     }
 }

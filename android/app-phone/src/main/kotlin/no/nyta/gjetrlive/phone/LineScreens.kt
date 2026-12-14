@@ -2,6 +2,8 @@
 // line.heard once the unheard results are on screen). Both: call button and a text field (line.send).
 package no.nyta.gjetrlive.phone
 
+import no.nyta.gjetrlive.phone.hybrid.WebSessionPane
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -198,13 +201,35 @@ fun SendField(client: CallClient, line: LineInfo, enabled: Boolean, onSent: () -
  * CoS in the middle: its state at the top, then [Meldinger | Økt]. Økt is CoS's own Codex thread
  * (what it ran and answered), read-only as a thread; its field writes to CoS as Meldinger's does
  * (`line.send`, into CoS's queue), so a request becomes CoS's next turn there.
+ *
+ * The new frame passes [shown] (its one view icon in the top bar picks it) and draws no buttons here;
+ * with the web engine Økt is the plugin's native view, whose prompt box writes to CoS's queue the same way.
  */
 @Composable
-fun CosPane(client: CallClient, state: ClientState, lineId: String) {
+fun CosPane(client: CallClient, state: ClientState, lineId: String, shown: CosTab? = null) {
     val line = lineOf(state, lineId, LineKind.COS)
     val sessionFeature = Feature.SESSION.wire in state.hostFeatures
     var picked by rememberSaveable(lineId) { mutableStateOf<CosTab?>(null) }
-    val tab = cosTab(sessionFeature, picked)
+    val tab = cosTab(sessionFeature, shown ?: picked)
+    val viewEngine by LocalContext.current.graph.settings.viewEngine.collectAsState()
+    if (shown != null) {
+        if (tab == CosTab.SESSION && viewEngine == NativeViewEngine.WEB) {
+            WebSessionPane(client, state, lineId, onOpenTerminal = {}, sendPrompt = { client.sendText(lineId, it) })
+        } else if (tab == CosTab.SESSION) {
+            Column(Modifier.fillMaxSize()) {
+                Column(Modifier.weight(1f)) {
+                    SessionPane(
+                        client, state, addr = lineId, lineId = lineId, memory = LocalContext.current.graph.okt,
+                        tocOpen = false, onTocClose = {}, onOpenTerminal = {}, readOnly = true,
+                    )
+                }
+                SendField(client, line, enabled = state.link == LinkState.UP)
+            }
+        } else {
+            CosMessages(client, state, line, lineId)
+        }
+        return
+    }
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),

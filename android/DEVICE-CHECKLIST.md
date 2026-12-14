@@ -463,6 +463,46 @@ Agent notifications
 - [ ] **Classic interface**: Settings → Notifications has the bell and the background switch, and the
       notifications behave the same.
 
+## Terminal rail and CoS (F4)
+
+Compare with the gallery's terminal page (`apps/ui/shots/08-terminal.png`). Use a throwaway shell or agent
+terminal started for the test, never a real agent's prompt.
+
+Terminal
+- [ ] **No old chrome**: an agent's terminal has no Watch only, Type or Keys toggle and no "Message <agent>"
+      field; the terminal runs from the top bar to the rail.
+- [ ] **Typing**: a tap in the terminal brings the keyboard up and typed text goes in; the keyboard key on
+      the rail hides and shows it and has its underline while it is up; Back that hides the keyboard leaves
+      the key in step.
+- [ ] **Rail**: one row, eleven keys by default (ctrl, alt, shift, esc, tab, direction, /, ~, -, Enter,
+      keyboard); Settings → Keys on the rail → 10 drops `-` and the keys widen. Keys keep their shape.
+- [ ] **Latches**: one tap outlines with a dot and holds for one key; two taps fill and lock; a third
+      releases. Ctrl then c interrupts; Shift then Tab is Shift-Tab (Claude Code's mode changes); Esc twice
+      is Esc Esc.
+- [ ] **Enter** sends Enter and leaves the keyboard as it was.
+- [ ] **Symbol key**: a tap types `/`; a hold opens the second row above the rail; a tap there types and
+      the row stays; a hold on a character closes the row and the symbol key types it from then on (also
+      after a restart); a hold on the symbol key closes the row.
+- [ ] **Cross, tapped**: opens and stays, around the key with the keyboard up (over the keyboard's top
+      row), above the rail with it down; each key sends once, repeats while held; the middle closes it.
+- [ ] **Cross, held and dragged**: the cross shows while the finger is down; a key goes as the finger
+      enters it and repeats while it stays; letting go closes. Keyboard down: the finger steers by how far it
+      moved from where it landed.
+- [ ] **Both engines**: the same with Settings → Terminal engine → termlib.
+- [ ] **PgUp/PgDn/Home/End** in Claude Code and Codex: note what each program does with them.
+
+CoS
+- [ ] **One icon**: CoS opens on its native view (the web engine's, its Codex thread); there is no
+      [Messages | Native] toggle in the pane. The top bar's view icon leads to Messages (a temporary entry
+      until the voice strip's conversation view) and back.
+- [ ] **Prompt box**: text typed in CoS's native view goes to CoS's queue, as Messages' field did.
+
+Native view loading
+- [ ] **Loading**: a long session opened cold shows "Loading the session…", not "No session yet." or "No
+      agent in this pane.", and then its turns, with no "No turns in this session yet." in between.
+- [ ] **No false banner**: a live, growing Claude session never shows "Could not read this transcript"
+      with "offset N: the file has N-1 lines" (needs the host restarted on this code).
+
 ## Watch (same Wi-Fi as the host, or tailnet through the phone: A6)
 
 - [ ] **Pairing push**: `gjetr-live pair --name klokke --kind watch`; paste it in the phone app's

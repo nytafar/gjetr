@@ -63,34 +63,37 @@ fun TermlibTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
         object : ModifierManager {
             override fun isCtrlActive() = latches.ctrl.active
             override fun isAltActive() = latches.alt.active
-            override fun isShiftActive() = false
+            override fun isShiftActive() = latches.shift.active
             override fun clearTransients() = latches.spend()
         }
     }
 
     val keys = remember(emulator) {
-        TerminalKeys { key, mods ->
-            val mask = (if (mods.shift) MOD_SHIFT else 0) or (if (mods.alt) MOD_ALT else 0) or (if (mods.ctrl) MOD_CTRL else 0)
-            when (key) {
-                BarKey.ESC -> emulator.dispatchKey(mask, VTermKey.ESCAPE)
-                BarKey.TAB -> emulator.dispatchKey(mask, VTermKey.TAB)
-                BarKey.ENTER -> emulator.dispatchKey(mask, VTermKey.ENTER)
-                BarKey.LEFT -> emulator.dispatchKey(mask, VTermKey.LEFT)
-                BarKey.UP -> emulator.dispatchKey(mask, VTermKey.UP)
-                BarKey.DOWN -> emulator.dispatchKey(mask, VTermKey.DOWN)
-                BarKey.RIGHT -> emulator.dispatchKey(mask, VTermKey.RIGHT)
-                BarKey.PGUP -> emulator.dispatchKey(mask, VTermKey.PAGEUP)
-                BarKey.PGDN -> emulator.dispatchKey(mask, VTermKey.PAGEDOWN)
-                BarKey.SLASH -> emulator.dispatchCharacter(mask, '/')
-                BarKey.MINUS -> emulator.dispatchCharacter(mask, '-')
-                BarKey.PIPE -> emulator.dispatchCharacter(mask, '|')
-                BarKey.TILDE -> emulator.dispatchCharacter(mask, '~')
-                BarKey.SHIFT_TAB -> emulator.dispatchKey(MOD_SHIFT, VTermKey.TAB)
-                BarKey.ESC_ESC -> {
-                    emulator.dispatchKey(0, VTermKey.ESCAPE)
-                    emulator.dispatchKey(0, VTermKey.ESCAPE)
+        fun mask(mods: Mods) = (if (mods.shift) MOD_SHIFT else 0) or (if (mods.alt) MOD_ALT else 0) or (if (mods.ctrl) MOD_CTRL else 0)
+        object : TerminalKeys {
+            override fun press(key: BarKey, mods: Mods) {
+                val mask = mask(mods)
+                when (key) {
+                    BarKey.ESC -> emulator.dispatchKey(mask, VTermKey.ESCAPE)
+                    BarKey.TAB -> emulator.dispatchKey(mask, VTermKey.TAB)
+                    BarKey.ENTER -> emulator.dispatchKey(mask, VTermKey.ENTER)
+                    BarKey.LEFT -> emulator.dispatchKey(mask, VTermKey.LEFT)
+                    BarKey.UP -> emulator.dispatchKey(mask, VTermKey.UP)
+                    BarKey.DOWN -> emulator.dispatchKey(mask, VTermKey.DOWN)
+                    BarKey.RIGHT -> emulator.dispatchKey(mask, VTermKey.RIGHT)
+                    BarKey.PGUP -> emulator.dispatchKey(mask, VTermKey.PAGEUP)
+                    BarKey.PGDN -> emulator.dispatchKey(mask, VTermKey.PAGEDOWN)
+                    BarKey.HOME -> emulator.dispatchKey(mask, VTermKey.HOME)
+                    BarKey.END -> emulator.dispatchKey(mask, VTermKey.END)
+                    BarKey.BOL, BarKey.EOL -> emulator.dispatchCharacter(mask or MOD_CTRL, lineKeyChar(key)!!)
                 }
-                BarKey.CTRL, BarKey.ALT, BarKey.KEYBOARD -> Unit
+            }
+
+            override fun type(text: String, mods: Mods) {
+                text.forEachIndexed { i, c ->
+                    val first = if (i == 0 && mods.shift) c.uppercaseChar() else c
+                    emulator.dispatchCharacter(if (i == 0) mask(mods.copy(shift = false)) else 0, first)
+                }
             }
         }
     }

@@ -2379,6 +2379,46 @@ html[data-embed] .gj-panel {
 	box-shadow: none;
 }
 
+/* The native view before the app has handed over the session: a loading line instead of the plugin's
+ * "No session yet." and "No agent in this pane.", which read as errors while it is only loading. */
+.gj-native-loading {
+	display: none;
+}
+
+html[data-loading] .gj-native-loading {
+	align-items: center;
+	color: var(--gj-text-muted);
+	display: flex;
+	font-size: var(--gj-text-sm);
+	gap: var(--gj-space-3);
+	inset-inline: 0;
+	justify-content: center;
+	pointer-events: none;
+	position: absolute;
+	top: 35%;
+}
+
+html[data-loading] .gj-native-loading::before {
+	animation: gj-loading-spin var(--gj-spin) linear infinite;
+	border: 2px solid var(--gj-border-strong);
+	border-radius: 50%;
+	border-top-color: var(--gj-text-muted);
+	content: '';
+	height: 14px;
+	width: 14px;
+}
+
+@keyframes gj-loading-spin {
+	to {
+		transform: rotate(1turn);
+	}
+}
+
+html[data-loading] .herdr-native-empty,
+html[data-loading] .herdr-native-prompt-hint {
+	visibility: hidden;
+}
+
 /* Gallery chrome: not part of the design ---------------------------------------------------------- */
 .gal {
 	background: var(--gj-canvas);

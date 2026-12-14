@@ -124,14 +124,11 @@
     <string name="pick_something">Pick an agent or Chief of Staff.</string>
 
     <!-- Terminal -->
-    <string name="observe_only">Watch only</string>
     <string name="term_attaching">Attaching to the terminal…</string>
     <string name="term_waiting">Waiting for the host…</string>
     <string name="term_closed">Terminal closed: %1$s</string>
     <string name="term_failed">Couldn\'t attach: %1$s</string>
     <string name="term_unsupported">The host doesn\'t stream terminals; showing the screen every 2 seconds.</string>
-    <string name="write_mode">Type</string>
-    <string name="keys_mode">Keys</string>
     <string name="settings_terminal_engine">Terminal engine</string>
     <string name="settings_terminal_engine_help">Ghostty handles Claude Code\'s synchronized redraws. termlib is kept for comparison.</string>
 
@@ -347,5 +344,6 @@
     <string name="go_to_line">Go to %1$s</string>
     <string name="show_terminal">Show terminal</string>
     <string name="show_native">Show native view</string>
+    <string name="show_messages">Show messages</string>
     <string name="open">Open</string>
 </resources>

@@ -93,6 +93,8 @@ data class BarUi(
     val counts: WaitCounts,
     /** The switch to the other view: true while the native view shows, false on the terminal, null for none. */
     val nativeShowing: Boolean?,
+    /** The other view is messages, not a terminal (CoS). */
+    val otherIsMessages: Boolean = false,
 )
 
 private val GjBold = FontWeight(GjTokens.weightBold)
@@ -267,8 +269,18 @@ fun TopBar(
         if (onContents != null) BarIcon(GjIcons.List, stringResource(R.string.okt_contents), onContents)
         bar.nativeShowing?.let { native ->
             BarIcon(
-                if (native) GjIcons.SquareTerminal else GjIcons.MessageSquareText,
-                stringResource(if (native) R.string.show_terminal else R.string.show_native),
+                when {
+                    !native -> GjIcons.MessageSquareText
+                    bar.otherIsMessages -> GjIcons.AudioLines
+                    else -> GjIcons.SquareTerminal
+                },
+                stringResource(
+                    when {
+                        !native -> R.string.show_native
+                        bar.otherIsMessages -> R.string.show_messages
+                        else -> R.string.show_terminal
+                    },
+                ),
                 onToggleView,
             )
         }

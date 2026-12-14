@@ -26,6 +26,7 @@ class PhoneSettings(context: Context) {
         const val KEY_ENGINE = "terminal_engine"
         const val KEY_VIEW_ENGINE = "native_view_engine"
         const val KEY_MUTE_UNTIL = "notify_mute_until"
+        const val KEY_RAIL_SYMBOL = "rail_symbol"
     }
 
     private val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -53,6 +54,15 @@ class PhoneSettings(context: Context) {
     fun setViewEngine(engine: NativeViewEngine) {
         prefs.edit { putString(KEY_VIEW_ENGINE, engine.name) }
         mutableViewEngine.value = engine
+    }
+
+    private val mutableRailSymbol = MutableStateFlow(prefs.getString(KEY_RAIL_SYMBOL, null)?.takeIf { it.isNotEmpty() } ?: Rail.DEFAULT_SYMBOL)
+    /** What the rail's symbol key types: `/` until a hold in its second row picks another (F4). */
+    val railSymbol: StateFlow<String> = mutableRailSymbol.asStateFlow()
+
+    fun setRailSymbol(symbol: String) {
+        prefs.edit { putString(KEY_RAIL_SYMBOL, symbol) }
+        mutableRailSymbol.value = symbol
     }
 
     fun setMachine(machine: String?) {
