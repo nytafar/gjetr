@@ -28,6 +28,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -110,6 +112,22 @@ fun SettingsScreen(state: ClientState, onBack: () -> Unit, onHybridPreview: () -
                 }
                 if (repair) PairForm(onPair = { graph.pairing.save(it).also { ok -> if (ok) repair = false } }, title = false)
             }
+            // F3b: the bell and the background connection; what is sent is on the new interface's settings page.
+            Section(stringResource(R.string.settings_notifications)) {
+                val notify by graph.settings.notify.collectAsState()
+                val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ConnectionService.sync(context) }
+                fun needsPermission() = android.os.Build.VERSION.SDK_INT >= 33 && !AgentNotifications.allowed(context)
+                SwitchRow(stringResource(R.string.settings_notifications_on), ui.notifications) { on ->
+                    graph.settings.setBell(on)
+                    // POST_NOTIFICATIONS is API 33; needsPermission() checks the level.
+                    if (on && needsPermission()) ask.launch("android.permission.POST_NOTIFICATIONS")
+                }
+                SwitchRow(stringResource(R.string.background_label), notify.background) { on ->
+                    graph.settings.setNotify("background", on.toString())
+                    if (on && needsPermission()) ask.launch("android.permission.POST_NOTIFICATIONS") else ConnectionService.sync(context)
+                }
+                Text(stringResource(R.string.background_sub), style = MaterialTheme.typography.bodySmall)
+            }
             Section(stringResource(R.string.settings_approval)) { ApprovalSection(state) }
             // Only a host that parks calls says how soon (design 06).
             if (state.parkAfterSec != null) Section(stringResource(R.string.settings_park)) { ParkSection(state) }
@@ -148,6 +166,17 @@ fun SettingsScreen(state: ClientState, onBack: () -> Unit, onHybridPreview: () -
                 state.host?.let { Text(stringResource(R.string.settings_host_version, it.name, it.version), style = MaterialTheme.typography.bodySmall) }
             }
         }
+    }
+}
+
+@Composable
+private fun SwitchRow(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(value = on, role = Role.Switch, onValueChange = onChange).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, modifier = Modifier.weight(1f))
+        Switch(checked = on, onCheckedChange = null)
     }
 }
 

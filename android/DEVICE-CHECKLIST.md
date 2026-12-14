@@ -401,6 +401,68 @@ Settings page
       assistant gesture, engines). Back returns to the settings page.
 - [ ] **Back to Classic**: Interface → Classic in the page's Preview section switches at once.
 
+## Background connection and notifications (F3b)
+
+Compare with the gallery's notifications page (`apps/ui/shots/09-notifications.png`) and the notification
+settings (`10-settings-notifications.png`, `13-shell-settings-notifications.png`). None of this has run on a
+phone: the decisions (what notifies, the texts, the order, the permanent notification's states) are unit
+tested, the drawing is not. Note anything that differs, and what Android itself shows.
+
+Background connection
+- [ ] **Turn it on**: Settings → Notifications → Stay connected in the background (off by default). On
+      Android 13+ the app asks to notify first if it may not. A permanent notification appears at once.
+- [ ] **Swipe the app away** from recents: the permanent notification stays, and an agent that becomes blocked
+      a few minutes later still notifies. Leave the phone locked on the table for 30 min and try again (Doze).
+- [ ] **Reboot the phone**, and **install an update over it**: the connection comes back by itself (boot and
+      package-replaced receivers), without opening the app.
+- [ ] **Battery**: the settings row says Unrestricted or Optimised and opens Android's battery list. Note
+      whether the link survives a night with optimisation on; if not, we need the stronger prompt.
+- [ ] **Battery use** over a day with it on (Settings → Battery → Gjetr). The host pings every 10 s.
+- [ ] **Turn it off**: the permanent notification goes, and the service with it.
+
+The permanent notification
+- [ ] **One line**: collapsed it reads "Gjetr · Connected · 4 need you" with the counts below, and the round
+      green phone on the right is there also collapsed. It sits low and silent among the others.
+- [ ] **Call CoS**: the green phone opens the app and calls the Chief of Staff (permissions as from the app).
+- [ ] **Opened**: counts ("4 need you · 2 done · 1 working", or "All quiet · 6 working"), machines ("xl and mac
+      connected · vps unreachable"), Mute 1 h and Disconnect below.
+- [ ] **Mute 1 h**: header "Muted until HH:MM", Unmute; no agent notification sounds until then; the agents
+      panel shows "Notifications off"; after the hour it is back to Connected by itself.
+- [ ] **The bell** in the workspace panel's foot: off gives "Notifications off" here and in the agents panel,
+      and Turn on brings them back.
+- [ ] **Link down** (stop the host, or turn off Tailscale): "Reconnecting… / No link to xl / Last heard at
+      HH:MM", red; Retry now tries at once. Start the host: back to Connected, and what happened meanwhile
+      notifies.
+- [ ] **Disconnect**: the notification and the agent notifications go, the link closes; opening the app
+      connects again and brings the background connection back.
+- [ ] **On a call**: there is one notification, the call's (Hang up, Mute, Hold). After hanging up the
+      permanent notification is back, with no gap and no second notification. Try calling with the
+      background connection off as well: as before.
+- [ ] **Android 14+**: the permanent notification can be swiped away; note whether it comes back on its own
+      at the next change (it should, as it is redrawn).
+
+Agent notifications
+- [ ] **Channels**: Android's settings for Gjetr list Needs you, Errors, Done, Connection, Call (and Chief of
+      Staff answers); sound and pop-up per kind work there; Sound and vibration on the settings page opens it.
+- [ ] **Permission (Codex command)**: pops up with sound; title "<name> needs permission", text the command,
+      machine · space in the header, the agent's mark in an amber ring as the large icon; Allow, Deny, Open.
+- [ ] **Allow and Deny behind the unlock**: on the lock screen, Allow asks for the unlock, then answers;
+      the notification then says "Sent: Allow" (or "Already answered") without sounding again.
+- [ ] **Answer from the notification off**: only Open.
+- [ ] **Claude permission and questions**: Open only (the host cannot take those answers yet).
+- [ ] **Error**: an agent that stops with an error: "<name> stopped", red ring, Errors channel, Open.
+- [ ] **Done**: silent, no pop-up; two or more finished agents are one notification ("a, b and 2 more", "4
+      done") that one swipe clears; an agent you open drops out of it.
+- [ ] **Order in the shade**: newest need first, then errors, then done, in one group; the permanent one
+      below them.
+- [ ] **Lock screen**: Show all shows what it asks; Hide what it asks shows "Unlock to see what it asks".
+- [ ] **What is sent**: each switch on the notifications page stops its kind; workers (agents with a parent)
+      do not notify by default; the agent on screen does not notify unless turned on; During a call holds
+      them back; quiet hours (23–07) hold all but needs you when "Needs you gets through" is on.
+- [ ] **Machine unreachable**: Errors channel; it goes when the machine is back.
+- [ ] **Classic interface**: Settings → Notifications has the bell and the background switch, and the
+      notifications behave the same.
+
 ## Watch (same Wi-Fi as the host, or tailnet through the phone: A6)
 
 - [ ] **Pairing push**: `gjetr-live pair --name klokke --kind watch`; paste it in the phone app's

@@ -42,7 +42,7 @@ data class UiPrefs(
     val termFont: Int = 11,
     /** Keys on the terminal's rail (10 or 11). Stored now; the rail that reads it is F4. */
     val railKeys: Int = 11,
-    /** The bell: every notification on or off. Stored only, for now; notifications are the next phase. */
+    /** The bell: every notification on or off (F3b: the gate in notify/AlertGate; a timed mute is PhoneSettings.muteUntil). */
     val notifications: Boolean = true,
 ) {
     companion object {

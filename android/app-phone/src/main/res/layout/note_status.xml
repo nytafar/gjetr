@@ -3,6 +3,8 @@
      the right, so it is there also while the notification is collapsed. Inside the system's frame
      (DecoratedCustomViewStyle): Android draws the header and the actions. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="UseCompoundDrawables"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:gravity="center_vertical"

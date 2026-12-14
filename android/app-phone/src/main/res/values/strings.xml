@@ -156,6 +156,8 @@
 
     <!-- Settings, phase 2 -->
     <string name="settings_approval">Approval</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_notifications_on">Notifications</string>
     <string name="settings_require_tap">Require a tap to approve</string>
     <string name="settings_require_tap_help">When on, only a tap on the phone or the watch can approve. CoS, the voice and the local clients on the machine cannot. It stops mistakes, not a CoS that wants around it: CoS runs with full access as the same user. A real boundary needs a sandboxed CoS.</string>
     <string name="settings_require_tap_unknown">The host hasn\'t said what this is set to yet.</string>
@@ -185,7 +187,6 @@
     <string name="channel_done_about">An agent finished. Silent, in the shade only.</string>
     <string name="channel_connection">Connection</string>
     <string name="channel_connection_about">The permanent notification of the background connection. Silent.</string>
-    <string name="channel_group">Agents</string>
     <string name="notify_approve">Allow</string>
     <string name="notify_deny">Deny</string>
     <string name="notify_open">Open</string>
@@ -199,7 +200,6 @@
     <string name="notify_waiting_summary">Agents</string>
     <string name="background_label">Stay connected in the background</string>
     <string name="background_sub">Keeps the link to the host when the app is closed, so notifications still arrive. Android shows a permanent notification for it.</string>
-    <string name="notifications_blocked">Android blocks notifications for Gjetr. Allow them in the system settings.</string>
 
     <!-- Native view (spec 05) -->
     <string name="okt_tab">Native</string>
