@@ -513,8 +513,9 @@ Native view loading
 
 ## Hold music (issue #2)
 
-One stream (Settings → Voice → Hold music; REYFM #LOFI by default), played in the earpiece or on Bluetooth
-(never the speaker) while the line waits. Logcat tag `GjetrHoldMusic` says when a stream fails.
+One ad-free stream (picked on the call screen or in Settings → Hold music; ABM Lofi by default), played
+in the earpiece or on Bluetooth (never the speaker) while the line waits. Logcat tag `GjetrHoldMusic`
+says when a stream fails.
 - [ ] **Hold**: Hold starts the music within a few seconds; Resume stops it at once and the voice is clean.
 - [ ] **Parked**: the music starts after the park tone, and stops when the answer comes, on a tap and on
       speech.
@@ -525,7 +526,9 @@ One stream (Settings → Voice → Hold music; REYFM #LOFI by default), played i
       will sound thin; note how thin).
 - [ ] **Call screen toggle**: «Hold music» off stops what plays and keeps it off on the next hold, also
       after a restart; on starts it again while held.
-- [ ] **Streams**: Nightride Chillsynth plays; a made-up address plays nothing and the call goes on.
+- [ ] **Streams**: each of ABM Lofi, Nightride Chillsynth and Ambient Sleeping Pill plays from the call
+      screen's picker, with no ads; picking one while held switches at once; a made-up address (Settings)
+      plays nothing and the call goes on.
 - [ ] **Volume**: the music sits below speech; note whether it is too loud or too quiet on the earpiece.
 
 ## Watch (same Wi-Fi as the host, or tailnet through the phone: A6)

@@ -10,15 +10,29 @@ import android.util.Log
 import no.nyta.gjetrlive.core.CallPhase
 import no.nyta.gjetrlive.core.CallView
 
-/** A ready-made stream for Settings → Hold music. HTTPS MP3, both checked to play on 2026-12-14. */
+/** A ready-made stream for the call screen's picker and Settings → Hold music. */
 data class HoldStream(val name: String, val url: String)
 
+/**
+ * Ad-free stations only, each saying so itself; all three HTTPS MP3, checked to play on 2026-12-14.
+ * ABM Lofi plays only openly licensed tracks and invites other apps to play its stream.
+ */
 object HoldStreams {
     val PRESETS = listOf(
-        HoldStream("REYFM #LOFI", "https://listen.reyfm.de/lofi_320kbps.mp3"),
+        HoldStream("ABM Lofi", "https://stream.audiobookmanager.com/listen/lofi/radio.mp3"),
         HoldStream("Nightride Chillsynth", "https://stream.nightride.fm/chillsynth.mp3"),
+        HoldStream("Ambient Sleeping Pill", "https://radio.stereoscenic.com/asp-h"),
     )
     val DEFAULT: String = PRESETS.first().url
+
+    /** Streams once offered and dropped (REYFM plays ads): a phone that chose one gets [DEFAULT]. */
+    private val RETIRED = setOf("https://listen.reyfm.de/lofi_320kbps.mp3")
+
+    fun current(stored: String?): String = stored?.takeUnless { it in RETIRED } ?: DEFAULT
+
+    /** The name the picker shows for [url]: the preset's, or the address's host for one's own. */
+    fun label(url: String): String = PRESETS.firstOrNull { it.url == url }?.name
+        ?: url.substringAfter("://").substringBefore('/').ifBlank { url }
 }
 
 /** The music's settings: on or off (also from the call screen), and the stream. */

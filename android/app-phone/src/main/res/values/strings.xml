@@ -160,6 +160,7 @@
     <string name="settings_require_tap_unknown">The host hasn\'t said what this is set to yet.</string>
     <string name="hold_music">Hold music</string>
     <string name="hold_music_toggle">Hold music</string>
+    <string name="hold_music_pick">Choose the stream</string>
     <string name="hold_music_on">Play music while the line waits</string>
     <string name="hold_music_own">My own stream</string>
     <string name="hold_music_url">Stream address (MP3 or AAC)</string>

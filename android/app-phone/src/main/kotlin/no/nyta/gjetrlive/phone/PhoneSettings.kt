@@ -70,7 +70,7 @@ class PhoneSettings(context: Context) {
     private val mutableHoldMusic = MutableStateFlow(
         HoldMusicPrefs(
             on = prefs.getBoolean(KEY_HOLD_MUSIC, true),
-            url = prefs.getString(KEY_HOLD_STREAM, null) ?: HoldStreams.DEFAULT,
+            url = HoldStreams.current(prefs.getString(KEY_HOLD_STREAM, null)),
         ),
     )
     /** Hold music (issue #2): on or off, from the call screen or Settings, and the stream. */

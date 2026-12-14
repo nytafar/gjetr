@@ -3,6 +3,7 @@
 package no.nyta.gjetrlive.phone
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,21 +16,29 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -114,13 +123,7 @@ fun CallScreen(client: CallClient, state: ClientState, onMinimize: () -> Unit) {
                 modifier = Modifier.weight(1f),
             ) { Text(stringResource(if (call.held) R.string.resume else R.string.hold)) }
         }
-        val music by graph.settings.holdMusic.collectAsState()
-        FilterChip(
-            selected = music.on,
-            onClick = { graph.settings.setHoldMusic(!music.on) },
-            label = { Text(stringResource(R.string.hold_music_toggle)) },
-            modifier = Modifier.padding(top = 4.dp),
-        )
+        HoldMusicRow(graph.settings)
         if (call.phase == CallPhase.PARKED && !call.held) {
             Spacer(Modifier.height(8.dp))
             FilledTonalButton(onClick = { scope.launch { client.resume(ResumeWhy.TAP) } }, modifier = Modifier.fillMaxWidth()) {
@@ -133,5 +136,40 @@ fun CallScreen(client: CallClient, state: ClientState, onMinimize: () -> Unit) {
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.hang_up)) }
+    }
+}
+
+/** Hold music on or off, and which stream: the presets, and one's own address if Settings has one. */
+@Composable
+private fun HoldMusicRow(settings: PhoneSettings) {
+    val music by settings.holdMusic.collectAsState()
+    var picking by remember { mutableStateOf(false) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+        FilterChip(
+            selected = music.on,
+            onClick = { settings.setHoldMusic(!music.on) },
+            label = { Text(stringResource(R.string.hold_music_toggle)) },
+        )
+        Box {
+            AssistChip(
+                onClick = { picking = true },
+                label = { Text(HoldStreams.label(music.url), maxLines = 1) },
+                trailingIcon = { Icon(Icons.Filled.ArrowDropDown, contentDescription = stringResource(R.string.hold_music_pick)) },
+            )
+            DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
+                val streams = HoldStreams.PRESETS.map { it.url } + listOf(music.url).filter { url -> HoldStreams.PRESETS.none { it.url == url } }
+                for (url in streams) {
+                    DropdownMenuItem(
+                        text = { Text(HoldStreams.label(url)) },
+                        leadingIcon = { RadioButton(selected = url == music.url, onClick = null) },
+                        onClick = {
+                            settings.setHoldStream(url)
+                            settings.setHoldMusic(true)
+                            picking = false
+                        },
+                    )
+                }
+            }
+        }
     }
 }
