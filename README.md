@@ -1,54 +1,193 @@
-# gjetr-live
+# Gjetr Live
 
-Voice front for a Codex Chief of Staff: a host that runs `codex app-server` + GPT-Live, with Android, Wear OS and local desktop clients.
+Your coding agents in your pocket, and a Chief of Staff you can call.
 
-Local mode has two clients behind one control socket: a native Rust client (`apps/local-rs`, the default) and the Electron client (`apps/local`, also the simulated phone in tests).
+Gjetr Live is a [herdr](https://github.com/herdrdev/herdr-core) client for Android, Wear OS and the
+desktop. Every Claude Code and Codex agent on every machine is in one list. Open one as its live terminal
+or as a native view that renders the session as Markdown. Answer its questions and permissions from a
+card or a notification. When your hands are busy, call it: a voice agent you talk to on a real phone
+call, and a Chief of Staff behind it that runs your agents for you.
 
-Docs live outside the repo, in the hvelv vault under `repos/gjetr-live/`.
+It's built to one person's taste. The choices are listed under [How it's opinionated](#how-its-opinionated).
+
+<p>
+  <img src="images/native-view.webp" width="32%" alt="Gjetr on a phone showing a Claude Code session in the native view: Claude Code's header with the model and folder, the prompt that asked for this README quoted, and the agent's replies under it, each with its folded tool calls. A message box sits at the bottom, and the top bar has the session's name, its machine and tab, a count of agents that need you, a terminal icon and a green call button.">
+  <img src="images/terminal-cross.webp" width="32%" alt="The same session as its live terminal: Claude Code's own screen, with the one-row key rail under it (Ctrl, Alt, Shift, Esc, Tab, the direction key, slash, tilde, dash, Enter and the keyboard) and the direction key's cross open above the rail, with PgUp, Home, PgDn, End and the four arrows.">
+  <img src="images/agents.webp" width="32%" alt="The agents panel slid in from the right: machine chips (All, oma picked, asher, elite, mac shown unreachable), the sorts Needs me, Space and Recent, the Chief of Staff pinned on top with its own call button, and that machine's agents grouped as Working and Idle, each with its task and its space and tab.">
+</p>
+
+**Sibling:** [Gjetr for Obsidian](https://github.com/nytafar/obsidian-herdr) puts the same agents in your
+vault: terminals as tabs, the native view beside your notes, on desktop and in Obsidian mobile. Gjetr
+Live's native view *is* that plugin's code (see below), so an agent's session looks the same in both.
+
+> **Status:** alpha, moving fast. The host runs on Linux; the macOS host and the watch app are built
+> but not yet tried on hardware. The phone app is used daily on a Galaxy S22+.
+> [`android/DEVICE-CHECKLIST.md`](android/DEVICE-CHECKLIST.md) says what has been seen on a device.
+
+## What you get
+
+**A herdr client on the phone.**
+
+- **Agents panel**: every agent on every machine, sorted by what needs you, by space, by machine or by
+  recency. Chips filter machines, and one that is unreachable says so.
+- **Workspace panel**: herdr's machines, spaces and tabs as the desktop has them, with **New agent**
+  (machine, folder, then Claude Code, Codex or a plain shell).
+- **Terminal**: the agent's real terminal, drawn natively by libghostty and streamed both ways from the
+  host. A one-row key rail of eleven keys has latching Ctrl, Alt and Shift, a direction key that opens a
+  cross (arrows, Home, End, PgUp, PgDn; hold and drag to repeat), and a symbol key with a second row of
+  the characters a phone keyboard hides.
+- **Native view**, for Claude Code and Codex: the session as Markdown, with tool calls folded per turn,
+  live turns, a prompt box that queues while the agent works or steers the running turn, Stop, and
+  waiting cards for Codex approvals and Claude's questions.
+- **Notifications** when an agent needs you, fails or is done. Allow and Deny for Codex commands work
+  from the notification, after you unlock. An optional background connection keeps one quiet
+  status notification ("1 done · 1 working") with a call button.
+
+<p>
+  <img src="images/workspace.webp" width="32%" alt="The workspace panel slid in from the left: this machine's spaces (sysadmin, obsidian-herdr, gjetr-live, incidents), each with its folder and a plus to start an agent, the gjetr-live space open with three Claude Code agents, and New agent, the bell and settings at the foot.">
+  <img src="images/notification.webp" width="32%" alt="The phone's notification shade with Gjetr's permanent notification expanded: Connected, 1 done, 1 working, 4 machines connected, mac unreachable, a round green call button, Mute 1 h and Disconnect. Under it an agent's done notification with the last line it wrote.">
+</p>
+
+**A voice that can reach every agent.**
+
+- **Call the Chief of Staff** from the app, the status notification, the watch, the assistant gesture
+  (Gjetr can be Android's digital assistant), or a key on the desktop.
+- **Call any agent directly.** Every live Claude Code or Codex terminal is a line of its own
+  (`hc:<terminal>`): talk to that session, and the voice reads its answer back.
+- **The call is a phone call.** Android's Telecom stack carries it, so it has the in-call notification,
+  Bluetooth headsets, the lock screen and hold. While a line waits there is hold music, on the earpiece
+  or headset only.
+- **The transcript stays.** Each line keeps its history, and you can type to it as well as talk.
+
+<p>
+  <img src="images/cos-call-log.webp" width="32%" alt="The Chief of Staff's line: a log of a voice call in Norwegian, alternating Voice and You with times, and a Message Chief of Staff box at the bottom for typing to it instead.">
+  <img src="images/cos-native.webp" width="32%" alt="The Chief of Staff's own Codex thread in the native view: a Norwegian answer with bold lead-ins, inline code for a folder, a setting and config files, and links to the documentation it used.">
+</p>
+
+**On the desktop.** `gjetr-live local` puts the same call on your machine's microphone and speaker with
+a toggle or push-to-talk key, with echo cancellation so laptop speakers work. In herdr's desktop app,
+the palette entry **Gjetr Live** calls the CoS or the focused terminal.
+
+## How it's opinionated
+
+- **No API key.** The voice is GPT-Live through `codex app-server`, on the ChatGPT login Codex already
+  has. The host speaks the app-server protocol, and the phone's audio goes over WebRTC straight to
+  OpenAI; the host only brokers the offer.
+- **Two agents per call: one talks, one works.** The voice (GPT-Live) never answers from its own head.
+  It hands the request to the Chief of Staff, a long-lived Codex thread that drives your agents with
+  `hc`, and reads the answer back. Each answer starts with one word for what happened (*Sendt*,
+  *Startet*, *Ferdig*, *Sjekket*, *Venter*, *Feilet*), so "sent" is never mistaken for "done".
+- **The call parks while work runs.** A request can take minutes. When something is working for you and
+  nobody has spoken for 15 s, the host lets the realtime session go, but the phone keeps the call. It
+  comes back when a result arrives, when you tap, or when you start talking. The phone listens locally
+  while parked and keeps the last four seconds in memory, so the first words you say are not lost. That
+  audio never leaves the phone unless it heard speech.
+- **The app owns no harness.** Agents run in herdr with your own CLIs, flags, hooks and config, and keep
+  running when the phone is off. Gjetr is a window and a voice, not another agent runtime.
+- **Approvals go through the host, never through keystrokes.** The CoS answers a waiting agent with
+  `gjetr-live answer`, which refuses if the agent has moved on to another request. Approve means the
+  lasting choice (Codex's *Allow always*) unless you say "just this once". The setting *Require tap for
+  approval* takes the CoS out of it entirely.
+- **One native view, shared with Obsidian.** The phone's native view is the Obsidian plugin's own
+  TypeScript, bundled into the APK and run in a WebView. The host parses each agent's transcript once
+  and sends turns as patches, and the terminal stays native (libghostty) because a web terminal on a
+  phone is not good enough.
+- **Your own network.** The host listens on Tailscale or your LAN, paired devices get their own token,
+  and there is no relay server. The transport is a module, so a tunnel can come later.
+- **Norwegian voice, English app.** The voice and the CoS speak Norwegian bokmål. Every prompt is a file
+  in [`prompts/`](prompts/), and a file of the same name in `~/.config/gjetr-live/prompts/` replaces it.
+
+## Agents
+
+| Agent | List and status | Terminal | Native view | Approvals |
+|---|---|---|---|---|
+| Claude Code | yes | yes | yes | questions and permissions (open in terminal) |
+| Codex | yes | yes | yes, started as managed Codex | answered from the card or notification |
+| Any other terminal | yes | yes | – | – |
+
+More agents are coming. herdr already runs them; each needs a transcript parser in
+[`packages/conversation`](packages/conversation).
+
+## Install
+
+You need Node 24 or newer, the [Codex CLI](https://github.com/openai/codex) signed in with ChatGPT
+(`codex login`), and [herdr-core](https://github.com/herdrdev/herdr-core)'s `hc` for everything herdr.
+
+```sh
+git clone --recurse-submodules https://github.com/nytafar/gjetr-live && cd gjetr-live
+npm ci
+./scripts/install-linux.sh                  # ~/.local/bin/gjetr-live, the local clients, the herdr mod,
+                                            # and a systemd user unit
+systemctl --user enable --now gjetr-live    # or: gjetr-live serve
+gjetr-live pair --name "Pixel" --kind phone # an endpoint and a QR code for the phone
+```
+
+**Phone and watch:** install the APKs from [Releases](https://github.com/nytafar/gjetr-live/releases)
+(or point [Obtainium](https://github.com/ImranR98/Obtainium) at this repo), then paste the endpoint into
+Settings → Host. The watch gets its own pairing (`--kind watch`), sent from the phone.
+
+**macOS** (built, not yet tried): `./scripts/install-macos.sh` writes the shim and a LaunchAgent;
+`gjetr-live local` registers Control+Alt+Space.
 
 ## Use
 
 ```sh
-npm ci
-./scripts/install-linux.sh               # ~/.local/bin/gjetr-live, builds both local clients (Rust needs cargo,
-                                         # cmake and ALSA headers) and links ~/.local/bin/gjetr-live-local,
-                                         # links the herdr mod, writes a systemd user unit
-                                         # (systemctl --user enable --now gjetr-live)
-
-gjetr-live serve                         # host: codex app-server + GPT-Live + CoS (needs `codex login` with ChatGPT)
-gjetr-live pair --name "Pixel" --kind phone   # prints an endpoint + QR code for the phone or watch app
 gjetr-live ask "hvor mange terminaler kjører?"   # text to the CoS, answer printed
-gjetr-live local &                       # local mode: this machine's mic and speaker (Rust client)
-gjetr-live local --electron &            # the same with the Electron client
-gjetr-live toggle                        # call / hang up the CoS (bind it to a key)
+gjetr-live local &                               # call from this machine (Rust client; --electron for the other)
+gjetr-live toggle                                # call / hang up the CoS: bind it to a key
+gjetr-live ptt down | up                         # push to talk
+gjetr-live dial hc:t7                            # call one agent's terminal
+gjetr-live pending [t7]                          # what agents wait on
+gjetr-live answer t7 <requestId> approve         # --once for just this time; deny to refuse
 gjetr-live status
-gjetr-live pending [t7]                  what waits on an answer (the card the phone shows)
-gjetr-live answer t7 <requestId> approve # through the host: the lasting option («Tillat alltid») unless --once;
-                                         # refused while «Krev trykk for godkjenning» is on (CoS answers this way)
 ```
 
-Lines: `cos` (the Chief of Staff) and, with `hc` installed, every live Claude Code or Codex terminal in herdr as `hc:<terminal>` (`gjetr-live dial hc:t7`). The phone and watch list them too.
+Hyprland:
 
-Local client: `gjetr-live local` runs the Rust client unless you pass `--electron`, set `"local": {"client": "electron"}` in the config, or use Electron's own flags (`--sim`, `--show`). Without a Rust build it falls back to Electron and says so. Rust client flags: `--input NAME` / `--output NAME` pick devices by name (`--list-devices`), `--fake-audio WAV` uses a file as the mic, `--name`, `--endpoint`, `--socket`, `--autodial LINE`, `--key` (macOS). Echo cancellation: WebRTC's AEC3 (with noise suppression and AGC2), through the pure-Rust [sonora](https://github.com/dignifiedquire/sonora), so the voice played through laptop speakers is not picked up again. Build by hand: `cargo build --release --manifest-path apps/local-rs/Cargo.toml`.
+```
+bind  = SUPER, F9,  exec, gjetr-live toggle
+bind  = SUPER, F10, exec, gjetr-live ptt down
+bindr = SUPER, F10, exec, gjetr-live ptt up
+```
 
-herdr: the palette entry «Gjetr Live» opens a panel: call the CoS (c), call the focused terminal (t), hang up (h). It starts local mode in a kept hc terminal when needed.
+Config is `~/.config/gjetr-live/config.json` (`listen`, `codex`, `cos`, `policy`). The CoS runs on
+`gpt-6.2-sol` at `medium` effort; `cos.model`, `cos.effort` and `cos.serviceTier: "priority"` (Codex's
+Fast mode) change that. The Rust client's own flags (devices, a WAV as the mic, the key): `gjetr-live-local --help`.
 
-macOS (not yet tried on a Mac): `./scripts/install-macos.sh` writes the shim and a LaunchAgent and builds both local clients; `gjetr-live local` registers the global key Control+Alt+Space with either client (`--key <accelerator>` for another).
+## Inside
 
-Hyprland: `bind = SUPER, F9, exec, gjetr-live toggle`. Push-to-talk: `bind = SUPER, F10, exec, gjetr-live ptt down` and `bindr = SUPER, F10, exec, gjetr-live ptt up`.
+One TypeScript host, three clients that share a versioned wire protocol, and fixtures that every
+implementation is tested against.
 
-Prompts live in `prompts/`; a file with the same name in `~/.config/gjetr-live/prompts/` overrides it (`status` warns). Config: `~/.config/gjetr-live/config.json` (`listen`, `codex`, `cos`, `policy`). The CoS runs on `gpt-6.2-sol` at `medium` effort; set `cos.model`, `cos.effort`, or `cos.serviceTier: "priority"` (Codex Fast mode) to change it.
+| Path | What |
+|---|---|
+| `apps/host` | `gjetr-live`: the CLI, the host, the herdr front, and `serve --fake` with a made-up workspace |
+| `packages/engine` | `LiveEngine`: calls, lines, handoffs, parking and the speech queue, behind ports for the voice, the targets and the log |
+| `packages/codex` | the `codex app-server` client and the GPT-Live voice provider |
+| `packages/conversation` | Claude Code and Codex transcripts parsed into one session model, sent as patches |
+| `packages/protocol` | wire protocol v1 (zod schema, JSON Schema in `schema/`) |
+| `packages/hc`, `herdr`, `targets-hc` | herdr-core: workspace, terminal streams, agents as call targets |
+| `android/` | `:core` (the Kotlin client), the phone app, the watch app, the call stack |
+| `apps/ui` | the phone's web pages: the plugin's native view, the panels, settings; and the design gallery |
+| `apps/local-rs` | the desktop client in Rust: WebRTC, Opus and WebRTC's AEC3 through [sonora](https://github.com/dignifiedquire/sonora) |
+| `apps/local` | the same in Electron; also the simulated phone in tests |
+| `apps/herdr-mod` | the **Gjetr Live** palette for herdr's desktop app |
+| `vendor/obsidian-herdr` | the Obsidian plugin, pinned as a submodule |
 
-## Test
+## Develop
 
-- `npm run check`: typecheck + unit and contract tests (no Electron, no quota)
-- `npm run test:sim`: real host + fake codex + headless Electron with a WAV mic
-- `npm run test:cross`: Kotlin `:core` against `gjetr-live serve --fake`
-- `npm run test:live`: real GPT-Live through codex (uses the ChatGPT quota; skips above 95 %); `e2e/live/rust-local.live.test.ts` runs the Rust client (build it first)
-- `cargo test` in `apps/local-rs`: protocol fixtures, client scenarios, AEC and a no-quota media test (the Rust peer against a str0m answerer)
-- `node scripts/check-herdr.ts`: the herdr client features against a real `serve` on a spare port and the real hc: `workspace` from herdr-app, a terminal stream both ways with credit on a throwaway Claude Code terminal, `herdr.seen` and `herdr.pinned` read back with `hc get`
-- `node scripts/record-attach.ts claude-code|codex`: records a real attach stream into `fixtures/terminal/`
-- `node scripts/check-approvals.ts`: Codex approvals through a real `serve` on a spare port and `gjetr-live pending`/`answer`, on a throwaway managed Codex in a temp folder with a scratch `CODEX_HOME` and a local Responses stub (no account): approve as «Tillat alltid» (the rule lands in the scratch home), «Krev trykk» refusing the CLI and CoS's hc, and deny as decline
-- `node scripts/record-approvals.ts --out fixtures/conversation/codex/approvals-0.174`: re-records the approval fixtures the tests answer against
+```sh
+npm run check        # typecheck and unit and contract tests (no Electron, no quota)
+npm run test:sim     # a real host, a fake codex, and headless Electron with a WAV as the mic
+npm run test:cross   # the Kotlin client against `gjetr-live serve --fake`
+npm run test:live    # real GPT-Live through codex (uses ChatGPT quota; skips above 95 %)
+cargo test --manifest-path apps/local-rs/Cargo.toml
+cd android && ./gradlew :core:test :app-phone:testDebugUnitTest
+```
 
-herdr client (design 04): a client that asks for `features: ["workspace", "term"]` in `hello` gets the workspace (machines, herdr-app's spaces and tabs, every terminal with its attention) and can attach to terminals as binary frames on the same WebSocket. The host keeps one `hc connect` for it. `serve --fake` runs the same on a made-up workspace; `t1` and `t2` replay the recordings.
+Checks against the real thing, on a spare port: `node scripts/check-herdr.ts` (workspace, a terminal
+stream and seen/pinned against real `hc`), `node scripts/check-approvals.ts` (Codex approvals end to end
+on a throwaway Codex with a scratch home). `node scripts/record-attach.ts` and
+`scripts/record-approvals.ts` re-record the fixtures.
+
+Design notes, plans and findings live outside the repo, in the maintainer's vault.
