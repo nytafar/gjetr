@@ -158,6 +158,12 @@
     <string name="settings_require_tap">Require a tap to approve</string>
     <string name="settings_require_tap_help">When on, only a tap on the phone or the watch can approve. CoS, the voice and the local clients on the machine cannot. It stops mistakes, not a CoS that wants around it: CoS runs with full access as the same user. A real boundary needs a sandboxed CoS.</string>
     <string name="settings_require_tap_unknown">The host hasn\'t said what this is set to yet.</string>
+    <string name="hold_music">Hold music</string>
+    <string name="hold_music_toggle">Hold music</string>
+    <string name="hold_music_on">Play music while the line waits</string>
+    <string name="hold_music_own">My own stream</string>
+    <string name="hold_music_url">Stream address (MP3 or AAC)</string>
+    <string name="hold_music_help">Plays on the call\'s speaker while the call is on hold or parked, and stops when the line comes back. The call screen turns it on and off too.</string>
     <string name="settings_park">The call</string>
     <string name="settings_park_after">Park the call after</string>
     <string name="settings_park_off">Off</string>

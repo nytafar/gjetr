@@ -27,6 +27,8 @@ class PhoneSettings(context: Context) {
         const val KEY_VIEW_ENGINE = "native_view_engine"
         const val KEY_MUTE_UNTIL = "notify_mute_until"
         const val KEY_RAIL_SYMBOL = "rail_symbol"
+        const val KEY_HOLD_MUSIC = "hold_music"
+        const val KEY_HOLD_STREAM = "hold_stream"
     }
 
     private val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -63,6 +65,26 @@ class PhoneSettings(context: Context) {
     fun setRailSymbol(symbol: String) {
         prefs.edit { putString(KEY_RAIL_SYMBOL, symbol) }
         mutableRailSymbol.value = symbol
+    }
+
+    private val mutableHoldMusic = MutableStateFlow(
+        HoldMusicPrefs(
+            on = prefs.getBoolean(KEY_HOLD_MUSIC, true),
+            url = prefs.getString(KEY_HOLD_STREAM, null) ?: HoldStreams.DEFAULT,
+        ),
+    )
+    /** Hold music (issue #2): on or off, from the call screen or Settings, and the stream. */
+    val holdMusic: StateFlow<HoldMusicPrefs> = mutableHoldMusic.asStateFlow()
+
+    fun setHoldMusic(on: Boolean) {
+        prefs.edit { putBoolean(KEY_HOLD_MUSIC, on) }
+        mutableHoldMusic.value = mutableHoldMusic.value.copy(on = on)
+    }
+
+    fun setHoldStream(url: String) {
+        val clean = url.trim()
+        prefs.edit { putString(KEY_HOLD_STREAM, clean) }
+        mutableHoldMusic.value = mutableHoldMusic.value.copy(url = clean)
     }
 
     fun setMachine(machine: String?) {

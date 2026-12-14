@@ -21,6 +21,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -141,8 +142,10 @@ class CallService : LifecycleService() {
             graph.surface.value = surface
             coroutineScope {
                 val parking = launch { parking(client) }
+                val music = launch { holdMusic(client) }
                 surface.present(client, line)
                 parking.cancel()
+                music.cancel()
             }
         } catch (e: CancellationException) {
             throw e
@@ -183,6 +186,18 @@ class CallService : LifecycleService() {
             }
         } finally {
             mic.stop(force = true)
+        }
+    }
+
+    /** Hold music (issue #2): plays while the line waits, if it is on; the call screen's toggle stops it at once. */
+    private suspend fun holdMusic(client: CallClient) {
+        val player = HoldMusicPlayer()
+        try {
+            combine(client.state.map { it.call }, graph.settings.holdMusic) { call, prefs -> prefs.url.takeIf { holdMusicWanted(call, prefs) } }
+                .distinctUntilChanged()
+                .collect { url -> if (url != null) player.play(url) else player.stop() }
+        } finally {
+            player.stop()
         }
     }
 

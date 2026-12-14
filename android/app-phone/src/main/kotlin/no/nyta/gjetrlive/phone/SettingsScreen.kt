@@ -131,6 +131,7 @@ fun SettingsScreen(state: ClientState, onBack: () -> Unit, onHybridPreview: () -
             Section(stringResource(R.string.settings_approval)) { ApprovalSection(state) }
             // Only a host that parks calls says how soon (design 06).
             if (state.parkAfterSec != null) Section(stringResource(R.string.settings_park)) { ParkSection(state) }
+            Section(stringResource(R.string.hold_music)) { HoldMusicSection() }
             Section(stringResource(R.string.settings_hook)) { HookSection(state) }
             Section(stringResource(R.string.watch_title)) { WatchSection() }
             Section(stringResource(R.string.settings_assist)) {
@@ -263,6 +264,26 @@ private fun ParkSection(state: ClientState) {
 }
 
 private val PARK_CHOICES = listOf(0, 10, 15, 30, 60)
+
+/** Hold music (issue #2): on or off, a ready-made stream, or one's own address. */
+@Composable
+private fun HoldMusicSection() {
+    val settings = LocalContext.current.graph.settings
+    val music by settings.holdMusic.collectAsState()
+    SwitchRow(stringResource(R.string.hold_music_on), music.on) { settings.setHoldMusic(it) }
+    for (p in HoldStreams.PRESETS) Choice(p.name, music.url == p.url) { settings.setHoldStream(p.url) }
+    val own = HoldStreams.PRESETS.none { it.url == music.url }
+    var text by remember { mutableStateOf(if (own) music.url else "") }
+    Choice(stringResource(R.string.hold_music_own), own) { if (text.isNotBlank()) settings.setHoldStream(text) }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { text = it; if (it.isNotBlank()) settings.setHoldStream(it) },
+        label = { Text(stringResource(R.string.hold_music_url)) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Text(stringResource(R.string.hold_music_help), style = MaterialTheme.typography.bodySmall)
+}
 
 /** «Installer Claude-krok» per machine, after consent (spec 05, 11.3). */
 @Composable

@@ -1,4 +1,4 @@
-// The call, full screen (spec 03): line, time, captions, mute, hold, audio route, hang up. Minimise
+// The call, full screen (spec 03): line, time, captions, mute, hold, hold music, audio route, hang up. Minimise
 // goes back to where you were; the call bar brings you here again.
 package no.nyta.gjetrlive.phone
 
@@ -114,6 +114,13 @@ fun CallScreen(client: CallClient, state: ClientState, onMinimize: () -> Unit) {
                 modifier = Modifier.weight(1f),
             ) { Text(stringResource(if (call.held) R.string.resume else R.string.hold)) }
         }
+        val music by graph.settings.holdMusic.collectAsState()
+        FilterChip(
+            selected = music.on,
+            onClick = { graph.settings.setHoldMusic(!music.on) },
+            label = { Text(stringResource(R.string.hold_music_toggle)) },
+            modifier = Modifier.padding(top = 4.dp),
+        )
         if (call.phase == CallPhase.PARKED && !call.held) {
             Spacer(Modifier.height(8.dp))
             FilledTonalButton(onClick = { scope.launch { client.resume(ResumeWhy.TAP) } }, modifier = Modifier.fillMaxWidth()) {

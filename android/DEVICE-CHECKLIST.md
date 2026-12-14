@@ -511,6 +511,22 @@ Native view loading
 - [ ] **No false banner**: a live, growing Claude session never shows "Could not read this transcript"
       with "offset N: the file has N-1 lines" (needs the host restarted on this code).
 
+## Hold music (issue #2)
+
+One stream (Settings → Voice → Hold music; REYFM #LOFI by default), played on the call's route while the
+line waits. Logcat tag `GjetrHoldMusic` says when a stream fails.
+- [ ] **Hold**: Hold starts the music within a few seconds; Resume stops it at once and the voice is clean.
+- [ ] **Parked**: the music starts after the park tone, and stops when the answer comes, on a tap and on
+      speech.
+- [ ] **No false wake**: on the speaker, the music alone never wakes a parked call (the parked mic listens
+      through the same route; if it wakes, note the volume and the route).
+- [ ] **Routes**: heard on earpiece, speaker and Bluetooth (on Bluetooth it goes over the call channel and
+      will sound thin; note how thin).
+- [ ] **Call screen toggle**: «Hold music» off stops what plays and keeps it off on the next hold, also
+      after a restart; on starts it again while held.
+- [ ] **Streams**: Nightride Chillsynth plays; a made-up address plays nothing and the call goes on.
+- [ ] **Volume**: the music sits below speech; note whether it is too loud or too quiet on the earpiece.
+
 ## Watch (same Wi-Fi as the host, or tailnet through the phone: A6)
 
 - [ ] **Pairing push**: `gjetr-live pair --name klokke --kind watch`; paste it in the phone app's
