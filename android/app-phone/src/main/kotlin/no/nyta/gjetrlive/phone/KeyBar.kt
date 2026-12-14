@@ -206,9 +206,17 @@ enum class CrossKey(val key: BarKey?, val col: Int, val row: Int, val span: Int 
 
 /** What a rail key does: sends with the latched modifiers and spends a Once latch. [keys] is the renderer's, null until it is ready. */
 class RailInput(private val latches: KeyLatches, private val keys: () -> TerminalKeys?) {
-    fun press(key: BarKey) {
-        keys()?.press(key, latches.mods)
+    /** Sends [key] with the latched modifiers and spends a Once latch; the modifiers it went with, for its repeats. */
+    fun press(key: BarKey): Mods {
+        val mods = latches.mods
+        keys()?.press(key, mods)
         latches.spend()
+        return mods
+    }
+
+    /** A held key's repeat: the modifiers its first press went with (a Once latch is spent by then, but holds for the hold). */
+    fun repeat(key: BarKey, mods: Mods) {
+        keys()?.press(key, mods)
     }
 
     fun type(text: String) {

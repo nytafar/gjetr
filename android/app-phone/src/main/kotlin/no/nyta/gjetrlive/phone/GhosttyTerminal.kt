@@ -102,6 +102,12 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
             override fun press(key: BarKey, mods: Mods) {
                 val view = state.view ?: return
                 lineKeyChar(key)?.let { return type(it.toString(), mods.copy(ctrl = true)) }
+                // Ghostty keeps Shift+PgUp/PgDn for its own scrollback; from the rail they go to the program, as
+                // every latched key does (xterm's CSI 5;2~ / 6;2~).
+                if (mods.shift && (key == BarKey.PGUP || key == BarKey.PGDN)) {
+                    if (!currentObserve) currentStream?.input(xtermBytes(key, mods))
+                    return
+                }
                 val code = when (key) {
                     BarKey.ESC -> KeyEvent.KEYCODE_ESCAPE
                     BarKey.TAB -> KeyEvent.KEYCODE_TAB

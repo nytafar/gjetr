@@ -49,6 +49,16 @@ class KeyBarTest {
         assertEquals(Latch.OFF, latches.ctrl)
         assertEquals(Latch.LOCKED, latches.alt)
         assertEquals(Latch.OFF, latches.shift)
+
+        // A Once Ctrl, then a held Home in the cross: every repeat is Ctrl+Home, and the next key is plain.
+        sent.clear()
+        latches.alt = Latch.OFF
+        latches.ctrl = latches.ctrl.tap()
+        val mods = input.press(BarKey.HOME)
+        input.repeat(BarKey.HOME, mods)
+        input.repeat(BarKey.HOME, mods)
+        input.press(BarKey.END)
+        assertEquals(listOf(BarKey.HOME to Mods(ctrl = true), BarKey.HOME to Mods(ctrl = true), BarKey.HOME to Mods(ctrl = true), BarKey.END to Mods()), sent)
     }
 
     @Test
@@ -62,6 +72,10 @@ class KeyBarTest {
         assertEquals("\u001b[6;3~", s(xtermBytes(BarKey.PGDN, Mods(alt = true))))
         assertEquals("\u001b[H", s(xtermBytes(BarKey.HOME, Mods())))
         assertEquals("\u001b[F", s(xtermBytes(BarKey.END, Mods())))
+        // Claude Code's top and bottom of the conversation.
+        assertEquals("\u001b[1;5H", s(xtermBytes(BarKey.HOME, Mods(ctrl = true))))
+        assertEquals("\u001b[1;5F", s(xtermBytes(BarKey.END, Mods(ctrl = true))))
+        assertEquals("\u001b[5;2~", s(xtermBytes(BarKey.PGUP, Mods(shift = true))))
         assertEquals("\u001b\r", s(xtermBytes(BarKey.ENTER, Mods(alt = true))))
         // Shift, then Tab, is Shift-Tab; Esc twice is Esc Esc, with no key of its own.
         assertEquals("\u001b[Z", s(xtermBytes(BarKey.TAB, Mods(shift = true))))

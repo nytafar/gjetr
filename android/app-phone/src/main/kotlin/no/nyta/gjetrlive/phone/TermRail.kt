@@ -443,8 +443,8 @@ private fun DirectionKey(modifier: Modifier, cross: CrossState, keyboardUp: Bool
                             repeat?.cancel()
                             val key = k.key ?: return
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            input.press(key)
-                            if (key.repeats) repeat = launchRepeat { input.press(key) }
+                            val mods = input.press(key)
+                            if (key.repeats) repeat = launchRepeat { input.repeat(key, mods) }
                         }
                         var last = start
                         while (true) {
@@ -564,8 +564,8 @@ private fun CrossCell(k: CrossKey, modifier: Modifier, cross: CrossState, input:
                             }
                             pressed = true
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            input.press(key)
-                            val repeat = if (key.repeats) launchRepeat { input.press(key) } else null
+                            val mods = input.press(key)
+                            val repeat = if (key.repeats) launchRepeat { input.repeat(key, mods) } else null
                             waitUp(first)
                             repeat?.cancel()
                             pressed = false
