@@ -1,0 +1,165 @@
+/*
+ * Design tokens. The only file with raw colour values: every other sheet reads these variables, so a
+ * theme is one block here. A theme sets the palette (the first group); everything below "Derived" is
+ * computed from the palette and holds for any theme.
+ *
+ *   <html data-theme="natt">   dark, the default
+ *   <html data-theme="dag">    light, the alternate that proves a swap
+ */
+
+/* Palette: Natt ---------------------------------------------------------------------------------- */
+:root,
+:root[data-theme='natt'] {
+	color-scheme: dark;
+
+	/* Surfaces, back to front. */
+	--gj-canvas: #111113;
+	--gj-surface: #18191c;
+	--gj-surface-raised: #202125;
+	--gj-surface-high: #2a2c31;
+	--gj-border: #2e3036;
+	--gj-border-strong: #474a53;
+
+	/* Text. */
+	--gj-text: #e7e7ea;
+	--gj-text-muted: #a2a4ad;
+	--gj-text-faint: #6c6f79;
+
+	/* The one action colour (Send, selected chip) and what sits on it; links read apart from it. */
+	--gj-accent: #ecebe5;
+	--gj-on-accent: #17181a;
+	--gj-link: #8fb8ff;
+
+	/* What an agent is doing. Colour means state and nothing else. */
+	--gj-blocked: #f5a623;
+	--gj-done: #4ccb8c;
+	--gj-working: #5ea9ff;
+	--gj-idle: #6c6f79;
+	--gj-error: #ff6b63;
+
+	/* The call. */
+	--gj-call: #3ddc84;
+	--gj-hangup: #ff5a52;
+	--gj-on-signal: #ffffff;
+
+	/* The terminal's own ground (the native terminal reads the same two). */
+	--gj-term-bg: #0d0d0f;
+	--gj-term-fg: #d3d4d8;
+
+	--gj-scrim: rgba(0, 0, 0, 0.55);
+	--gj-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+	--gj-press: rgba(255, 255, 255, 0.07);
+}
+
+/* Palette: Dag ----------------------------------------------------------------------------------- */
+:root[data-theme='dag'] {
+	color-scheme: light;
+
+	--gj-canvas: #eceae3;
+	--gj-surface: #f8f7f3;
+	--gj-surface-raised: #ffffff;
+	--gj-surface-high: #eae8e1;
+	--gj-border: #dddbd2;
+	--gj-border-strong: #b9b7ae;
+
+	--gj-text: #1c1c1f;
+	--gj-text-muted: #595b63;
+	--gj-text-faint: #8d8f98;
+
+	--gj-accent: #1c1c1f;
+	--gj-on-accent: #f8f7f3;
+	--gj-link: #1d5fd3;
+
+	--gj-blocked: #b76a00;
+	--gj-done: #117a45;
+	--gj-working: #1564d1;
+	--gj-idle: #8d8f98;
+	--gj-error: #c42f28;
+
+	--gj-call: #117a45;
+	--gj-hangup: #c42f28;
+	--gj-on-signal: #ffffff;
+
+	--gj-term-bg: #fbfaf7;
+	--gj-term-fg: #26272b;
+
+	--gj-scrim: rgba(28, 28, 31, 0.32);
+	--gj-shadow: 0 8px 28px rgba(28, 28, 31, 0.16);
+	--gj-press: rgba(28, 28, 31, 0.06);
+}
+
+/* Derived and theme-independent ------------------------------------------------------------------- */
+:root {
+	/* A state's quiet ground: its colour let down into the surface. */
+	--gj-blocked-soft: color-mix(in srgb, var(--gj-blocked) 14%, transparent);
+	--gj-done-soft: color-mix(in srgb, var(--gj-done) 14%, transparent);
+	--gj-working-soft: color-mix(in srgb, var(--gj-working) 14%, transparent);
+	--gj-idle-soft: color-mix(in srgb, var(--gj-idle) 14%, transparent);
+	--gj-error-soft: color-mix(in srgb, var(--gj-error) 14%, transparent);
+	--gj-call-soft: color-mix(in srgb, var(--gj-call) 16%, transparent);
+	--gj-accent-soft: color-mix(in srgb, var(--gj-accent) 12%, transparent);
+
+	/* Type. Sizes are rem, so the system's font size setting carries. */
+	--gj-font-ui: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	--gj-font-mono: ui-monospace, 'JetBrains Mono', 'Cascadia Code', 'Roboto Mono', Menlo, monospace;
+	--gj-text-2xs: 0.6875rem; /* 11: counts, key hints */
+	--gj-text-xs: 0.75rem; /* 12: time, captions, group headers */
+	--gj-text-sm: 0.8125rem; /* 13: second lines, chips */
+	--gj-text-base: 0.9375rem; /* 15: names, prose */
+	--gj-text-lg: 1.0625rem; /* 17: panel titles */
+	--gj-text-xl: 1.25rem; /* 20: page titles */
+	--gj-weight-normal: 400;
+	--gj-weight-medium: 500;
+	--gj-weight-bold: 650;
+	--gj-leading-tight: 1.25;
+	--gj-leading: 1.5;
+	/* Headings in a conversation are labels, not title pages (em of the prose size). */
+	--gj-h1: 1.25em;
+	--gj-h2: 1.125em;
+	--gj-h3: 1em;
+
+	/* Space, on a 4 px step. */
+	--gj-space-1: 2px;
+	--gj-space-2: 4px;
+	--gj-space-3: 8px;
+	--gj-space-4: 12px;
+	--gj-space-5: 16px;
+	--gj-space-6: 20px;
+	--gj-space-7: 24px;
+	--gj-space-8: 32px;
+
+	--gj-radius-xs: 4px;
+	--gj-radius-s: 8px;
+	--gj-radius-m: 12px;
+	--gj-radius-l: 16px;
+	--gj-radius-xl: 24px;
+	--gj-radius-pill: 999px;
+
+	/* Touch. Nothing you press is smaller than --gj-touch. */
+	--gj-touch: 44px;
+	--gj-row-roomy: 60px;
+	--gj-row-tight: 44px;
+	--gj-bar: 52px;
+	--gj-icon: 20px;
+	--gj-icon-s: 16px;
+	--gj-avatar: 34px;
+	--gj-avatar-s: 24px;
+	--gj-stroke: 1.75;
+
+	/* Motion. */
+	--gj-dur-fast: 120ms;
+	--gj-dur: 200ms;
+	--gj-dur-slow: 320ms;
+	--gj-ease: cubic-bezier(0.2, 0, 0, 1);
+	--gj-pulse: 1.8s; /* blocked: asks for you */
+	--gj-spin: 1.1s; /* working: busy */
+}
+
+/* Reduced motion: state still reads from colour and shape; nothing moves. */
+@media (prefers-reduced-motion: reduce) {
+	:root {
+		--gj-dur-fast: 0ms;
+		--gj-dur: 0ms;
+		--gj-dur-slow: 0ms;
+	}
+}

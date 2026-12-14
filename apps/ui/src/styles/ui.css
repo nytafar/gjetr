@@ -1,0 +1,1669 @@
+/*
+ * The shell and the lists: rows, chips, panels, the top bar, the key rail. Every colour, size and
+ * duration is a token (tokens.css). Classes are `gj-*`; the gallery's own chrome is `gal-*` and is not
+ * part of the design.
+ */
+
+.gj-page,
+.gj-page *,
+.gj-page *::before,
+.gj-page *::after,
+.gal,
+.gal *,
+.gj-bar,
+.gj-bar * {
+	box-sizing: border-box;
+}
+
+html:has(.gj-page) {
+	background: var(--gj-canvas);
+}
+
+.gj-page {
+	background: var(--gj-canvas);
+	color: var(--gj-text);
+	display: flex;
+	flex-direction: column;
+	font-family: var(--gj-font-ui);
+	font-size: var(--gj-text-base);
+	line-height: var(--gj-leading);
+	margin: 0;
+	min-height: 100dvh;
+	-webkit-tap-highlight-color: transparent;
+	-webkit-text-size-adjust: 100%;
+}
+
+.gj-page[data-fixed] {
+	height: 100dvh;
+}
+
+/* Icons ------------------------------------------------------------------------------------------ */
+.gj-ico {
+	fill: none;
+	flex: none;
+	height: var(--gj-icon);
+	stroke: currentColor;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	stroke-width: var(--gj-stroke);
+	width: var(--gj-icon);
+}
+
+.gj-ico-s {
+	height: var(--gj-icon-s);
+	width: var(--gj-icon-s);
+}
+
+.gj-ico-xs {
+	height: 13px;
+	width: 13px;
+}
+
+/* An agent type's mark: filled, drawn on a 100 grid. */
+.gj-mark {
+	fill: currentColor;
+	flex: none;
+	height: 18px;
+	width: 18px;
+}
+
+/* Buttons that are only their content. */
+.gj-iconbtn,
+.gj-chip,
+.gj-group-head,
+.gj-seg > button,
+.gj-pick,
+.gj-sheet-item,
+.gj-key,
+.gj-waiting,
+.gj-callbtn,
+.gj-callpill,
+.gj-end,
+.gj-cta,
+.gj-edge,
+.gj-row {
+	appearance: none;
+	background: none;
+	border: 0;
+	color: inherit;
+	cursor: pointer;
+	font: inherit;
+	margin: 0;
+	min-height: 0;
+	padding: 0;
+	text-align: start;
+	touch-action: manipulation;
+}
+
+.gj-iconbtn {
+	border-radius: 50%;
+	color: var(--gj-text-muted);
+	display: grid;
+	flex: none;
+	height: var(--gj-touch);
+	place-items: center;
+	width: var(--gj-touch);
+}
+
+.gj-iconbtn:active {
+	background: var(--gj-press);
+}
+
+/* Agent row -------------------------------------------------------------------------------------- */
+/*
+ * One row, four ways to show state, chosen by `data-ind` on any ancestor:
+ *   dot   a status dot on the icon's corner
+ *   ring  the icon sits in a ring that is the state (an arc that turns while working, fills with progress)
+ *   edge  a bar on the row's leading edge
+ *   tag   a word
+ * and two densities by `data-density`: roomy (two lines) and tight (one).
+ */
+.gj-row {
+	--state: var(--gj-idle);
+	--state-soft: var(--gj-idle-soft);
+	align-items: center;
+	color: var(--gj-text);
+	display: flex;
+	gap: var(--gj-space-4);
+	min-height: var(--gj-row-roomy);
+	padding: var(--gj-space-3) var(--gj-space-5);
+	position: relative;
+	width: 100%;
+}
+
+.gj-row[data-state='blocked'] {
+	--state: var(--gj-blocked);
+	--state-soft: var(--gj-blocked-soft);
+}
+
+.gj-row[data-state='done'] {
+	--state: var(--gj-done);
+	--state-soft: var(--gj-done-soft);
+}
+
+.gj-row[data-state='working'] {
+	--state: var(--gj-working);
+	--state-soft: var(--gj-working-soft);
+}
+
+.gj-row[data-state='error'] {
+	--state: var(--gj-error);
+	--state-soft: var(--gj-error-soft);
+}
+
+.gj-row:active {
+	background: var(--gj-press);
+}
+
+.gj-row[data-selected] {
+	background: var(--gj-accent-soft);
+}
+
+.gj-avatar {
+	background: var(--gj-surface-high);
+	border-radius: var(--gj-radius-s);
+	color: var(--gj-text-muted);
+	display: grid;
+	flex: none;
+	height: var(--gj-avatar);
+	place-items: center;
+	position: relative;
+	width: var(--gj-avatar);
+}
+
+.gj-row[data-state='idle'] .gj-avatar {
+	color: var(--gj-text-faint);
+}
+
+.gj-row-main {
+	align-items: baseline;
+	column-gap: var(--gj-space-3);
+	display: grid;
+	flex: 1;
+	grid-template-areas: 'name time' 'sub meta';
+	grid-template-columns: minmax(0, 1fr) auto;
+	min-width: 0;
+	row-gap: 1px;
+}
+
+.gj-row-name {
+	font-weight: var(--gj-weight-medium);
+	grid-area: name;
+	line-height: var(--gj-leading-tight);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Unread: what waits on you, and what finished while you looked elsewhere, is heavier. */
+.gj-row:is([data-state='blocked'], [data-state='done'], [data-state='error']) .gj-row-name {
+	font-weight: var(--gj-weight-bold);
+}
+
+.gj-row[data-state='idle'] .gj-row-name {
+	color: var(--gj-text-muted);
+}
+
+.gj-row-time {
+	color: var(--gj-text-faint);
+	font-size: var(--gj-text-xs);
+	font-variant-numeric: tabular-nums;
+	grid-area: time;
+	justify-self: end;
+	white-space: nowrap;
+}
+
+.gj-row-sub {
+	align-items: center;
+	color: var(--gj-text-muted);
+	display: flex;
+	font-size: var(--gj-text-sm);
+	gap: var(--gj-space-2);
+	grid-area: sub;
+	line-height: var(--gj-leading-tight);
+	min-width: 0;
+}
+
+.gj-row-sub > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gj-row:is([data-state='blocked'], [data-state='error']) .gj-row-sub {
+	color: var(--state);
+}
+
+.gj-row-meta {
+	align-items: center;
+	color: var(--gj-text-faint);
+	display: flex;
+	gap: 6px;
+	grid-area: meta;
+	justify-self: end;
+}
+
+.gj-machine {
+	border: 1px solid var(--gj-border);
+	border-radius: var(--gj-radius-xs);
+	color: var(--gj-text-muted);
+	font-family: var(--gj-font-mono);
+	font-size: var(--gj-text-2xs);
+	line-height: 1.4;
+	padding: 0 5px;
+}
+
+.gj-progress {
+	background: var(--gj-border);
+	border-radius: 1px;
+	bottom: 3px;
+	height: 2px;
+	inset-inline: calc(var(--gj-space-5) + var(--gj-avatar) + var(--gj-space-4)) var(--gj-space-5);
+	overflow: hidden;
+	position: absolute;
+}
+
+.gj-progress::after {
+	background: var(--gj-working);
+	content: '';
+	inset: 0 auto 0 0;
+	position: absolute;
+	width: calc(var(--p, 0) * 100%);
+}
+
+/* A worker under the agent that started it. */
+.gj-row[data-child] {
+	padding-inline-start: calc(var(--gj-space-5) + 22px);
+}
+
+.gj-child-mark {
+	color: var(--gj-text-faint);
+	inset-inline-start: var(--gj-space-5);
+	position: absolute;
+	top: 50%;
+	transform: translateY(-70%);
+}
+
+.gj-row[data-child] .gj-progress {
+	inset-inline-start: calc(var(--gj-space-5) + 22px + var(--gj-avatar) + var(--gj-space-4));
+}
+
+/* On a machine we cannot reach: what we last knew, held back. */
+.gj-row[data-offline] {
+	--state: var(--gj-idle);
+	--state-soft: var(--gj-idle-soft);
+	opacity: 0.55;
+}
+
+.gj-row[data-offline] .gj-row-name {
+	font-weight: var(--gj-weight-medium);
+}
+
+/* Indicator: dot */
+.gj-dot {
+	background: var(--state);
+	border-radius: 50%;
+	bottom: -3px;
+	box-shadow: 0 0 0 2px var(--gj-ground, var(--gj-surface));
+	display: none;
+	height: 10px;
+	inset-inline-end: -3px;
+	position: absolute;
+	width: 10px;
+}
+
+[data-ind='dot'] .gj-dot {
+	display: block;
+}
+
+[data-ind='dot'] .gj-row[data-state='idle'] .gj-dot {
+	background: var(--gj-ground, var(--gj-surface));
+	box-shadow: 0 0 0 2px var(--gj-ground, var(--gj-surface)), inset 0 0 0 1.5px var(--gj-idle);
+}
+
+[data-ind='dot'] .gj-row[data-state='working'] .gj-dot {
+	animation: gj-breathe var(--gj-pulse) ease-in-out infinite;
+}
+
+[data-ind='dot'] .gj-row[data-state='blocked'] .gj-dot::after {
+	animation: gj-ping var(--gj-pulse) var(--gj-ease) infinite;
+	border-radius: 50%;
+	box-shadow: 0 0 0 1.5px var(--state);
+	content: '';
+	inset: 0;
+	position: absolute;
+}
+
+/* Indicator: ring */
+.gj-ring {
+	display: none;
+	height: calc(100% + 8px);
+	inset: -4px;
+	position: absolute;
+	transform: rotate(-90deg);
+	width: calc(100% + 8px);
+}
+
+.gj-ring circle {
+	fill: none;
+	stroke-width: 2.25;
+}
+
+.gj-ring-track {
+	stroke: var(--gj-border);
+}
+
+.gj-ring-arc {
+	stroke: var(--state);
+	stroke-dasharray: 100 100;
+	stroke-linecap: round;
+}
+
+[data-ind='ring'] .gj-ring {
+	display: block;
+}
+
+[data-ind='ring'] .gj-avatar {
+	background: none;
+	border-radius: 50%;
+	margin: 2px;
+}
+
+[data-ind='ring'] .gj-row[data-state='idle'] .gj-ring-arc {
+	stroke: none;
+}
+
+[data-ind='ring'] .gj-row:is([data-state='blocked'], [data-state='done'], [data-state='error']) .gj-avatar {
+	background: var(--state-soft);
+	color: var(--state);
+}
+
+[data-ind='ring'] .gj-row[data-state='working'] .gj-avatar {
+	color: var(--gj-text);
+}
+
+/* Working with no progress: an arc that turns. With progress: the arc is the progress. */
+[data-ind='ring'] .gj-row[data-state='working'] .gj-ring-arc {
+	stroke-dasharray: 26 100;
+}
+
+[data-ind='ring'] .gj-row[data-state='working']:not([data-progress]) .gj-ring {
+	animation: gj-turn var(--gj-spin) linear infinite;
+}
+
+[data-ind='ring'] .gj-row[data-state='working'][data-progress] .gj-ring-arc {
+	stroke-dasharray: calc(var(--p, 0) * 100) 100;
+}
+
+[data-ind='ring'] .gj-row[data-state='blocked'] .gj-avatar::after {
+	animation: gj-halo var(--gj-pulse) var(--gj-ease) infinite;
+	border-radius: 50%;
+	content: '';
+	inset: -4px;
+	position: absolute;
+}
+
+/* Done and unseen keeps a dot until you look. */
+[data-ind='ring'] .gj-row[data-state='done'] .gj-dot {
+	bottom: auto;
+	display: block;
+	top: -4px;
+}
+
+[data-ind='ring'] .gj-progress {
+	display: none;
+}
+
+/* Indicator: edge */
+[data-ind='edge'] .gj-row::before {
+	background: var(--state);
+	border-radius: 0 3px 3px 0;
+	content: '';
+	inset: 7px auto 7px 0;
+	position: absolute;
+	width: 3px;
+}
+
+[data-ind='edge'] .gj-row[data-state='idle']::before {
+	background: none;
+}
+
+[data-ind='edge'] .gj-row[data-state='blocked'] {
+	background: var(--state-soft);
+}
+
+[data-ind='edge'] .gj-row[data-state='working']:not([data-progress])::before {
+	animation: gj-slide var(--gj-pulse) linear infinite;
+	background: linear-gradient(to bottom, var(--state), transparent, var(--state)) 0 0 / 100% 200%;
+}
+
+/* Indicator: tag */
+.gj-tag {
+	background: var(--state-soft);
+	border-radius: var(--gj-radius-pill);
+	color: var(--state);
+	display: none;
+	font-size: var(--gj-text-2xs);
+	font-variant-numeric: tabular-nums;
+	font-weight: var(--gj-weight-bold);
+	line-height: 1.5;
+	padding: 0 7px;
+	white-space: nowrap;
+}
+
+[data-ind='tag'] .gj-row:not([data-state='idle']) .gj-tag {
+	display: inline-block;
+}
+
+/* Density: tight */
+[data-density='tight'] .gj-row {
+	gap: var(--gj-space-3);
+	min-height: var(--gj-row-tight);
+	padding-block: var(--gj-space-2);
+}
+
+[data-density='tight'] .gj-avatar {
+	height: var(--gj-avatar-s);
+	width: var(--gj-avatar-s);
+}
+
+/* Room for the ring and its halo. */
+[data-ind='ring'][data-density='tight'] .gj-row {
+	gap: var(--gj-space-4);
+}
+
+[data-density='tight'] .gj-mark,
+[data-density='tight'] .gj-avatar > .gj-ico {
+	height: 13px;
+	width: 13px;
+}
+
+[data-density='tight'] .gj-row-main {
+	align-items: center;
+	grid-template-areas: 'name sub meta time';
+	grid-template-columns: fit-content(62%) minmax(0, 1fr) auto auto;
+}
+
+[data-density='tight'] .gj-row-sub {
+	font-size: var(--gj-text-xs);
+}
+
+[data-density='tight'] .gj-row:not([data-state='blocked'], [data-state='error']) .gj-row-sub {
+	color: var(--gj-text-faint);
+}
+
+[data-density='tight'] .gj-progress {
+	bottom: 1px;
+	inset-inline-start: calc(var(--gj-space-5) + var(--gj-avatar-s) + var(--gj-space-3));
+}
+
+[data-density='tight'] .gj-row[data-child] .gj-progress {
+	inset-inline-start: calc(var(--gj-space-5) + 22px + var(--gj-avatar-s) + var(--gj-space-3));
+}
+
+[data-density='tight'] .gj-ring {
+	height: calc(100% + 6px);
+	inset: -3px;
+	width: calc(100% + 6px);
+}
+
+[data-density='tight'] .gj-ring circle {
+	stroke-width: 3;
+}
+
+[data-density='tight'] .gj-dot {
+	height: 8px;
+	width: 8px;
+}
+
+@keyframes gj-turn {
+	to {
+		transform: rotate(270deg);
+	}
+}
+
+@keyframes gj-halo {
+	0% {
+		box-shadow: 0 0 0 0 var(--state);
+		opacity: 0.55;
+	}
+	70%,
+	100% {
+		box-shadow: 0 0 0 7px var(--state);
+		opacity: 0;
+	}
+}
+
+@keyframes gj-ping {
+	0% {
+		opacity: 0.8;
+		transform: scale(1);
+	}
+	70%,
+	100% {
+		opacity: 0;
+		transform: scale(2.4);
+	}
+}
+
+@keyframes gj-breathe {
+	50% {
+		opacity: 0.35;
+	}
+}
+
+@keyframes gj-slide {
+	to {
+		background-position: 0 200%;
+	}
+}
+
+/* Nothing moves; state is still colour, shape and the word. */
+@media (prefers-reduced-motion: reduce) {
+	.gj-page *,
+	.gj-page *::before,
+	.gj-page *::after,
+	.gj-bar *,
+	.gj-bar *::after {
+		animation: none !important;
+		transition: none !important;
+	}
+
+	[data-ind='ring'] .gj-row[data-state='working']:not([data-progress]) .gj-ring-arc {
+		stroke-dasharray: 3 5.33;
+	}
+}
+
+/* Chips, counts ---------------------------------------------------------------------------------- */
+.gj-chips {
+	display: flex;
+	gap: 6px;
+	overflow-x: auto;
+	padding: 6px var(--gj-space-5);
+	scrollbar-width: none;
+}
+
+.gj-chip {
+	align-items: center;
+	border: 1px solid var(--gj-border);
+	border-radius: var(--gj-radius-pill);
+	color: var(--gj-text-muted);
+	display: inline-flex;
+	flex: none;
+	font-size: var(--gj-text-sm);
+	gap: 6px;
+	height: 32px;
+	padding: 0 12px;
+	position: relative;
+}
+
+/* 32 to look at, 44 to press. */
+.gj-chip::after {
+	content: '';
+	inset: -6px 0;
+	position: absolute;
+}
+
+.gj-chip[aria-pressed='true'] {
+	background: var(--gj-accent);
+	border-color: var(--gj-accent);
+	color: var(--gj-on-accent);
+}
+
+.gj-chip[data-offline] {
+	border-style: dashed;
+	color: var(--gj-text-faint);
+}
+
+.gj-n {
+	align-items: center;
+	color: var(--gj-text-faint);
+	display: inline-flex;
+	font-size: var(--gj-text-2xs);
+	font-variant-numeric: tabular-nums;
+	font-weight: var(--gj-weight-bold);
+	gap: 3px;
+	letter-spacing: 0;
+}
+
+.gj-n::before {
+	background: currentColor;
+	border-radius: 50%;
+	content: '';
+	height: 6px;
+	width: 6px;
+}
+
+.gj-n[data-state='blocked'] {
+	color: var(--gj-blocked);
+}
+
+.gj-n[data-state='done'] {
+	color: var(--gj-done);
+}
+
+.gj-chip[aria-pressed='true'] .gj-n {
+	color: inherit;
+}
+
+/* Panels ----------------------------------------------------------------------------------------- */
+/* A panel slides in over the middle and leaves a sliver of it. */
+.gj-stage {
+	background: linear-gradient(var(--gj-scrim), var(--gj-scrim)), var(--gj-surface);
+	display: flex;
+	flex: 1;
+	min-height: 0;
+	position: relative;
+}
+
+.gj-stage[data-side='right'] {
+	padding-inline-start: var(--gj-touch);
+}
+
+.gj-stage[data-side='left'] {
+	padding-inline-end: var(--gj-touch);
+}
+
+.gj-panel {
+	background: var(--gj-surface);
+	box-shadow: var(--gj-shadow);
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+	position: relative;
+}
+
+.gj-panel-head {
+	align-items: center;
+	display: flex;
+	gap: var(--gj-space-3);
+	min-height: var(--gj-touch);
+	padding: var(--gj-space-3) var(--gj-space-3) 0 var(--gj-space-5);
+}
+
+.gj-panel-title {
+	font-size: var(--gj-text-lg);
+	font-weight: var(--gj-weight-bold);
+	margin: 0;
+}
+
+.gj-panel-sum {
+	display: flex;
+	flex: 1;
+	gap: var(--gj-space-3);
+}
+
+.gj-panel-list {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	padding-bottom: var(--gj-space-5);
+}
+
+.gj-panel-foot {
+	align-items: center;
+	border-top: 1px solid var(--gj-border);
+	display: flex;
+	gap: var(--gj-space-3);
+	padding: var(--gj-space-3) var(--gj-space-3) calc(var(--gj-space-3) + env(safe-area-inset-bottom, 0px)) var(--gj-space-5);
+}
+
+.gj-cta {
+	align-items: center;
+	background: var(--gj-accent);
+	border-radius: var(--gj-radius-pill);
+	color: var(--gj-on-accent);
+	display: inline-flex;
+	flex: 1;
+	font-size: var(--gj-text-sm);
+	font-weight: var(--gj-weight-bold);
+	gap: var(--gj-space-3);
+	height: var(--gj-touch);
+	justify-content: center;
+}
+
+/* The Chief of Staff: always first, and where a call starts. */
+.gj-cos {
+	--gj-ground: var(--gj-surface-raised);
+	align-items: center;
+	background: var(--gj-surface-raised);
+	border: 1px solid var(--gj-border);
+	border-radius: var(--gj-radius-l);
+	display: flex;
+	margin: var(--gj-space-2) var(--gj-space-4) var(--gj-space-3);
+	overflow: hidden;
+}
+
+.gj-cos .gj-row {
+	padding-inline: var(--gj-space-4) 0;
+}
+
+.gj-cos .gj-row .gj-row-name {
+	color: var(--gj-text);
+	font-weight: var(--gj-weight-bold);
+}
+
+.gj-cos .gj-row .gj-avatar {
+	color: var(--gj-text);
+}
+
+.gj-callbtn {
+	background: var(--gj-call-soft);
+	border-radius: 50%;
+	color: var(--gj-call);
+	display: grid;
+	flex: none;
+	height: 36px;
+	margin-inline: var(--gj-space-2) var(--gj-space-3);
+	place-items: center;
+	position: relative;
+	width: 36px;
+}
+
+.gj-callbtn::after {
+	content: '';
+	inset: -4px;
+	position: absolute;
+}
+
+.gj-group-head {
+	align-items: center;
+	background: var(--gj-surface);
+	color: var(--gj-text-muted);
+	display: flex;
+	font-size: var(--gj-text-xs);
+	font-weight: var(--gj-weight-bold);
+	gap: var(--gj-space-3);
+	letter-spacing: 0.05em;
+	min-height: var(--gj-touch);
+	padding: 0 var(--gj-space-5) 0 var(--gj-space-4);
+	position: sticky;
+	text-transform: uppercase;
+	top: 0;
+	width: 100%;
+	z-index: 1;
+}
+
+.gj-group-head > .gj-chev {
+	color: var(--gj-text-faint);
+	transition: transform var(--gj-dur) var(--gj-ease);
+}
+
+.gj-group-head[aria-expanded='false'] > .gj-chev {
+	transform: rotate(-90deg);
+}
+
+.gj-group-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gj-group-sub {
+	color: var(--gj-text-faint);
+	flex: 1;
+	font-weight: var(--gj-weight-normal);
+	letter-spacing: 0;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	text-transform: none;
+	white-space: nowrap;
+}
+
+.gj-group-head[data-level='machine'] {
+	border-top: 1px solid var(--gj-border);
+	color: var(--gj-text);
+	font-size: var(--gj-text-sm);
+	letter-spacing: 0;
+	text-transform: none;
+}
+
+.gj-group-head[data-state='blocked'] > .gj-group-name {
+	color: var(--gj-blocked);
+}
+
+.gj-group-head[data-state='done'] > .gj-group-name {
+	color: var(--gj-done);
+}
+
+.gj-group-head[data-state='working'] > .gj-group-name {
+	color: var(--gj-working);
+}
+
+.gj-group-line {
+	align-items: center;
+	background: var(--gj-surface);
+	display: flex;
+	padding-inline-end: var(--gj-space-2);
+	position: sticky;
+	top: 0;
+	z-index: 1;
+}
+
+.gj-group-line > .gj-group-head {
+	flex: 1;
+	min-width: 0;
+	position: static;
+	width: auto;
+}
+
+.gj-n-total {
+	color: var(--gj-text-faint);
+	font-size: var(--gj-text-2xs);
+	font-variant-numeric: tabular-nums;
+	font-weight: var(--gj-weight-normal);
+	letter-spacing: 0;
+	min-width: 1.2em;
+	text-align: end;
+}
+
+.gj-row[data-indent] {
+	padding-inline-start: calc(var(--gj-space-5) + 22px);
+}
+
+/* Terminals that share a tab hang on one line down from the tab's name. */
+.gj-row[data-indent]::after {
+	background: var(--gj-border);
+	content: '';
+	inset-block: 0;
+	inset-inline-start: calc(var(--gj-space-5) + 8px);
+	position: absolute;
+	width: 1px;
+}
+
+.gj-subhead {
+	align-items: center;
+	color: var(--gj-text-faint);
+	display: flex;
+	font-size: var(--gj-text-xs);
+	gap: var(--gj-space-3);
+	padding: var(--gj-space-3) var(--gj-space-5) var(--gj-space-1) calc(var(--gj-space-5) + 2px);
+}
+
+.gj-subhead[data-indent] {
+	padding-inline-start: calc(var(--gj-space-5) + 22px);
+}
+
+.gj-empty {
+	color: var(--gj-text-faint);
+	font-size: var(--gj-text-sm);
+	padding: var(--gj-space-3) var(--gj-space-5);
+}
+
+/* Sort and group controls ------------------------------------------------------------------------ */
+.gj-seg {
+	border: 1px solid var(--gj-border);
+	border-radius: var(--gj-radius-m);
+	display: grid;
+	grid-auto-columns: 1fr;
+	grid-auto-flow: column;
+	margin: var(--gj-space-2) var(--gj-space-5) var(--gj-space-3);
+	padding: 3px;
+}
+
+.gj-seg > button {
+	border-radius: calc(var(--gj-radius-m) - 3px);
+	color: var(--gj-text-muted);
+	font-size: var(--gj-text-sm);
+	font-weight: var(--gj-weight-medium);
+	height: 36px;
+	text-align: center;
+	white-space: nowrap;
+}
+
+.gj-seg > button[aria-pressed='true'] {
+	background: var(--gj-surface-high);
+	color: var(--gj-text);
+}
+
+.gj-picks {
+	display: flex;
+	gap: var(--gj-space-3);
+	margin: var(--gj-space-2) var(--gj-space-5) var(--gj-space-3);
+}
+
+.gj-pick {
+	align-items: center;
+	border: 1px solid var(--gj-border);
+	border-radius: var(--gj-radius-s);
+	color: var(--gj-text);
+	display: flex;
+	flex: 1;
+	font-size: var(--gj-text-sm);
+	gap: 6px;
+	height: 38px;
+	min-width: 0;
+	padding: 0 10px;
+}
+
+.gj-pick > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gj-pick > .gj-pick-label {
+	color: var(--gj-text-faint);
+	flex: none;
+}
+
+.gj-pick > .gj-ico {
+	color: var(--gj-text-faint);
+}
+
+.gj-pick > .gj-ico:last-child {
+	margin-inline-start: auto;
+}
+
+.gj-pick[data-small] {
+	border-radius: var(--gj-radius-pill);
+	flex: none;
+	height: 32px;
+}
+
+.gj-sheet-scrim {
+	background: var(--gj-scrim);
+	inset: 0;
+	position: absolute;
+	z-index: 5;
+}
+
+.gj-sheet {
+	background: var(--gj-surface-raised);
+	border-radius: var(--gj-radius-l) var(--gj-radius-l) 0 0;
+	bottom: 0;
+	box-shadow: var(--gj-shadow);
+	inset-inline: 0;
+	padding: var(--gj-space-3) var(--gj-space-3) calc(var(--gj-space-3) + env(safe-area-inset-bottom, 0px));
+	position: absolute;
+	z-index: 6;
+}
+
+.gj-sheet-title {
+	color: var(--gj-text-faint);
+	font-size: var(--gj-text-xs);
+	font-weight: var(--gj-weight-bold);
+	letter-spacing: 0.05em;
+	padding: var(--gj-space-3) var(--gj-space-4);
+	text-transform: uppercase;
+}
+
+.gj-sheet-item {
+	align-items: center;
+	border-radius: var(--gj-radius-s);
+	display: flex;
+	justify-content: space-between;
+	min-height: var(--gj-touch);
+	padding: 0 var(--gj-space-4);
+	width: 100%;
+}
+
+.gj-sheet-item:active {
+	background: var(--gj-press);
+}
+
+.gj-sheet-item[aria-checked='false'] > .gj-ico {
+	visibility: hidden;
+}
+
+/* Top bar ---------------------------------------------------------------------------------------- */
+.gj-bar {
+	align-items: center;
+	background: var(--gj-surface);
+	border-bottom: 1px solid var(--gj-border);
+	color: var(--gj-text);
+	display: flex;
+	flex: none;
+	font-family: var(--gj-font-ui);
+	gap: var(--gj-space-1);
+	min-height: var(--gj-bar);
+	padding: 0 var(--gj-space-2) 0 var(--gj-space-4);
+	position: relative;
+}
+
+.gj-bar-id {
+	align-items: center;
+	display: flex;
+	flex: 1;
+	gap: 10px;
+	min-width: 0;
+}
+
+/* The bar's own row for the agent in the middle: only its icon and ring. */
+.gj-bar-id > .gj-row {
+	flex: none;
+	min-height: 0;
+	padding: 0;
+	width: auto;
+}
+
+.gj-bar-titles {
+	display: flex;
+	flex-direction: column;
+	line-height: var(--gj-leading-tight);
+	min-width: 0;
+}
+
+.gj-bar-title {
+	font-size: var(--gj-text-base);
+	font-weight: var(--gj-weight-bold);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gj-bar-sub {
+	color: var(--gj-text-muted);
+	font-size: var(--gj-text-xs);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gj-waiting {
+	align-items: center;
+	background: var(--gj-surface-high);
+	border-radius: var(--gj-radius-pill);
+	display: inline-flex;
+	flex: none;
+	gap: var(--gj-space-3);
+	height: 28px;
+	padding: 0 10px;
+	position: relative;
+}
+
+.gj-waiting::after {
+	content: '';
+	inset: -8px -2px;
+	position: absolute;
+}
+
+.gj-waiting .gj-n {
+	font-size: var(--gj-text-xs);
+}
+
+.gj-callpill {
+	align-items: center;
+	background: var(--gj-call-soft);
+	border-radius: var(--gj-radius-pill);
+	color: var(--gj-text);
+	display: inline-flex;
+	flex: none;
+	font-size: var(--gj-text-sm);
+	font-variant-numeric: tabular-nums;
+	gap: 6px;
+	height: 36px;
+	margin-inline: var(--gj-space-2);
+	padding: 0 4px 0 10px;
+}
+
+.gj-callpill > .gj-ico {
+	color: var(--gj-call);
+}
+
+.gj-callpill:is([data-call='ringing'], [data-call='parked']) > .gj-ico {
+	animation: gj-breathe var(--gj-pulse) ease-in-out infinite;
+}
+
+.gj-callpill[data-call='parked'] {
+	background: var(--gj-surface-high);
+	color: var(--gj-text-muted);
+}
+
+.gj-callpill[data-call='parked'] > .gj-ico {
+	color: var(--gj-text-muted);
+}
+
+.gj-callpill[data-call='muted'] > .gj-ico {
+	color: var(--gj-error);
+}
+
+.gj-end {
+	background: var(--gj-hangup);
+	border-radius: 50%;
+	color: var(--gj-on-signal);
+	display: grid;
+	flex: none;
+	height: 28px;
+	place-items: center;
+	position: relative;
+	width: 28px;
+}
+
+.gj-end::after {
+	content: '';
+	inset: -8px;
+	position: absolute;
+}
+
+/* One line of what is being said, only while something is. */
+.gj-caption {
+	background: var(--gj-surface);
+	border-bottom: 1px solid var(--gj-border);
+	color: var(--gj-text-muted);
+	font-size: var(--gj-text-sm);
+	overflow: hidden;
+	padding: var(--gj-space-2) var(--gj-space-5) 6px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gj-caption > b {
+	color: var(--gj-text);
+	font-weight: var(--gj-weight-medium);
+}
+
+/* Variant «to linjer»: the call has its own strip above the bar. */
+.gj-strip {
+	align-items: center;
+	background: var(--gj-call-soft);
+	display: flex;
+	font-size: var(--gj-text-sm);
+	gap: var(--gj-space-3);
+	min-height: var(--gj-touch);
+	padding: 0 var(--gj-space-3) 0 var(--gj-space-5);
+}
+
+.gj-strip > .gj-ico:first-child {
+	color: var(--gj-call);
+}
+
+.gj-strip-line {
+	flex: 1;
+	font-variant-numeric: tabular-nums;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gj-strip .gj-iconbtn {
+	height: 36px;
+	width: 36px;
+}
+
+.gj-strip[data-call='parked'] {
+	background: var(--gj-surface-high);
+	color: var(--gj-text-muted);
+}
+
+.gj-strip[data-call='parked'] > .gj-ico:first-child {
+	color: var(--gj-text-muted);
+}
+
+.gj-strip[data-call='muted'] .gj-mute {
+	color: var(--gj-error);
+}
+
+.gj-strip + .gj-caption {
+	background: var(--gj-call-soft);
+	border-bottom: 0;
+}
+
+/* Variant «kanthåndtak»: what waits sits on the edge its panel comes in from. */
+.gj-edge {
+	align-items: center;
+	background: var(--gj-surface-high);
+	border-radius: var(--gj-radius-m) 0 0 var(--gj-radius-m);
+	box-shadow: var(--gj-shadow);
+	display: flex;
+	flex-direction: column;
+	gap: var(--gj-space-2);
+	inset-inline-end: 0;
+	padding: var(--gj-space-3) 5px var(--gj-space-3) 7px;
+	position: absolute;
+	top: 84px;
+}
+
+.gj-edge-quiet {
+	background: var(--gj-border-strong);
+	border-radius: 0 3px 3px 0;
+	height: 40px;
+	inset-inline-start: 0;
+	position: absolute;
+	top: 88px;
+	width: 3px;
+}
+
+/* A frame: one state of a bar or a screen, on the gallery's spec pages. */
+.gj-frame {
+	background: var(--gj-surface);
+	border: 1px solid var(--gj-border);
+	border-radius: var(--gj-radius-l);
+	margin: 0 var(--gj-space-4) var(--gj-space-5);
+	overflow: hidden;
+	position: relative;
+}
+
+.gj-mock {
+	color: var(--gj-text-muted);
+	font-size: var(--gj-text-sm);
+	min-height: 96px;
+	padding: var(--gj-space-4) var(--gj-space-5);
+}
+
+.gj-mock > p {
+	margin: 0 0 var(--gj-space-3);
+}
+
+.gj-mock > .gj-mock-prompt {
+	border-inline-start: 3px solid var(--gj-accent);
+	color: var(--gj-text);
+	padding-inline-start: var(--gj-space-4);
+}
+
+/* Terminal chrome -------------------------------------------------------------------------------- */
+.gj-term {
+	background: var(--gj-term-bg);
+	color: var(--gj-term-fg);
+	font-family: var(--gj-font-mono);
+	font-size: var(--gj-text-2xs);
+	line-height: 1.4;
+	margin: 0;
+	overflow: hidden;
+	padding: var(--gj-space-3);
+	position: relative;
+	white-space: pre;
+}
+
+.gj-term .t-dim {
+	color: var(--gj-text-faint);
+}
+
+.gj-term .t-blue {
+	color: var(--gj-working);
+}
+
+.gj-term .t-green {
+	color: var(--gj-done);
+}
+
+.gj-term .t-amber {
+	color: var(--gj-blocked);
+}
+
+.gj-term .t-cursor {
+	background: var(--gj-term-fg);
+	color: var(--gj-term-bg);
+}
+
+.gj-rail {
+	background: var(--gj-surface);
+	border-top: 1px solid var(--gj-border);
+	display: grid;
+	gap: var(--gj-space-2);
+	grid-auto-columns: 1fr;
+	grid-auto-flow: column;
+	padding: 6px;
+}
+
+.gj-key {
+	background: var(--gj-surface-high);
+	border-radius: var(--gj-radius-s);
+	color: var(--gj-text);
+	display: grid;
+	font-family: var(--gj-font-mono);
+	font-size: var(--gj-text-sm);
+	height: var(--gj-touch);
+	place-items: center;
+	position: relative;
+	text-align: center;
+}
+
+.gj-key:active {
+	background: var(--gj-border-strong);
+}
+
+/* What a hold or a double tap gives, in the key's corner. */
+.gj-key-hint {
+	color: var(--gj-text-faint);
+	font-size: 9px;
+	inset-inline-end: 4px;
+	line-height: 1;
+	position: absolute;
+	top: 3px;
+}
+
+.gj-key[data-latch='once'] {
+	box-shadow: inset 0 0 0 1.5px var(--gj-accent);
+}
+
+.gj-key[data-latch='locked'],
+.gj-key[data-held] {
+	background: var(--gj-accent);
+	color: var(--gj-on-accent);
+}
+
+/*
+ * The direction key's keys: a cross of cells with the key in the middle. `zones` is the labelled drawing,
+ * `drag` is what shows over the terminal while the key is held and dragged, `pinned` is the same keys as
+ * buttons after a tap.
+ */
+.gj-dir {
+	--cell: 42px;
+	display: grid;
+	font-family: var(--gj-font-ui);
+	gap: 3px;
+	grid-template-columns: repeat(7, var(--cell));
+	grid-template-rows: repeat(9, var(--cell));
+	justify-content: center;
+	white-space: normal;
+}
+
+.gj-dir-cell {
+	align-content: center;
+	background: var(--gj-surface-high);
+	border-radius: var(--gj-radius-s);
+	color: var(--gj-text-muted);
+	display: grid;
+	font-size: 9px;
+	gap: 1px;
+	justify-items: center;
+	line-height: 1.1;
+	text-align: center;
+}
+
+.gj-dir-word {
+	font-family: var(--gj-font-mono);
+	font-size: var(--gj-text-2xs);
+}
+
+.gj-dir-cell[data-zone='tap'] {
+	color: var(--gj-text);
+}
+
+.gj-dir-cell[data-zone='hold'] {
+	background: none;
+	box-shadow: inset 0 0 0 1px var(--gj-border-strong);
+	color: var(--gj-text-muted);
+}
+
+.gj-dir-cell[data-zone='jump'] {
+	background: var(--gj-accent-soft);
+	color: var(--gj-text);
+}
+
+/* Page and Home/End go to the program like any key; the tint only says "these move the conversation". */
+.gj-dir-cell[data-zone='page'],
+.gj-dir-cell[data-zone='far'] {
+	background: var(--gj-working-soft);
+	color: var(--gj-working);
+}
+
+.gj-dir-cell[data-zone='far'] {
+	box-shadow: inset 0 0 0 1px var(--gj-working);
+}
+
+.gj-dir-cell[data-zone='key'] {
+	background: var(--gj-accent);
+	border-radius: 50%;
+	color: var(--gj-on-accent);
+}
+
+.gj-dir-cell[data-active] {
+	background: var(--gj-accent);
+	box-shadow: none;
+	color: var(--gj-on-accent);
+}
+
+/* Over the terminal, lifted clear of the thumb and the rail. */
+.gj-dir:is([data-mode='drag'], [data-mode='pinned']) {
+	background: color-mix(in srgb, var(--gj-surface-raised) 94%, transparent);
+	border: 1px solid var(--gj-border);
+	border-radius: var(--gj-radius-l);
+	bottom: var(--gj-space-3);
+	box-shadow: var(--gj-shadow);
+	inset-inline-end: var(--gj-space-3);
+	padding: var(--gj-space-3);
+	position: absolute;
+}
+
+.gj-dir[data-mode='drag'] {
+	--cell: 28px;
+}
+
+.gj-dir[data-mode='drag'] .gj-dir-word {
+	font-size: 9px;
+}
+
+/* Tapped open: every key a button of touch size. */
+.gj-dir[data-mode='pinned'] {
+	--cell: var(--gj-touch);
+	gap: var(--gj-space-2);
+	grid-template-columns: repeat(5, var(--cell));
+	grid-template-rows: repeat(7, var(--cell));
+}
+
+.gj-legend {
+	color: var(--gj-text-muted);
+	display: grid;
+	font-size: var(--gj-text-sm);
+	gap: var(--gj-space-3);
+	grid-template-columns: auto 1fr;
+	margin: 0;
+	padding: var(--gj-space-4) var(--gj-space-5);
+}
+
+.gj-legend dt {
+	align-self: start;
+}
+
+.gj-legend dd {
+	margin: 0;
+}
+
+.gj-legend .gj-dir-cell {
+	height: 26px;
+	width: 26px;
+}
+
+/* Gallery chrome: not part of the design ---------------------------------------------------------- */
+.gal {
+	background: var(--gj-canvas);
+	border-bottom: 1px dashed var(--gj-border-strong);
+	color: var(--gj-text-muted);
+	flex: none;
+	font-family: var(--gj-font-mono);
+	font-size: var(--gj-text-xs);
+	position: sticky;
+	top: 0;
+	z-index: 20;
+}
+
+.gal-row {
+	align-items: center;
+	display: flex;
+	gap: 6px;
+	min-height: 34px;
+	overflow-x: auto;
+	padding: 3px var(--gj-space-3);
+	scrollbar-width: none;
+}
+
+.gal-row + .gal-row {
+	border-top: 1px dashed var(--gj-border);
+}
+
+.gal a {
+	color: var(--gj-text-muted);
+	flex: none;
+	text-decoration: none;
+}
+
+.gal-title {
+	color: var(--gj-text);
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gal-label {
+	color: var(--gj-text-faint);
+	flex: none;
+}
+
+.gal-tab {
+	appearance: none;
+	background: none;
+	border: 1px solid var(--gj-border);
+	border-radius: var(--gj-radius-pill);
+	color: var(--gj-text-muted);
+	cursor: pointer;
+	flex: none;
+	font: inherit;
+	min-height: 0;
+	padding: 3px 9px;
+	white-space: nowrap;
+}
+
+.gal-tab[aria-pressed='true'] {
+	background: var(--gj-text);
+	border-color: var(--gj-text);
+	color: var(--gj-canvas);
+}
+
+.gal-cap {
+	color: var(--gj-text-faint);
+	font-family: var(--gj-font-mono);
+	font-size: var(--gj-text-xs);
+	padding: var(--gj-space-4) var(--gj-space-5) var(--gj-space-2);
+}
+
+.gal-cap > b {
+	color: var(--gj-text-muted);
+	font-weight: var(--gj-weight-medium);
+}
+
+.gal-note {
+	color: var(--gj-text-muted);
+	font-size: var(--gj-text-sm);
+	margin: 0;
+	padding: var(--gj-space-2) var(--gj-space-5) var(--gj-space-4);
+}
+
+.gal-h {
+	font-size: var(--gj-text-lg);
+	font-weight: var(--gj-weight-bold);
+	margin: 0;
+	padding: var(--gj-space-6) var(--gj-space-5) var(--gj-space-2);
+}
+
+.gal-list {
+	background: var(--gj-surface);
+	border-block: 1px solid var(--gj-border);
+}
+
+.gal-cards {
+	display: grid;
+	gap: var(--gj-space-3);
+	padding: var(--gj-space-3) var(--gj-space-4) var(--gj-space-7);
+}
+
+.gal-card {
+	background: var(--gj-surface);
+	border: 1px solid var(--gj-border);
+	border-radius: var(--gj-radius-l);
+	color: inherit;
+	display: grid;
+	gap: 2px;
+	padding: var(--gj-space-4) var(--gj-space-5);
+	text-decoration: none;
+}
+
+.gal-card > b {
+	font-weight: var(--gj-weight-bold);
+}
+
+.gal-card > span {
+	color: var(--gj-text-muted);
+	font-size: var(--gj-text-sm);
+}
+
+.gal-card > small {
+	color: var(--gj-text-faint);
+	font-family: var(--gj-font-mono);
+	font-size: var(--gj-text-xs);
+}
+
+.gal-swatches {
+	display: grid;
+	gap: var(--gj-space-3);
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	padding: var(--gj-space-2) var(--gj-space-5) var(--gj-space-4);
+}
+
+.gal-swatch {
+	align-items: center;
+	display: flex;
+	font-family: var(--gj-font-mono);
+	font-size: var(--gj-text-2xs);
+	gap: var(--gj-space-3);
+	min-width: 0;
+}
+
+.gal-swatch > i {
+	border: 1px solid var(--gj-border-strong);
+	border-radius: var(--gj-radius-s);
+	flex: none;
+	height: 32px;
+	width: 32px;
+}
+
+.gal-swatch > span {
+	display: grid;
+	min-width: 0;
+}
+
+.gal-swatch small {
+	color: var(--gj-text-faint);
+	font-size: inherit;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gal-spec {
+	align-items: center;
+	border-top: 1px solid var(--gj-border);
+	display: flex;
+	gap: var(--gj-space-4);
+	padding: var(--gj-space-3) var(--gj-space-5);
+}
+
+.gal-spec > code {
+	color: var(--gj-text-faint);
+	flex: none;
+	font-family: var(--gj-font-mono);
+	font-size: var(--gj-text-2xs);
+	width: 118px;
+}
+
+.gal-bar {
+	background: var(--gj-accent);
+	border-radius: 2px;
+	height: 10px;
+}
+
+.gal-box {
+	background: var(--gj-surface-high);
+	border: 1px solid var(--gj-border-strong);
+	height: 40px;
+	width: 64px;
+}
+
+.gal-mover {
+	animation: gal-move 1.6s var(--gj-ease) infinite alternate;
+	background: var(--gj-accent);
+	border-radius: 50%;
+	height: 14px;
+	width: 14px;
+}
+
+@keyframes gal-move {
+	to {
+		transform: translateX(160px);
+	}
+}

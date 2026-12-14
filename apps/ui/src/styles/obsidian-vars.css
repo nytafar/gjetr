@@ -1,0 +1,80 @@
+/*
+ * The Obsidian variables the plugin's styles.css reads, given from our tokens (tokens.css). No colour
+ * is set here: swap the theme and the native view follows. The names are Obsidian's; the values are ours.
+ */
+:root {
+	--background-primary: var(--gj-surface);
+	--background-primary-alt: var(--gj-surface-raised);
+	--background-secondary: var(--gj-surface-raised);
+	--background-modifier-border: var(--gj-border);
+	--background-modifier-border-hover: var(--gj-border-strong);
+	--background-modifier-border-focus: var(--gj-border-strong);
+	--background-modifier-form-field: var(--gj-surface-raised);
+	--background-modifier-hover: var(--gj-press);
+	--nav-item-background-active: var(--gj-accent-soft);
+	--interactive-normal: var(--gj-surface-high);
+	--interactive-accent: var(--gj-accent);
+	--text-normal: var(--gj-text);
+	--text-muted: var(--gj-text-muted);
+	--text-faint: var(--gj-text-faint);
+	--text-accent: var(--gj-link);
+	--text-on-accent: var(--gj-on-accent);
+	--text-error: var(--gj-error);
+	--text-success: var(--gj-done);
+	--text-warning: var(--gj-blocked);
+	--text-highlight-bg: var(--gj-blocked-soft);
+	--color-red: var(--gj-error);
+	--color-orange: var(--gj-blocked);
+	--color-green: var(--gj-done);
+	--color-blue: var(--gj-working);
+
+	--font-interface: var(--gj-font-ui);
+	--font-text: var(--gj-font-ui);
+	--font-monospace: var(--gj-font-mono);
+	--font-ui-smaller: var(--gj-text-xs);
+	--font-ui-small: var(--gj-text-sm);
+	--font-ui-medium: var(--gj-text-base);
+	--font-smaller: 0.875em;
+	--font-medium: var(--gj-weight-medium);
+	--font-semibold: var(--gj-weight-bold);
+	--font-bold: 700;
+	--line-height-normal: var(--gj-leading);
+	--line-height-tight: var(--gj-leading-tight);
+	--p-spacing: 0.75rem;
+
+	--size-2-1: 2px;
+	--size-2-2: 4px;
+	--size-4-1: 4px;
+	--size-4-2: 8px;
+	--size-4-3: 12px;
+	--size-4-4: 16px;
+	--size-4-5: 20px;
+	--size-4-6: 24px;
+	--size-4-8: 32px;
+	--size-4-10: 40px;
+	--size-4-12: 48px;
+	--radius-s: var(--gj-radius-xs);
+	--radius-m: var(--gj-radius-s);
+	--radius-l: var(--gj-radius-m);
+	--radius-xl: var(--gj-radius-l);
+	--button-radius: var(--gj-radius-s);
+	--border-width: 1px;
+	--input-height: 36px;
+	--input-shadow: none;
+	--shadow-s: var(--gj-shadow);
+	--icon-xs: 14px;
+	--icon-s: var(--gj-icon-s);
+	--icon-m: 18px;
+	--cursor: pointer;
+	--layer-popover: 30;
+	--file-line-width: 700px;
+	--view-bottom-spacing: 0px;
+	--mobile-toolbar-height: 0px;
+	--keyboard-height: 0px;
+	--safe-area-inset-bottom: env(safe-area-inset-bottom, 0px);
+	--scrollbar-width: 6px;
+	--scrollbar-radius: 3px;
+	--scrollbar-bg: transparent;
+	--scrollbar-thumb-bg: var(--gj-border);
+	--scrollbar-active-thumb-bg: var(--gj-border-strong);
+}
