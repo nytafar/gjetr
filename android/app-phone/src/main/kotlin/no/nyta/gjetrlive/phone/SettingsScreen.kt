@@ -265,12 +265,13 @@ private fun ParkSection(state: ClientState) {
 
 private val PARK_CHOICES = listOf(0, 10, 15, 30, 60)
 
-/** Hold music (issue #2): on or off, a ready-made stream, or one's own address. */
+/** Hold music (issue #2): on or off, also while the agent works (#9), a ready-made stream, or one's own address. */
 @Composable
 private fun HoldMusicSection() {
     val settings = LocalContext.current.graph.settings
     val music by settings.holdMusic.collectAsState()
     SwitchRow(stringResource(R.string.hold_music_on), music.on) { settings.setHoldMusic(it) }
+    if (music.on) SwitchRow(stringResource(R.string.hold_music_working), music.whileWorking) { settings.setWorkMusic(it) }
     for (p in HoldStreams.PRESETS) Choice(p.name, music.url == p.url) { settings.setHoldStream(p.url) }
     val own = HoldStreams.PRESETS.none { it.url == music.url }
     var text by remember { mutableStateOf(if (own) music.url else "") }

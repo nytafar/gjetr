@@ -1,5 +1,6 @@
 // Hold music (issue #2): one internet radio stream, played while the line waits (Hold or parked) and
-// stopped when it comes back; earpiece and Bluetooth only, never the speaker. Android's own MediaPlayer,
+// stopped when it comes back; also, after a few quiet seconds, while the agent works on what the voice
+// handed it (issue #9); earpiece and Bluetooth only, never the speaker. Android's own MediaPlayer,
 // on the call's route: during a call Telecom holds the audio focus and communication mode, so the stream
 // plays as voice communication, as the park tones do.
 package no.nyta.gjetrlive.phone
@@ -35,8 +36,30 @@ object HoldStreams {
         ?: url.substringAfter("://").substringBefore('/').ifBlank { url }
 }
 
-/** The music's settings: on or off (also from the call screen), and the stream. */
-data class HoldMusicPrefs(val on: Boolean = true, val url: String = HoldStreams.DEFAULT)
+/**
+ * The music's settings: on or off (also from the call screen), the stream, and whether it also plays
+ * while the agent works ([whileWorking] counts only when [on]).
+ */
+data class HoldMusicPrefs(val on: Boolean = true, val url: String = HoldStreams.DEFAULT, val whileWorking: Boolean = true)
+
+/** What the music should do: play [url] from [at] ([Clock.now] millis; 0 is at once). */
+data class MusicCue(val url: String, val at: Long = 0)
+
+/** How long the line is quiet, while the agent works, before the music starts (issue #9). */
+const val WORK_QUIET_MS = 4_000L
+
+/**
+ * The music for [call]: at once while the line waits ([holdMusicWanted]); while the agent works on a
+ * handoff and the voice is there, once nobody has spoken for [WORK_QUIET_MS], so a quick answer gets no
+ * snatch of music and speech on the line stops it. Null: quiet.
+ */
+fun musicCue(call: CallView?, prefs: HoldMusicPrefs, speaker: Boolean): MusicCue? = when {
+    holdMusicWanted(call, prefs, speaker) -> MusicCue(prefs.url)
+    call != null && prefs.on && prefs.whileWorking && prefs.url.isNotBlank() && !speaker &&
+        call.phase == CallPhase.ACTIVE && !call.held && call.working.isNotEmpty() ->
+        MusicCue(prefs.url, call.spokeAt?.plus(WORK_QUIET_MS) ?: 0L)
+    else -> null
+}
 
 /**
  * Whether the music should play for [call]: on, a stream set, and the line waiting (held, or parked

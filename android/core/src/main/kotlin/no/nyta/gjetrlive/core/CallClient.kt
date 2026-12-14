@@ -43,7 +43,17 @@ enum class CallPhase {
 }
 
 @Serializable
-data class CallView(val callId: String, val lineId: String, val phase: CallPhase, val muted: Boolean, val held: Boolean = false)
+data class CallView(
+    val callId: String,
+    val lineId: String,
+    val phase: CallPhase,
+    val muted: Boolean,
+    val held: Boolean = false,
+    /** Handoffs on the call's line that the agent has not answered yet (sent or working). */
+    val working: Set<String> = emptySet(),
+    /** When someone last spoke on the call's line ([Clock.now]), from its captions; null: not yet. */
+    val spokeAt: Long? = null,
+)
 
 /** A request (`line.read`, `line.history`) that failed: the host's `error` code, `timeout`, `link-lost` or `not-connected`. */
 class RequestException(val code: String, message: String) : Exception(message)
@@ -293,7 +303,9 @@ class CallClient(
                 graceJob?.cancel()
                 graceJob = null
                 val mine = state.value.call
-                set { copy(link = LinkState.UP, host = m.host, lines = m.snapshot.lines, hostFeatures = m.features ?: emptyList()) }
+                // A result that came while the link was down was missed: forget what was in flight, so music for
+                // the agent's work does not play on for an answer already spoken.
+                set { copy(link = LinkState.UP, host = m.host, lines = m.snapshot.lines, hostFeatures = m.features ?: emptyList(), call = call?.copy(working = emptySet())) }
                 lookingAt?.let { send(ClientMessage.TermLooking(it, true)) }
                 focus?.let { sendFocus(it) }
                 terms.welcomed()
@@ -325,10 +337,16 @@ class CallClient(
                     val caption = Caption(m.lineId, ev.role, ev.text, ev.final)
                     val i = caps.indexOfLast { !it.final && it.role == ev.role && it.lineId == m.lineId }
                     if (i >= 0) caps[i] = caption else caps.add(caption)
-                    copy(captions = caps.takeLast(MAX_CAPTIONS))
+                    copy(captions = caps.takeLast(MAX_CAPTIONS), call = call?.let { if (it.lineId == m.lineId) it.copy(spokeAt = clock.now()) else it })
                 }
                 is LineEvent.Attention -> set { copy(attention = attention + Attention(m.lineId, ev.text, ev.delegationId)) }
-                is LineEvent.Delegation -> Unit
+                is LineEvent.Delegation -> set {
+                    copy(call = call?.let { c ->
+                        if (c.lineId != m.lineId) c
+                        else if (ev.state == DelegationState.SENT || ev.state == DelegationState.WORKING) c.copy(working = c.working + ev.delegationId)
+                        else c.copy(working = c.working - ev.delegationId)
+                    })
+                }
             }
             // An error that answers a request goes to that request only (also when it has timed out).
             is HostMessage.Error ->

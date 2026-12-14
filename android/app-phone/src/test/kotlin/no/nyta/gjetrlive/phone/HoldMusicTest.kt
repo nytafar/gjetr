@@ -4,6 +4,7 @@ import no.nyta.gjetrlive.core.CallPhase
 import no.nyta.gjetrlive.core.CallView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -50,5 +51,29 @@ class HoldMusicTest {
     fun `the picker names presets, and one's own by its host`() {
         assertEquals("Nightride Chillsynth", HoldStreams.label("https://stream.nightride.fm/chillsynth.mp3"))
         assertEquals("example.org", HoldStreams.label("https://example.org/x.mp3"))
+    }
+
+    private fun working(spokeAt: Long? = 1_000L, held: Boolean = false, phase: CallPhase = CallPhase.ACTIVE) =
+        CallView("c", "l", phase, muted = false, held = held, working = setOf("d1"), spokeAt = spokeAt)
+
+    @Test
+    fun `while the agent works it plays once the line has been quiet a while`() {
+        assertEquals(MusicCue(HoldMusicPrefs().url, 1_000L + WORK_QUIET_MS), musicCue(working(), HoldMusicPrefs(), speaker = false))
+        assertEquals(MusicCue(HoldMusicPrefs().url, 0L), musicCue(working(spokeAt = null), HoldMusicPrefs(), speaker = false))
+    }
+
+    @Test
+    fun `nothing in flight, or the work switch or music off, or the speaker, is quiet`() {
+        assertNull(musicCue(call(CallPhase.ACTIVE), HoldMusicPrefs(), speaker = false))
+        assertNull(musicCue(working(), HoldMusicPrefs(whileWorking = false), speaker = false))
+        assertNull(musicCue(working(), HoldMusicPrefs(on = false), speaker = false))
+        assertNull(musicCue(working(), HoldMusicPrefs(), speaker = true))
+        assertNull(musicCue(working(phase = CallPhase.RESUMING), HoldMusicPrefs(), speaker = false))
+    }
+
+    @Test
+    fun `a held line plays at once, work or not`() {
+        assertEquals(MusicCue(HoldMusicPrefs().url), musicCue(working(held = true), HoldMusicPrefs(), speaker = false))
+        assertEquals(MusicCue(HoldMusicPrefs().url), musicCue(call(CallPhase.PARKED), HoldMusicPrefs(whileWorking = false), speaker = false))
     }
 }

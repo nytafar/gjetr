@@ -22,6 +22,8 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -191,18 +193,27 @@ class CallService : LifecycleService() {
     }
 
     /**
-     * Hold music (issue #2): plays while the line waits, if it is on and the call is not on the speaker; the
-     * call screen's toggle, or a switch to the speaker, stops it at once.
+     * Hold music (issue #2): plays while the line waits, and after a quiet spell while the agent works
+     * (issue #9), if it is on and the call is not on the speaker; the call screen's toggle, speech on the
+     * line, or a switch to the speaker stops it at once.
      */
     private suspend fun holdMusic(client: CallClient, surface: TelecomCallSurface) {
         val player = HoldMusicPlayer()
         val speaker = surface.routes.map { it.current?.type == CallEndpointCompat.TYPE_SPEAKER }
         try {
             combine(client.state.map { it.call }, graph.settings.holdMusic, speaker) { call, prefs, loud ->
-                prefs.url.takeIf { holdMusicWanted(call, prefs, loud) }
+                musicCue(call, prefs, loud)
             }
                 .distinctUntilChanged()
-                .collect { url -> if (url != null) player.play(url) else player.stop() }
+                .collectLatest { cue ->
+                    if (cue == null) return@collectLatest player.stop()
+                    val wait = cue.at - System.currentTimeMillis()
+                    if (wait > 0) {
+                        player.stop()
+                        delay(wait)
+                    }
+                    player.play(cue.url)
+                }
         } finally {
             player.stop()
         }

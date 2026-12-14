@@ -287,4 +287,29 @@ class ParkClientTest {
         assertEquals(listOf<ClientMessage>(ClientMessage.CallEnd("id1", "telecom")), r.conn.sent.toList())
         assertEquals(null, r.client.state.value.lastError)
     }
+
+    @Test
+    fun `the call knows which handoffs the agent is working on, and when someone last spoke (issue 9)`() = runTest {
+        val r = rig()
+        fun ev(line: String, e: LineEvent) = r.conn.deliver(HostMessage.Event("2026-12-14T00:00:00Z", line, null, e))
+        ev("cos", LineEvent.Transcript(Role.USER, "sjekk testene", final = true))
+        runCurrent()
+        val spoke = r.call?.spokeAt
+        assertTrue(spoke != null)
+        ev("cos", LineEvent.Delegation("d1", DelegationState.SENT, "sjekk testene"))
+        ev("cos", LineEvent.Delegation("d2", DelegationState.WORKING))
+        ev("other", LineEvent.Delegation("d3", DelegationState.SENT))
+        runCurrent()
+        assertEquals(setOf("d1", "d2"), r.call?.working)
+        ev("cos", LineEvent.Delegation("d1", DelegationState.DONE, "grønt"))
+        ev("cos", LineEvent.Delegation("d2", DelegationState.FAILED, "nei"))
+        runCurrent()
+        assertEquals(emptySet<String>(), r.call?.working)
+        // A link that comes back forgets what was in flight: its answer may have come meanwhile.
+        ev("cos", LineEvent.Delegation("d4", DelegationState.WORKING))
+        runCurrent()
+        r.conn.deliver(welcome.copy(snapshot = Snapshot(emptyList(), listOf(CallInfo("id1", "cos", "test", CallInfoState.ACTIVE, "2026-12-14T00:00:00Z")))))
+        runCurrent()
+        assertEquals(emptySet<String>(), r.call?.working)
+    }
 }

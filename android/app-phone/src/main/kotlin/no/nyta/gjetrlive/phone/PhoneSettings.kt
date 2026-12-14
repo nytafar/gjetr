@@ -28,6 +28,7 @@ class PhoneSettings(context: Context) {
         const val KEY_MUTE_UNTIL = "notify_mute_until"
         const val KEY_RAIL_SYMBOL = "rail_symbol"
         const val KEY_HOLD_MUSIC = "hold_music"
+        const val KEY_HOLD_MUSIC_WORKING = "hold_music_working"
         const val KEY_HOLD_STREAM = "hold_stream"
     }
 
@@ -71,6 +72,7 @@ class PhoneSettings(context: Context) {
         HoldMusicPrefs(
             on = prefs.getBoolean(KEY_HOLD_MUSIC, true),
             url = HoldStreams.current(prefs.getString(KEY_HOLD_STREAM, null)),
+            whileWorking = prefs.getBoolean(KEY_HOLD_MUSIC_WORKING, true),
         ),
     )
     /** Hold music (issue #2): on or off, from the call screen or Settings, and the stream. */
@@ -79,6 +81,12 @@ class PhoneSettings(context: Context) {
     fun setHoldMusic(on: Boolean) {
         prefs.edit { putBoolean(KEY_HOLD_MUSIC, on) }
         mutableHoldMusic.value = mutableHoldMusic.value.copy(on = on)
+    }
+
+    /** Music also while the agent works on a handoff (issue #9). */
+    fun setWorkMusic(on: Boolean) {
+        prefs.edit { putBoolean(KEY_HOLD_MUSIC_WORKING, on) }
+        mutableHoldMusic.value = mutableHoldMusic.value.copy(whileWorking = on)
     }
 
     fun setHoldStream(url: String) {
