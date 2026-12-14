@@ -14,13 +14,14 @@ const APP = '<svg class="gj-note-app" viewBox="0 0 24 24" aria-hidden="true"><pa
 /**
  * One notification. `state`: tints the small icon (blocked, error, done, call, or none). `where`: what
  * stands after the app's name (machine · space). `agent`: its mark in its ring is the large icon.
+ * `call`: the round Call CoS button, an icon, where the large icon would be (so it is there on one line too).
  * `actions`: [text, kind] where kind is '' | 'primary' | 'danger'. `reply`: the inline reply is open.
  */
-function notification({ state = '', where = '', time = '', title, text = '', agent = null, actions = [], reply = '', collapsed = false, attrs = '' }) {
+function notification({ state = '', where = '', time = '', title, text = '', agent = null, actions = [], reply = '', collapsed = false, call = false, attrs = '' }) {
 	return (
 		`<article class="gj-note" data-state="${state}"${collapsed ? ' data-collapsed' : ''}${attrs}>` +
 		`<header class="gj-note-head">${APP}<span>Gjetr</span>${where ? `<span>${where}</span>` : ''}${time ? `<span>${time}</span>` : ''}${icon('chevron-down', 'xs')}</header>` +
-		`<div class="gj-note-body"><div class="gj-note-text"><b>${title}</b>${text ? `<span>${text}</span>` : ''}</div>${agent ? `<span class="gj-note-large" data-ind="ring">${ringAvatar(agent)}</span>` : ''}</div>` +
+		`<div class="gj-note-body"><div class="gj-note-text"><b>${title}</b>${text ? `<span>${text}</span>` : ''}</div>${agent ? `<span class="gj-note-large" data-ind="ring">${ringAvatar(agent)}</span>` : ''}${call ? `<button class="gj-note-call" aria-label="Call CoS">${icon('phone', 's')}</button>` : ''}</div>` +
 		(reply ? `<div class="gj-note-reply"><span>${reply}</span><i class="gj-caret"></i>${icon('corner-down-left', 's')}</div>` : '') +
 		(actions.length ? `<footer class="gj-note-actions">${actions.map(([t, kind = '']) => `<button${kind ? ` data-kind="${kind}"` : ''}>${t}</button>`).join('')}</footer>` : '') +
 		'</article>'
@@ -34,7 +35,7 @@ const PERMISSION = { state: 'blocked', where: 'xl · gjetr-live', time: 'now', t
 const QUESTION = { state: 'blocked', where: 'xl · kaupang', time: '6 m', title: 'fiken reconciliation asks', text: 'Which period should I reconcile?', agent: find('t31'), actions: [['Reply', 'primary'], ['Open']] };
 const ERROR = { state: 'error', where: 'xl · kaupang', time: '18 m', title: 'attribute suite review stopped', text: 'API error 529: overloaded', agent: find('t34'), actions: [['Retry', 'primary'], ['Open']] };
 const DONE = { state: 'done', where: 'xl · gjetr-live', time: '12 m', title: 'release alpha.6 is done', text: 'Published v0.3.0-alpha.6 with both APKs and the checksums.', agent: find('t3'), actions: [['Open'], ['Mark seen']] };
-const STATUS = { where: 'Connected', title: '4 need you · 5 done · 6 working', text: 'xl and mac connected · vps unreachable', actions: [['Call CoS', 'primary'], ['Mute 1 h'], ['Disconnect']] };
+const STATUS = { where: 'Connected', title: '4 need you · 5 done · 6 working', text: 'xl and mac connected · vps unreachable', call: true, actions: [['Mute 1 h'], ['Disconnect']] };
 
 export function notificationsPage(stage) {
 	galleryBar('Notifications', []);
@@ -65,17 +66,17 @@ export function notificationsPage(stage) {
 		) +
 
 		'<h2 class="gal-h">The permanent one</h2>' +
-		note('Android requires a notification for a connection kept in the background. Ours earns its place: it is the status of every agent at a glance, and the shortest way to a call. It is silent and sits at the bottom, one line until opened.') +
+		note('Android requires a notification for a connection kept in the background. Ours earns its place: it is the status of every agent at a glance, and the shortest way to a call: the green phone calls CoS, also while the notification is one line. (An icon needs our own layout inside the system’s frame; the stock action row is text only.) It is silent and sits at the bottom, one line until opened.') +
 		cap('one line, as it normally sits') +
 		shade(notification({ ...STATUS, collapsed: true, where: 'Connected · 4 need you', title: '', actions: [] })) +
 		cap('opened') +
 		shade(notification(STATUS)) +
 		cap('nothing waits') +
-		shade(notification({ ...STATUS, title: 'All quiet · 6 working', text: 'xl and mac connected', actions: [['Call CoS', 'primary'], ['Mute 1 h'], ['Disconnect']] })) +
+		shade(notification({ ...STATUS, title: 'All quiet · 6 working', text: 'xl and mac connected', call: true, actions: [['Mute 1 h'], ['Disconnect']] })) +
 		cap('the link is down', 'nothing is lost: what happened meanwhile arrives when it is back') +
 		shade(notification({ state: 'error', where: 'Reconnecting…', title: 'No link to xl', text: 'Last heard 2 m ago. Trying again in 8 s.', actions: [['Retry now', 'primary'], ['Disconnect']] })) +
 		cap('muted for an hour', 'the bell, from here') +
-		shade(notification({ where: 'Muted until 14:20', title: '4 need you · 5 done · 6 working', text: 'Nothing is sent until then', actions: [['Call CoS', 'primary'], ['Unmute'], ['Disconnect']] })) +
+		shade(notification({ where: 'Muted until 14:20', title: '4 need you · 5 done · 6 working', text: 'Nothing is sent until then', call: true, actions: [['Unmute'], ['Disconnect']] })) +
 		cap('on a call', 'it becomes the call: Android’s own call style, green, with the time') +
 		shade(notification({ state: 'call', where: 'On a call · 02:14', title: 'Chief of Staff', text: 'Three are waiting for you. The first is a permission in gjetr-live.', actions: [['Hang up', 'danger'], ['Mute'], ['Open']] })) +
 
