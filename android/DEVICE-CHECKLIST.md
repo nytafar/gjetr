@@ -491,10 +491,18 @@ Terminal
 - [ ] **Both engines**: the same with Settings → Terminal engine → termlib.
 - [ ] **PgUp/PgDn/Home/End** in Claude Code and Codex: note what each program does with them.
 
+Seen on the S22+ (Android 16, 14 Dec, builds 123/124 before adb dropped): CoS without the segmented
+toggle, the top bar icon switching Messages to the web native view (its Codex thread, first snapshot 149 ms
+after page start), and a cold 1700-line Claude session showing "No turns in this session yet." for about
+4.5 s and then the "offset" banner (the host was still on the old code). Not seen: anything on the rail.
+Once, right after an install and cold start on CoS's native view, the top bar area was blank for at least
+5 s while the page drew below it; adb dropped then, so it is not explained. Check it first.
+
 CoS
 - [ ] **One icon**: CoS opens on its native view (the web engine's, its Codex thread); there is no
       [Messages | Native] toggle in the pane. The top bar's view icon leads to Messages (a temporary entry
-      until the voice strip's conversation view) and back.
+      until the voice strip's conversation view) and back. (Toggle seen working; opening on native not yet
+      seen with the top bar drawn, see above.)
 - [ ] **Prompt box**: text typed in CoS's native view goes to CoS's queue, as Messages' field did.
 
 Native view loading
