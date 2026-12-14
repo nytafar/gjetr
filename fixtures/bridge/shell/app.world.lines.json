@@ -1,0 +1,47 @@
+{
+  "v": 1,
+  "t": "world",
+  "now": 1797080520000,
+  "link": "connecting",
+  "host": "oma",
+  "current": "line:hc:t8v",
+  "machines": [],
+  "spaces": [],
+  "cos": [
+    {
+      "key": "line:cos",
+      "lineId": "cos",
+      "machine": "oma",
+      "name": "Chief of Staff",
+      "agent": "cos",
+      "state": "working",
+      "pinned": true,
+      "note": "CoS"
+    }
+  ],
+  "agents": [
+    {
+      "key": "line:hc:t8v",
+      "lineId": "hc:t8v",
+      "machine": "oma",
+      "name": "hvelv-2",
+      "agent": "claude-code",
+      "state": "blocked",
+      "at": 1797080283120,
+      "pinned": false,
+      "cwd": "/home/lasse/hvelv",
+      "where": "hvelv / hvelv: workspace per vault?"
+    },
+    {
+      "key": "line:hc:asher/t151",
+      "lineId": "hc:asher/t151",
+      "machine": "asher",
+      "name": "core-k1b",
+      "agent": "codex",
+      "state": "working",
+      "at": 1797080504000,
+      "pinned": false
+    }
+  ],
+  "shells": []
+}

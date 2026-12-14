@@ -1,0 +1,199 @@
+// The shell pages in live mode (design 07, F3a) against the phone app's end of the shell bridge, faked in the
+// page (testing/fake-shell.js) and fed fixtures/bridge/shell: the agents panel, the workspace panel and the
+// settings page as the app loads them, in headless Chromium at a phone's size. Checks what the reader sees
+// and what the page posts the app, takes a screenshot of each case into shots/, and fails on a console error.
+//   node shell-live.mjs [case-prefix]      (after `node build.mjs`; CHROMIUM=/path to pick the browser)
+import { existsSync, readFileSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { openChromium, sleep } from './cdp.mjs';
+
+const here = new URL('.', import.meta.url).pathname;
+const fixtures = join(here, '../../fixtures/bridge/shell');
+const shots = join(here, 'shots');
+const only = process.argv[2] ?? '';
+const fake = readFileSync(join(here, 'testing/fake-shell.js'), 'utf8');
+const fixture = (name) => JSON.parse(readFileSync(join(fixtures, `${name}.json`), 'utf8'));
+
+/** The fixture's world with more machines than the chip row has room for. */
+function manyMachines() {
+	const w = fixture('app.world');
+	for (const name of ['xl', 'vps', 'nas', 'pi', 'build-01', 'studio']) w.machines.push({ name, state: 'connected' });
+	return w;
+}
+
+const CASES = [
+	{
+		name: 'agents',
+		page: 'agents',
+		async run(t) {
+			// oma is picked: its two agents and the Chief of Staff.
+			await t.until('the rows', 'document.querySelectorAll(".gj-panel-list .gj-row[data-key]").length === 3');
+			if ((await t.eval('document.documentElement.dataset.theme')) !== 'dag') throw new Error('the app said day');
+			if ((await t.eval('document.documentElement.style.fontSize')) !== '115%') throw new Error('text size 115 % not applied');
+			await t.until('the remembered arrangement (Space) and machine (oma)', 'document.querySelector("[data-preset=space]").getAttribute("aria-pressed") === "true" && document.querySelector("[data-machine=oma]").getAttribute("aria-pressed") === "true"');
+			await t.until('the row in the middle is marked', '!!document.querySelector(".gj-row[data-key=\\"term:t7\\"][data-selected]")');
+			await t.until('Notifications off shows', '/Notifications off/.test(document.querySelector(".gj-panel-head").textContent)');
+			await t.click('[data-machine=all]');
+			await t.posted('All machines', (m) => m.t === 'set' && m.name === 'machine' && m.value === null);
+			await t.until('the app answers: rows from every machine show their machine', '!!document.querySelector(".gj-row[data-key=\\"term:rohan/t3\\"] .gj-machine")');
+			await t.click('[data-preset=needs]');
+			await t.posted('Needs me', (m) => m.t === 'set' && m.name === 'preset' && m.value === 'needs');
+			await t.until('grouped by state', '/Needs you/.test(document.querySelector(".gj-panel-list").textContent)');
+			await t.shot('13-shell-agents');
+			await t.click('.gj-row[data-key="term:t12"]');
+			await t.posted('open the row', (m) => m.t === 'open' && m.key === 'term:t12');
+			await t.click('.gj-cos [data-call]');
+			await t.posted('call the Chief of Staff', (m) => m.t === 'call' && m.lineId === 'cos');
+			// A long press is the row's menu, and the touch that ends it does not also open it.
+			const before = (await t.eval('window.__posted')).filter((m) => m.t === 'open').length;
+			await t.longPress('.gj-row[data-key="term:rohan/t3"]');
+			await t.posted('the menu', (m) => m.t === 'menu' && m.key === 'term:rohan/t3');
+			await sleep(300);
+			if ((await t.eval('window.__posted')).filter((m) => m.t === 'open').length !== before) throw new Error('a long press also opened the row');
+		},
+	},
+	{
+		name: 'agents-chips-scroll',
+		page: 'agents',
+		world: manyMachines,
+		async run(t) {
+			await t.until('the chips', 'document.querySelectorAll(".gj-chip").length === 10');
+			await t.posted('where the chips take a sideways drag', (m) => m.t === 'zones' && m.rects.length === 1 && m.rects[0].w > 300 && m.rects[0].h >= 32);
+			const zone = (await t.eval('window.__posted')).filter((m) => m.t === 'zones').at(-1).rects[0];
+			const chips = await t.eval('(() => { const r = document.querySelector(".gj-chips").getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top) }; })()');
+			if (zone.x !== chips.x || zone.y !== chips.y) throw new Error(`zone ${JSON.stringify(zone)} is not the chip row ${JSON.stringify(chips)}`);
+			// The row keeps its place when the app redraws it.
+			await t.eval('document.querySelector(".gj-chips").scrollLeft = 120');
+			await t.click('[data-preset=recent]');
+			await t.until('the redraw after the app answers', 'document.querySelector("[data-preset=recent]").getAttribute("aria-pressed") === "true"');
+			if ((await t.eval('document.querySelector(".gj-chips").scrollLeft')) < 100) throw new Error('the chip row jumped back on redraw');
+		},
+	},
+	{
+		name: 'agents-lines-only',
+		page: 'agents',
+		world: () => fixture('app.world.lines'),
+		prefs: () => ({ ...fixture('app.prefs'), machine: null, preset: 'needs', resolved: 'natt', theme: 'natt', scale: 100 }),
+		async run(t) {
+			await t.until('the lines as rows', 'document.querySelectorAll(".gj-panel-list .gj-row[data-key]").length === 3');
+			// The lines' machines stand in for the workspace's.
+			await t.until('chips for oma and asher', 'document.querySelectorAll(".gj-chip").length === 3');
+		},
+	},
+	{
+		name: 'workspace',
+		page: 'workspace',
+		prefs: () => ({ ...fixture('app.prefs'), machine: null, resolved: 'natt', theme: 'natt', scale: 100 }),
+		async run(t) {
+			await t.until('the tree', '/hvelv/.test(document.querySelector(".gj-panel-list").textContent)');
+			await t.until('a tab with two terminals has a heading', '/tab 1/.test(document.querySelector(".gj-panel-list").textContent)');
+			await t.until('the shell is there', '!!document.querySelector(".gj-row[data-key=\\"term:t9\\"]")');
+			await t.shot('13-shell-workspace');
+			await t.click('[data-new-agent="sp-hvelv"]');
+			await t.posted('new agent in the space', (m) => m.t === 'newAgent' && m.space === 'sp-hvelv');
+			await t.click('.gj-cta[data-new-agent]');
+			await t.posted('new agent', (m) => m.t === 'newAgent' && m.space === undefined);
+			await t.click('[data-notify]');
+			await t.posted('the bell on', (m) => m.t === 'set' && m.name === 'notify' && m.value === true);
+			await t.click('[data-go=settings]');
+			await t.posted('settings', (m) => m.t === 'go' && m.to === 'settings');
+			await t.click('.gj-row[data-key="term:t9"]');
+			await t.posted('open the shell', (m) => m.t === 'open' && m.key === 'term:t9');
+			if (await t.eval('location.pathname.endsWith("settings.html")')) throw new Error('the settings link navigated the page');
+		},
+	},
+	{
+		name: 'settings',
+		page: 'settings',
+		prefs: () => ({ ...fixture('app.prefs'), resolved: 'natt', theme: 'natt', scale: 100 }),
+		async run(t) {
+			await t.until('the page', '/Appearance/.test(document.body.textContent) && /Preview/.test(document.body.textContent)');
+			if (await t.eval('/What is sent|Stay connected/.test(document.body.textContent)')) throw new Error('settings that are not built yet show');
+			await t.until('the version', '/0\\.3\\.0-alpha\\.8/.test(document.body.textContent)');
+			await t.until('Codex opens in the terminal', 'document.querySelector("[data-set=viewCodex][data-value=terminal]").getAttribute("aria-pressed") === "true"');
+			await t.shot('13-shell-settings');
+			await t.click('[data-set=theme][data-value=dag]');
+			await t.posted('Day', (m) => m.t === 'set' && m.name === 'theme' && m.value === 'dag');
+			await t.until('day applies', 'document.documentElement.dataset.theme === "dag"');
+			await t.click('[data-step="1"]');
+			await t.posted('terminal font 13', (m) => m.t === 'set' && m.name === 'termFont' && m.value === 13);
+			await t.click('[data-set=railKeys][data-value="10"]');
+			await t.posted('ten keys', (m) => m.t === 'set' && m.name === 'railKeys' && m.value === 10);
+			await t.click('[data-set=ind][data-value=dot]');
+			await t.posted('the dot', (m) => m.t === 'set' && m.name === 'ind' && m.value === 'dot');
+			await t.click('[data-set=interface][data-value=classic]');
+			await t.posted('back to Classic', (m) => m.t === 'set' && m.name === 'interface' && m.value === 'classic');
+			await t.click('[data-go=host]');
+			await t.posted('the host page', (m) => m.t === 'go' && m.to === 'host');
+			await t.click('[data-go=back]');
+			await t.posted('back', (m) => m.t === 'go' && m.to === 'back');
+		},
+	},
+];
+
+await mkdir(shots, { recursive: true });
+if (!existsSync(join(here, 'dist/agents.html'))) {
+	console.error('no dist/: run `node build.mjs` first');
+	process.exit(1);
+}
+const browser = await openChromium();
+let failed = 0;
+try {
+	for (const c of CASES.filter((x) => x.name.startsWith(only))) {
+		const data = { world: c.world ? c.world() : fixture('app.world'), prefs: c.prefs ? c.prefs() : fixture('app.prefs') };
+		const { identifier } = await browser.page('Page.addScriptToEvaluateOnNewDocument', { source: fake.replace('})(__FIXTURE__);', () => `})(${JSON.stringify(data)});`) });
+		await browser.page('Page.navigate', { url: `file://${join(here, `dist/${c.page}.html`)}?embed=1&live=1` });
+		const t = {
+			eval: browser.evaluate,
+			async until(what, expression, ms = 4000) {
+				for (let waited = 0; ; waited += 100) {
+					if (await browser.evaluate(`!!(${expression})`).catch(() => false)) return;
+					if (waited >= ms) throw new Error(`${what}: not after ${ms} ms`);
+					await sleep(100);
+				}
+			},
+			async click(selector) {
+				await t.until(`${selector} to click`, `document.querySelector(${JSON.stringify(selector)})`);
+				await browser.evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+			},
+			async longPress(selector) {
+				await t.until(`${selector} to press`, `document.querySelector(${JSON.stringify(selector)})`);
+				const { x, y } = await browser.evaluate(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+				await browser.page('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+				await sleep(700);
+				await browser.page('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+			},
+			async posted(what, test, ms = 4000) {
+				for (let waited = 0; ; waited += 100) {
+					const all = await browser.evaluate('window.__posted');
+					if (all.some(test)) return;
+					if (waited >= ms) throw new Error(`${what}: not posted (${JSON.stringify(all.map((m) => m.t))})`);
+					await sleep(100);
+				}
+			},
+			async shot(name) {
+				await sleep(200);
+				const { data: png } = await browser.page('Page.captureScreenshot', { format: 'png' });
+				await writeFile(join(shots, `${name}.png`), Buffer.from(png, 'base64'));
+			},
+		};
+		let problem = null;
+		try {
+			await t.until('the page', 'document.documentElement.dataset.ready === "1" || document.documentElement.dataset.error');
+			const error = await browser.evaluate('document.documentElement.dataset.error ?? null');
+			if (error) throw new Error(error);
+			await c.run(t);
+		} catch (error) {
+			problem = error instanceof Error ? error.message : String(error);
+		}
+		const errors = browser.errors();
+		if (errors.length) problem = [problem, ...errors].filter(Boolean).join('\n  ');
+		await browser.page('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+		if (problem) failed++;
+		console.log(`${problem ? 'FAIL' : 'ok  '} ${c.name}${problem ? `\n  ${problem}` : ''}`);
+	}
+} finally {
+	await browser.close();
+}
+process.exit(failed ? 1 : 0);

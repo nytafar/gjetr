@@ -29,12 +29,12 @@ export function icon(name, size = '', cls = '') {
 	return `<svg class="gj-ico${size ? ` gj-ico-${size}` : ''}${cls ? ` ${cls}` : ''}" viewBox="0 0 24 24" aria-hidden="true">${children}</svg>`;
 }
 
-const CLAUDE =
+export const CLAUDE =
 	'<path d="M53 41L57.5 5L42.5 5L47 41ZM58.5 45.8L87.1 23.5L76.5 12.9L54.2 41.5Z' +
 	'M59 53L95 57.5L95 42.5L59 47ZM54.2 58.5L76.5 87.1L87.1 76.5L58.5 54.2Z' +
 	'M47 59L42.5 95L57.5 95L53 59ZM41.5 54.2L12.9 76.5L23.5 87.1L45.8 58.5Z' +
 	'M41 47L5 42.5L5 57.5L41 53ZM45.8 41.5L23.5 12.9L12.9 23.5L41.5 45.8Z"/>';
-const CODEX =
+export const CODEX =
 	'<path d="M39.6 20L17.6 50L39.6 80L28.4 80L6.4 50L28.4 20Z' +
 	'M49.6 82L59.6 18L50.4 18L40.4 82Z' +
 	'M71.6 20L93.6 50L71.6 80L60.4 80L82.4 50L60.4 20Z"/>';

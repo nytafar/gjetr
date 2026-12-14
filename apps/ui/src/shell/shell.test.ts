@@ -1,0 +1,116 @@
+// The shell pages' end of the bridge (design 07, F3a) against fixtures/bridge/shell, which the app's tests
+// (ShellBridgeTest.kt) read too; and how the panels arrange what the app sends.
+import { readFileSync, readdirSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { parseShellMessage, type PrefsMessage, type ShellPageMessage, type WorldMessage } from './bridge.ts';
+import { applySet, prefValue, setMessage } from './live.ts';
+import { fromWorld, groupsOf, orderRows, PRESETS, presetFor, type ListEntry } from './model.ts';
+
+const dir = new URL('../../../../fixtures/bridge/shell/', import.meta.url);
+const fixture = (name: string): unknown => JSON.parse(readFileSync(new URL(`${name}.json`, dir), 'utf8'));
+const world = () => parseShellMessage(fixture('app.world')) as WorldMessage;
+const prefs = () => parseShellMessage(fixture('app.prefs')) as PrefsMessage;
+
+describe('shell bridge', () => {
+	it('reads what the app sends, as an object or a string', () => {
+		expect(world().t).toBe('world');
+		expect(parseShellMessage(JSON.stringify(fixture('app.world.lines')))?.t).toBe('world');
+		expect(prefs().preset).toBe('space');
+	});
+
+	it('ignores what it cannot act on', () => {
+		expect(parseShellMessage('not json')).toBeNull();
+		expect(parseShellMessage({ v: 2, t: 'world' })).toBeNull();
+		expect(parseShellMessage({ v: 1, t: 'later-thing' })).toBeNull();
+		expect(parseShellMessage({ v: 1, t: 'world', now: 1, machines: [] })).toBeNull();
+	});
+
+	it('posts what the fixtures hold when the reader picks', () => {
+		expect(setMessage('preset', 'space')).toEqual(fixture('page.set.preset'));
+		expect(setMessage('machine', 'all')).toEqual(fixture('page.set.machine'));
+		expect(setMessage('notify', 'off')).toEqual(fixture('page.set.notify'));
+		expect(setMessage('scale', '115')).toEqual(fixture('page.set.scale'));
+		expect(setMessage('viewEngine', 'web')).toEqual(fixture('page.set.view-engine'));
+		// The gallery's own choices are not the app's.
+		expect(setMessage('machines', '1')).toBeNull();
+		expect(setMessage('page', 'notifications')).toBeNull();
+	});
+
+	it('has a page message for every fixture, each with a type the app knows', () => {
+		const known = new Set<ShellPageMessage['t']>(['ready', 'open', 'menu', 'call', 'newAgent', 'set', 'go', 'zones']);
+		const pages = readdirSync(dir).filter((f) => f.startsWith('page.'));
+		expect(pages.length).toBeGreaterThan(8);
+		for (const f of pages) {
+			const m = fixture(f.replace(/\.json$/, '')) as ShellPageMessage;
+			expect(m.v).toBe(1);
+			expect(known.has(m.t)).toBe(true);
+		}
+	});
+
+	it('reads the app’s prefs as the gallery spells them', () => {
+		const p = prefs();
+		expect(prefValue(p, 'machine')).toBe('oma');
+		expect(prefValue(p, 'notify')).toBe('off');
+		expect(prefValue(p, 'scale')).toBe('115');
+		expect(prefValue(p, 'theme')).toBe('system');
+		expect(prefValue(p, 'machines')).toBeUndefined();
+		expect(prefValue({ ...p, machine: null }, 'machine')).toBe('all');
+		// Picking a theme applies it at once; System waits for the app to say which.
+		expect(applySet(p, { v: 1, t: 'set', name: 'theme', value: 'natt' }).resolved).toBe('natt');
+		expect(applySet(p, { v: 1, t: 'set', name: 'theme', value: 'system' }).resolved).toBe('dag');
+	});
+});
+
+describe('the lists from the app’s world', () => {
+	it('counts ages from the app’s clock, and places every space under a machine', () => {
+		const d = fromWorld(world());
+		const t7 = d.agents.find((x) => x.key === 'term:t7')!;
+		expect(t7.min).toBe(3);
+		expect(d.agents.find((x) => x.key === 'term:t12')!.where).toBe('/home/user/code/gjetr-live');
+		expect(d.cos[0]).toMatchObject({ cos: true, min: null, note: 'CoS' });
+		const hvelv = d.spaces.find((s) => s.id === 'sp-hvelv')!;
+		expect(hvelv.machines.sort()).toEqual(['oma', 'rohan']);
+		// An empty space without a name: its folder's name, under the host's own machine.
+		expect(d.spaces.find((s) => s.id === 'sp-empty')).toMatchObject({ name: 'scratch', machines: ['oma'] });
+		expect(d).toMatchObject({ current: 'term:t7', host: 'oma', link: 'up' });
+	});
+
+	it('arranges Needs me, Space and Recent', () => {
+		const d = fromWorld(world());
+		const keys = (preset: string) => groupsOf(d.agents, PRESETS[preset]!.group, d).map((g) => [g.title, g.items.map((x) => x.key)]);
+		expect(keys('needs')).toEqual([
+			['Needs you', ['term:t7']],
+			['Done', ['term:rohan/t3']],
+			['Working', ['term:t12']],
+		]);
+		expect(keys('space')).toEqual([
+			['hvelv', ['term:t7', 'term:rohan/t3']],
+			['No space', ['term:t12']],
+		]);
+		const recent = groupsOf(d.agents, 'none', d)[0]!;
+		expect(orderRows(recent.items, 'recent', d.agents).map((r) => r.entry.key)).toEqual(['term:t7', 'term:t12', 'term:rohan/t3']);
+	});
+
+	it('falls back to Needs me where by machine has no meaning', () => {
+		expect(presetFor('machine', true)).toBe('machine');
+		expect(presetFor('machine', false)).toBe('needs');
+		expect(presetFor('nonsense', true)).toBe('needs');
+	});
+
+	it('puts a worker under its parent, and names a parent that is elsewhere', () => {
+		const e = (addr: string, extra: Partial<ListEntry> = {}): ListEntry => ({ key: `term:${addr}`, addr, machine: 'oma', name: addr, state: 'working', pinned: false, min: 1, ...extra });
+		const parent = e('t1', { min: 9 });
+		const worker = e('t2', { parent: 't1', min: 0 });
+		const lone = e('t3', { parent: 't1', state: 'done' });
+		const all = [parent, worker, lone];
+		expect(orderRows([parent, worker], 'attention', all).map((r) => [r.entry.addr, r.child])).toEqual([
+			['t1', false],
+			['t2', true],
+		]);
+		expect(orderRows([lone], 'attention', all)).toEqual([{ entry: lone, child: false, parentName: 't1' }]);
+		// A loop in the data does not hang the panel.
+		const a = e('a', { parent: 'b' });
+		const b = e('b', { parent: 'a' });
+		expect(orderRows([a, b], 'attention', [a, b]).length).toBeLessThanOrEqual(2);
+	});
+});

@@ -1,0 +1,126 @@
+{
+  "v": 1,
+  "t": "world",
+  "now": 1797080520000,
+  "link": "up",
+  "host": "oma",
+  "current": "term:t7",
+  "machines": [
+    {
+      "name": "oma",
+      "state": "local"
+    },
+    {
+      "name": "mac",
+      "state": "unreachable",
+      "why": "cannot reach mac: ssh: connect to host mac port 22: Connection timed out"
+    },
+    {
+      "name": "rohan",
+      "state": "connected"
+    }
+  ],
+  "spaces": [
+    {
+      "id": "sp-hvelv",
+      "name": "hvelv",
+      "folder": "/home/user/hvelv",
+      "tabs": [
+        {
+          "id": "tb-1",
+          "name": "",
+          "terminals": [
+            "t7",
+            "t9"
+          ]
+        },
+        {
+          "id": "tb-2",
+          "name": "review",
+          "terminals": [
+            "rohan/t3"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sp-empty",
+      "name": "",
+      "folder": "/home/user/scratch",
+      "tabs": []
+    }
+  ],
+  "cos": [
+    {
+      "key": "line:cos",
+      "lineId": "cos",
+      "machine": "oma",
+      "name": "Chief of Staff",
+      "agent": "cos",
+      "state": "working",
+      "pinned": true,
+      "note": "CoS"
+    }
+  ],
+  "agents": [
+    {
+      "key": "term:t7",
+      "addr": "t7",
+      "lineId": "hc:t7",
+      "machine": "oma",
+      "name": "hvelv-2",
+      "agent": "claude-code",
+      "space": "sp-hvelv",
+      "tab": "tb-1",
+      "state": "blocked",
+      "kind": "permission",
+      "msg": "approve Bash: npm test",
+      "at": 1797080283120,
+      "pinned": true,
+      "cwd": "/home/user/hvelv",
+      "where": "hvelv / 1"
+    },
+    {
+      "key": "term:rohan/t3",
+      "addr": "rohan/t3",
+      "lineId": "hc:rohan/t3",
+      "machine": "rohan",
+      "name": "api",
+      "agent": "codex",
+      "space": "sp-hvelv",
+      "tab": "tb-2",
+      "state": "done",
+      "at": 1797079200000,
+      "pinned": false,
+      "parent": "rohan/t1",
+      "cwd": "/srv/api",
+      "where": "hvelv / review"
+    },
+    {
+      "key": "term:t12",
+      "addr": "t12",
+      "lineId": "hc:t12",
+      "machine": "oma",
+      "name": "gjetr-live",
+      "agent": "claude-code",
+      "state": "working",
+      "at": 1797080470500,
+      "pinned": false,
+      "cwd": "/home/user/code/gjetr-live"
+    }
+  ],
+  "shells": [
+    {
+      "key": "term:t9",
+      "addr": "t9",
+      "machine": "oma",
+      "name": "user@oma:~/hvelv",
+      "agent": "bash",
+      "space": "sp-hvelv",
+      "tab": "tb-1",
+      "state": "idle",
+      "pinned": false,
+      "cwd": "/home/user/hvelv"
+    }
+  ]
+}

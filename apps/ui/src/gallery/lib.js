@@ -1,13 +1,27 @@
 // Shared by the gallery pages: the page's choices (query string, remembered), the theme, the gallery's
 // own bar, and the pieces more than one page draws: an agent row, the top bar with its voice strip, a switch.
 import { agentMark, icon } from './icons.js';
+import { applySet, prefValue, setMessage } from '../shell/live.ts';
 
 const query = new URLSearchParams(location.search);
 // What the app keeps as settings; the gallery remembers them so every page follows the settings page.
 const KEEP = ['theme', 'ind', 'density', 'lines', 'notify', 'scale', 'preset', 'machine'];
 
+/**
+ * Inside the phone app (`?live=1`) the choices are the app's: `pick` reads its prefs and `setPick` posts a
+ * `set` to it (src/shell/live.ts). Null in the gallery.
+ */
+let live = null;
+export function useLive(l) {
+	live = l;
+}
+
 /** A choice: from the query string, else what was last picked (a setting), else the default. */
 export function pick(name, fallback) {
+	if (live?.prefs) {
+		const v = prefValue(live.prefs, name);
+		if (v !== undefined) return v;
+	}
 	const fromQuery = query.get(name);
 	if (fromQuery !== null) return fromQuery;
 	if (KEEP.includes(name)) {
@@ -21,6 +35,14 @@ export function pick(name, fallback) {
 }
 
 export function setPick(name, value) {
+	if (live?.prefs) {
+		const m = setMessage(name, value);
+		if (m) {
+			live.prefs = applySet(live.prefs, m);
+			live.post(m);
+			return;
+		}
+	}
 	query.set(name, value);
 	if (KEEP.includes(name)) {
 		try {
@@ -40,7 +62,8 @@ export const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '
 /** The theme's id is `natt` (night) or `dag` (day); `system` follows the device. */
 export function applyTheme() {
 	const chosen = pick('theme', 'natt');
-	const theme = chosen === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'dag' : 'natt') : chosen;
+	// In the app, the app says which theme applies (it knows the device's, which a WebView may not report).
+	const theme = live?.prefs ? live.prefs.resolved : chosen === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'dag' : 'natt') : chosen;
 	document.documentElement.dataset.theme = theme;
 	// Text scale: every size is rem, so one number on the root carries (the app sets the WebView's text zoom).
 	document.documentElement.style.fontSize = pick('scale', '100') === '100' ? '' : `${pick('scale', '100')}%`;
@@ -98,6 +121,7 @@ export const rowChoices = () => [
 ];
 
 export function fmtAge(min) {
+	if (min === null || min === undefined) return '';
 	if (min < 1) return 'now';
 	if (min < 60) return `${min} m`;
 	if (min < 1440) return `${Math.round(min / 60)} h`;
@@ -109,6 +133,7 @@ const TAG = { blocked: 'Waiting', done: 'Done', working: 'Working', error: 'Erro
 /** Where an agent is, for the second line. */
 export function whereOf(agent) {
 	if (agent.note) return agent.note;
+	if (agent.where) return agent.where;
 	if (agent.space) return agent.tab ? `${agent.space} · ${agent.tab}` : agent.space;
 	return agent.cwd;
 }
@@ -151,7 +176,9 @@ export function row(agent, opts = {}) {
 		(opts.machine ? `<span class="gj-machine">${esc(agent.machine)}</span>` : '') +
 		(agent.pinned && !agent.cos ? icon('pin', 'xs') : '');
 	const attrs =
-		`data-state="${agent.offline ? 'idle' : state}" data-addr="${esc(agent.addr)}"` +
+		`data-state="${agent.offline ? 'idle' : state}" data-addr="${esc(agent.addr ?? '')}"` +
+		(agent.key ? ` data-key="${esc(agent.key)}"` : '') +
+		(opts.selected ? ' data-selected' : '') +
 		(p !== null && !agent.offline ? ` data-progress style="--p:${p.toFixed(3)}"` : '') +
 		(agent.offline ? ' data-offline' : '') +
 		(opts.child ? ' data-child' : '');

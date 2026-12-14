@@ -3,7 +3,15 @@
 // pages follow them, as they will in the app.
 import { AGENTS } from './fixture.js';
 import { agentMark, icon } from './icons.js';
-import { applyTheme, esc, galleryBar, pick, ringAvatar, row, setPick, toggleSwitch } from './lib.js';
+import { applyTheme, esc, galleryBar, pick, ringAvatar, row, setPick, toggleSwitch, useLive } from './lib.js';
+import { startLive } from '../shell/live.ts';
+
+/** In the phone app (`?embed=1&live=1`) the values are the app's, and the links go to the app (design 07, F3a). */
+const isLive = new URLSearchParams(location.search).get('live') === '1';
+let live = null;
+/** The settings the app keeps; in the gallery some only live on this page (`local`). */
+const APP_KEPT = new Set(['viewClaude', 'viewCodex', 'termFont']);
+const get = (name) => (isLive && APP_KEPT.has(name) ? (name === 'termFont' ? Number(pick(name, '11')) : pick(name, local[name])) : local[name]);
 
 const find = (addr) => AGENTS.find((x) => x.addr === addr);
 
@@ -23,7 +31,8 @@ const seg = (name, options, value) =>
 const link = (title, sub, value, href = '') =>
 	`<a class="gj-set-row" ${href ? `href="${href}"` : 'role="button"'}><span class="gj-set-text"><span class="gj-set-name">${title}</span>${sub ? `<span class="gj-set-sub">${sub}</span>` : ''}</span><span class="gj-set-value">${value}</span>${icon('chevron-right', 's')}</a>`;
 const sw = (name, label) => toggleSwitch(name === 'notify' ? pick('notify', 'on') !== 'off' : local[name], label, name);
-const head = (title, back) => `<header class="gj-set-head"><a class="gj-iconbtn" href="${back}" aria-label="Back">${icon('arrow-left')}</a><h1 class="gj-panel-title">${title}</h1></header>`;
+const head = (title, back) => `<header class="gj-set-head"><a class="gj-iconbtn" href="${back}" data-go="back" aria-label="Back">${icon('arrow-left')}</a><h1 class="gj-panel-title">${title}</h1></header>`;
+const LINK_WORD = { up: 'connected', connecting: 'connecting…', down: 'not connected' };
 
 const SCALES = ['85', '100', '115', '130', '150'];
 const IND = [['ring', 'Ring'], ['dot', 'Dot'], ['edge', 'Edge'], ['tag', 'Tag']];
@@ -31,6 +40,27 @@ const sentSummary = () => {
 	const on = [['permission', 'permissions'], ['question', 'questions'], ['error', 'errors'], ['done', 'done']].filter(([k]) => local[k]).map(([, t]) => t);
 	return on.length === 4 ? 'Everything' : on.length ? on.join(', ') : 'Nothing';
 };
+
+/**
+ * The page's end in the app: notifications are the bell alone for now (what is sent, and the background
+ * link, come with the notifications phase); the connection rows open the app's host page; and the two
+ * preview switches decide which interface and which native view the app uses.
+ */
+function liveTail(notify) {
+	const { data, prefs } = live;
+	const cos = data.cos[0];
+	const host = `${data.host ?? 'host'} · ${LINK_WORD[data.link] ?? data.link}`;
+	const goRow = (title, sub, value) => link(title, sub, esc(value)).replace('role="button"', 'role="button" data-go="host"');
+	return (
+		section('Notifications', item('Notifications', notify ? 'On' : 'Off', sw('notify', 'Notifications')), 'The bell at the foot of the workspace panel is the same switch. Choosing which kinds are sent comes in a later version; until then the switch is only stored, and agent notifications arrive as before.') +
+		section(
+			'Preview',
+			item('Interface', 'The new frame, panels and settings, or the released one', seg('interface', [['new', 'New (preview)'], ['classic', 'Classic']], prefs.interface), ' data-stack') +
+				item('Native view engine', 'An agent’s native view: the plugin’s in a web view, or the app’s own', seg('viewEngine', [['web', 'Web (preview)'], ['classic', 'Classic']], prefs.viewEngine), ' data-stack'),
+		) +
+		section('Connection', goRow('Host', 'Pairing, approvals, parking, the Claude hook, the watch, the assistant gesture, the terminal engine', host) + goRow('Voice', '', cos ? cos.name : 'No Chief of Staff') + link('About', '', esc(prefs.version)))
+	);
+}
 
 function mainPage() {
 	const ind = pick('ind', 'ring');
@@ -63,24 +93,24 @@ function mainPage() {
 		) +
 		section(
 			'Views',
-			item(`<span class="gj-set-kind">${agentMark('claude-code')}Claude Code</span>`, '', seg('viewClaude', [['native', 'Native view'], ['terminal', 'Terminal']], local.viewClaude)) +
-				item(`<span class="gj-set-kind">${agentMark('codex')}Codex</span>`, '', seg('viewCodex', [['native', 'Native view'], ['terminal', 'Terminal']], local.viewCodex)) +
+			item(`<span class="gj-set-kind">${agentMark('claude-code')}Claude Code</span>`, '', seg('viewClaude', [['native', 'Native view'], ['terminal', 'Terminal']], get('viewClaude'))) +
+				item(`<span class="gj-set-kind">${agentMark('codex')}Codex</span>`, '', seg('viewCodex', [['native', 'Native view'], ['terminal', 'Terminal']], get('viewCodex'))) +
 				item('Keys on the rail', 'Match your keyboard’s columns. Narrower keys are also shorter', seg('railKeys', [['10', '10'], ['11', '11']], pick('railKeys', '11'))) +
 				item(
 					'Terminal font size',
-					`<span class="gj-set-mono" style="font-size:${local.termFont}px">~/code/gjetr-live $ npm run check</span>`,
-					`<div class="gj-stepper"><button data-step="-1" aria-label="Smaller">${icon('minus', 's')}</button><b>${local.termFont}</b><button data-step="1" aria-label="Larger">${icon('plus', 's')}</button></div>`,
+					`<span class="gj-set-mono" style="font-size:${get('termFont')}px">~/code/gjetr-live $ npm run check</span>`,
+					`<div class="gj-stepper"><button data-step="-1" aria-label="Smaller">${icon('minus', 's')}</button><b>${get('termFont')}</b><button data-step="1" aria-label="Larger">${icon('plus', 's')}</button></div>`,
 				),
 			'The view an agent opens in the first time. After that it opens in the view you left it in. A shell is always a terminal.',
 		) +
-		section(
+		(isLive ? liveTail(notify) : section(
 			'Notifications',
 			item('Notifications', notify ? 'On' : 'Off: nothing is sent', sw('notify', 'Notifications')) +
 				link('What is sent', '', esc(sentSummary()), 'settings.html?page=notifications').replace('class="gj-set-row"', `class="gj-set-row"${notify ? '' : ' data-off'}`) +
 				item('Stay connected in the background', 'Keeps the link to the host when the app is closed, so notifications still arrive', sw('background', 'Stay connected in the background')),
 			'The bell at the foot of the workspace panel is the first switch.',
 		) +
-		section('Connection', link('Host', '', 'xl · connected') + link('Voice', '', 'CoS · gpt-6.2-sol') + link('About', '', '0.3.0-alpha.6')) +
+		section('Connection', link('Host', '', 'xl · connected') + link('Voice', '', 'CoS · gpt-6.2-sol') + link('About', '', '0.3.0-alpha.6'))) +
 		'</div>'
 	);
 }
@@ -133,6 +163,7 @@ function notificationsPage() {
 }
 
 export function settingsPage(stage) {
+	let redraw = null;
 	const draw = () => {
 		applyTheme();
 		const body = stage.querySelector('.gj-set-body');
@@ -143,15 +174,38 @@ export function settingsPage(stage) {
 	stage.addEventListener('click', (e) => {
 		const t = e.target.closest('[data-set], [data-switch], [data-step]');
 		if (!t) return;
-		if (t.dataset.step) local.termFont = Math.max(9, Math.min(18, local.termFont + Number(t.dataset.step)));
+		if (t.dataset.step && isLive) setPick('termFont', String(Math.max(9, Math.min(18, get('termFont') + Number(t.dataset.step)))));
+		else if (t.dataset.step) local.termFont = Math.max(9, Math.min(18, local.termFont + Number(t.dataset.step)));
 		else if (t.dataset.switch === 'notify') setPick('notify', pick('notify', 'on') === 'off' ? 'on' : 'off');
 		else if (t.dataset.switch) local[t.dataset.switch] = !local[t.dataset.switch];
-		else if (t.dataset.set in local) local[t.dataset.set] = t.dataset.value;
+		else if (t.dataset.set in local && !(isLive && APP_KEPT.has(t.dataset.set))) local[t.dataset.set] = t.dataset.value;
 		else setPick(t.dataset.set, t.dataset.value);
 		redraw?.();
 		draw();
 	});
-	const redraw = galleryBar('Settings', [{ name: 'page', label: 'page', options: [['main', 'settings'], ['notifications', 'notifications']], value: () => pick('page', 'main') }], draw);
+	if (isLive) {
+		live = startLive(() => {
+			if (!live.data || !live.prefs) return;
+			document.getElementById('gal')?.remove();
+			draw();
+			document.documentElement.dataset.ready = '1';
+		});
+		if (!live) return;
+		useLive(live);
+		stage.addEventListener(
+			'click',
+			(e) => {
+				const t = e.target.closest('[data-go]');
+				if (!t) return;
+				e.preventDefault();
+				e.stopPropagation();
+				live.post({ v: 1, t: 'go', to: t.dataset.go });
+			},
+			true,
+		);
+		return;
+	}
+	redraw = galleryBar('Settings', [{ name: 'page', label: 'page', options: [['main', 'settings'], ['notifications', 'notifications']], value: () => pick('page', 'main') }], draw);
 	if (pick('quiet', '')) local.quiet = true;
 	draw();
 }

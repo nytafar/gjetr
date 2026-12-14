@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "t": "prefs",
+  "interface": "new",
+  "theme": "system",
+  "resolved": "dag",
+  "scale": 115,
+  "lines": "two",
+  "ind": "ring",
+  "density": "roomy",
+  "preset": "space",
+  "machine": "oma",
+  "viewClaude": "native",
+  "viewCodex": "terminal",
+  "termFont": 12,
+  "railKeys": 11,
+  "notify": false,
+  "viewEngine": "web",
+  "version": "0.3.0-alpha.8"
+}

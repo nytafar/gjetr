@@ -62,7 +62,25 @@ class PhoneSettings(context: Context) {
         prefs.edit { putString(KEY_ASSIST, action.name) }
         mutableAssist.value = action
     }
+
+    private val mutableUi = MutableStateFlow(
+        UiPrefs().let { defaults ->
+            defaults.wires().keys.fold(defaults) { acc, name -> prefs.getString(UI_PREFIX + name, null)?.let { acc.with(name, it) } ?: acc }
+        },
+    )
+    /** The new interface's settings (F3a), and which interface is on. */
+    val ui: StateFlow<UiPrefs> = mutableUi.asStateFlow()
+
+    /** Sets one of [ui] by its page name; false (nothing changes) for a name or value it does not know. */
+    fun setUi(name: String, value: String): Boolean {
+        val next = mutableUi.value.with(name, value) ?: return false
+        prefs.edit { putString(UI_PREFIX + name, next.wires().getValue(name)) }
+        mutableUi.value = next
+        return true
+    }
 }
+
+private const val UI_PREFIX = "ui."
 
 internal inline fun <reified E : Enum<E>> enumOr(name: String?, fallback: E): E =
     name?.let { n -> enumValues<E>().firstOrNull { it.name == n } } ?: fallback

@@ -51,6 +51,41 @@ abstract class BuildHybridUi : DefaultTask() {
     }
 }
 
+
+/**
+ * The design tokens and icons for the Compose chrome (design 07 §1, F3a): apps/ui/gen-kotlin.mjs reads
+ * apps/ui/src/styles/tokens.css (and Lucide) and writes GjTokens.kt and GjIcons.kt into the generated
+ * sources. Needs Node and `npm ci` at the repo root, as BuildHybridUi does.
+ */
+abstract class GenerateGjTokens : DefaultTask() {
+    @get:Inject abstract val exec: ExecOperations
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sources: ConfigurableFileCollection
+
+    @get:Internal abstract val repoRoot: DirectoryProperty
+
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val root = repoRoot.get().asFile
+        val out = outputDir.get().asFile
+        out.deleteRecursively()
+        val result = try {
+            exec.exec {
+                workingDir = root
+                commandLine("node", "apps/ui/gen-kotlin.mjs", "--out", out.absolutePath)
+                isIgnoreExitValue = true
+            }
+        } catch (e: Exception) {
+            throw GradleException("The Compose tokens are generated with Node (>= 24) from apps/ui, and `node` could not be started. Install Node, run `npm ci` in ${root.absolutePath}, and build again.", e)
+        }
+        if (result.exitValue != 0) throw GradleException("apps/ui/gen-kotlin.mjs failed (exit ${result.exitValue}); its output above says why.")
+    }
+}
+
 val hybridRepoRoot: File = rootProject.projectDir.parentFile
 val hybridPlugin: String = providers.environmentVariable("GJETR_PLUGIN").orElse("").get()
 val hybridPluginDir: File = if (hybridPlugin.isNotEmpty()) {
@@ -153,6 +188,18 @@ androidComponents {
             )
         }
         variant.sources.assets?.addGeneratedSourceDirectory(task, BuildHybridUi::outputDir)
+        val tokens = tasks.register<GenerateGjTokens>("generateGjTokens" + variant.name.replaceFirstChar { it.uppercase() }) {
+            group = "build"
+            description = "Generates the Compose tokens and icons for ${variant.name} from apps/ui/src/styles/tokens.css."
+            repoRoot.set(hybridRepoRoot)
+            sources.from(
+                hybridRepoRoot.resolve("apps/ui/src/styles/tokens.css"),
+                hybridRepoRoot.resolve("apps/ui/src/gallery/icons.js"),
+                hybridRepoRoot.resolve("apps/ui/gen-kotlin.mjs"),
+                hybridRepoRoot.resolve("package-lock.json"),
+            )
+        }
+        variant.sources.kotlin?.addGeneratedSourceDirectory(tokens, GenerateGjTokens::outputDir)
     }
 }
 

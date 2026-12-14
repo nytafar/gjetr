@@ -15,5 +15,5 @@
 		"types": ["node"],
 		"paths": { "@plugin/*": ["../../vendor/obsidian-herdr/src/*"] }
 	},
-	"include": ["types/*.d.ts", "src/native/**/*.ts"]
+	"include": ["types/*.d.ts", "src/native/**/*.ts", "src/shell/**/*.ts"]
 }

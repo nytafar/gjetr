@@ -1,0 +1,186 @@
+// The bridge between the phone app and its shell pages (design 07, F3a), version 1: the agents panel, the
+// workspace panel and the settings page, each in its own WebView inside the app's native frame.
+//
+// Like the native view's bridge (src/native/bridge.ts), the page has no link of its own. The app holds the
+// host's state in `:core` and sends the page two things whenever they change: the `world` (machines,
+// spaces, agents, shells and the Chief of Staff, as the lists need them) and the `prefs` (the settings the
+// pages draw by, and the panels' own choices: machine and arrangement). The page sends back what the reader
+// did; none of it has a reply, since the app answers with a new `world` or `prefs`.
+//
+// The transport is `WebViewCompat.addWebMessageListener` for the app's own origin, as in F2. The app's side
+// is android/app-phone/.../shell/ShellBridge.kt; both sides are checked against fixtures/bridge/shell.
+
+export const SHELL_VERSION = 1;
+
+export type Attention = 'blocked' | 'done' | 'working' | 'idle';
+/** A row's state: the host's attention, or `error` when the agent reported one (attention is then blocked). */
+export type RowState = Attention | 'error';
+
+export interface WorldMachine {
+	name: string;
+	state: 'local' | 'connected' | 'unreachable';
+	why?: string;
+}
+
+export interface WorldTab {
+	id: string;
+	/** '' → the tab's position. */
+	name: string;
+	terminals: string[];
+}
+
+export interface WorldSpace {
+	id: string;
+	name: string;
+	folder: string;
+	tabs: WorldTab[];
+}
+
+/** One row: a terminal (`term:<addr>`) or a line the host sends without a workspace (`line:<id>`). */
+export interface WorldEntry {
+	key: string;
+	addr?: string;
+	lineId?: string;
+	machine: string;
+	name: string;
+	/** `claude-code`, `codex`, `cos`, a shell's name, … */
+	agent?: string;
+	space?: string;
+	tab?: string;
+	state: RowState;
+	/** What a blocked agent waits for: `permission`, `question`, … */
+	kind?: string;
+	msg?: string;
+	/** When the state last changed (epoch ms). */
+	at?: number;
+	pinned: boolean;
+	/** The address of the agent that started this one. */
+	parent?: string;
+	/** On a machine the host cannot reach, or a line the host reports offline. */
+	offline?: boolean;
+	cwd?: string;
+	/** Where the host says it is ("hvelv / 1"). */
+	where?: string;
+	/** A Chief of Staff's second line. */
+	note?: string;
+}
+
+/** App → page: what the lists draw. */
+export interface WorldMessage {
+	v: 1;
+	t: 'world';
+	/** The app's clock when it sent this (epoch ms): ages are counted from it. */
+	now: number;
+	link: 'up' | 'connecting' | 'down';
+	/** The host's name, when it has said. */
+	host?: string;
+	/** The row in the middle now, by key. */
+	current: string | null;
+	machines: WorldMachine[];
+	spaces: WorldSpace[];
+	cos: WorldEntry[];
+	agents: WorldEntry[];
+	shells: WorldEntry[];
+}
+
+/** App → page: the settings, by the names the pages `pick`. */
+export interface PrefsMessage {
+	v: 1;
+	t: 'prefs';
+	interface: 'classic' | 'new';
+	/** The choice: night, day or system. */
+	theme: 'natt' | 'dag' | 'system';
+	/** The theme that applies now (system resolved by the app). */
+	resolved: 'natt' | 'dag';
+	scale: number;
+	lines: 'two' | 'one';
+	ind: 'ring' | 'dot' | 'edge' | 'tag';
+	density: 'roomy' | 'tight';
+	preset: 'needs' | 'space' | 'machine' | 'recent';
+	/** The machine chips' selection; null is All. */
+	machine: string | null;
+	viewClaude: 'native' | 'terminal';
+	viewCodex: 'native' | 'terminal';
+	termFont: number;
+	railKeys: number;
+	notify: boolean;
+	viewEngine: 'web' | 'classic';
+	version: string;
+}
+
+export type ShellAppMessage = WorldMessage | PrefsMessage;
+
+/** A setting or panel choice the page can set, and its value's type. */
+export type SetName = keyof Omit<PrefsMessage, 'v' | 't' | 'resolved' | 'version'>;
+
+export interface Rect {
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+}
+
+/** Page → app. */
+export type ShellPageMessage =
+	| { v: 1; t: 'ready' }
+	/** Open this row in the middle. */
+	| { v: 1; t: 'open'; key: string }
+	/** A long press on a row: the app shows its actions (pin, mark unread, call, interrupt, stop). */
+	| { v: 1; t: 'menu'; key: string }
+	| { v: 1; t: 'call'; lineId: string }
+	/** New agent, in a space or (no space) wherever the app's dialog starts. */
+	| { v: 1; t: 'newAgent'; space?: string }
+	| { v: 1; t: 'set'; name: SetName; value: string | number | boolean | null }
+	/** Settings, the host and connection page, or back out of this page. */
+	| { v: 1; t: 'go'; to: 'settings' | 'host' | 'back' }
+	/** Where a sideways drag is the page's own (a chip row that scrolls), in CSS px from the page's top left. */
+	| { v: 1; t: 'zones'; rects: Rect[] };
+
+/** What a page sees of the injected object (the app's web message listener, or a test's fake). */
+export interface ShellPort {
+	postMessage(message: string): void;
+	onmessage: ((event: { data: unknown }) => void) | null;
+}
+
+/** Reads one message from the app; null for anything that is not a v1 shell message this page knows. */
+export function parseShellMessage(data: unknown): ShellAppMessage | null {
+	let value: unknown = data;
+	if (typeof data === 'string') {
+		try {
+			value = JSON.parse(data);
+		} catch {
+			return null;
+		}
+	}
+	if (typeof value !== 'object' || value === null) return null;
+	const m = value as { v?: unknown; t?: unknown };
+	if (m.v !== SHELL_VERSION) return null;
+	if (m.t === 'world') {
+		const w = value as Partial<WorldMessage>;
+		if (!Array.isArray(w.machines) || !Array.isArray(w.spaces) || !Array.isArray(w.agents) || !Array.isArray(w.shells) || !Array.isArray(w.cos) || typeof w.now !== 'number') return null;
+		return value as WorldMessage;
+	}
+	if (m.t === 'prefs') return value as PrefsMessage;
+	return null;
+}
+
+/** The page's end: says it is ready, hands on what the app sends, and posts what the reader did. */
+export class ShellClient {
+	constructor(
+		private readonly port: ShellPort,
+		private readonly onMessage: (m: ShellAppMessage) => void,
+	) {
+		port.onmessage = (event) => {
+			const m = parseShellMessage(event.data);
+			if (m) this.onMessage(m);
+		};
+	}
+
+	ready(): void {
+		this.post({ v: 1, t: 'ready' });
+	}
+
+	post(message: ShellPageMessage): void {
+		this.port.postMessage(JSON.stringify(message));
+	}
+}

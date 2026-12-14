@@ -1,0 +1,139 @@
+package no.nyta.gjetrlive.phone.shell
+
+import java.io.File
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import no.nyta.gjetrlive.core.ClientState
+import no.nyta.gjetrlive.core.HostInfo
+import no.nyta.gjetrlive.core.HostMessage
+import no.nyta.gjetrlive.core.LinkState
+import no.nyta.gjetrlive.core.Protocol
+import no.nyta.gjetrlive.core.WorkspaceView
+import no.nyta.gjetrlive.phone.BarLines
+import no.nyta.gjetrlive.phone.Center
+import no.nyta.gjetrlive.phone.ListPreset
+import no.nyta.gjetrlive.phone.NativeViewEngine
+import no.nyta.gjetrlive.phone.ThemeChoice
+import no.nyta.gjetrlive.phone.UiInterface
+import no.nyta.gjetrlive.phone.UiPrefs
+import no.nyta.gjetrlive.phone.ViewPick
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The app's end of the shell pages' bridge, against fixtures/bridge/shell (the pages' tests read the same files). */
+class ShellBridgeTest {
+    private val bridge = File(System.getProperty("gjetr.bridgeFixtures") ?: "../../fixtures/bridge")
+    private val dir = File(bridge, "shell")
+    private val protocol = File(bridge, "../protocol/valid")
+    private fun fixture(name: String): String = File(dir, "$name.json").readText()
+    private fun json(text: String): JsonElement = Json.parseToJsonElement(text)
+    private fun host(name: String): HostMessage = Protocol.decodeHostText(File(protocol, "$name.json").readText())!!
+    private val now = java.time.Instant.parse("2026-12-12T13:02:00Z").toEpochMilli()
+
+    private fun state(withWorkspace: Boolean): ClientState {
+        val lines = (host("host.lines.rich") as HostMessage.Lines).lines
+        val ws = host("host.workspace") as HostMessage.Workspace
+        return ClientState(
+            link = if (withWorkspace) LinkState.UP else LinkState.CONNECTING,
+            host = HostInfo("h-oma", "oma", "0.1.0"),
+            lines = lines,
+            workspace = if (withWorkspace) WorkspaceView(ws.rev, ws.machines, ws.spaces, ws.terms) else null,
+        )
+    }
+
+    @Test
+    fun `the world from the host's workspace and lines is what the fixture holds`() {
+        assertEquals(json(fixture("app.world")), json(ShellCodec.world(state(true), now, "term:t7")))
+    }
+
+    @Test
+    fun `without a workspace the host's session lines stand in for the agents`() {
+        assertEquals(json(fixture("app.world.lines")), json(ShellCodec.world(state(false), now, "line:hc:t8v")))
+    }
+
+    @Test
+    fun `the prefs are what the fixture holds`() {
+        val ui = UiPrefs(
+            ui = UiInterface.NEW, theme = ThemeChoice.SYSTEM, textScale = 115, barLines = BarLines.TWO,
+            preset = ListPreset.SPACE, viewCodex = ViewPick.TERMINAL, termFont = 12, notifications = false,
+        )
+        assertEquals(json(fixture("app.prefs")), json(ShellCodec.prefs(ui, "oma", NativeViewEngine.WEB, dark = false, version = "0.3.0-alpha.8")))
+    }
+
+    @Test
+    fun `each page message in the fixtures reads as what the page meant`() {
+        assertEquals(ShellMessage.Ready, ShellCodec.decode(fixture("page.ready")))
+        assertEquals(ShellMessage.Open("term:t7"), ShellCodec.decode(fixture("page.open")))
+        assertEquals(ShellMessage.Menu("term:rohan/t3"), ShellCodec.decode(fixture("page.menu")))
+        assertEquals(ShellMessage.Call("cos"), ShellCodec.decode(fixture("page.call")))
+        assertEquals(ShellMessage.NewAgent("sp-hvelv"), ShellCodec.decode(fixture("page.new-agent")))
+        assertEquals(ShellMessage.NewAgent(null), ShellCodec.decode(fixture("page.new-agent.any")))
+        assertEquals(ShellMessage.Set("preset", "space"), ShellCodec.decode(fixture("page.set.preset")))
+        assertEquals(ShellMessage.Set("machine", null), ShellCodec.decode(fixture("page.set.machine")))
+        assertEquals(ShellMessage.Set("notify", "false"), ShellCodec.decode(fixture("page.set.notify")))
+        assertEquals(ShellMessage.Set("scale", "115"), ShellCodec.decode(fixture("page.set.scale")))
+        assertEquals(ShellMessage.Set("viewEngine", "web"), ShellCodec.decode(fixture("page.set.view-engine")))
+        assertEquals(ShellMessage.Go(ShellGo.SETTINGS), ShellCodec.decode(fixture("page.go")))
+        assertEquals(ShellMessage.Zones(listOf(ZoneRect(16f, 52f, 348f, 44f))), ShellCodec.decode(fixture("page.zones")))
+    }
+
+    @Test
+    fun `every page fixture is one the app reads`() {
+        val pages = dir.listFiles { f -> f.name.startsWith("page.") }!!
+        assertTrue(pages.size > 8)
+        for (f in pages) assertNotNull(f.name, ShellCodec.decode(f.readText()))
+    }
+
+    @Test
+    fun `a set from a page lands in the prefs, and a bad one does not`() {
+        val prefs = UiPrefs()
+        assertEquals(ListPreset.SPACE, prefs.with("preset", "space")?.preset)
+        assertEquals(115, prefs.with("scale", "115")?.textScale)
+        assertEquals(false, prefs.with("notify", "false")?.notifications)
+        assertEquals(UiInterface.NEW, prefs.with("interface", "new")?.ui)
+        assertNull(prefs.with("scale", "116"))
+        assertNull(prefs.with("termFont", "40"))
+        assertNull(prefs.with("theme", "sepia"))
+        assertNull(prefs.with("machines", "1"))
+        // Every value reads back as itself.
+        val all = UiPrefs(ui = UiInterface.NEW, theme = ThemeChoice.DAY, viewClaude = ViewPick.TERMINAL, railKeys = 10)
+        assertEquals(all, all.wires().entries.fold(UiPrefs()) { acc, (k, v) -> acc.with(k, v)!! })
+        assertEquals(UiPrefs.NAMES, all.wires().keys)
+    }
+
+    @Test
+    fun `what the app cannot act on is ignored`() {
+        assertNull(ShellCodec.decode("not json"))
+        assertNull(ShellCodec.decode("""{"v":2,"t":"ready"}"""))
+        assertNull(ShellCodec.decode("""{"v":1,"t":"later-thing"}"""))
+        assertNull(ShellCodec.decode("""{"v":1,"t":"open"}"""))
+        assertNull(ShellCodec.decode("""{"v":1,"t":"go","to":"elsewhere"}"""))
+        assertNull(ShellCodec.decode("""{"v":1,"t":"zones","rects":[{"x":1}]}"""))
+    }
+
+    @Test
+    fun `a row's key and the middle go both ways`() {
+        val s = state(true)
+        assertEquals(Center.Terminal("t7", "hc:t7"), ShellCodec.center("term:t7", s))
+        assertEquals(Center.Cos("cos"), ShellCodec.center("line:cos", s))
+        assertNull(ShellCodec.center("line:nope", s))
+        assertNull(ShellCodec.center("other", s))
+        assertEquals("term:t7", ShellCodec.key(Center.Terminal("t7", "hc:t7")))
+        assertEquals("line:hc:x", ShellCodec.key(Center.Terminal(null, "hc:x")))
+        assertEquals("line:cos", ShellCodec.key(Center.Cos("cos")))
+        assertNull(ShellCodec.key(null))
+    }
+
+    @Test
+    fun `a zone holds the points inside it`() {
+        val z = ZoneRect(16f, 52f, 348f, 44f)
+        assertTrue(z.contains(16f, 52f))
+        assertTrue(z.contains(200f, 90f))
+        assertFalse(z.contains(200f, 97f))
+        assertFalse(z.contains(10f, 60f))
+    }
+}
