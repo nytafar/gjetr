@@ -1,5 +1,6 @@
 // One command: builds the design gallery into dist/.
-//   - the gallery's pages (index, tokens, row, agents, workspace, topbar, terminal): HTML + ui.js + the sheets
+//   - the gallery's pages (index, tokens, row, agents, workspace, topbar, terminal, notifications, settings):
+//     HTML + ui.js + the sheets
 //   - native.html: the Gjetr plugin's native view, bundled with the `obsidian` stand-in (src/native). The
 //     plugin is read from the submodule at vendor/obsidian-herdr (pinned to a commit), or from GJETR_PLUGIN
 //     when set (a local checkout), and is not changed. Without the plugin on disk the rest still builds and
@@ -48,7 +49,7 @@ const THEME =
 	"<script>try{var q=new URLSearchParams(location.search);if(q.get('embed'))document.documentElement.dataset.embed='1';var t=q.get('theme')||localStorage.getItem('gj.theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>";
 const head = (title, sheets) =>
 	`<!doctype html>
-<html lang="nb" data-theme="natt">
+<html lang="en" data-theme="natt">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
@@ -59,13 +60,15 @@ ${sheets.map((s) => `<link rel="stylesheet" href="${s}">`).join('\n')}
 
 // `panel`: the page is one screen (a panel over the middle); the others are spec pages that scroll.
 const PAGES = [
-	['index', 'Designrunde 1', false],
+	['index', 'Design round 2', false],
 	['tokens', 'Tokens', false],
-	['row', 'Agentrad', false],
-	['agents', 'Agenter', true],
-	['workspace', 'Arbeidsområde', true],
-	['topbar', 'Toppfelt', false],
-	['terminal', 'Terminal', false],
+	['row', 'Agent row', false],
+	['agents', 'Agents', true],
+	['workspace', 'Workspace', true],
+	['topbar', 'Top bar', false],
+	['terminal', 'Terminal chrome', false],
+	['notifications', 'Notifications', false],
+	['settings', 'Settings', false],
 ];
 for (const [page, title, panel] of PAGES) {
 	await writeFile(
@@ -99,7 +102,7 @@ if (hasPlugin) {
 	// Sheet order: our tokens, Obsidian's names for them, base elements, the plugin's own sheet, then the shell.
 	await writeFile(
 		join(dist, 'native.html'),
-		`${head('Native visning', ['tokens.css', 'obsidian-vars.css', 'native-base.css', 'plugin.css', 'ui.css'])}
+		`${head('Native view', ['tokens.css', 'obsidian-vars.css', 'native-base.css', 'plugin.css', 'ui.css'])}
 <body class="theme-dark is-mobile is-phone" data-page="native">
 <div id="gal"></div>
 <div id="topbar"></div>

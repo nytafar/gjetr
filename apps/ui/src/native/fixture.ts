@@ -46,7 +46,7 @@ function tool(name: string, input: Record<string, unknown>, result: string, extr
 	];
 }
 
-const PLAN = `# Heading sizes in Økt
+const PLAN = `# Heading sizes in the native view
 
 The session view drew every Markdown heading at the reading view's size. On a phone that is too large: an \`h1\` took three lines.
 

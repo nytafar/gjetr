@@ -3,11 +3,11 @@
  * theme is one block here. A theme sets the palette (the first group); everything below "Derived" is
  * computed from the palette and holds for any theme.
  *
- *   <html data-theme="natt">   dark, the default
- *   <html data-theme="dag">    light, the alternate that proves a swap
+ *   <html data-theme="natt">   night: dark, the default
+ *   <html data-theme="dag">    day: light
  */
 
-/* Palette: Natt ---------------------------------------------------------------------------------- */
+/* Palette: Natt (night) ---------------------------------------------------------------------------------- */
 :root,
 :root[data-theme='natt'] {
 	color-scheme: dark;
@@ -51,7 +51,7 @@
 	--gj-press: rgba(255, 255, 255, 0.07);
 }
 
-/* Palette: Dag ----------------------------------------------------------------------------------- */
+/* Palette: Dag (day) ----------------------------------------------------------------------------------- */
 :root[data-theme='dag'] {
 	color-scheme: light;
 
@@ -140,6 +140,10 @@
 	--gj-row-roomy: 60px;
 	--gj-row-tight: 44px;
 	--gj-bar: 52px;
+	--gj-strip: 44px; /* the voice strip above the bar */
+	--gj-key: 44px; /* a key on the terminal's rail */
+	--gj-rail-gap: 4px; /* between rail keys: the keyboard's own gap */
+	--gj-rail-pad: 6px; /* the rail's side padding: the keyboard's own */
 	--gj-icon: 20px;
 	--gj-icon-s: 16px;
 	--gj-avatar: 34px;

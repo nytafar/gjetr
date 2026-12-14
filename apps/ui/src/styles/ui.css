@@ -1,5 +1,6 @@
 /*
- * The shell and the lists: rows, chips, panels, the top bar, the key rail. Every colour, size and
+ * The shell and the lists: rows, chips, panels, the top bar and voice strip, the key rail and direction key,
+ * settings, and Android's notifications as drawings. Every colour, size and
  * duration is a token (tokens.css). Classes are `gj-*`; the gallery's own chrome is `gal-*` and is not
  * part of the design.
  */
@@ -72,15 +73,12 @@ html:has(.gj-page) {
 .gj-chip,
 .gj-group-head,
 .gj-seg > button,
-.gj-pick,
-.gj-sheet-item,
 .gj-key,
 .gj-waiting,
 .gj-callbtn,
 .gj-callpill,
 .gj-end,
 .gj-cta,
-.gj-edge,
 .gj-row {
 	appearance: none;
 	background: none;
@@ -564,13 +562,25 @@ html:has(.gj-page) {
 	.gj-page *::before,
 	.gj-page *::after,
 	.gj-bar *,
-	.gj-bar *::after {
+	.gj-bar *::after,
+	.gj-strip * {
 		animation: none !important;
 		transition: none !important;
 	}
 
 	[data-ind='ring'] .gj-row[data-state='working']:not([data-progress]) .gj-ring-arc {
 		stroke-dasharray: 3 5.33;
+	}
+}
+
+/* Still, the bars keep a shape that reads as sound. */
+@media (prefers-reduced-motion: reduce) {
+	:is([data-state='speaking'], [data-state='listening']) .gj-levels > i:nth-child(odd) {
+		transform: scaleY(0.5);
+	}
+
+	[data-state='speaking'] .gj-levels > i:nth-child(even) {
+		transform: scaleY(1);
 	}
 }
 
@@ -904,7 +914,11 @@ html:has(.gj-page) {
 }
 
 .gj-seg > button {
+	align-items: center;
 	border-radius: calc(var(--gj-radius-m) - 3px);
+	display: flex;
+	gap: 6px;
+	justify-content: center;
 	color: var(--gj-text-muted);
 	font-size: var(--gj-text-sm);
 	font-weight: var(--gj-weight-medium);
@@ -916,96 +930,6 @@ html:has(.gj-page) {
 .gj-seg > button[aria-pressed='true'] {
 	background: var(--gj-surface-high);
 	color: var(--gj-text);
-}
-
-.gj-picks {
-	display: flex;
-	gap: var(--gj-space-3);
-	margin: var(--gj-space-2) var(--gj-space-5) var(--gj-space-3);
-}
-
-.gj-pick {
-	align-items: center;
-	border: 1px solid var(--gj-border);
-	border-radius: var(--gj-radius-s);
-	color: var(--gj-text);
-	display: flex;
-	flex: 1;
-	font-size: var(--gj-text-sm);
-	gap: 6px;
-	height: 38px;
-	min-width: 0;
-	padding: 0 10px;
-}
-
-.gj-pick > span {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.gj-pick > .gj-pick-label {
-	color: var(--gj-text-faint);
-	flex: none;
-}
-
-.gj-pick > .gj-ico {
-	color: var(--gj-text-faint);
-}
-
-.gj-pick > .gj-ico:last-child {
-	margin-inline-start: auto;
-}
-
-.gj-pick[data-small] {
-	border-radius: var(--gj-radius-pill);
-	flex: none;
-	height: 32px;
-}
-
-.gj-sheet-scrim {
-	background: var(--gj-scrim);
-	inset: 0;
-	position: absolute;
-	z-index: 5;
-}
-
-.gj-sheet {
-	background: var(--gj-surface-raised);
-	border-radius: var(--gj-radius-l) var(--gj-radius-l) 0 0;
-	bottom: 0;
-	box-shadow: var(--gj-shadow);
-	inset-inline: 0;
-	padding: var(--gj-space-3) var(--gj-space-3) calc(var(--gj-space-3) + env(safe-area-inset-bottom, 0px));
-	position: absolute;
-	z-index: 6;
-}
-
-.gj-sheet-title {
-	color: var(--gj-text-faint);
-	font-size: var(--gj-text-xs);
-	font-weight: var(--gj-weight-bold);
-	letter-spacing: 0.05em;
-	padding: var(--gj-space-3) var(--gj-space-4);
-	text-transform: uppercase;
-}
-
-.gj-sheet-item {
-	align-items: center;
-	border-radius: var(--gj-radius-s);
-	display: flex;
-	justify-content: space-between;
-	min-height: var(--gj-touch);
-	padding: 0 var(--gj-space-4);
-	width: 100%;
-}
-
-.gj-sheet-item:active {
-	background: var(--gj-press);
-}
-
-.gj-sheet-item[aria-checked='false'] > .gj-ico {
-	visibility: hidden;
 }
 
 /* Top bar ---------------------------------------------------------------------------------------- */
@@ -1031,8 +955,8 @@ html:has(.gj-page) {
 	min-width: 0;
 }
 
-/* The bar's own row for the agent in the middle: only its icon and ring. */
-.gj-bar-id > .gj-row {
+/* An agent's mark alone (the bar, a notification, a settings tile): only its icon and ring. */
+:is(.gj-bar-id, .gj-note-large, .gj-tile-demo) > .gj-row {
 	flex: none;
 	min-height: 0;
 	padding: 0;
@@ -1099,24 +1023,24 @@ html:has(.gj-page) {
 	padding: 0 4px 0 10px;
 }
 
-.gj-callpill > .gj-ico {
+.gj-callpill > :is(.gj-ico, .gj-levels) {
 	color: var(--gj-call);
 }
 
-.gj-callpill:is([data-call='ringing'], [data-call='parked']) > .gj-ico {
+.gj-callpill:is([data-state='ringing'], [data-state='hold']) > .gj-ico {
 	animation: gj-breathe var(--gj-pulse) ease-in-out infinite;
 }
 
-.gj-callpill[data-call='parked'] {
+.gj-callpill[data-state='hold'] {
 	background: var(--gj-surface-high);
 	color: var(--gj-text-muted);
 }
 
-.gj-callpill[data-call='parked'] > .gj-ico {
+.gj-callpill[data-state='hold'] > .gj-ico {
 	color: var(--gj-text-muted);
 }
 
-.gj-callpill[data-call='muted'] > .gj-ico {
+.gj-callpill[data-state='muted'] > .gj-ico {
 	color: var(--gj-error);
 }
 
@@ -1155,76 +1079,212 @@ html:has(.gj-page) {
 	font-weight: var(--gj-weight-medium);
 }
 
-/* Variant «to linjer»: the call has its own strip above the bar. */
+/* Voice ------------------------------------------------------------------------------------------ */
+/*
+ * The voice strip: its own line above the bar while voice is on. Who is on the line and the state at the
+ * start, the time, then the controls, each always in the same place. `data-voice`: call | read | dictate.
+ */
 .gj-strip {
 	align-items: center;
-	background: var(--gj-call-soft);
+	background: linear-gradient(var(--gj-call-soft), var(--gj-call-soft)), var(--gj-surface);
+	color: var(--gj-text);
 	display: flex;
+	flex: none;
+	font-family: var(--gj-font-ui);
 	font-size: var(--gj-text-sm);
-	gap: var(--gj-space-3);
-	min-height: var(--gj-touch);
-	padding: 0 var(--gj-space-3) 0 var(--gj-space-5);
+	gap: var(--gj-space-1);
+	min-height: var(--gj-strip);
+	padding-inline-end: var(--gj-space-3);
 }
 
-.gj-strip > .gj-ico:first-child {
+.gj-strip,
+.gj-strip * {
+	box-sizing: border-box;
+}
+
+.gj-strip-id {
+	align-items: center;
+	appearance: none;
+	background: none;
+	border: 0;
+	color: inherit;
+	cursor: pointer;
+	display: flex;
+	flex: 1;
+	font: inherit;
+	gap: var(--gj-space-3);
+	height: var(--gj-strip);
+	margin: 0;
+	min-width: 0;
+	padding: 0 var(--gj-space-2) 0 var(--gj-space-5);
+	text-align: start;
+}
+
+.gj-strip-id > .gj-ico:first-child,
+.gj-levels {
 	color: var(--gj-call);
 }
 
 .gj-strip-line {
-	flex: 1;
-	font-variant-numeric: tabular-nums;
-	min-width: 0;
+	font-weight: var(--gj-weight-bold);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
+.gj-strip-state {
+	color: var(--gj-call);
+	flex: none;
+}
+
+.gj-strip-go {
+	color: var(--gj-text-faint);
+	margin-inline-start: -4px;
+}
+
+.gj-strip-time {
+	color: var(--gj-text-muted);
+	flex: none;
+	font-variant-numeric: tabular-nums;
+	margin-inline-end: var(--gj-space-2);
+}
+
 .gj-strip .gj-iconbtn {
+	color: var(--gj-text);
 	height: 36px;
-	width: 36px;
+	position: relative;
+	width: 40px;
 }
 
-.gj-strip[data-call='parked'] {
-	background: var(--gj-surface-high);
-	color: var(--gj-text-muted);
+.gj-strip .gj-iconbtn::after {
+	content: '';
+	inset: -4px 0;
+	position: absolute;
 }
 
-.gj-strip[data-call='parked'] > .gj-ico:first-child {
-	color: var(--gj-text-muted);
+.gj-strip .gj-iconbtn[aria-pressed='true'] {
+	background: var(--gj-press);
 }
 
-.gj-strip[data-call='muted'] .gj-mute {
+.gj-strip .gj-iconbtn[disabled] {
+	opacity: 0.3;
+}
+
+.gj-strip .gj-end {
+	height: 32px;
+	margin-inline-start: var(--gj-space-2);
+	width: 32px;
+}
+
+/* Five bars: they move while a voice is heard, lie low while the line listens, and lie flat when muted. */
+.gj-levels {
+	align-items: center;
+	display: inline-flex;
+	flex: none;
+	gap: 2px;
+	height: var(--gj-icon-s);
+	justify-content: center;
+	width: var(--gj-icon-s);
+}
+
+.gj-levels > i {
+	background: currentColor;
+	border-radius: 1px;
+	height: 100%;
+	transform: scaleY(0.25);
+	width: 2px;
+}
+
+[data-state='speaking'] .gj-levels > i {
+	animation: gj-level 0.9s ease-in-out infinite alternate;
+}
+
+[data-state='listening'] .gj-levels > i {
+	animation: gj-level-low 1.6s ease-in-out infinite alternate;
+}
+
+.gj-levels > i:nth-child(1) {
+	animation-delay: -0.7s;
+}
+
+.gj-levels > i:nth-child(2) {
+	animation-delay: -0.2s;
+}
+
+.gj-levels > i:nth-child(3) {
+	animation-delay: -0.5s;
+}
+
+.gj-levels > i:nth-child(4) {
+	animation-delay: -0.05s;
+}
+
+.gj-levels > i:nth-child(5) {
+	animation-delay: -0.35s;
+}
+
+@keyframes gj-level {
+	from {
+		transform: scaleY(0.25);
+	}
+	to {
+		transform: scaleY(1);
+	}
+}
+
+@keyframes gj-level-low {
+	from {
+		transform: scaleY(0.2);
+	}
+	to {
+		transform: scaleY(0.45);
+	}
+}
+
+.gj-strip[data-state='ringing'] .gj-strip-id > .gj-ico:first-child {
+	animation: gj-breathe var(--gj-pulse) ease-in-out infinite;
+}
+
+.gj-strip[data-state='muted'] .gj-strip-state,
+.gj-strip[data-state='muted'] .gj-levels,
+.gj-strip[data-state='muted'] [data-mute] {
 	color: var(--gj-error);
 }
 
-.gj-strip + .gj-caption {
-	background: var(--gj-call-soft);
-	border-bottom: 0;
-}
-
-/* Variant «kanthåndtak»: what waits sits on the edge its panel comes in from. */
-.gj-edge {
-	align-items: center;
+.gj-strip:is([data-state='hold'], [data-state='paused']),
+.gj-strip:is([data-voice='read'], [data-voice='dictate']) {
 	background: var(--gj-surface-high);
-	border-radius: var(--gj-radius-m) 0 0 var(--gj-radius-m);
-	box-shadow: var(--gj-shadow);
-	display: flex;
-	flex-direction: column;
-	gap: var(--gj-space-2);
-	inset-inline-end: 0;
-	padding: var(--gj-space-3) 5px var(--gj-space-3) 7px;
-	position: absolute;
-	top: 84px;
 }
 
-.gj-edge-quiet {
-	background: var(--gj-border-strong);
-	border-radius: 0 3px 3px 0;
-	height: 40px;
-	inset-inline-start: 0;
-	position: absolute;
-	top: 88px;
-	width: 3px;
+.gj-strip:is([data-state='hold'], [data-state='paused']) :is(.gj-strip-state, .gj-strip-id > .gj-ico:first-child),
+.gj-strip:is([data-voice='read'], [data-voice='dictate']) :is(.gj-strip-state, .gj-strip-id > .gj-ico:first-child) {
+	color: var(--gj-text-muted);
+}
+
+.gj-strip:is([data-state='hold'], [data-state='paused']) .gj-strip-line {
+	color: var(--gj-text-muted);
+}
+
+.gj-strip[data-voice='dictate'] .gj-strip-id > .gj-ico:first-child {
+	color: var(--gj-error);
+}
+
+.gj-strip:is([data-voice='read'], [data-voice='dictate']) .gj-end {
+	background: var(--gj-accent);
+	color: var(--gj-on-accent);
+}
+
+/* What is being said, under the line's name: part of the strip, one line, only while something is said. */
+.gj-caption[data-strip] {
+	background: linear-gradient(var(--gj-call-soft), var(--gj-call-soft)), var(--gj-surface);
+	border-bottom: 0;
+	font-family: var(--gj-font-ui);
+	margin-top: -1px;
+	padding: 0 var(--gj-space-5) var(--gj-space-3) calc(var(--gj-space-5) + var(--gj-icon-s) + var(--gj-space-3));
+}
+
+.gj-strip[data-voice='dictate'] + .gj-caption[data-strip] {
+	background: var(--gj-surface-high);
 }
 
 /* A frame: one state of a bar or a screen, on the gallery's spec pages. */
@@ -1259,7 +1319,7 @@ html:has(.gj-page) {
 	background: var(--gj-term-bg);
 	color: var(--gj-term-fg);
 	font-family: var(--gj-font-mono);
-	font-size: var(--gj-text-2xs);
+	font-size: 11px;
 	line-height: 1.4;
 	margin: 0;
 	overflow: hidden;
@@ -1289,14 +1349,20 @@ html:has(.gj-page) {
 	color: var(--gj-term-bg);
 }
 
+/*
+ * The key rail: one row of ten equal keys on the same grid as the keyboard's ten-key rows (same side
+ * padding, same gap), so a rail key is as wide as the letter under it. Key sizes are px, not rem: the rail
+ * follows the keyboard, not the text size.
+ */
 .gj-rail {
 	background: var(--gj-surface);
 	border-top: 1px solid var(--gj-border);
 	display: grid;
-	gap: var(--gj-space-2);
-	grid-auto-columns: 1fr;
+	gap: var(--gj-rail-gap);
+	grid-auto-columns: minmax(0, 1fr);
 	grid-auto-flow: column;
-	padding: 6px;
+	padding: 6px var(--gj-rail-pad);
+	position: relative;
 }
 
 .gj-key {
@@ -1305,158 +1371,988 @@ html:has(.gj-page) {
 	color: var(--gj-text);
 	display: grid;
 	font-family: var(--gj-font-mono);
-	font-size: var(--gj-text-sm);
-	height: var(--gj-touch);
+	font-size: 11px;
+	height: var(--gj-key);
+	letter-spacing: -0.02em;
+	min-width: 0;
 	place-items: center;
 	position: relative;
 	text-align: center;
+	width: 100%;
 }
 
 .gj-key:active {
 	background: var(--gj-border-strong);
 }
 
-/* What a hold or a double tap gives, in the key's corner. */
-.gj-key-hint {
-	color: var(--gj-text-faint);
-	font-size: 9px;
-	inset-inline-end: 4px;
-	line-height: 1;
+/* A latch is quiet until set, so the keys that type stand out. */
+.gj-key[data-latchkey] {
+	background: none;
+	box-shadow: inset 0 0 0 1px var(--gj-border);
+	color: var(--gj-text-muted);
+}
+
+/* Set for the next key: outlined, with a dot. Locked: filled, with a bar. Shape says it, not only colour. */
+.gj-key[data-latch]::after {
+	background: currentColor;
+	border-radius: 2px;
+	bottom: 6px;
+	content: '';
+	height: 3px;
 	position: absolute;
-	top: 3px;
+	width: 3px;
 }
 
 .gj-key[data-latch='once'] {
 	box-shadow: inset 0 0 0 1.5px var(--gj-accent);
-}
-
-.gj-key[data-latch='locked'],
-.gj-key[data-held] {
-	background: var(--gj-accent);
-	color: var(--gj-on-accent);
-}
-
-/*
- * The direction key's keys: a cross of cells with the key in the middle. `zones` is the labelled drawing,
- * `drag` is what shows over the terminal while the key is held and dragged, `pinned` is the same keys as
- * buttons after a tap.
- */
-.gj-dir {
-	--cell: 42px;
-	display: grid;
-	font-family: var(--gj-font-ui);
-	gap: 3px;
-	grid-template-columns: repeat(7, var(--cell));
-	grid-template-rows: repeat(9, var(--cell));
-	justify-content: center;
-	white-space: normal;
-}
-
-.gj-dir-cell {
-	align-content: center;
-	background: var(--gj-surface-high);
-	border-radius: var(--gj-radius-s);
-	color: var(--gj-text-muted);
-	display: grid;
-	font-size: 9px;
-	gap: 1px;
-	justify-items: center;
-	line-height: 1.1;
-	text-align: center;
-}
-
-.gj-dir-word {
-	font-family: var(--gj-font-mono);
-	font-size: var(--gj-text-2xs);
-}
-
-.gj-dir-cell[data-zone='tap'] {
 	color: var(--gj-text);
 }
 
-.gj-dir-cell[data-zone='hold'] {
-	background: none;
-	box-shadow: inset 0 0 0 1px var(--gj-border-strong);
-	color: var(--gj-text-muted);
-}
-
-.gj-dir-cell[data-zone='jump'] {
-	background: var(--gj-accent-soft);
-	color: var(--gj-text);
-}
-
-/* Page and Home/End go to the program like any key; the tint only says "these move the conversation". */
-.gj-dir-cell[data-zone='page'],
-.gj-dir-cell[data-zone='far'] {
-	background: var(--gj-working-soft);
-	color: var(--gj-working);
-}
-
-.gj-dir-cell[data-zone='far'] {
-	box-shadow: inset 0 0 0 1px var(--gj-working);
-}
-
-.gj-dir-cell[data-zone='key'] {
-	background: var(--gj-accent);
-	border-radius: 50%;
-	color: var(--gj-on-accent);
-}
-
-.gj-dir-cell[data-active] {
+.gj-key[data-latch='locked'] {
 	background: var(--gj-accent);
 	box-shadow: none;
 	color: var(--gj-on-accent);
 }
 
-/* Over the terminal, lifted clear of the thumb and the rail. */
-.gj-dir:is([data-mode='drag'], [data-mode='pinned']) {
-	background: color-mix(in srgb, var(--gj-surface-raised) 94%, transparent);
-	border: 1px solid var(--gj-border);
-	border-radius: var(--gj-radius-l);
-	bottom: var(--gj-space-3);
+.gj-key[data-latch='locked']::after {
+	width: 12px;
+}
+
+/* The one key that acts. */
+.gj-key[data-enter] {
+	background: var(--gj-border-strong);
+}
+
+.gj-key[data-held] {
+	background: var(--gj-accent);
+	color: var(--gj-on-accent);
+}
+
+/* The keyboard key while the keyboard is up. */
+.gj-key[data-on] {
+	box-shadow: inset 0 -2px 0 var(--gj-accent);
+}
+
+/* A key that types a character shows it at reading size. */
+.gj-key[data-char] {
+	font-size: 15px;
+}
+
+/* Three dots in the corner: hold this key for more. */
+.gj-key-more {
+	background: radial-gradient(circle, currentColor 1px, transparent 1.3px) 0 0 / 4px 4px;
+	height: 4px;
+	inset-inline-end: 4px;
+	opacity: 0.55;
+	position: absolute;
+	top: 4px;
+	width: 12px;
+}
+
+.gj-dpad {
+	fill: currentColor;
+	stroke: none;
+}
+
+/* The slot of a key that opens something over the rail: what opens is placed from the key itself. */
+.gj-dirslot {
+	display: grid;
+	min-width: 0;
+	position: relative;
+}
+
+/* Held /: the characters that have no key, in a row above it. Slide to one and let go. */
+.gj-pop {
+	background: var(--gj-surface-raised);
+	border: 1px solid var(--gj-border-strong);
+	border-radius: var(--gj-radius-m);
+	bottom: calc(100% + 10px);
 	box-shadow: var(--gj-shadow);
-	inset-inline-end: var(--gj-space-3);
-	padding: var(--gj-space-3);
+	display: flex;
+	gap: var(--gj-rail-gap);
+	inset-inline-start: 50%;
+	padding: 5px;
+	position: absolute;
+	transform: translateX(-50%);
+	z-index: 4;
+}
+
+.gj-pop > b {
+	border-radius: var(--gj-radius-s);
+	display: grid;
+	font-family: var(--gj-font-mono);
+	font-size: 17px;
+	font-weight: var(--gj-weight-normal);
+	height: var(--gj-key);
+	place-items: center;
+	width: 40px;
+}
+
+.gj-pop > b:first-child {
+	background: var(--gj-accent);
+	color: var(--gj-on-accent);
+}
+
+/* The two ways out that were weighed: a row that scrolls, and a second row behind a key. */
+.gj-rail[data-flow='scroll'] {
+	display: flex;
+}
+
+.gj-rail-scroll,
+.gj-rail-pin {
+	display: flex;
+	gap: var(--gj-rail-gap);
+}
+
+.gj-rail-scroll {
+	flex: 1;
+	mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
+	min-width: 0;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.gj-rail[data-flow='scroll'] :is(.gj-key, .gj-dirslot) {
+	flex: none;
+	width: 44px;
+}
+
+.gj-rail[data-flow='second'] {
+	background: var(--gj-canvas);
+}
+
+/*
+ * The direction key's cross (design 08): three rows of plain keys with the key in the middle.
+ *   PgUp   ↑   Home
+ *    ⇤  ←  ●  →  ⇥
+ *   PgDn   ↓   End
+ * `data-place`: around (keyboard up: the middle lies on the rail key, the bottom row over the keyboard) or
+ * above (keyboard down: the whole cross stands on the rail). `data-mode`: pinned (tapped open) or drag (held).
+ */
+.gj-dir {
+	--cell: var(--gj-touch);
+	background: var(--gj-surface-raised);
+	border: 1px solid var(--gj-border-strong);
+	border-radius: calc(var(--gj-radius-s) + 6px);
+	box-shadow: var(--gj-shadow);
+	display: grid;
+	gap: var(--gj-rail-gap);
+	grid-auto-rows: var(--cell);
+	grid-template-columns: repeat(5, var(--cell));
+	inset-inline-start: 50%;
+	padding: 5px;
+	position: absolute;
+	z-index: 4;
+}
+
+.gj-dir[data-place='around'] {
+	top: 50%;
+	transform: translate(-50%, -50%);
+}
+
+.gj-dir[data-place='above'] {
+	bottom: calc(100% + 14px);
+	transform: translateX(-50%);
+}
+
+.gj-dir-key {
+	appearance: none;
+	background: var(--gj-surface-high);
+	border: 0;
+	border-radius: var(--gj-radius-s);
+	color: var(--gj-text);
+	cursor: pointer;
+	display: grid;
+	font-family: var(--gj-font-mono);
+	font-size: 11px;
+	letter-spacing: -0.02em;
+	margin: 0;
+	padding: 0;
+	place-items: center;
+	position: relative;
+}
+
+/* Near is the cursor, the sides are the conversation: the arrows are the bright keys, the rest step back. */
+.gj-dir-key:is([data-word], [data-k='bol'], [data-k='eol']) {
+	background: none;
+	box-shadow: inset 0 0 0 1px var(--gj-border);
+	color: var(--gj-text-muted);
+}
+
+.gj-dir-key[data-k='mid'] {
+	background: var(--gj-accent);
+	border-radius: 50%;
+	color: var(--gj-on-accent);
+	margin: 3px;
+}
+
+/* While held, the middle is only where the finger came from. */
+.gj-dir[data-mode='drag'] .gj-dir-key[data-k='mid'] {
+	background: none;
+	box-shadow: inset 0 0 0 1.5px var(--gj-accent);
+	color: var(--gj-text);
+}
+
+.gj-dir-key[data-active] {
+	background: var(--gj-accent);
+	box-shadow: none;
+	color: var(--gj-on-accent);
+}
+
+/* It repeats while the finger stays. */
+.gj-dir-key[data-active]::after {
+	animation: gj-repeat 0.5s var(--gj-ease) infinite;
+	border-radius: inherit;
+	box-shadow: 0 0 0 1.5px var(--gj-accent);
+	content: '';
+	inset: 0;
 	position: absolute;
 }
 
-.gj-dir[data-mode='drag'] {
-	--cell: 28px;
+@keyframes gj-repeat {
+	to {
+		inset: -5px;
+		opacity: 0;
+	}
 }
 
-.gj-dir[data-mode='drag'] .gj-dir-word {
-	font-size: 9px;
+/* Where the finger is, in the drawings only. */
+.gj-thumb {
+	background: color-mix(in srgb, var(--gj-text) 16%, transparent);
+	border: 1.5px solid color-mix(in srgb, var(--gj-text) 45%, transparent);
+	border-radius: 50%;
+	height: 54px;
+	pointer-events: none;
+	position: absolute;
+	width: 54px;
+	z-index: 5;
 }
 
-/* Tapped open: every key a button of touch size. */
-.gj-dir[data-mode='pinned'] {
-	--cell: var(--gj-touch);
-	gap: var(--gj-space-2);
-	grid-template-columns: repeat(5, var(--cell));
-	grid-template-rows: repeat(7, var(--cell));
+/* On ←: the second cell of the middle row, a little low, as a thumb lands. */
+.gj-thumb[data-at='left'] {
+	inset-inline-start: calc(5px + var(--cell) * 1.5 + var(--gj-rail-gap) - 27px + 4px);
+	top: calc(5px + var(--cell) * 1.5 + var(--gj-rail-gap) - 27px + 10px);
+}
+
+/* Keyboard down: the finger is still by the rail, one key up and to the left of where it landed. */
+.gj-thumb[data-at='off-pgup'] {
+	inset-inline-start: calc(50% - 27px - 46px);
+	top: calc(100% + 14px + 6px + var(--gj-key) / 2 - 27px - 34px);
+}
+
+/* The system keyboard, drawn only to stand under the rail. */
+.gj-kb {
+	background: var(--gj-canvas);
+	display: grid;
+	gap: 8px;
+	padding: 6px var(--gj-rail-pad) 18px;
+}
+
+.gj-kb-row {
+	display: flex;
+	gap: var(--gj-rail-gap);
+}
+
+.gj-kb-in {
+	padding-inline: 5%;
+}
+
+.gj-kb-row > i {
+	background: var(--gj-surface-raised);
+	border-radius: 6px;
+	color: var(--gj-text);
+	display: grid;
+	flex: 1;
+	font-size: 17px;
+	font-style: normal;
+	height: 42px;
+	min-width: 0;
+	place-items: center;
+}
+
+.gj-kb-row > i[data-wide] {
+	background: var(--gj-surface-high);
+	color: var(--gj-text-muted);
+	flex: 1.55;
+	font-size: 12px;
+}
+
+.gj-kb-row > i[data-wide='space'] {
+	background: var(--gj-surface-raised);
+	flex: 5.4;
+}
+
+.gj-kb-row > i[data-wide='shift']::before {
+	content: '⇧';
+	font-size: 17px;
+}
+
+.gj-kb-row > i[data-wide='back']::before {
+	content: '⌫';
+	font-size: 15px;
+}
+
+.gj-kb-row > i[data-wide='sym']::before {
+	content: '?123';
+}
+
+.gj-kb-row > i[data-wide='enter'] {
+	background: var(--gj-border-strong);
+	color: var(--gj-text);
+}
+
+.gj-kb-row > i[data-wide='enter']::before {
+	content: '↵';
+	font-size: 17px;
+}
+
+/* A frame at a phone's real width: 412 (the page's own) and 360. */
+.gj-frame[data-w] {
+	border: 0;
+	border-radius: 0;
+	box-shadow: 0 0 0 1px var(--gj-border);
+	margin-inline: auto;
+	max-width: 100%;
+}
+
+.gj-frame[data-w='412'] {
+	width: 412px;
+}
+
+.gj-frame[data-w='360'] {
+	width: 360px;
+}
+
+.gj-frame[data-bare] {
+	margin-bottom: var(--gj-space-3);
+}
+
+.gj-frame[data-bare] > .gj-rail:first-child {
+	border-top: 0;
 }
 
 .gj-legend {
 	color: var(--gj-text-muted);
 	display: grid;
 	font-size: var(--gj-text-sm);
-	gap: var(--gj-space-3);
+	gap: var(--gj-space-3) var(--gj-space-4);
 	grid-template-columns: auto 1fr;
 	margin: 0;
-	padding: var(--gj-space-4) var(--gj-space-5);
+	padding: var(--gj-space-2) var(--gj-space-5) var(--gj-space-5);
 }
 
 .gj-legend dt {
 	align-self: start;
+	color: var(--gj-text);
 }
 
 .gj-legend dd {
 	margin: 0;
 }
 
-.gj-legend .gj-dir-cell {
-	height: 26px;
-	width: 26px;
+.gj-legend code {
+	background: var(--gj-surface-high);
+	border-radius: var(--gj-radius-xs);
+	color: var(--gj-text);
+	font-family: var(--gj-font-mono);
+	padding: 0 4px;
+}
+
+.gj-legend[data-wide] dt {
+	align-items: center;
+	display: flex;
+	font-weight: var(--gj-weight-medium);
+	gap: var(--gj-space-3);
+}
+
+/* Switch, stepper ---------------------------------------------------------------------------------- */
+.gj-switch {
+	appearance: none;
+	background: var(--gj-surface-high);
+	border: 0;
+	border-radius: var(--gj-radius-pill);
+	box-shadow: inset 0 0 0 1px var(--gj-border-strong);
+	cursor: pointer;
+	flex: none;
+	height: 28px;
+	margin: 0;
+	padding: 0;
+	position: relative;
+	transition: background var(--gj-dur) var(--gj-ease);
+	width: 48px;
+}
+
+.gj-switch::after {
+	content: '';
+	inset: -8px -4px;
+	position: absolute;
+}
+
+.gj-switch > i {
+	background: var(--gj-text-muted);
+	border-radius: 50%;
+	height: 18px;
+	inset-inline-start: 5px;
+	position: absolute;
+	top: 5px;
+	transition: transform var(--gj-dur) var(--gj-ease);
+	width: 18px;
+}
+
+.gj-switch[aria-checked='true'] {
+	background: var(--gj-accent);
+	box-shadow: none;
+}
+
+.gj-switch[aria-checked='true'] > i {
+	background: var(--gj-on-accent);
+	transform: translateX(20px);
+}
+
+.gj-stepper {
+	align-items: center;
+	border: 1px solid var(--gj-border);
+	border-radius: var(--gj-radius-m);
+	display: flex;
+	flex: none;
+}
+
+.gj-stepper > button {
+	appearance: none;
+	background: none;
+	border: 0;
+	color: var(--gj-text);
+	cursor: pointer;
+	display: grid;
+	height: 38px;
+	place-items: center;
+	width: 40px;
+}
+
+.gj-stepper > b {
+	font-variant-numeric: tabular-nums;
+	font-weight: var(--gj-weight-medium);
+	min-width: 26px;
+	text-align: center;
+}
+
+/* Settings --------------------------------------------------------------------------------------- */
+.gj-set {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+}
+
+.gj-set-head {
+	align-items: center;
+	display: flex;
+	gap: var(--gj-space-2);
+	min-height: var(--gj-bar);
+	padding-inline: var(--gj-space-2) var(--gj-space-5);
+}
+
+.gj-set-head > .gj-iconbtn {
+	color: var(--gj-text);
+}
+
+.gj-set-body {
+	padding: 0 var(--gj-space-4) var(--gj-space-8);
+}
+
+.gj-set-h {
+	color: var(--gj-text-muted);
+	font-size: var(--gj-text-xs);
+	font-weight: var(--gj-weight-bold);
+	letter-spacing: 0.05em;
+	margin: var(--gj-space-6) var(--gj-space-3) var(--gj-space-3);
+	text-transform: uppercase;
+}
+
+.gj-set-card {
+	background: var(--gj-surface);
+	border: 1px solid var(--gj-border);
+	border-radius: var(--gj-radius-l);
+	overflow: hidden;
+}
+
+.gj-set-card[data-master] {
+	background: var(--gj-surface-raised);
+}
+
+.gj-set-row {
+	align-items: center;
+	color: inherit;
+	display: flex;
+	gap: var(--gj-space-4);
+	min-height: 56px;
+	padding: 10px var(--gj-space-5);
+	text-decoration: none;
+}
+
+.gj-set-row + .gj-set-row,
+.gj-set-preview {
+	border-top: 1px solid var(--gj-border);
+}
+
+.gj-set-row[data-stack] {
+	align-items: stretch;
+	flex-direction: column;
+	gap: 10px;
+	padding-block: var(--gj-space-4);
+}
+
+.gj-set-row[data-off],
+.gj-set-body[data-muted] .gj-set-dim {
+	opacity: 0.4;
+	pointer-events: none;
+}
+
+.gj-set-text {
+	display: grid;
+	flex: 1;
+	gap: 2px;
+	min-width: 0;
+}
+
+.gj-set-name {
+	align-items: center;
+	display: flex;
+	gap: var(--gj-space-3);
+	line-height: var(--gj-leading-tight);
+}
+
+.gj-set-sub {
+	color: var(--gj-text-muted);
+	font-size: var(--gj-text-sm);
+	line-height: 1.35;
+}
+
+.gj-set-value {
+	color: var(--gj-text-muted);
+	flex: none;
+	font-size: var(--gj-text-sm);
+}
+
+.gj-set-row > .gj-ico:last-child {
+	color: var(--gj-text-faint);
+	margin-inline-start: calc(var(--gj-space-3) * -1);
+}
+
+.gj-set-foot {
+	color: var(--gj-text-faint);
+	font-size: var(--gj-text-xs);
+	line-height: 1.4;
+	margin: var(--gj-space-3) var(--gj-space-3) 0;
+}
+
+.gj-set-kind {
+	align-items: center;
+	display: inline-flex;
+	gap: var(--gj-space-3);
+}
+
+.gj-set-kind > .gj-mark {
+	color: var(--gj-text-muted);
+}
+
+.gj-set-mono {
+	color: var(--gj-text-muted);
+	font-family: var(--gj-font-mono);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gj-set-dot {
+	background: var(--gj-idle);
+	border-radius: 50%;
+	display: inline-block;
+	flex: none;
+	height: 8px;
+	width: 8px;
+}
+
+.gj-set-dot[data-state='blocked'] {
+	background: var(--gj-blocked);
+}
+
+.gj-set-dot[data-state='error'] {
+	background: var(--gj-error);
+}
+
+.gj-set-dot[data-state='done'] {
+	background: var(--gj-done);
+}
+
+.gj-set-dot[data-state='call'] {
+	background: var(--gj-call);
+}
+
+.gj-set-preview {
+	pointer-events: none;
+}
+
+/* A segmented control inside a row. */
+.gj-seg[data-inline] {
+	flex: none;
+	margin: 0;
+}
+
+.gj-seg[data-inline] > button {
+	height: 34px;
+	padding: 0 var(--gj-space-4);
+}
+
+/* Text size: five stops on a line. */
+.gj-scale {
+	align-items: center;
+	color: var(--gj-text-muted);
+	display: flex;
+	gap: var(--gj-space-4);
+	line-height: 1;
+}
+
+.gj-scale-track {
+	align-items: center;
+	display: flex;
+	flex: 1;
+	justify-content: space-between;
+	position: relative;
+}
+
+.gj-scale-track::before {
+	background: var(--gj-border-strong);
+	content: '';
+	height: 2px;
+	inset-inline: 14px;
+	position: absolute;
+}
+
+.gj-scale-track > button {
+	appearance: none;
+	background: none;
+	border: 0;
+	cursor: pointer;
+	display: grid;
+	height: 36px;
+	padding: 0;
+	place-items: center;
+	position: relative;
+	width: 28px;
+}
+
+.gj-scale-track i {
+	background: var(--gj-border-strong);
+	border-radius: 50%;
+	box-shadow: 0 0 0 3px var(--gj-surface);
+	height: 8px;
+	width: 8px;
+}
+
+.gj-scale-track [aria-pressed='true'] i {
+	background: var(--gj-accent);
+	height: 20px;
+	width: 20px;
+}
+
+/* The four state indicators, each shown on the same waiting agent. */
+.gj-tiles {
+	display: grid;
+	gap: var(--gj-space-3);
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.gj-tile {
+	appearance: none;
+	background: none;
+	border: 1px solid var(--gj-border);
+	border-radius: var(--gj-radius-m);
+	color: var(--gj-text-muted);
+	cursor: pointer;
+	display: grid;
+	font: inherit;
+	font-size: var(--gj-text-xs);
+	gap: var(--gj-space-2);
+	justify-items: center;
+	padding: var(--gj-space-3) 0;
+}
+
+.gj-tile[aria-pressed='true'] {
+	border-color: var(--gj-accent);
+	box-shadow: inset 0 0 0 1px var(--gj-accent);
+	color: var(--gj-text);
+}
+
+.gj-tile-demo {
+	align-items: center;
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	height: 56px;
+	justify-content: center;
+	pointer-events: none;
+}
+
+.gj-tile[data-ind='edge'] .gj-row {
+	border-radius: var(--gj-radius-xs);
+	padding: 5px 10px 5px 14px;
+}
+
+.gj-tile[data-ind='tag'] .gj-avatar {
+	height: var(--gj-avatar-s);
+	width: var(--gj-avatar-s);
+}
+
+/* Panels: the bell, and the word that says the phone is quiet by choice. */
+.gj-bell[aria-checked='true'] {
+	color: var(--gj-text);
+}
+
+.gj-bell[aria-checked='false'] {
+	color: var(--gj-text-faint);
+}
+
+.gj-quiet {
+	align-items: center;
+	color: var(--gj-text-faint);
+	display: inline-flex;
+	flex: none;
+	font-size: var(--gj-text-xs);
+	gap: var(--gj-space-2);
+	padding-inline-end: var(--gj-space-3);
+}
+
+/* Notifications (Android's, drawn) ---------------------------------------------------------------- */
+/* The shade: what stands behind a notification. `data-lock`: the lock screen. `data-over`: over the app. */
+.gj-shade {
+	background: var(--gj-canvas);
+	border: 1px solid var(--gj-border);
+	border-radius: var(--gj-radius-xl);
+	display: grid;
+	gap: var(--gj-space-3);
+	margin: 0 var(--gj-space-4) var(--gj-space-5);
+	padding: var(--gj-space-3);
+}
+
+.gj-shade[data-lock]::before {
+	color: var(--gj-text);
+	content: '09:41';
+	font-size: 52px;
+	font-weight: 300;
+	line-height: 1;
+	padding: var(--gj-space-6) 0 var(--gj-space-4);
+	text-align: center;
+}
+
+.gj-shade[data-over] {
+	background: linear-gradient(var(--gj-scrim), var(--gj-scrim)), repeating-linear-gradient(var(--gj-surface) 0 18px, var(--gj-surface-raised) 18px 20px);
+	padding-bottom: 56px;
+}
+
+.gj-note {
+	--tint: var(--gj-text-muted);
+	--tint-soft: var(--gj-surface-high);
+	background: var(--gj-surface-raised);
+	border-radius: var(--gj-radius-xl);
+	display: grid;
+	gap: var(--gj-space-3);
+	padding: 14px var(--gj-space-5);
+}
+
+.gj-note[data-state='blocked'] {
+	--tint: var(--gj-blocked);
+	--tint-soft: var(--gj-blocked-soft);
+}
+
+.gj-note[data-state='error'] {
+	--tint: var(--gj-error);
+	--tint-soft: var(--gj-error-soft);
+}
+
+.gj-note[data-state='done'] {
+	--tint: var(--gj-done);
+	--tint-soft: var(--gj-done-soft);
+}
+
+.gj-note[data-state='call'] {
+	--tint: var(--gj-call);
+	--tint-soft: var(--gj-call-soft);
+}
+
+.gj-note[data-headsup] {
+	box-shadow: var(--gj-shadow);
+}
+
+.gj-note-head {
+	align-items: center;
+	color: var(--gj-text-muted);
+	display: flex;
+	font-size: var(--gj-text-xs);
+	gap: 6px;
+	min-width: 0;
+}
+
+.gj-note-head > span {
+	white-space: nowrap;
+}
+
+.gj-note-head > span + span::before {
+	content: '·';
+	margin-inline-end: 6px;
+}
+
+.gj-note-head > span:first-of-type {
+	color: var(--tint);
+	font-weight: var(--gj-weight-medium);
+}
+
+.gj-note-app {
+	background: var(--tint);
+	border-radius: 50%;
+	fill: none;
+	flex: none;
+	height: 20px;
+	padding: 3px;
+	stroke: var(--gj-surface-raised);
+	stroke-linecap: round;
+	stroke-width: 2.6;
+	width: 20px;
+}
+
+.gj-note-head > .gj-ico {
+	background: var(--gj-surface-high);
+	border-radius: 50%;
+	height: 22px;
+	margin-inline-start: auto;
+	padding: 4px;
+	width: 22px;
+}
+
+.gj-note:not([data-collapsed]) > .gj-note-head > .gj-ico {
+	transform: rotate(180deg);
+}
+
+.gj-note-body {
+	align-items: center;
+	display: flex;
+	gap: var(--gj-space-4);
+}
+
+.gj-note-body:has(b:empty) {
+	display: none;
+}
+
+.gj-note-text {
+	display: grid;
+	flex: 1;
+	gap: 2px;
+	min-width: 0;
+}
+
+.gj-note-text > b {
+	font-weight: var(--gj-weight-bold);
+	line-height: var(--gj-leading-tight);
+}
+
+.gj-note-text > span {
+	color: var(--gj-text-muted);
+	font-size: var(--gj-text-sm);
+	line-height: 1.4;
+}
+
+.gj-note[data-collapsed] .gj-note-text > :is(b, span) {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gj-note-large {
+	flex: none;
+	padding: 4px;
+}
+
+.gj-note-actions {
+	display: flex;
+	gap: var(--gj-space-3);
+	padding-top: var(--gj-space-2);
+}
+
+.gj-note-actions > button {
+	appearance: none;
+	background: var(--gj-surface-high);
+	border: 0;
+	border-radius: var(--gj-radius-pill);
+	color: var(--gj-text);
+	cursor: pointer;
+	font: inherit;
+	font-size: var(--gj-text-sm);
+	font-weight: var(--gj-weight-medium);
+	height: 36px;
+	padding: 0 var(--gj-space-5);
+}
+
+.gj-note-actions > button[data-kind='primary'] {
+	background: var(--tint-soft);
+	color: var(--tint);
+}
+
+/* The permanent one has no state of its own: its first action is the call. */
+.gj-note[data-state=''] .gj-note-actions > button[data-kind='primary'] {
+	background: var(--gj-call-soft);
+	color: var(--gj-call);
+}
+
+.gj-note-actions > button[data-kind='danger'] {
+	background: var(--gj-hangup);
+	color: var(--gj-on-signal);
+}
+
+.gj-note-reply {
+	align-items: center;
+	background: var(--gj-surface-high);
+	border-radius: var(--gj-radius-pill);
+	display: flex;
+	font-size: var(--gj-text-sm);
+	height: 40px;
+	margin-top: var(--gj-space-2);
+	padding: 0 4px 0 var(--gj-space-5);
+}
+
+.gj-note-reply > .gj-caret {
+	animation: gj-breathe 1s steps(1) infinite;
+	background: var(--gj-text);
+	height: 1.2em;
+	margin-inline: 1px auto;
+	width: 1.5px;
+}
+
+.gj-note-reply > .gj-ico {
+	background: var(--gj-accent);
+	border-radius: 50%;
+	color: var(--gj-on-accent);
+	height: 32px;
+	padding: 8px;
+	width: 32px;
+}
+
+/* Bundled: one card, hairlines between. */
+.gj-note-group {
+	display: grid;
+	gap: 2px;
+}
+
+.gj-note-group > .gj-note {
+	border-radius: var(--gj-radius-xs);
+}
+
+.gj-note-group > .gj-note:first-child {
+	border-start-end-radius: var(--gj-radius-xl);
+	border-start-start-radius: var(--gj-radius-xl);
+}
+
+.gj-note-group > .gj-note:last-child {
+	border-end-end-radius: var(--gj-radius-xl);
+	border-end-start-radius: var(--gj-radius-xl);
 }
 
 /* Inside the phone app (?embed=1): the app's native frame gives the panel its edge, scrim and insets ---- */

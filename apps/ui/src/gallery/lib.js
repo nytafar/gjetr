@@ -1,11 +1,12 @@
 // Shared by the gallery pages: the page's choices (query string, remembered), the theme, the gallery's
-// own bar, and the two pieces every page draws: an agent row and the top bar.
+// own bar, and the pieces more than one page draws: an agent row, the top bar with its voice strip, a switch.
 import { agentMark, icon } from './icons.js';
 
 const query = new URLSearchParams(location.search);
-const KEEP = ['theme', 'ind', 'density'];
+// What the app keeps as settings; the gallery remembers them so every page follows the settings page.
+const KEEP = ['theme', 'ind', 'density', 'lines', 'notify', 'scale', 'preset', 'machine'];
 
-/** A choice: from the query string, else what was last picked (theme, indicator, density), else the default. */
+/** A choice: from the query string, else what was last picked (a setting), else the default. */
 export function pick(name, fallback) {
 	const fromQuery = query.get(name);
 	if (fromQuery !== null) return fromQuery;
@@ -34,11 +35,15 @@ export function setPick(name, value) {
 /** The page runs inside the phone app's WebView (`?embed=1`, set on <html> before the first paint). */
 export const embedded = () => document.documentElement.dataset.embed === '1';
 
-export const esc =(s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+export const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
+/** The theme's id is `natt` (night) or `dag` (day); `system` follows the device. */
 export function applyTheme() {
-	const theme = pick('theme', 'natt');
+	const chosen = pick('theme', 'natt');
+	const theme = chosen === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'dag' : 'natt') : chosen;
 	document.documentElement.dataset.theme = theme;
+	// Text scale: every size is rem, so one number on the root carries (the app sets the WebView's text zoom).
+	document.documentElement.style.fontSize = pick('scale', '100') === '100' ? '' : `${pick('scale', '100')}%`;
 	// The plugin's sheet keys a few rules on Obsidian's body classes.
 	document.body.classList.toggle('theme-dark', theme !== 'dag');
 	document.body.classList.toggle('theme-light', theme === 'dag');
@@ -60,8 +65,8 @@ export function galleryBar(title, choices, onChange) {
 	const draw = () => {
 		const theme = applyTheme();
 		el.innerHTML =
-			`<div class="gal-row"><a href="index.html">← galleri</a><span class="gal-title">${esc(title)}</span>` +
-			`<button class="gal-tab" data-theme-toggle>${theme === 'dag' ? 'dag ☀' : 'natt ☾'}</button></div>` +
+			`<div class="gal-row"><a href="index.html">← gallery</a><span class="gal-title">${esc(title)}</span>` +
+			`<button class="gal-tab" data-theme-toggle>${theme === 'dag' ? 'day ☀' : 'night ☾'}</button></div>` +
 			choices
 				.map(
 					(c) =>
@@ -77,28 +82,29 @@ export function galleryBar(title, choices, onChange) {
 	el.addEventListener('click', (e) => {
 		const t = e.target.closest('button');
 		if (!t) return;
-		if (t.dataset.themeToggle !== undefined) setPick('theme', pick('theme', 'natt') === 'dag' ? 'natt' : 'dag');
+		if (t.dataset.themeToggle !== undefined) setPick('theme', applyTheme() === 'dag' ? 'natt' : 'dag');
 		else if (t.dataset.choice) setPick(t.dataset.choice, t.dataset.value);
 		draw();
 		onChange?.();
 	});
 	draw();
+	return draw;
 }
 
-/** The two choices the row page makes and the list pages follow. */
+/** The two row choices that are settings in the app: the row and settings pages make them, the lists follow. */
 export const rowChoices = () => [
-	{ name: 'ind', label: 'tilstand', options: [['ring', 'ring'], ['dot', 'prikk'], ['edge', 'kant'], ['tag', 'merke']], value: () => pick('ind', 'ring') },
-	{ name: 'density', label: 'tetthet', options: [['roomy', 'romslig'], ['tight', 'tett']], value: () => pick('density', 'roomy') },
+	{ name: 'ind', label: 'indicator', options: [['ring', 'ring'], ['dot', 'dot'], ['edge', 'edge'], ['tag', 'tag']], value: () => pick('ind', 'ring') },
+	{ name: 'density', label: 'density', options: [['roomy', 'roomy'], ['tight', 'compact']], value: () => pick('density', 'roomy') },
 ];
 
 export function fmtAge(min) {
-	if (min < 1) return 'nå';
+	if (min < 1) return 'now';
 	if (min < 60) return `${min} m`;
-	if (min < 1440) return `${Math.round(min / 60)} t`;
+	if (min < 1440) return `${Math.round(min / 60)} h`;
 	return `${Math.round(min / 1440)} d`;
 }
 
-const TAG = { blocked: 'Venter', done: 'Ferdig', working: 'Jobber', error: 'Feil', idle: '' };
+const TAG = { blocked: 'Waiting', done: 'Done', working: 'Working', error: 'Error', idle: '' };
 
 /** Where an agent is, for the second line. */
 export function whereOf(agent) {
@@ -115,6 +121,10 @@ function avatar(agent) {
 	);
 }
 
+/** Only the agent's mark in its state (ring, dot…): the top bar, a notification, a settings tile. */
+export const ringAvatar = (agent) =>
+	`<span class="gj-row" data-state="${agent.state}"${agent.progress ? ` data-progress style="--p:${(agent.progress[0] / agent.progress[1]).toFixed(3)}"` : ''}>${avatar(agent)}</span>`;
+
 /**
  * One agent row. `opts.machine`: show the machine (only under all machines). `opts.child`: drawn under its
  * parent. `opts.parentName`: the parent is elsewhere in the list, so name it. `opts.where`: false leaves the
@@ -124,7 +134,7 @@ export function row(agent, opts = {}) {
 	const state = agent.state;
 	const p = agent.progress ? agent.progress[0] / agent.progress[1] : null;
 	let sub;
-	if (agent.offline) sub = `${icon('wifi-off', 'xs')}<span>utilgjengelig · sist sett ${fmtAge(agent.min)}</span>`;
+	if (agent.offline) sub = `${icon('wifi-off', 'xs')}<span>unreachable · last seen ${fmtAge(agent.min)} ago</span>`;
 	else if (state === 'blocked') sub = `${icon(agent.kind === 'question' ? 'circle-help' : 'shield-alert', 'xs')}<span>${esc(agent.msg)}</span>`;
 	else if (state === 'error') sub = `${icon('triangle-alert', 'xs')}<span>${esc(agent.msg)}</span>`;
 	else {
@@ -168,40 +178,73 @@ export function counts(agents) {
 	return (blocked ? `<span class="gj-n" data-state="blocked">${blocked}</span>` : '') + (done ? `<span class="gj-n" data-state="done">${done}</span>` : '');
 }
 
-// In the one-line bar the pill is short (the name of the line is in the caption and on the call screen);
-// the strip of the two-line bar has room for it.
-const CALL_TEXT = { ringing: 'Ringer', live: '02:14', muted: '02:14', parked: 'Parkert' };
-const STRIP_TEXT = { ringing: 'Ringer CoS …', live: 'CoS · 02:14', muted: 'CoS · 02:14 · dempet', parked: 'Parkert · venter på design runde 1' };
-const CALL_ICON = { ringing: 'phone', live: 'audio-lines', muted: 'mic-off', parked: 'pause' };
-export const CAPTION = '<b>CoS:</b> Tre venter på deg. Den første er en tillatelse i gjetr-live.';
+// Voice ----------------------------------------------------------------------------------------------
+// The strip is for voice in general. Today that is the live call; reading aloud and dictation come later
+// and use the same strip, so a voice session is { mode, state, line, time, caption } and not "the call".
+const VOICE_WORD = {
+	ringing: 'Ringing…', listening: 'Listening', speaking: 'Speaking', muted: 'Muted', hold: 'On hold',
+	reading: 'Reading aloud', paused: 'Paused', dictating: 'Dictating',
+};
+/** Five bars that move while someone speaks or is heard, and stand still otherwise. */
+const LEVELS = '<span class="gj-levels" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>';
+const VOICE_LEAD = { ringing: 'phone', hold: 'pause', paused: 'pause', reading: 'volume-2', dictating: 'mic' };
+const lead = (state) => (VOICE_LEAD[state] ? icon(VOICE_LEAD[state], 's') : LEVELS);
+const stripBtn = (label, ico, attrs = '') => `<button class="gj-iconbtn" aria-label="${label}"${attrs}>${icon(ico, 's')}</button>`;
+const endBtn = (label = 'Hang up', ico = 'phone-off') => `<button class="gj-end" aria-label="${label}">${icon(ico, 'xs')}</button>`;
 
 /**
- * The top bar. `variant`: 'one' (one bar, the call lives in it), 'two' (the call has its own strip above),
- * 'edge' (one bar, and what waits sits on the screen's edge). `view`: what the middle shows now; the
- * toggle shows the other. `call`: null | ringing | live | muted | parked.
+ * The voice strip: what is on the line, its state, the time and the controls, each always in the same
+ * place. `voice.elsewhere`: the line is not what the middle shows, so the strip is also the way to it.
  */
-export function topBar({ agent, variant = 'one', view = 'native', call = null, waiting = '', caption = false }) {
-	const id =
-		`<span class="gj-bar-id" data-ind="ring"><span class="gj-row" data-state="${agent.state}"${agent.progress ? ` data-progress style="--p:${(agent.progress[0] / agent.progress[1]).toFixed(3)}"` : ''}>${avatar(agent)}</span>` +
-		`<span class="gj-bar-titles"><span class="gj-bar-title">${esc(agent.name)}</span><span class="gj-bar-sub">${esc(`${agent.machine} · ${whereOf(agent)}`)}</span></span></span>`;
-	const toggle = `<button class="gj-iconbtn" data-toggle-view aria-label="${view === 'native' ? 'Vis terminalen' : 'Vis native visning'}">${icon(view === 'native' ? 'square-terminal' : 'message-square-text')}</button>`;
-	const waitingPill = waiting && variant !== 'edge' ? `<button class="gj-waiting" aria-label="Åpne agentene">${waiting}</button>` : '';
-	const callEntry = `<button class="gj-callbtn" aria-label="Ring">${icon('phone', 's')}</button>`;
-
-	if (variant === 'two') {
-		const strip = call
-			? `<div class="gj-strip" data-call="${call}">${icon(CALL_ICON[call] === 'mic-off' ? 'audio-lines' : CALL_ICON[call], 's')}<span class="gj-strip-line">${STRIP_TEXT[call]}</span>` +
-				(call === 'parked'
-					? `<button class="gj-iconbtn" aria-label="Snakk nå">${icon('mic', 's')}</button>`
-					: `<button class="gj-iconbtn gj-mute" aria-label="Demp">${icon(call === 'muted' ? 'mic-off' : 'mic', 's')}</button><button class="gj-iconbtn" aria-label="Vent">${icon('pause', 's')}</button>`) +
-				`<button class="gj-end" aria-label="Legg på">${icon('phone-off', 'xs')}</button></div>` +
-				(caption ? `<div class="gj-caption">${CAPTION}</div>` : '')
-			: '';
-		return `${strip}<div class="gj-bar">${id}${waitingPill}${toggle}${call ? '' : callEntry}</div>`;
-	}
-
-	const callPart = call
-		? `<span class="gj-callpill" data-call="${call}">${icon(CALL_ICON[call], 's')}<span>${CALL_TEXT[call]}</span><button class="gj-end" aria-label="Legg på">${icon('phone-off', 'xs')}</button></span>`
-		: callEntry;
-	return `<div class="gj-bar">${id}${waitingPill}${toggle}${callPart}</div>` + (call && caption ? `<div class="gj-caption">${CAPTION}</div>` : '');
+export function voiceStrip(voice) {
+	const { mode = 'call', state, line, time = '', caption = '', elsewhere = false } = voice;
+	let controls;
+	if (mode === 'call') {
+		const off = state === 'ringing' ? ' disabled' : '';
+		controls =
+			stripBtn(state === 'muted' ? 'Unmute' : 'Mute', state === 'muted' ? 'mic-off' : 'mic', ` data-mute${off} aria-pressed="${String(state === 'muted')}"`) +
+			stripBtn(state === 'hold' ? 'Resume' : 'Hold', state === 'hold' ? 'play' : 'pause', ` data-hold${off} aria-pressed="${String(state === 'hold')}"`) +
+			endBtn();
+	} else if (mode === 'read') {
+		controls = stripBtn(state === 'paused' ? 'Resume' : 'Pause', state === 'paused' ? 'play' : 'pause') + endBtn('Stop reading', 'x');
+	} else controls = endBtn('Done dictating', 'check');
+	return (
+		`<div class="gj-strip" data-voice="${mode}" data-state="${state}">` +
+		`<button class="gj-strip-id" aria-label="${elsewhere ? `Go to ${esc(line)}` : 'Open the call screen'}">${lead(state)}` +
+		`<span class="gj-strip-line">${esc(line)}</span><span class="gj-strip-state">${VOICE_WORD[state]}</span>` +
+		(elsewhere ? icon('chevron-right', 'xs', 'gj-strip-go') : '') +
+		`</button><span class="gj-strip-time">${time}</span>${controls}</div>` +
+		(caption ? `<div class="gj-caption" data-strip>${caption}</div>` : '')
+	);
 }
+
+/**
+ * The top bar. `lines`: 'two' (the default: voice has its own strip above the bar) or 'one' (the setting:
+ * voice is a pill in the bar). `view`: what the middle shows now; the toggle shows the other.
+ * `voice`: null, or the voice session (see voiceStrip).
+ */
+export function topBar({ agent, lines = 'two', view = 'native', voice = null, waiting = '' }) {
+	const ring = ringAvatar(agent);
+	const where = agent.cos ? agent.note : `${agent.machine} · ${whereOf(agent)}`;
+	const id =
+		`<span class="gj-bar-id" data-ind="ring">${ring}` +
+		`<span class="gj-bar-titles"><span class="gj-bar-title">${esc(agent.name)}</span><span class="gj-bar-sub">${esc(where)}</span></span></span>`;
+	// The Chief of Staff has no terminal to switch to.
+	const toggle = agent.cos
+		? ''
+		: `<button class="gj-iconbtn" data-toggle-view aria-label="${view === 'native' ? 'Show the terminal' : 'Show the native view'}">${icon(view === 'native' ? 'square-terminal' : 'message-square-text')}</button>`;
+	const pill = waiting ? `<button class="gj-waiting" aria-label="Open agents">${waiting}</button>` : '';
+	const callEntry = `<button class="gj-callbtn" aria-label="Call">${icon('phone', 's')}</button>`;
+
+	if (lines === 'two') return `${voice ? voiceStrip(voice) : ''}<div class="gj-bar">${id}${pill}${toggle}${voice ? '' : callEntry}</div>`;
+
+	// One line: the pill holds the state (tap: mute), the time (tap: the call screen) and the way out.
+	const voicePart = voice
+		? `<span class="gj-callpill" data-voice="${voice.mode ?? 'call'}" data-state="${voice.state}">${voice.state === 'muted' ? icon('mic-off', 's') : lead(voice.state)}<span>${voice.state === 'ringing' || voice.state === 'hold' ? VOICE_WORD[voice.state].replace('…', '') : voice.time}</span>${endBtn()}</span>`
+		: callEntry;
+	return `<div class="gj-bar">${id}${pill}${toggle}${voicePart}</div>` + (voice?.caption ? `<div class="gj-caption">${voice.caption}</div>` : '');
+}
+
+/** A switch. Pages flip it themselves (a click on `[data-switch]`). */
+export const toggleSwitch = (on, label, name = '') =>
+	`<button class="gj-switch" role="switch" aria-checked="${String(Boolean(on))}" aria-label="${esc(label)}" data-switch="${name}"><i></i></button>`;

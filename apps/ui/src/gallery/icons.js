@@ -2,21 +2,21 @@
 // The agent marks for Claude Code and Codex are the Gjetr plugin's own (src/views/kindIcons.ts, ours, MIT):
 // plain geometry, not a vendor's logo.
 import {
-	ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, ArrowUpDown,
-	ArrowUpToLine, AudioLines, Bot, Check, ChevronDown, ChevronsDown, ChevronsUp, CircleHelp, CornerDownRight,
-	Keyboard, Layers, MessageSquareText, Mic, MicOff, Moon, Move, Pause, Phone, PhoneOff, Pin, Plus, Repeat,
-	Server, Settings, ShieldAlert, SquareTerminal, Sun, Terminal, TriangleAlert, WifiOff, X,
+	ArrowBigUp, ArrowDown, ArrowLeft, ArrowLeftToLine, ArrowRight, ArrowRightToLine, ArrowUp, AudioLines, Bell, BellOff,
+	Bot, Check, ChevronDown, ChevronRight, CircleHelp, CornerDownLeft, CornerDownRight, Ellipsis, Keyboard,
+	MessageSquareText, Mic, MicOff, Minus, Monitor, Moon, Move, Pause, Phone, PhoneOff, Pin, Play, Plus, Server, Settings,
+	ShieldAlert, SquareTerminal, Sun, Terminal, TriangleAlert, Volume2, WifiOff, X,
 } from 'lucide';
 
 const LINE = {
-	'arrow-down-to-line': ArrowDownToLine, 'arrow-left-to-line': ArrowLeftToLine, 'arrow-right-to-line': ArrowRightToLine,
-	'arrow-up-to-line': ArrowUpToLine, 'arrow-up': ArrowUp, 'arrow-down': ArrowDown, 'arrow-left': ArrowLeft,
-	'arrow-right': ArrowRight, 'arrow-up-down': ArrowUpDown, 'audio-lines': AudioLines, bot: Bot, check: Check,
-	'chevron-down': ChevronDown, 'chevrons-down': ChevronsDown, 'chevrons-up': ChevronsUp, 'circle-help': CircleHelp,
-	'corner-down-right': CornerDownRight, keyboard: Keyboard, layers: Layers, 'message-square-text': MessageSquareText,
-	mic: Mic, 'mic-off': MicOff, moon: Moon, move: Move, pause: Pause, phone: Phone, 'phone-off': PhoneOff, pin: Pin,
-	plus: Plus, repeat: Repeat, server: Server, settings: Settings, 'shield-alert': ShieldAlert,
-	'square-terminal': SquareTerminal, sun: Sun, terminal: Terminal, 'triangle-alert': TriangleAlert, 'wifi-off': WifiOff, x: X,
+	'arrow-big-up': ArrowBigUp, 'arrow-down': ArrowDown, 'arrow-left': ArrowLeft, 'arrow-left-to-line': ArrowLeftToLine,
+	'arrow-right': ArrowRight, 'arrow-right-to-line': ArrowRightToLine, 'arrow-up': ArrowUp, 'audio-lines': AudioLines,
+	bell: Bell, 'bell-off': BellOff, bot: Bot, check: Check, 'chevron-down': ChevronDown, 'chevron-right': ChevronRight,
+	'circle-help': CircleHelp, 'corner-down-left': CornerDownLeft, 'corner-down-right': CornerDownRight, ellipsis: Ellipsis,
+	keyboard: Keyboard, 'message-square-text': MessageSquareText, mic: Mic, 'mic-off': MicOff, minus: Minus,
+	monitor: Monitor, moon: Moon, move: Move, pause: Pause, phone: Phone, 'phone-off': PhoneOff, pin: Pin, play: Play,
+	plus: Plus, server: Server, settings: Settings, 'shield-alert': ShieldAlert, 'square-terminal': SquareTerminal,
+	sun: Sun, terminal: Terminal, 'triangle-alert': TriangleAlert, 'volume-2': Volume2, 'wifi-off': WifiOff, x: X,
 };
 
 const attrs = (a) => Object.entries(a).map(([k, v]) => `${k}="${v}"`).join(' ');
@@ -43,9 +43,9 @@ const CODEX =
 export const AGENT_KINDS = {
 	'claude-code': { label: 'Claude Code', mark: CLAUDE },
 	codex: { label: 'Codex', mark: CODEX },
-	cos: { label: 'Stabssjef', line: 'audio-lines' },
-	bash: { label: 'Skall', line: 'terminal' },
-	sh: { label: 'Skall', line: 'terminal' },
+	cos: { label: 'Chief of Staff', line: 'audio-lines' },
+	bash: { label: 'Shell', line: 'terminal' },
+	sh: { label: 'Shell', line: 'terminal' },
 };
 
 export function agentMark(kind) {

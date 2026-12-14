@@ -1,124 +1,150 @@
-// The terminal's chrome, as a drawing: the terminal itself stays the native libghostty view. What is
-// drawn is the one-row key rail and the direction key.
+// The terminal's chrome, as a drawing: the terminal itself stays the native libghostty view. What is drawn
+// is the one-row key rail and the direction key (design 08), at the two phone widths we care about.
 import { AGENTS, FOCUSED } from './fixture.js';
 import { icon } from './icons.js';
 import { counts, galleryBar, topBar } from './lib.js';
+import { cap, note } from './pages.js';
 
-const cap = (title, note = '') => `<div class="gal-cap"><b>${title}</b>${note ? ` · ${note}` : ''}</div>`;
+const TERM_LINES = [
+	'<span class="t-dim">&gt;</span> Draw the key rail on one row',
+	'',
+	'<span class="t-dim">●</span> I will start with the latches, since every other',
+	'  key depends on them.',
+	'',
+	'<span class="t-dim">●</span> <span class="t-green">Write</span>(apps/ui/src/gallery/terminal.js)',
+	'  <span class="t-dim">⎿  Wrote 214 lines</span>',
+	'',
+	'<span class="t-dim">●</span> <span class="t-green">Bash</span>(node build.mjs &amp;&amp; node shot.mjs)',
+	'  <span class="t-dim">⎿  wrote shots/08-terminal.png</span>',
+	'',
+	'<span class="t-blue">✻</span> Looking at the shots… <span class="t-dim">(1m 12s · ↑ 3.1k tokens)</span>',
+	'',
+	'<span class="t-dim">────────────────────────────────────────────────────</span>',
+	'<span class="t-dim">&gt;</span> and keep Enter on the rail<span class="t-cursor"> </span>',
+	'<span class="t-dim">────────────────────────────────────────────────────</span>',
+	'  <span class="t-dim">⏵⏵ accept edits on (shift+tab to cycle)</span>',
+];
+/** The terminal's last `rows` lines: with the keyboard up it is shorter, and it is never drawn over. */
+const screen = (rows) => `<pre class="gj-term" style="height:${rows * 15.4 + 16}px">${TERM_LINES.slice(-rows).join('\n')}</pre>`;
 
-const TERM_SCREEN =
-	'<span class="t-dim">╭────────────────────────────────────────────────╮</span>\n' +
-	'<span class="t-dim">│</span> <span class="t-amber">✻</span> Claude Code   <span class="t-dim">~/code/gjetr-live · round-1</span>    <span class="t-dim">│</span>\n' +
-	'<span class="t-dim">╰────────────────────────────────────────────────╯</span>\n\n' +
-	'<span class="t-dim">&gt;</span> Tegn agentlista i tre varianter\n\n' +
-	'<span class="t-dim">●</span> Jeg begynner med raden, siden alle tre listene\n  bruker den.\n\n' +
-	'<span class="t-dim">●</span> <span class="t-green">Write</span>(apps/ui/src/gallery/lists.js)\n  <span class="t-dim">⎿  Wrote 214 lines</span>\n\n' +
-	'<span class="t-dim">●</span> <span class="t-green">Bash</span>(node build.mjs &amp;&amp; node shot.mjs)\n  <span class="t-dim">⎿  wrote shots/03-agents-A.png</span>\n\n' +
-	'<span class="t-blue">✻</span> Ser over skjermbildene… <span class="t-dim">(1m 12s · ↑ 3.1k tokens)</span>\n\n' +
-	'<span class="t-dim">──────────────────────────────────────────────────</span>\n' +
-	'<span class="t-dim">&gt;</span> og gjør toppfeltet til én linje<span class="t-cursor"> </span>\n' +
-	'<span class="t-dim">──────────────────────────────────────────────────</span>\n' +
-	'  <span class="t-dim">⏵⏵ godta endringer (shift+tab bytter)</span>';
+// The direction key's own glyph: a dot with four heads, so it reads as "all directions" and not as "move".
+const DPAD =
+	'<svg class="gj-ico gj-dpad" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.6"/><path d="M12 2.8l3.4 4.2H8.6zM12 21.2l-3.4-4.2h6.8zM2.8 12l4.2-3.4v6.8zM21.2 12l-4.2 3.4V8.6z"/></svg>';
 
 /**
- * The direction key, held and dragged: zones as cells on a 7 × 9 grid, the key at (4, 5). Every cell is a
- * key sent to the terminal; nothing scrolls the view on its own.
+ * The compact cross (design 08): three rows, the key in the middle.
+ *   PgUp   ↑   Home
+ *    ⇤  ←  ●  →  ⇥
+ *   PgDn   ↓   End
+ * `active`: the key under the finger. `mode`: 'pinned' (tapped open, the middle closes) or 'drag' (held).
  */
-const DRAG_CELLS = [
-	[4, 1, 'far', 'arrow-up-to-line', 'Home'],
-	[4, 2, 'page', 'chevrons-up', 'PgUp'],
-	[4, 3, 'hold', 'repeat', 'hold ↑'],
-	[4, 4, 'tap', 'arrow-up', ''],
-	[1, 5, 'jump', 'arrow-left-to-line', 'linje-start'],
-	[2, 5, 'hold', 'repeat', 'hold ←'],
-	[3, 5, 'tap', 'arrow-left', ''],
-	[4, 5, 'key', 'move', ''],
-	[5, 5, 'tap', 'arrow-right', ''],
-	[6, 5, 'hold', 'repeat', 'hold →'],
-	[7, 5, 'jump', 'arrow-right-to-line', 'linje-slutt'],
-	[4, 6, 'tap', 'arrow-down', ''],
-	[4, 7, 'hold', 'repeat', 'hold ↓'],
-	[4, 8, 'page', 'chevrons-down', 'PgDn'],
-	[4, 9, 'far', 'arrow-down-to-line', 'End'],
-];
-
-/** Tapped open and left open: the same keys as plain buttons on a 5 × 7 grid (hold one to repeat it). */
-const PINNED_CELLS = [
-	[3, 1, 'far', null, 'Home'],
-	[3, 2, 'page', null, 'PgUp'],
-	[3, 3, 'tap', 'arrow-up', ''],
-	[1, 4, 'jump', 'arrow-left-to-line', ''],
-	[2, 4, 'tap', 'arrow-left', ''],
-	[3, 4, 'key', 'x', ''],
-	[4, 4, 'tap', 'arrow-right', ''],
-	[5, 4, 'jump', 'arrow-right-to-line', ''],
-	[3, 5, 'tap', 'arrow-down', ''],
-	[3, 6, 'page', null, 'PgDn'],
-	[3, 7, 'far', null, 'End'],
-];
-
-/** `mode`: 'zones' (the labelled drawing), 'drag' (over the terminal while held) or 'pinned' (tapped open). */
-function dirPad(mode, active) {
-	const cells = mode === 'pinned' ? PINNED_CELLS : DRAG_CELLS;
-	const small = mode === 'drag';
+function cross({ mode, place, active = '', thumb = '' }) {
+	const word = (id, text, col) => `<button class="gj-dir-key" data-k="${id}" data-word style="grid-column:${col}"${active === id ? ' data-active' : ''}>${text}</button>`;
+	const arrow = (id, ico, label) => `<button class="gj-dir-key" data-k="${id}" aria-label="${label}"${active === id ? ' data-active' : ''}>${icon(ico, 's')}</button>`;
 	return (
-		`<div class="gj-dir" data-mode="${mode}">` +
-		cells
-			.map(([c, r, zone, ico, label]) => {
-				// A key with a name (PgUp, Home) is its name where there is room, and an icon in the small drag view.
-				const named = zone === 'page' || zone === 'far';
-				const inner =
-					named && !small
-						? `<span class="gj-dir-word">${label}</span>`
-						: icon(ico, small ? 'xs' : 's') + (label && mode === 'zones' ? `<span class="gj-dir-label">${label}</span>` : '');
-				return `<span class="gj-dir-cell" data-zone="${zone}" style="grid-column:${c};grid-row:${r}"${active === `${c},${r}` ? ' data-active' : ''}>${inner}</span>`;
-			})
-			.join('') +
+		`<div class="gj-dir" data-mode="${mode}" data-place="${place}" role="group" aria-label="Direction keys">` +
+		word('pgup', 'PgUp', '1 / 3') + arrow('up', 'arrow-up', 'Up') + word('home', 'Home', '4 / 6') +
+		arrow('bol', 'arrow-left-to-line', 'Start of line') + arrow('left', 'arrow-left', 'Left') +
+		`<button class="gj-dir-key" data-k="mid" aria-label="${mode === 'pinned' ? 'Close' : 'Direction key'}">${mode === 'pinned' ? icon('x', 's') : DPAD}</button>` +
+		arrow('right', 'arrow-right', 'Right') + arrow('eol', 'arrow-right-to-line', 'End of line') +
+		word('pgdn', 'PgDn', '1 / 3') + arrow('down', 'arrow-down', 'Down') + word('end', 'End', '4 / 6') +
+		(thumb ? `<i class="gj-thumb" data-at="${thumb}"></i>` : '') +
 		'</div>'
 	);
 }
 
-/** The key rail, one row. `dir`: the direction key is lit (held, or its keys stand open). */
-function rail({ dir = false, shift = false } = {}) {
-	const key = (inner, attrs = '') => `<button class="gj-key"${attrs}>${inner}</button>`;
-	return (
-		'<div class="gj-rail">' +
-		key('Esc') +
-		key('Tab') +
-		key('⇧', ` aria-label="Shift"${shift ? ' data-latch="once"' : ''}`) +
-		key('Ctrl') +
-		key('Alt') +
-		key(icon('move'), ` aria-label="Piltast"${dir ? ' data-held' : ''}`) +
-		key('/<span class="gj-key-hint">…</span>') +
-		key(icon('keyboard'), ' aria-label="Tastatur"') +
-		'</div>'
-	);
+const key = (inner, attrs = '') => `<button class="gj-key"${attrs}>${inner}</button>`;
+const latch = (name, inner, state) => key(inner, ` data-latchkey aria-label="${name}"${state ? ` data-latch="${state}" aria-pressed="true"` : ''}`);
+const K = {
+	ctrl: (s) => latch('Ctrl', 'ctrl', s),
+	alt: (s) => latch('Alt', 'alt', s),
+	shift: (s) => latch('Shift', icon('arrow-big-up', 's'), s),
+	esc: () => key('esc'),
+	tab: () => key('tab'),
+	slash: (open) => key('/<i class="gj-key-more"></i>', ` data-char aria-label="Slash; hold for more"${open ? ' data-held' : ''}`),
+	tilde: () => key('~', ' data-char'),
+	enter: () => key(icon('corner-down-left', 's'), ' data-enter aria-label="Enter"'),
+	kbd: (open) => key(icon('keyboard', 's'), ` aria-label="${open ? 'Hide the keyboard' : 'Show the keyboard'}"${open ? ' data-on' : ''}`),
+	more: (open) => key(icon('ellipsis', 's'), ` aria-label="More keys"${open ? ' data-on' : ''}`),
+	sym: (c) => key(c, ' data-char'),
+};
+
+/**
+ * The key rail. `latches`: { ctrl, alt, shift } each '' | 'once' | 'locked'. `dir`: the cross to draw on the
+ * direction key, or null. `kb`: the keyboard is up. `flow`: 'fit' (the design), 'scroll' or 'rows' (the two
+ * ways out that were weighed). `hold`: the slash key is held and shows what else it types.
+ */
+function rail({ latches = {}, dir = null, kb = false, flow = 'fit', second = false, hold = false } = {}) {
+	const dirKey = `<span class="gj-dirslot">${key(DPAD, ` aria-label="Direction key"${dir ? ' data-held' : ''}`)}${dir ? cross(dir) : ''}</span>`;
+	const slash = `<span class="gj-dirslot">${K.slash(hold)}${hold ? '<span class="gj-pop" role="group" aria-label="More characters"><b>-</b><b>_</b><b>\\</b><b>|</b></span>' : ''}</span>`;
+	const lead = K.ctrl(latches.ctrl) + K.alt(latches.alt) + K.shift(latches.shift) + K.esc() + K.tab() + dirKey;
+	if (flow === 'scroll') {
+		return `<div class="gj-rail" data-flow="scroll"><div class="gj-rail-scroll">${lead}${K.slash()}${K.tilde()}${K.sym('-')}</div><div class="gj-rail-pin">${K.enter()}${K.kbd(kb)}</div></div>`;
+	}
+	if (flow === 'rows') {
+		return (
+			(second ? `<div class="gj-rail" data-flow="second">${['/', '~', '-', '_', '\\', '|', '`', '$', '&amp;'].map(K.sym).join('')}</div>` : '') +
+			`<div class="gj-rail">${lead}${K.more(second)}${K.enter()}${K.kbd(kb)}</div>`
+		);
+	}
+	return `<div class="gj-rail">${lead}${slash}${K.tilde()}${K.enter()}${K.kbd(kb)}</div>`;
 }
+
+/** The system keyboard, drawn only so the rail and the cross can be seen against it. */
+function keyboard() {
+	const r = (keys, cls = '') => `<div class="gj-kb-row${cls}">${keys.map((k) => `<i${k.length > 1 ? ` data-wide="${k}"` : ''}>${k.length > 1 ? '' : k}</i>`).join('')}</div>`;
+	return `<div class="gj-kb" aria-hidden="true">${r([...'qwertyuiop'])}${r([...'asdfghjkl'], ' gj-kb-in')}${r(['shift', ...'zxcvbnm', 'back'])}${r(['sym', ',', 'space', '.', 'enter'])}</div>`;
+}
+
+const device = (w, inner, attrs = '') => `<div class="gj-frame" data-w="${w}"${attrs}>${inner}</div>`;
 
 export function terminalPage(stage) {
-	galleryBar('Terminal (illustrasjon)', []);
-	const bar = topBar({ agent: FOCUSED, variant: 'one', view: 'terminal', waiting: counts(AGENTS) });
-	const legendKey = (text) => `<span class="gj-key" style="width:44px;height:30px">${text}</span>`;
-	const legendCell = (zone, inner) => `<span class="gj-dir-cell" data-zone="${zone}">${inner}</span>`;
-	const word = (t) => `<span class="gj-dir-word">${t}</span>`;
-	const screen = (overlay = '') => `<pre class="gj-term" style="height:400px">${TERM_SCREEN}${overlay}</pre>`;
+	galleryBar('Terminal chrome', []);
+	const bar = topBar({ agent: FOCUSED, view: 'terminal', waiting: counts(AGENTS) });
+	const legendKey = (inner, attrs = '') => `<span class="gj-key" style="width:40px;height:32px"${attrs}>${inner}</span>`;
 	stage.innerHTML =
-		'<p class="gal-note" style="padding-top:16px">Terminalen selv er den native libghostty-visningen; dette er bare rammen rundt den. Skinna har én rad: raden med ⇧Tab og Esc Esc er borte.</p>' +
-		cap('terminal med tastaturskinne', '⇧ er satt for neste tast') +
-		`<div class="gj-frame">${bar}${screen()}${rail({ shift: true })}</div>` +
-		`<dl class="gj-legend"><dt>${legendKey('⇧')}</dt><dd>⇧, Ctrl og Alt er låser: ett trykk gjelder neste tast, to trykk låser. ⇧ og så Tab gir ⇧Tab.</dd><dt>${legendKey('Esc')}</dt><dd>To trykk er Esc Esc. Ingen egen tast.</dd><dt>${legendKey('/')}</dt><dd>Hold for - | ~ \\ og andre tegn.</dd></dl>` +
-		cap('piltasten trykket: tastene står åpne', 'vanlige knapper · hold én for å gjenta · midten eller piltasten lukker') +
-		`<div class="gj-frame">${bar}${screen(dirPad('pinned', null))}${rail({ dir: true })}</div>` +
-		cap('piltasten holdt og dratt', 'tommelen står på «hold ←» · slipp for å lukke') +
-		`<div class="gj-frame">${bar}${screen(dirPad('drag', '2,5'))}${rail({ dir: true })}</div>` +
-		'<p class="gal-note">Skinna ligger nederst på skjermen, så tastene nedover har ingen plass under fingeren, og tommelen dekker det den peker på. Tegningen løfter derfor tastene opp over skinna. Alternativet er å tegne dem rundt selve tasten, slik det er beskrevet, og la retningen nedover gå over tastaturet uten å synes.</p>' +
-		cap('sonene når tasten holdes og dras', 'fra tasten og utover') +
-		`<div class="gj-frame" style="padding:16px 0">${dirPad('zones', null)}</div>` +
+		note('The terminal itself is the native libghostty view; this is only what stands around it. The rail is <b>one row of ten keys</b>, in the order Ctrl, Alt, Shift, Esc, Tab, the direction key, /, ~, Enter, keyboard. The row with Shift-Tab and Esc-Esc is gone, and so are the six arrow and page keys.', true) +
+		cap('412 wide · keyboard down', 'Shift is set for the next key, Ctrl is locked') +
+		device(412, bar + screen(17) + rail({ latches: { ctrl: 'locked', shift: 'once' } })) +
 		'<dl class="gj-legend">' +
-		`<dt>${legendCell('tap', icon('arrow-up', 'xs'))}</dt><dd><b>Nærmest:</b> ett tastetrykk på pila.</dd>` +
-		`<dt>${legendCell('hold', icon('repeat', 'xs'))}</dt><dd><b>Lenger ut:</b> pila holdes og gjentas til du slipper eller drar tilbake.</dd>` +
-		`<dt>${legendCell('jump', icon('arrow-left-to-line', 'xs'))}</dt><dd><b>Helt til venstre og høyre:</b> starten og slutten av linja.</dd>` +
-		`<dt>${legendCell('page', word('Pg'))}</dt><dd><b>Lenger opp og ned:</b> Page Up og Page Down, sendt til terminalen som vanlige taster. De ruller samtalen i programmet.</dd>` +
-		`<dt>${legendCell('far', word('Hm'))}</dt><dd><b>Ytterst:</b> Home og End, også sendt til terminalen.</dd>` +
-		'</dl>';
+		`<dt>${legendKey('ctrl', ' data-latchkey')}</dt><dd><b>Latches.</b> Ctrl, Alt and Shift wait for the next key. Quiet until pressed, so the keys that type stand out.</dd>` +
+		`<dt>${legendKey('ctrl', ' data-latchkey data-latch="once"')}</dt><dd><b>One tap:</b> holds for the next key, then lets go. Shift, then Tab, is Shift-Tab.</dd>` +
+		`<dt>${legendKey('ctrl', ' data-latchkey data-latch="locked"')}</dt><dd><b>Two taps:</b> locked until tapped again.</dd>` +
+		`<dt>${legendKey('esc')}</dt><dd>Esc twice is Esc Esc. No key of its own.</dd>` +
+		`<dt>${legendKey(icon('corner-down-left', 's'), ' data-enter')}</dt><dd><b>Enter is always here.</b> It sends Enter and leaves the keyboard as it is; with the keyboard down it is the only Enter.</dd>` +
+		`<dt>${legendKey('/<i class="gj-key-more"></i>', ' data-char')}</dt><dd>Hold for <code>-</code> <code>_</code> <code>\\</code> <code>|</code>: slide to one and let go.</dd>` +
+		'</dl>' +
+		cap('360 wide · keyboard up', 'the ten keys sit on the keyboard’s own ten-key grid') +
+		device(360, screen(7) + rail({ kb: true }) + keyboard()) +
+		cap('holding /', 'the characters that lost their key') +
+		device(360, screen(4) + rail({ kb: true, hold: true }) + keyboard()) +
+
+		'<h2 class="gal-h">The direction key</h2>' +
+		note('One key for the cursor and the conversation. <b>Tap</b> and the cross opens and stays: every key in it is a plain key, a hold repeats, and the middle closes it. <b>Hold and drag</b> shows the same cross while the finger is down: a key is sent as the finger enters it, repeats while it stays, and letting go closes. PgUp, PgDn, Home and End go to the program like any key.') +
+		cap('tapped open · keyboard up', 'around the key: the middle is the key itself') +
+		device(412, screen(7) + rail({ kb: true, dir: { mode: 'pinned', place: 'around' } }) + keyboard()) +
+		cap('tapped open · keyboard down', 'no room below the rail, so the cross stands on it') +
+		device(412, screen(13) + rail({ dir: { mode: 'pinned', place: 'above' } })) +
+		cap('held and dragged · keyboard up', 'the finger is on ←, which repeats until it moves or lifts') +
+		device(412, screen(7) + rail({ kb: true, dir: { mode: 'drag', place: 'around', active: 'left', thumb: 'left' } }) + keyboard()) +
+		cap('held and dragged · keyboard down', 'the cross is lifted clear of the thumb; it follows how far the finger has moved') +
+		device(412, screen(13) + rail({ dir: { mode: 'drag', place: 'above', active: 'pgup', thumb: 'off-pgup' } })) +
+		cap('360 wide', 'the cross keeps its size and still clears both edges') +
+		device(360, screen(7) + rail({ kb: true, dir: { mode: 'pinned', place: 'around' } }) + keyboard()) +
+		note('With the keyboard down the finger never has to travel over the keys it wants: it moves from where it landed, and the cross above shows where that is. A drag one key-width to the left is ←, two is the start of the line; up and to the left is PgUp. With the keyboard up the finger is on the keys themselves.') +
+
+		'<h2 class="gal-h">When ten keys do not fit</h2>' +
+		note('<b>They fit.</b> At 412 a key is 36 wide and at 360 it is 31, which is what the letter keys under them are. So the design is one fixed row, and <code>-</code> lives under a hold on <code>/</code>. The two ways out were drawn to be weighed:') +
+		cap('A · fixed row, hold / for more', 'the design') +
+		device(412, rail(), ' data-bare') + device(360, rail(), ' data-bare') +
+		cap('B · the row scrolls', '44-wide keys, Enter and the keyboard key pinned') +
+		device(412, rail({ flow: 'scroll' }), ' data-bare') + device(360, rail({ flow: 'scroll' }), ' data-bare') +
+		cap('C · a second row behind ⋯', 'closed, and open') +
+		device(412, rail({ flow: 'rows' }), ' data-bare') + device(360, rail({ flow: 'rows', second: true }), ' data-bare') +
+		'<dl class="gj-legend">' +
+		'<dt><b>A</b></dt><dd>Every key always in the same place, nothing hidden but four rare characters. Narrow keys at 360, but no narrower than the keyboard below.</dd>' +
+		'<dt><b>B</b></dt><dd>Wide keys, but a key is not where it was, a sideways drag on the rail is both "scroll" and "direction key", and <code>/</code> and <code>~</code> start off-screen.</dd>' +
+		'<dt><b>C</b></dt><dd>Room for every symbol, at the cost of a key for ⋯ and a tap before <code>/</code>. The second row takes 50 px from the terminal while it is open.</dd>' +
+		'</dl>' +
+		note('Recommended: <b>A</b>, and <b>C</b> only as the fallback when a key would be under 30 px wide (a phone narrower than 350, or a split screen).');
 }

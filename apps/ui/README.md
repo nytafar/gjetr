@@ -1,6 +1,8 @@
 # apps/ui
 
-The phone UI as web pages. For now a design gallery with made-up data: nothing here talks to the host.
+The phone UI as web pages. For now a design gallery with made-up data: nothing here talks to the host. It is the
+build reference: design round 2 settled one design per screen, in English, and what is a setting in the app
+(theme, text size, top bar lines, row indicator, density, the bell) is a choice the gallery remembers across pages.
 
 ```sh
 npm run build -w @gjetr-live/ui     # dist/ (open dist/index.html, or serve the folder)
@@ -19,14 +21,16 @@ native frame draws those. `native.html?rounds=N` repeats the fixture session N t
 | Page | What it shows |
 |---|---|
 | `tokens.html` | The design tokens in both themes. |
-| `row.html` | One agent row in every state; `?ind=ring|dot|edge|tag`, `?density=roomy|tight`. |
-| `agents.html` | The agents panel; `?v=A|B|C` for the three ways to sort and group, `?machines=1` for one machine. |
-| `workspace.html` | The workspace panel; `?machines=1`. |
-| `topbar.html` | The top bar in every call state; `?v=one|two|edge`. |
+| `row.html` | One agent row in every state. Ring and roomy are the design; `?ind=ring|dot|edge|tag` and `?density=roomy|tight` are the settings. |
+| `agents.html` | The agents panel; `?preset=needs|space|machine|recent`, `?machine=all|<name>`, `?machines=1` for one machine, `?open=all`, `?notify=off`. |
+| `workspace.html` | The workspace panel, with New agent, the bell and Settings at its foot; `?machines=1`, `?notify=off`. |
+| `topbar.html` | The top bar and the voice strip in every state; `?lines=two|one`. |
 | `native.html` | The Gjetr plugin's native view under the top bar; `?call=live`. |
-| `terminal.html` | A drawing of the terminal's key rail and the direction key. The terminal itself is native. |
+| `terminal.html` | A drawing of the one-row key rail and the direction key at 412 and 360 wide. The terminal itself is native. |
+| `notifications.html` | Android's notifications as drawings: needs you, error, done, and the permanent one. |
+| `settings.html` | The settings page; `?page=notifications` for what is sent. |
 
-Every page takes `?theme=natt|dag`. The gallery's own bar (dashed, monospace) is not part of the design.
+Every page takes `?theme=natt|dag|system` (the themes' ids: night and day) and `?scale=85…150` (text size). The gallery's own bar (dashed, monospace) is not part of the design.
 
 - `src/styles/tokens.css` is the only file with colour values. A theme is one block there.
 - `src/styles/ui.css` is the shell and the lists (`gj-*`), plus the gallery's chrome (`gal-*`).
