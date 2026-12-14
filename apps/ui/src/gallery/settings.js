@@ -65,6 +65,7 @@ function mainPage() {
 			'Views',
 			item(`<span class="gj-set-kind">${agentMark('claude-code')}Claude Code</span>`, '', seg('viewClaude', [['native', 'Native view'], ['terminal', 'Terminal']], local.viewClaude)) +
 				item(`<span class="gj-set-kind">${agentMark('codex')}Codex</span>`, '', seg('viewCodex', [['native', 'Native view'], ['terminal', 'Terminal']], local.viewCodex)) +
+				item('Keys on the rail', 'Match your keyboard’s columns. Narrower keys are also shorter', seg('railKeys', [['10', '10'], ['11', '11']], pick('railKeys', '11'))) +
 				item(
 					'Terminal font size',
 					`<span class="gj-set-mono" style="font-size:${local.termFont}px">~/code/gjetr-live $ npm run check</span>`,

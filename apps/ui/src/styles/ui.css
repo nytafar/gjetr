@@ -1493,32 +1493,22 @@ html:has(.gj-page) {
 	color: var(--gj-on-accent);
 }
 
-/* The two ways out that were weighed: a row that scrolls, and a second row behind a key. */
-.gj-rail[data-flow='scroll'] {
-	display: flex;
+/*
+ * A key keeps its shape: narrower keys are shorter too. Full size is ten keys at 412 (36 by 44); `--n` is
+ * the number of keys on the row.
+ */
+.gj-rail {
+	container-type: inline-size;
 }
 
-.gj-rail-scroll,
-.gj-rail-pin {
-	display: flex;
-	gap: var(--gj-rail-gap);
+.gj-rail > * {
+	--gj-key: min(44px, calc((100cqw - 2 * var(--gj-rail-pad) - (var(--n, 10) - 1) * var(--gj-rail-gap)) / var(--n, 10) * 1.22));
 }
 
-.gj-rail-scroll {
-	flex: 1;
-	mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
-	min-width: 0;
-	overflow-x: auto;
-	scrollbar-width: none;
-}
-
-.gj-rail[data-flow='scroll'] :is(.gj-key, .gj-dirslot) {
-	flex: none;
-	width: 44px;
-}
-
+/* The symbol key's second row: open after a hold on the key, above the rail. */
 .gj-rail[data-flow='second'] {
 	background: var(--gj-canvas);
+	padding-bottom: 0;
 }
 
 /*
@@ -2269,6 +2259,20 @@ html:has(.gj-page) {
 .gj-note-large {
 	flex: none;
 	padding: 4px;
+}
+
+.gj-note-call {
+	appearance: none;
+	background: var(--gj-call-soft);
+	border: 0;
+	border-radius: 50%;
+	color: var(--gj-call);
+	cursor: pointer;
+	display: grid;
+	flex: none;
+	height: 40px;
+	place-items: center;
+	width: 40px;
 }
 
 .gj-note-actions {

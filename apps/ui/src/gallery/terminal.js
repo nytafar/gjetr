@@ -2,7 +2,7 @@
 // is the one-row key rail and the direction key (design 08), at the two phone widths we care about.
 import { AGENTS, FOCUSED } from './fixture.js';
 import { icon } from './icons.js';
-import { counts, galleryBar, topBar } from './lib.js';
+import { counts, galleryBar, pick, topBar } from './lib.js';
 import { cap, note } from './pages.js';
 
 const TERM_LINES = [
@@ -61,39 +61,34 @@ const K = {
 	shift: (s) => latch('Shift', icon('arrow-big-up', 's'), s),
 	esc: () => key('esc'),
 	tab: () => key('tab'),
-	slash: (open) => key('/<i class="gj-key-more"></i>', ` data-char aria-label="Slash; hold for more"${open ? ' data-held' : ''}`),
 	tilde: () => key('~', ' data-char'),
 	enter: () => key(icon('corner-down-left', 's'), ' data-enter aria-label="Enter"'),
 	kbd: (open) => key(icon('keyboard', 's'), ` aria-label="${open ? 'Hide the keyboard' : 'Show the keyboard'}"${open ? ' data-on' : ''}`),
-	more: (open) => key(icon('ellipsis', 's'), ` aria-label="More keys"${open ? ' data-on' : ''}`),
 	sym: (c) => key(c, ' data-char'),
 };
 
+// The second row: the characters without a key of their own, as many as the rail has keys.
+const RARE = { 11: ['/', '\\', '|', '_', '`', "'", '"', '$', '&amp;', '*', '='], 10: ['/', '-', '\\', '|', '_', '`', '$', '&amp;', '*', '='] };
+
 /**
  * The key rail. `latches`: { ctrl, alt, shift } each '' | 'once' | 'locked'. `dir`: the cross to draw on the
- * direction key, or null. `kb`: the keyboard is up. `flow`: 'fit' (the design), 'scroll' or 'rows' (the two
- * ways out that were weighed). `hold`: the slash key is held and shows what else it types.
+ * direction key, or null. `kb`: the keyboard is up. `cols`: ten or eleven keys (a setting). `sym`: what the
+ * symbol key types now. `symRow`: its second row is open (it was held). `symHold`: the key in that row under
+ * a held finger, about to become what the symbol key types.
  */
-function rail({ latches = {}, dir = null, kb = false, flow = 'fit', second = false, hold = false } = {}) {
+function rail({ latches = {}, dir = null, kb = false, cols = Number(pick('railKeys', '11')), sym = '/', symRow = false, symHold = '' } = {}) {
+	const n = ` data-cols="${cols}" style="--n:${cols}"`;
 	const dirKey = `<span class="gj-dirslot">${key(DPAD, ` aria-label="Direction key"${dir ? ' data-held' : ''}`)}${dir ? cross(dir) : ''}</span>`;
-	const slash = `<span class="gj-dirslot">${K.slash(hold)}${hold ? '<span class="gj-pop" role="group" aria-label="More characters"><b>-</b><b>_</b><b>\\</b><b>|</b></span>' : ''}</span>`;
-	const lead = K.ctrl(latches.ctrl) + K.alt(latches.alt) + K.shift(latches.shift) + K.esc() + K.tab() + dirKey;
-	if (flow === 'scroll') {
-		return `<div class="gj-rail" data-flow="scroll"><div class="gj-rail-scroll">${lead}${K.slash()}${K.tilde()}${K.sym('-')}</div><div class="gj-rail-pin">${K.enter()}${K.kbd(kb)}</div></div>`;
-	}
-	if (flow === 'rows') {
-		return (
-			(second ? `<div class="gj-rail" data-flow="second">${['/', '~', '-', '_', '\\', '|', '`', '$', '&amp;'].map(K.sym).join('')}</div>` : '') +
-			`<div class="gj-rail">${lead}${K.more(second)}${K.enter()}${K.kbd(kb)}</div>`
-		);
-	}
-	return `<div class="gj-rail">${lead}${slash}${K.tilde()}${K.enter()}${K.kbd(kb)}</div>`;
+	const symKey = key(`${sym}<i class="gj-key-more"></i>`, ` data-char aria-label="${sym}; hold for more"${symRow ? ' data-on' : ''}`);
+	const second = symRow ? `<div class="gj-rail" data-flow="second"${n}>${RARE[cols].map((c) => key(c, ` data-char${c === symHold ? ' data-held' : ''}`)).join('')}</div>` : '';
+	// Eleven keys put the direction key dead centre and give `-` its own key; ten is the same row without `-`.
+	return `${second}<div class="gj-rail"${n}>${K.ctrl(latches.ctrl)}${K.alt(latches.alt)}${K.shift(latches.shift)}${K.esc()}${K.tab()}${dirKey}${symKey}${K.tilde()}${cols === 11 ? K.sym('-') : ''}${K.enter()}${K.kbd(kb)}</div>`;
 }
 
 /** The system keyboard, drawn only so the rail and the cross can be seen against it. */
-function keyboard() {
+function keyboard(cols = Number(pick('railKeys', '11'))) {
 	const r = (keys, cls = '') => `<div class="gj-kb-row${cls}">${keys.map((k) => `<i${k.length > 1 ? ` data-wide="${k}"` : ''}>${k.length > 1 ? '' : k}</i>`).join('')}</div>`;
-	return `<div class="gj-kb" aria-hidden="true">${r([...'qwertyuiop'])}${r([...'asdfghjkl'], ' gj-kb-in')}${r(['shift', ...'zxcvbnm', 'back'])}${r(['sym', ',', 'space', '.', 'enter'])}</div>`;
+	return `<div class="gj-kb" aria-hidden="true">${r([...(cols === 11 ? 'qwertyuiopå' : 'qwertyuiop')])}${cols === 11 ? r([...'asdfghjkløæ']) : r([...'asdfghjkl'], ' gj-kb-in')}${r(['shift', ...'zxcvbnm', 'back'])}${r(['sym', ',', 'space', '.', 'enter'])}</div>`;
 }
 
 const device = (w, inner, attrs = '') => `<div class="gj-frame" data-w="${w}"${attrs}>${inner}</div>`;
@@ -103,7 +98,7 @@ export function terminalPage(stage) {
 	const bar = topBar({ agent: FOCUSED, view: 'terminal', waiting: counts(AGENTS) });
 	const legendKey = (inner, attrs = '') => `<span class="gj-key" style="width:40px;height:32px"${attrs}>${inner}</span>`;
 	stage.innerHTML =
-		note('The terminal itself is the native libghostty view; this is only what stands around it. The rail is <b>one row of ten keys</b>, in the order Ctrl, Alt, Shift, Esc, Tab, the direction key, /, ~, Enter, keyboard. The row with Shift-Tab and Esc-Esc is gone, and so are the six arrow and page keys.', true) +
+		note('The terminal itself is the native libghostty view; this is only what stands around it. The rail is <b>one row of ten or eleven keys, set to match the keyboard’s columns</b>. Eleven (a Norwegian keyboard, and the default) is Ctrl, Alt, Shift, Esc, Tab, the direction key, /, ~, -, Enter, keyboard, with the direction key dead centre. With ten, <code>-</code> moves to the second row. The row with Shift-Tab and Esc-Esc is gone, and so are the six arrow and page keys.', true) +
 		cap('412 wide · keyboard down', 'Shift is set for the next key, Ctrl is locked') +
 		device(412, bar + screen(17) + rail({ latches: { ctrl: 'locked', shift: 'once' } })) +
 		'<dl class="gj-legend">' +
@@ -112,12 +107,22 @@ export function terminalPage(stage) {
 		`<dt>${legendKey('ctrl', ' data-latchkey data-latch="locked"')}</dt><dd><b>Two taps:</b> locked until tapped again.</dd>` +
 		`<dt>${legendKey('esc')}</dt><dd>Esc twice is Esc Esc. No key of its own.</dd>` +
 		`<dt>${legendKey(icon('corner-down-left', 's'), ' data-enter')}</dt><dd><b>Enter is always here.</b> It sends Enter and leaves the keyboard as it is; with the keyboard down it is the only Enter.</dd>` +
-		`<dt>${legendKey('/<i class="gj-key-more"></i>', ' data-char')}</dt><dd>Hold for <code>-</code> <code>_</code> <code>\\</code> <code>|</code>: slide to one and let go.</dd>` +
+		`<dt>${legendKey('/<i class="gj-key-more"></i>', ' data-char')}</dt><dd><b>The symbol key.</b> A tap types what is on it. A hold opens a second row with the characters that have no key.</dd>` +
 		'</dl>' +
-		cap('360 wide · keyboard up', 'the ten keys sit on the keyboard’s own ten-key grid') +
+		cap('360 wide · keyboard up', 'the keys sit on the keyboard’s own columns') +
 		device(360, screen(7) + rail({ kb: true }) + keyboard()) +
-		cap('holding /', 'the characters that lost their key') +
-		device(360, screen(4) + rail({ kb: true, hold: true }) + keyboard()) +
+		'<h2 class="gal-h">The symbol key and its second row</h2>' +
+		note('<b>Hold the symbol key</b> and a second row opens above the rail, with as many characters as the rail has keys. <b>Tap</b> a key there and it types, and the row stays for the next one. <b>Hold</b> a key there and the row closes with that character now on the symbol key, so a tap types it from then on. Holding the symbol key again closes the row.') +
+		cap('held: the second row is open', 'taps type; the row stays until it is closed') +
+		device(360, screen(4) + rail({ kb: true, symRow: true }) + keyboard()) +
+		cap('holding | in the row', 'the row is about to close with | as the new key') +
+		device(360, screen(4) + rail({ kb: true, symRow: true, symHold: '|' }) + keyboard()) +
+		cap('after', 'one row again; the symbol key types |') +
+		device(360, screen(7) + rail({ kb: true, sym: '|' }) + keyboard()) +
+		cap('set to ten keys', 'the same row without -; the direction key is one half key right of centre') +
+		device(412, screen(7) + rail({ kb: true, cols: 10 }) + keyboard(10)) +
+		cap('ten keys, second row open', '- is in the second row') +
+		device(360, screen(4) + rail({ kb: true, cols: 10, symRow: true }) + keyboard(10)) +
 
 		'<h2 class="gal-h">The direction key</h2>' +
 		note('One key for the cursor and the conversation. <b>Tap</b> and the cross opens and stays: every key in it is a plain key, a hold repeats, and the middle closes it. <b>Hold and drag</b> shows the same cross while the finger is down: a key is sent as the finger enters it, repeats while it stays, and letting go closes. PgUp, PgDn, Home and End go to the program like any key.') +
@@ -133,18 +138,10 @@ export function terminalPage(stage) {
 		device(360, screen(7) + rail({ kb: true, dir: { mode: 'pinned', place: 'around' } }) + keyboard()) +
 		note('With the keyboard down the finger never has to travel over the keys it wants: it moves from where it landed, and the cross above shows where that is. A drag one key-width to the left is ←, two is the start of the line; up and to the left is PgUp. With the keyboard up the finger is on the keys themselves.') +
 
-		'<h2 class="gal-h">When ten keys do not fit</h2>' +
-		note('<b>They fit.</b> At 412 a key is 36 wide and at 360 it is 31, which is what the letter keys under them are. So the design is one fixed row, and <code>-</code> lives under a hold on <code>/</code>. The two ways out were drawn to be weighed:') +
-		cap('A · fixed row, hold / for more', 'the design') +
-		device(412, rail(), ' data-bare') + device(360, rail(), ' data-bare') +
-		cap('B · the row scrolls', '44-wide keys, Enter and the keyboard key pinned') +
-		device(412, rail({ flow: 'scroll' }), ' data-bare') + device(360, rail({ flow: 'scroll' }), ' data-bare') +
-		cap('C · a second row behind ⋯', 'closed, and open') +
-		device(412, rail({ flow: 'rows' }), ' data-bare') + device(360, rail({ flow: 'rows', second: true }), ' data-bare') +
-		'<dl class="gj-legend">' +
-		'<dt><b>A</b></dt><dd>Every key always in the same place, nothing hidden but four rare characters. Narrow keys at 360, but no narrower than the keyboard below.</dd>' +
-		'<dt><b>B</b></dt><dd>Wide keys, but a key is not where it was, a sideways drag on the rail is both "scroll" and "direction key", and <code>/</code> and <code>~</code> start off-screen.</dd>' +
-		'<dt><b>C</b></dt><dd>Room for every symbol, at the cost of a key for ⋯ and a tap before <code>/</code>. The second row takes 50 px from the terminal while it is open.</dd>' +
-		'</dl>' +
-		note('Recommended: <b>A</b>, and <b>C</b> only as the fallback when a key would be under 30 px wide (a phone narrower than 350, or a split screen).');
+		'<h2 class="gal-h">Key size</h2>' +
+		note('A key is as wide as the letter key under it, and <b>it keeps its shape</b>: when it gets narrower it gets shorter too, so the terminal gains the height. Ten keys at 412 is the full size (36 by 44).') +
+		cap('ten and eleven keys at 412') +
+		device(412, rail({ cols: 10 }), ' data-bare') + device(412, rail({ cols: 11 }), ' data-bare') +
+		cap('ten and eleven keys at 360') +
+		device(360, rail({ cols: 10 }), ' data-bare') + device(360, rail({ cols: 11 }), ' data-bare');
 }
