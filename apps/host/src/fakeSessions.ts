@@ -193,6 +193,8 @@ export function fakeSessions(o: { clock: Clock; cases?: Case[] }): SessionFeatur
 						case 'session.complete':
 						case 'session.item':
 							return err(m.reqId, 'unsupported', 'Kommer i fase 3');
+						case 'session.readMarkdown':
+							return err(m.reqId, 'unsupported', 'The simulated host has no agent files.');
 						case 'term.decide': {
 							if (requireTap && !TAP_KINDS.has(link.device.kind)) return err(m.reqId, 'tap-required', 'Du må svare i appen eller i varselet');
 							const c = byAddr.get(m.addr);

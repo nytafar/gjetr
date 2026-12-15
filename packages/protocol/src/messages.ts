@@ -79,10 +79,10 @@ export const HistoryItem = z.object({
 /**
  * Opt-in features (design 04, 4.1). A client asks for them in `hello.features`; the host answers
  * with those it turned on in `welcome.features`. Known: workspace, term (phase 1), session, ui (later),
- * park (design 06: the client can be parked, `call.parked` … `call.resumed`).
+ * park (design 06: the client can be parked, `call.parked` … `call.resumed`), and session-markdown.
  * Unknown names are allowed on the wire and simply not turned on.
  */
-export const FEATURES = ['workspace', 'term', 'session', 'ui', 'park'] as const;
+export const FEATURES = ['workspace', 'term', 'session', 'ui', 'park', 'session-markdown'] as const;
 export type Feature = (typeof FEATURES)[number];
 const featureList = z.array(z.string().min(1).max(40)).max(16);
 
@@ -281,6 +281,7 @@ export const SessionSetting = m('session.setting', { reqId: id, sessionKey, sett
 export const SessionComplete = m('session.complete', { reqId: id, sessionKey, trigger: z.enum(['/', '@']), query: z.string().max(400) });
 /** Phase 3: the full text of an item → session.itemData. */
 export const SessionItem = m('session.item', { reqId: id, sessionKey, turnId: id, key: id, callId: id.optional() });
+export const SessionReadMarkdown = m('session.readMarkdown', { reqId: id, sessionKey, reference: z.string().min(1).max(4096) });
 /** From a notification's Approve/Deny → session.answered | error{request-gone}. */
 export const TermDecide = m('term.decide', { reqId: id, addr, requestId: z.string().min(1).max(300), decision: z.enum(['approve', 'deny']) });
 /** What waits on an answer (the CLI's `gjetr-live pending`): one terminal, or every one → term.waiting. */
@@ -365,6 +366,7 @@ export const SessionCompletions = m('session.completions', {
 	items: z.array(z.object({ insert: z.string(), label: z.string(), detail: z.string().optional(), scope: z.string().optional() })).max(200),
 });
 export const SessionItemData = m('session.itemData', { reqId: id, text: z.string(), cut: Cut.optional() });
+export const SessionMarkdown = m('session.markdown', { reqId: id, name: z.string().min(1).max(4096), text: z.string() });
 /** At welcome (feature session) and on every change. */
 export const HostSettings = m('host.settings', { requireTap: z.boolean(), parkAfterSec: ParkAfterSec.optional() });
 /** Answer to term.pending: each terminal that waits, with the card it shows (the same as session.*'s pending). */
@@ -392,12 +394,12 @@ export const ClientMessage = z.discriminatedUnion('t', [
 	Hello, Sync, CallStart, CallStateMsg, CallEnd, CallResume, LineSend, LineRead, LineHistoryRequest, LineHeard,
 	WorkspaceSync, TermLooking, TermMark, TermAttach, TermDetach,
 	SessionOpen, SessionClose, SessionEarlier, SessionPrompt, SessionQueue, SessionAnswer, SessionInterrupt, SessionSetting,
-	SessionComplete, SessionItem, TermDecide, TermPending, TermAnswer, HostSetting, TermStart, TermStop, UiFocus, ClaudeHook,
+	SessionComplete, SessionItem, SessionReadMarkdown, TermDecide, TermPending, TermAnswer, HostSetting, TermStart, TermStop, UiFocus, ClaudeHook,
 ]);
 export const HostMessage = z.discriminatedUnion('t', [
 	Welcome, SnapshotMsg, Lines, CallAccepted, CallRejected, CallEnded, CallParked, CallWake, CallResumed, EventMsg, ErrorMsg, LineScreen, LineHistory,
 	Ack, Workspace, WorkspacePatch, TermAttached, TermClosed,
-	SessionSnapshot, SessionPatch, SessionPage, SessionAnswered, SessionClosed, SessionCompletions, SessionItemData,
+	SessionSnapshot, SessionPatch, SessionPage, SessionAnswered, SessionClosed, SessionCompletions, SessionItemData, SessionMarkdown,
 	HostSettings, TermWaiting, TermStarted, ClaudeHookState,
 ]);
 

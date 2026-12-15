@@ -4,12 +4,13 @@
 // sends snapshots and coalesced patches with one rev per session, keeps the prompt rows, and
 // answers requests under the approval rule. The workspace reads Term.session/sessionWhy/request
 // from it.
+import { posix } from 'node:path';
 import type { FeatureLink, FeatureMessage } from '@gjetr-live/engine';
 import type { HerdrState, HerdrTerminal } from '@gjetr-live/herdr';
 import type { Clock, HostBody } from '@gjetr-live/protocol';
 import { MAX_MESSAGE_BYTES } from '@gjetr-live/protocol';
 import {
-	diffTurn, emptyBase, project, utf8Length, WIRE_LIMITS,
+	diffTurn, emptyBase, markdownFileReferences, project, utf8Length, WIRE_LIMITS,
 	type CodexDecision, type CodexRequest, type ConversationState, type PendingRequest, type PromptRow, type Turn, type TurnPatch, type WaitingAnswer,
 } from '@gjetr-live/conversation';
 import type { SessionFeature } from '../herdr/front.ts';
@@ -769,6 +770,37 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		ls.link.send({ t: 'ack', reqId: m.reqId });
 	}
 
+	async function readMarkdown(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.readMarkdown' }>): Promise<void> {
+		const s = sessionFor(ls, m.reqId, m.sessionKey);
+		if (!s) return;
+		const linked = projected(s).some((turn) => turn.items.some((item) =>
+			(item.t === 'text' || item.t === 'plan') && /\.md/i.test(item.md) &&
+			markdownFileReferences(item.md).some((file) => file.path === m.reference),
+		));
+		if (!linked) return err(ls, m.reqId, 'unlinked-file', 'This file is no longer linked from the session.');
+		const cwd = stateOf(s).facts.cwd || terminalOf(s)?.cwd || '';
+		if (!posix.isAbsolute(m.reference) && !posix.isAbsolute(cwd)) return err(ls, m.reqId, 'file-unavailable', 'The session’s working directory is unavailable.');
+		const path = posix.isAbsolute(m.reference) ? m.reference : posix.resolve(cwd, m.reference);
+		const machine = s.target.via === 'transcript' ? s.target.machine : null;
+		const name = posix.basename(path);
+		let file;
+		try {
+			file = await d.request<{ text: string; last: number; lines: number }>('file.read', { path, offset: 1, ...(machine ? { on: machine } : {}) }, { timeoutMs: 12_000 });
+		} catch (e) {
+			const failure = e as { kind?: string; message?: string } | null;
+			const kind = failure?.kind;
+			if (kind === 'not_found') return err(ls, m.reqId, 'file-not-found', 'The file could not be found.');
+			if (kind === 'invalid_params' && / is over \d+ MB$/.test(failure?.message ?? '')) return err(ls, m.reqId, 'file-too-large', 'The file is too large to preview.');
+			return err(ls, m.reqId, 'file-unavailable', 'The file could not be read from the agent’s machine.');
+		}
+		if (typeof file?.text !== 'string') return err(ls, m.reqId, 'file-unavailable', 'The file could not be read.');
+		const result = { t: 'session.markdown', reqId: m.reqId, name, text: file.text } as const;
+		if (file.last < file.lines || utf8Length(JSON.stringify({ v: 1, ...result })) > MAX_MESSAGE_BYTES) {
+			return err(ls, m.reqId, 'file-too-large', 'The file is too large to preview.');
+		}
+		if (ls.open.has(s.key) && sessions.get(s.key) === s) ls.link.send(result);
+	}
+
 	async function onAnswer(ls: LinkState, reqId: string, s: Sess, requestId: string, a: WaitingAnswer): Promise<void> {
 		// A phone or watch's answer is always taken (04 §6); any other link's only with «Krev trykk» off.
 		if (d.settings.get().requireTap && !TAP_KINDS.has(ls.link.device.kind)) return err(ls, reqId, 'tap-required', WHY.tapRequired);
@@ -971,6 +1003,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 						}
 						case 'session.setting':
 							return run(onSetting(ls, m));
+						case 'session.readMarkdown':
+							return run(readMarkdown(ls, m));
 						case 'session.complete':
 						case 'session.item':
 							return err(ls, m.reqId, 'unsupported', 'Kommer i fase 3');

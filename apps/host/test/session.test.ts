@@ -84,7 +84,7 @@ function fakeServer(version = '0.174.0') {
 	};
 }
 
-async function setup(terms: unknown[], o: { file?: string[]; version?: string; readMs?: number } = {}) {
+async function setup(terms: unknown[], o: { file?: string[]; version?: string; readMs?: number; documents?: Record<string, string> } = {}) {
 	const clock = fakeClock(Date.parse('2026-12-12T12:00:00Z'));
 	const herdr = new HerdrState();
 	herdr.apply({ kind: 'snapshot', seq: 1, terminals: terms });
@@ -93,6 +93,12 @@ async function setup(terms: unknown[], o: { file?: string[]; version?: string; r
 	const file = o.file ?? [];
 	const request = async <T>(method: string, params?: Record<string, unknown>): Promise<T> => {
 		if (method === 'file.read') {
+			if (String(params?.path).endsWith('.md')) {
+				sent.push({ method, ...params });
+				const text = o.documents?.[`${params?.on ?? 'local'}:${params?.path}`];
+				if (text === undefined) throw Object.assign(new Error('Missing file'), { kind: 'not_found' });
+				return { text, first: 1, last: 1, lines: 1 } as T;
+			}
 			if (o.readMs) await new Promise((r) => clock.after(o.readMs!, () => r(undefined)));
 			const offset = Number(params?.offset ?? 1);
 			// As hc answers (herdr-core files.rs): an offset past the end is refused, not an empty read.
@@ -154,6 +160,54 @@ async function setup(terms: unknown[], o: { file?: string[]; version?: string; r
 	};
 	return { clock, herdr, svc, server, sent, file, step, link, setTap: (v: boolean) => (requireTap = v) };
 }
+
+describe('SessionService: linked Markdown', () => {
+	it('reads only references in the open session and uses that agent’s working directory and machine', async () => {
+		const local = claudeTerm(42, 42);
+		const remote = { ...local, address: 'remote/t3' };
+		const transcript = [
+			userLine('u1', null, 'Open /w/private.md'),
+			replyLine('a1', 'u1', 'a1', 'Read `docs/spec.md` or [the missing file](missing.md).'),
+		];
+		const host = await setup([local], { file: transcript, documents: { 'local:/w/docs/spec.md': '# Local spec' } });
+		const other = await setup([remote], { file: transcript, documents: { 'remote:/w/docs/spec.md': '# Remote spec' } });
+		for (const [server, address, content, machine] of [[host, 't3', '# Local spec', {}], [other, 'remote/t3', '# Remote spec', { on: 'remote' }]] as const) {
+			const phone = server.link();
+			const ref = { t: 'session.readMarkdown', sessionKey: 'claude:cs1', reference: 'docs/spec.md' } as const;
+			await phone.send({ ...ref, reqId: 'closed' });
+			expect(phone.of('error').at(-1)).toMatchObject({ reqId: 'closed', code: 'stale' });
+			await phone.send({ t: 'session.open', reqId: 'open', addr: address });
+			await server.step();
+			expect(server.sent.filter((m) => m.method === 'file.read')).toEqual([]);
+			await phone.send({ ...ref, reqId: 'unlinked', reference: '/w/private.md' });
+			expect(phone.of('error').at(-1)).toMatchObject({ reqId: 'unlinked', code: 'unlinked-file' });
+			expect(server.sent.filter((m) => m.method === 'file.read')).toEqual([]);
+			await phone.send({ ...ref, reqId: 'read' });
+			expect(phone.of('session.markdown').at(-1)).toMatchObject({ reqId: 'read', name: 'spec.md', text: content });
+			expect(server.sent.at(-1)).toEqual({ method: 'file.read', path: '/w/docs/spec.md', offset: 1, ...machine });
+			await phone.send({ ...ref, reqId: 'missing', reference: 'missing.md' });
+			expect(phone.of('error').at(-1)).toMatchObject({ reqId: 'missing', code: 'file-not-found' });
+		}
+	});
+
+	it('opens a Codex file citation with a line range and reports a document that cannot fit the wire', async () => {
+		const host = await setup(codexTerms, { documents: { 'local:/tmp/Feature spec.md': '# Spec', 'local:/tmp/large.md': 'æ'.repeat(150_000) } });
+		const phone = host.link();
+		await phone.send({ t: 'session.open', reqId: 'open', addr: 't2' });
+		await host.step();
+		const sessionKey = phone.of('session.snapshot').at(-1)!.sessionKey;
+		host.server.push({ method: 'item/completed', params: {
+			threadId: 'th',
+			turnId: 'tu1',
+			item: { type: 'agentMessage', id: 'a2', text: ':codex-file-citation{path="/tmp/Feature spec.md#L3-L4" purpose="output"} and [another file](/tmp/large.md)' },
+		} });
+		await host.step();
+		await phone.send({ t: 'session.readMarkdown', reqId: 'spec', sessionKey, reference: '/tmp/Feature spec.md' });
+		expect(phone.of('session.markdown').at(-1)).toMatchObject({ reqId: 'spec', name: 'Feature spec.md', text: '# Spec' });
+		await phone.send({ t: 'session.readMarkdown', reqId: 'large', sessionKey, reference: '/tmp/large.md' });
+		expect(phone.of('error').at(-1)).toMatchObject({ reqId: 'large', code: 'file-too-large' });
+	});
+});
 
 describe('targets', () => {
 	const parse = (t: unknown) => parseTerminal(t)!;
