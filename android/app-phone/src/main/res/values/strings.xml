@@ -350,6 +350,11 @@
     <string name="voice_hold">On hold</string>
     <string name="voice_parked">Parked</string>
     <string name="go_to_line">Go to %1$s</string>
+    <!-- The frame on a tablet or a phone held sideways (#10): a docked panel's resize handle. -->
+    <string name="resize_workspace">Resize the workspace panel</string>
+    <string name="resize_agents">Resize the agents panel</string>
+    <string name="resize_width">%1$d dp</string>
+    <string name="resize_width_snapped">%1$d dp · snapped</string>
     <string name="show_terminal">Show terminal</string>
     <string name="show_native">Show native view</string>
     <string name="show_messages">Show messages</string>

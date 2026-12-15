@@ -531,6 +531,30 @@ says when a stream fails.
       plays nothing and the call goes on.
 - [ ] **Volume**: the music sits below speech; note whether it is too loud or too quiet on the earpiece.
 
+## Larger screens (issue #10)
+
+The frame on a tablet and a phone held sideways: each side panel docks on its own with the pin in its
+header, a docked panel is resized by its edge, a Chief of Staff's call sits on its row in the docked agents
+panel, and settings is two tiers. Where things go is `frame/FrameLayout.kt` (fixtures/frame/layout.json).
+- [x] **Docked by default** (TCL 9466X, 1000 × 600 dp, Android 13): both panels docked at 320 and 340, the
+      middle between them; each panel's page as on the phone.
+- [x] **Pin** (TCL 9466X): the agents pin undocks the panel, which then slides over the middle from a swipe;
+      the pin in the overlaid panel docks it again, and both shrink alike to keep the middle its 320.
+- [x] **Resize** (TCL 9466X): dragging a docked panel's edge resizes it, snaps at 280, 340 and 420 with the
+      width shown while held, and the width is kept after the app is stopped and started.
+- [x] **Gestures** (TCL 9466X): a swipe toward a docked panel does nothing; Back closes an overlaid panel first.
+- [x] **Tablet portrait** (TCL 9466X, 600 × 1000 dp): only the panel docked last is docked; the other slides over.
+- [x] **Settings** (TCL 9466X): two panes in landscape and portrait; What is sent opens in the right pane,
+      Back steps out of it, then out of settings.
+- [ ] **Phone sideways** (S22+, 832 × 384 dp): both docked gives two narrow panels and a 320 dp middle; the
+      same pin and resize as on the tablet.
+- [ ] **Phone upright** (S22+): as before (panels slide over, swipes and Back unchanged), settings stacked: the
+      sections, a section over them with its title in the bar, Back to the list, Back again out.
+- [ ] **CoS call on its row**: with the agents panel docked, a call to the Chief of Staff turns its spot into a
+      row with the state, time, mute, hold, hang up and the last line said; a tap goes to the call (or the
+      line); after the call the spot is the collapsed row again. Undocked, the call is in the strip as before.
+- [ ] **Agent call**: a call to an agent's own line is in its pane's strip, docked or not.
+
 ## Watch (same Wi-Fi as the host, or tailnet through the phone: A6)
 
 - [ ] **Pairing push**: `gjetr-live pair --name klokke --kind watch`; paste it in the phone app's

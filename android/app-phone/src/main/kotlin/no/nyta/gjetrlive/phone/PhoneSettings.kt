@@ -5,6 +5,7 @@ import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import no.nyta.gjetrlive.phone.frame.FramePrefs
 import no.nyta.gjetrlive.phone.notify.NotifyPrefs
 
 /** What the assistant gesture (and ACTION_ASSIST) does. */
@@ -118,7 +119,8 @@ class PhoneSettings(context: Context) {
 
     private val mutableUi = MutableStateFlow(
         UiPrefs().let { defaults ->
-            defaults.wires().keys.fold(defaults) { acc, name -> prefs.getString(UI_PREFIX + name, null)?.let { acc.with(name, it) } ?: acc }
+            val ui = defaults.wires().keys.fold(defaults) { acc, name -> prefs.getString(UI_PREFIX + name, null)?.let { acc.with(name, it) } ?: acc }
+            ui.copy(frame = ui.frame.wires().keys.fold(ui.frame) { acc, name -> prefs.getString(FRAME_PREFIX + name, null)?.let { acc.with(name, it) } ?: acc })
         },
     )
     /** The new interface's settings (F3a), and which interface is on. */
@@ -174,6 +176,12 @@ class PhoneSettings(context: Context) {
         else -> value != null && setUi(name, value)
     }
 
+    /** The frame's picks (#10): a pin tapped, or a panel's width let go. */
+    fun setFrame(frame: FramePrefs) {
+        prefs.edit { frame.wires().forEach { (name, value) -> putString(FRAME_PREFIX + name, value) } }
+        mutableUi.value = mutableUi.value.copy(frame = frame)
+    }
+
     /** Sets one of [ui] by its page name; false (nothing changes) for a name or value it does not know. */
     fun setUi(name: String, value: String): Boolean {
         val next = mutableUi.value.with(name, value) ?: return false
@@ -184,6 +192,7 @@ class PhoneSettings(context: Context) {
 }
 
 private const val UI_PREFIX = "ui."
+private const val FRAME_PREFIX = "frame."
 private const val NOTIFY_PREFIX = "notify."
 
 internal inline fun <reified E : Enum<E>> enumOr(name: String?, fallback: E): E =

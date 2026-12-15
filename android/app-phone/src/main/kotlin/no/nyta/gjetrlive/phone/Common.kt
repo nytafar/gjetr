@@ -166,20 +166,26 @@ val EDGE_OPEN_AFTER = 48.dp
  * whose own drags would otherwise win, only a drag from an edge zone counts, watched in the Initial
  * pass before the content sees it and consumed once taken. Either way the panel opens once the drag
  * has gone [EDGE_OPEN_AFTER] inward; taps and vertical drags are left alone. Under gesture navigation
- * the outermost ~24 dp of each edge are the system's back gesture; the zone reaches past that.
+ * the outermost ~24 dp of each edge are the system's back gesture; the zone reaches past that. Only the
+ * panels in [sides] open (a docked panel does not, #10); a drag toward another is left to the content.
  */
 @Composable
-fun Modifier.edgeSwipes(enabled: Boolean = true, anywhere: Boolean = false, onOpen: (DrawerSide) -> Unit): Modifier {
+fun Modifier.edgeSwipes(
+    enabled: Boolean = true,
+    anywhere: Boolean = false,
+    sides: Set<DrawerSide> = DrawerSide.entries.toSet(),
+    onOpen: (DrawerSide) -> Unit,
+): Modifier {
     val open by rememberUpdatedState(onOpen)
-    if (!enabled) return this
-    return pointerInput(anywhere) {
+    if (!enabled || sides.isEmpty()) return this
+    return pointerInput(anywhere, sides) {
         val zone = EDGE_ZONE.toPx()
         val threshold = EDGE_OPEN_AFTER.toPx()
         val slop = viewConfiguration.touchSlop
         val pass = if (anywhere) PointerEventPass.Main else PointerEventPass.Initial
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = pass)
-            val edge = edgeSideAt(down.position.x, size.width.toFloat(), zone)
+            val edge = edgeSideAt(down.position.x, size.width.toFloat(), zone)?.takeIf { it in sides }
             if (edge == null && !anywhere) return@awaitEachGesture
             var side: DrawerSide? = edge
             var dx = 0f
@@ -198,7 +204,7 @@ fun Modifier.edgeSwipes(enabled: Boolean = true, anywhere: Boolean = false, onOp
                     if (abs(dx) > slop) {
                         val s = side ?: swipeSide(dx)
                         val inward = if (s == DrawerSide.WORKSPACE) dx > 0 else dx < 0
-                        if (!inward) break // outward from an edge: not ours
+                        if (!inward || s !in sides) break // outward from an edge, or toward a docked panel: not ours
                         side = s
                         taken = true
                     }

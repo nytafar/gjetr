@@ -74,13 +74,6 @@ class FrameLogicTest {
     }
 
     @Test
-    fun `a panel leaves a gutter and has a maximum`() {
-        assertEquals(364f, panelWidth(412f, 48f, 440f))
-        assertEquals(440f, panelWidth(900f, 48f, 440f))
-        assertEquals(0f, panelWidth(20f, 48f, 440f))
-    }
-
-    @Test
     fun `a sideways drag on the chip row scrolls the chips instead of closing the panel`() {
         // The chips sit at 16,52 (CSS px) on a page drawn from 48,100 at 2.5 px per CSS px.
         val zones = listOf(ZoneRect(16f, 52f, 348f, 44f))

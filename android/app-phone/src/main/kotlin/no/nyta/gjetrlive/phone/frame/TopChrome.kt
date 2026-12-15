@@ -112,6 +112,17 @@ private fun voiceWord(s: VoiceState): String = stringResource(
     },
 )
 
+/**
+ * The voice strip as it sits in a pane, over the bar: the strip and the caption line under it. Where else the
+ * call can sit (#10: the row of its line in the docked agents panel) is the panel page's voice strip (apps/ui
+ * lib.js `voiceStrip`, its row placement); either way a tap on the line runs [onLine].
+ */
+@Composable
+fun PaneVoice(voice: VoiceUi, onLine: () -> Unit, onMute: () -> Unit, onHold: () -> Unit, onHangUp: () -> Unit) {
+    VoiceStrip(voice, onLine, onMute, onHold, onHangUp)
+    CaptionLine(voice.caption, voice.line)
+}
+
 /** The voice strip: who is on the line and its state, the time, then mute, hold and hang up. */
 @Composable
 fun VoiceStrip(voice: VoiceUi, onLine: () -> Unit, onMute: () -> Unit, onHold: () -> Unit, onHangUp: () -> Unit) {

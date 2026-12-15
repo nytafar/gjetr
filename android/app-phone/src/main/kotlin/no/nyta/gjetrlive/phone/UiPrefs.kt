@@ -1,9 +1,12 @@
 // The new interface's settings (design 07 §3b, §3c; F3a): what the gallery's settings page offers, with the
 // gallery's defaults. Each value has the name the web pages use for it (apps/ui `pick`), so the panels and
-// the settings page read and set the same thing; `with` is how a page's `set` lands here.
+// the settings page read and set the same thing; `with` is how a page's `set` lands here. The frame's own
+// picks (#10: each panel's pin, its width, the panel docked last) ride along in [UiPrefs.frame]; no page
+// sets them, the frame's pin and resize handle do.
 package no.nyta.gjetrlive.phone
 
 import no.nyta.gjetrlive.core.SessionAgent
+import no.nyta.gjetrlive.phone.frame.FramePrefs
 import no.nyta.gjetrlive.phone.session.AgentTab
 
 /** Which frame the main screen is: the released Compose one, or the new one (F3a). Classic until a device has confirmed the new one. */
@@ -44,6 +47,8 @@ data class UiPrefs(
     val railKeys: Int = 11,
     /** The bell: every notification on or off (F3b: the gate in notify/AlertGate; a timed mute is PhoneSettings.muteUntil). */
     val notifications: Boolean = true,
+    /** Where the frame's side panels go on a screen wide enough to dock (frame/FrameLayout.kt). */
+    val frame: FramePrefs = FramePrefs(),
 ) {
     companion object {
         val SCALES = listOf(85, 100, 115, 130, 150)

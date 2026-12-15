@@ -1,6 +1,6 @@
 // The new frame's rules without Compose in them (design 07, F3a), so they have unit tests: what the voice
-// strip says, whether it leads elsewhere, the counts in the bar's pill, the panels' width, and who takes a
-// drag that starts on a panel.
+// strip says, whether it leads elsewhere, the counts in the bar's pill, and who takes a drag that starts on
+// a panel. Where the panels go and how wide is the layout policy's (FrameLayout.kt).
 package no.nyta.gjetrlive.phone.frame
 
 import no.nyta.gjetrlive.core.AgentRow
@@ -68,9 +68,6 @@ fun rowLook(line: LineInfo): RowLook = when (LineOrder.effectiveActivity(line)) 
     LineActivity.DONE -> RowLook.DONE
     LineActivity.IDLE, null -> RowLook.IDLE
 }
-
-/** A panel leaves [gutter] of the middle showing and is never wider than [max] (the gallery's 412 minus 44). */
-fun panelWidth(screen: Float, gutter: Float, max: Float): Float = (screen - gutter).coerceIn(0f, max)
 
 /**
  * Who takes a drag that started at ([x], [y]) on an open panel: the page's own [zones] (a chip row that

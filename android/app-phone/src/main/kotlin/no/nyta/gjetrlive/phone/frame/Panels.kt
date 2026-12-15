@@ -1,6 +1,7 @@
-// The new frame's two side panels (design 07 §1, §2; F3a): native frames that slide over the middle, the
-// workspace from the left and the agents from the right, each holding a web page (the gallery's panel,
-// drawn from the app's state). The pages are composed and loaded from the start and kept off-screen, so a
+// The new frame's side panels as they slide over the middle (design 07 §1, §2; F3a): the workspace from the
+// left and the agents from the right, each holding a web page (the gallery's panel, drawn from the app's
+// state). Only a panel the layout overlays is here (#10: a docked one sits beside the middle, Docks.kt), at
+// the width the layout gives it. The pages are composed and loaded from the start and kept off-screen, so a
 // panel is drawn when it slides in. A panel opens with a swipe from the middle (edgeSwipes in the frame) or
 // the bar's pill, and closes with a swipe toward its edge, a tap on the scrim, or back.
 //
@@ -45,6 +46,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -55,9 +57,6 @@ import no.nyta.gjetrlive.phone.shell.ZoneRect
 import no.nyta.gjetrlive.phone.theme.GjTokens
 import no.nyta.gjetrlive.phone.theme.LocalGj
 
-/** The middle that shows beside an open panel (`--gj-touch`, rounded up to the F0 frame's). */
-private val GUTTER = 48.dp
-private val PANEL_MAX = 440.dp
 /** A release faster than this (per second) goes the way it was flung. */
 private val FLING = 600.dp
 
@@ -101,42 +100,44 @@ fun rememberPanelState(): PanelState {
 }
 
 /**
- * [content] is the middle; [workspace] and [agents] the two panels' pages. [zones] is what each page
- * reported as its own sideways drags (CSS px from the page's top left).
+ * [content] is the middle (with any docked panels beside it); [page] each panel's page. [overlay] is the
+ * width the layout gives a panel that slides over the middle, null for one that is docked (not drawn here).
+ * [zones] is what each page reported as its own sideways drags (CSS px from the page's top left).
  */
 @Composable
 fun PanelFrame(
     panels: PanelState,
+    overlay: (DrawerSide) -> Dp?,
     zones: (DrawerSide) -> List<ZoneRect>,
-    workspace: @Composable () -> Unit,
-    agents: @Composable () -> Unit,
+    page: (DrawerSide) -> @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
     val gj = LocalGj.current
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val width = with(density) { panelWidth(maxWidth.toPx(), GUTTER.toPx(), PANEL_MAX.toPx()).toDp() }
-        val widthPx = with(density) { width.toPx() }
+        val widths = DrawerSide.entries.associateWith { overlay(it) }
+        fun widthPx(side: DrawerSide): Float = with(density) { (widths[side] ?: 0.dp).toPx() }
         // Where each page is drawn while its panel is in, in the frame's pixels, for the zones.
         val layoutDirection = LocalLayoutDirection.current
         val bars = WindowInsets.systemBars
         val frameWidthPx = with(density) { maxWidth.toPx() }
         fun pageOrigin(side: DrawerSide): Offset = Offset(
-            if (side == DrawerSide.WORKSPACE) bars.getLeft(density, layoutDirection).toFloat() else frameWidthPx - widthPx,
+            if (side == DrawerSide.WORKSPACE) bars.getLeft(density, layoutDirection).toFloat() else frameWidthPx - widthPx(side),
             bars.getTop(density).toFloat(),
         )
-        LaunchedEffect(widthPx) {
+        LaunchedEffect(widths) {
             panels.open?.let { panels.drag(it, 1f) }
         }
 
         Box(
             Modifier.fillMaxSize()
-                .pointerInput(widthPx) {
+                .pointerInput(widths) {
                     val slop = viewConfiguration.touchSlop
                     val fling = FLING.toPx()
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         val side = panels.open ?: return@awaitEachGesture
+                        val widthPx = widthPx(side).takeIf { it > 0f } ?: return@awaitEachGesture
                         // Right panel: a rightward drag closes it; left panel: a leftward one.
                         val toward = if (side == DrawerSide.AGENTS) 1f else -1f
                         val origin = pageOrigin(side)
@@ -191,16 +192,17 @@ fun PanelFrame(
             }
 
             for (side in DrawerSide.entries) {
+                val width = widths[side] ?: continue
                 val left = side == DrawerSide.WORKSPACE
                 Box(
                     Modifier.align(if (left) Alignment.CenterStart else Alignment.CenterEnd)
                         .width(width)
                         .fillMaxHeight()
-                        .graphicsLayer { translationX = (1f - panels.fraction(side)) * widthPx * (if (left) -1f else 1f) }
+                        .graphicsLayer { translationX = (1f - panels.fraction(side)) * widthPx(side) * (if (left) -1f else 1f) }
                         .background(gj.surface)
                         .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Vertical + if (left) WindowInsetsSides.Start else WindowInsetsSides.End)),
                 ) {
-                    if (left) workspace() else agents()
+                    page(side)()
                 }
             }
         }
