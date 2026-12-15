@@ -591,6 +591,15 @@ sealed interface ClientMessage {
         }
     }
 
+    @Serializable @SerialName("session.readMarkdown")
+    data class SessionReadMarkdown(val reqId: String, val sessionKey: String, val reference: String) : ClientMessage {
+        init {
+            requireId("reqId", reqId)
+            requireId("sessionKey", sessionKey)
+            require(reference.length in 1..4096)
+        }
+    }
+
     /** Godkjenn/Avslå from the notification (spec 05, 4.8). */
     @Serializable @SerialName("term.decide")
     data class TermDecide(val reqId: String, val addr: String, val requestId: String, val decision: Decision) : ClientMessage {
@@ -1016,6 +1025,14 @@ sealed interface HostMessage {
     @Serializable @SerialName("session.itemData")
     data class SessionItemData(val reqId: String, val text: String, val cut: Cut? = null) : HostMessage {
         init { requireId("reqId", reqId) }
+    }
+
+    @Serializable @SerialName("session.markdown")
+    data class SessionMarkdown(val reqId: String, val name: String, val text: String) : HostMessage {
+        init {
+            requireId("reqId", reqId)
+            require(name.length in 1..4096)
+        }
     }
 
     /** The host's settings, at welcome and on change. [parkAfterSec]: null from a host that does not park. */

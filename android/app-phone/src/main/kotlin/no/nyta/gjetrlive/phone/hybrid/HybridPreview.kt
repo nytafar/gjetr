@@ -270,6 +270,7 @@ internal fun hybridWebView(
     frames: FirstFrames?,
     name: String,
     offscreen: Boolean = false,
+    localResourcesOnly: Boolean = false,
     before: WebView.() -> Unit = {},
 ): WebView {
     val started = SystemClock.elapsedRealtime()
@@ -295,8 +296,10 @@ internal fun hybridWebView(
         webViewClient = object : WebViewClientCompat() {
             private var reported = false
 
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-                assets.shouldInterceptRequest(request.url)
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val asset = assets.shouldInterceptRequest(request.url)
+                return asset ?: if (localResourcesOnly) WebResourceResponse("text/plain", "UTF-8", 403, "Forbidden", emptyMap(), null) else null
+            }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val target = request.url.toString()

@@ -187,6 +187,8 @@ androidComponents {
                 hybridRepoRoot.resolve("apps/ui/build.mjs"),
                 hybridRepoRoot.resolve("apps/ui/package.json"),
                 hybridRepoRoot.resolve("package-lock.json"),
+                hybridRepoRoot.resolve("packages/conversation/src/index.ts"),
+                hybridRepoRoot.resolve("packages/conversation/src/markdownFiles.ts"),
                 fileTree(hybridPluginDir.resolve("src")),
                 hybridPluginDir.resolve("styles.css"),
             )

@@ -166,6 +166,7 @@ class CallClient(
     val sessions: Sessions = Sessions(this.scope, object : Sessions.Port {
         override val ready: Boolean get() = this@CallClient.ready
         override val enabled: Boolean get() = Feature.SESSION.wire in state.value.hostFeatures
+        override val markdownEnabled: Boolean get() = Feature.SESSION_MARKDOWN.wire in state.value.hostFeatures
         override suspend fun send(message: ClientMessage) = this@CallClient.send(message)
         override fun newId(): String = this@CallClient.newId()
         override suspend fun request(timeoutMs: Long, make: (String) -> ClientMessage): HostMessage = this@CallClient.request(timeoutMs, make)
@@ -370,6 +371,7 @@ class CallClient(
             is HostMessage.ClaudeHookState -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.SessionCompletions -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.SessionItemData -> pending.remove(m.reqId)?.complete(m)
+            is HostMessage.SessionMarkdown -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.SessionSnapshot, is HostMessage.SessionPatch, is HostMessage.SessionClosed -> sessions.onMessage(m)
             is HostMessage.HostSettings -> set { copy(requireTap = m.requireTap, parkAfterSec = m.parkAfterSec) }
             is HostMessage.CallParked -> {

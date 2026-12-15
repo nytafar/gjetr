@@ -30,6 +30,7 @@ export type AppMessage =
 	| { v: 1; t: 'frame'; msg: SessionSnapshot | SessionPatch | SessionPage }
 	/** The terminal as the workspace has it: attention null while it is not in the workspace. link: the host link is up. */
 	| { v: 1; t: 'term'; attention: Attention | null; link: boolean; name?: string }
+	| { v: 1; t: 'markdown.closed' }
 	| { v: 1; t: 'reply'; id: string; ok: true; answered?: SessionAnswered }
 	| { v: 1; t: 'reply'; id: string; ok: false; code: string; message: string };
 
@@ -45,7 +46,8 @@ export type PageMessage =
 	| { v: 1; t: 'setting'; id: string; setting: 'model' | 'effort' | 'mode'; value: string }
 	| { v: 1; t: 'earlier'; id: string }
 	/** "Open in terminal": the app switches this agent to its terminal. */
-	| { v: 1; t: 'terminal' };
+	| { v: 1; t: 'terminal' }
+	| { v: 1; t: 'markdown'; sessionKey: string; reference: string };
 
 type Request = Extract<PageMessage, { id: string }>;
 type RequestBody = Request extends infer R ? (R extends Request ? Omit<R, 'v' | 'id'> : never) : never;
@@ -68,7 +70,7 @@ export class BridgeError extends Error {
 }
 
 const TIMEOUT_MS = 20_000;
-const KNOWN_APP = new Set(['state', 'frame', 'term', 'reply']);
+const KNOWN_APP = new Set(['state', 'frame', 'term', 'reply', 'markdown.closed']);
 
 /** Reads one message from the app; null for anything that is not a v1 message this page knows. */
 export function parseAppMessage(data: unknown): AppMessage | null {

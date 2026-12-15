@@ -23,7 +23,8 @@ enum class Feature {
     @SerialName("session") SESSION,
     @SerialName("ui") UI,
     /** Design 06: this client can be parked (`call.parked` … `call.resumed`). */
-    @SerialName("park") PARK;
+    @SerialName("park") PARK,
+    @SerialName("session-markdown") SESSION_MARKDOWN;
 
     val wire: String get() = serializer().descriptor.getElementName(ordinal)
 }

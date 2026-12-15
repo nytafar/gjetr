@@ -42,6 +42,7 @@ sealed interface PageMessage {
     data object Ready : PageMessage
     data object Resync : PageMessage
     data object Terminal : PageMessage
+    data class Markdown(val sessionKey: String, val reference: String) : PageMessage
     sealed interface Request : PageMessage { val id: String }
     data class Prompt(override val id: String, val promptId: String, val text: String, val whenTo: PromptWhen) : Request
     data class Answer(override val id: String, val requestId: String, val answer: WaitingAnswer) : Request
@@ -66,6 +67,7 @@ object BridgeCodec {
                 "ready" -> PageMessage.Ready
                 "resync" -> PageMessage.Resync
                 "terminal" -> PageMessage.Terminal
+                "markdown" -> PageMessage.Markdown(o.req("sessionKey"), o.req("reference").also { require(it.length in 1..4096) })
                 "prompt" -> PageMessage.Prompt(
                     o.req("id"), o.req("promptId"), o.req("text"),
                     when (o.str("when")) { "now" -> PromptWhen.NOW; "steer" -> PromptWhen.STEER; else -> return null },
@@ -112,6 +114,8 @@ object BridgeCodec {
     fun frame(msg: HostMessage): String = message("frame") { put("msg", Protocol.encodeHost(msg)) }
 
     fun snapshot(view: SessionView): String = frame(view.toSnapshot())
+
+    fun markdownClosed(): String = message("markdown.closed") {}
 
     fun ok(id: String, answered: HostMessage.SessionAnswered? = null): String = message("reply") {
         put("id", id)
@@ -169,6 +173,7 @@ class SessionBridge(
     private val applied: Flow<HostMessage>,
     private val term: Flow<TermFacts>,
     private val onTerminal: () -> Unit,
+    private val onMarkdown: (PageMessage.Markdown) -> Unit = {},
     private val post: (String) -> Unit,
 ) {
     private var ready = false
@@ -210,6 +215,7 @@ class SessionBridge(
                 if (ui.phase is SessionPhase.Failed || ui.phase is SessionPhase.Closed) session.retry()
             }
             PageMessage.Terminal -> onTerminal()
+            is PageMessage.Markdown -> onMarkdown(m)
             is PageMessage.Request -> scope.launch { post(reply(m)) }
         }
     }

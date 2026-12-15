@@ -4,6 +4,7 @@
 import DOMPurify from 'dompurify';
 import { createElement } from 'lucide';
 import { marked } from 'marked';
+import { renderMarkdownWithFileLinks, type MarkdownFileReference } from '@gjetr-live/conversation';
 // Only the icons the plugin's source and ours name (build.mjs, `gjetr:icons`), not all of Lucide.
 import { icons } from 'gjetr:icons';
 
@@ -302,8 +303,15 @@ const PURIFY = {
 };
 
 /** Markdown as a cleaned fragment: what `MarkdownRenderer.render` appends. */
-export function renderMarkdownFragment(markdown: string): DocumentFragment {
-	const html = marked.parse(markdown, { async: false });
+export function renderMarkdownFragment(markdown: string, openFile?: (path: string) => void): DocumentFragment {
+	const files = new Map<string, MarkdownFileReference>();
+	const html = openFile && /\.md/i.test(markdown)
+		? renderMarkdownWithFileLinks(markdown, (file) => {
+				const href = `#gjetr-file-${crypto.randomUUID()}`;
+				files.set(href, file);
+				return href;
+			})
+		: marked.parse(markdown, { async: false });
 	const fragment = DOMPurify.sanitize(html, PURIFY) ?? document.createDocumentFragment();
 	// A task list's box is shown, never ticked by a tap; any other input is dropped.
 	for (const input of fragment.querySelectorAll('input')) {
@@ -318,6 +326,15 @@ export function renderMarkdownFragment(markdown: string): DocumentFragment {
 		img.replaceWith(link);
 	}
 	for (const a of fragment.querySelectorAll('a[href]')) {
+		const file = files.get(a.getAttribute('href')!);
+		if (file && openFile) {
+			if (!a.hasAttribute('title')) a.setAttribute('title', file.path + file.location);
+			a.addEventListener('click', (event) => {
+				event.preventDefault();
+				openFile(file.path);
+			});
+			continue;
+		}
 		a.classList.add('external-link');
 		a.setAttribute('target', '_blank');
 		a.setAttribute('rel', 'noopener nofollow');
@@ -326,8 +343,9 @@ export function renderMarkdownFragment(markdown: string): DocumentFragment {
 }
 
 export const MarkdownRenderer = {
-	async render(_app: unknown, markdown: string, el: HTMLElement, _sourcePath: string, _component: Component): Promise<void> {
-		el.appendChild(renderMarkdownFragment(markdown));
+	async render(app: unknown, markdown: string, el: HTMLElement, _sourcePath: string, _component: Component): Promise<void> {
+		const openFile = el.classList.contains('herdr-native-block') ? (app as { openMarkdownFile?: (path: string) => void } | null)?.openMarkdownFile : undefined;
+		el.appendChild(renderMarkdownFragment(markdown, openFile));
 	},
 	renderMarkdown(markdown: string, el: HTMLElement, sourcePath: string, component: Component): Promise<void> {
 		return this.render(null, markdown, el, sourcePath, component);

@@ -1,7 +1,6 @@
 import { Marked, type Token, type Tokens } from 'marked';
 
 export interface MarkdownFileReference {
-	reference: string;
 	path: string;
 	location: string;
 }
@@ -26,7 +25,7 @@ function destination(reference: string, decode: boolean): MarkdownFileReference 
 		try { path = decodeURIComponent(path); } catch { return null; }
 	}
 	if (!/\.md$/i.test(path) || /[\x00-\x1f\x7f\\]/.test(path) || path.startsWith('//')) return null;
-	return { reference, path, location };
+	return { path, location };
 }
 
 const textToken = (text: string): Tokens.Text => ({ type: 'text', raw: text, text });

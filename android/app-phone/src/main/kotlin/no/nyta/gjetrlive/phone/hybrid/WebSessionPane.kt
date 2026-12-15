@@ -106,6 +106,7 @@ fun WebSessionPane(
     val current by rememberUpdatedState(state)
     val openTerminal by rememberUpdatedState(onOpenTerminal)
     val link = remember(s) { ReplyLink() }
+    var markdown by remember(s) { mutableStateOf<PageMessage.Markdown?>(null) }
     val bridge = remember(s) {
         SessionBridge(
             scope = scope,
@@ -119,6 +120,7 @@ fun WebSessionPane(
             },
             onTerminal = { openTerminal() },
             post = { link.post(it) },
+            onMarkdown = { markdown = it },
         )
     }
     DisposableEffect(bridge) {
@@ -140,6 +142,12 @@ fun WebSessionPane(
         modifier = Modifier.fillMaxSize(),
         onRelease = { it.destroy() },
     ) }
+    markdown?.let { file ->
+        MarkdownDocument(s, file, dark, textScale, onClose = {
+            markdown = null
+            link.post(BridgeCodec.markdownClosed())
+        })
+    }
 }
 
 /** Where the app's messages go: the page that posted last (a reload brings a new one). Main thread only. */

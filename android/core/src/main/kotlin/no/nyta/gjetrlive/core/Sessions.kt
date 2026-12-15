@@ -63,6 +63,7 @@ class Sessions internal constructor(private val scope: CoroutineScope, private v
     interface Port {
         val ready: Boolean
         val enabled: Boolean
+        val markdownEnabled: Boolean get() = false
         suspend fun send(message: ClientMessage)
         fun newId(): String
         suspend fun request(timeoutMs: Long, make: (String) -> ClientMessage): HostMessage
@@ -320,6 +321,14 @@ class Sessions internal constructor(private val scope: CoroutineScope, private v
                 set { copy(loadingEarlier = false) }
                 throw e
             }
+        }
+
+        suspend fun readMarkdown(sessionKey: String, reference: String): HostMessage.SessionMarkdown {
+            if (!port.markdownEnabled) throw RequestException("unsupported", "This host does not support Markdown previews.")
+            val key = requireKey()
+            if (key != sessionKey) throw RequestException("stale", "The session changed before the file could open.")
+            return port.request(REQUEST_TIMEOUT_MS) { ClientMessage.SessionReadMarkdown(it, key, reference) } as? HostMessage.SessionMarkdown
+                ?: throw RequestException("unsupported", "This host does not support Markdown previews.")
         }
 
         private suspend fun requireKey(): String =

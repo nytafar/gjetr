@@ -140,6 +140,17 @@ a {
 	max-width: var(--file-line-width);
 }
 
+.gj-markdown-document {
+	padding-block: 16px 24px;
+}
+
+.gj-markdown-document table,
+.gj-markdown-document pre {
+	display: block;
+	max-width: 100%;
+	overflow-x: auto;
+}
+
 .markdown-rendered p,
 .markdown-rendered ul,
 .markdown-rendered ol,
