@@ -2,7 +2,7 @@
 // (ShellBridgeTest.kt) read too; and how the panels arrange what the app sends.
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parseShellMessage, type PrefsMessage, type ShellPageMessage, type WorldMessage } from './bridge.ts';
+import { parseShellMessage, type PanelMessage, type PrefsMessage, type ShellPageMessage, type WorldMessage } from './bridge.ts';
 import { applySet, prefValue, setMessage } from './live.ts';
 import { fromWorld, groupsOf, orderRows, PRESETS, presetFor, type ListEntry } from './model.ts';
 
@@ -16,6 +16,15 @@ describe('shell bridge', () => {
 		expect(world().t).toBe('world');
 		expect(parseShellMessage(JSON.stringify(fixture('app.world.lines')))?.t).toBe('world');
 		expect(prefs().preset).toBe('space');
+	});
+
+	it('reads what the frame puts in a panel, and Back', () => {
+		const p = parseShellMessage(fixture('app.panel')) as PanelMessage;
+		expect(p).toMatchObject({ t: 'panel', pin: 'undock', voice: { lineId: 'cos', state: 'speaking', elsewhere: true } });
+		expect(parseShellMessage(fixture('app.panel.overlay'))).toEqual({ v: 1, t: 'panel', pin: 'dock', voice: null });
+		expect(parseShellMessage(fixture('app.back'))?.t).toBe('back');
+		expect(parseShellMessage({ v: 1, t: 'panel', pin: 'sideways', voice: null })).toBeNull();
+		expect(parseShellMessage({ v: 1, t: 'panel', pin: null, voice: { state: 'speaking' } })).toBeNull();
 	});
 
 	it('ignores what it cannot act on', () => {
@@ -40,7 +49,7 @@ describe('shell bridge', () => {
 	});
 
 	it('has a page message for every fixture, each with a type the app knows', () => {
-		const known = new Set<ShellPageMessage['t']>(['ready', 'open', 'menu', 'call', 'newAgent', 'set', 'go', 'zones']);
+		const known = new Set<ShellPageMessage['t']>(['ready', 'open', 'menu', 'call', 'newAgent', 'set', 'go', 'zones', 'pin', 'voice', 'depth']);
 		const pages = readdirSync(dir).filter((f) => f.startsWith('page.'));
 		expect(pages.length).toBeGreaterThan(8);
 		for (const f of pages) {

@@ -210,7 +210,7 @@ export function counts(agents) {
 // and use the same strip, so a voice session is { mode, state, line, time, caption } and not "the call".
 const VOICE_WORD = {
 	ringing: 'Ringing…', listening: 'Listening', speaking: 'Speaking', muted: 'Muted', hold: 'On hold',
-	reading: 'Reading aloud', paused: 'Paused', dictating: 'Dictating',
+	reading: 'Reading aloud', paused: 'Paused', dictating: 'Dictating', parked: 'Parked',
 };
 /** Five bars that move while someone speaks or is heard, and stand still otherwise. */
 const LEVELS = '<span class="gj-levels" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>';
@@ -222,8 +222,12 @@ const endBtn = (label = 'Hang up', ico = 'phone-off') => `<button class="gj-end"
 /**
  * The voice strip: what is on the line, its state, the time and the controls, each always in the same
  * place. `voice.elsewhere`: the line is not what the middle shows, so the strip is also the way to it.
+ * One strip, two places: over a pane's bar (the default), or as the row of the line it is on (`opts.row`,
+ * that line's entry: a Chief of Staff's spot in the docked agents panel, #10). The row leads with the line's
+ * own avatar, puts the state and time under its name, and keeps the last thing said inside it. Either way a
+ * tap on the line (`.gj-strip-id`) unfolds the conversation, and the buttons are the same.
  */
-export function voiceStrip(voice) {
+export function voiceStrip(voice, opts = {}) {
 	const { mode = 'call', state, line, time = '', caption = '', elsewhere = false } = voice;
 	let controls;
 	if (mode === 'call') {
@@ -235,11 +239,24 @@ export function voiceStrip(voice) {
 	} else if (mode === 'read') {
 		controls = stripBtn(state === 'paused' ? 'Resume' : 'Pause', state === 'paused' ? 'play' : 'pause') + endBtn('Stop reading', 'x');
 	} else controls = endBtn('Done dictating', 'check');
+	const label = elsewhere ? `Go to ${esc(line)}` : 'Open the call screen';
+	const go = elsewhere ? icon('chevron-right', 'xs', 'gj-strip-go') : '';
+	if (opts.row) {
+		return (
+			`<div class="gj-strip" data-place="row" data-voice="${mode}" data-state="${state}">` +
+			`<button class="gj-strip-id" aria-label="${label}">${ringAvatar(opts.row)}` +
+			`<span class="gj-strip-t"><span class="gj-strip-line">${esc(line)}${go}</span>` +
+			`<span class="gj-strip-sub"><i class="gj-strip-live"></i><span class="gj-strip-state">${VOICE_WORD[state]}</span>${time ? ` · <span class="gj-strip-time">${time}</span>` : ''}</span></span>` +
+			`</button>${controls}` +
+			(caption ? `<p class="gj-caption" data-strip>${caption}</p>` : '') +
+			'</div>'
+		);
+	}
 	return (
 		`<div class="gj-strip" data-voice="${mode}" data-state="${state}">` +
-		`<button class="gj-strip-id" aria-label="${elsewhere ? `Go to ${esc(line)}` : 'Open the call screen'}">${lead(state)}` +
+		`<button class="gj-strip-id" aria-label="${label}">${lead(state)}` +
 		`<span class="gj-strip-line">${esc(line)}</span><span class="gj-strip-state">${VOICE_WORD[state]}</span>` +
-		(elsewhere ? icon('chevron-right', 'xs', 'gj-strip-go') : '') +
+		go +
 		`</button><span class="gj-strip-time">${time}</span>${controls}</div>` +
 		(caption ? `<div class="gj-caption" data-strip>${caption}</div>` : '')
 	);

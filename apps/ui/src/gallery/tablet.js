@@ -8,16 +8,18 @@
 // options marked "(alt)" are the alternatives not chosen (the call across the screen or in the left dock; settings
 // as one column, a narrow column or a sheet), kept to compare against.
 // The panels, the native view and settings are the real gallery pages (`?embed=1`) in iframes; the frame
-// around them is drawn here. Not built into the app (build.mjs skips it with --app).
-import { Circle, Link, List, Maximize, Music, Palette, PanelLeft, PanelRight, PinOff, SlidersHorizontal } from 'lucide';
-import { callPlace, dragWidth, frameLayout, maxDockWidth } from '../frame/layout.ts';
+// around them is drawn here. The pages draw what the app's frame puts in them: the pin in a panel's header
+// (`?pin=`), the Chief of Staff's call on its spot (`?call=1`), and settings' two tiers by the page's own
+// width. Not built into the app (build.mjs skips it with --app).
+import { Circle, Maximize, Music, PanelLeft, PanelRight, SlidersHorizontal } from 'lucide';
+import { callPlace, dragWidth, frameLayout, maxDockWidth, pin, pinOffer } from '../frame/layout.ts';
 import { AGENTS, COS, FOCUSED, SPACES } from './fixture.js';
 import { icon as baseIcon } from './icons.js';
 import { counts, esc, ringAvatar, topBar } from './lib.js';
 import { rail, TERM_LINES } from './terminal.js';
 
 // Icons only this page uses, so the app's bundle does not carry them.
-const EXTRA = { circle: Circle, link: Link, list: List, maximize: Maximize, music: Music, palette: Palette, 'panel-left': PanelLeft, 'panel-right': PanelRight, 'pin-off': PinOff, 'sliders-horizontal': SlidersHorizontal };
+const EXTRA = { circle: Circle, maximize: Maximize, music: Music, 'panel-left': PanelLeft, 'panel-right': PanelRight, 'sliders-horizontal': SlidersHorizontal };
 function icon(name, size = '', cls = '') {
 	const node = EXTRA[name];
 	if (!node) return baseIcon(name, size, cls);
@@ -35,12 +37,15 @@ const save = () => {
 	localStorage.setItem('gj.theme', S.theme);
 };
 let open = null; // the panel slid over the middle: 'workspace' | 'agents' | null
-let chiefOpen = false; // the Chief of Staff's call is open on its spot in the docked agents panel
-let setPage = null; // stacked settings: the section open over the list, or null for the list
 
 // The devices, in dp. The tablet is whatever this window is; the phones are a Galaxy S22+ (384 × 832).
 const DEVICES = { tablet: null, 'phone-land': { width: 832, height: 384 }, 'phone-port': { width: 384, height: 832 } };
 const prefs = () => ({ dock: { workspace: S.dockWs === '1', agents: S.dockAg === '1' }, width: { workspace: Number(S.wWs), agents: Number(S.wAg) }, last: S.last });
+const setPrefs = (p) => {
+	S.dockWs = p.dock.workspace ? '1' : '0';
+	S.dockAg = p.dock.agents ? '1' : '0';
+	S.last = p.last;
+};
 
 // ---- The concepts ----------------------------------------------------------------------------------------
 const CONCEPTS = [
@@ -91,18 +96,17 @@ function pane(agent, view, { voice = null, id = 'a', focused = true } = {}) {
 	return `<section class="tb-pane" data-pane="${id}"${focused ? ' data-focus' : ''}><div class="tb-bar">${topBar({ agent, lines: 'two', view, voice, waiting: WAITING })}</div>${body}</section>`;
 }
 
-/** The Chief of Staff's call on its own row, at the head of the docked agents panel. */
-const chiefCallRow = () =>
-	`<div class="tb-chiefcall" data-ind="ring">${ringAvatar(COS)}<span class="tb-chiefcall-t"><b>Chief of Staff</b><small><i class="tb-live"></i>Speaking · 3:12</small></span>` +
-	`<button aria-label="Mute">${icon('mic', 's')}</button><button aria-label="Hold">${icon('pause', 's')}</button><button class="tb-end" aria-label="Hang up">${icon('phone-off', 's')}</button>` +
-	`<p class="tb-chiefcall-c">${CHIEF_CALL.caption}</p></div>`;
-
-const pin = (side, docked) => `<button class="tb-pin" data-pin="${side}" aria-label="${docked ? 'Undock' : 'Dock'} the ${side} panel" title="${docked ? 'Undock' : 'Dock'}">${icon(docked ? 'pin-off' : 'pin', 's')}</button>`;
 const handle = (side) => `<div class="tb-handle" data-drag="${side}" aria-label="Resize the ${side} panel"><i></i></div>`;
 const PAGE = { workspace: 'workspace.html', agents: 'agents.html' };
 
-function docked(side, width, before = '', after = '') {
-	return `<aside class="tb-dock" data-side="${side}" style="width:${width}px">${before}<div class="tb-dock-page">${frame(PAGE[side])}${pin(side, true)}</div>${after}</aside>`;
+/** A panel's page with what the frame puts in it: the pin it offers, and the Chief of Staff's call on its spot. */
+function panelPage(L, side, call) {
+	const offer = pinOffer(L, side);
+	return frame(`${PAGE[side]}?panel=${side}${offer ? `&pin=${offer}` : ''}${call ? '&call=1' : ''}`);
+}
+
+function docked(L, side, call = false, after = '') {
+	return `<aside class="tb-dock" data-side="${side}" style="width:${L[side].width}px"><div class="tb-dock-page">${panelPage(L, side, call)}</div>${after}</aside>`;
 }
 /** Alternative not chosen: the call as a card at the foot of the left dock. */
 const callCard = () =>
@@ -116,15 +120,14 @@ function decided(L) {
 	const inLeftDock = S.call === 'dock' && L.workspace.mode === 'docked';
 	const voice = call === 'agent' ? AGENT_CALL : where === 'pane' || (S.call === 'dock' && !inLeftDock) ? CHIEF_CALL : null;
 	let html = '';
-	if (L.workspace.mode === 'docked') html += docked('workspace', L.workspace.width, '', inLeftDock ? callCard() : '') + handle('workspace');
+	if (L.workspace.mode === 'docked') html += docked(L, 'workspace', false, inLeftDock ? callCard() : '') + handle('workspace');
 	html += `<div class="tb-mid">${pane(FOCUSED, S.center, { voice })}</div>`;
-	if (L.agents.mode === 'docked') html += handle('agents') + docked('agents', L.agents.width);
-	chiefOpen = where === 'agents-panel';
+	if (L.agents.mode === 'docked') html += handle('agents') + docked(L, 'agents', where === 'agents-panel');
 	for (const side of ['workspace', 'agents']) {
 		if (L[side].mode !== 'overlay') continue;
 		html += `<button class="tb-grip" data-side="${side}" data-open="${side}" aria-label="Open the ${side} panel"></button>`;
 		if (open === side)
-			html += `<div class="tb-scrim" data-close></div><aside class="tb-over" data-side="${side}" style="width:${L[side].width}px"><div class="tb-dock-page">${frame(PAGE[side])}${L.canDock ? pin(side, false) : ''}</div></aside>`;
+			html += `<div class="tb-scrim" data-close></div><aside class="tb-over" data-side="${side}" style="width:${L[side].width}px"><div class="tb-dock-page">${panelPage(L, side, false)}</div></aside>`;
 	}
 	return html;
 }
@@ -157,76 +160,35 @@ function later() {
 }
 
 // ---- Settings: two tiers ------------------------------------------------------------------------------------------
-const SECTION_ICON = { Appearance: 'palette', 'Agent rows': 'list', Views: 'message-square-text', Terminal: 'square-terminal', Notifications: 'bell', Connection: 'link', Voice: 'phone', 'Hold music': 'music' };
-
-function settings(L) {
+// Decided: the real page, given the whole screen; it lays out its two tiers by its own width (two panes from
+// 600, stacked below) and has its own header and Back. The alternatives keep the mock's header around the page.
+function settings() {
 	if (S.settings === 'closed') return '';
+	if (S.settings === 'open') return `<div class="tb-set" data-kind="tiers">${frame('settings.html', 'tb-set-if')}</div>`;
 	const back = `<header class="tb-set-head"><button class="gj-iconbtn" data-settings-back aria-label="Back">${icon('arrow-left')}</button><h1>Settings</h1></header>`;
-	// Alternatives not chosen: one column (today), the column held narrow, and two tiers in a sheet.
-	if (S.settings === 'column' || S.settings === 'narrow') return `<div class="tb-set" data-kind="${S.settings}">${back}<div class="tb-set-col">${frame('settings.html', 'tb-set-if')}</div></div>`;
-	if (S.settings === 'sheet') return `<div class="tb-scrim" data-settings-back></div><div class="tb-set" data-kind="two-pane" data-sheet>${back}<div class="tb-set2"><nav class="tb-set-nav" id="setnav"></nav><div class="tb-set-detail">${frame('settings.html', 'tb-set-if')}</div></div></div>`;
-	const stacked = L.settings === 'stacked';
-	const view = stacked && setPage !== null ? 'detail' : 'list';
-	const title = stacked && setPage !== null ? '<span id="settitle">Settings</span>' : 'Settings';
-	return `<div class="tb-set" data-kind="${L.settings}" data-view="${view}"><header class="tb-set-head"><button class="gj-iconbtn" data-settings-back aria-label="Back">${icon('arrow-left')}</button><h1>${title}</h1></header><div class="tb-set2"><nav class="tb-set-nav" id="setnav"></nav><div class="tb-set-detail">${frame('settings.html', 'tb-set-if')}</div></div></div>`;
+	// Alternatives not chosen: one column (as it was), the column held narrow, and two tiers in a sheet.
+	if (S.settings === 'column' || S.settings === 'narrow') return `<div class="tb-set" data-kind="${S.settings}">${back}<div class="tb-set-col">${frame('settings.html?layout=column', 'tb-set-if')}</div></div>`;
+	return `<div class="tb-scrim" data-settings-back></div><div class="tb-set" data-kind="sheet" data-sheet>${back}<div class="tb-set-col">${frame('settings.html', 'tb-set-if')}</div></div>`;
 }
 
-/**
- * Two tiers on the real settings page: its sections (a heading, its card, its foot note, up to the next
- * heading) are listed, and one is shown at a time. The page redraws itself when a setting changes, so the
- * sections are found again after every redraw.
- */
-function wireSettings(L) {
+/** The page's own Back at its top closes settings here; inside its tiers the page steps back itself. */
+function wireSettings() {
 	const ifr = document.querySelector('.tb-set-if');
-	const nav = document.getElementById('setnav');
 	if (!ifr) return;
 	ifr.addEventListener('load', () => {
 		const doc = ifr.contentDocument;
-		const st = doc.createElement('style');
-		st.textContent = '.gj-set > .gj-set-head { display: none !important; } .gj-set { padding-top: 8px; }';
-		doc.head.append(st);
-		if (!nav) return; // one column: the page as it is
-		const sections = () => {
-			const body = doc.querySelector('.gj-set-body') ?? doc.querySelector('.gj-set');
-			const out = [];
-			for (const el of body ? [...body.children] : []) {
-				if (el.matches('h2')) out.push({ title: el.textContent.trim(), els: [el] });
-				else if (out.length) out.at(-1).els.push(el);
-			}
-			return out;
-		};
-		const name = (t) => t.charAt(0) + t.slice(1).toLowerCase();
-		let current = L.settings === 'stacked' ? (setPage ?? 0) : Math.max(0, Number(localStorage.getItem('gj.tab2.settab') ?? 0));
-		const apply = () => {
-			const list = sections();
-			if (current >= list.length) current = 0;
-			list.forEach((g, j) => g.els.forEach((el) => (el.style.display = current === j ? '' : 'none')));
-			// In the stacked list the section's own heading is the bar's title, so it goes.
-			if (L.settings === 'stacked' && list[current]) list[current].els[0].style.display = 'none';
-			nav.querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-current', String(L.settings === 'two-pane' && current === j)));
-			const t = document.getElementById('settitle');
-			if (t && list[current]) t.textContent = name(list[current].title);
-		};
-		const summary = (g) => [...(g.els[1]?.querySelectorAll('.gj-set-name') ?? [])].slice(0, 3).map((x) => x.textContent.trim()).filter(Boolean).join(', ');
-		nav.innerHTML = sections()
-			.map((g) => `<button>${icon(SECTION_ICON[name(g.title)] ?? 'circle', 's')}<span><b>${esc(name(g.title))}</b><small>${esc(summary(g))}</small></span>${icon('chevron-right', 'xs')}</button>`)
-			.join('');
-		nav.querySelectorAll('button').forEach((b, i) =>
-			b.addEventListener('click', () => {
-				current = i;
-				localStorage.setItem('gj.tab2.settab', String(i));
-				if (L.settings === 'stacked') {
-					setPage = i;
-					app.querySelector('.tb-set').dataset.view = 'detail';
-					const h = app.querySelector('.tb-set-head h1');
-					h.innerHTML = '<span id="settitle"></span>';
-				}
-				apply();
-				doc.scrollingElement.scrollTop = 0;
-			}),
-		);
-		apply();
-		new MutationObserver(apply).observe(doc.body, { childList: true, subtree: true });
+		if (S.settings !== 'open') {
+			const st = doc.createElement('style');
+			st.textContent = '.gj-set > .gj-set-head { display: none !important; } .gj-set { padding-top: 8px; }';
+			doc.head.append(st);
+		}
+		doc.addEventListener('click', (e) => {
+			const b = e.target.closest('[data-go="back"]');
+			if (!b || e.defaultPrevented) return;
+			e.preventDefault();
+			S.settings = 'closed';
+			draw();
+		});
 	});
 }
 
@@ -257,18 +219,15 @@ function measure() {
 
 function draw() {
 	document.documentElement.dataset.theme = S.theme;
-	chiefOpen = false;
 	screen = measure();
 	layout = S.later === 'none' ? frameLayout(screen, prefs()) : null;
-	const L = layout ?? frameLayout(screen, prefs());
-	if (L.settings === 'two-pane') setPage = null;
 	app.className = 'tb-stage';
 	app.dataset.device = S.device;
 	const style = `width:${screen.width}px;height:${screen.height}px;transform:scale(${screen.scale})`;
 	// Alternative not chosen: the call's strip across the whole screen, above every pane.
 	const strip = S.call === 'full' ? `<div class="tb-strip">${topBar({ agent: FOCUSED, lines: 'two', view: 'native', voice: CHIEF_CALL, waiting: '' }).replace(/<div class="gj-bar">[\s\S]*$/, '')}</div>` : '';
-	app.innerHTML = `<div class="tb" data-later="${S.later}" style="${style}">${strip}<div class="tb-body">${layout ? decided(layout) : later()}</div>${settings(L)}</div>${switcher(layout)}`;
-	wireSettings(L);
+	app.innerHTML = `<div class="tb" data-later="${S.later}" style="${style}">${strip}<div class="tb-body">${layout ? decided(layout) : later()}</div>${settings()}</div>${switcher(layout)}`;
+	wireSettings();
 	save();
 }
 const redrawSwitcher = () => {
@@ -277,24 +236,16 @@ const redrawSwitcher = () => {
 };
 
 app.addEventListener('click', (e) => {
-	const t = e.target.closest('[data-set], [data-open], [data-close], [data-pin], [data-ui-toggle], [data-fs], [data-settings-back], [data-settings-open], [data-sidetab], .gj-waiting, [data-toggle-view], .gj-iconbtn');
+	const t = e.target.closest('[data-set], [data-open], [data-close], [data-ui-toggle], [data-fs], [data-settings-back], [data-settings-open], [data-sidetab], .gj-waiting, [data-toggle-view], .gj-iconbtn');
 	if (!t) return;
 	if (t.dataset.set) {
 		S[t.dataset.set] = t.dataset.v;
 		open = null;
-		setPage = null;
 		draw();
 	} else if (t.dataset.open) {
 		open = open === t.dataset.open ? null : t.dataset.open;
 		draw();
 	} else if (t.dataset.close !== undefined) {
-		open = null;
-		draw();
-	} else if (t.dataset.pin) {
-		const key = t.dataset.pin === 'workspace' ? 'dockWs' : 'dockAg';
-		S[key] = S[key] === '1' ? '0' : '1';
-		if (S[key] === '1') S.last = t.dataset.pin; // the panel docked last wins when there is room for one
-
 		open = null;
 		draw();
 	} else if (t.dataset.uiToggle !== undefined) {
@@ -304,8 +255,7 @@ app.addEventListener('click', (e) => {
 	} else if (t.dataset.fs !== undefined) {
 		document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {});
 	} else if (t.dataset.settingsBack !== undefined) {
-		if (setPage !== null) setPage = null;
-		else S.settings = 'closed';
+		S.settings = 'closed';
 		draw();
 	} else if (t.dataset.settingsOpen !== undefined) {
 		S.settings = 'open';
@@ -322,32 +272,23 @@ app.addEventListener('click', (e) => {
 	}
 });
 
-// The Chief of Staff's spot in the agents page: collapsed (the page's own pinned row) when not opened; opened,
-// the spot becomes a row of its own carrying the call.
+// Inside a panel's page: its pin (dock or undock, through the shared policy; the panel docked last wins when
+// there is room for one), and the workspace panel's own Settings button.
 app.addEventListener(
 	'load',
 	(e) => {
 		const f = e.target;
-		if (!(f instanceof HTMLIFrameElement) || !f.src.includes('agents.html') || !chiefOpen || !f.closest('.tb-dock')) return;
-		const doc = f.contentDocument;
-		const spot = doc.querySelector('.gj-cos');
-		if (!spot) return;
-		const link = doc.createElement('link');
-		link.rel = 'stylesheet';
-		link.href = 'tablet.css';
-		doc.head.append(link);
-		spot.outerHTML = chiefCallRow();
-	},
-	true,
-);
-
-// The workspace panel's own Settings button is inside its page: listen for it there.
-app.addEventListener(
-	'load',
-	(e) => {
-		const f = e.target;
-		if (!(f instanceof HTMLIFrameElement) || !f.src.includes('workspace.html')) return;
+		if (!(f instanceof HTMLIFrameElement)) return;
+		const side = new URL(f.src).searchParams.get('panel') ?? (f.src.includes('workspace.html') ? 'workspace' : null);
+		if (!side) return;
 		f.contentDocument.addEventListener('click', (ev) => {
+			if (ev.target.closest('[data-pin]')) {
+				const L = frameLayout(screen, prefs());
+				setPrefs(pin(prefs(), L, side));
+				open = null;
+				draw();
+				return;
+			}
 			const b = ev.target.closest('[aria-label="Settings"], [data-go="settings"], a[href*="settings"]');
 			if (!b) return;
 			ev.preventDefault();

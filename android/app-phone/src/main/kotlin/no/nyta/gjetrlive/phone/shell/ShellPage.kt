@@ -33,8 +33,10 @@ private val BRIDGE_ORIGINS = setOf("https://${HybridPages.HOST}")
 
 /**
  * [page]: `agents`, `workspace` or `settings`. [world] and [prefs] are the messages as they would be sent
- * now (ShellCodec); a new value goes to the page once it is ready. [onMessage] gets everything else the page
- * says. [offscreen]: the page sits outside the screen until a panel slides in, and rasters anyway.
+ * now (ShellCodec), and [panel] what the frame puts in a panel page (null for none); a new value goes to the
+ * page once it is ready. [onMessage] gets everything else the page says. [back]: each time it goes up, the
+ * page is sent Back (it said it was inside its own pages). [offscreen]: the page may sit outside the screen
+ * until a panel slides in, and rasters anyway.
  */
 @SuppressLint("RequiresFeature") // WEB_MESSAGE_LISTENER is checked first thing.
 @Composable
@@ -46,6 +48,8 @@ fun ShellPage(
     onMessage: (ShellMessage) -> Unit,
     modifier: Modifier = Modifier,
     offscreen: Boolean = false,
+    panel: String? = null,
+    back: Int = 0,
 ) {
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
         Box(modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) { Text(stringResource(R.string.web_view_unavailable)) }
@@ -54,9 +58,12 @@ fun ShellPage(
     val link = remember { ShellLink() }
     val currentWorld by rememberUpdatedState(world)
     val currentPrefs by rememberUpdatedState(prefs)
+    val currentPanel by rememberUpdatedState(panel)
     val handle by rememberUpdatedState(onMessage)
     LaunchedEffect(world) { link.send("world", world) }
     LaunchedEffect(prefs) { link.send("prefs", prefs) }
+    LaunchedEffect(panel) { panel?.let { link.send("panel", it) } }
+    LaunchedEffect(back) { if (back > 0) link.event(ShellCodec.back()) }
     AndroidView(
         factory = { context ->
             hybridWebView(context, HybridPages.shell(page), background, null, page, offscreen) {
@@ -65,7 +72,7 @@ fun ShellPage(
                     val m = message.data?.let(ShellCodec::decode) ?: return@addWebMessageListener
                     if (m == ShellMessage.Ready) {
                         // A reload says ready again: everything once more, to the page that asked.
-                        link.ready(proxy, mapOf("world" to currentWorld, "prefs" to currentPrefs))
+                        link.ready(proxy, listOfNotNull("world" to currentWorld, "prefs" to currentPrefs, currentPanel?.let { "panel" to it }).toMap())
                     } else {
                         handle(m)
                     }
@@ -96,5 +103,11 @@ private class ShellLink {
         if (last[kind] == message) return
         last[kind] = message
         p.postMessage(message)
+    }
+
+    /** A message that is an event, not a state: sent each time, never skipped as unchanged. */
+    @SuppressLint("RequiresFeature")
+    fun event(message: String) {
+        proxy?.postMessage(message)
     }
 }

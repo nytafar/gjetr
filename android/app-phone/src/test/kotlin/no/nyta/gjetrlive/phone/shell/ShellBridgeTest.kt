@@ -99,6 +99,19 @@ class ShellBridgeTest {
         assertEquals(ShellMessage.Set("background", "true"), ShellCodec.decode(fixture("page.set.background")))
         assertEquals(ShellMessage.Set("lock", "hide"), ShellCodec.decode(fixture("page.set.lock")))
         assertEquals(ShellMessage.Zones(listOf(ZoneRect(16f, 52f, 348f, 44f))), ShellCodec.decode(fixture("page.zones")))
+        assertEquals(ShellMessage.Pin, ShellCodec.decode(fixture("page.pin")))
+        assertEquals(ShellMessage.Voice(VoiceAct.OPEN), ShellCodec.decode(fixture("page.voice.open")))
+        assertEquals(ShellMessage.Voice(VoiceAct.MUTE), ShellCodec.decode(fixture("page.voice.mute")))
+        assertEquals(ShellMessage.Voice(VoiceAct.HANG_UP), ShellCodec.decode(fixture("page.voice.hang-up")))
+        assertEquals(ShellMessage.Depth(1), ShellCodec.decode(fixture("page.depth")))
+    }
+
+    @Test
+    fun `what the frame puts in a panel, and Back, are what the fixtures hold`() {
+        val voice = PanelVoice("cos", "speaking", "3:12", elsewhere = true, caption = false to "Sendt. «design round 2» har fått beskjeden.")
+        assertEquals(json(fixture("app.panel")), json(ShellCodec.panel("undock", voice)))
+        assertEquals(json(fixture("app.panel.overlay")), json(ShellCodec.panel("dock", null)))
+        assertEquals(json(fixture("app.back")), json(ShellCodec.back()))
     }
 
     @Test
@@ -133,6 +146,8 @@ class ShellBridgeTest {
         assertNull(ShellCodec.decode("""{"v":1,"t":"open"}"""))
         assertNull(ShellCodec.decode("""{"v":1,"t":"go","to":"elsewhere"}"""))
         assertNull(ShellCodec.decode("""{"v":1,"t":"zones","rects":[{"x":1}]}"""))
+        assertNull(ShellCodec.decode("""{"v":1,"t":"voice","act":"dance"}"""))
+        assertNull(ShellCodec.decode("""{"v":1,"t":"depth","depth":"1"}"""))
     }
 
     @Test

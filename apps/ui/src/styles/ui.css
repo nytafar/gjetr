@@ -733,6 +733,17 @@ html:has(.gj-page) {
 	justify-content: center;
 }
 
+/* A panel lays itself out by its own width, docked or overlaid (#10). */
+.gj-panel {
+	container: gj-panel / inline-size;
+}
+
+/* The pin the frame offers at the end of a panel's header: dock the panel, or undock it. */
+.gj-pin {
+	color: var(--gj-text-muted);
+	flex: none;
+}
+
 /* The Chief of Staff: always first, and where a call starts. */
 .gj-cos {
 	--gj-ground: var(--gj-surface-raised);
@@ -1174,6 +1185,117 @@ html:has(.gj-page) {
 	height: 32px;
 	margin-inline-start: var(--gj-space-2);
 	width: 32px;
+}
+
+/*
+ * The strip as the row of the line the call is on (#10: a Chief of Staff's spot in the docked agents panel):
+ * the line's avatar, its name with the state and time under it, the controls, and the last thing said.
+ */
+.gj-cos[data-on-call] {
+	background: linear-gradient(var(--gj-call-soft), var(--gj-call-soft)), var(--gj-surface);
+	border-color: transparent;
+	display: block;
+}
+
+.gj-strip[data-place='row'] {
+	background: none;
+	display: grid;
+	gap: var(--gj-space-1) var(--gj-space-2);
+	grid-template-columns: 1fr auto auto auto;
+	min-height: 0;
+	padding: var(--gj-space-3) var(--gj-space-3) var(--gj-space-3) 0;
+}
+
+.gj-strip[data-place='row'] .gj-strip-id {
+	gap: var(--gj-space-4);
+	height: auto;
+	min-height: var(--gj-touch);
+	padding-inline-start: var(--gj-space-4);
+}
+
+.gj-strip[data-place='row'] .gj-row {
+	display: contents;
+}
+
+.gj-strip-t {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.gj-strip[data-place='row'] .gj-strip-line {
+	align-items: center;
+	display: flex;
+	font-size: var(--gj-text-base);
+}
+
+.gj-strip-sub {
+	align-items: center;
+	color: var(--gj-call);
+	display: flex;
+	gap: 6px;
+	white-space: nowrap;
+}
+
+.gj-strip-sub .gj-strip-time {
+	color: inherit;
+	margin: 0;
+}
+
+.gj-strip-live {
+	animation: gj-strip-live 1.4s ease-in-out infinite;
+	background: var(--gj-call);
+	border-radius: 50%;
+	flex: none;
+	height: 8px;
+	width: 8px;
+}
+
+@keyframes gj-strip-live {
+	50% {
+		opacity: 0.35;
+	}
+}
+
+.gj-strip[data-place='row'] .gj-iconbtn,
+.gj-strip[data-place='row'] .gj-end {
+	border-radius: 50%;
+	height: 40px;
+	margin: 0;
+	width: 40px;
+}
+
+.gj-strip[data-place='row'] .gj-iconbtn {
+	background: var(--gj-surface-high);
+}
+
+.gj-strip[data-place='row'] .gj-caption {
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	background: none;
+	border: 0;
+	display: -webkit-box;
+	grid-column: 1 / -1;
+	line-height: 1.35;
+	margin: 0;
+	padding: 0 var(--gj-space-1) 0 var(--gj-space-4);
+	white-space: normal;
+}
+
+.gj-strip[data-place='row']:is([data-state='hold'], [data-state='parked'], [data-state='ringing']) .gj-strip-live {
+	animation: none;
+}
+
+/* A narrow panel (a phone held sideways): the buttons take a row of their own under the name. */
+@container gj-panel (max-width: 300px) {
+	.gj-strip[data-place='row'] .gj-strip-id {
+		grid-column: 1 / -1;
+	}
+
+	.gj-strip[data-place='row'] [data-mute] {
+		grid-column: 2;
+	}
 }
 
 /* Five bars: they move while a voice is heard, lie low while the line listens, and lie flat when muted. */
@@ -1846,7 +1968,166 @@ html:has(.gj-page) {
 }
 
 .gj-set-body {
+	flex: 1;
+	min-width: 0;
 	padding: 0 var(--gj-space-4) var(--gj-space-8);
+}
+
+/*
+ * Two tiers (#10), by the page's own width: stacked when narrow (the list of sections, then one section over
+ * it with its title in the header), two panes from 600 px (the list beside the section). The script reads
+ * `--gj-tiers` to know which, so 600 is written only here; it is layout.ts's LIMITS.dockFrom, and a test
+ * holds the two together. `?layout=column` is every section in one column, the way it was.
+ */
+.gj-set {
+	container: gj-settings / inline-size;
+}
+
+.gj-set-tiers {
+	--gj-tiers: stacked;
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+}
+
+.gj-set-top,
+.gj-set-deep {
+	display: none;
+}
+
+.gj-set:is([data-view='list'], [data-layout='column']:not([data-view='sub'])) .gj-set-top,
+.gj-set[data-layout='tiers']:not([data-view='list']) .gj-set-deep,
+.gj-set[data-layout='column'][data-view='sub'] .gj-set-deep {
+	display: inline;
+}
+
+.gj-set-nav {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: var(--gj-space-2) var(--gj-space-4) var(--gj-space-8);
+}
+
+.gj-set-tab {
+	align-items: center;
+	appearance: none;
+	background: none;
+	border: 0;
+	border-radius: var(--gj-radius-m);
+	color: var(--gj-text-muted);
+	cursor: pointer;
+	display: flex;
+	font: inherit;
+	gap: var(--gj-space-4);
+	min-height: 60px;
+	padding: var(--gj-space-3) var(--gj-space-4);
+	text-align: start;
+	width: 100%;
+}
+
+.gj-set-tab > span {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.gj-set-tab b {
+	color: var(--gj-text);
+	font-weight: var(--gj-weight-medium);
+}
+
+.gj-set-tab small {
+	font-size: var(--gj-text-sm);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gj-set-tab > .gj-ico:last-child {
+	color: var(--gj-text-faint);
+}
+
+.gj-set-sec:not([data-current]),
+.gj-set-subhead {
+	display: none;
+}
+
+.gj-set[data-view='list'] .gj-set-body,
+.gj-set[data-layout='tiers']:not([data-view='list']) .gj-set-nav,
+.gj-set[data-layout='column'] .gj-set-nav {
+	display: none;
+}
+
+/* Stacked, in a section: its title is the header's, so its heading goes. */
+.gj-set[data-layout='tiers'] .gj-set-sec > .gj-set-h:first-child {
+	display: none;
+}
+
+.gj-set[data-layout='column'] .gj-set-sec {
+	display: block;
+}
+
+.gj-set[data-layout='column'] .gj-set-sec > .gj-set-h:first-child {
+	display: block;
+}
+
+/* Two panes. `[data-view]` lifts these over the stacked rules above whatever view the page is in. */
+@container gj-settings (min-width: 600px) {
+	.gj-set[data-layout='tiers'][data-view] .gj-set-tiers {
+		--gj-tiers: two;
+		flex-direction: row;
+	}
+
+	.gj-set[data-layout='tiers'][data-view] .gj-set-top {
+		display: inline;
+	}
+
+	.gj-set[data-layout='tiers'][data-view] .gj-set-deep {
+		display: none;
+	}
+
+	.gj-set[data-layout='tiers'][data-view] .gj-set-nav {
+		align-self: flex-start;
+		border-inline-end: 1px solid var(--gj-border);
+		display: flex;
+		flex: none;
+		max-height: 100vh;
+		overflow-y: auto;
+		position: sticky;
+		top: 0;
+		width: 300px;
+	}
+
+	.gj-set[data-layout='tiers'][data-view] .gj-set-body {
+		display: block;
+		max-width: 720px;
+	}
+
+	.gj-set-tab[aria-current='true'] {
+		background: var(--gj-surface-high);
+	}
+
+	.gj-set-tab[aria-current='true'] > .gj-ico:first-child {
+		color: var(--gj-accent);
+	}
+
+	.gj-set[data-layout='tiers'][data-view] .gj-set-sec > .gj-set-h:first-child {
+		display: block;
+	}
+
+	/* The page under a section has its own way back, in its pane. */
+	.gj-set[data-layout='tiers'][data-view='sub'] .gj-set-subhead {
+		align-items: center;
+		display: flex;
+		gap: var(--gj-space-2);
+		margin: var(--gj-space-3) 0 0 calc(var(--gj-space-2) * -1);
+	}
+
+	.gj-set-subhead > .gj-iconbtn {
+		color: var(--gj-text);
+	}
 }
 
 .gj-set-h {
@@ -1892,7 +2173,7 @@ html:has(.gj-page) {
 }
 
 .gj-set-row[data-off],
-.gj-set-body[data-muted] .gj-set-dim {
+.gj-set-page[data-muted] .gj-set-dim {
 	opacity: 0.4;
 	pointer-events: none;
 }

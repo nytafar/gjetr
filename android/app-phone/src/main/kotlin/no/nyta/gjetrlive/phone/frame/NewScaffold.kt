@@ -185,6 +185,7 @@ fun NewScaffold(
                 }
             }
             is ShellMessage.Zones -> zones[side] = m.rects
+            ShellMessage.Pin, is ShellMessage.Voice, is ShellMessage.Depth -> Unit // the frame does not dock yet
         }
     }
 

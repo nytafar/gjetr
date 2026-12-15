@@ -3,14 +3,46 @@
 // In the gallery the data is the fixture; in the phone app (`?embed=1&live=1`) it is the app's `world` over
 // the shell bridge (src/shell), the choices are the app's prefs, and a tap, a long press or a button tells
 // the app what to do (design 07, F3a).
+//
+// What the frame puts in a panel (#10) comes as the app's `panel`, or in the gallery as `?pin=dock|undock`
+// and `?call=1`: the pin at the end of the header, and the call on the row of the line it is on (a Chief of
+// Staff's spot), drawn by the voice strip in its row placement. The page does not know whether it is docked;
+// it lays itself out by its own width (container queries in ui.css), so it is the same docked, overlaid, in
+// the app's WebView or in Obsidian.
 import { AGENTS, COS, MACHINES, SHELLS, SPACES } from './fixture.js';
 import { icon, AGENT_KINDS } from './icons.js';
-import { applyTheme, counts, esc, galleryBar, pick, row, setPick, useLive } from './lib.js';
+import { applyTheme, counts, esc, galleryBar, pick, row, setPick, useLive, voiceStrip } from './lib.js';
 import { NO_SPACE, PRESETS, groupsOf, machineNote, orderRows, presetFor } from '../shell/model.ts';
 import { startLive } from '../shell/live.ts';
 
 const query = new URLSearchParams(location.search);
 const isLive = query.get('live') === '1';
+
+/** The gallery's stand-in for the app's `panel`: the pin it offers, and a call to the Chief of Staff on its spot. */
+const GALLERY_PANEL = {
+	pin: query.get('pin') === 'dock' || query.get('pin') === 'undock' ? query.get('pin') : null,
+	voice: query.get('call') ? { lineId: 'cos', state: 'speaking', time: '3:12', elsewhere: true, caption: { you: false, text: 'Sendt. «design round 2» har fått beskjeden og jobber med tastelinja nå.' } } : null,
+};
+const panelOf = (live) => (live ? live.panel ?? { pin: null, voice: null } : GALLERY_PANEL);
+
+/** The pin at the end of a panel's header, when the frame offers one. */
+function pinButton(pin) {
+	if (!pin) return '';
+	const label = pin === 'dock' ? 'Dock the panel' : 'Undock the panel';
+	return `<button class="gj-iconbtn gj-pin" data-pin aria-label="${label}" title="${pin === 'dock' ? 'Dock' : 'Undock'}">${icon(pin === 'dock' ? 'pin' : 'pin-off', 's')}</button>`;
+}
+
+/**
+ * A line's spot at the head of the agents list: its row and call button, or, while the call is on that line,
+ * the voice strip as a row of its own. Nothing here is special to the Chief of Staff but the spot.
+ */
+function spot(c, current, voice) {
+	if (voice && c.lineId && voice.lineId === c.lineId) {
+		const caption = voice.caption ? `<b>${esc(voice.caption.you ? 'You' : c.name)}</b> ${esc(voice.caption.text)}` : '';
+		return `<div class="gj-cos" data-line="${esc(c.lineId)}" data-on-call>${voiceStrip({ state: voice.state, line: c.name, time: voice.time ?? '', caption, elsewhere: voice.elsewhere }, { row: c })}</div>`;
+	}
+	return `<div class="gj-cos"${c.lineId ? ` data-line="${esc(c.lineId)}"` : ''}>${row(c, { selected: c.key === current })}<button class="gj-callbtn"${c.lineId ? ` data-call="${esc(c.lineId)}"` : ''} aria-label="Call ${esc(c.name)}">${icon('phone', 's')}</button></div>`;
+}
 
 /** The fixture in the lists' shape (src/shell/model.ts). `?machines=1` is the one-machine case. */
 function fixtureData() {
@@ -98,10 +130,12 @@ function foldState(name, initial) {
  * either changes. Taps on rows and buttons go to the app; a long press on a row asks for its actions.
  * Returns the data source, or null in the gallery.
  */
-function connect(stage, draw) {
+function connect(stage, draw, onPanel = draw) {
 	if (!isLive) return null;
-	const live = startLive(() => {
+	const live = startLive((kind) => {
 		if (live.data && live.prefs) {
+			// The call's time moves every second: a page that can redraw only the call's row does.
+			if (kind === 'panel' && document.documentElement.dataset.ready === '1') return onPanel();
 			document.getElementById('gal')?.remove();
 			applyTheme();
 			draw();
@@ -146,11 +180,15 @@ function connect(stage, draw) {
 				e.preventDefault();
 				return;
 			}
-			const t = e.target.closest('[data-call], [data-new-agent], [data-go], .gj-row[data-key]');
+			const t = e.target.closest('[data-pin], [data-place="row"] :is([data-mute], [data-hold], .gj-end, .gj-strip-id), [data-call], [data-new-agent], [data-go], .gj-row[data-key]');
 			if (!t) return;
 			e.stopPropagation();
 			e.preventDefault();
-			if (t.dataset.call) live.post({ v: 1, t: 'call', lineId: t.dataset.call });
+			if (t.dataset.pin !== undefined) live.post({ v: 1, t: 'pin' });
+			else if (t.closest('[data-place="row"]')) {
+				const act = t.dataset.mute !== undefined ? 'mute' : t.dataset.hold !== undefined ? 'hold' : t.matches('.gj-end') ? 'hangUp' : 'open';
+				live.post({ v: 1, t: 'voice', act });
+			} else if (t.dataset.call) live.post({ v: 1, t: 'call', lineId: t.dataset.call });
 			else if (t.dataset.newAgent !== undefined) live.post(t.dataset.newAgent ? { v: 1, t: 'newAgent', space: t.dataset.newAgent } : { v: 1, t: 'newAgent' });
 			else if (t.dataset.go) live.post({ v: 1, t: 'go', to: t.dataset.go });
 			else live.post({ v: 1, t: 'open', key: t.dataset.key });
@@ -159,6 +197,13 @@ function connect(stage, draw) {
 	);
 	addEventListener('resize', () => reportZones(stage, live));
 	return live;
+}
+
+/** One element from HTML. */
+function fragment(html) {
+	const t = document.createElement('template');
+	t.innerHTML = html;
+	return t.content.firstElementChild;
 }
 
 /** Tells the app where a sideways drag is the page's: the chip row, when it is wider than the panel. */
@@ -179,6 +224,7 @@ function reportZones(stage, live) {
 export function agentsPage(stage) {
 	const collapsed = foldState('agents', ['idle', 'off']);
 	let live = null;
+	let drawnPin = null;
 	const data = () => (live ? live.data : fixtureData());
 
 	const draw = () => {
@@ -202,9 +248,9 @@ export function agentsPage(stage) {
 			})
 			.join('');
 
-		const cos = d.cos
-			.map((c) => `<div class="gj-cos">${row(c, { selected: c.key === d.current })}<button class="gj-callbtn"${c.lineId ? ` data-call="${esc(c.lineId)}"` : ''} aria-label="Call the Chief of Staff">${icon('phone', 's')}</button></div>`)
-			.join('');
+		const panel = panelOf(live);
+		const cos = d.cos.map((c) => spot(c, d.current, panel.voice)).join('');
+		drawnPin = panel.pin;
 
 		stage.dataset.side = 'right';
 		stage.dataset.ind = pick('ind', 'ring');
@@ -218,6 +264,7 @@ export function agentsPage(stage) {
 			`<header class="gj-panel-head"><h1 class="gj-panel-title">Agents</h1><span class="gj-panel-sum">${counts(list)}</span>` +
 			// Quiet by choice should not look like "nothing needs me": the muted bell says why the phone is silent.
 			(notifyOn() ? '' : `<span class="gj-quiet">${icon('bell-off', 'xs')}Notifications off</span>`) +
+			pinButton(panel.pin) +
 			'</header>' +
 			machineChips(w, all) +
 			controls +
@@ -240,7 +287,15 @@ export function agentsPage(stage) {
 		draw();
 	});
 
-	live = connect(stage, draw);
+	// A new `panel` with the same pin only moves the call: redraw the spots, not the list.
+	const drawPanel = () => {
+		const panel = panelOf(live);
+		if (panel.pin !== drawnPin) return draw();
+		const d = data();
+		for (const c of d.cos) stage.querySelector(`.gj-cos[data-line="${CSS.escape(c.lineId ?? '')}"]`)?.replaceWith(fragment(spot(c, d.current, panel.voice)));
+	};
+
+	live = connect(stage, draw, drawPanel);
 	if (live) return;
 	galleryBar(
 		'Agents (right panel)',
@@ -319,7 +374,7 @@ export function workspacePage(stage) {
 		const chipScroll = chipsEl ? chipsEl.scrollLeft : 0;
 		stage.innerHTML =
 			'<section class="gj-panel" aria-label="Workspace">' +
-			'<header class="gj-panel-head"><h1 class="gj-panel-title">Workspace</h1></header>' +
+			`<header class="gj-panel-head"><h1 class="gj-panel-title">Workspace</h1><span class="gj-panel-sum"></span>${pinButton(panelOf(live).pin)}</header>` +
 			machineChips(w, d.agents) +
 			`<div class="gj-panel-list">${body || (live ? '<div class="gj-empty">No terminals here.</div>' : '')}</div>` +
 			// The foot: the one thing you come here to start, then the two things you set. The bell is a switch

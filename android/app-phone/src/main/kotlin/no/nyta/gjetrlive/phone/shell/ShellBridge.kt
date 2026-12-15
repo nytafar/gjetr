@@ -2,7 +2,9 @@
 // fixtures/bridge/shell holds what goes each way): the agents panel, the workspace panel and the settings
 // page are web pages in the new interface's native frame, drawn from what `:core` holds. The app sends a
 // page the `world` (what the lists show) and the `prefs` (the settings and the panels' choices) whenever
-// either changes; the page sends back what the reader did, and nothing gets a reply.
+// either changes; the page sends back what the reader did, and nothing gets a reply. A page in a panel is
+// also sent the `panel` (#10): the pin the frame offers it and the call when it sits on one of its rows. The
+// settings page says how deep in its own pages the reader is, and the app sends it Back while that is above 0.
 package no.nyta.gjetrlive.phone.shell
 
 import kotlinx.serialization.json.JsonArray
@@ -65,7 +67,25 @@ sealed interface ShellMessage {
     data class Set(val name: String, val value: String?) : ShellMessage
     data class Go(val to: ShellGo) : ShellMessage
     data class Zones(val rects: List<ZoneRect>) : ShellMessage
+    /** The pin in a panel's header: dock or undock that panel, as the `panel` offered. */
+    data object Pin : ShellMessage
+    /** On the call's row: open it as the voice strip would, or mute, hold or hang up. */
+    data class Voice(val act: VoiceAct) : ShellMessage
+    /** How many of its own pages deep the reader is; above 0 Back goes to the page first. */
+    data class Depth(val depth: Int) : ShellMessage
 }
+
+enum class VoiceAct(val wire: String) { OPEN("open"), MUTE("mute"), HOLD("hold"), HANG_UP("hangUp") }
+
+/** The call as a panel page draws it on the row of its line (bridge.ts `PanelVoice`). [time]: m:ss, or null. */
+data class PanelVoice(
+    val lineId: String,
+    val state: String,
+    val time: String?,
+    val elsewhere: Boolean,
+    /** The last thing said, and whether the reader said it. */
+    val caption: Pair<Boolean, String>?,
+)
 
 object ShellCodec {
     /** A page message, or null for one this app does not know or cannot read (a newer page; ignored). */
@@ -84,6 +104,9 @@ object ShellCodec {
                     ShellMessage.Set(o.req("name"), if (v is JsonNull) null else (v as? JsonPrimitive)?.contentOrNull ?: return null)
                 }
                 "go" -> ShellMessage.Go(ShellGo.entries.firstOrNull { it.wire == o.str("to") } ?: return null)
+                "pin" -> ShellMessage.Pin
+                "voice" -> ShellMessage.Voice(VoiceAct.entries.firstOrNull { it.wire == o.str("act") } ?: return null)
+                "depth" -> ShellMessage.Depth(((o["depth"] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull ?: return null).coerceAtLeast(0))
                 "zones" -> ShellMessage.Zones(
                     (o["rects"] as? JsonArray ?: return null).map { r ->
                         val ro = r as JsonObject
@@ -193,6 +216,36 @@ object ShellCodec {
         put("canNotify", device.canNotify)
         put("battery", if (device.batteryUnrestricted) "unrestricted" else "optimized")
     }
+
+    /** The `panel`: the pin the frame offers this page ([pin]: `dock`, `undock`, or null for none) and the call on one of its rows. */
+    fun panel(pin: String?, voice: PanelVoice?): String = message("panel") {
+        put("pin", pin?.let(::JsonPrimitive) ?: JsonNull)
+        if (voice == null) {
+            put("voice", JsonNull)
+        } else {
+            put(
+                "voice",
+                buildJsonObject {
+                    put("lineId", voice.lineId)
+                    put("state", voice.state)
+                    put("time", voice.time?.let(::JsonPrimitive) ?: JsonNull)
+                    put("elsewhere", voice.elsewhere)
+                    put(
+                        "caption",
+                        voice.caption?.let { (you, text) ->
+                            buildJsonObject {
+                                put("you", you)
+                                put("text", text)
+                            }
+                        } ?: JsonNull,
+                    )
+                },
+            )
+        }
+    }
+
+    /** Back, to a page that said it was inside its own pages. */
+    fun back(): String = message("back") {}
 
     /** A terminal as a row: its state is `error` when the agent reported one (the host's attention is then blocked). */
     internal fun term(t: Term, offline: Boolean): JsonObject = buildJsonObject {

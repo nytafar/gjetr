@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { callPlace, dragWidth, type FramePrefs, frameLayout, pin, pinOffer, type Side, type Size } from './layout.js';
+import { callPlace, dragWidth, type FramePrefs, frameLayout, LIMITS, pin, pinOffer, type Side, type Size } from './layout.js';
 
 interface Case {
 	name: string;
@@ -45,5 +45,14 @@ describe('dragWidth', () => {
 		expect(dragWidth(310)).toEqual({ width: 310, snapped: false });
 		expect(dragWidth(100)).toEqual({ width: 240, snapped: false });
 		expect(dragWidth(900)).toEqual({ width: 480, snapped: false });
+	});
+});
+
+describe('the settings page', () => {
+	it('turns two-pane at the width the policy docks from', () => {
+		// The page decides by its own width in CSS (a container query); the number has to be the policy's.
+		const css = readFileSync(new URL('../styles/ui.css', import.meta.url), 'utf8');
+		const m = /@container gj-settings \(min-width: (\d+)px\)/.exec(css);
+		expect(Number(m?.[1])).toBe(LIMITS.dockFrom);
 	});
 });

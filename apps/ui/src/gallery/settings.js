@@ -1,6 +1,14 @@
 // The settings page, and the page under it for what is sent as a notification. Everything here works in
 // the gallery: theme, text size, indicator, density, top bar lines and the bell are kept, and the other
 // pages follow them, as they will in the app.
+//
+// Two tiers (#10): the sections are listed, and one is shown at a time. The page lays itself out by its own
+// width (a container query in ui.css), never the window's: from 600 px the list and the section sit side by
+// side; narrower it is stacked, the list first and one section over it, and Back returns to the list. The
+// page asks the stylesheet which it is (`--gj-tiers`), so the threshold lives in one place. In the app it
+// says how deep the reader is (`depth`), so Android's Back steps out of a section before it leaves the page.
+// `?section=<id>` opens a section, `?layout=column` draws every section in one column (the mock-up's
+// alternatives).
 import { AGENTS } from './fixture.js';
 import { agentMark, icon } from './icons.js';
 import { applyTheme, esc, galleryBar, pick, ringAvatar, row, setPick, toggleSwitch, useLive } from './lib.js';
@@ -35,6 +43,8 @@ const local = {
 };
 
 const section = (title, body, foot = '') => `<h2 class="gj-set-h">${title}</h2><div class="gj-set-card">${body}</div>${foot ? `<p class="gj-set-foot">${foot}</p>` : ''}`;
+/** One of the main page's sections, as the two tiers list it: its id, title, icon and a line of what is in it. */
+const tier = (id, title, ico, sum, body, foot = '') => ({ id, title, ico, sum, html: section(title, body, foot) });
 /** A settings row: a name, maybe a line under it, and one control at the end. */
 const item = (title, sub, control, attrs = '') =>
 	`<div class="gj-set-row"${attrs}><span class="gj-set-text"><span class="gj-set-name">${title}</span>${sub ? `<span class="gj-set-sub">${sub}</span>` : ''}</span>${control}</div>`;
@@ -43,7 +53,7 @@ const seg = (name, options, value) =>
 const link = (title, sub, value, href = '') =>
 	`<a class="gj-set-row" ${href ? `href="${href}"` : 'role="button"'}><span class="gj-set-text"><span class="gj-set-name">${title}</span>${sub ? `<span class="gj-set-sub">${sub}</span>` : ''}</span><span class="gj-set-value">${value}</span>${icon('chevron-right', 's')}</a>`;
 const sw = (name, label) => toggleSwitch(name === 'notify' ? pick('notify', 'on') !== 'off' : get(name), label, name);
-const head = (title, back) => `<header class="gj-set-head"><a class="gj-iconbtn" href="${back}" data-go="back" aria-label="Back">${icon('arrow-left')}</a><h1 class="gj-panel-title">${title}</h1></header>`;
+const backLink = (href) => `<a class="gj-iconbtn" href="${href}" data-go="back" aria-label="Back">${icon('arrow-left')}</a>`;
 const LINK_WORD = { up: 'connected', connecting: 'connecting…', down: 'not connected' };
 
 const SCALES = ['85', '100', '115', '130', '150'];
@@ -64,34 +74,44 @@ function liveTail(notify) {
 	const host = `${data.host ?? 'host'} · ${LINK_WORD[data.link] ?? data.link}`;
 	const goRow = (title, sub, value) => link(title, sub, esc(value)).replace('role="button"', 'role="button" data-go="host"');
 	const muted = mutedUntil();
-	return (
-		section(
+	const state = muted ? `Muted until ${muted}` : notify ? 'On' : 'Off: nothing is sent';
+	return [
+		tier(
+			'notifications',
 			'Notifications',
-			item('Notifications', muted ? `Muted until ${muted}` : notify ? 'On' : 'Off: nothing is sent', sw('notify', 'Notifications')) +
+			'bell',
+			muted ? `Muted until ${muted}` : notify ? `On · ${sentSummary()}` : 'Off',
+			item('Notifications', state, sw('notify', 'Notifications')) +
 				link('What is sent', '', esc(sentSummary())).replace('role="button"', `role="button" data-subpage="notifications"${notify ? '' : ' data-off'}`) +
 				item('Stay connected in the background', 'Keeps the link to the host when the app is closed, so notifications still arrive', sw('background', 'Stay connected in the background')),
 			'The bell at the foot of the workspace panel is the first switch.',
-		) +
-		section(
+		),
+		tier(
+			'preview',
 			'Preview',
+			'flask-conical',
+			'Interface, native view engine',
 			item('Interface', 'The new frame, panels and settings, or the released one', seg('interface', [['new', 'New (preview)'], ['classic', 'Classic']], prefs.interface), ' data-stack') +
 				item('Native view engine', 'An agent’s native view: the plugin’s in a web view, or the app’s own', seg('viewEngine', [['web', 'Web (preview)'], ['classic', 'Classic']], prefs.viewEngine), ' data-stack'),
-		) +
-		section('Connection', goRow('Host', 'Pairing, approvals, parking, the Claude hook, the watch, the assistant gesture, the terminal engine', host) + goRow('Voice', '', cos ? cos.name : 'No Chief of Staff') + link('About', '', esc(prefs.version)))
-	);
+		),
+		tier('connection', 'Connection', 'link', host, goRow('Host', 'Pairing, approvals, parking, the Claude hook, the watch, the assistant gesture, the terminal engine', host) + goRow('Voice', '', cos ? cos.name : 'No Chief of Staff') + link('About', '', esc(prefs.version))),
+	];
 }
 
-function mainPage() {
+/** The main page's sections, in order. */
+function mainSections() {
 	const ind = pick('ind', 'ring');
 	const density = pick('density', 'roomy');
 	const scale = pick('scale', '100');
 	const notify = pick('notify', 'on') !== 'off';
 	const sample = { ...find('t12'), name: 'device proof', msg: 'Bash: adb install' };
-	return (
-		head('Settings', 'workspace.html') +
-		'<div class="gj-set-body">' +
-		section(
+	const THEME = { natt: 'Night', dag: 'Day', system: 'System' };
+	return [
+		tier(
+			'appearance',
 			'Appearance',
+			'palette',
+			`${THEME[pick('theme', 'natt')] ?? 'Night'} · ${scale} % · ${pick('lines', 'two') === 'one' ? 'one-line' : 'two-line'} top bar`,
 			item('Theme', '', seg('theme', [['natt', 'Night', 'moon'], ['dag', 'Day', 'sun'], ['system', 'System', 'monitor']], pick('theme', 'natt')), ' data-stack') +
 				item(
 					'Text size',
@@ -101,17 +121,23 @@ function mainPage() {
 				) +
 				item('Top bar', 'Where the call sits while you are on one', seg('lines', [['two', 'Two lines'], ['one', 'One line']], pick('lines', 'two')), ' data-stack'),
 			'Motion follows the system: with animations removed, nothing here moves.',
-		) +
-		section(
+		),
+		tier(
+			'rows',
 			'Agent rows',
+			'list',
+			`${IND.find(([v]) => v === ind)?.[1] ?? 'Ring'} · ${density === 'tight' ? 'compact' : 'roomy'}`,
 			'<div class="gj-set-row" data-stack><span class="gj-set-text"><span class="gj-set-name">State indicator</span></span>' +
 				`<div class="gj-tiles">${IND.map(([v, text]) => `<button class="gj-tile" data-set="ind" data-value="${v}" aria-pressed="${String(v === ind)}" data-ind="${v}"><span class="gj-tile-demo">${ringAvatar(sample)}${v === 'tag' ? '<span class="gj-tag" style="display:inline-block;--state:var(--gj-blocked);--state-soft:var(--gj-blocked-soft)">Waiting</span>' : ''}</span>${text}</button>`).join('')}</div></div>` +
 				item('Density', '', seg('density', [['roomy', 'Roomy'], ['tight', 'Compact']], density)) +
 				`<div class="gj-set-preview" data-ind="${ind}" data-density="${density}">${row(find('t12'))}${row(find('t32'))}${row(find('t41'))}</div>`,
 			'The list of agents. The workspace panel is always compact.',
-		) +
-		section(
+		),
+		tier(
+			'views',
 			'Views',
+			'message-square-text',
+			`Claude Code and Codex, terminal ${get('termFont')} px`,
 			item(`<span class="gj-set-kind">${agentMark('claude-code')}Claude Code</span>`, '', seg('viewClaude', [['native', 'Native view'], ['terminal', 'Terminal']], get('viewClaude'))) +
 				item(`<span class="gj-set-kind">${agentMark('codex')}Codex</span>`, '', seg('viewCodex', [['native', 'Native view'], ['terminal', 'Terminal']], get('viewCodex'))) +
 				item('Keys on the rail', 'Match your keyboard’s columns. Narrower keys are also shorter', seg('railKeys', [['10', '10'], ['11', '11']], pick('railKeys', '11'))) +
@@ -121,16 +147,45 @@ function mainPage() {
 					`<div class="gj-stepper"><button data-step="-1" aria-label="Smaller">${icon('minus', 's')}</button><b>${get('termFont')}</b><button data-step="1" aria-label="Larger">${icon('plus', 's')}</button></div>`,
 				),
 			'The view an agent opens in the first time. After that it opens in the view you left it in. A shell is always a terminal.',
-		) +
-		(isLive ? liveTail(notify) : section(
-			'Notifications',
-			item('Notifications', notify ? 'On' : 'Off: nothing is sent', sw('notify', 'Notifications')) +
-				link('What is sent', '', esc(sentSummary()), 'settings.html?page=notifications').replace('class="gj-set-row"', `class="gj-set-row"${notify ? '' : ' data-off'}`) +
-				item('Stay connected in the background', 'Keeps the link to the host when the app is closed, so notifications still arrive', sw('background', 'Stay connected in the background')),
-			'The bell at the foot of the workspace panel is the first switch.',
-		) +
-		section('Connection', link('Host', '', 'xl · connected') + link('Voice', '', 'CoS · gpt-6.2-sol') + link('About', '', '0.3.0-alpha.6'))) +
-		'</div>'
+		),
+		...(isLive
+			? liveTail(notify)
+			: [
+				tier(
+					'notifications',
+					'Notifications',
+					'bell',
+					notify ? `On · ${sentSummary()}` : 'Off',
+					item('Notifications', notify ? 'On' : 'Off: nothing is sent', sw('notify', 'Notifications')) +
+						link('What is sent', '', esc(sentSummary()), 'settings.html?page=notifications').replace('class="gj-set-row"', `class="gj-set-row" data-subpage="notifications"${notify ? '' : ' data-off'}`) +
+						item('Stay connected in the background', 'Keeps the link to the host when the app is closed, so notifications still arrive', sw('background', 'Stay connected in the background')),
+					'The bell at the foot of the workspace panel is the first switch.',
+				),
+				tier('connection', 'Connection', 'link', 'xl · connected', link('Host', '', 'xl · connected') + link('Voice', '', 'CoS · gpt-6.2-sol') + link('About', '', '0.3.0-alpha.6')),
+			]),
+	];
+}
+
+/**
+ * The page: the header, the list of sections, and the section (or the page under it, `sub`). `view` is how
+ * far in the reader has gone: `list`, a `section`, or the `sub` page; what that shows is the stylesheet's.
+ */
+function tiersPage(view, current, layout) {
+	const sections = mainSections();
+	const cur = sections.find((x) => x.id === current) ?? sections[0];
+	const deep = view === 'sub' ? 'Notifications' : cur.title;
+	const nav = sections
+		.map((x) => `<button class="gj-set-tab" data-section="${x.id}" aria-current="${String(x.id === cur.id)}">${icon(x.ico, 's')}<span><b>${x.title}</b><small>${esc(x.sum)}</small></span>${icon('chevron-right', 'xs')}</button>`)
+		.join('');
+	const body =
+		view === 'sub'
+			? `<header class="gj-set-subhead">${backLink('settings.html')}<h2 class="gj-panel-title">Notifications</h2></header>${notificationsPage()}`
+			: sections.map((x) => `<div class="gj-set-sec" data-section="${x.id}"${x.id === cur.id ? ' data-current' : ''}>${x.html}</div>`).join('');
+	return (
+		`<section class="gj-set" data-view="${view}" data-layout="${layout}">` +
+		`<header class="gj-set-head">${backLink(view === 'list' ? 'workspace.html' : 'settings.html')}<h1 class="gj-panel-title"><span class="gj-set-top">Settings</span><span class="gj-set-deep">${esc(deep)}</span></h1></header>` +
+		`<div class="gj-set-tiers"><nav class="gj-set-nav" aria-label="Sections">${nav}</nav><div class="gj-set-body">${body}</div></div>` +
+		'</section>'
 	);
 }
 
@@ -145,8 +200,7 @@ function notificationsPage() {
 		: '';
 	const goLink = (title, value, to) => link(title, '', value).replace('role="button"', `role="button" data-go="${to}"`);
 	return (
-		head('Notifications', 'settings.html') +
-		`<div class="gj-set-body"${notify ? '' : ' data-muted'}>` +
+		`<div class="gj-set-page"${notify ? '' : ' data-muted'}>` +
 		blocked +
 		`<div class="gj-set-card" data-master>${item('All notifications', muted ? `Muted until ${muted}` : notify ? 'On' : 'Off: nothing below is sent', sw('notify', 'All notifications'))}</div>` +
 		'<div class="gj-set-dim">' +
@@ -191,14 +245,60 @@ function notificationsPage() {
 }
 
 export function settingsPage(stage) {
+	const q = new URLSearchParams(location.search);
+	const layout = q.get('layout') === 'column' ? 'column' : 'tiers';
+	const stored = () => {
+		try {
+			return localStorage.getItem('gj.set.section');
+		} catch {
+			return null;
+		}
+	};
+	let current = q.get('section') ?? stored() ?? 'appearance';
+	let view = q.get('page') === 'notifications' ? 'sub' : q.get('section') ? 'section' : 'list';
+	if (view === 'sub') current = 'notifications';
 	let redraw = null;
+	let sentDepth = -1;
+
+	/** Two panes or stacked, as the stylesheet laid the page out at its width now. */
+	const twoPane = () => {
+		const tiers = stage.querySelector('.gj-set-tiers');
+		return !!tiers && getComputedStyle(tiers).getPropertyValue('--gj-tiers').trim() === 'two';
+	};
+	/** How many steps Back has inside the page before it leaves it. */
+	const depth = () => {
+		if (view === 'sub') return layout === 'tiers' && !twoPane() ? 2 : 1;
+		return view === 'section' && layout === 'tiers' && !twoPane() ? 1 : 0;
+	};
+	const tellDepth = () => {
+		const d = depth();
+		if (!live || d === sentDepth) return;
+		sentDepth = d;
+		live.post({ v: 1, t: 'depth', depth: d });
+	};
 	const draw = () => {
 		applyTheme();
 		const body = stage.querySelector('.gj-set-body');
 		const scroll = body ? document.scrollingElement.scrollTop : 0;
-		stage.innerHTML = `<section class="gj-set">${pick('page', 'main') === 'notifications' ? notificationsPage() : mainPage()}</section>`;
+		stage.innerHTML = tiersPage(view, current, layout);
 		document.scrollingElement.scrollTop = scroll;
+		tellDepth();
 	};
+	const go = (nextView, section = current) => {
+		view = nextView;
+		current = section;
+		document.scrollingElement.scrollTop = 0;
+		draw();
+		document.scrollingElement.scrollTop = 0;
+	};
+	/** One step back inside the page; false when there is none left and Back leaves the page. */
+	const back = () => {
+		if (view === 'sub') go('section', 'notifications');
+		else if (depth() > 0) go('list');
+		else return false;
+		return true;
+	};
+
 	stage.addEventListener('click', (e) => {
 		const t = e.target.closest('[data-set], [data-switch], [data-step]');
 		if (!t) return;
@@ -212,6 +312,33 @@ export function settingsPage(stage) {
 		redraw?.();
 		draw();
 	});
+	// The two tiers and the page under Notifications are the page's own: in and back out without the app.
+	// Back at the top is a link to the workspace in the gallery, and the app's to act on in the app.
+	stage.addEventListener(
+		'click',
+		(e) => {
+			const t = e.target.closest('[data-section], [data-subpage], [data-go]');
+			if (!t) return;
+			if (t.dataset.section) {
+				try {
+					localStorage.setItem('gj.set.section', t.dataset.section);
+				} catch {
+					/* a file:// page may have no storage */
+				}
+				go('section', t.dataset.section);
+			} else if (t.dataset.subpage) go('sub', 'notifications');
+			else if (t.dataset.go === 'back' && back()) {
+				/* stepped back inside the page */
+			} else if (isLive && live) live.post({ v: 1, t: 'go', to: t.dataset.go });
+			else return;
+			e.preventDefault();
+			e.stopPropagation();
+		},
+		true,
+	);
+	// Turning the phone or docking a window changes the page's width, and with it how deep Back goes.
+	new ResizeObserver(() => tellDepth()).observe(stage);
+
 	if (isLive) {
 		live = startLive(() => {
 			if (!live.data || !live.prefs) return;
@@ -220,27 +347,23 @@ export function settingsPage(stage) {
 			document.documentElement.dataset.ready = '1';
 		});
 		if (!live) return;
+		live.onBack = () => {
+			if (!back()) live.post({ v: 1, t: 'go', to: 'back' });
+		};
 		useLive(live);
-		stage.addEventListener(
-			'click',
-			(e) => {
-				const t = e.target.closest('[data-go], [data-subpage]');
-				if (!t) return;
-				e.preventDefault();
-				e.stopPropagation();
-				// The notifications page is this page's own: in and back out without the app.
-				const sub = pick('page', 'main') === 'notifications';
-				if (t.dataset.subpage) setPick('page', t.dataset.subpage);
-				else if (t.dataset.go === 'back' && sub) setPick('page', 'main');
-				else return live.post({ v: 1, t: 'go', to: t.dataset.go });
-				document.scrollingElement.scrollTop = 0;
-				draw();
-			},
-			true,
-		);
 		return;
 	}
-	redraw = galleryBar('Settings', [{ name: 'page', label: 'page', options: [['main', 'settings'], ['notifications', 'notifications']], value: () => pick('page', 'main') }], draw);
+	redraw = galleryBar(
+		'Settings',
+		[
+			{ name: 'page', label: 'page', options: [['main', 'settings'], ['notifications', 'notifications']], value: () => (view === 'sub' ? 'notifications' : 'main') },
+		],
+		() => {
+			const sub = pick('page', 'main') === 'notifications';
+			if (sub !== (view === 'sub')) go(sub ? 'sub' : 'list', sub ? 'notifications' : current);
+			else draw();
+		},
+	);
 	if (pick('quiet', '')) local.quiet = true;
 	draw();
 }

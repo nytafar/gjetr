@@ -49,13 +49,13 @@ the bundle, or Markdown that gets through unsanitised.
 |---|---|
 | `tokens.html` | The design tokens in both themes. |
 | `row.html` | One agent row in every state. Ring and roomy are the design; `?ind=ring|dot|edge|tag` and `?density=roomy|tight` are the settings. |
-| `agents.html` | The agents panel; `?preset=needs|space|machine|recent`, `?machine=all|<name>`, `?machines=1` for one machine, `?open=all`, `?notify=off`. |
-| `workspace.html` | The workspace panel, with New agent, the bell and Settings at its foot; `?machines=1`, `?notify=off`. |
+| `agents.html` | The agents panel; `?preset=needs|space|machine|recent`, `?machine=all|<name>`, `?machines=1` for one machine, `?open=all`, `?notify=off`. What the app's frame puts in a panel (#10): `?pin=dock|undock` for the pin in its header, `?call=1` for a call to the Chief of Staff on its spot (the voice strip as a row). The page lays itself out by its own width. |
+| `workspace.html` | The workspace panel, with New agent, the bell and Settings at its foot; `?machines=1`, `?notify=off`, `?pin=dock|undock`. |
 | `topbar.html` | The top bar and the voice strip in every state; `?lines=two|one`. |
 | `native.html` | The Gjetr plugin's native view under the top bar; `?call=live`. With `?live=1` it is the session from the app's bridge (above). |
 | `terminal.html` | A drawing of the one-row key rail and the direction key at 412 and 360 wide. The terminal itself is native. |
 | `notifications.html` | Android's notifications as drawings: needs you, error, done, and the permanent one. |
-| `settings.html` | The settings page; `?page=notifications` for what is sent. |
+| `settings.html` | The settings page in two tiers by its own width (#10): the sections beside the section from 600 px, stacked below; `?section=<id>` opens one, `?page=notifications` for what is sent, `?layout=column` for every section in one column. |
 | `tablet.html` | Design round 3, larger screens (#10): one screen with a switcher. The decided frame (each side panel docked on its own with a pin, resized by its edge; an agent's call in its pane, the Chief of Staff's on its row in the agents panel; settings in two tiers) on tablet, phone sideways and phone upright, from `src/frame/layout.ts`. Kept to compare and iterate: the alternatives not chosen, marked (alt), and the explorations under Later (rails, one sidebar, split). The panels, native view and settings are the pages above in iframes. `node tablet-shot.mjs` shoots each into `shots/13-tablet-*`. Not in the app's bundle. |
 
 Every page takes `?theme=natt|dag|system` (the themes' ids: night and day) and `?scale=85…150` (text size). The gallery's own bar (dashed, monospace) is not part of the design.

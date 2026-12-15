@@ -3,11 +3,15 @@
 // `pick(name)` for a choice and `setPick(name, value)` to make one; in the app those read the app's prefs
 // and post a `set`, so the panels and the settings page share the app's one copy of each.
 import { fromWorld, type ListData } from './model.ts';
-import { NOTIFY_FLAGS, ShellClient, type PrefsMessage, type SetName, type ShellPageMessage, type ShellPort } from './bridge.ts';
+import { NOTIFY_FLAGS, ShellClient, type PanelMessage, type PrefsMessage, type SetName, type ShellAppMessage, type ShellPageMessage, type ShellPort } from './bridge.ts';
 
 export interface Live {
 	data: ListData | null;
 	prefs: PrefsMessage | null;
+	/** What the frame puts in a panel page (its pin, the call on one of its rows); null until sent, and on other pages. */
+	panel: PanelMessage | null;
+	/** Set by a page with pages of its own: the app's Back while the page said `depth` above 0. */
+	onBack: (() => void) | null;
 	post(m: ShellPageMessage): void;
 }
 
@@ -75,10 +79,11 @@ export function applySet(prefs: PrefsMessage, m: Extract<ShellPageMessage, { t: 
 }
 
 /**
- * Connects to the app's bridge (`window.gjetrBridge`) and calls [onChange] on each message. Null, with the
- * reason on <html data-error>, when the page is not in the app.
+ * Connects to the app's bridge (`window.gjetrBridge`) and calls [onChange] with the kind of each message that
+ * changes what the page draws (`back` goes to [Live.onBack] instead). Null, with the reason on <html
+ * data-error>, when the page is not in the app.
  */
-export function startLive(onChange: () => void): Live | null {
+export function startLive(onChange: (kind: Exclude<ShellAppMessage['t'], 'back'>) => void): Live | null {
 	const port = (window as unknown as { gjetrBridge?: ShellPort }).gjetrBridge;
 	if (!port) {
 		document.documentElement.dataset.error = 'no bridge: this page runs inside the phone app';
@@ -87,12 +92,16 @@ export function startLive(onChange: () => void): Live | null {
 	const live: Live = {
 		data: null,
 		prefs: null,
+		panel: null,
+		onBack: null,
 		post: (m) => client.post(m),
 	};
 	const client = new ShellClient(port, (m) => {
+		if (m.t === 'back') return live.onBack?.();
 		if (m.t === 'world') live.data = fromWorld(m);
+		else if (m.t === 'panel') live.panel = m;
 		else live.prefs = m;
-		onChange();
+		onChange(m.t);
 	});
 	client.ready();
 	return live;

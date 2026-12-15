@@ -1,6 +1,7 @@
-/* Design round 3, larger screens (tablet.html): the device stage, docks and their handles and pins, overlays,
- * the Chief of Staff's call in the agents panel, two-tier settings, the explorations kept for later, and the
- * concept switcher. Only tablet.html loads this; every colour is a token from tokens.css. */
+/* Design round 3, larger screens (tablet.html): the device stage, docks and their handles, overlays, settings
+ * over the screen, the explorations kept for later, and the concept switcher. The pin, the Chief of Staff's
+ * call on its spot and settings' two tiers are the pages' own (ui.css). Only tablet.html loads this; every
+ * colour is a token from tokens.css. */
 html, body { height: 100%; margin: 0; overflow: hidden; }
 body { background: var(--gj-canvas); color: var(--gj-text); font-family: var(--gj-font-ui); font-size: var(--gj-text-base); -webkit-tap-highlight-color: transparent; }
 .tb-stage, .tb-stage * { box-sizing: border-box; }
@@ -26,11 +27,9 @@ body { background: var(--gj-canvas); color: var(--gj-text); font-family: var(--g
 .tb-term .gj-term { flex: 1; font-size: 13px; padding: var(--gj-space-4) var(--gj-space-5); }
 .tb-term .gj-rail { flex: none; }
 
-/* Docks, and the page in a dock or an overlay with its pin */
+/* Docks, and the page in a dock or an overlay */
 .tb-dock { display: flex; flex: none; flex-direction: column; background: var(--gj-surface); min-height: 0; }
 .tb-dock-page { position: relative; flex: 1; min-height: 0; }
-.tb-pin { position: absolute; top: 10px; right: 8px; z-index: 2; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: var(--gj-text-muted); background: var(--gj-surface) !important; }
-.tb-pin:active { background: var(--gj-surface-high) !important; }
 
 /* A handle: a 1 px seam with a 20 px grab area, and a grip that grows while it is held */
 .tb-handle { flex: none; width: 1px; background: var(--gj-border); position: relative; z-index: 3; touch-action: none; }
@@ -55,36 +54,11 @@ body { background: var(--gj-canvas); color: var(--gj-text); font-family: var(--g
 @keyframes tb-in { from { transform: translateX(-24px); opacity: 0; } }
 @keyframes tb-in-r { from { transform: translateX(24px); opacity: 0; } }
 
-/* The Chief of Staff's call, on its row at the head of the agents panel */
-.tb-chiefcall { flex: none; display: grid; grid-template-columns: auto 1fr auto auto auto; align-items: center; gap: 4px 8px; margin: 8px 8px 0; padding: 10px 10px 10px 12px; border-radius: var(--gj-radius-l); background: var(--gj-call-soft); }
-.tb-chiefcall .gj-row { display: contents; }
-.tb-chiefcall-t { display: flex; flex-direction: column; min-width: 0; }
-.tb-chiefcall-t small { color: var(--gj-call); font-size: var(--gj-text-sm); display: flex; align-items: center; gap: 6px; }
-.tb-live { width: 8px; height: 8px; border-radius: 50%; background: var(--gj-call); animation: tb-pulse 1.4s ease-in-out infinite; }
-@keyframes tb-pulse { 50% { opacity: .35; } }
-.tb-chiefcall button { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--gj-surface-high) !important; }
-.tb-chiefcall .tb-end { background: var(--gj-hangup) !important; color: #fff; }
-.tb-chiefcall-c { grid-column: 1 / -1; margin: 2px 0 0; color: var(--gj-text-muted); font-size: var(--gj-text-sm); line-height: 1.35; }
-.tb-chiefcall-c b { color: var(--gj-text); font-weight: 600; }
-
-/* Settings, two tiers: two panes from 600 dp, stacked below */
+/* Settings over the whole screen: the page itself (its two tiers are its own), or an alternative's header around it */
 .tb-set { position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; background: var(--gj-canvas); }
 .tb-set-head { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 8px; flex: none; border-bottom: 1px solid var(--gj-border); }
 .tb-set-head h1 { font-size: var(--gj-text-lg); font-weight: 600; margin: 0; }
-.tb-set2 { display: flex; flex: 1; min-height: 0; }
-.tb-set-nav { width: 300px; flex: none; overflow-y: auto; padding: 8px; border-right: 1px solid var(--gj-border); }
-.tb-set-nav button { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px; border-radius: var(--gj-radius-m); text-align: left; color: var(--gj-text-muted); }
-.tb-set-nav button span { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-.tb-set-nav button b { color: var(--gj-text); font-weight: 500; }
-.tb-set-nav button small { font-size: var(--gj-text-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tb-set-nav button[aria-current='true'] { background: var(--gj-surface-high); }
-.tb-set-nav button[aria-current='true'] > svg:first-child { color: var(--gj-accent); }
-.tb-set-detail { flex: 1; min-width: 0; display: flex; justify-content: center; }
-.tb-set-detail .tb-if { max-width: 720px; background: var(--gj-canvas); }
-.tb-set[data-kind='stacked'] .tb-set-nav { width: 100%; border: 0; }
-.tb-set[data-kind='stacked'][data-view='list'] .tb-set-detail { display: none; }
-.tb-set[data-kind='stacked'][data-view='detail'] .tb-set-nav { display: none; }
-.tb-set[data-kind='stacked'][data-view='detail'] .tb-set-detail { animation: tb-in-r .18s ease-out; }
+.tb-set[data-kind='tiers'] > .tb-if { flex: 1; min-height: 0; background: var(--gj-canvas); }
 
 /* Later: rails, one tabbed sidebar, split */
 .tb-split > .tb-pane:first-child { flex: var(--ws) 1 0; }
@@ -122,14 +96,6 @@ body { background: var(--gj-canvas); color: var(--gj-text); font-family: var(--g
 .tb-sw-d { grid-column: 2; margin: 2px 0 0; color: var(--gj-text-muted); font-family: var(--gj-font-ui); font-size: 12px; line-height: 1.35; }
 .tb-sw-w { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--gj-border); }
 
-/* A narrow dock (a phone held sideways): the call's buttons take a row of their own under the name. */
-.tb-dock { container-type: inline-size; }
-@container (max-width: 300px) {
-	.tb-chiefcall { grid-template-columns: auto 1fr repeat(3, auto); }
-	.tb-chiefcall-t { grid-column: 2 / -1; }
-	.tb-chiefcall button:first-of-type { grid-column: 3; }
-}
-
 /* Alternatives not chosen, kept in the mock: the strip across the screen, the call card in the left dock,
  * settings as one column, a narrow column, or a sheet. */
 .tb-strip { flex: none; border-bottom: 1px solid var(--gj-border); }
@@ -140,12 +106,6 @@ body { background: var(--gj-canvas); color: var(--gj-text); font-family: var(--g
 .tb-callcard button { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--gj-surface-high) !important; }
 .tb-callcard .tb-end { background: var(--gj-hangup) !important; color: #fff; }
 .tb-set-col { flex: 1; min-height: 0; display: flex; justify-content: center; }
+.tb-set-col .tb-if { background: var(--gj-canvas); }
 .tb-set[data-kind='narrow'] .tb-set-col .tb-if { max-width: 680px; }
 .tb-set[data-sheet] { inset: 24px max(24px, calc(50% - 460px)); border-radius: var(--gj-radius-xl); overflow: hidden; box-shadow: var(--gj-shadow); border: 1px solid var(--gj-border); }
-.tb-set[data-sheet] .tb-set-nav { width: 260px; }
-/* The same inside the agents page, where the row is drawn into the panel's own document (its width is the panel's). */
-@media (max-width: 320px) {
-	.tb-chiefcall { grid-template-columns: auto 1fr repeat(3, auto); }
-	.tb-chiefcall-t { grid-column: 2 / -1; }
-	.tb-chiefcall button:first-of-type { grid-column: 3; }
-}

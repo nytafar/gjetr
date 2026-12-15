@@ -7,6 +7,12 @@
 // pages draw by, and the panels' own choices: machine and arrangement). The page sends back what the reader
 // did; none of it has a reply, since the app answers with a new `world` or `prefs`.
 //
+// A page in a panel is also sent the `panel`: what the frame puts in it (#10). The pin, when the window can
+// dock, and the call, when the call sits on one of the page's rows (a Chief of Staff's spot in the docked
+// agents panel). The page draws both and says when the reader taps them; it does not know why they are there.
+// The settings page says how deep in its own pages the reader is (`depth`), so the app's Back steps out of
+// them first (`back`) before it leaves the page.
+//
 // The transport is `WebViewCompat.addWebMessageListener` for the app's own origin, as in F2. The app's side
 // is android/app-phone/.../shell/ShellBridge.kt; both sides are checked against fixtures/bridge/shell.
 
@@ -130,7 +136,38 @@ export interface PrefsMessage {
 	battery: 'unrestricted' | 'optimized';
 }
 
-export type ShellAppMessage = WorldMessage | PrefsMessage;
+/** What a voice session's strip says (lib.js `voiceStrip`); `parked` is the call waiting while work runs. */
+export type VoiceState = 'ringing' | 'listening' | 'speaking' | 'muted' | 'hold' | 'parked';
+
+/** The call as the page draws it on the row of the line it is on. */
+export interface PanelVoice {
+	lineId: string;
+	state: VoiceState;
+	/** m:ss, or null while there is none (ringing, parked). */
+	time: string | null;
+	/** The middle shows another line: a tap on the row goes there, not to the call screen. */
+	elsewhere: boolean;
+	/** The last thing said: by the reader (`you`), or by the line. */
+	caption: { you: boolean; text: string } | null;
+}
+
+/** App → panel page: what the frame puts in it. Sent again whenever it changes. */
+export interface PanelMessage {
+	v: 1;
+	t: 'panel';
+	/** The pin in the panel's header: dock the panel, undock it, or none (the window cannot dock). */
+	pin: 'dock' | 'undock' | null;
+	/** The call, when it sits on one of this page's rows. */
+	voice: PanelVoice | null;
+}
+
+/** App → page: the reader pressed Back while the page said it was inside its own pages (`depth` above 0). */
+export interface BackMessage {
+	v: 1;
+	t: 'back';
+}
+
+export type ShellAppMessage = WorldMessage | PrefsMessage | PanelMessage | BackMessage;
 
 /** The notification settings that are on or off (F3b). */
 export const NOTIFY_FLAGS = [
@@ -164,7 +201,13 @@ export type ShellPageMessage =
 	 */
 	| { v: 1; t: 'go'; to: 'settings' | 'host' | 'back' | 'androidNotifications' | 'battery' }
 	/** Where a sideways drag is the page's own (a chip row that scrolls), in CSS px from the page's top left. */
-	| { v: 1; t: 'zones'; rects: Rect[] };
+	| { v: 1; t: 'zones'; rects: Rect[] }
+	/** The pin in the panel's header: the app docks or undocks the panel, as the `panel` said it would. */
+	| { v: 1; t: 'pin' }
+	/** On the call's row: open it (as a tap on the voice strip does), or mute, hold or hang up. */
+	| { v: 1; t: 'voice'; act: 'open' | 'mute' | 'hold' | 'hangUp' }
+	/** How many of its own pages deep the reader is (0: the top); above 0 the app sends Back here first. */
+	| { v: 1; t: 'depth'; depth: number };
 
 /** What a page sees of the injected object (the app's web message listener, or a test's fake). */
 export interface ShellPort {
@@ -191,6 +234,13 @@ export function parseShellMessage(data: unknown): ShellAppMessage | null {
 		return value as WorldMessage;
 	}
 	if (m.t === 'prefs') return value as PrefsMessage;
+	if (m.t === 'panel') {
+		const p = value as Partial<PanelMessage>;
+		if (!(p.pin === null || p.pin === 'dock' || p.pin === 'undock')) return null;
+		if (!(p.voice === null || (typeof p.voice === 'object' && typeof p.voice.lineId === 'string' && typeof p.voice.state === 'string'))) return null;
+		return value as PanelMessage;
+	}
+	if (m.t === 'back') return value as BackMessage;
 	return null;
 }
 

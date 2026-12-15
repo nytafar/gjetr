@@ -3,8 +3,8 @@
 // plain geometry, not a vendor's logo.
 import {
 	ArrowBigUp, ArrowDown, ArrowLeft, ArrowLeftToLine, ArrowRight, ArrowRightToLine, ArrowUp, AudioLines, Bell, BellOff,
-	Bot, Check, ChevronDown, ChevronRight, CircleHelp, CornerDownLeft, CornerDownRight, Ellipsis, Keyboard,
-	MessageSquareText, Mic, MicOff, Minus, Monitor, Moon, Move, Pause, Phone, PhoneOff, Pin, Play, Plus, Server, Settings,
+	Bot, Check, ChevronDown, ChevronRight, CircleHelp, CornerDownLeft, CornerDownRight, Ellipsis, FlaskConical, Keyboard,
+	Link, List, MessageSquareText, Mic, MicOff, Minus, Monitor, Moon, Move, Palette, Pause, Phone, PhoneOff, Pin, PinOff, Play, Plus, Server, Settings,
 	ShieldAlert, SquareTerminal, Sun, Terminal, TriangleAlert, Volume2, WifiOff, X,
 } from 'lucide';
 
@@ -13,8 +13,9 @@ const LINE = {
 	'arrow-right': ArrowRight, 'arrow-right-to-line': ArrowRightToLine, 'arrow-up': ArrowUp, 'audio-lines': AudioLines,
 	bell: Bell, 'bell-off': BellOff, bot: Bot, check: Check, 'chevron-down': ChevronDown, 'chevron-right': ChevronRight,
 	'circle-help': CircleHelp, 'corner-down-left': CornerDownLeft, 'corner-down-right': CornerDownRight, ellipsis: Ellipsis,
-	keyboard: Keyboard, 'message-square-text': MessageSquareText, mic: Mic, 'mic-off': MicOff, minus: Minus,
-	monitor: Monitor, moon: Moon, move: Move, pause: Pause, phone: Phone, 'phone-off': PhoneOff, pin: Pin, play: Play,
+	'flask-conical': FlaskConical, keyboard: Keyboard, link: Link, list: List, 'message-square-text': MessageSquareText, mic: Mic,
+	'mic-off': MicOff, minus: Minus, monitor: Monitor, moon: Moon, move: Move, palette: Palette, pause: Pause, phone: Phone,
+	'phone-off': PhoneOff, pin: Pin, 'pin-off': PinOff, play: Play,
 	plus: Plus, server: Server, settings: Settings, 'shield-alert': ShieldAlert, 'square-terminal': SquareTerminal,
 	sun: Sun, terminal: Terminal, 'triangle-alert': TriangleAlert, 'volume-2': Volume2, 'wifi-off': WifiOff, x: X,
 };

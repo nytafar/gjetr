@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "t": "panel",
+  "pin": "undock",
+  "voice": {
+    "lineId": "cos",
+    "state": "speaking",
+    "time": "3:12",
+    "elsewhere": true,
+    "caption": {
+      "you": false,
+      "text": "Sendt. «design round 2» har fått beskjeden."
+    }
+  }
+}
