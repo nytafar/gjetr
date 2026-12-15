@@ -51,6 +51,12 @@ const LIST = [
 	['phone-port-settings', 'device=phone-port&settings=open', '', PHONE_PORT],
 	['phone-port-settings-section', 'device=phone-port&settings=open', 'document.querySelectorAll("#setnav button")[1].click()', PHONE_PORT],
 	['tablet-portrait', '', '', { width: 600, height: 1000 }],
+	// Alternatives not chosen, kept in the mock.
+	['alt-call-full', 'call=full'],
+	['alt-call-left-dock', 'call=dock'],
+	['alt-settings-column', 'settings=column'],
+	['alt-settings-narrow', 'settings=narrow'],
+	['alt-settings-sheet', 'settings=sheet'],
 	// Later: kept for the next round.
 	['later-rails', 'later=rails'],
 	['later-tabs', 'later=tabs'],

@@ -129,3 +129,17 @@ body { background: var(--gj-canvas); color: var(--gj-text); font-family: var(--g
 	.tb-chiefcall-t { grid-column: 2 / -1; }
 	.tb-chiefcall button:first-of-type { grid-column: 3; }
 }
+
+/* Alternatives not chosen, kept in the mock: the strip across the screen, the call card in the left dock,
+ * settings as one column, a narrow column, or a sheet. */
+.tb-strip { flex: none; border-bottom: 1px solid var(--gj-border); }
+.tb-callcard { flex: none; display: flex; align-items: center; gap: 8px; margin: 8px; padding: 8px 8px 8px 12px; border-radius: var(--gj-radius-l); background: var(--gj-call-soft); }
+.tb-callcard > svg { color: var(--gj-call); }
+.tb-callcard span { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.tb-callcard small { color: var(--gj-text-muted); font-size: var(--gj-text-sm); }
+.tb-callcard button { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--gj-surface-high) !important; }
+.tb-callcard .tb-end { background: var(--gj-hangup) !important; color: #fff; }
+.tb-set-col { flex: 1; min-height: 0; display: flex; justify-content: center; }
+.tb-set[data-kind='narrow'] .tb-set-col .tb-if { max-width: 680px; }
+.tb-set[data-sheet] { inset: 24px max(24px, calc(50% - 460px)); border-radius: var(--gj-radius-xl); overflow: hidden; box-shadow: var(--gj-shadow); border: 1px solid var(--gj-border); }
+.tb-set[data-sheet] .tb-set-nav { width: 260px; }

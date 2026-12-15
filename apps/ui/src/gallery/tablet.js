@@ -4,7 +4,9 @@
 // the agents panel where it lives, and settings is two tiers (two panes, or stacked on a phone held upright).
 // The device switch shows the same frame on the tablet, a phone held sideways and a phone upright.
 // Where things go is not decided here: `src/frame/layout.ts` is the policy every frame shares.
-// "Later" keeps the explorations not taken yet (rails, one tabbed sidebar, split) for the next round.
+// Nothing is dropped: "Later" keeps the explorations for coming rounds (rails, one tabbed sidebar, split), and the
+// options marked "(alt)" are the alternatives not chosen (the call across the screen or in the left dock; settings
+// as one column, a narrow column or a sheet), kept to compare against.
 // The panels, the native view and settings are the real gallery pages (`?embed=1`) in iframes; the frame
 // around them is drawn here. Not built into the app (build.mjs skips it with --app).
 import { Circle, Link, List, Maximize, Music, Palette, PanelLeft, PanelRight, PinOff, SlidersHorizontal } from 'lucide';
@@ -52,9 +54,21 @@ const CONCEPTS = [
 			['none', 'No call', ''],
 			['agent', 'Agent’s line', 'A call to this agent’s own line: the voice strip sits over its bar, in its pane.'],
 			['chief', 'Chief of Staff', 'A call to the Chief of Staff sits where it lives, on its row in the agents panel. With the agents panel not docked it falls back to the pane.'],
+			['full', 'Full width (alt)', 'Not chosen: the strip spans the whole screen above every pane.'],
+			['dock', 'Left dock (alt)', 'Not chosen: a call card at the foot of the workspace dock; without the dock it falls back to the pane.'],
 		],
 	},
-	{ name: 'settings', label: 'Settings', options: [['closed', 'Closed', ''], ['open', 'Open', 'Two tiers: sections beside the section from 600 dp up; stacked on a phone held upright (the sections, then one section over them).']] },
+	{
+		name: 'settings',
+		label: 'Settings',
+		options: [
+			['closed', 'Closed', ''],
+			['open', 'Two tiers', 'Sections beside the section from 600 dp up; stacked on a phone held upright (the sections, then one section over them).'],
+			['column', 'One column (alt)', 'Not chosen: today, one long column across the screen.'],
+			['narrow', 'Narrow column (alt)', 'Not chosen: the same page held to 680 dp in the middle.'],
+			['sheet', 'Sheet (alt)', 'Not chosen: two tiers in a sheet over the panes, which stay where they were.'],
+		],
+	},
 	{ name: 'later', label: 'Later', options: [['none', '—', ''], ['rails', 'Rails', 'Exploration, not decided: both panels folded to 72 dp rails.'], ['tabs', 'One sidebar', 'Exploration: one docked sidebar with Workspace and Agents as tabs.'], ['split', 'Split', 'Later, with herdr’s tab model: two sessions side by side.']] },
 	{ name: 'theme', label: 'Theme', options: [['natt', 'Night', ''], ['dag', 'Day', '']] },
 ];
@@ -85,17 +99,22 @@ const pin = (side, docked) => `<button class="tb-pin" data-pin="${side}" aria-la
 const handle = (side) => `<div class="tb-handle" data-drag="${side}" aria-label="Resize the ${side} panel"><i></i></div>`;
 const PAGE = { workspace: 'workspace.html', agents: 'agents.html' };
 
-function docked(side, width, extra = '') {
-	return `<aside class="tb-dock" data-side="${side}" style="width:${width}px">${extra}<div class="tb-dock-page">${frame(PAGE[side])}${pin(side, true)}</div></aside>`;
+function docked(side, width, before = '', after = '') {
+	return `<aside class="tb-dock" data-side="${side}" style="width:${width}px">${before}<div class="tb-dock-page">${frame(PAGE[side])}${pin(side, true)}</div>${after}</aside>`;
 }
+/** Alternative not chosen: the call as a card at the foot of the left dock. */
+const callCard = () =>
+	`<div class="tb-callcard">${icon('phone', 's')}<span><b>Chief of Staff</b><small>Speaking · 3:12</small></span><button aria-label="Mute">${icon('mic', 's')}</button><button aria-label="Hold">${icon('pause', 's')}</button><button class="tb-end" aria-label="Hang up">${icon('phone-off', 's')}</button></div>`;
 
 // ---- The decided frame ----------------------------------------------------------------------------------------
 function decided(L) {
-	const call = S.call === 'none' ? null : S.call;
+	const call = S.call === 'agent' || S.call === 'chief' ? S.call : null;
 	const where = call ? callPlace(L, call) : null;
-	const voice = call === 'agent' ? AGENT_CALL : where === 'pane' ? CHIEF_CALL : null;
+	// The alternatives not chosen: the strip across the whole screen (drawn in draw()), or a card in the left dock.
+	const inLeftDock = S.call === 'dock' && L.workspace.mode === 'docked';
+	const voice = call === 'agent' ? AGENT_CALL : where === 'pane' || (S.call === 'dock' && !inLeftDock) ? CHIEF_CALL : null;
 	let html = '';
-	if (L.workspace.mode === 'docked') html += docked('workspace', L.workspace.width) + handle('workspace');
+	if (L.workspace.mode === 'docked') html += docked('workspace', L.workspace.width, '', inLeftDock ? callCard() : '') + handle('workspace');
 	html += `<div class="tb-mid">${pane(FOCUSED, S.center, { voice })}</div>`;
 	if (L.agents.mode === 'docked') html += handle('agents') + docked('agents', L.agents.width, where === 'agents-panel' ? chiefCallRow() : '');
 	for (const side of ['workspace', 'agents']) {
@@ -136,7 +155,11 @@ function later() {
 const SECTION_ICON = { Appearance: 'palette', 'Agent rows': 'list', Views: 'message-square-text', Terminal: 'square-terminal', Notifications: 'bell', Connection: 'link', Voice: 'phone', 'Hold music': 'music' };
 
 function settings(L) {
-	if (S.settings !== 'open') return '';
+	if (S.settings === 'closed') return '';
+	const back = `<header class="tb-set-head"><button class="gj-iconbtn" data-settings-back aria-label="Back">${icon('arrow-left')}</button><h1>Settings</h1></header>`;
+	// Alternatives not chosen: one column (today), the column held narrow, and two tiers in a sheet.
+	if (S.settings === 'column' || S.settings === 'narrow') return `<div class="tb-set" data-kind="${S.settings}">${back}<div class="tb-set-col">${frame('settings.html', 'tb-set-if')}</div></div>`;
+	if (S.settings === 'sheet') return `<div class="tb-scrim" data-settings-back></div><div class="tb-set" data-kind="two-pane" data-sheet>${back}<div class="tb-set2"><nav class="tb-set-nav" id="setnav"></nav><div class="tb-set-detail">${frame('settings.html', 'tb-set-if')}</div></div></div>`;
 	const stacked = L.settings === 'stacked';
 	const view = stacked && setPage !== null ? 'detail' : 'list';
 	const title = stacked && setPage !== null ? '<span id="settitle">Settings</span>' : 'Settings';
@@ -151,12 +174,13 @@ function settings(L) {
 function wireSettings(L) {
 	const ifr = document.querySelector('.tb-set-if');
 	const nav = document.getElementById('setnav');
-	if (!ifr || !nav) return;
+	if (!ifr) return;
 	ifr.addEventListener('load', () => {
 		const doc = ifr.contentDocument;
 		const st = doc.createElement('style');
 		st.textContent = '.gj-set > .gj-set-head { display: none !important; } .gj-set { padding-top: 8px; }';
 		doc.head.append(st);
+		if (!nav) return; // one column: the page as it is
 		const sections = () => {
 			const body = doc.querySelector('.gj-set-body') ?? doc.querySelector('.gj-set');
 			const out = [];
@@ -235,7 +259,9 @@ function draw() {
 	app.className = 'tb-stage';
 	app.dataset.device = S.device;
 	const style = `width:${screen.width}px;height:${screen.height}px;transform:scale(${screen.scale})`;
-	app.innerHTML = `<div class="tb" data-later="${S.later}" style="${style}"><div class="tb-body">${layout ? decided(layout) : later()}</div>${settings(L)}</div>${switcher(layout)}`;
+	// Alternative not chosen: the call's strip across the whole screen, above every pane.
+	const strip = S.call === 'full' ? `<div class="tb-strip">${topBar({ agent: FOCUSED, lines: 'two', view: 'native', voice: CHIEF_CALL, waiting: '' }).replace(/<div class="gj-bar">[\s\S]*$/, '')}</div>` : '';
+	app.innerHTML = `<div class="tb" data-later="${S.later}" style="${style}">${strip}<div class="tb-body">${layout ? decided(layout) : later()}</div>${settings(L)}</div>${switcher(layout)}`;
 	wireSettings(L);
 	save();
 }
