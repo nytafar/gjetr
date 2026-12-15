@@ -61,6 +61,18 @@ describe('the ownership rule', () => {
 		expect(direct.reads).not.toContain('direct:a');
 	});
 
+	it('a failed delegated read is no answer: direct reads wait for one that succeeds', async () => {
+		const cswap = fakeSource('cswap', { offers: [{ key: 'list', pace: 'delegated' }] }, { list: new Error('cswap timed out') });
+		const direct = fakeSource('claude', { offers: [{ key: 'direct:a', pace: 'spending', spends: A }, { key: 'direct:b', pace: 'spending', spends: B }] });
+		const { clock } = start([cswap, direct]);
+		await advance(clock, HOUR, 1000);
+		expect(cswap.reads.length).toBeGreaterThan(3);
+		expect(direct.reads).toEqual([]);
+		cswap.answers.list = [{ identity: A, provider: 'claude', owned: true }];
+		await advance(clock, 11 * MIN, 1000);
+		expect(direct.reads).toEqual(['direct:b']);
+	});
+
 	it('reads nothing directly while an owning source shows an account it cannot identify', async () => {
 		const cswap = fakeSource('cswap', {
 			sightings: [
@@ -477,6 +489,32 @@ describe('ids and logins', () => {
 		const s3 = start([s], { store: one.store });
 		await advance(s3.clock, SEC);
 		expect(s3.usage.accountAt(home)).toBe(accountId(B));
+	});
+});
+
+describe('accountAt', () => {
+	it('a watcher is called when a home moves to another account, even when the body is the same', async () => {
+		const s = fakeSource('claude', { sightings: [{ identity: A, provider: 'claude', home: '/h1' }, { identity: B, provider: 'claude', home: '/h2' }] });
+		const { clock, usage, bodies } = start([s]);
+		await advance(clock, SEC);
+		const n = bodies.length;
+		const seen: Array<string | null> = [];
+		usage.watch(() => seen.push(usage.accountAt({ provider: 'claude', home: '/h1' })));
+		s.discovery = { sightings: [{ identity: B, provider: 'claude', home: '/h1' }, { identity: A, provider: 'claude', home: '/h2' }], offers: [] };
+		await advance(clock, 31 * SEC, 100);
+		expect(bodies.length).toBe(n + 1);
+		expect(seen).toEqual([accountId(A), accountId(B)]);
+	});
+
+	it('a home whose login can no longer be proven answers null, and unproven homes stay apart', async () => {
+		const s = fakeSource('claude', { sightings: [{ identity: A, provider: 'claude', home: '/h1' }] });
+		const { clock, usage, last } = start([s]);
+		await advance(clock, SEC);
+		expect(usage.accountAt({ provider: 'claude', home: '/h1' })).toBe(accountId(A));
+		s.discovery = { sightings: [{ identity: null, provider: 'claude', home: '/h1' }, { identity: null, provider: 'claude', home: '/h3' }], offers: [] };
+		await advance(clock, 31 * SEC, 100);
+		expect(usage.accountAt({ provider: 'claude', home: '/h1' })).toBeNull();
+		expect(last()!.accounts).toHaveLength(3);
 	});
 });
 

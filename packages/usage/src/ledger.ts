@@ -9,6 +9,7 @@ import {
 	MAX_WINDOWS,
 	ReadError,
 	type BlockedBy,
+	type Discovery,
 	type FailKind,
 	type Identity,
 	type LoginRef,
@@ -98,6 +99,8 @@ interface Offer {
 	inFlight: AbortController | null;
 	/** It answered or failed once since start. */
 	settled: boolean;
+	/** It answered once since start. */
+	answered: boolean;
 	moved: boolean;
 	flat: number;
 	/** When its last read started. */
@@ -167,6 +170,8 @@ export function createUsage(deps: UsageDeps): Usage {
 	/** A wait is being written: publish after it is on disk. */
 	let holdSends = false;
 	let body: UsageBody = { at: iso(clock.now()), accounts: [] };
+	/** Bumped when what accountAt answers changes, so that a watcher is called for it. */
+	let homesRev = 0;
 
 	// ---------- load ----------
 
@@ -275,7 +280,13 @@ export function createUsage(deps: UsageDeps): Usage {
 
 	function discover(s: SourceState): void {
 		s.discovering = true;
-		s.source.discover().then(
+		let p: Promise<Discovery>;
+		try {
+			p = s.source.discover();
+		} catch (e) {
+			p = Promise.reject(e);
+		}
+		p.then(
 			(d) => {
 				if (closed) return;
 				s.discovering = false;
@@ -292,7 +303,7 @@ export function createUsage(deps: UsageDeps): Usage {
 					keys.add(key);
 					let o = offers.get(key);
 					if (!o) {
-						o = { key, source: s.source, offer, rank: 0, active: true, nextAt: next.get(key) ?? 0, inFlight: null, settled: false, moved: false, flat: 0, lastAt: -Infinity };
+						o = { key, source: s.source, offer, rank: 0, active: true, nextAt: next.get(key) ?? 0, inFlight: null, settled: false, answered: false, moved: false, flat: 0, lastAt: -Infinity };
 						offers.set(key, o);
 					}
 					o.offer = offer;
@@ -343,8 +354,9 @@ export function createUsage(deps: UsageDeps): Usage {
 				if (closed || ac.signal.aborted) return;
 				o.inFlight = null;
 				o.settled = true;
+				o.answered = true;
 				const now = clock.now();
-				sourceOf(o).channels.set(o.key, sightings);
+				if (o.active) sourceOf(o).channels.set(o.key, sightings);
 				apply(o.source.id, sightings);
 				const w = waits.get(o.key);
 				if (w) clearFailure(o, w);
@@ -412,7 +424,11 @@ export function createUsage(deps: UsageDeps): Usage {
 	function apply(from: string, sightings: readonly Sighting[]): void {
 		const now = clock.now();
 		for (const s of sightings) {
-			if (!s.identity) continue;
+			if (!s.identity) {
+				// The login at this home can no longer be proven: it is no longer known whose it is.
+				if (s.home != null && homes.delete(`${s.provider}\0${s.home}`)) homesRev++;
+				continue;
+			}
 			const id = accountId(s.identity);
 			let a = accounts.get(id);
 			if (!a) {
@@ -429,7 +445,13 @@ export function createUsage(deps: UsageDeps): Usage {
 				const had = a.windows.get(w.id);
 				if (!had || w.asOf >= had.asOf) a.windows.set(w.id, { ...w, from });
 			}
-			if (s.home != null) homes.set(`${s.identity.provider}\0${s.home}`, id);
+			if (s.home != null) {
+				const k = `${s.identity.provider}\0${s.home}`;
+				if (homes.get(k) !== id) {
+					homes.set(k, id);
+					homesRev++;
+				}
+			}
 		}
 	}
 
@@ -438,7 +460,7 @@ export function createUsage(deps: UsageDeps): Usage {
 		for (const [id, a] of accounts) {
 			if (a.seenAt >= cut) continue;
 			accounts.delete(id);
-			for (const [k, v] of homes) if (v === id) homes.delete(k);
+			for (const [k, v] of homes) if (v === id && homes.delete(k)) homesRev++;
 		}
 	}
 
@@ -498,8 +520,8 @@ export function createUsage(deps: UsageDeps): Usage {
 	/**
 	 * The ownership rule. A spending read of `id` waits while (a) any source marks it owned, (b) a source
 	 * that owns accounts of its provider shows one it cannot identify (it might be this one), or (c) not
-	 * every source has answered `discover`, and every local and delegated offer has not answered once,
-	 * since start. (c) closes the start-up race: cswap's rows, with their `owned`, arrive through its
+	 * every source has answered `discover` and every delegated offer has answered (and every local one
+	 * answered or failed) once since start. (c) closes the start-up race: cswap's rows, with their `owned`, arrive through its
 	 * delegated read, and a free local figure that would make the read needless is in before it.
 	 *
 	 * Several hosts may hold the same accounts (design 10-sammenligning, 4): the budget is shared between
@@ -508,7 +530,11 @@ export function createUsage(deps: UsageDeps): Usage {
 	 */
 	function mayNotSpend(id: Identity): boolean {
 		if (sources.some((s) => !s.answered)) return true;
-		for (const o of offers.values()) if (o.active && o.offer.pace !== 'spending' && !o.settled) return true;
+		// A delegated offer must have answered: a failed `cswap list` says nothing about what cswap owns.
+		for (const o of offers.values()) {
+			if (o.active && o.offer.pace === 'delegated' && !o.answered) return true;
+			if (o.active && o.offer.pace === 'local' && !o.settled) return true;
+		}
 		for (const s of sources) {
 			let owns = false;
 			let unproven = false;
@@ -585,7 +611,7 @@ export function createUsage(deps: UsageDeps): Usage {
 		const unproven = new Map<string, { src: string; s: Sighting }>();
 		for (const [src, s] of current()) {
 			if (s.identity) continue;
-			const id = unprovenId(src, s.provider, s.local ?? '');
+			const id = unprovenId(src, s.provider, s.local ?? s.home ?? '');
 			const had = unproven.get(id);
 			unproven.set(id, { src, s: had ? { ...had.s, ...s } : s });
 		}
@@ -660,7 +686,8 @@ export function createUsage(deps: UsageDeps): Usage {
 
 	// ---------- the driver ----------
 
-	const stripAsOf = (b: UsageBody) => JSON.stringify(b.accounts.map((a) => ({ ...a, windows: a.windows.map(({ asOf: _, ...w }) => w) }))) + JSON.stringify(b.problems ?? null);
+	const fullOf = (b: UsageBody) => `${homesRev} ${JSON.stringify({ ...b, at: undefined })}`;
+	const stripAsOf = (b: UsageBody) => `${homesRev} ` + JSON.stringify(b.accounts.map((a) => ({ ...a, windows: a.windows.map(({ asOf: _, ...w }) => w) }))) + JSON.stringify(b.problems ?? null);
 
 	function send(w: Watcher, now: number, full: string, key: string): void {
 		w.full = full;
@@ -700,7 +727,7 @@ export function createUsage(deps: UsageDeps): Usage {
 
 		// Send.
 		body = build(now);
-		const full = JSON.stringify({ ...body, at: undefined });
+		const full = fullOf(body);
 		const key = stripAsOf(body);
 		for (const w of watchers) {
 			if (w.full === full) continue;
@@ -748,7 +775,7 @@ export function createUsage(deps: UsageDeps): Usage {
 		watch(fn) {
 			const w: Watcher = { fn, sentAt: -Infinity };
 			watchers.add(w);
-			if (loaded && !closed) send(w, clock.now(), JSON.stringify({ ...body, at: undefined }), stripAsOf(body));
+			if (loaded && !closed) send(w, clock.now(), fullOf(body), stripAsOf(body));
 			return () => void watchers.delete(w);
 		},
 		accountAt(login: LoginRef) {
