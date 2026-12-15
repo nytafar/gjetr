@@ -129,6 +129,12 @@ export interface UsagePolicy {
 export interface UsageSource {
 	/** 'cswap' | 'claude' | 'codex' | 'fake' */
 	readonly id: string;
+	/**
+	 * The providers whose accounts this source may mark `owned` (cswap: ['claude']); [] when it never owns.
+	 * A spending read for provider P waits only for sources that may own P accounts. Left out, the source
+	 * may own any provider's (the safe default). Sightings marked `owned` are obeyed whatever this says.
+	 */
+	readonly owns?: readonly Provider[];
 	/** What is there, without spending anything: no network, no provider budget. */
 	discover(): Promise<Discovery>;
 	/** One read of one offer from its latest `discover`. Resolves with what it saw; rejects with ReadError. */

@@ -73,6 +73,22 @@ describe('the ownership rule', () => {
 		expect(direct.reads).toEqual(['direct:b']);
 	});
 
+	it('the start gate is per provider: a failing cswap holds Claude reads, not Codex ones', async () => {
+		const run = async (owns: readonly ('claude' | 'codex')[] | undefined) => {
+			const cswap = fakeSource('cswap', { offers: [{ key: 'list', pace: 'delegated' }] }, { list: new Error('cswap timed out') }, owns);
+			cswap.discovery = owns ? { sightings: [], offers: [{ key: 'list', pace: 'delegated' }] } : cswap.discovery;
+			const hung = fakeSource('cswap2', {}, {}, owns);
+			hung.discovery = () => new Promise(() => {});
+			const direct = fakeSource('direct', { offers: [{ key: 'claude', pace: 'spending', spends: A }, { key: 'codex', pace: 'spending', spends: C }] }, {}, []);
+			const clock = fakeClock(T0);
+			start([cswap, hung, direct], { clock });
+			await advance(clock, HOUR, 1000);
+			return [...new Set(direct.reads)];
+		};
+		expect(await run(['claude'])).toEqual(['codex']);
+		expect(await run(undefined)).toEqual([]); // declares nothing: may own anything, holds both
+	});
+
 	it('reads nothing directly while an owning source shows an account it cannot identify', async () => {
 		const cswap = fakeSource('cswap', {
 			sightings: [

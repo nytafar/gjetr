@@ -529,10 +529,12 @@ export function createUsage(deps: UsageDeps): Usage {
 	 * setting over which sources run; nothing in this rule depends on it.
 	 */
 	function mayNotSpend(id: Identity): boolean {
-		if (sources.some((s) => !s.answered)) return true;
+		// Only sources that may own this provider's accounts hold it: a failing cswap holds no Codex read.
+		const mayOwn = (s: UsageSource) => !s.owns || s.owns.includes(id.provider);
+		if (sources.some((s) => mayOwn(s.source) && !s.answered)) return true;
 		// A delegated offer must have answered: a failed `cswap list` says nothing about what cswap owns.
 		for (const o of offers.values()) {
-			if (o.active && o.offer.pace === 'delegated' && !o.answered) return true;
+			if (o.active && o.offer.pace === 'delegated' && !o.answered && mayOwn(o.source)) return true;
 			if (o.active && o.offer.pace === 'local' && !o.settled) return true;
 		}
 		for (const s of sources) {

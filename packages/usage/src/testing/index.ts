@@ -1,6 +1,6 @@
 // Fakes for the ledger's ports (design 10, 3.2). Core: no host APIs; time comes from a Clock.
 import type { Clock, FakeClock } from '@gjetr-live/protocol';
-import { ReadError, type Discovery, type ReadOffer, type Sighting, type UsageSource, type UsageStore } from '../types.ts';
+import { ReadError, type Discovery, type Provider, type ReadOffer, type Sighting, type UsageSource, type UsageStore } from '../types.ts';
 
 type Answer = Sighting[] | Error | ((offer: ReadOffer, signal: AbortSignal) => Sighting[] | Promise<Sighting[]>);
 
@@ -23,7 +23,7 @@ export interface FakeSource {
 	fail(key: string, error: Error): void;
 }
 
-export function fakeSource(id: string, discovery: Partial<Discovery> = {}, answers: Record<string, Answer> = {}): FakeSource {
+export function fakeSource(id: string, discovery: Partial<Discovery> = {}, answers: Record<string, Answer> = {}, owns?: readonly Provider[]): FakeSource {
 	const reads: string[] = [];
 	const aborted: string[] = [];
 	const inFlight: Record<string, number> = {};
@@ -41,6 +41,7 @@ export function fakeSource(id: string, discovery: Partial<Discovery> = {}, answe
 		},
 		source: {
 			id,
+			...(owns ? { owns } : {}),
 			async discover() {
 				discovers++;
 				const d = fake.discovery;
@@ -132,6 +133,7 @@ export function demoSource(clock: Clock): UsageSource {
 	const codex = { provider: 'codex', user: 'demo-codex' } as const;
 	return {
 		id: 'fake',
+		owns: [],
 		async discover() {
 			return {
 				sightings: [
