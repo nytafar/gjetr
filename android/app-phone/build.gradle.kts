@@ -158,11 +158,15 @@ android {
     }
 }
 
-// The native view's bridge (design 07, F2) is checked against fixtures/bridge, which the page's tests share.
+// The native view's bridge (design 07, F2) is checked against fixtures/bridge, and the frame's layout policy
+// (#10) against fixtures/frame; the pages' tests share both.
 val bridgeFixtures = rootDir.resolve("../fixtures/bridge")
+val frameFixtures = rootDir.resolve("../fixtures/frame")
 tasks.withType<Test>().configureEach {
     systemProperty("gjetr.bridgeFixtures", bridgeFixtures.absolutePath)
     inputs.dir(bridgeFixtures).withPropertyName("bridgeFixtures")
+    systemProperty("gjetr.frameFixtures", frameFixtures.absolutePath)
+    inputs.dir(frameFixtures).withPropertyName("frameFixtures")
 }
 
 kotlin {

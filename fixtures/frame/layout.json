@@ -307,5 +307,132 @@
 				"agent": "pane"
 			}
 		}
+	],
+	"_about_pins": "What the pin in a panel's header offers (pinOffer) and the picks after a tap on it (pin).",
+	"pins": [
+		{
+			"name": "tablet landscape, both docked: the workspace pin undocks it",
+			"window": {
+				"width": 1000,
+				"height": 600
+			},
+			"prefs": {
+				"dock": {
+					"workspace": true,
+					"agents": true
+				},
+				"width": {
+					"workspace": 320,
+					"agents": 340
+				},
+				"last": "workspace"
+			},
+			"side": "workspace",
+			"offer": "undock",
+			"then": {
+				"dock": {
+					"workspace": false,
+					"agents": true
+				},
+				"width": {
+					"workspace": 320,
+					"agents": 340
+				},
+				"last": "workspace"
+			}
+		},
+		{
+			"name": "tablet landscape, agents not docked: its pin docks it and makes it the last docked",
+			"window": {
+				"width": 1000,
+				"height": 600
+			},
+			"prefs": {
+				"dock": {
+					"workspace": true,
+					"agents": false
+				},
+				"width": {
+					"workspace": 320,
+					"agents": 340
+				},
+				"last": "workspace"
+			},
+			"side": "agents",
+			"offer": "dock",
+			"then": {
+				"dock": {
+					"workspace": true,
+					"agents": true
+				},
+				"width": {
+					"workspace": 320,
+					"agents": 340
+				},
+				"last": "agents"
+			}
+		},
+		{
+			"name": "tablet portrait, agents overlaid for want of room: its pin makes it the last docked, and it takes the room",
+			"window": {
+				"width": 600,
+				"height": 1000
+			},
+			"prefs": {
+				"dock": {
+					"workspace": true,
+					"agents": true
+				},
+				"width": {
+					"workspace": 320,
+					"agents": 340
+				},
+				"last": "workspace"
+			},
+			"side": "agents",
+			"offer": "dock",
+			"then": {
+				"dock": {
+					"workspace": true,
+					"agents": true
+				},
+				"width": {
+					"workspace": 320,
+					"agents": 340
+				},
+				"last": "agents"
+			}
+		},
+		{
+			"name": "phone portrait: no pin, nothing changes",
+			"window": {
+				"width": 384,
+				"height": 832
+			},
+			"prefs": {
+				"dock": {
+					"workspace": true,
+					"agents": true
+				},
+				"width": {
+					"workspace": 320,
+					"agents": 340
+				},
+				"last": "workspace"
+			},
+			"side": "agents",
+			"offer": null,
+			"then": {
+				"dock": {
+					"workspace": true,
+					"agents": true
+				},
+				"width": {
+					"workspace": 320,
+					"agents": 340
+				},
+				"last": "workspace"
+			}
+		}
 	]
 }

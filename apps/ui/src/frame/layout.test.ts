@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { callPlace, dragWidth, type FramePrefs, frameLayout, type Size } from './layout.js';
+import { callPlace, dragWidth, type FramePrefs, frameLayout, pin, pinOffer, type Side, type Size } from './layout.js';
 
 interface Case {
 	name: string;
@@ -9,7 +9,15 @@ interface Case {
 	expect: ReturnType<typeof frameLayout>;
 	call?: { chief: string; agent: string };
 }
-const { cases } = JSON.parse(readFileSync(new URL('../../../../fixtures/frame/layout.json', import.meta.url), 'utf8')) as { cases: Case[] };
+interface PinCase {
+	name: string;
+	window: Size;
+	prefs: FramePrefs;
+	side: Side;
+	offer: ReturnType<typeof pinOffer>;
+	then: FramePrefs;
+}
+const { cases, pins } = JSON.parse(readFileSync(new URL('../../../../fixtures/frame/layout.json', import.meta.url), 'utf8')) as { cases: Case[]; pins: PinCase[] };
 
 describe('frameLayout (fixtures/frame/layout.json)', () => {
 	for (const c of cases) {
@@ -17,6 +25,16 @@ describe('frameLayout (fixtures/frame/layout.json)', () => {
 			const got = frameLayout(c.window, c.prefs);
 			expect(got).toEqual(c.expect);
 			if (c.call) expect({ chief: callPlace(got, 'chief'), agent: callPlace(got, 'agent') }).toEqual(c.call);
+		});
+	}
+});
+
+describe('pin (fixtures/frame/layout.json)', () => {
+	for (const c of pins) {
+		it(c.name, () => {
+			const layout = frameLayout(c.window, c.prefs);
+			expect(pinOffer(layout, c.side)).toBe(c.offer);
+			expect(pin(c.prefs, layout, c.side)).toEqual(c.then);
 		});
 	}
 });

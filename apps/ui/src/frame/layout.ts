@@ -10,7 +10,9 @@
 //   3. A docked panel keeps its width (clamped to minPanel…maxPanel) while the middle keeps minMiddle.
 //      If both do not fit, both shrink toward minPanel by the same share; if that is still too much,
 //      the panel docked last keeps its place and the other overlays ('no-room').
-//   4. Settings is two panes (sections beside the section) from `dockFrom` up, else stacked (the sections,
+//   4. The pin in a panel's header undocks a panel shown docked, and docks one shown over the middle, making
+//      it the panel docked last so it wins the room. A window that cannot dock offers no pin.
+//   5. Settings is two panes (sections beside the section) from `dockFrom` up, else stacked (the sections,
 //      then one section over them).
 
 export type Side = 'workspace' | 'agents';
@@ -115,4 +117,22 @@ export function frameLayout(window: Size, prefs: FramePrefs): FrameLayout {
  */
 export function callPlace(layout: FrameLayout, line: 'chief' | 'agent'): 'agents-panel' | 'pane' {
 	return line === 'chief' && layout.agents.mode === 'docked' ? 'agents-panel' : 'pane';
+}
+
+/** What the pin in [side]'s header offers now: to dock it, to undock it, or nothing (the window cannot dock). */
+export function pinOffer(layout: FrameLayout, side: Side): 'dock' | 'undock' | null {
+	if (!layout.canDock) return null;
+	return layout[side].mode === 'docked' ? 'undock' : 'dock';
+}
+
+/**
+ * The picks after a tap on [side]'s pin. A panel shown docked is undocked; one shown over the middle is docked
+ * and becomes the panel docked last, so it wins when there is room for only one (it may already be switched
+ * on and overlaid for want of room). Unchanged where the window cannot dock.
+ */
+export function pin(prefs: FramePrefs, layout: FrameLayout, side: Side): FramePrefs {
+	const offer = pinOffer(layout, side);
+	if (offer === null) return prefs;
+	if (offer === 'undock') return { ...prefs, dock: { ...prefs.dock, [side]: false } };
+	return { ...prefs, dock: { ...prefs.dock, [side]: true }, last: side };
 }
