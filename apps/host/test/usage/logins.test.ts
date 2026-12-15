@@ -181,6 +181,13 @@ describe('ProcessTable adapters', () => {
 		expect(runs.at(-2)).toEqual(['eww', '-o', 'args=', '-p', '501']);
 	});
 
+	it('ps lists this machine in the C locale', async () => {
+		if (process.platform !== 'linux' && process.platform !== 'darwin') return;
+		const me = (await psTable().list()).find((p) => p.pid === process.pid);
+		expect(me?.startedAt).toBeGreaterThan(Date.parse('2020-01-01'));
+		expect(Math.abs(me!.startedAt - (Date.now() - process.uptime() * 1000))).toBeLessThan(5_000);
+	});
+
 	it('parsePsEnv keeps values with spaces and reads nothing from an empty answer', () => {
 		expect(parsePsEnv('cmd a b X=1 2 Y=3', 'cmd a b')).toEqual({ X: '1 2', Y: '3' });
 		expect(parsePsEnv('', '')).toBeNull();

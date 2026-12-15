@@ -78,6 +78,13 @@ describe('cswapSource: mapping a row', () => {
 		expect(rows[1]!.identity).toEqual({ provider: 'claude', user: U(2), org: O(2) });
 	});
 
+	it('takes the organisation from the slot profile when cswap stored none in the index', async () => {
+		const dir = dataDir();
+		put(join(dir, 'sessions', '3-slot_test', '.claude.json'), JSON.stringify({ oauthAccount: { accountUuid: U(3), organizationUuid: O(3) } }));
+		const rows = await list(dir);
+		expect(rows[2]!.identity).toEqual({ provider: 'claude', user: U(3), org: O(3) });
+	});
+
 	it('proves no row when the index is missing or does not parse', async () => {
 		const none = tempDir('gjetr-cswap-');
 		expect((await list(none)).every((r) => r.identity === null)).toBe(true);

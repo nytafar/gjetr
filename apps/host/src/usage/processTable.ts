@@ -76,8 +76,9 @@ export function parseEnviron(text: string): Record<string, string> {
 
 export type RunPs = (args: string[]) => Promise<string>;
 
-const runPs: RunPs = (args) =>
-	new Promise((ok, no) => execFile('ps', args, { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, timeout: 10_000 }, (e, out) => (e ? no(e) : ok(out))));
+/** `lstart` is printed in the locale's date format: C, so that it parses. */
+export const runPs: RunPs = (args) =>
+	new Promise((ok, no) => execFile('ps', args, { env: { ...process.env, LC_ALL: 'C' }, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, timeout: 10_000 }, (e, out) => (e ? no(e) : ok(out))));
 
 /**
  * macOS: `ps`. `ps eww` prints a process's command line followed by its environment, for the user's own

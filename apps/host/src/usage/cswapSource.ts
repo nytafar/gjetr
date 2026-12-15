@@ -93,6 +93,9 @@ export async function onPath(bin: string, env: NodeJS.ProcessEnv, skip?: (dir: s
 
 export interface SlotId {
 	user: string;
+	/** The organisation as the index has it ('' when cswap stored none); a row must agree with it. */
+	indexOrg: string;
+	/** The organisation of the identity: the index's, else the slot profile's (cswap stores '' when it had no profile to copy it from). */
 	org?: string;
 	/** The slot profile's `oauthAccount` agrees (true), disagrees (false), or there is no profile to ask (undefined). */
 	profile?: boolean;
@@ -122,13 +125,16 @@ export async function slotIds(dataDir: string): Promise<Map<number, SlotId> | nu
 	for (const [n, a] of Object.entries(accounts as Record<string, unknown>)) {
 		const rec = a as { uuid?: unknown; organizationUuid?: unknown };
 		if (!/^\d+$/.test(n) || typeof rec?.uuid !== 'string' || !rec.uuid) continue;
-		const id: SlotId = { user: rec.uuid, ...(typeof rec.organizationUuid === 'string' && rec.organizationUuid ? { org: rec.organizationUuid } : {}) };
+		const indexOrg = typeof rec.organizationUuid === 'string' ? rec.organizationUuid : '';
+		const id: SlotId = { user: rec.uuid, indexOrg, ...(indexOrg ? { org: indexOrg } : {}) };
 		const dir = sessionDirs.find((d) => d.startsWith(`${n}-`));
 		if (dir) {
 			try {
 				const prof = JSON.parse(await readFile(join(dataDir, 'sessions', dir, '.claude.json'), 'utf8')) as { oauthAccount?: { accountUuid?: unknown; organizationUuid?: unknown } };
 				const oa = prof.oauthAccount;
-				if (oa && typeof oa.accountUuid === 'string') id.profile = oa.accountUuid === id.user && (oa.organizationUuid == null || oa.organizationUuid === (id.org ?? ''));
+				const profOrg = typeof oa?.organizationUuid === 'string' ? oa.organizationUuid : '';
+				if (oa && typeof oa.accountUuid === 'string') id.profile = oa.accountUuid === id.user && (!profOrg || !indexOrg || profOrg === indexOrg);
+				if (id.profile && !id.org && profOrg) id.org = profOrg;
 			} catch {
 				// no profile yet, or one being written: the index stands alone
 			}
@@ -223,7 +229,7 @@ function identityOf(row: Record<string, unknown>, n: number, slots: Map<number, 
 	const slot = Number.isInteger(n) ? slots?.get(n) : undefined;
 	if (!slot || slot.profile === false) return null;
 	const org = typeof row.organizationUuid === 'string' ? row.organizationUuid : '';
-	if (org !== (slot.org ?? '')) return null;
+	if (org !== slot.indexOrg) return null;
 	return { provider: 'claude', user: slot.user, ...(slot.org ? { org: slot.org } : {}) };
 }
 

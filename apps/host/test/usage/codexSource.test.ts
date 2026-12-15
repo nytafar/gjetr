@@ -1,4 +1,4 @@
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { connectAppServer, type AppServer } from '@gjetr-live/codex';
 import { fakeAppServer, type FakeAppServer } from '@gjetr-live/codex/testing';
@@ -6,7 +6,7 @@ import { fakeClock } from '@gjetr-live/protocol';
 import { createUsage, type Identity, type ReadOffer, type Sighting } from '@gjetr-live/usage';
 import { advance, memoryStore } from '@gjetr-live/usage/testing';
 import { describe, expect, it } from 'vitest';
-import { codexSource, probeHomes, type Probe } from '../../src/usage/codexSource.ts';
+import { codexSource, probeHomes, realCodex, type Probe } from '../../src/usage/codexSource.ts';
 import type { Login } from '../../src/usage/logins.ts';
 import { put, tempDir } from './homes.ts';
 
@@ -87,6 +87,19 @@ describe('codexSource: discover', () => {
 		expect(probeHomes([login('/h/x', A, { refreshedAt: NOW - 9 * DAY })], NOW, undefined, true).map((l) => l.home)).toEqual(['/h/x']);
 		// The host's own server is no probe.
 		expect(probeHomes([login('/h/x', A, { refreshedAt: NOW - 9 * DAY }), login('/h/own', A, { refreshedAt: NOW - 9 * DAY, pids: [1] })], NOW, '/h/own', true).map((l) => l.home)).toEqual(['/h/own']);
+	});
+});
+
+describe('the real codex binary', () => {
+	it("is the first on PATH past Omarchy's account shims", async () => {
+		const root = tempDir();
+		for (const d of ['state/omarchy/agent-accounts/bin', 'share/omarchy/agent-accounts/bin', 'bin']) {
+			put(join(root, d, 'codex'), '#!/bin/sh\n');
+			chmodSync(join(root, d, 'codex'), 0o755);
+		}
+		const PATH = ['state/omarchy/agent-accounts/bin', 'share/omarchy/agent-accounts/bin', 'empty', 'bin'].map((d) => join(root, d)).join(':');
+		expect(await realCodex({ PATH })).toBe(join(root, 'bin', 'codex'));
+		expect(await realCodex({ PATH: join(root, 'state/omarchy/agent-accounts/bin') })).toBeNull();
 	});
 });
 
