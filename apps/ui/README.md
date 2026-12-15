@@ -56,6 +56,7 @@ the bundle, or Markdown that gets through unsanitised.
 | `terminal.html` | A drawing of the one-row key rail and the direction key at 412 and 360 wide. The terminal itself is native. |
 | `notifications.html` | Android's notifications as drawings: needs you, error, done, and the permanent one. |
 | `settings.html` | The settings page; `?page=notifications` for what is sent. |
+| `tablet.html` | Design round 3, the tablet: one full screen with a switcher for the concepts (panels overlaid, docked, as rails, one tabbed sidebar, or two sessions split; resize handles with snap points; where the call sits; settings in one column or two tiers). The panels, native view and settings are the pages above in iframes. `node tablet-shot.mjs` shoots each concept at 1000 × 600 into `shots/13-tablet-*`. Not in the app's bundle. |
 
 Every page takes `?theme=natt|dag|system` (the themes' ids: night and day) and `?scale=85…150` (text size). The gallery's own bar (dashed, monospace) is not part of the design.
 

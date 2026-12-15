@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 import { counts, galleryBar, pick, topBar } from './lib.js';
 import { cap, note } from './pages.js';
 
-const TERM_LINES = [
+export const TERM_LINES = [
 	'<span class="t-dim">&gt;</span> Draw the key rail on one row',
 	'',
 	'<span class="t-dim">●</span> I will start with the latches, since every other',
@@ -76,7 +76,7 @@ const RARE = { 11: ['/', '\\', '|', '_', '`', "'", '"', '$', '&amp;', '*', '='],
  * symbol key types now. `symRow`: its second row is open (it was held). `symHold`: the key in that row under
  * a held finger, about to become what the symbol key types.
  */
-function rail({ latches = {}, dir = null, kb = false, cols = Number(pick('railKeys', '11')), sym = '/', symRow = false, symHold = '' } = {}) {
+export function rail({ latches = {}, dir = null, kb = false, cols = Number(pick('railKeys', '11')), sym = '/', symRow = false, symHold = '' } = {}) {
 	const n = ` data-cols="${cols}" style="--n:${cols}"`;
 	const dirKey = `<span class="gj-dirslot">${key(DPAD, ` aria-label="Direction key"${dir ? ' data-held' : ''}`)}${dir ? cross(dir) : ''}</span>`;
 	const symKey = key(`${sym}<i class="gj-key-more"></i>`, ` data-char aria-label="${sym}; hold for more"${symRow ? ' data-on' : ''}`);

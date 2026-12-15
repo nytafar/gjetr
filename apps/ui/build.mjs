@@ -84,6 +84,22 @@ for (const [page, title, panel] of PAGES) {
 	);
 }
 
+// Design round 3, the tablet (tablet.html): its own script and sheet, and not in the app's bundle.
+if (!app) {
+	await build({ ...common, entryPoints: ['src/gallery/tablet.js'], outfile: join(dist, 'tablet.js'), nodePaths: [join(root, 'node_modules')] });
+	await copyFile(join(here, 'src/styles/tablet.css'), join(dist, 'tablet.css'));
+	await writeFile(
+		join(dist, 'tablet.html'),
+		`${head('Tablet', ['tokens.css', 'ui.css', 'tablet.css'])}
+<body>
+<main id="stage"></main>
+<script src="tablet.js"></script>
+</body>
+</html>
+`,
+	);
+}
+
 /**
  * `gjetr:icons`, the icons the stand-in's `setIcon` can draw: only the Lucide icons whose names appear as string
  * literals in the plugin's source or ours, not the whole set (1,700 icons, half the bundle before). An id built
