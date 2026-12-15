@@ -7,6 +7,7 @@ import type { Clock } from '@gjetr-live/protocol';
 import { accountId, createUsage, type UsageBody, type UsageSource, type UsageStore } from '@gjetr-live/usage';
 import { systemClock } from '../clock.ts';
 import { stateDir } from '../platform.ts';
+import { claudeSource } from './claudeSource.ts';
 import { codexSource, probeWith, realCodex } from './codexSource.ts';
 import { cswapSource } from './cswapSource.ts';
 import { createLogins, type Login, type Logins } from './logins.ts';
@@ -55,7 +56,12 @@ async function realSetup(): Promise<{ sources: UsageSource[]; logins: Logins; no
 	const bin = await realCodex();
 	if (!bin) notes.push('no codex binary on PATH: Codex runs on rollouts alone');
 	return {
-		sources: [cswapSource(), codexSource({ logins, clock: systemClock, probe: bin ? probeWith(bin, systemClock) : null })],
+		sources: [
+			cswapSource(),
+			// Its direct read is on when there is no cswap on this machine (claudeSource's default).
+			claudeSource({ logins, clock: systemClock, spoolDir: join(stateDir(), 'statusline') }),
+			codexSource({ logins, clock: systemClock, probe: bin ? probeWith(bin, systemClock) : null }),
+		],
 		logins,
 		notes,
 	};

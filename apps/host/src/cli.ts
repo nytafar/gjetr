@@ -27,8 +27,12 @@ const HELP = `gjetr-live ${VERSION}
   dial [line] | hangup | toggle [line] | ptt down|up
                                                control local mode (bind toggle to a key)
   usage [--json] [--emails] [--timeout S]      read the Claude and Codex accounts on this machine (cswap,
-                                               Codex logins, rollouts, probes) and print them; emails hidden
-                                               unless --emails
+                                               Claude and Codex logins, the statusline spool, rollouts,
+                                               probes) and print them; emails hidden unless --emails
+  statusline check|install|remove [--json]     the Claude statusline forwarder that feeds usage: install
+                                               points statusLine in CLAUDE_CONFIG_DIR (else ~/.claude) at
+                                               it and runs the statusline that was there after it; remove
+                                               puts that back
 `;
 
 export async function main(argv: string[]): Promise<number> {
@@ -115,6 +119,10 @@ export async function main(argv: string[]): Promise<number> {
 			return runUsageCommand(rest);
 		}
 		case undefined:
+		case 'statusline': {
+			const { localSettingsIo, runStatuslineCommand } = await import('./session/statusline.ts');
+			return runStatuslineCommand(rest, { io: localSettingsIo(join(stateDir(), 'statusline')) });
+		}
 		case '-h':
 		case '--help':
 		case 'help':

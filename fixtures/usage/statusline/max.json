@@ -1,0 +1,13 @@
+{
+  "hook_event_name": "Status",
+  "session_id": "00000000-0000-4000-8000-00000000c001",
+  "cwd": "/work/project",
+  "model": { "id": "claude-opus-5-5", "display_name": "Opus" },
+  "workspace": { "current_dir": "/work/project", "project_dir": "/work/project" },
+  "version": "2.1.400",
+  "cost": { "total_cost_usd": 0.42, "total_duration_ms": 120000 },
+  "rate_limits": {
+    "five_hour": { "used_percentage": 23.5, "resets_at": 1797382800 },
+    "seven_day": { "used_percentage": 41.2, "resets_at": 1797667200 }
+  }
+}
