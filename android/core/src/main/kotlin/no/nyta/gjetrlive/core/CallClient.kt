@@ -15,6 +15,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -202,7 +204,12 @@ class CallClient(
             val l = try {
                 connector.connect(endpoint, device)
             } catch (e: CancellationException) {
-                throw e
+                // A timeout inside the attempt (withTimeout throws a CancellationException) is a failed attempt,
+                // not the end of the client: rethrowing it here ended the retry loop for good.
+                currentCoroutineContext().ensureActive()
+                set { copy(link = LinkState.DOWN) }
+                scheduleRetry()
+                return@launch
             } catch (_: Exception) {
                 set { copy(link = LinkState.DOWN) }
                 scheduleRetry()
@@ -223,7 +230,7 @@ class CallClient(
                     frames.cancel()
                 }
             } catch (e: CancellationException) {
-                throw e
+                currentCoroutineContext().ensureActive() // as above: only our own cancellation ends the loop
             } catch (_: Exception) {
                 // Treated as a closed link below.
             }

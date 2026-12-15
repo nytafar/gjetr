@@ -58,6 +58,19 @@ class OkHttpConnectorTest {
     private fun endpoint() = "ws://${server.hostName}:${server.port}/v1#tok%2Fen"
 
     @Test
+    fun `a host that never answers the auth frame fails the attempt with an IOException`() = runBlocking {
+        server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {}))
+        server.start()
+        val error = try {
+            OkHttpConnector(timeoutMs = 300).connect(endpoint(), LocalDevice(DeviceKind.PHONE, "p"))
+            null
+        } catch (e: Throwable) {
+            e
+        }
+        assertTrue("expected an IOException, got $error", error is IOException)
+    }
+
+    @Test
     fun `authenticates, delivers valid messages and sends protocol JSON`() = runBlocking {
         host(accept = true)
         val link = withTimeout(5_000) { OkHttpConnector().connect(endpoint(), LocalDevice(DeviceKind.WATCH, "klokke")) }

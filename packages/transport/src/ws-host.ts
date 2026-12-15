@@ -1,4 +1,5 @@
 // WebSocket host transport (Node). First frame authenticates; then protocol JSON messages.
+import type { IncomingMessage } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import {
 	hostMessage,
@@ -43,14 +44,18 @@ export function wsHostTransport(opts: WsHostOptions): HostTransport {
 	const timers = new Set<ReturnType<typeof setInterval>>();
 	const log = opts.log ?? (() => {});
 
-	function accept(ws: WebSocket, onLink: (link: ServerLink, device: Device) => void) {
+	function accept(ws: WebSocket, req: IncomingMessage, onLink: (link: ServerLink, device: Device) => void) {
+		const from = req.socket.remoteAddress ?? '?';
 		let authed = false;
+		let who: string | null = null;
+		let since = 0;
 		const authTimer = setTimeout(() => ws.close(4401, 'auth timeout'), opts.authTimeoutMs ?? 10_000);
 		let link: LinkCore<ClientMessage, HostMessage> | null = null;
 		let lastPong = Date.now();
 		ws.on('pong', () => (lastPong = Date.now()));
 		const ping = setInterval(() => {
 			if (Date.now() - lastPong > (opts.deadMs ?? 30_000)) {
+				log('warn', `${who ?? `connection from ${from}`}: no pong for ${Math.round((Date.now() - lastPong) / 1000)} s, dropping it`);
 				ws.terminate();
 				return;
 			}
@@ -61,6 +66,7 @@ export function wsHostTransport(opts: WsHostOptions): HostTransport {
 			clearTimeout(authTimer);
 			clearInterval(ping);
 			timers.delete(ping);
+			if (who) log('info', `${who} disconnected after ${Math.round((Date.now() - since) / 1000)} s (${code}${reason.length ? ` ${reason.toString()}` : ''})`);
 			link?.ended({ reason: reason.toString() || `ws-close-${code}` });
 		});
 		ws.on('error', (e) => log('warn', `ws error: ${e.message}`));
@@ -79,7 +85,7 @@ export function wsHostTransport(opts: WsHostOptions): HostTransport {
 					const reply: AuthReply = { ok: false, error: 'unknown token' };
 					ws.send(JSON.stringify(reply));
 					ws.close(4401, 'unauthorized');
-					log('warn', 'refused a connection with an unknown token');
+					log('warn', `refused a connection from ${from} with an unknown token`);
 					return;
 				}
 				authed = true;
@@ -91,7 +97,9 @@ export function wsHostTransport(opts: WsHostOptions): HostTransport {
 					(reason) => ws.close(1000, reason.slice(0, 100)),
 					(bytes) => ws.send(bytes, { binary: true }),
 				);
-				log('info', `device ${device.name} (${device.kind}) connected`);
+				who = `device ${device.name} (${device.kind})`;
+				since = Date.now();
+				log('info', `${who} connected from ${from}`);
 				onLink(link, device);
 				return;
 			}
@@ -114,7 +122,7 @@ export function wsHostTransport(opts: WsHostOptions): HostTransport {
 					wss.once('listening', resolve);
 					wss.once('error', reject);
 				});
-				wss.on('connection', (ws) => accept(ws, onLink));
+				wss.on('connection', (ws, req) => accept(ws, req, onLink));
 				servers.push(wss);
 				const addr = wss.address();
 				const port = typeof addr === 'object' && addr ? addr.port : opts.port;

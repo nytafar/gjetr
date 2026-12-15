@@ -6,6 +6,7 @@ package no.nyta.gjetrlive.core
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonPrimitive
@@ -41,6 +42,16 @@ class OkHttpConnector(
     override suspend fun connect(endpoint: String, device: LocalDevice): HostLink {
         val ep = Endpoint.parse(endpoint)
         require(ep.scheme == "ws" || ep.scheme == "wss") { "unsupported endpoint scheme ${ep.scheme}" }
+        // A timeout is an IOException like any other failed attempt, not a CancellationException that a caller
+        // could take for its own cancellation.
+        return try {
+            attempt(ep, device)
+        } catch (e: TimeoutCancellationException) {
+            throw IOException("no answer from the host within $timeoutMs ms", e)
+        }
+    }
+
+    private suspend fun attempt(ep: Endpoint, device: LocalDevice): HostLink {
         return withTimeout(timeoutMs) {
             suspendCancellableCoroutine { cont ->
                 val incoming = Channel<HostMessage>(Channel.UNLIMITED)

@@ -5,7 +5,10 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
@@ -95,11 +98,28 @@ class PhoneGraph(private val app: Application) {
         mutableDisconnected.value = true
     }
 
+    /** Undoes Disconnect, and tries the link at once if it is waiting to try again. */
     fun reconnect() {
         mutableDisconnected.value = false
+        client.value?.retryNow()
+    }
+
+    /** A new default network (Wi-Fi back, a switch to mobile, the VPN up again): try the link at once. */
+    private fun watchNetwork() {
+        val cm = app.getSystemService(ConnectivityManager::class.java) ?: return
+        try {
+            cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    client.value?.retryNow()
+                }
+            })
+        } catch (_: RuntimeException) {
+            // Too many callbacks or no permission: the backoff still tries every 5 s.
+        }
     }
 
     init {
+        watchNetwork()
         scope.launch {
             combine(pairing.pairing.map { it?.endpoint }, disconnected) { endpoint, off -> endpoint.takeUnless { off } }
                 .distinctUntilChanged()
@@ -113,6 +133,8 @@ class PhoneGraph(private val app: Application) {
                             launch { watchCallClock(c) }
                             launch { alerter.run(c) }
                             launch { c.state.collect { if (it.link == LinkState.UP) lastUp.value = System.currentTimeMillis() } }
+                            // In logcat, so a link that will not come back can be told from one that never went.
+                            launch { c.state.map { it.link }.distinctUntilChanged().collect { Log.i("GjetrLink", "link $it") } }
                         }
                     }
                 }
