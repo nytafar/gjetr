@@ -58,7 +58,7 @@ export const DEFAULT_POLICY: UsagePolicy = {
 const VERSION = 1;
 
 interface Win extends SightingWindow {
-	/** The source that gave this figure. */
+	/** What gave this figure: a source's discover (its id) or one of its offers (`<source>/<key>`). */
 	from: string;
 }
 
@@ -357,7 +357,7 @@ export function createUsage(deps: UsageDeps): Usage {
 				o.answered = true;
 				const now = clock.now();
 				if (o.active) sourceOf(o).channels.set(o.key, sightings);
-				apply(o.source.id, sightings);
+				apply(o.key, sightings);
 				const w = waits.get(o.key);
 				if (w) clearFailure(o, w);
 				if (o.offer.spends) {
@@ -576,12 +576,15 @@ export function createUsage(deps: UsageDeps): Usage {
 		return at;
 	}
 
-	/** A spending read is skipped when another source gave its account a newer figure inside the interval. */
+	/**
+	 * A spending read is skipped when anything but this offer gave its account a newer figure inside the
+	 * interval: another source, or another offer of the same one (a Codex home's rollouts replace its probe).
+	 */
 	function fresherElsewhere(o: Offer): number | null {
 		const a = o.offer.spends ? accounts.get(accountId(o.offer.spends)) : undefined;
 		if (!a) return null;
 		let newest = -Infinity;
-		for (const w of a.windows.values()) if (w.from !== o.source.id && w.asOf > newest) newest = w.asOf;
+		for (const w of a.windows.values()) if (w.from !== o.key && w.asOf > newest) newest = w.asOf;
 		const ms = interval(o);
 		return newest > clock.now() - ms ? newest + ms : null;
 	}

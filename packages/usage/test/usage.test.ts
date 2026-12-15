@@ -206,6 +206,24 @@ describe('pace', () => {
 		await advance(clock, HOUR, 1000);
 		expect(probe.reads).toEqual([]);
 	});
+
+	it('skips it too when the newer figure came from another offer of the same source', async () => {
+		const codex = fakeSource('codex', { offers: [{ key: 'rollouts', pace: 'local' }, { key: 'limits:/h/.codex', pace: 'spending', spends: C }] }, {}, []);
+		const clock = fakeClock(T0);
+		timed(clock, codex, 'rollouts', () => [{ identity: C, provider: 'codex', windows: [win('5h', 10, clock.now())] }]);
+		start([codex], { clock });
+		await advance(clock, HOUR, 1000);
+		expect(codex.reads.filter((k) => k !== 'rollouts')).toEqual([]);
+	});
+
+	it('does not skip a spending read for its own earlier figure', async () => {
+		const codex = fakeSource('codex', { offers: [{ key: 'limits:/h/.codex', pace: 'spending', spends: C }] }, {}, []);
+		const clock = fakeClock(T0);
+		const at = timed(clock, codex, 'limits:/h/.codex', () => [{ identity: C, provider: 'codex', windows: [win('5h', 10, clock.now())] }]);
+		start([codex], { clock });
+		await advance(clock, HOUR + MIN, 1000);
+		expect(at).toEqual([0, 30 * MIN, HOUR]);
+	});
 });
 
 describe('single-flight', () => {
