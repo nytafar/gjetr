@@ -142,8 +142,9 @@ function asReadError(e: unknown): ReadError {
 	if (e instanceof RpcTimeoutError || e instanceof PeerClosedError) return new ReadError('unavailable', msg);
 	if ((e as NodeJS.ErrnoException)?.code === 'ENOENT') return new ReadError('unavailable', 'codex not found');
 	if (e instanceof RpcCallError) {
-		if (/\b429\b|rate.?limit|too many/i.test(msg)) return new ReadError('rate-limited', msg);
-		if (/\b401\b|unauthori[sz]ed|log ?in|sign ?in|auth/i.test(msg)) return new ReadError('login', msg);
+		const said = msg.slice(e.method.length + 2); // the server's own words, without the method name
+		if (/\b429\b|rate.?limited|too many requests/i.test(said)) return new ReadError('rate-limited', msg);
+		if (/\b401\b|unauthori[sz]ed|log ?in|sign ?in|not authenticated/i.test(said)) return new ReadError('login', msg);
 	}
 	return new ReadError('unavailable', msg);
 }
