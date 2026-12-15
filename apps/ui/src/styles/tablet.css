@@ -143,3 +143,9 @@ body { background: var(--gj-canvas); color: var(--gj-text); font-family: var(--g
 .tb-set[data-kind='narrow'] .tb-set-col .tb-if { max-width: 680px; }
 .tb-set[data-sheet] { inset: 24px max(24px, calc(50% - 460px)); border-radius: var(--gj-radius-xl); overflow: hidden; box-shadow: var(--gj-shadow); border: 1px solid var(--gj-border); }
 .tb-set[data-sheet] .tb-set-nav { width: 260px; }
+/* The same inside the agents page, where the row is drawn into the panel's own document (its width is the panel's). */
+@media (max-width: 320px) {
+	.tb-chiefcall { grid-template-columns: auto 1fr repeat(3, auto); }
+	.tb-chiefcall-t { grid-column: 2 / -1; }
+	.tb-chiefcall button:first-of-type { grid-column: 3; }
+}

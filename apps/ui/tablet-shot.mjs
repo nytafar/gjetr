@@ -51,6 +51,8 @@ const LIST = [
 	['phone-port-settings', 'device=phone-port&settings=open', '', PHONE_PORT],
 	['phone-port-settings-section', 'device=phone-port&settings=open', 'document.querySelectorAll("#setnav button")[1].click()', PHONE_PORT],
 	['tablet-portrait', '', '', { width: 600, height: 1000 }],
+	['tablet-portrait-agents-last', 'last=agents', '', { width: 600, height: 1000 }],
+	['tablet-portrait-chief', 'last=agents&call=chief', '', { width: 600, height: 1000 }],
 	// Alternatives not chosen, kept in the mock.
 	['alt-call-full', 'call=full'],
 	['alt-call-left-dock', 'call=dock'],
@@ -61,6 +63,8 @@ const LIST = [
 	['later-rails', 'later=rails'],
 	['later-tabs', 'later=tabs'],
 	['later-split', 'later=split'],
+	['later-split-chief-call', 'later=split&call=chief'],
+	['later-split-same', 'later=split&second=term'],
 ];
 
 let failed = 0;

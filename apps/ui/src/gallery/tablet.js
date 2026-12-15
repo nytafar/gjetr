@@ -26,7 +26,7 @@ function icon(name, size = '', cls = '') {
 }
 
 // ---- State: the query string wins, then the last pick, then the default ---------------------------------
-const DEFAULTS = { device: 'tablet', dockWs: '1', dockAg: '1', wWs: '320', wAg: '340', center: 'native', call: 'none', settings: 'closed', later: 'none', second: 'agent', ws: '0.5', theme: 'natt', ui: 'open' };
+const DEFAULTS = { device: 'tablet', dockWs: '1', dockAg: '1', last: 'workspace', wWs: '320', wAg: '340', center: 'native', call: 'none', settings: 'closed', later: 'none', second: 'agent', ws: '0.5', theme: 'natt', ui: 'open' };
 const query = new URLSearchParams(location.search);
 const S = {};
 for (const [k, v] of Object.entries(DEFAULTS)) S[k] = query.get(k) ?? localStorage.getItem(`gj.tab2.${k}`) ?? v;
@@ -35,11 +35,12 @@ const save = () => {
 	localStorage.setItem('gj.theme', S.theme);
 };
 let open = null; // the panel slid over the middle: 'workspace' | 'agents' | null
+let chiefOpen = false; // the Chief of Staff's call is open on its spot in the docked agents panel
 let setPage = null; // stacked settings: the section open over the list, or null for the list
 
 // The devices, in dp. The tablet is whatever this window is; the phones are a Galaxy S22+ (384 × 832).
 const DEVICES = { tablet: null, 'phone-land': { width: 832, height: 384 }, 'phone-port': { width: 384, height: 832 } };
-const prefs = () => ({ dock: { workspace: S.dockWs === '1', agents: S.dockAg === '1' }, width: { workspace: Number(S.wWs), agents: Number(S.wAg) } });
+const prefs = () => ({ dock: { workspace: S.dockWs === '1', agents: S.dockAg === '1' }, width: { workspace: Number(S.wWs), agents: Number(S.wAg) }, last: S.last });
 
 // ---- The concepts ----------------------------------------------------------------------------------------
 const CONCEPTS = [
@@ -53,7 +54,7 @@ const CONCEPTS = [
 		options: [
 			['none', 'No call', ''],
 			['agent', 'Agent’s line', 'A call to this agent’s own line: the voice strip sits over its bar, in its pane.'],
-			['chief', 'Chief of Staff', 'A call to the Chief of Staff sits where it lives, on its row in the agents panel. With the agents panel not docked it falls back to the pane.'],
+			['chief', 'Chief of Staff', 'A call to the Chief of Staff sits where it lives: opened, its spot in the agents panel becomes a row of its own with the call; not opened, it is a collapsed row in that spot. With the agents panel not docked the call falls back to the pane.'],
 			['full', 'Full width (alt)', 'Not chosen: the strip spans the whole screen above every pane.'],
 			['dock', 'Left dock (alt)', 'Not chosen: a call card at the foot of the workspace dock; without the dock it falls back to the pane.'],
 		],
@@ -69,7 +70,8 @@ const CONCEPTS = [
 			['sheet', 'Sheet (alt)', 'Not chosen: two tiers in a sheet over the panes, which stay where they were.'],
 		],
 	},
-	{ name: 'later', label: 'Later', options: [['none', '—', ''], ['rails', 'Rails', 'Exploration, not decided: both panels folded to 72 dp rails.'], ['tabs', 'One sidebar', 'Exploration: one docked sidebar with Workspace and Agents as tabs.'], ['split', 'Split', 'Later, with herdr’s tab model: two sessions side by side.']] },
+	{ name: 'later', label: 'Later', options: [['none', '—', ''], ['rails', 'Rails', 'Exploration, not decided: both panels folded to 72 dp rails.'], ['tabs', 'One sidebar', 'Exploration: one docked sidebar with Workspace and Agents as tabs.'], ['split', 'Split', 'Later, with herdr’s tab model. The Chief of Staff is the first to use it: it stays in one pane, and the agents it is working with open in the other.']] },
+	{ name: 'second', label: 'Split', when: () => S.later === 'split', options: [['agent', 'CoS + agents', 'The Chief of Staff on the left; the agents it works with open on the right.'], ['term', 'Native + terminal', 'One agent: its native view on the left, its terminal on the right.']] },
 	{ name: 'theme', label: 'Theme', options: [['natt', 'Night', ''], ['dag', 'Day', '']] },
 ];
 
@@ -116,7 +118,8 @@ function decided(L) {
 	let html = '';
 	if (L.workspace.mode === 'docked') html += docked('workspace', L.workspace.width, '', inLeftDock ? callCard() : '') + handle('workspace');
 	html += `<div class="tb-mid">${pane(FOCUSED, S.center, { voice })}</div>`;
-	if (L.agents.mode === 'docked') html += handle('agents') + docked('agents', L.agents.width, where === 'agents-panel' ? chiefCallRow() : '');
+	if (L.agents.mode === 'docked') html += handle('agents') + docked('agents', L.agents.width);
+	chiefOpen = where === 'agents-panel';
 	for (const side of ['workspace', 'agents']) {
 		if (L[side].mode !== 'overlay') continue;
 		html += `<button class="tb-grip" data-side="${side}" data-open="${side}" aria-label="Open the ${side} panel"></button>`;
@@ -147,8 +150,10 @@ function later() {
 		const tab = localStorage.getItem('gj.tab2.sidetab') ?? 'workspace';
 		return `<aside class="tb-dock" data-side="workspace" style="width:${S.wWs}px"><div class="tb-tabs" role="tablist"><button data-sidetab="workspace" aria-selected="${tab === 'workspace'}">Workspace</button><button data-sidetab="agents" aria-selected="${tab === 'agents'}">Agents <span class="tb-tabs-n">${WAITING}</span></button></div><div class="tb-dock-page">${frame(PAGE[tab])}</div></aside>${handle('workspace')}<div class="tb-mid">${pane(FOCUSED, S.center, { voice })}</div>`;
 	}
-	const right = S.second === 'term' ? pane(FOCUSED, 'terminal', { id: 'b', focused: false }) : pane(SECOND, 'terminal', { id: 'b', focused: false });
-	return `<aside class="tb-dock" data-side="workspace" style="width:${S.wWs}px"><div class="tb-dock-page">${frame(PAGE.workspace)}</div></aside>${handle('workspace')}<div class="tb-mid tb-split" style="--ws:${S.ws}">${pane(FOCUSED, S.second === 'term' ? 'native' : S.center, { voice })}<div class="tb-handle" data-drag="split"><i></i></div>${right}</div>`;
+	// The Chief of Staff in the left pane; the agent it works with (or a second agent) opens in the right.
+	const left = S.second === 'term' ? pane(FOCUSED, 'native', { voice }) : pane(COS, 'native', { voice: S.call === 'chief' ? { ...CHIEF_CALL, elsewhere: false } : voice });
+	const right = S.second === 'term' ? pane(FOCUSED, 'terminal', { id: 'b', focused: false }) : pane(FOCUSED, S.center, { id: 'b', focused: false });
+	return `<aside class="tb-dock" data-side="workspace" style="width:${S.wWs}px"><div class="tb-dock-page">${frame(PAGE.workspace)}</div></aside>${handle('workspace')}<div class="tb-mid tb-split" style="--ws:${S.ws}">${left}<div class="tb-handle" data-drag="split"><i></i></div>${right}</div>`;
 }
 
 // ---- Settings: two tiers ------------------------------------------------------------------------------------------
@@ -252,6 +257,7 @@ function measure() {
 
 function draw() {
 	document.documentElement.dataset.theme = S.theme;
+	chiefOpen = false;
 	screen = measure();
 	layout = S.later === 'none' ? frameLayout(screen, prefs()) : null;
 	const L = layout ?? frameLayout(screen, prefs());
@@ -287,6 +293,8 @@ app.addEventListener('click', (e) => {
 	} else if (t.dataset.pin) {
 		const key = t.dataset.pin === 'workspace' ? 'dockWs' : 'dockAg';
 		S[key] = S[key] === '1' ? '0' : '1';
+		if (S[key] === '1') S.last = t.dataset.pin; // the panel docked last wins when there is room for one
+
 		open = null;
 		draw();
 	} else if (t.dataset.uiToggle !== undefined) {
@@ -313,6 +321,25 @@ app.addEventListener('click', (e) => {
 		draw();
 	}
 });
+
+// The Chief of Staff's spot in the agents page: collapsed (the page's own pinned row) when not opened; opened,
+// the spot becomes a row of its own carrying the call.
+app.addEventListener(
+	'load',
+	(e) => {
+		const f = e.target;
+		if (!(f instanceof HTMLIFrameElement) || !f.src.includes('agents.html') || !chiefOpen || !f.closest('.tb-dock')) return;
+		const doc = f.contentDocument;
+		const spot = doc.querySelector('.gj-cos');
+		if (!spot) return;
+		const link = doc.createElement('link');
+		link.rel = 'stylesheet';
+		link.href = 'tablet.css';
+		doc.head.append(link);
+		spot.outerHTML = chiefCallRow();
+	},
+	true,
+);
 
 // The workspace panel's own Settings button is inside its page: listen for it there.
 app.addEventListener(

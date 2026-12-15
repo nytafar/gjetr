@@ -9,7 +9,7 @@
 //   2. Each panel docks only if its own switch says so; the two switches are independent.
 //   3. A docked panel keeps its width (clamped to minPanel…maxPanel) while the middle keeps minMiddle.
 //      If both do not fit, both shrink toward minPanel by the same share; if that is still too much,
-//      the agents panel overlays ('no-room') and the workspace gets the room.
+//      the panel docked last keeps its place and the other overlays ('no-room').
 //   4. Settings is two panes (sections beside the section) from `dockFrom` up, else stacked (the sections,
 //      then one section over them).
 
@@ -25,6 +25,8 @@ export interface FramePrefs {
 	dock: Record<Side, boolean>;
 	/** The width each panel was last given while docked, in dp. */
 	width: Record<Side, number>;
+	/** The panel docked most recently: it wins when there is room for only one. */
+	last: Side;
 }
 
 export type OverlayWhy = 'off' | 'narrow' | 'no-room';
@@ -54,7 +56,7 @@ export const LIMITS = {
 	snapReach: 16,
 } as const;
 
-export const DEFAULT_PREFS: FramePrefs = { dock: { workspace: true, agents: true }, width: { workspace: 320, agents: 340 } };
+export const DEFAULT_PREFS: FramePrefs = { dock: { workspace: true, agents: true }, width: { workspace: 320, agents: 340 }, last: 'workspace' };
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
@@ -84,16 +86,17 @@ export function frameLayout(window: Size, prefs: FramePrefs): FrameLayout {
 	let ag = want('agents');
 	if (ws !== null && ag !== null && ws + ag > room) {
 		// Both shrink by the same share of what each has above the minimum; if even that is too much, the
-		// agents panel overlays and the workspace is fitted alone.
+		// panel docked last is fitted alone and the other overlays.
 		const over = ws + ag - room;
 		const give = ws + ag - 2 * LIMITS.minPanel;
 		if (give >= over) {
 			const keep = 1 - over / give;
 			ws = Math.floor(LIMITS.minPanel + (ws - LIMITS.minPanel) * keep);
 			ag = Math.floor(LIMITS.minPanel + (ag - LIMITS.minPanel) * keep);
-		} else ag = null;
+		} else if (prefs.last === 'agents') ws = null;
+		else ag = null;
 	}
-	if (ws !== null) ws = Math.min(ws, room);
+	if (ws !== null) ws = Math.min(ws, room - (ag ?? 0));
 	if (ag !== null) ag = Math.min(ag, room - (ws ?? 0));
 	if (ws !== null && ws < LIMITS.minPanel) ws = null;
 	if (ag !== null && ag < LIMITS.minPanel) ag = null;
