@@ -9,8 +9,8 @@
 //   only: another config dir has an item of its own name), with the ids from the profile's `oauthAccount`.
 // No retry, no renewal, no write to any credential: a 401 is `login`, a 429 is `rate-limited`.
 import { execFile } from 'node:child_process';
-import { readdir, readFile, rm } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { readdir, readFile, rm, stat } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 import type { Clock } from '@gjetr-live/protocol';
 import { ReadError, type Discovery, type Identity, type ReadOffer, type Sighting, type SightingWindow, type UsageSource } from '@gjetr-live/usage';
 import { onPath, slug } from './cswapSource.ts';
@@ -20,8 +20,13 @@ export const USAGE_URL = 'https://api.anthropic.com/api/oauth/usage';
 export const OAUTH_BETA = 'oauth-2025-04-20';
 export const KEYCHAIN_SERVICE = 'Claude Code-credentials';
 
-/** Claude Code's stored credential JSON from the macOS Keychain, or null when there is none to read. */
-export type Keychain = (signal: AbortSignal) => Promise<string | null>;
+/** Port to the macOS Keychain item "Claude Code-credentials". */
+export interface Keychain {
+	/** Claude Code's stored credential JSON, or null when there is none to read. Asked only inside a read. */
+	read(signal: AbortSignal): Promise<string | null>;
+	/** The item's modification date, read from its attributes without its secret; null when unknown. */
+	stamp(): Promise<string | null>;
+}
 
 export interface ClaudeSourceDeps {
 	logins: Pick<Logins, 'scan'>;
@@ -79,12 +84,13 @@ export function claudeSource(deps: ClaudeSourceDeps): UsageSource {
 				const seen = new Set<string>();
 				// Busy homes first: the ledger runs one spending read per account, the first offer that names it.
 				for (const l of [...logins].sort((a, b) => b.pids.length - a.pids.length)) {
-					const spends = await directSpends(l, now, platform, !!keychain);
-					if (!spends) continue;
+					const d = await directSpends(l, now, platform, keychain);
+					if (!d) continue;
+					const { spends, marker } = d;
 					const k = `${spends.user}\0${spends.org ?? ''}`;
 					if (seen.has(k)) continue;
 					seen.add(k);
-					offers.push({ key: `direct:${l.home}`, pace: 'spending', spends });
+					offers.push({ key: `direct:${l.home}`, pace: 'spending', spends, marker });
 				}
 			}
 			return { sightings, offers };
@@ -150,19 +156,28 @@ const usable = (c: Cred, now: number) => !!c.access && !!c.plan && (c.expiresAt 
  * The account a direct read in this home would spend, or null when none is offered: a subscription login
  * whose stored token has the profile scope and has not expired (Linux, judged from the file), or the
  * default home's profile ids where the token is in the Keychain (macOS: judged at read time, so the
- * Keychain is not asked every 30 s).
+ * Keychain's secret is not read every 30 s). With a `marker` of the credential that changes when Claude
+ * Code renews it (the token's expiry; the Keychain item's modification date, else the profile's mtime), so
+ * a 401 wait ends once the login is renewed. Never the token or anything made from it.
  */
-async function directSpends(l: Login, now: number, platform: NodeJS.Platform, keychain: boolean): Promise<Identity | null> {
+async function directSpends(l: Login, now: number, platform: NodeJS.Platform, keychain: Keychain | null): Promise<{ spends: Identity; marker: string } | null> {
 	if (!l.identity || l.login !== 'ok') return null;
 	const c = await credFile(l.home);
 	if (c === null) return null;
 	if (c !== 'absent') {
 		if (!c.user || !usable(c, now) || !sameId(c, l.identity)) return null;
-		return { provider: 'claude', user: c.user, ...(c.org ? { org: c.org } : {}) };
+		const marker = c.expiresAt != null ? `expires:${c.expiresAt}` : `mtime:${await mtime(join(l.home, '.credentials.json'))}`;
+		return { spends: { provider: 'claude', user: c.user, ...(c.org ? { org: c.org } : {}) }, marker };
 	}
-	if (platform === 'darwin' && keychain && l.isDefault) return l.identity;
+	if (platform === 'darwin' && keychain && l.isDefault) {
+		const stamp = await keychain.stamp().catch(() => null);
+		const marker = stamp ? `keychain:${stamp}` : `profile:${await mtime(join(dirname(l.home), '.claude.json'))}`;
+		return { spends: l.identity, marker };
+	}
 	return null;
 }
+
+const mtime = (path: string) => stat(path).then((s) => String(s.mtimeMs), () => 'none');
 
 const sameId = (a: { user?: string; org?: string }, b: Identity) => a.user === b.user && (a.org ?? '') === (b.org ?? '');
 
@@ -179,7 +194,7 @@ async function readDirect(
 		if (!cred) throw new ReadError('unavailable', `the credentials in ${login.home} cannot be read`);
 		if (!sameId(cred, spends)) throw new ReadError('unavailable', `the login in ${login.home} is another account than discovered`);
 	} else if (o.platform === 'darwin' && o.keychain && login.isDefault) {
-		const text = await o.keychain(signal);
+		const text = await o.keychain.read(signal);
 		cred = text ? parseCred(text) : null;
 		if (!cred) throw new ReadError('unavailable', 'no Claude credentials could be read from the Keychain');
 		const profile = (await readClaude(login.home)).identity;
@@ -275,10 +290,22 @@ export function usageSighting(login: Pick<Login, 'home'>, identity: Identity, bo
 
 /** `security find-generic-password -s "Claude Code-credentials" -w`. The first read may ask the user to allow it. */
 export function macKeychain(timeoutMs = TIMEOUT_MS): Keychain {
-	return (signal) =>
-		new Promise((ok) => {
-			execFile('security', ['find-generic-password', '-s', KEYCHAIN_SERVICE, '-w'], { encoding: 'utf8', timeout: timeoutMs, signal }, (e, stdout) => ok(e ? null : stdout));
-		});
+	return {
+		read: (signal) =>
+			new Promise((ok) => {
+				execFile('security', ['find-generic-password', '-s', KEYCHAIN_SERVICE, '-w'], { encoding: 'utf8', timeout: timeoutMs, signal }, (e, stdout) => ok(e ? null : stdout));
+			}),
+		// Without -w `security` prints the item's attributes only; the secret is neither read nor asked for.
+		stamp: () =>
+			new Promise((ok) => {
+				execFile('security', ['find-generic-password', '-s', KEYCHAIN_SERVICE], { encoding: 'utf8', timeout: timeoutMs }, (e, stdout) => ok(e ? null : keychainStamp(stdout)));
+			}),
+	};
+}
+
+/** The `mdat` attribute of `security find-generic-password` output (`"mdat"<timedate>=0x… "20261215213000Z\000"`). */
+export function keychainStamp(attrs: string): string | null {
+	return /"mdat"<timedate>=[^"\n]*"(\d{14}Z)/.exec(attrs)?.[1] ?? null;
 }
 
 // ---------- the statusline spool ----------

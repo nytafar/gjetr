@@ -159,6 +159,11 @@ export interface ReadOffer {
 	 */
 	pace: 'local' | 'delegated' | 'spending';
 	spends?: Identity;
+	/**
+	 * A non-secret mark of the stored credential a read would use (its expiry, a modification time); never
+	 * the token or a hash of it. A change lifts a `login` wait: the login was renewed.
+	 */
+	marker?: string;
 }
 
 export interface Identity {

@@ -5,7 +5,7 @@ import { accountId, createUsage, ReadError, type Identity, type Sighting, type U
 import { fakeSource, memoryStore } from '@gjetr-live/usage/testing';
 import type { FakeClock } from '@gjetr-live/protocol';
 import { describe, expect, it } from 'vitest';
-import { claudeSource, OAUTH_BETA, parseSpool, retryAfterMs, USAGE_URL, usageSighting, type Keychain } from '../../src/usage/claudeSource.ts';
+import { claudeSource, keychainStamp, OAUTH_BETA, parseSpool, retryAfterMs, USAGE_URL, usageSighting, type Keychain } from '../../src/usage/claudeSource.ts';
 import type { Login } from '../../src/usage/logins.ts';
 import { CLAUDE_A, CLAUDE_B, claudeLogin, put, SECRETS, tempDir } from './homes.ts';
 
@@ -78,8 +78,8 @@ describe('claudeSource: discover', () => {
 		const d = await claudeSource({ logins: { scan: async () => logins }, clock: fakeClock(NOW), spoolDir: tempDir(), direct: async () => true, fetch: never, platform: 'linux' }).discover();
 		expect(d.sightings[0]).toEqual({ identity: A, provider: 'claude', local: quiet, home: quiet, isDefault: false, running: 0, label: 'a@test.invalid', plan: 'max', login: 'ok' });
 		expect(d.offers).toEqual([
-			{ key: `direct:${busy}`, pace: 'spending', spends: A },
-			{ key: `direct:${other}`, pace: 'spending', spends: B },
+			{ key: `direct:${busy}`, pace: 'spending', spends: A, marker: `expires:${NOW + 12 * HOUR}` },
+			{ key: `direct:${other}`, pace: 'spending', spends: B, marker: `expires:${NOW + 12 * HOUR}` },
 		]);
 	});
 
@@ -95,7 +95,7 @@ describe('claudeSource: discover', () => {
 		expect(withCswap.offers).toEqual([]);
 		expect(withCswap.sightings[0]!.label).toBeUndefined();
 		const without = await make(tempDir()).discover();
-		expect(without.offers).toEqual([{ key: `direct:${home}`, pace: 'spending', spends: A }]);
+		expect(without.offers).toEqual([{ key: `direct:${home}`, pace: 'spending', spends: A, marker: `expires:${NOW + 12 * HOUR}` }]);
 		expect(without.sightings[0]!.label).toBe('a@test.invalid');
 	});
 
@@ -132,15 +132,18 @@ describe('claudeSource: discover', () => {
 		const other = join(root, 'profile');
 		claudeLogin(other, CLAUDE_B, { keychain: true });
 		let asked = 0;
-		const keychain: Keychain = async () => {
-			asked++;
-			return JSON.stringify({ claudeAiOauth: { accessToken: SECRETS[0], expiresAt: NOW + HOUR, scopes: ['user:profile'], subscriptionType: 'max' } });
+		const keychain: Keychain = {
+			read: async () => {
+				asked++;
+				return JSON.stringify({ claudeAiOauth: { accessToken: SECRETS[0], expiresAt: NOW + HOUR, scopes: ['user:profile'], subscriptionType: 'max' } });
+			},
+			stamp: async () => '20261215200000Z',
 		};
 		const logins = [login(home, A, { isDefault: true }), login(other, B)];
 		const f = fetcher(json(JSON.parse(fixture('claude/usage.json'))));
 		const src = claudeSource({ logins: { scan: async () => logins }, clock: fakeClock(NOW), spoolDir: tempDir(), direct: async () => true, fetch: f.fn, platform: 'darwin', keychain });
 		const d = await src.discover();
-		expect(d.offers).toEqual([{ key: `direct:${home}`, pace: 'spending', spends: A }]);
+		expect(d.offers).toEqual([{ key: `direct:${home}`, pace: 'spending', spends: A, marker: 'keychain:20261215200000Z' }]);
 		expect(asked).toBe(0);
 		const [s] = await src.read(d.offers[0]!, signal);
 		expect(asked).toBe(1);
@@ -153,7 +156,7 @@ describe('claudeSource: discover', () => {
 	it('macOS: a Keychain item of another account than the profile names is not read', async () => {
 		const home = join(tempDir(), '.claude');
 		claudeLogin(home, CLAUDE_A, { keychain: true, profileBeside: true });
-		const keychain: Keychain = async () => JSON.stringify({ claudeAiOauth: { accessToken: SECRETS[0], expiresAt: NOW + HOUR, accountUuid: CLAUDE_B.user, organizationUuid: CLAUDE_B.org } });
+		const keychain: Keychain = { read: async () => JSON.stringify({ claudeAiOauth: { accessToken: SECRETS[0], expiresAt: NOW + HOUR, accountUuid: CLAUDE_B.user, organizationUuid: CLAUDE_B.org } }), stamp: async () => null };
 		const src = claudeSource({ logins: { scan: async () => [login(home, A, { isDefault: true })] }, clock: fakeClock(NOW), spoolDir: tempDir(), direct: async () => true, fetch: never, platform: 'darwin', keychain });
 		const d = await src.discover();
 		await expect(src.read(d.offers[0]!, signal)).rejects.toMatchObject({ kind: 'unavailable', message: expect.stringMatching(/another account/) });
@@ -315,6 +318,28 @@ describe('claudeSource in the ledger', () => {
 		const of = (id: Identity) => accounts.find((a) => a.id === accountId(id));
 		expect([of(A)?.running, of(A)?.windows.length]).toEqual([1, 0]);
 		expect([of(B)?.running, of(B)?.windows.length]).toEqual([1, 3]);
+	});
+
+	it('after a 401 it reads again only once the stored login is renewed, and then once', async () => {
+		const home = join(tempDir(), 'h');
+		creds(home, CLAUDE_A);
+		const clock = fakeClock(NOW);
+		const f = fetcher(json({}, 401), ...Array.from({ length: 20 }, () => json(JSON.parse(fixture('claude/usage.json')))));
+		const src = claudeSource({ logins: { scan: async () => [login(home, A)] }, clock, spoolDir: tempDir(), direct: async () => true, fetch: f.fn, platform: 'linux' });
+		const usage = createUsage({ sources: [src], store: memoryStore(), clock, policy: { jitter: 0 } });
+		usage.watch(() => {});
+		await advance(clock, 40 * 60_000, 10_000);
+		expect(f.calls).toHaveLength(1);
+		// Claude Code renews the token: same account, a new expiry.
+		creds(home, CLAUDE_A, { expiresAt: NOW + 20 * HOUR, accessToken: 'SECRET-ACCESS-RENEWED' });
+		await advance(clock, 10 * 60_000, 10_000);
+		await usage.close();
+		expect(f.calls.map((c) => c.headers.Authorization)).toEqual([`Bearer ${SECRETS[0]}`, 'Bearer SECRET-ACCESS-RENEWED']);
+	});
+
+	it('keychainStamp reads the modification date from the attributes', () => {
+		expect(keychainStamp('    "mdat"<timedate>=0x32303236  "20261215213000Z\\000"\n')).toBe('20261215213000Z');
+		expect(keychainStamp('nothing')).toBeNull();
 	});
 
 	it('a 429 is kept: the next read waits past Retry-After', async () => {
