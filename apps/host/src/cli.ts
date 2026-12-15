@@ -26,6 +26,9 @@ const HELP = `gjetr-live ${VERSION}
                                                by default, or config local.client; --sim and --show run Electron
   dial [line] | hangup | toggle [line] | ptt down|up
                                                control local mode (bind toggle to a key)
+  usage [--json] [--emails] [--timeout S]      read the Claude and Codex accounts on this machine (cswap,
+                                               Codex logins, rollouts, probes) and print them; emails hidden
+                                               unless --emails
 `;
 
 export async function main(argv: string[]): Promise<number> {
@@ -106,6 +109,10 @@ export async function main(argv: string[]): Promise<number> {
 		case 'status': {
 			const { runClientCommand } = await import('./clientCommands.ts');
 			return runClientCommand(cmd, rest);
+		}
+		case 'usage': {
+			const { runUsageCommand } = await import('./usage/command.ts');
+			return runUsageCommand(rest);
 		}
 		case undefined:
 		case '-h':

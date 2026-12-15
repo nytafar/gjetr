@@ -18,6 +18,11 @@ export interface FakeCodexOptions {
 	clock?: Clock;
 	/** Delay before a turn on a non-voice thread answers. */
 	turnDelayMs?: number;
+	/**
+	 * The answer of `account/rateLimits/read` (shape of codex 0.177: `rateLimits`, `rateLimitsByLimitId`,
+	 * `ordinaryUsageAllowed`, `accountId`), or an error to answer with. Default: a 1 % primary window.
+	 */
+	rateLimits?: Json | { error: { code: number; message: string } };
 }
 
 type Json = Record<string, any>;
@@ -66,8 +71,11 @@ export class FakeCodexCore {
 				return reply(this.opts.mode === 'not-logged-in'
 					? { account: null, requiresOpenaiAuth: true }
 					: { account: { type: 'chatgpt', planType: 'plus' }, requiresOpenaiAuth: true });
-			case 'account/rateLimits/read':
-				return reply({ rateLimits: { primary: { usedPercent: 1, windowDurationMins: 300 } } });
+			case 'account/rateLimits/read': {
+				const r = this.opts.rateLimits;
+				if (r && 'error' in r) return fail(r.error.code, r.error.message);
+				return reply(r ?? { rateLimits: { primary: { usedPercent: 1, windowDurationMins: 300 } } });
+			}
 			case 'mcpServerStatus/list':
 				return reply({ data: [] });
 			case 'config/read':
@@ -187,6 +195,11 @@ export class FakeCodexCore {
 			const now = Math.floor((this.opts.clock?.now() ?? Date.now()) / 1000);
 			(t.history ??= []).push({ id: turnId, items: [user, item], itemsView: 'full', status: 'completed', error: null, startedAt: now, completedAt: now, durationMs: 0 });
 		}
+	}
+
+	/** The server's `account/rateLimits/updated` push, as codex sends it after a turn. */
+	pushRateLimits(rateLimits: Json): void {
+		this.#notify('account/rateLimits/updated', { rateLimits });
 	}
 
 	pushUser(text: string): void {
