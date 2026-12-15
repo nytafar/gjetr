@@ -22,34 +22,39 @@ const server = createServer(async (req, res) => {
 await new Promise((r) => server.once('listening', r));
 const base = `http://127.0.0.1:${server.address().port}/tablet.html`;
 
-const D = { ui: 'closed', center: 'native', call: 'off', settings: 'closed', theme: 'natt', wl: '320', wr: '340', ws: '0.5', second: 'agent' };
+const D = { device: 'tablet', dockWs: '1', dockAg: '1', wWs: '320', wAg: '340', center: 'native', call: 'none', settings: 'closed', later: 'none', second: 'agent', ws: '0.5', theme: 'natt', ui: 'closed' };
 // Every choice is named, so a shot never depends on what was last picked; the shot's own query wins.
 const q = (over) => new URLSearchParams({ ...D, ...Object.fromEntries(new URLSearchParams(over)) }).toString();
+const PHONE_LAND = { width: 832, height: 384 };
+const PHONE_PORT = { width: 384, height: 832 };
+// name, query, a script run before the shot, the window
 const LIST = [
-	['overlay', 'layout=overlay'],
-	['overlay-open', 'layout=overlay', 'document.querySelector(".tb-grip[data-side=r]").click()'],
-	['dock-left', 'layout=dock-l'],
-	['dock-both', 'layout=dock-lr'],
-	['dock-both-narrow', 'layout=dock-lr&wl=280&wr=280'],
-	['dock-both-terminal', 'layout=dock-lr&center=terminal'],
-	['dock-left-rail-right', 'layout=dock-lr&wr=72'],
-	['rails', 'layout=rail'],
-	['rails-open', 'layout=rail', 'document.querySelector(".tb-rail-ag").click()'],
-	['one-sidebar', 'layout=tabs'],
-	['split', 'layout=split'],
-	['split-same', 'layout=split&second=term'],
-	['call-pane', 'layout=dock-lr&call=pane'],
-	['call-full', 'layout=dock-lr&call=full'],
-	['call-dock', 'layout=dock-lr&call=dock'],
-	['call-dock-rails', 'layout=rail&call=dock'],
-	['settings-column', 'layout=dock-lr&settings=column'],
-	['settings-narrow', 'layout=dock-lr&settings=narrow'],
-	['settings-two', 'layout=dock-lr&settings=two'],
-	['settings-sheet', 'layout=dock-lr&settings=sheet'],
-	['switcher', 'layout=dock-lr&ui=open'],
-	['dock-both-day', 'layout=dock-lr&theme=dag'],
-	['portrait-dock-left', 'layout=dock-l', '', { width: 600, height: 1000 }],
-	['portrait-rails', 'layout=rail', '', { width: 600, height: 1000 }],
+	// Decided (#10): docking each panel on its own, resizing, the two calls, two-tier settings.
+	['dock-both', ''],
+	['dock-left', 'dockAg=0'],
+	['dock-right', 'dockWs=0'],
+	['dock-none', 'dockWs=0&dockAg=0'],
+	['dock-none-open', 'dockWs=0&dockAg=0', 'document.querySelector(".tb-grip[data-side=agents]").click()'],
+	['dock-both-terminal', 'center=terminal'],
+	['dock-both-wide', 'wWs=460&wAg=420'],
+	['call-agent', 'call=agent'],
+	['call-chief', 'call=chief'],
+	['call-chief-no-dock', 'call=chief&dockAg=0'],
+	['settings', 'settings=open'],
+	['day', 'theme=dag&call=chief'],
+	['switcher', 'ui=open'],
+	['phone-land-both', 'device=phone-land', '', PHONE_LAND],
+	['phone-land-left', 'device=phone-land&dockAg=0', '', PHONE_LAND],
+	['phone-land-chief', 'device=phone-land&call=chief', '', PHONE_LAND],
+	['phone-land-settings', 'device=phone-land&settings=open', '', PHONE_LAND],
+	['phone-port', 'device=phone-port', '', PHONE_PORT],
+	['phone-port-settings', 'device=phone-port&settings=open', '', PHONE_PORT],
+	['phone-port-settings-section', 'device=phone-port&settings=open', 'document.querySelectorAll("#setnav button")[1].click()', PHONE_PORT],
+	['tablet-portrait', '', '', { width: 600, height: 1000 }],
+	// Later: kept for the next round.
+	['later-rails', 'later=rails'],
+	['later-tabs', 'later=tabs'],
+	['later-split', 'later=split'],
 ];
 
 let failed = 0;

@@ -1,0 +1,21 @@
+{
+	"_about": "The frame's layout policy (apps/ui/src/frame/layout.ts): window and picks in, where each panel goes out. Every frame tests against these cases; a Kotlin port reads the same file.",
+	"cases": [
+		{ "name": "tablet landscape, both docked", "window": { "width": 1000, "height": 600 }, "prefs": { "dock": { "workspace": true, "agents": true }, "width": { "workspace": 320, "agents": 340 } },
+			"expect": { "workspace": { "mode": "docked", "width": 320 }, "agents": { "mode": "docked", "width": 340 }, "middle": 340, "canDock": true, "settings": "two-pane" }, "call": { "chief": "agents-panel", "agent": "pane" } },
+		{ "name": "tablet landscape, agents not docked", "window": { "width": 1000, "height": 600 }, "prefs": { "dock": { "workspace": true, "agents": false }, "width": { "workspace": 320, "agents": 340 } },
+			"expect": { "workspace": { "mode": "docked", "width": 320 }, "agents": { "mode": "overlay", "width": 400, "why": "off" }, "middle": 680, "canDock": true, "settings": "two-pane" }, "call": { "chief": "pane", "agent": "pane" } },
+		{ "name": "tablet landscape, both wide: both shrink by the same share", "window": { "width": 1000, "height": 600 }, "prefs": { "dock": { "workspace": true, "agents": true }, "width": { "workspace": 460, "agents": 420 } },
+			"expect": { "workspace": { "mode": "docked", "width": 350 }, "agents": { "mode": "docked", "width": 330 }, "middle": 320, "canDock": true, "settings": "two-pane" } },
+		{ "name": "phone landscape, both docked: both shrink to fit", "window": { "width": 832, "height": 384 }, "prefs": { "dock": { "workspace": true, "agents": true }, "width": { "workspace": 320, "agents": 340 } },
+			"expect": { "workspace": { "mode": "docked", "width": 254 }, "agents": { "mode": "docked", "width": 257 }, "middle": 321, "canDock": true, "settings": "two-pane" } },
+		{ "name": "phone landscape, workspace only", "window": { "width": 832, "height": 384 }, "prefs": { "dock": { "workspace": true, "agents": false }, "width": { "workspace": 420, "agents": 340 } },
+			"expect": { "workspace": { "mode": "docked", "width": 420 }, "agents": { "mode": "overlay", "width": 400, "why": "off" }, "middle": 412, "canDock": true, "settings": "two-pane" } },
+		{ "name": "phone portrait: nothing docks, settings stacked", "window": { "width": 384, "height": 832 }, "prefs": { "dock": { "workspace": true, "agents": true }, "width": { "workspace": 320, "agents": 340 } },
+			"expect": { "workspace": { "mode": "overlay", "width": 336, "why": "narrow" }, "agents": { "mode": "overlay", "width": 336, "why": "narrow" }, "middle": 384, "canDock": false, "settings": "stacked" }, "call": { "chief": "pane", "agent": "pane" } },
+		{ "name": "tablet portrait, both docked: no room for two, agents overlay", "window": { "width": 600, "height": 1000 }, "prefs": { "dock": { "workspace": true, "agents": true }, "width": { "workspace": 320, "agents": 340 } },
+			"expect": { "workspace": { "mode": "docked", "width": 280 }, "agents": { "mode": "overlay", "width": 400, "why": "no-room" }, "middle": 320, "canDock": true, "settings": "two-pane" } },
+		{ "name": "tablet portrait, agents only", "window": { "width": 600, "height": 1000 }, "prefs": { "dock": { "workspace": false, "agents": true }, "width": { "workspace": 320, "agents": 340 } },
+			"expect": { "workspace": { "mode": "overlay", "width": 400, "why": "off" }, "agents": { "mode": "docked", "width": 280 }, "middle": 320, "canDock": true, "settings": "two-pane" }, "call": { "chief": "agents-panel", "agent": "pane" } }
+	]
+}
