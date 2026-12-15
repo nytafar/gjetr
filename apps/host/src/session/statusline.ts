@@ -197,7 +197,11 @@ let seq = 0;
 export function localSettingsIo(spoolDir: string, env: NodeJS.ProcessEnv = process.env): SettingsIo {
 	return {
 		async dirs() {
-			return { home: env.HOME || homedir(), configDir: claudeConfigDir(env), spoolDir };
+			// A cswap session profile links settings.json to ~/.claude's: the one statusLine entry is shared,
+			// so our script and sidecar live beside the real file, the same from every profile.
+			const dir = claudeConfigDir(env);
+			const real = await realpath(join(dir, 'settings.json')).catch(() => null);
+			return { home: env.HOME || homedir(), configDir: real ? dirname(real) : dir, spoolDir };
 		},
 		async read(path) {
 			try {

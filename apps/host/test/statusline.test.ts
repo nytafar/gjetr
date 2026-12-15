@@ -3,7 +3,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CHAIN_JSON, CHAIN_SH, claudeConfigDir, claudeStatusline, localSettingsIo, STATUSLINE_DIR, STATUSLINE_FILE, statuslineScript, type SettingsIo } from '../src/session/statusline.ts';
+import { CHAIN_JSON, CHAIN_SH, claudeConfigDir, claudeStatusline, localSettingsIo, runStatuslineCommand, STATUSLINE_DIR, STATUSLINE_FILE, statuslineScript, type SettingsIo } from '../src/session/statusline.ts';
 
 function setup(settings?: string) {
 	const root = mkdtempSync(join(tmpdir(), 'gjetr-statusline-'));
@@ -110,18 +110,40 @@ describe('claudeStatusline', () => {
 		expect(existsSync(t.script)).toBe(false);
 	});
 
-	it("writes through a cswap profile's link to ~/.claude/settings.json, keeping the link and its mode", async () => {
-		const t = setup('{"model": "opus"}\n');
+	it("from a cswap profile whose settings.json links to ~/.claude's: one install beside the real file, the same from either dir", async () => {
+		const t = setup(JSON.stringify({ model: 'opus', statusLine: USER_LINE }));
 		const shared = join(t.configDir, 'settings.json');
 		execFileSync('chmod', ['600', shared]);
 		const profile = join(t.root, 'profile');
 		mkdirSync(profile);
 		symlinkSync(shared, join(profile, 'settings.json'));
-		const r = await claudeStatusline(localSettingsIo(t.spoolDir, { HOME: t.home, CLAUDE_CONFIG_DIR: profile }))('install');
-		expect(r.state).toBe('installed');
+		const fromProfile = claudeStatusline(localSettingsIo(t.spoolDir, { HOME: t.home, CLAUDE_CONFIG_DIR: profile }));
+		const r = await fromProfile('install');
+		expect(r).toMatchObject({ state: 'installed', chains: USER_LINE.command, settingsPath: shared, scriptPath: t.script });
 		expect(lstatSync(join(profile, 'settings.json')).isSymbolicLink()).toBe(true);
-		expect((JSON.parse(readFileSync(shared, 'utf8')) as { statusLine: { command: string } }).statusLine.command).toContain(join(profile, STATUSLINE_DIR, STATUSLINE_FILE));
 		expect(statSync(shared).mode & 0o777).toBe(0o600);
+		expect(existsSync(join(profile, STATUSLINE_DIR))).toBe(false);
+		expect((await t.run('check')).state).toBe('installed');
+		expect((await fromProfile('check')).state).toBe('installed');
+		expect((await fromProfile('remove')).state).toBe('missing');
+		expect(t.settings()).toEqual({ model: 'opus', statusLine: USER_LINE });
+		await fromProfile('install');
+		expect((await t.run('remove')).state).toBe('missing');
+		expect(t.settings()).toEqual({ model: 'opus', statusLine: USER_LINE });
+	});
+
+	it('the CLI: exit 0 when done, 1 when refused, 2 for a wrong action', async () => {
+		const t = setup();
+		const lines: string[] = [];
+		const print = (l: string) => lines.push(l);
+		expect(await runStatuslineCommand(['install'], { io: t.io, print })).toBe(0);
+		expect(lines[0]).toBe('statusline: installed');
+		expect(await runStatuslineCommand(['check', '--json'], { io: t.io, print })).toBe(0);
+		expect(JSON.parse(lines.at(-1)!)).toMatchObject({ state: 'installed' });
+		expect(await runStatuslineCommand(['frob'], { io: t.io, print })).toBe(2);
+		writeFileSync(join(t.configDir, 'settings.json'), '{ broken');
+		expect(await runStatuslineCommand(['remove'], { io: t.io, print })).toBe(1);
+		expect(lines.at(-1)).toMatch(/^why: +settings.json is not valid JSON/);
 	});
 
 	it('answers unavailable when the config dir cannot be found', async () => {

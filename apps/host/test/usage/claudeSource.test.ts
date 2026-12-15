@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fakeClock } from '@gjetr-live/protocol';
 import { accountId, createUsage, ReadError, type Identity, type Sighting, type UsageAccount } from '@gjetr-live/usage';
@@ -81,6 +81,22 @@ describe('claudeSource: discover', () => {
 			{ key: `direct:${busy}`, pace: 'spending', spends: A },
 			{ key: `direct:${other}`, pace: 'spending', spends: B },
 		]);
+	});
+
+	it('by default the direct read is off while a cswap is on PATH, and on without one', async () => {
+		const home = join(tempDir(), 'h');
+		creds(home, CLAUDE_A);
+		const bin = tempDir();
+		put(join(bin, 'cswap'), '#!/bin/sh\nexit 1\n');
+		chmodSync(join(bin, 'cswap'), 0o755);
+		const logins = [login(home, A, { label: 'a@test.invalid' })];
+		const make = (PATH: string) => claudeSource({ logins: { scan: async () => logins }, clock: fakeClock(NOW), spoolDir: tempDir(), env: { PATH }, fetch: never, platform: 'linux' });
+		const withCswap = await make(`${tempDir()}:${bin}`).discover();
+		expect(withCswap.offers).toEqual([]);
+		expect(withCswap.sightings[0]!.label).toBeUndefined();
+		const without = await make(tempDir()).discover();
+		expect(without.offers).toEqual([{ key: `direct:${home}`, pace: 'spending', spends: A }]);
+		expect(without.sightings[0]!.label).toBe('a@test.invalid');
 	});
 
 	it('offers no direct read for an expired token, one without the profile scope, an API login, or credentials of another account', async () => {

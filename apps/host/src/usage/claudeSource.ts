@@ -30,6 +30,8 @@ export interface ClaudeSourceDeps {
 	spoolDir: string;
 	/** May the direct read be offered? Default: when there is no cswap on this machine. */
 	direct?: () => Promise<boolean>;
+	/** Whose PATH the default `direct` searches for cswap. */
+	env?: NodeJS.ProcessEnv;
 	fetch?: typeof fetch;
 	/** Default: `security` on macOS, none elsewhere. */
 	keychain?: Keychain | null;
@@ -45,7 +47,7 @@ const SPOOL_MAX_AGE_MS = 8 * 86_400_000;
 export function claudeSource(deps: ClaudeSourceDeps): UsageSource {
 	const platform = deps.platform ?? process.platform;
 	const keychain = deps.keychain !== undefined ? deps.keychain : platform === 'darwin' ? macKeychain() : null;
-	const directOn = deps.direct ?? (async () => !(await onPath('cswap', process.env)));
+	const directOn = deps.direct ?? (async () => !(await onPath('cswap', deps.env ?? process.env)));
 	const fetchFn = deps.fetch ?? fetch;
 	const timeoutMs = deps.timeoutMs ?? TIMEOUT_MS;
 	let logins: Login[] = [];
