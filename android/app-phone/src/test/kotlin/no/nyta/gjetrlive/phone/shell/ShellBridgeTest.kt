@@ -1,13 +1,20 @@
 package no.nyta.gjetrlive.phone.shell
 
 import java.io.File
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import no.nyta.gjetrlive.core.ClientState
+import no.nyta.gjetrlive.core.Clock
 import no.nyta.gjetrlive.core.HostInfo
 import no.nyta.gjetrlive.core.HostMessage
 import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.Protocol
+import no.nyta.gjetrlive.core.UsageShelf
 import no.nyta.gjetrlive.core.WorkspaceView
 import no.nyta.gjetrlive.phone.BarLines
 import no.nyta.gjetrlive.phone.Center
@@ -27,6 +34,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The app's end of the shell pages' bridge, against fixtures/bridge/shell (the pages' tests read the same files). */
+@OptIn(ExperimentalCoroutinesApi::class)
 class ShellBridgeTest {
     private val bridge = File(System.getProperty("gjetr.bridgeFixtures") ?: "../../fixtures/bridge")
     private val dir = File(bridge, "shell")
@@ -50,6 +58,26 @@ class ShellBridgeTest {
     @Test
     fun `the world from the host's workspace and lines is what the fixture holds`() {
         assertEquals(json(fixture("app.world")), json(ShellCodec.world(state(true), now, "term:t7")))
+    }
+
+    @Test
+    fun `the world carries the usage shelf's view of the host's usage, as the fixture holds it`() = runTest {
+        // The shelf's own test (core UsageTest) pins the same view; here it rides in the world.
+        val received = java.time.Instant.parse("2026-12-12T13:01:30Z").toEpochMilli()
+        val clock = object : Clock {
+            override fun now() = received + testScheduler.currentTime
+            override suspend fun sleep(ms: Long) = kotlinx.coroutines.delay(ms)
+        }
+        val shelf = UsageShelf(
+            java.nio.file.Files.createTempDirectory("usage").toFile(), clock, backgroundScope,
+            zone = { java.time.ZoneOffset.UTC }, io = StandardTestDispatcher(testScheduler),
+        )
+        shelf.accept(HostInfo("h-desktop", "desktop", "0.1.0"), (host("host.usage") as HostMessage.Usage).body)
+        advanceTimeBy(30_000)
+        runCurrent()
+        assertEquals(now, clock.now())
+        assertEquals(json(fixture("app.world.usage")), json(ShellCodec.world(state(true), now, "term:t7", shelf.current())))
+        assertNull((json(ShellCodec.world(state(true), now, "term:t7")) as kotlinx.serialization.json.JsonObject)["usage"])
     }
 
     @Test

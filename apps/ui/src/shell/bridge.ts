@@ -87,6 +87,71 @@ export interface WorldMessage {
 	cos: WorldEntry[];
 	agents: WorldEntry[];
 	shells: WorldEntry[];
+	/** Design 10: every account's usage as the app's usage shelf draws it, when the app has any. */
+	usage?: UsageView;
+}
+
+// Design 10: usage, as the app's UsageShelf derives it (android core, UsageShelf.kt) and the gallery's usageKit
+// draws it. Every rule is applied already; times are clock strings ("17:30" today, "Fri 09:00"), never ages.
+
+export type UsageLevel = 'ok' | 'warn' | 'critical' | 'full' | 'unknown';
+
+export interface UsageWindowView {
+	id: string;
+	/** '5h', '7d', or a scoped window's label. */
+	code: string;
+	scoped: boolean;
+	/** null: unknown, or its reset has passed. */
+	percent: number | null;
+	level: UsageLevel;
+	reset: string | null;
+	resetShort: string | null;
+	/** When a passed reset happened. */
+	rolled: string | null;
+	stale: boolean;
+	/** Windows of a day or longer: how far through it we are (0–1), and whether it is spent 10 points faster. */
+	pace: { at: number; ahead: boolean } | null;
+}
+
+export interface UsageNote {
+	kind: 'state' | 'reset' | 'reset-scoped' | 'pace' | 'credits';
+	level: UsageLevel;
+	/** The least detail that shows it: 1 essentials, 2 with resets, 3 everything. */
+	detail: 1 | 2 | 3;
+	/** It stands in for something the fuller details draw themselves. */
+	only?: 1;
+	text: string;
+}
+
+export interface UsageAccountView {
+	id: string;
+	provider: 'claude' | 'codex';
+	label: string;
+	plan: string | null;
+	running: number;
+	isDefault: boolean;
+	inUse: boolean;
+	state: 'ok' | 'blocked' | 'blockEnded' | 'relogin' | 'unknown';
+	usableAt: string | null;
+	blockedBy: string | null;
+	level: UsageLevel;
+	/** The known window closest to its limit; null for an account with no windows. */
+	tight: UsageWindowView | null;
+	windows: UsageWindowView[];
+	credits: { unlimited: boolean | null; balance: string | null; usedPercent: number | null; resetsAt: string | null } | null;
+	failing: { kind: string; retryAt: string | null } | null;
+	notes: UsageNote[];
+}
+
+export interface UsageView {
+	/** The newest figure's time, on the phone's clock. */
+	readAt: string | null;
+	age: 'fresh' | 'aging' | 'old' | 'none';
+	/** The paired host's name. */
+	host: string | null;
+	total: number;
+	accounts: UsageAccountView[];
+	problems: Array<{ source: string; message: string }>;
 }
 
 /** App → page: the settings, by the names the pages `pick`. */
