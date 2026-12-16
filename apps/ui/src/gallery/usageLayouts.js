@@ -1,25 +1,25 @@
 // Usage (design 10), the layouts: how a surface with room (the open dock at the foot of a side panel, the
 // home-screen widget) arranges accounts and their windows. One list. A layout is an organising principle, the
-// same on every surface, and draws only from the view (usageKit's usageView), so a new one is an entry here
+// same on every surface, and draws only from the view (the app's UsageView: usageKit), so a new one is an entry here
 // and a block in ui.css ("Usage layouts"). The surface around it carries the choices as attributes, and the
 // sheet turns them into sizes: data-udensity (roomy, tight) picks a block of custom properties, data-detail
 // (1 sparse, 2 with resets, 3 full) hides what is marked for a fuller detail (data-d), data-meter says how a
 // window is drawn (bar, pips, ring): every layout draws every meter.
 import { icon } from './icons.js';
-import { hot, mark, meter, usageDock, usageView } from './usageKit.js';
+import { accountsOf, dockHead, faded, hasUsage, hot, mainOf, mark, meter, num as numText, rank, readText, scopedOf, usageDock } from './usageKit.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 // The pieces every layout uses ----------------------------------------------------------------------------
 
 /** A window's figure, coloured only from 75 %. */
-const num = (w, cls = 'gj-u-num') => `<b class="${cls}" data-level="${w.level}">${w.num}${w.percent === null ? '' : '<small>%</small>'}</b>`;
+const num = (w, cls = 'gj-u-num') => `<b class="${cls}" data-level="${w.level}">${numText(w)}${w.percent === null ? '' : '<small>%</small>'}</b>`;
 
 /** When a window resets, as a clock time, long (Fri 09:00) and short (Fri): the sheet shows the one that fits. A hot window's reset is an essential. */
 function reset(w, detail = hot(w.level) ? 1 : 2) {
 	if (w.rolled) return `<small class="gj-u-reset" data-d="${detail}">reset ${w.rolled}</small>`;
 	if (!w.reset) return '';
-	return `<small class="gj-u-reset" data-d="${detail}">↻ <span data-long>${w.reset}</span><span data-short>${w.resetShort}</span></small>`;
+	return `<small class="gj-u-reset" data-d="${detail}">↻ <span data-long>${esc(w.reset)}</span><span data-short>${esc(w.resetShort ?? w.reset)}</span></small>`;
 }
 
 /** Running agents: a count, in the text's own colour (colour is for levels). */
@@ -31,7 +31,7 @@ const who = (a) =>
 
 /** A window as a few words: a model's own window, or the windows a layout has no meter for. */
 const chip = (w, withReset = true) =>
-	`<span class="gj-u-chip" data-win data-level="${w.level}"${w.stale ? ' data-stale' : ''} data-d="${w.scoped && !hot(w.level) ? 2 : 1}"><em>${w.code}</em>${num(w)}${withReset ? reset(w) : ''}</span>`;
+	`<span class="gj-u-chip" data-win data-level="${w.level}"${w.stale ? ' data-stale' : ''} data-d="${w.scoped && !hot(w.level) ? 2 : 1}"><em>${esc(w.code)}</em>${num(w)}${withReset ? reset(w) : ''}</span>`;
 
 /** What is said in words: the state first, then pace and credits. `skip`: kinds this layout draws itself. */
 const notes = (a, skip = []) =>
@@ -46,39 +46,40 @@ const win = (w) => `data-win data-level="${w.level}"${w.stale ? ' data-stale' : 
 
 // The layouts ---------------------------------------------------------------------------------------------
 
+/** The account's own windows, which side by side and columns draw across or down: 5h and 7d, in that order. */
+const MAIN = ['5h', '7d'];
+
 /** Side by side: accounts down, windows across. Compare the same window between accounts. */
 function side(view, { meter: m }) {
-	const codes = view.accounts[0]?.main.map((w) => w.code) ?? [];
-	// A ring carries its own figure, so the cell is the ring with the reset beside it.
-	const cell = (w) => `<div class="gj-u-cell" ${win(w)}>${m === 'ring' ? '' : num(w)}${reset(w, 2)}${meter(w, m)}</div>`;
+	// A ring carries its own figure, so the cell is the ring with the reset beside it. An account without one of
+	// the windows has an empty cell there, so the same window stays in the same column.
+	const cell = (w) => (w ? `<div class="gj-u-cell" ${win(w)}>${m === 'ring' ? '' : num(w)}${reset(w, 2)}${meter(w, m)}</div>` : '<div class="gj-u-cell"></div>');
 	// The windows' names stand once, over the first account. Every row carries them and the sheet shows the first
 	// row's, so they stay with whichever account is first.
-	const head = `<div class="gj-ut-head"><span></span>${codes.map((c) => `<em>${c}</em>`).join('')}</div>`;
-	const row = (a) => acc(a, 'gj-ut-row', head + who(a) + a.main.map(cell).join('') + extra(a.scoped.map((w) => chip(w)).join('') + notes(a, ['reset-scoped'])));
+	const head = `<div class="gj-ut-head"><span></span>${MAIN.map((c) => `<em>${c}</em>`).join('')}</div>`;
+	const row = (a) => acc(a, 'gj-ut-row', head + who(a) + MAIN.map((id) => cell(mainOf(a).find((w) => w.id === id))).join('') + extra(scopedOf(a).map((w) => chip(w)).join('') + notes(a, ['reset-scoped'])));
 	return view.accounts.map(row).join('');
 }
 
 /** Stacked: one band per account, its windows stacked the full width. Read one account at a time. A ring here is a small dial before the figure. */
 function stacked(view, { meter: m }) {
-	const line = (w) => `<div class="gj-ub-win" ${win(w)}${w.scoped && !hot(w.level) ? ' data-d="2"' : ''}><em>${w.code}</em>${meter(w, m)}${num(w)}${reset(w, 2)}</div>`;
+	const line = (w) => `<div class="gj-ub-win" ${win(w)}${w.scoped && !hot(w.level) ? ' data-d="2"' : ''}><em>${esc(w.code)}</em>${meter(w, m)}${num(w)}${reset(w, 2)}</div>`;
 	return view.accounts.map((a) => acc(a, 'gj-ub-acc', who(a) + a.windows.map(line).join('') + extra(notes(a)))).join('');
 }
-
-/** Tightest first: an account at its limit, then by the window closest to it; one with nothing to read last. */
-const rank = (a) => (a.state === 'blocked' ? 1000 : 0) + (a.state === 'relogin' ? -1 : (a.tight.percent ?? -1));
 
 /** Tightest first: each account's one number large. What is near its limit reads first. */
 function tightest(view, { meter: m }) {
 	const one = (a) => {
 		const t = a.tight;
-		const rest = a.windows.filter((w) => w.code !== t.code);
+		if (!t) return acc(a, 'gj-ul-acc', who(a) + extra(notes(a)));
+		const rest = a.windows.filter((w) => w.id !== t.id);
 		return acc(
 			a,
 			'gj-ul-acc',
 			who(a) +
 				// With rings the large figure is the ring itself, and there is no bar under it.
 				`<div class="gj-ul-n" ${win(t)}>${m === 'ring' ? meter(t, 'ring') : num(t, 'gj-u-big')}</div>` +
-				`<div class="gj-ul-of" ${win(t)}><em>${t.code}</em>${reset(t)}</div>` +
+				`<div class="gj-ul-of" ${win(t)}><em>${esc(t.code)}</em>${reset(t)}</div>` +
 				(m === 'ring' ? '' : `<div class="gj-ul-bar" ${win(t)}>${meter(t, m)}</div>`) +
 				extra(rest.map((w) => chip(w)).join('') + notes(a, ['reset', 'reset-scoped'])),
 		);
@@ -88,15 +89,17 @@ function tightest(view, { meter: m }) {
 
 /** Columns: accounts across, windows down. Uses height; best with three accounts. With rings the figure is inside the ring. */
 function columns(view, { meter: m }) {
-	const cell = (w) => `<div class="gj-uc-win" ${win(w)}><em>${w.code}</em>${reset(w)}${m === 'ring' ? meter(w, 'ring') : num(w) + meter(w, m)}</div>`;
-	return view.accounts.map((a) => acc(a, 'gj-uc-acc', who(a) + a.main.map(cell).join('') + extra(a.scoped.map((w) => chip(w, hot(w.level))).join('') + notes(a, ['reset', 'reset-scoped'])))).join('');
+	const cell = (w) => `<div class="gj-uc-win" ${win(w)}><em>${esc(w.code)}</em>${reset(w)}${m === 'ring' ? meter(w, 'ring') : num(w) + meter(w, m)}</div>`;
+	return view.accounts.map((a) => acc(a, 'gj-uc-acc', who(a) + mainOf(a).map(cell).join('') + extra(scopedOf(a).map((w) => chip(w, hot(w.level))).join('') + notes(a, ['reset', 'reset-scoped'])))).join('');
 }
 
 /** Minimal: each account's tightest window and nothing else, tightest first. What a widget one row high or two columns wide. */
 function minimal(view, { meter: m }) {
 	const one = (a) => {
 		const t = a.tight;
-		return acc(a, 'gj-us-acc', `<span class="gj-us-who">${mark(a)}<b>${esc(a.label)}</b></span><em ${win(t)}>${t.code}</em>${m === 'ring' ? '' : num(t)}${meter(t, m)}`);
+		const head = `<span class="gj-us-who">${mark(a)}<b>${esc(a.label)}</b></span>`;
+		if (!t) return acc(a, 'gj-us-acc', `${head}<em>–</em>`);
+		return acc(a, 'gj-us-acc', `${head}<em ${win(t)}>${esc(t.code)}</em>${m === 'ring' ? '' : num(t)}${meter(t, m)}`);
 	};
 	return [...view.accounts].sort((x, y) => rank(y) - rank(x)).map(one).join('');
 }
@@ -179,33 +182,32 @@ export const METER_BUILD = {
 const CHOSEN = { sparse: 1, full: 3 };
 const DETAIL = { dock: { roomy: 3, tight: 1 }, widget: { roomy: 3, tight: 3 }, page: { roomy: 3, tight: 3 } };
 
-function attrs(surface, l, view, { density, detail, meter: m }) {
+function attrs(surface, l, view, { density, detail, meter: m, link = 'up' }) {
 	const d = CHOSEN[detail] ?? DETAIL[surface][density];
-	return `data-surface="${surface}" data-layout="${l.id}" data-udensity="${density}" data-detail="${d}"${CHOSEN[detail] ? '' : ' data-detail-auto'} data-meter="${m}"${view.old ? ' data-old' : ''}`;
+	return `data-surface="${surface}" data-layout="${l.id}" data-udensity="${density}" data-detail="${d}"${CHOSEN[detail] ? '' : ' data-detail-auto'} data-meter="${m}"${faded(view, link) ? ' data-old' : ''}`;
 }
 
 const body = (l, view, m) =>
 	`<div class="gj-u-body" data-layout="${l.id}"${view.accounts.length > 3 ? ' data-wrap' : ''} style="--n:${Math.min(view.accounts.length, 3)}">${l.draw(view, { meter: m })}</div>`;
-const readAt = (view) => (view.old ? `<small data-old>${icon('wifi-off', 'xs')}read ${view.read} · ${view.link}</small>` : `<small>read ${view.read}</small>`);
+const readAt = (view, link) => (faded(view, link) ? `<small data-old>${icon('wifi-off', 'xs')}${esc(readText(view, link))}</small>` : `<small>${esc(readText(view, link))}</small>`);
 
 /**
  * The open dock at the foot of a side panel. `density`: roomy or tight. `detail`: auto (full when roomy,
- * sparse when tight), sparse or full. `meter`: bar, pips or ring.
+ * sparse when tight), sparse or full. `meter`: bar, pips or ring. `link`: the world's (old when not up).
  */
-export function usageDockOpen(layout, view, { density = 'roomy', detail = 'auto', meter: m = 'bar' } = {}) {
+export function usageDockOpen(layout, view, { density = 'roomy', detail = 'auto', meter: m = 'bar', link = 'up' } = {}) {
 	const l = layoutOf(layout, 'dock');
-	const head = `<header class="gj-dock-head"><a class="gj-dock-title" href="usage.html">${icon('gauge', 's')}Usage</a>${readAt(view)}<button class="gj-iconbtn" aria-label="Fold">${icon('chevron-down', 'xs')}</button></header>`;
-	return `<div class="gj-u" ${attrs('dock', l, view, { density, detail, meter: m })}>${head}${body(l, view, m)}</div>`;
+	return `<div class="gj-u" ${attrs('dock', l, view, { density, detail, meter: m, link })}>${dockHead(view, link)}${body(l, view, m)}</div>`;
 }
 
 /**
  * The home-screen widget, `cols` × `rows` launcher cells: a box of that size and no more. `layout`: one of the
  * list, or auto (the size picks: WIDGET_AUTO); a layout too large for the size gives way to the size's own. With detail auto it shows as much as fits (fitWidgets below).
  */
-export function usageWidget(layout, view, { density = 'roomy', detail = 'auto', meter: m = 'bar', cols = 4, rows = 3 } = {}) {
+export function usageWidget(layout, view, { density = 'roomy', detail = 'auto', meter: m = 'bar', cols = 4, rows = 3, link = 'up' } = {}) {
 	const l = widgetLayout(layout, cols, rows);
-	const head = `<header class="gj-u-head">${icon('gauge', 'xs')}<b>Usage</b><small class="gj-u-cut" hidden></small>${readAt(view)}</header>`;
-	return `<div class="gj-u" ${attrs('widget', l, view, { density, detail, meter: m })} data-cols="${cols}" data-rows="${rows}"${layout === 'auto' ? ' data-layout-auto' : ''} style="--cols:${cols};--rows:${rows}" data-total="${view.accounts.length}">${head}${body(l, view, m)}</div>`;
+	const head = `<header class="gj-u-head">${icon('gauge', 'xs')}<b>Usage</b><small class="gj-u-cut" hidden></small>${readAt(view, link)}</header>`;
+	return `<div class="gj-u" ${attrs('widget', l, view, { density, detail, meter: m, link })} data-cols="${cols}" data-rows="${rows}"${layout === 'auto' ? ' data-layout-auto' : ''} style="--cols:${cols};--rows:${rows}" data-total="${view.accounts.length}">${head}${body(l, view, m)}</div>`;
 }
 
 /**
@@ -217,7 +219,7 @@ export function usageHome(widget, cols, rows, whole) {
 	const apps = (n) => Array.from({ length: n }, () => '<i class="gj-ulab-app"></i>').join('');
 	return (
 		`<div class="gj-home gj-ulab-home"${whole ? ' data-whole' : ''} style="--rows:${rows}">` +
-		'<div class="gj-ulab-status"><span>14:02</span><span>5G ▂▄▆ 82 %</span></div>' +
+		'<div class="gj-ulab-status"><span>13:02</span><span>5G ▂▄▆ 82 %</span></div>' +
 		widget +
 		apps((4 - cols) * rows + (whole ? (6 - rows) * 4 : 4)) +
 		(whole ? `<div class="gj-ulab-hotseat">${apps(4)}</div>` : '') +
@@ -226,19 +228,33 @@ export function usageHome(widget, cols, rows, whole) {
 }
 
 /** The usage page's accounts: every account, in the same layouts, the page's width. */
-export function usagePageBody(layout, view, { density = 'roomy', detail = 'full', meter: m = 'bar' } = {}) {
+export function usagePageBody(layout, view, { density = 'roomy', detail = 'full', meter: m = 'bar', link = 'up' } = {}) {
 	const l = layoutOf(layout, 'dock');
-	return `<div class="gj-u" ${attrs('page', l, view, { density, detail, meter: m })}>${body(l, view, m)}</div>`;
+	return `<div class="gj-u" ${attrs('page', l, view, { density, detail, meter: m, link })}>${body(l, view, m)}</div>`;
 }
 
 /**
- * The dock as the choices make it (usagePrefs' values): folded (one line, per account) it is usageKit's, open it
- * is the chosen layout. `scene`: the picture, for the gallery.
+ * The dock as the choices make it (usagePrefs' values), from `usage` (the app's view, or a gallery picture) and
+ * the world's `link`: folded (one line, per account) it is usageKit's, open it is the chosen layout. `look`: the
+ * reader opened or folded it on the spot (line, lines or open), else the choice. Nothing without usage, or when
+ * the choice leaves no account to show.
  */
-export function usageDockFrom(p, { scene = 'live' } = {}) {
-	if (p.usageDock === 'off') return '';
-	if (p.usageDock !== 'open') return usageDock(p.usageDock, { all: p.usageWhich === 'all' });
-	return usageDockOpen(p.usageDockLayout, usageView({ scene, which: p.usageWhich }), { density: p.usageDensity, detail: p.usageDetail, meter: p.meter });
+export function usageDockFrom(p, { usage, link = 'up', look = p.usageDock } = {}) {
+	if (p.usageDock === 'off' || !hasUsage(usage)) return '';
+	const view = accountsOf(usage, p.usageWhich);
+	if (!hasUsage(view)) return '';
+	if (look !== 'open') return usageDock(look, view, link);
+	return usageDockOpen(p.usageDockLayout, view, { density: p.usageDensity, detail: p.usageDetail, meter: p.meter, link });
+}
+
+/**
+ * Where a tap on the dock leaves it: a tap on the folded dock opens it, the chevron folds it (open to the
+ * chosen folded look, or one line when open is the choice; per account to one line). `now`: the look drawn.
+ */
+export function dockAfter(p, now, act) {
+	if (act === 'open') return 'open';
+	if (now === 'open') return p.usageDock === 'open' ? 'line' : p.usageDock;
+	return 'line';
 }
 
 /**

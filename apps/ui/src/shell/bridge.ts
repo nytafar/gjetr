@@ -175,6 +175,17 @@ export interface PrefsMessage {
 	viewCodex: 'native' | 'terminal';
 	termFont: number;
 	railKeys: number;
+	// Usage (design 10): the choices of src/gallery/usagePrefs.js, by its keys and values. The top bar's
+	// (`usageBar`) is held back and the widget's layout is each widget's own, so the app keeps neither.
+	usageSide: 'workspace' | 'agents';
+	usageDock: 'off' | 'line' | 'lines' | 'open';
+	/** Usage in the permanent notification: never, always, or only while a window is at 75 % or more. */
+	usageNote: 'off' | 'always' | 'near';
+	usageDockLayout: 'side' | 'stacked' | 'tightest' | 'columns';
+	meter: 'bar' | 'pips' | 'ring';
+	usageDensity: 'roomy' | 'tight';
+	usageDetail: 'auto' | 'sparse' | 'full';
+	usageWhich: 'use' | 'all';
 	/** Whether notifications are sent now: the bell is on and no mute runs. Setting it on also ends a mute. */
 	notify: boolean;
 	viewEngine: 'web' | 'classic';
@@ -263,9 +274,9 @@ export type ShellPageMessage =
 	| { v: 1; t: 'set'; name: SetName; value: string | number | boolean | null }
 	/**
 	 * Settings, the host and connection page, or back out of this page; Android's notification settings for
-	 * the app, or its battery optimisation (F3b).
+	 * the app, or its battery optimisation (F3b); the usage page (design 10).
 	 */
-	| { v: 1; t: 'go'; to: 'settings' | 'host' | 'back' | 'androidNotifications' | 'battery' }
+	| { v: 1; t: 'go'; to: 'settings' | 'host' | 'back' | 'androidNotifications' | 'battery' | 'usage' }
 	/** Where a sideways drag is the page's own (a chip row that scrolls), in CSS px from the page's top left. */
 	| { v: 1; t: 'zones'; rects: Rect[] }
 	/** The pin in the panel's header: the app docks or undocks the panel, as the `panel` said it would. */

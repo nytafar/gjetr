@@ -3054,6 +3054,22 @@ html[data-loading] .herdr-native-prompt-hint {
 	display: flex;
 	gap: 4px;
 }
+/* The page in the app: its own Back before the title. */
+.gj-use-top[data-back] {
+	align-items: center;
+	justify-content: flex-start;
+}
+.gj-use-top[data-back] > .gj-iconbtn {
+	margin-left: calc(-1 * var(--gj-space-2));
+}
+.gj-use-top[data-back] > span {
+	margin-left: auto;
+}
+.gj-use-none {
+	color: var(--gj-text-muted);
+	font-size: var(--gj-text-sm);
+	margin: 0;
+}
 .gj-use-frame[data-old] .gj-use-win {
 	opacity: 0.6;
 }

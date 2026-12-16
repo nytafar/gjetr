@@ -47,6 +47,8 @@ enum class ShellGo(val wire: String) {
     BACK("back"),
     ANDROID_NOTIFICATIONS("androidNotifications"),
     BATTERY("battery"),
+    /** The usage page (design 10): from the gauge, the dock's head, or Settings → Usage. */
+    USAGE("usage"),
 }
 
 /** What only Android knows, for the notification settings (F3b). */
@@ -141,7 +143,7 @@ object ShellCodec {
 
     /**
      * The `world`: what the panels list, from [state], ages counted from [now]. [usage] (design 10): the usage
-     * shelf's view, sent as `usage` when there is one (no page draws it yet).
+     * shelf's view, sent as `usage` when there is one: the dock, the gauge and the usage page draw it.
      */
     fun world(state: ClientState, now: Long, current: String?, usage: UsageView? = null): String = message("world") {
         put("now", now)
@@ -210,6 +212,14 @@ object ShellCodec {
         put("viewCodex", ui.viewCodex.wire)
         put("termFont", ui.termFont)
         put("railKeys", ui.railKeys)
+        put("usageSide", ui.usageSide.wire)
+        put("usageDock", ui.usageDock.wire)
+        put("usageNote", ui.usageNote.wire)
+        put("usageDockLayout", ui.usageDockLayout.wire)
+        put("meter", ui.usageMeter.wire)
+        put("usageDensity", ui.usageDensity.wire)
+        put("usageDetail", ui.usageDetail.wire)
+        put("usageWhich", ui.usageWhich.wire)
         val muted = muteUntil?.takeIf { it > now }
         put("notify", !AlertGate.silenced(ui.notifications, muted, now))
         put("viewEngine", if (viewEngine == NativeViewEngine.WEB) "web" else "classic")

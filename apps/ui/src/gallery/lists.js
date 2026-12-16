@@ -14,24 +14,43 @@ import { icon, AGENT_KINDS } from './icons.js';
 import { applyTheme, counts, esc, galleryBar, pick, row, setPick, useLive, voiceStrip } from './lib.js';
 import { NO_SPACE, PRESETS, groupsOf, machineNote, orderRows, presetFor } from '../shell/model.ts';
 import { startLive } from '../shell/live.ts';
-import { usageButton } from './usageKit.js';
-import { usageDockFrom } from './usageLayouts.js';
+import { usageButton, usageScene } from './usageKit.js';
+import { dockAfter, usageDockFrom } from './usageLayouts.js';
 import { usageChoice, usagePref, usagePrefs } from './usagePrefs.js';
 
-/**
- * Usage (design 10) at the foot of the panel it was put in (Settings → Usage: which panel, and how much it
- * shows). Not in the app yet: a live page has no usage to draw.
- */
 /** The usage choices a list's gallery bar offers, from usagePrefs' list. */
 const USAGE_BAR = [['usageDock', 'usage'], ['usageSide', 'usage in']].map(([id, label]) => {
 	const p = usagePref(id);
 	return { name: id, label, options: p.options.map(([v, t]) => [v, t.toLowerCase()]), value: () => usageChoice(pick, id) };
 });
-const usageFoot = (side, isLive) => {
-	if (isLive) return '';
+
+/**
+ * Usage (design 10): what a panel draws it from. In the app the world's `usage` (absent or empty: no dock and a
+ * plain gauge) and `link`; in the gallery the live picture.
+ */
+const usageOf = (live) => (live ? { usage: live.data?.usage, link: live.data?.link ?? 'up' } : usageScene());
+
+/**
+ * The dock at the foot of the panel it was put in (Settings → Usage: which panel, and how much it shows). A tap
+ * on the folded dock opens it and the chevron folds it (usageLayouts `dockAfter`), on the spot: the choice in
+ * Settings is not changed, and a new choice starts from itself again.
+ */
+const dockState = { base: null, look: null };
+function usageFoot(side, live) {
 	const p = usagePrefs(pick);
-	return p.usageSide !== side ? '' : usageDockFrom(p);
-};
+	if (p.usageSide !== side) return '';
+	if (dockState.base !== p.usageDock) Object.assign(dockState, { base: p.usageDock, look: null });
+	return usageDockFrom(p, { ...usageOf(live), look: dockState.look ?? p.usageDock });
+}
+
+/** Opens or folds the dock for a tap in it; true when the tap was the dock's. */
+function dockTap(target) {
+	const t = target.closest('[data-dock-open], [data-dock-fold]');
+	if (!t) return false;
+	const p = usagePrefs(pick);
+	dockState.look = dockAfter(p, dockState.look ?? p.usageDock, t.dataset.dockFold !== undefined ? 'fold' : 'open');
+	return true;
+}
 
 const query = new URLSearchParams(location.search);
 const isLive = query.get('live') === '1';
@@ -290,7 +309,7 @@ export function agentsPage(stage) {
 			cos +
 			(groups || '<div class="gj-empty">No agents here.</div>') +
 			'</div>' +
-			usageFoot('agents', Boolean(live)) +
+			usageFoot('agents', live) +
 			'</section>';
 		stage.querySelector('.gj-panel-list').scrollTop = scroll;
 		const chipsNow = stage.querySelector('.gj-chips');
@@ -298,6 +317,7 @@ export function agentsPage(stage) {
 	};
 
 	stage.addEventListener('click', (e) => {
+		if (dockTap(e.target)) return draw();
 		const t = e.target.closest('[data-machine], [data-preset], [data-group]');
 		if (!t) return;
 		if (t.dataset.machine) setPick('machine', t.dataset.machine);
@@ -399,9 +419,9 @@ export function workspacePage(stage) {
 			`<div class="gj-panel-list">${body || (live ? '<div class="gj-empty">No terminals here.</div>' : '')}</div>` +
 			// The foot: the one thing you come here to start, then the two things you set. The bell is a switch
 			// for every notification at once; what is sent when it is on lives in Settings.
-			usageFoot('workspace', Boolean(live)) +
+			usageFoot('workspace', live) +
 			`<footer class="gj-panel-foot"><button class="gj-cta" data-new-agent>${icon('plus', 's')}New agent</button>` +
-			(live ? '' : usageButton(usageChoice(pick, 'usageDock') === 'off')) +
+			usageButton(usageChoice(pick, 'usageDock') === 'off', usageOf(live).usage) +
 			`<button class="gj-iconbtn gj-bell" data-notify role="switch" aria-checked="${String(on)}" aria-label="Notifications">${icon(on ? 'bell' : 'bell-off')}</button>` +
 			`<a class="gj-iconbtn" href="settings.html" data-go="settings" aria-label="Settings">${icon('settings')}</a></footer>` +
 			'</section>';
@@ -411,6 +431,7 @@ export function workspacePage(stage) {
 	};
 
 	stage.addEventListener('click', (e) => {
+		if (dockTap(e.target)) return draw();
 		const t = e.target.closest('[data-machine], [data-group], [data-notify]');
 		if (!t) return;
 		if (t.dataset.machine) setPick('machine', t.dataset.machine);

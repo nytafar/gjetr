@@ -1,0 +1,385 @@
+{
+  "v": 1,
+  "t": "world",
+  "now": 1797098400000,
+  "link": "down",
+  "host": "desktop",
+  "current": null,
+  "machines": [],
+  "spaces": [],
+  "cos": [],
+  "agents": [],
+  "shells": [],
+  "usage": {
+    "readAt": "13:01",
+    "age": "old",
+    "host": "desktop",
+    "total": 5,
+    "accounts": [
+      {
+        "id": "6a0c41f2d9b3e857",
+        "provider": "claude",
+        "label": "private",
+        "plan": "Max 5x",
+        "running": 3,
+        "isDefault": true,
+        "inUse": true,
+        "state": "ok",
+        "usableAt": null,
+        "blockedBy": null,
+        "level": "ok",
+        "tight": {
+          "id": "7d",
+          "code": "7d",
+          "scoped": false,
+          "percent": 71,
+          "level": "ok",
+          "reset": "Thu 20:00",
+          "resetShort": "Thu",
+          "rolled": null,
+          "stale": true,
+          "pace": {
+            "at": 0.27,
+            "ahead": true
+          }
+        },
+        "windows": [
+          {
+            "id": "5h",
+            "code": "5h",
+            "scoped": false,
+            "percent": null,
+            "level": "unknown",
+            "reset": null,
+            "resetShort": null,
+            "rolled": "16:30",
+            "stale": true,
+            "pace": null
+          },
+          {
+            "id": "7d",
+            "code": "7d",
+            "scoped": false,
+            "percent": 71,
+            "level": "ok",
+            "reset": "Thu 20:00",
+            "resetShort": "Thu",
+            "rolled": null,
+            "stale": true,
+            "pace": {
+              "at": 0.27,
+              "ahead": true
+            }
+          },
+          {
+            "id": "model:fable",
+            "code": "Fable",
+            "scoped": true,
+            "percent": 10,
+            "level": "ok",
+            "reset": "Thu 20:00",
+            "resetShort": "Thu",
+            "rolled": null,
+            "stale": true,
+            "pace": {
+              "at": 0.27,
+              "ahead": false
+            }
+          }
+        ],
+        "credits": null,
+        "failing": null,
+        "notes": [
+          {
+            "kind": "pace",
+            "level": "ok",
+            "detail": 3,
+            "text": "7d ahead of pace"
+          }
+        ]
+      },
+      {
+        "id": "1d7be0c35a9f2264",
+        "provider": "claude",
+        "label": "work",
+        "plan": "Team",
+        "running": 2,
+        "isDefault": false,
+        "inUse": true,
+        "state": "ok",
+        "usableAt": null,
+        "blockedBy": null,
+        "level": "ok",
+        "tight": {
+          "id": "7d",
+          "code": "7d",
+          "scoped": false,
+          "percent": 48,
+          "level": "ok",
+          "reset": "Fri 09:00",
+          "resetShort": "Fri",
+          "rolled": null,
+          "stale": true,
+          "pace": {
+            "at": 0.2,
+            "ahead": true
+          }
+        },
+        "windows": [
+          {
+            "id": "5h",
+            "code": "5h",
+            "scoped": false,
+            "percent": null,
+            "level": "unknown",
+            "reset": null,
+            "resetShort": null,
+            "rolled": "14:10",
+            "stale": true,
+            "pace": null
+          },
+          {
+            "id": "7d",
+            "code": "7d",
+            "scoped": false,
+            "percent": 48,
+            "level": "ok",
+            "reset": "Fri 09:00",
+            "resetShort": "Fri",
+            "rolled": null,
+            "stale": true,
+            "pace": {
+              "at": 0.2,
+              "ahead": true
+            }
+          }
+        ],
+        "credits": null,
+        "failing": null,
+        "notes": [
+          {
+            "kind": "pace",
+            "level": "ok",
+            "detail": 3,
+            "text": "7d ahead of pace"
+          }
+        ]
+      },
+      {
+        "id": "c83f5d1e07a4b692",
+        "provider": "claude",
+        "label": "spare",
+        "plan": "Pro",
+        "running": 0,
+        "isDefault": false,
+        "inUse": false,
+        "state": "blockEnded",
+        "usableAt": "15:40",
+        "blockedBy": "limit",
+        "level": "ok",
+        "tight": {
+          "id": "7d",
+          "code": "7d",
+          "scoped": false,
+          "percent": 34,
+          "level": "ok",
+          "reset": "Sun 12:00",
+          "resetShort": "Sun",
+          "rolled": null,
+          "stale": true,
+          "pace": {
+            "at": 0.89,
+            "ahead": false
+          }
+        },
+        "windows": [
+          {
+            "id": "5h",
+            "code": "5h",
+            "scoped": false,
+            "percent": null,
+            "level": "unknown",
+            "reset": null,
+            "resetShort": null,
+            "rolled": "15:40",
+            "stale": true,
+            "pace": null
+          },
+          {
+            "id": "7d",
+            "code": "7d",
+            "scoped": false,
+            "percent": 34,
+            "level": "ok",
+            "reset": "Sun 12:00",
+            "resetShort": "Sun",
+            "rolled": null,
+            "stale": true,
+            "pace": {
+              "at": 0.89,
+              "ahead": false
+            }
+          }
+        ],
+        "credits": null,
+        "failing": null,
+        "notes": [
+          {
+            "kind": "state",
+            "level": "ok",
+            "detail": 1,
+            "text": "Usable again from 15:40 · not read since"
+          }
+        ]
+      },
+      {
+        "id": "93e2a6b0f4c71d58",
+        "provider": "codex",
+        "label": "private",
+        "plan": "Plus",
+        "running": 1,
+        "isDefault": true,
+        "inUse": true,
+        "state": "ok",
+        "usableAt": null,
+        "blockedBy": null,
+        "level": "ok",
+        "tight": {
+          "id": "7d",
+          "code": "7d",
+          "scoped": false,
+          "percent": 3,
+          "level": "ok",
+          "reset": "Mon 08:00",
+          "resetShort": "Mon",
+          "rolled": null,
+          "stale": true,
+          "pace": {
+            "at": 0.77,
+            "ahead": false
+          }
+        },
+        "windows": [
+          {
+            "id": "5h",
+            "code": "5h",
+            "scoped": false,
+            "percent": null,
+            "level": "unknown",
+            "reset": null,
+            "resetShort": null,
+            "rolled": "17:45",
+            "stale": true,
+            "pace": null
+          },
+          {
+            "id": "7d",
+            "code": "7d",
+            "scoped": false,
+            "percent": 3,
+            "level": "ok",
+            "reset": "Mon 08:00",
+            "resetShort": "Mon",
+            "rolled": null,
+            "stale": true,
+            "pace": {
+              "at": 0.77,
+              "ahead": false
+            }
+          }
+        ],
+        "credits": {
+          "unlimited": false,
+          "balance": "412",
+          "usedPercent": null,
+          "resetsAt": null
+        },
+        "failing": null,
+        "notes": [
+          {
+            "kind": "credits",
+            "level": "ok",
+            "detail": 3,
+            "text": "412 credits"
+          }
+        ]
+      },
+      {
+        "id": "5be1f09c8d2a7346",
+        "provider": "codex",
+        "label": "work",
+        "plan": "Team",
+        "running": 0,
+        "isDefault": false,
+        "inUse": false,
+        "state": "relogin",
+        "usableAt": null,
+        "blockedBy": null,
+        "level": "ok",
+        "tight": {
+          "id": "7d",
+          "code": "7d",
+          "scoped": false,
+          "percent": 22,
+          "level": "ok",
+          "reset": "Wed 10:00",
+          "resetShort": "Wed",
+          "rolled": null,
+          "stale": true,
+          "pace": {
+            "at": 0.48,
+            "ahead": false
+          }
+        },
+        "windows": [
+          {
+            "id": "5h",
+            "code": "5h",
+            "scoped": false,
+            "percent": null,
+            "level": "unknown",
+            "reset": null,
+            "resetShort": null,
+            "rolled": "08:30",
+            "stale": true,
+            "pace": null
+          },
+          {
+            "id": "7d",
+            "code": "7d",
+            "scoped": false,
+            "percent": 22,
+            "level": "ok",
+            "reset": "Wed 10:00",
+            "resetShort": "Wed",
+            "rolled": null,
+            "stale": true,
+            "pace": {
+              "at": 0.48,
+              "ahead": false
+            }
+          }
+        ],
+        "credits": null,
+        "failing": {
+          "kind": "login",
+          "retryAt": null
+        },
+        "notes": [
+          {
+            "kind": "state",
+            "level": "warn",
+            "detail": 1,
+            "text": "Needs login on desktop"
+          }
+        ]
+      }
+    ],
+    "problems": [
+      {
+        "source": "cswap",
+        "message": "cswap speaks schema 2; this host reads schema 1"
+      }
+    ]
+  }
+}

@@ -1,22 +1,22 @@
 // Usage lab (design 10): layout options for the two surfaces with room, the open dock at the foot of a side
 // panel and the home-screen widget at every size it steps through, 2 × 1 to 4 × 4 launcher cells. The layouts are usageLayouts.js's list
-// and draw from usageKit's one view; the choices are usagePrefs' (layout, density, detail, meter, accounts),
+// and draw from the one view (the app's UsageView: usageKit); the choices are usagePrefs' (layout, density, detail, meter, accounts),
 // so what is flipped here is what Settings → Usage will offer. Only of this page: all options beside each
 // other or the chosen one, the picture (live, trouble, no link), the widget's size and the panel's width.
 //   ?show=dock|widget   one of the two subjects, for a screenshot
 import { icon } from './icons.js';
 import { galleryBar, pick } from './lib.js';
 import { cap, note } from './pages.js';
-import { usageButton, usageView } from './usageKit.js';
+import { usageButton, usageScene, usageView } from './usageKit.js';
 import { GLANCE_LIMITS, METER_BUILD, WIDGET_SIZES, fitWidgets, layoutsFor, usageDockOpen, usageHome, usageWidget, widgetAuto, widgetHolds, widgetLayout } from './usageLayouts.js';
 import { usagePref } from './usagePrefs.js';
 
 const DETAIL = { 1: 'sparse', 2: 'with resets', 3: 'full' };
 const SCENES = [['live', 'live'], ['trouble', 'trouble'], ['old', 'no link']];
 const SCENE_NOTE = {
-	live: 'It is 14:02 and the host was read at 14:01. Three accounts in use: Claude work is at 91 % of its 5h window, Claude private is ahead of pace on the week and has a Fable window, Codex is nearly unused.',
-	trouble: 'Later the same afternoon: work is at its 5h limit with two agents waiting (blocked), private is past 75 % with its Fable window at 86 %, and Codex needs a login, so its figures are from before.',
-	old: 'No link: the picture saved at 09:14, drawn at 14:02. It is dimmed and says so, and every 5h window has reset since, so it shows – and when it reset, never the old figure.',
+	live: 'It is 13:02 and the host was read at 13:01. Three accounts in use: Claude work is at 91 % of its 5h window, Claude private is ahead of pace on the week and has a Fable window, Codex is nearly unused.',
+	trouble: 'The same hour, worse: work is at its 5h limit with two agents waiting (blocked), private is past 75 % with its Fable window at 86 %, Codex private needs a login (its figures are from the morning), and the last read of Codex work was rate limited.',
+	old: 'No link: the picture read at 13:01, drawn at 18:00. It is dimmed and says so, and every 5h window has reset since, so it shows – and when it reset, never the old figure; the account that was blocked is usable again.',
 };
 
 /** A usage choice from usagePrefs' list, as a row of the gallery's bar. */
@@ -33,7 +33,7 @@ function prefChoice(id, label, only) {
 /** A side panel's foot drawn alone: a stand-in for the list, the dock, then New agent, the gauge, the bell and Settings. */
 const panel = (dock) =>
 	`<div class="gj-ulab-panel"><div class="gj-use-fake-list"></div>${dock}` +
-	`<footer class="gj-panel-foot"><button class="gj-cta" data-new-agent>${icon('plus', 's')}New agent</button>${usageButton(false)}` +
+	`<footer class="gj-panel-foot"><button class="gj-cta" data-new-agent>${icon('plus', 's')}New agent</button>${usageButton(false, usageView())}` +
 	`<button class="gj-iconbtn gj-bell" role="switch" aria-checked="true" aria-label="Notifications">${icon('bell')}</button>` +
 	`<a class="gj-iconbtn" href="settings.html" aria-label="Settings">${icon('settings')}</a></footer></div>`;
 
@@ -54,7 +54,7 @@ export function usageLabPage(stage) {
 		const scene = pick('usagePic', 'live');
 		const [cols, rows] = pick('widSize', '4x3').split('x').map(Number);
 		const width = Number(pick('dockW', '360'));
-		const opts = { density: density.value(), detail: detail.value(), meter: meterOf.value() };
+		const opts = { density: density.value(), detail: detail.value(), meter: meterOf.value(), link: usageScene(scene).link };
 		const view = usageView({ scene, which: which.value() });
 
 		const docks = layoutsFor('dock')
@@ -81,7 +81,7 @@ export function usageLabPage(stage) {
 
 		stage.innerHTML =
 			note(
-				'Layout options for the two places with room: the <b>open dock</b> at the foot of a side panel and the <b>home-screen widget</b>. Every option draws the same view (usageKit’s <code>usageView</code>), so the rules do not move: colour is the level and nothing else (neutral under 75 %, amber from 75, red from 90 and at the limit), times are clock times, a window whose reset has passed shows –. ' +
+				'Layout options for the two places with room: the <b>open dock</b> at the foot of a side panel and the <b>home-screen widget</b>. Every option draws the same view (the app’s <code>UsageView</code>, here from the bridge’s fixtures), so the rules do not move: colour is the level and nothing else (neutral under 75 %, amber from 75, red from 90 and at the limit), times are clock times, a window whose reset has passed shows –. ' +
 					'A layout is an <b>organising principle</b>, the same on both surfaces: side by side (accounts down, windows across), stacked (an account at a time), tightest first, or columns (accounts across); minimal is the widget’s for its smallest sizes. <b>Density</b> is spacing and sizes, one block of custom properties per surface and density in ui.css; <b>detail</b> is how much is said (auto, sparse or full); the <b>meter</b> is how a window is drawn (bar, segments or ring), and every layout draws every meter. Each is a line in usagePrefs.',
 				true,
 			) +

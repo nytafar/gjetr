@@ -13,7 +13,7 @@ import { AGENTS } from './fixture.js';
 import { agentMark, icon } from './icons.js';
 import { applyTheme, esc, galleryBar, pick, ringAvatar, row, setPick, toggleSwitch, useLive } from './lib.js';
 import { startLive } from '../shell/live.ts';
-import { usageButton } from './usageKit.js';
+import { hasUsage, usageButton, usageScene } from './usageKit.js';
 import { usageDockFrom } from './usageLayouts.js';
 import { USAGE_GROUPS, USAGE_PREFS, usagePrefs } from './usagePrefs.js';
 
@@ -104,10 +104,15 @@ function liveTail(notify) {
 /**
  * Usage (design 10): its own section, drawn from the one list of usage choices (usagePrefs), grouped as
  * logical choices (what and where) and visual settings (look), under a preview of what the choices make: the dock or the gauge at the foot
- * of a panel. A new choice is a line in usagePrefs, not a change here.
+ * of a panel. A new choice is a line in usagePrefs, not a change here. In the app the preview is the app's
+ * usage, and two choices are left out: the top bar's (held back) and the widget's layout (each widget's own).
  */
+const NOT_IN_APP = new Set(['usageBar', 'usageWidgetLayout']);
 function usageTier() {
 	const p = usagePrefs(pick);
+	const { usage, link: wire } = isLive ? { usage: live.data.usage, link: live.data.link ?? 'up' } : usageScene();
+	const shown = USAGE_PREFS.filter((x) => !(isLive && NOT_IN_APP.has(x.id)));
+	const count = hasUsage(usage) ? `${usage.accounts.length} account${usage.accounts.length === 1 ? '' : 's'}` : 'None yet';
 	const name = (id) => {
 		const pref = USAGE_PREFS.find((x) => x.id === id);
 		return pref.options.find(([v]) => v === p[id])?.[1] ?? '';
@@ -115,13 +120,13 @@ function usageTier() {
 	const sum = `${p.usageDock === 'off' ? 'Gauge only' : `${name('usageDock')} in ${name('usageSide')}`} · ${name('usageDockLayout')} · ${name('meter')} · ${name('usageDensity')}`;
 	const preview =
 		'<div class="gj-set-usage-preview">' +
-		usageDockFrom(p) +
-		`<footer class="gj-panel-foot"><button class="gj-cta" data-new-agent>${icon('plus', 's')}New agent</button>${usageButton(p.usageDock === 'off')}` +
+		usageDockFrom(p, { usage, link: wire }) +
+		`<footer class="gj-panel-foot"><button class="gj-cta" data-new-agent>${icon('plus', 's')}New agent</button>${usageButton(p.usageDock === 'off', usage)}` +
 		`<span class="gj-iconbtn">${icon('bell')}</span><span class="gj-iconbtn">${icon('settings')}</span></footer></div>`;
 	const groups = USAGE_GROUPS.map(([g, title, foot]) =>
 		section(
 			title,
-			USAGE_PREFS.filter((x) => x.group === g)
+			shown.filter((x) => x.group === g)
 				.map((x) => item(x.title, x.sub ?? '', seg(x.id, x.options, p[x.id]), ' data-stack'))
 				.join(''),
 			foot,
@@ -132,7 +137,7 @@ function usageTier() {
 		title: 'Usage',
 		ico: 'gauge',
 		sum,
-		html: `<h2 class="gj-set-h">Preview</h2>${preview}${groups}<div class="gj-set-card">${link('Every account', 'The usage page', '5 accounts', 'usage.html')}</div>`,
+		html: `<h2 class="gj-set-h">Preview</h2>${preview}${groups}<div class="gj-set-card">${link('Every account', 'The usage page', count, 'usage.html').replace('class="gj-set-row"', 'class="gj-set-row" data-go="usage"')}</div>`,
 	};
 }
 
@@ -186,8 +191,8 @@ function mainSections() {
 				),
 			'The view an agent opens in the first time. After that it opens in the view you left it in. A shell is always a terminal.',
 		),
-		// Usage (design 10): not in the app until it has usage to show.
-		...(isLive ? [] : [usageTier()]),
+		// Usage (design 10).
+		usageTier(),
 		...(isLive
 			? liveTail(notify)
 			: [
@@ -357,7 +362,8 @@ export function settingsPage(stage) {
 	stage.addEventListener(
 		'click',
 		(e) => {
-			const t = e.target.closest('[data-section], [data-subpage], [data-go]');
+			// A tab in the list, not the section around a control (a tap on Day is a setting, not a way into Appearance).
+			const t = e.target.closest('.gj-set-tab[data-section], [data-subpage], [data-go]');
 			if (!t) return;
 			if (t.dataset.section) {
 				try {
