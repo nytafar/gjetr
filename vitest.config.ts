@@ -13,6 +13,8 @@ export default defineConfig({
 		},
 	},
 	test: {
+		// packages/plugin/dist: the plugin's packages as the host loads them, built from the pinned commit.
+		globalSetup: ['./scripts/lib/build-plugin.ts'],
 		include: ['packages/*/src/**/*.test.ts', 'packages/*/test/**/*.test.ts', 'apps/*/src/**/*.test.ts', 'apps/*/test/**/*.test.ts', 'scripts/**/*.test.ts'],
 		exclude: ['**/*.live.test.ts', '**/*.sim.test.ts', '**/node_modules/**', 'e2e/**'],
 		testTimeout: 15000,
