@@ -357,7 +357,7 @@ describe('SessionService: Codex 0.174 decisions (recorded)', () => {
 		await tested.t.step();
 		expect((await tested.t.svc.engine.pending('t2'))).toMatchObject({ decisions: ['accept', 'acceptWithExecpolicyAmendment', 'decline', 'cancel'] });
 		await tested.phone.send({ t: 'term.decide', reqId: 'd1', addr: 't2', requestId: tested.phone.held().pending!.id, decision: 'deny' });
-		expect(tested.phone.of('session.answered').at(-1)).toMatchObject({ reqId: 'd1', ok: true, sent: 'Decline (decline)' });
+		expect(tested.phone.of('session.answered').at(-1)).toMatchObject({ reqId: 'd1', ok: true, sent: 'Deny (decline)' });
 		expect(tested.t.server.replies).toEqual([decline.reply]);
 
 		// A version we have not tested: decline is not offered, so deny is cancel (the recorded reply to request 2).
@@ -368,7 +368,7 @@ describe('SessionService: Codex 0.174 decisions (recorded)', () => {
 		const card = (await untested.t.svc.engine.pending('t2'))!;
 		expect(card).toMatchObject({ decisions: ['accept', 'acceptWithExecpolicyAmendment', 'cancel'] });
 		expect(untested.t.svc.extras(parseTerminal(codexTerms[1])!).request).toMatchObject({ decidable: true });
-		expect(await untested.t.svc.engine.answer('t2', card.id, 'deny', 'voice')).toMatchObject({ outcome: 'sent', sent: 'Decline and stop (cancel)' });
+		expect(await untested.t.svc.engine.answer('t2', card.id, 'deny', 'voice')).toMatchObject({ outcome: 'sent', sent: 'Deny and stop (cancel)' });
 		expect(untested.t.server.replies).toEqual([cancel.reply]);
 	});
 

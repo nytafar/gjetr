@@ -48,7 +48,7 @@ class MainActivity : ComponentActivity() {
         fun openTerm(context: Context, addr: String, lineId: String?): Intent =
             intent(context, ACTION_OPEN_TERM).putExtra(EXTRA_ADDR, addr).putExtra(EXTRA_LINE, lineId)
 
-        /** Calls a line (a notification's «Ring»): permissions and the switch dialog as from the app. */
+        /** Calls a line (a notification's "Call"): permissions and the switch dialog as from the app. */
         fun dialLine(context: Context, lineId: String): Intent = intent(context, ACTION_DIAL_LINE).putExtra(EXTRA_LINE, lineId)
 
         private fun intent(context: Context, action: String) = Intent(context, MainActivity::class.java)

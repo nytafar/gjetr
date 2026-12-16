@@ -230,7 +230,7 @@ class LookbackTest {
     }
 
     /**
-     * The phone's timeline, frame by frame: the parked mic hears room noise, then Lasse; at the start
+     * The phone's timeline, frame by frame: the parked mic hears room noise, then the user; at the start
      * the lookback is taken and the mic carries on into the feed while the new session opens
      * ([openMs]); then the WebRTC callback pushes the live frame and sends what the feed gives.
      * Writes the stream the session would hear to -Pgjetr.lookbackOut (the live check plays it).
@@ -240,7 +240,7 @@ class LookbackTest {
         val openMs = 2_500
         val rnd = Random(11)
         val speech = clip48k()
-        val quietBefore = 150 // 1.5 s of room before he speaks
+        val quietBefore = 150 // 1.5 s of room before they speak
         val frames = (quietBefore + speech.size / n + 300)
         fun mic(i: Int): ShortArray {
             val room = noise(-62.0, rnd)
@@ -301,7 +301,7 @@ class LookbackTest {
         }
         assertEquals("loud frames left out", 0, droppedVoiced)
         println("lookback: onset ${(onsetAt - firstWord) * 10} ms into speech, ${(onsetAt - firstSent) * 10} ms kept from before it, " +
-            "backlog ${openMs + (onsetAt - firstSent) * 10} ms at connect, $lagAtEnd ms behind when he stopped, ${feed.dropped * 10} ms of pauses left out")
+            "backlog ${openMs + (onsetAt - firstSent) * 10} ms at connect, $lagAtEnd ms behind when they stopped, ${feed.dropped * 10} ms of pauses left out")
         System.getProperty("gjetr.lookbackOut")?.let { path ->
             val buf = ByteBuffer.allocate(sent.size * n * 2).order(ByteOrder.LITTLE_ENDIAN)
             sent.forEach { fr -> fr.forEach { buf.putShort(it) } }

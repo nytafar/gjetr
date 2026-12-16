@@ -21,7 +21,7 @@ and Apache-2.0 sources are ported. Paths are relative to each repository root.
 |---|---|---|
 | `io.github.sagernet:libghostty-android`, `-compose` 0.1.0-alpha02 | the default terminal renderer (`GhosttyTerminal.kt`) | MIT |
 | `org.connectbot:termlib` 0.4.0 | the other terminal renderer (`TermlibTerminal.kt`) | Apache-2.0 |
-| `com.mikepenz:multiplatform-markdown-renderer-android`, `-m3-android`, `-code-android` 0.46.0 | Markdown in Økt (`session/Md.kt`) | Apache-2.0 |
+| `com.mikepenz:multiplatform-markdown-renderer-android`, `-m3-android`, `-code-android` 0.46.0 | Markdown in the native view (`session/Md.kt`) | Apache-2.0 |
 | `org.jetbrains:markdown` 0.7.17 (through the renderer) | the Markdown parser | Apache-2.0 |
 | `dev.snipme:highlights` 1.1.0 (through `-code`) | syntax colours in code blocks | Apache-2.0 |
 | `androidx.browser:browser` 1.10.0 | links open in Custom Tabs | Apache-2.0 |

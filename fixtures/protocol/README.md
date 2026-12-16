@@ -27,7 +27,7 @@ Clients that do not speak a message ignore its type (the Rust local client and t
 4 FOCUS (1/0), 6 AUTOMATIC_INPUT. Each entry has the frame as `hex` and its parts (`streamId`, `kind`, and
 `payloadHex`, `credit` or `cols`/`rows`). Recordings of real attach streams are in `fixtures/terminal/`.
 
-## Design 05 (the session view, Økt), phase 2
+## Design 05 (the session view, the native view), phase 2
 
 Feature `session`: `session.open|close|earlier|prompt|queue|answer|interrupt|setting|complete|item`,
 `term.decide`, `host.setting`, `term.start`, `term.stop`, `claude.hook` (client) and
@@ -38,7 +38,7 @@ zod schema. `session.complete`, `session.item` and their answers are phase 3 (th
 `error{code: unsupported}` until then). Errors are `error{reqId, code}` with the codes in
 `SESSION_ERRORS` (`host.error.session.json`). `Term` gains `session` (`claude-code` | `codex`),
 `sessionWhy` and `request` (`host.workspace.patch.session.json`). `term.start.agent` is `claude`,
-`codex` (managed, with Økt), `codex-plain` (a plain terminal) or `shell`.
+`codex` (managed, with the native view), `codex-plain` (a plain terminal) or `shell`.
 
 `host.session.snapshot.codex.json` holds one item of every type (`kitchen` turn).
 Scripted sessions for the phone and the fake host are in `fixtures/session/`.

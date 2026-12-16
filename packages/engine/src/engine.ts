@@ -628,7 +628,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		seenDelegations.add(delegationId);
 		pending.set(delegationId, { lineId, ...(asker ? { asker } : {}) });
 		requestKeys.set(delegationId, normaliseRequest(text));
-		// Typed during a call on the line: as fresh as what he last said.
+		// Typed during a call on the line: as fresh as what they last said.
 		if (!callId && active && !active.ended && active.lineId === lineId) active.turnOf.set(delegationId, active.turn);
 		void emit(
 			{ at: iso(), lineId, kind: 'delegation', delegationId, text, ...(callId ? { callId } : {}) },

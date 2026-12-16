@@ -198,12 +198,12 @@ fun SendField(client: CallClient, line: LineInfo, enabled: Boolean, onSent: () -
 }
 
 /**
- * CoS in the middle: its state at the top, then [Meldinger | Økt]. Økt is CoS's own Codex thread
- * (what it ran and answered), read-only as a thread; its field writes to CoS as Meldinger's does
+ * CoS in the middle: its state at the top, then [Messages | Native]. The native view is CoS's own Codex thread
+ * (what it ran and answered), read-only as a thread; its field writes to CoS as Messages's does
  * (`line.send`, into CoS's queue), so a request becomes CoS's next turn there.
  *
  * The new frame passes [shown] (its one view icon in the top bar picks it) and draws no buttons here;
- * with the web engine Økt is the plugin's native view, whose prompt box writes to CoS's queue the same way.
+ * with the web engine the native view is the plugin's native view, whose prompt box writes to CoS's queue the same way.
  */
 @Composable
 fun CosPane(client: CallClient, state: ClientState, lineId: String, shown: CosTab? = null) {

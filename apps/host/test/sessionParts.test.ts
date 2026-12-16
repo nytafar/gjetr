@@ -1,5 +1,5 @@
 // The session modules' edges: the Claude hook installer (the plugin's exact script and entry), a
-// transcript that is replaced under the same path, and CoS's hc guard under «Krev trykk».
+// transcript that is replaced under the same path, and CoS's hc guard under "Require a tap".
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

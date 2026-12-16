@@ -3,8 +3,8 @@
   "t": "welcome",
   "protocol": 1,
   "host": {
-    "id": "h-oma",
-    "name": "oma",
+    "id": "h-desktop",
+    "name": "desktop",
     "version": "0.1.0"
   },
   "mediaPlan": {

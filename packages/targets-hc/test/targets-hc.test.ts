@@ -24,7 +24,7 @@ const state0 = () => {
 	s.apply({ kind: 'snapshot', seq: 1, terminals: [
 		rec('t1', 'claude-code', { name: 'gjetr', cwd: '/home/x/gjetr', labels: { ...SESSION, where: 'gjetr / review' }, status: { state: 'done', app: 'claude-code' }, turn: 2 }),
 		rec('t2', null),
-		rec('asher/t3', 'codex', { cwd: '/srv/app', status: { state: 'working', app: 'codex' } }),
+		rec('server/t3', 'codex', { cwd: '/srv/app', status: { state: 'working', app: 'codex' } }),
 	] });
 	return s;
 };
@@ -78,14 +78,14 @@ describe('hcSessionTargets', () => {
 	it('lists live agent terminals from HerdrState as session lines', async () => {
 		const { hc } = fakeHc();
 		const clock = fakeClock(Date.parse('2026-12-12T10:00:00Z'));
-		expect(await hcSessionTargets({ hc, state: state0(), clock, machine: 'oma' }).list()).toEqual([
+		expect(await hcSessionTargets({ hc, state: state0(), clock, machine: 'desktop' }).list()).toEqual([
 			{
 				id: 'hc:t1', kind: 'session', title: 'gjetr', subtitle: 'gjetr / review', state: 'idle', unheard: 0,
-				machine: 'oma', activity: 'done', agent: 'claude-code', where: 'gjetr / review', cwd: '/home/x/gjetr', changedAt: '2026-12-12T10:00:00.000Z',
+				machine: 'desktop', activity: 'done', agent: 'claude-code', where: 'gjetr / review', cwd: '/home/x/gjetr', changedAt: '2026-12-12T10:00:00.000Z',
 			},
 			{
-				id: 'hc:asher/t3', kind: 'session', title: 'app', subtitle: 'asher', state: 'working', unheard: 0,
-				machine: 'asher', activity: 'working', agent: 'codex', cwd: '/srv/app', changedAt: '2026-12-12T10:00:00.000Z',
+				id: 'hc:server/t3', kind: 'session', title: 'app', subtitle: 'server', state: 'working', unheard: 0,
+				machine: 'server', activity: 'working', agent: 'codex', cwd: '/srv/app', changedAt: '2026-12-12T10:00:00.000Z',
 			},
 		]);
 		expect(lineIdOf({ address: 't2', state: 'live', status: null, argv: ['bash'] })).toBeNull();
@@ -152,8 +152,8 @@ describe('hcSessionTargets', () => {
 		const reads: string[] = [];
 		const { hc } = fakeHc({ screen: async (addr, lines) => (reads.push(`${addr} ${lines}`), '\x1b[1mfet\x1b[0m tekst\x1b]0;tittel\x07\r\nneste\n') });
 		const targets = hcSessionTargets({ hc, state: state0() });
-		expect(await targets.read!('hc:asher/t3', 200)).toBe('fet tekst\nneste\n');
-		expect(reads).toEqual(['asher/t3 200']);
+		expect(await targets.read!('hc:server/t3', 200)).toBe('fet tekst\nneste\n');
+		expect(reads).toEqual(['server/t3 200']);
 		await expect(targets.read!('cos', 200)).rejects.toBeInstanceOf(NotATerminal);
 	});
 
@@ -166,10 +166,10 @@ describe('hcSessionTargets', () => {
 
 	it('reads a remote transcript on its machine and follows a long turn', async () => {
 		const { hc, calls } = fakeHc({ sendResult: { started: true, wait: { status: 'working', reason: 'timeout' } } });
-		const evs = await collect(hcSessionTargets({ hc, state: state0() }).delegate('hc:asher/t3', { id: 'd1', text: 'x' }));
+		const evs = await collect(hcSessionTargets({ hc, state: state0() }).delegate('hc:server/t3', { id: 'd1', text: 'x' }));
 		expect(evs.map((e) => e.type)).toEqual(['accepted', 'progress', 'result']);
-		expect(calls).toContain('wait asher/t3');
-		expect(calls).toContain('read asher /t.jsonl');
+		expect(calls).toContain('wait server/t3');
+		expect(calls).toContain('read server /t.jsonl');
 	});
 
 	it('refuses a busy session and reports a blocked one', async () => {
@@ -191,7 +191,7 @@ describe('hcSessionTargets', () => {
 
 	it('cancel interrupts the terminal', async () => {
 		const { hc, calls } = fakeHc();
-		await hcSessionTargets({ hc, state: state0() }).cancel('hc:asher/t3', 'd');
-		expect(calls).toEqual(['interrupt asher/t3']);
+		await hcSessionTargets({ hc, state: state0() }).cancel('hc:server/t3', 'd');
+		expect(calls).toEqual(['interrupt server/t3']);
 	});
 });

@@ -64,7 +64,7 @@ describe('gjetr-live cli', () => {
 		expect(await runClientCommand('answer', ['t2', id, 'deny'])).toBe(0);
 		expect(await runClientCommand('answer', ['t2', 'other', 'approve'])).toBe(1);
 		expect(await runClientCommand('answer', ['t2', id, 'maybe'])).toBe(2);
-		expect(out.slice(0, 4)).toEqual(['sent: Allow (accept)', 'sent: Allow (accept)', 'sent: Decline (decline)', 'ERR Already answered']);
+		expect(out.slice(0, 4)).toEqual(['sent: Allow (accept)', 'sent: Allow (accept)', 'sent: Deny (decline)', 'ERR Already answered']);
 	});
 
 	it('local commands say when local mode is not running', async () => {

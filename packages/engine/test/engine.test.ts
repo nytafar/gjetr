@@ -634,12 +634,12 @@ describe('the speech queue does not replay', () => {
 		v.handoff('h1', 'check the session');
 		v.user('check the session');
 		await settle();
-		// The answer comes while he is talking again, so it waits in the queue...
+		// The answer comes while they are talking again, so it waits in the queue...
 		v.user('no, send it a message', false);
 		ft.push('h1', { type: 'result', text: 'The session is waiting.', status: 'ok', final: true });
 		await settle();
 		expect(v.said).toEqual([]);
-		// ...and his new request makes it stale.
+		// ...and their new request makes it stale.
 		v.handoff('h2', 'no, send it a message');
 		v.user('no, send it a message');
 		await settle();

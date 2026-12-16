@@ -29,7 +29,7 @@ export const LineInfo = z.object({
 	pinned: z.boolean().optional(),
 	/** The hc machine; for terminals on the host's own machine, the host's name (welcome.host.name). */
 	machine: z.string().optional(),
-	/** Finer than state: waiting = needs Lasse (dialog, question, blocked send); done = turn ended, not seen since. */
+	/** Finer than state: waiting = needs the user (dialog, question, blocked send); done = turn ended, not seen since. */
 	activity: z.enum(['waiting', 'working', 'done', 'idle']).optional(),
 	/** 'claude-code' | 'codex' | ... */
 	agent: z.string().optional(),
@@ -53,7 +53,7 @@ export const DelegationState = z.enum(['sent', 'working', 'done', 'question', 'f
  * What the target says it did, from the status word CoS opens its answer with (Sendt, Startet,
  * Ferdig, Sjekket, Venter, Feilet). Only on final results, and only when the target reports one:
  * `sent` is a prompt delivered to a session, not work done; `checked` looked without acting;
- * `waiting` waits on Lasse. Clients treat a value they do not know as absent.
+ * `waiting` waits on the user. Clients treat a value they do not know as absent.
  */
 export const DelegationOutcome = z.enum(['sent', 'started', 'done', 'checked', 'waiting', 'failed']);
 export const LineEvent = z.discriminatedUnion('type', [
@@ -62,7 +62,7 @@ export const LineEvent = z.discriminatedUnion('type', [
 	z.object({ type: z.literal('attention'), kind: z.literal('result-waiting'), text: z.string(), delegationId: id.optional() }),
 ]);
 
-/** One entry of a line's message log (`line.history`). said = Lasse (transcript), heard = the voice, result = answer from CoS/session. */
+/** One entry of a line's message log (`line.history`). said = the user (transcript), heard = the voice, result = answer from CoS/session. */
 export const HistoryItem = z.object({
 	at: z.string(),
 	kind: z.enum(['said', 'heard', 'result', 'delegation']),
@@ -127,7 +127,7 @@ export const Term = z.object({
 	statusAt: z.string().optional(),
 	/** = LineInfo.id when it can be called. */
 	lineId: id.optional(),
-	/** The session view (Økt) is offered, for this agent (design 05, 4.5). */
+	/** The session view (The native view) is offered, for this agent (design 05, 4.5). */
 	session: z.enum(['claude-code', 'codex']).optional(),
 	/** Why the session view is not offered, when the agent is known. */
 	sessionWhy: z.string().max(400).optional(),
@@ -169,11 +169,11 @@ export const LineSend = m('line.send', { lineId: id, delegationId: id, text: z.s
 export const LineRead = m('line.read', { reqId: id, lineId: id, lines: z.number().int().positive().optional() });
 /** The line's message log, the newest `limit` items (default 50). */
 export const LineHistoryRequest = m('line.history', { reqId: id, lineId: id, limit: z.number().int().positive().optional() });
-/** Lasse has read these results in the app: they count as heard. */
+/** The user has read these results in the app: they count as heard. */
 export const LineHeard = m('line.heard', { lineId: id, delegationIds: z.array(id) });
 /**
  * Design 06 (feature park): bring the voice back on a parked call with a fresh offer. why: speech (the
- * phone heard Lasse start to talk; it plays what it kept from before into the new session), tap (strip,
+ * phone heard the user start to talk; it plays what it kept from before into the new session), tap (strip,
  * notification), wake (answer to `call.wake`). → call.resumed | call.ended.
  */
 export const CallResume = m('call.resume', { callId: id, media: MediaOffer, why: z.enum(['speech', 'tap', 'wake']) });
@@ -251,14 +251,14 @@ export const TermClosed = m('term.closed', {
 	signal: z.string().nullable().optional(),
 });
 
-// ---------- design 05: the session view (Økt), start and stop, focus, approval setting ----------
+// ---------- design 05: the session view (The native view), start and stop, focus, approval setting ----------
 // Feature `session` (session.*, term.start/stop/decide, host.setting, claude.hook); feature `ui` (ui.focus).
 
 const sessionKey = z.string().min(1).max(400);
 const turnCount = z.number().int().min(1).max(50);
 const earlier = z.union([count, z.literal('unknown')]);
 const promptText = z.string().min(1).max(100_000);
-/** The agents `term.start` starts. codex: managed Codex (App Server + TUI, has Økt); codex-plain: Codex in a plain terminal (no Økt). */
+/** The agents `term.start` starts. codex: managed Codex (App Server + TUI, has the native view); codex-plain: Codex in a plain terminal (no the native view). */
 export const StartAgent = z.enum(['claude', 'codex', 'codex-plain', 'shell']);
 export const UiView = z.enum(['workspace', 'agents', 'terminal', 'session', 'cos', 'call']);
 
@@ -288,14 +288,14 @@ export const TermDecide = m('term.decide', { reqId: id, addr, requestId: z.strin
 export const TermPending = m('term.pending', { reqId: id, addr: addr.optional() });
 /**
  * The CLI's `gjetr-live answer` (voice and CoS, 05 §7): approve or deny the request shown now, through the
- * host's engine with its claim, request-id check and «Krev trykk» gate. approve is the lasting option
+ * host's engine with its claim, request-id check and "Require a tap" gate. approve is the lasting option
  * when Codex offers one, unless `once`. → session.answered | error{request-gone | tap-required | unsupported | unavailable}.
  */
 export const TermAnswer = m('term.answer', { reqId: id, addr, requestId: z.string().min(1).max(300), answer: z.enum(['approve', 'deny']), once: z.boolean().optional() });
 /** Design 06: seconds of quiet before a call with an open delegation is parked; 0 = never. */
 export const ParkAfterSec = z.number().int().min(0).max(600);
 /**
- * «Krev trykk for godkjenning», «Parker samtalen etter» → host.settings to every link, and ack. Each field
+ * "Require a tap to approve", "Park the call after" → host.settings to every link, and ack. Each field
  * is optional (older phones always send requireTap); the host answers error{bad-setting} to one with neither.
  */
 export const HostSetting = m('host.setting', { reqId: id, requireTap: z.boolean().optional(), parkAfterSec: ParkAfterSec.optional() });
@@ -321,7 +321,7 @@ export const UiFocus = m('ui.focus', {
 	requestId: z.string().min(1).max(300).optional(),
 	following: z.boolean().optional(),
 });
-/** The Claude session hook (ADR-0006 label) on a machine: check, or install with Lasse's consent → claude.hook.state. */
+/** The Claude session hook (ADR-0006 label) on a machine: check, or install with the user's consent → claude.hook.state. */
 export const ClaudeHook = m('claude.hook', { reqId: id, machine: z.string().min(1).max(100).optional(), action: z.enum(['check', 'install']) });
 
 export const SessionSnapshot = m('session.snapshot', {
@@ -355,7 +355,7 @@ export const SessionPage = m('session.page', { reqId: id, sessionKey, turns: z.a
 export const SessionAnswered = m('session.answered', {
 	reqId: id,
 	ok: z.boolean(),
-	/** What was sent, in words: «Tillat (accept)». */
+	/** What was sent, in words: "Allow (accept)". */
 	sent: z.string().max(400).optional(),
 	outcome: z.enum(['sent', 'refused', 'gone', 'uncertain']).optional(),
 	error: z.string().max(400).optional(),

@@ -18,7 +18,7 @@ const fixture = (name) => JSON.parse(readFileSync(join(fixtures, `${name}.json`)
 /** The fixture's world with more machines than the chip row has room for. */
 function manyMachines() {
 	const w = fixture('app.world');
-	for (const name of ['xl', 'vps', 'nas', 'pi', 'build-01', 'studio']) w.machines.push({ name, state: 'connected' });
+	for (const name of ['xl', 'vps', 'nas', 'pi', 'build-01', 'lab']) w.machines.push({ name, state: 'connected' });
 	return w;
 }
 
@@ -27,16 +27,16 @@ const CASES = [
 		name: 'agents',
 		page: 'agents',
 		async run(t) {
-			// oma is picked: its two agents and the Chief of Staff.
+			// desktop is picked: its two agents and the Chief of Staff.
 			await t.until('the rows', 'document.querySelectorAll(".gj-panel-list .gj-row[data-key]").length === 3');
 			if ((await t.eval('document.documentElement.dataset.theme')) !== 'dag') throw new Error('the app said day');
 			if ((await t.eval('document.documentElement.style.fontSize')) !== '115%') throw new Error('text size 115 % not applied');
-			await t.until('the remembered arrangement (Space) and machine (oma)', 'document.querySelector("[data-preset=space]").getAttribute("aria-pressed") === "true" && document.querySelector("[data-machine=oma]").getAttribute("aria-pressed") === "true"');
+			await t.until('the remembered arrangement (Space) and machine (desktop)', 'document.querySelector("[data-preset=space]").getAttribute("aria-pressed") === "true" && document.querySelector("[data-machine=desktop]").getAttribute("aria-pressed") === "true"');
 			await t.until('the row in the middle is marked', '!!document.querySelector(".gj-row[data-key=\\"term:t7\\"][data-selected]")');
 			await t.until('Notifications off shows', '/Notifications off/.test(document.querySelector(".gj-panel-head").textContent)');
 			await t.click('[data-machine=all]');
 			await t.posted('All machines', (m) => m.t === 'set' && m.name === 'machine' && m.value === null);
-			await t.until('the app answers: rows from every machine show their machine', '!!document.querySelector(".gj-row[data-key=\\"term:rohan/t3\\"] .gj-machine")');
+			await t.until('the app answers: rows from every machine show their machine', '!!document.querySelector(".gj-row[data-key=\\"term:studio/t3\\"] .gj-machine")');
 			await t.click('[data-preset=needs]');
 			await t.posted('Needs me', (m) => m.t === 'set' && m.name === 'preset' && m.value === 'needs');
 			await t.until('grouped by state', '/Needs you/.test(document.querySelector(".gj-panel-list").textContent)');
@@ -47,8 +47,8 @@ const CASES = [
 			await t.posted('call the Chief of Staff', (m) => m.t === 'call' && m.lineId === 'cos');
 			// A long press is the row's menu, and the touch that ends it does not also open it.
 			const before = (await t.eval('window.__posted')).filter((m) => m.t === 'open').length;
-			await t.longPress('.gj-row[data-key="term:rohan/t3"]');
-			await t.posted('the menu', (m) => m.t === 'menu' && m.key === 'term:rohan/t3');
+			await t.longPress('.gj-row[data-key="term:studio/t3"]');
+			await t.posted('the menu', (m) => m.t === 'menu' && m.key === 'term:studio/t3');
 			await sleep(300);
 			if ((await t.eval('window.__posted')).filter((m) => m.t === 'open').length !== before) throw new Error('a long press also opened the row');
 		},
@@ -78,7 +78,7 @@ const CASES = [
 		async run(t) {
 			await t.until('the lines as rows', 'document.querySelectorAll(".gj-panel-list .gj-row[data-key]").length === 3');
 			// The lines' machines stand in for the workspace's.
-			await t.until('chips for oma and asher', 'document.querySelectorAll(".gj-chip").length === 3');
+			await t.until('chips for desktop and server', 'document.querySelectorAll(".gj-chip").length === 3');
 		},
 	},
 	{
@@ -86,12 +86,12 @@ const CASES = [
 		page: 'workspace',
 		prefs: () => ({ ...fixture('app.prefs'), machine: null, resolved: 'natt', theme: 'natt', scale: 100 }),
 		async run(t) {
-			await t.until('the tree', '/hvelv/.test(document.querySelector(".gj-panel-list").textContent)');
+			await t.until('the tree', '/vault/.test(document.querySelector(".gj-panel-list").textContent)');
 			await t.until('a tab with two terminals has a heading', '/tab 1/.test(document.querySelector(".gj-panel-list").textContent)');
 			await t.until('the shell is there', '!!document.querySelector(".gj-row[data-key=\\"term:t9\\"]")');
 			await t.shot('13-shell-workspace');
-			await t.click('[data-new-agent="sp-hvelv"]');
-			await t.posted('new agent in the space', (m) => m.t === 'newAgent' && m.space === 'sp-hvelv');
+			await t.click('[data-new-agent="sp-vault"]');
+			await t.posted('new agent in the space', (m) => m.t === 'newAgent' && m.space === 'sp-vault');
 			await t.click('.gj-cta[data-new-agent]');
 			await t.posted('new agent', (m) => m.t === 'newAgent' && m.space === undefined);
 			await t.click('[data-notify]');

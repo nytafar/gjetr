@@ -7,30 +7,30 @@
     {
       "at": "2026-12-12T09:14:02.000Z",
       "kind": "said",
-      "text": "Hvor mange terminaler kjører i hc?"
+      "text": "How many terminals are running in hc?"
     },
     {
       "at": "2026-12-12T09:14:03.500Z",
       "kind": "heard",
-      "text": "Jeg spør Chief of Staff."
+      "text": "I am asking the Chief of Staff."
     },
     {
       "at": "2026-12-12T09:14:03.600Z",
       "kind": "delegation",
-      "text": "Hvor mange terminaler kjører i hc?",
+      "text": "How many terminals are running in hc?",
       "delegationId": "d-1"
     },
     {
       "at": "2026-12-12T09:14:40.000Z",
       "kind": "result",
-      "text": "114 terminaler kjører.",
+      "text": "114 terminals are running.",
       "delegationId": "d-1",
       "outcome": "checked"
     },
     {
       "at": "2026-12-12T11:02:00.000Z",
       "kind": "result",
-      "text": "Testene i gjetr-live er grønne.",
+      "text": "The tests in gjetr-live are green.",
       "delegationId": "d-2",
       "unheard": true
     }

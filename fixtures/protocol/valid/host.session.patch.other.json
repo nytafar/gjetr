@@ -10,7 +10,7 @@
       "now": "terminal",
       "voice": true
     },
-    "label": "Codex vil endre filer",
+    "label": "Codex wants to change files",
     "msg": "approve file change"
   }
 }

@@ -112,14 +112,14 @@ fun formatAt(iso: String, zone: ZoneId = ZoneId.systemDefault(), today: java.tim
 fun sessionDetail(line: LineInfo): String =
     listOfNotNull(line.where ?: line.subtitle, line.machine, line.agent).filter { it.isNotBlank() }.joinToString(" · ")
 
-/** The tabs of CoS's pane: what it said (line history) and its Codex session (Økt). */
+/** The tabs of CoS's pane: what it said (line history) and its Codex session (The native view). */
 enum class CosTab { MESSAGES, SESSION }
 
-/** Økt only from a host with `session`; otherwise what was picked, Meldinger at first. */
+/** The native view only from a host with `session`; otherwise what was picked, Messages at first. */
 fun cosTab(sessionFeature: Boolean, picked: CosTab?): CosTab =
     if (!sessionFeature) CosTab.MESSAGES else picked ?: CosTab.MESSAGES
 
-/** Beside CoS's state: what the host says of its queue (the line's subtitle, «2 i kø»), if anything. */
+/** Beside CoS's state: what the host says of its queue (the line's subtitle, "2 queued"), if anything. */
 fun cosStatusDetail(line: LineInfo): String? = line.subtitle?.trim()?.takeIf { it.isNotEmpty() }
 
 /** The two side panels: the workspace on the left, the agents on the right. */
@@ -127,7 +127,7 @@ enum class DrawerSide { WORKSPACE, AGENTS }
 
 /** What Back does on the main screen with both drawers closed; null leaves it to the system. */
 sealed interface BackStep {
-    /** From an agent's Terminal tab to its Økt. */
+    /** From an agent's Terminal tab to its native view. */
     data class ToSession(val addr: String) : BackStep
     /** Reopen the drawer the middle was picked from. */
     data class Reopen(val side: DrawerSide) : BackStep
@@ -136,7 +136,7 @@ sealed interface BackStep {
 }
 
 /**
- * Back from where Lasse is to where he came from: an agent's Terminal tab goes to its Økt (when the
+ * Back from where the user is to where they came from: an agent's Terminal tab goes to its native view (when the
  * agent has one), then the drawer the middle was picked from, then the previous middle, and a
  * terminal with nothing before it goes home. On home with no history the system has it (leave the app).
  */
@@ -147,7 +147,7 @@ fun backStep(
     from: DrawerSide?,
     history: List<Center>,
     home: Center?,
-    /** The view the agent opens in (Settings → Views): Back goes to Økt only when Økt is where it starts. */
+    /** The view the agent opens in (Settings → Views): Back goes to the native view only when the native view is where it starts. */
     defaultTab: AgentTab = AgentTab.SESSION,
 ): BackStep? = when {
     center is Center.Terminal && center.addr != null && terminalTab == AgentTab.TERMINAL && sessionOffered && defaultTab == AgentTab.SESSION -> BackStep.ToSession(center.addr)
@@ -182,6 +182,6 @@ fun tabHeading(terms: Int): Boolean = terms > 1
 fun edgeSwipeOpens(dx: Float, side: DrawerSide, threshold: Float): Boolean =
     if (side == DrawerSide.WORKSPACE) dx >= threshold else -dx >= threshold
 
-/** The line «Ring» calls from a terminal in the middle: its line, when there is one and no call yet. */
+/** The line "Call" calls from a terminal in the middle: its line, when there is one and no call yet. */
 fun terminalCallTarget(center: Center?, state: ClientState): LineInfo? =
     if (center is Center.Terminal && state.call == null) focusedLine(center, state) else null

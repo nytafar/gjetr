@@ -68,7 +68,7 @@ describe('codexRealtimeProvider', () => {
 			{ type: 'handoff', id: 'h-1', text: 'Tell filene' },
 		]);
 		expect(fake.core.calls('turn/interrupt')).toHaveLength(1);
-		await s.say('Det er tre filer.');
+		await s.say('There are three files.');
 		await wait();
 		expect(evs.filter((e) => e.type === 'transcript' && e.role === 'assistant' && e.final).length).toBe(1);
 		await s.close();

@@ -2,7 +2,7 @@
   "v": 1,
   "t": "term.attach",
   "reqId": "r-31",
-  "addr": "rohan/t3",
+  "addr": "studio/t3",
   "cols": 52,
   "rows": 30,
   "observe": true

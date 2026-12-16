@@ -1,6 +1,6 @@
-// Økt on the CoS line (05 §10, now in scope): CoS's own Codex thread, read on CoS's App Server with
+// The native view on the CoS line (05 §10, now in scope): CoS's own Codex thread, read on CoS's App Server with
 // thread/read + thread/turns/list (never thread/resume, which would load it with our settings), its
-// turns live while CoS works, read-only, and the server is CoS's: never closed by Økt.
+// turns live while CoS works, read-only, and the server is CoS's: never closed by the native view.
 import { describe, expect, it } from 'vitest';
 import { connectAppServer, cosTargets, type AppServer, type CosThreadSource } from '@gjetr-live/codex';
 import { fakeAppServer } from '@gjetr-live/codex/testing';
@@ -93,7 +93,7 @@ describe('the session view on the CoS line', () => {
 		await t.ask('d1', 'check t7');
 		const threadId = t.cos.threadId()!;
 		await t.send({ t: 'session.open', reqId: 'r1', addr: 'cos' });
-		// The answer to the open comes at once; the whole thread follows once it is read (as for any Codex Økt).
+		// The answer to the open comes at once; the whole thread follows once it is read (as for any Codex the native view).
 		expect(t.of('session.snapshot')[0]).toMatchObject({ reqId: 'r1', sessionKey: `cos:${threadId}`, addr: 'cos' });
 		const snap = t.of('session.snapshot').at(-1);
 		expect(snap).toMatchObject({ sessionKey: `cos:${threadId}`, addr: 'cos', agent: 'codex', pending: null, rows: [] });

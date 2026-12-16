@@ -148,7 +148,7 @@ pub enum LineActivity {
     Offline,
 }
 
-/// Finer than [`LineActivity`]: `waiting` means the line needs Lasse.
+/// Finer than [`LineActivity`]: `waiting` means the line needs the user.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum LineDetail {

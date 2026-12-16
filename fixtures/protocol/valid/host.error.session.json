@@ -3,6 +3,6 @@
   "t": "error",
   "reqId": "r5",
   "code": "tap-required",
-  "message": "Du må svare i appen eller i varselet",
+  "message": "Answer in the app or the notification",
   "fatal": false
 }

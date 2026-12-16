@@ -201,7 +201,7 @@ export function fakeSessions(o: { clock: Clock; cases?: Case[] }): SessionFeatur
 							const c = byAddr.get(m.addr);
 							const p = c?.open.pending as { id?: string } | null | undefined;
 							if (!p || p.id !== m.requestId) return err(m.reqId, 'request-gone', 'Already answered');
-							return send({ t: 'session.answered', reqId: m.reqId, ok: true, outcome: 'sent', sent: m.decision === 'approve' ? 'Allow (accept)' : 'Decline (decline)' });
+							return send({ t: 'session.answered', reqId: m.reqId, ok: true, outcome: 'sent', sent: m.decision === 'approve' ? 'Allow (accept)' : 'Deny (decline)' });
 						}
 						case 'term.pending': {
 							const waiting = cases

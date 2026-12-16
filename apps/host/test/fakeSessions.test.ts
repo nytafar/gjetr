@@ -110,7 +110,7 @@ describe('fake host sessions', () => {
 		await t.send({ t: 'host.setting', reqId: 's1', requireTap: true });
 		expect(t.of('host.settings').at(-1)).toMatchObject({ requireTap: true });
 		expect(t.of('ack').at(-1)).toMatchObject({ reqId: 's1' });
-		// Design 06: «Parker samtalen etter» on its own keeps «Krev trykk»; neither is refused.
+		// Design 06: "Park the call after" on its own keeps "Require a tap"; neither is refused.
 		await t.send({ t: 'host.setting', reqId: 's2', parkAfterSec: 30 });
 		expect(t.of('host.settings').at(-1)).toEqual({ v: 1, t: 'host.settings', requireTap: true, parkAfterSec: 30 });
 		await t.send({ t: 'host.setting', reqId: 's3' });
@@ -128,7 +128,7 @@ describe('fake host sessions', () => {
 			const t = await setup();
 			await t.send({ t: 'session.open', reqId: 'o1', addr });
 			const key = t.of('session.snapshot')[0]!.sessionKey;
-			await t.send({ t: 'session.prompt', reqId: 'p1', sessionKey: key, promptId: 'pr1', text: 'hei', when: addr === 't6' ? 'steer' : 'now' });
+			await t.send({ t: 'session.prompt', reqId: 'p1', sessionKey: key, promptId: 'pr1', text: 'hello', when: addr === 't6' ? 'steer' : 'now' });
 			t.clock.advance(5000);
 			await flush();
 			expect(t.of('ack').filter((a) => a.reqId === 'p1')).toHaveLength(1);

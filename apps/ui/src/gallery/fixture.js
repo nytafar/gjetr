@@ -11,7 +11,7 @@ export const SPACES = [
 	{ id: 'gjetr-live', machine: 'xl', folder: '~/code/gjetr-live', tabs: ['design', 'device', 'host', 'release', ''] },
 	{ id: 'kaupang', machine: 'xl', folder: '~/code/kaupang', tabs: ['fiken', 'lean-cart', 'subscriptions', 'review'] },
 	{ id: 'myrvann.no', machine: 'xl', folder: '~/sites/myrvann.no', tabs: ['copy', 'theme'] },
-	{ id: 'hvelv', machine: 'xl', folder: '~/hvelv', tabs: ['log', 'desk'] },
+	{ id: 'vault', machine: 'xl', folder: '~/vault', tabs: ['log', 'desk'] },
 	{ id: 'obsidian-herdr', machine: 'mac', folder: '~/code/obsidian-herdr', tabs: ['relay', 'codex', 'voice', 'docs'] },
 	{ id: 'livesync-native', machine: 'mac', folder: '~/code/livesync-native', tabs: ['conflicts', 'e2ee', 'admin'] },
 ];
@@ -44,9 +44,9 @@ export const AGENTS = [
 	a('t41', 'xl', 'product copy: autumn', 'claude-code', 'myrvann.no', 'copy', 'done', 25),
 	a('t42', 'xl', 'theme: cart', 'claude-code', 'myrvann.no', 'theme', 'idle', 180),
 
-	a('t51', 'xl', 'daily log', 'claude-code', 'hvelv', 'log', 'idle', 300),
-	a('t52', 'xl', 'desk round', 'claude-code', 'hvelv', 'desk', 'working', 1, { msg: 'reading 14 tabs' }),
-	a('t53', 'xl', 'triage: tabs', 'claude-code', 'hvelv', 'desk', 'working', 0, { parent: 't52', progress: [2, 5] }),
+	a('t51', 'xl', 'daily log', 'claude-code', 'vault', 'log', 'idle', 300),
+	a('t52', 'xl', 'desk round', 'claude-code', 'vault', 'desk', 'working', 1, { msg: 'reading 14 tabs' }),
+	a('t53', 'xl', 'triage: tabs', 'claude-code', 'vault', 'desk', 'working', 0, { parent: 't52', progress: [2, 5] }),
 
 	a('t60', 'xl', 'scratch: crawl-diff', 'codex', null, null, 'idle', 2880, { cwd: '~/scratch/crawl-diff' }),
 

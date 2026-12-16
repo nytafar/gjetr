@@ -160,7 +160,7 @@ export const Picker = z.object({
 	options: z.array(Choice).max(40),
 	scopes: z.array(z.enum(['session', 'default'])),
 	enabled: z.boolean(),
-	/** Why it is off: «Endres i fase 3». */
+	/** Why it is off: "Changeable later". */
 	why: z.string().optional(),
 	/** Choice id → the confirmation to ask first (Full access). */
 	confirm: z.record(z.string(), z.string()).optional(),
@@ -200,12 +200,12 @@ export const Answerable = z.object({
 	/** yes: answer from here now; later: in phase 3; terminal: never from here. */
 	now: z.enum(['yes', 'terminal', 'later']),
 	why: z.string().optional(),
-	/** false when «Krev trykk for godkjenning» is on. */
+	/** false when "Require a tap to approve" is on. */
 	voice: z.boolean(),
 });
 export const PermitOption = z.enum(['allow', 'allow-always', 'deny']);
 /**
- * A command approval's answer. acceptWithExecpolicyAmendment: «Tillat alltid», the amendment Codex
+ * A command approval's answer. acceptWithExecpolicyAmendment: "Always allow", the amendment Codex
  * proposed goes into its exec policy (0.174 writes a prefix_rule to $CODEX_HOME/rules/default.rules);
  * the host sends Codex's own tagged value, never one from the client. decline: no, and the turn goes
  * on; cancel: no, and the turn stops (deny's fallback when decline is not there).
@@ -249,7 +249,7 @@ export const CodexCommandRequest = z.object({
 	cwd: z.string(),
 	reason: z.string().optional(),
 	decisions: z.array(CodexDecision),
-	/** What «Tillat alltid» (acceptWithExecpolicyAmendment) allows from now on: the command prefix Codex adds to its policy. */
+	/** What "Always allow" (acceptWithExecpolicyAmendment) allows from now on: the command prefix Codex adds to its policy. */
 	amendment: z.string().optional(),
 	/** open: answerable; sent: our answer went, no word back yet; uncertain: the link fell after sending; carried: delivered again after a reconnect. */
 	state: z.enum(['open', 'sent', 'uncertain', 'carried']),

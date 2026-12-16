@@ -1,11 +1,11 @@
 // Real check of Codex approvals through the host (design 05 §7 and §11): a real `gjetr-live serve` on a
-// spare port with a temp state dir (the systemd host is left alone, Økt limited to the temp folder), a
+// spare port with a temp state dir (the systemd host is left alone, the native view limited to the temp folder), a
 // throwaway managed Codex App Server in a herdr terminal in a temp folder, with a scratch CODEX_HOME
 // whose only provider is a local Responses stub (no account, nothing written to the real Codex home):
-// - `gjetr-live pending` shows the request with «Tillat alltid» and the rule it adds;
+// - `gjetr-live pending` shows the request with "Always allow" and the rule it adds;
 // - `gjetr-live answer … approve` sends the lasting option (the exec policy amendment): the command
 //   runs once, the rule lands in the scratch CODEX_HOME, and the same command then runs without asking;
-// - with «Krev trykk for godkjenning» set from a paired phone, `answer` is refused (exit 3);
+// - with "Require a tap to approve" set from a paired phone, `answer` is refused (exit 3);
 // - `gjetr-live answer … deny` on 0.174 sends decline: nothing runs, the turn goes on.
 //   node scripts/check-approvals.ts
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -125,7 +125,7 @@ try {
 	const stale = gl('answer', addr, p1.request.id, 'approve');
 	check(stale.status === 1 && /Allerede besvart/.test(stale.stderr), `a second answer to the same request is refused (${stale.stderr.trim()})`);
 
-	// 2. «Krev trykk» on (set from the paired phone): the CLI is refused.
+	// 2. "Require a tap" on (set from the paired phone): the CLI is refused.
 	const t2 = await turn('deny');
 	const p2 = await pending('deny');
 	const phone = await wsConnect()(formatEndpoint(`ws://127.0.0.1:${port}/v1`, token), { kind: 'phone', name: 'approvals-check' });
@@ -152,7 +152,7 @@ try {
 	// 3. deny on 0.174: decline.
 	const a2 = gl('answer', addr, p2.request.id, 'deny');
 	say(`gjetr-live answer deny: exit ${a2.status} ${a2.stdout.trim()}${a2.stderr.trim()}`);
-	check(a2.status === 0 && a2.stdout.includes('Decline (decline)'), 'deny went as decline');
+	check(a2.status === 0 && a2.stdout.includes('Deny (decline)'), 'deny went as decline');
 	const done = await until(() => completed.get(t2), 30_000, 'the deny turn');
 	const declined = items.find((i) => i.type === 'commandExecution' && String(i.command).includes(' deny '));
 	check(runs('deny') === 0 && declined?.status === 'declined' && done === 'completed', `nothing ran, the item is ${String(declined?.status)}, the turn ${done}`);

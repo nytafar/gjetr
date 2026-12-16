@@ -115,8 +115,8 @@ export const DECISION_TEXT: Record<CodexDecision, string> = {
 	accept: 'Allow (accept)',
 	acceptForSession: 'Allow for this session (acceptForSession)',
 	acceptWithExecpolicyAmendment: 'Allow always (acceptWithExecpolicyAmendment)',
-	decline: 'Decline (decline)',
-	cancel: 'Decline and stop (cancel)',
+	decline: 'Deny (decline)',
+	cancel: 'Deny and stop (cancel)',
 };
 
 /** Deny: decline (the turn goes on), else cancel (the turn stops), else nothing to say no with. */

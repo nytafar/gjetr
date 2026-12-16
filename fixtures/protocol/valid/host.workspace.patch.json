@@ -5,14 +5,14 @@
   "terms": [
     {
       "addr": "t7",
-      "machine": "oma",
-      "name": "hvelv-2",
+      "machine": "desktop",
+      "name": "vault-2",
       "title": "✳ Refactor the parser",
       "agent": "claude-code",
       "isAgent": true,
-      "cwd": "/home/user/hvelv",
-      "where": "hvelv / 1",
-      "spaceId": "sp-hvelv",
+      "cwd": "/home/user/vault",
+      "where": "vault / 1",
+      "spaceId": "sp-vault",
       "tabId": "tb-1",
       "status": {
         "state": "working"

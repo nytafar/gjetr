@@ -1,4 +1,4 @@
-// The sheets Økt opens (spec 05, 6.4): «Innhold» (turns and their headings, U49), the copy menu (U56),
+// The sheets the native view opens (spec 05, 6.4): "Contents" (turns and their headings, U49), the copy menu (U56),
 // the to-do list (U46), the context details with Codex's rate limits, and the whole plan.
 package no.nyta.gjetrlive.phone.session
 
@@ -34,13 +34,13 @@ import no.nyta.gjetrlive.core.SessionInfo
 import no.nyta.gjetrlive.core.SessionView
 import no.nyta.gjetrlive.phone.R
 
-/** One entry of «Innhold»: a turn (or a heading in it) and the list row to scroll to. */
+/** One entry of "Contents": a turn (or a heading in it) and the list row to scroll to. */
 data class TocEntry(val turnId: String, val rowKey: String, val label: String, val detail: String?, val level: Int)
 
 object Toc {
     /** Turns with their first line and duration, the headings of their texts under them (U49). */
     fun entries(view: SessionView): List<TocEntry> = view.turns.flatMap { t ->
-        val first = t.prompt.orNull?.text?.let { Words.firstLine(it, 80) } ?: "Tur ${t.n}"
+        val first = t.prompt.orNull?.text?.let { Words.firstLine(it, 80) } ?: "Turn ${t.n}"
         val head = TocEntry(t.id, if (t.prompt.orNull != null) "${t.id}/prompt" else "${t.id}/foot", first, t.workedMs?.let(Words::duration), 0)
         val headings = t.items.filterIsInstance<Item.Text>().flatMap { item ->
             item.headings.orEmpty().map { h -> TocEntry(t.id, foldKey(t, item), h.text, null, h.level) }
@@ -71,7 +71,7 @@ fun TocSheet(view: SessionView, onPick: (TocEntry) -> Unit, onDismiss: () -> Uni
     }
 }
 
-/** «Kopier som Markdown» / «Kopier som tekst» (U56); the prompt only as text. */
+/** "Copy as Markdown" / "Copy as text" (U56); the prompt only as text. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CopySheet(request: CopyRequest, onDismiss: () -> Unit) {

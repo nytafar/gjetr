@@ -24,14 +24,14 @@ import org.junit.Test
 class TermStreamsTest {
     private fun welcome(features: List<String>? = listOf("workspace", "term")) = HostMessage.Welcome(
         protocol = 1,
-        host = HostInfo("h", "lasse-x1", "0"),
+        host = HostInfo("h", "laptop", "0"),
         mediaPlan = MediaPlan(MediaKind.WEBRTC, listOf("oai-events")),
         limits = Limits(30_000),
         snapshot = Snapshot(emptyList(), emptyList()),
         features = features,
     )
 
-    private fun term(addr: String) = Term(addr = addr, machine = "lasse-x1", isAgent = true, cwd = "/", attention = TermAttention.IDLE, turn = 0, pinned = false)
+    private fun term(addr: String) = Term(addr = addr, machine = "laptop", isAgent = true, cwd = "/", attention = TermAttention.IDLE, turn = 0, pinned = false)
 
     private class Rig(val conn: FakeConnector, val client: CallClient, val outputs: MutableList<TermOutput>)
 

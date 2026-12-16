@@ -36,7 +36,7 @@ class PhoneSettings(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     private val mutableMachine = MutableStateFlow(prefs.getString(KEY_MACHINE, null))
-    /** The machine filter; null = «Alle». */
+    /** The machine filter; null = "All". */
     val machine: StateFlow<String?> = mutableMachine.asStateFlow()
 
     private val mutableAssist = MutableStateFlow(enumOr(prefs.getString(KEY_ASSIST, null), AssistAction.CALL_COS))

@@ -1,4 +1,4 @@
-// The Økt list as flat rows (spec 05, 6.3), and the words the rows say, kept out of Compose so they
+// The the native view list as flat rows (spec 05, 6.3), and the words the rows say, kept out of Compose so they
 // are tested on the JVM: one LazyColumn row per header, prompt, item, expanded call and turn foot,
 // keyed by the host's stable keys. The phone groups nothing; it only decides what is folded.
 package no.nyta.gjetrlive.phone.session
@@ -115,50 +115,50 @@ object SessionRows {
     }
 }
 
-/** Norwegian words for the list (spec 05: the phone makes the sentence from the host's counts). */
+/** Words for the list (spec 05: the phone makes the sentence from the host's counts). */
 object Words {
     private fun n(count: Int, one: String, many: String) = if (count == 1) one else many
 
-    /** «Leste 3 filer, kjørte 2 kommandoer» from a group's counts (U37), in a stable kind order. */
+    /** "Read 3 files, ran 2 commands" from a group's counts (U37), in a stable kind order. */
     fun groupSentence(counts: Map<ToolKind, Int>): String {
         val parts = ToolKind.entries.mapNotNull { kind ->
             val c = counts[kind]?.takeIf { it > 0 } ?: return@mapNotNull null
             when (kind) {
-                ToolKind.READ -> "leste $c " + n(c, "fil", "filer")
-                ToolKind.SEARCH -> "søkte $c " + n(c, "gang", "ganger")
-                ToolKind.EDIT -> "endret $c " + n(c, "fil", "filer")
-                ToolKind.WRITE -> "skrev $c " + n(c, "fil", "filer")
-                ToolKind.COMMAND -> "kjørte $c " + n(c, "kommando", "kommandoer")
-                ToolKind.WEB -> "$c " + n(c, "nettoppslag", "nettoppslag")
-                ToolKind.AGENT -> "$c " + n(c, "underagent", "underagenter")
-                ToolKind.TODO -> "oppdaterte to-do-lista"
-                ToolKind.QUESTION -> "$c " + n(c, "spørsmål", "spørsmål")
-                ToolKind.MCP -> "$c MCP-" + n(c, "kall", "kall")
-                ToolKind.OTHER -> "$c " + n(c, "annet kall", "andre kall")
+                ToolKind.READ -> "read $c " + n(c, "file", "files")
+                ToolKind.SEARCH -> "searched $c " + n(c, "time", "times")
+                ToolKind.EDIT -> "edited $c " + n(c, "file", "files")
+                ToolKind.WRITE -> "wrote $c " + n(c, "file", "files")
+                ToolKind.COMMAND -> "ran $c " + n(c, "command", "commands")
+                ToolKind.WEB -> "$c " + n(c, "web lookup", "web lookups")
+                ToolKind.AGENT -> "$c " + n(c, "subagent", "subagents")
+                ToolKind.TODO -> "updated the to-do list"
+                ToolKind.QUESTION -> "$c " + n(c, "question", "questions")
+                ToolKind.MCP -> "$c MCP " + n(c, "call", "calls")
+                ToolKind.OTHER -> "$c " + n(c, "other call", "other calls")
             }
         }
-        if (parts.isEmpty()) return "Ingen kall"
+        if (parts.isEmpty()) return "No calls"
         return parts.joinToString(", ").replaceFirstChar { it.uppercase() }
     }
 
-    /** «· 2 feilet», which is never cut (U40); null when nothing failed. */
-    fun failed(n: Int): String? = if (n > 0) "$n feilet" else null
+    /** "· 2 failed", which is never cut (U40); null when nothing failed. */
+    fun failed(n: Int): String? = if (n > 0) "$n failed" else null
 
     /** The group's state word (U40). */
     fun groupState(state: GroupState, durationMs: Long?): String = when (state) {
-        GroupState.RUNNING -> "Jobber…"
-        GroupState.WAITING -> "Venter på deg"
-        GroupState.SETTLED -> durationMs?.let { "Jobbet " + duration(it) } ?: "Ferdig"
+        GroupState.RUNNING -> "Working…"
+        GroupState.WAITING -> "Waiting for you"
+        GroupState.SETTLED -> durationMs?.let { "Worked " + duration(it) } ?: "Done"
     }
 
-    /** «1 m 18 s», «18 s», «2 t 5 m». */
+    /** "1 m 18 s", "18 s", "2 h 5 m". */
     fun duration(ms: Long): String {
         val s = (ms.coerceAtLeast(0) + 500) / 1000
         val h = s / 3600
         val m = (s % 3600) / 60
         val sec = s % 60
         return when {
-            h > 0 -> "$h t $m m"
+            h > 0 -> "$h h $m m"
             m > 0 -> "$m m $sec s"
             else -> "$sec s"
         }
@@ -166,33 +166,33 @@ object Words {
 
     private val clock = DateTimeFormatter.ofPattern("HH.mm", Locale.ROOT)
 
-    /** An ISO time as «11.18» in [zone]; null when it doesn't parse. */
+    /** An ISO time as "11.18" in [zone]; null when it doesn't parse. */
     fun clock(iso: String?, zone: ZoneId = ZoneId.systemDefault()): String? =
         iso?.let { runCatching { clock.format(OffsetDateTime.parse(it).atZoneSameInstant(zone)) }.getOrNull() }
 
-    /** The turn foot (U30, U65): «Jobbet 1 m 18 s · 11.18 · ventet 18 s på deg · 1 bakgrunnsagent kjører». */
+    /** The turn foot (U30, U65): "Worked 1 m 18 s · 11.18 · waited 18 s for you · 1 background agent running". */
     fun foot(turn: Turn, zone: ZoneId = ZoneId.systemDefault()): String {
         val parts = mutableListOf<String>()
         when {
-            turn.live -> parts += "Jobber…"
-            turn.outcome == TurnOutcome.ABORTED -> parts += "Avbrutt"
-            turn.outcome == TurnOutcome.FAILED -> parts += "Feilet"
+            turn.live -> parts += "Working…"
+            turn.outcome == TurnOutcome.ABORTED -> parts += "Stopped"
+            turn.outcome == TurnOutcome.FAILED -> parts += "Failed"
         }
-        if (!turn.live) turn.workedMs?.let { parts += "Jobbet " + duration(it) }
+        if (!turn.live) turn.workedMs?.let { parts += "Worked " + duration(it) }
         clock(turn.endedAt ?: turn.startedAt, zone)?.let { parts += it }
-        turn.waitedMs?.takeIf { it > 10_000 }?.let { parts += "ventet " + duration(it) + " på deg" }
-        turn.backgroundRunning?.takeIf { it > 0 }?.let { parts += "$it " + n(it, "bakgrunnsagent kjører", "bakgrunnsagenter kjører") }
+        turn.waitedMs?.takeIf { it > 10_000 }?.let { parts += "waited " + duration(it) + " for you" }
+        turn.backgroundRunning?.takeIf { it > 0 }?.let { parts += "$it " + n(it, "background agent running", "background agents running") }
         return parts.joinToString(" · ")
     }
 
-    /** «Opprettet/Endret/Slettet». */
+    /** Created, Edited or Deleted. */
     fun changeVerb(op: no.nyta.gjetrlive.core.ChangeOp): String = when (op) {
-        no.nyta.gjetrlive.core.ChangeOp.CREATED -> "Opprettet"
-        no.nyta.gjetrlive.core.ChangeOp.EDITED -> "Endret"
-        no.nyta.gjetrlive.core.ChangeOp.DELETED -> "Slettet"
+        no.nyta.gjetrlive.core.ChangeOp.CREATED -> "Created"
+        no.nyta.gjetrlive.core.ChangeOp.EDITED -> "Edited"
+        no.nyta.gjetrlive.core.ChangeOp.DELETED -> "Deleted"
     }
 
-    /** Tokens short: 950 → «950», 23 400 → «23k», 1 000 000 → «1M». */
+    /** Tokens short: 950 → "950", 23 400 → "23k", 1 000 000 → "1M". */
     fun tokens(n: Long): String = when {
         n >= 1_000_000 -> trim(n / 1_000_000.0) + "M"
         n >= 1_000 -> (n / 1000).toString() + "k"
@@ -214,7 +214,7 @@ object Words {
         return if (line.length > max) line.take(max - 1).trimEnd() + "…" else line
     }
 
-    /** Markdown as plain text for «Kopier som tekst»: markers out, words in. */
+    /** Markdown as plain text for "Copy as text": markers out, words in. */
     fun plain(md: String): String = md.lineSequence().joinToString("\n") { raw ->
         raw.replace(Regex("^\\s{0,3}#{1,6}\\s+"), "")
             .replace(Regex("^(\\s*)[-*+]\\s+\\[( |x|X)]\\s+"), "$1")
@@ -227,7 +227,7 @@ object Words {
     }.replace(Regex("(?m)^```.*$\\n?"), "")
 }
 
-/** Folding long text (Ovis O4, O5, O6): what to show, and whether «Vis alle» has anything to add. */
+/** Folding long text (Ovis O4, O5, O6): what to show, and whether "Show all" has anything to add. */
 object Fold {
     const val PROMPT_LINES = 12
     const val PROMPT_CHARS = 900

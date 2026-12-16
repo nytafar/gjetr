@@ -73,7 +73,7 @@ class CrossTest {
     }
 
     /**
-     * Design 06: the fake host's slow line answers after 20 s. With «Parker samtalen etter» at 10 s the
+     * Design 06: the fake host's slow line answers after 20 s. With "Park the call after" at 10 s the
      * call parks, the answer wakes it, the client resumes with a new peer, and the answer is said on it.
      */
     @Test

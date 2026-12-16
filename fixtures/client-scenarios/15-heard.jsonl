@@ -1,5 +1,5 @@
 {"out": {"v": 1, "t": "hello", "protocols": [1], "app": "$any"}}
-{"in": {"v": 1, "t": "welcome", "protocol": 1, "host": {"id": "h1", "name": "oma", "version": "0.1.0"}, "mediaPlan": {"kind": "webrtc", "dataChannels": ["oai-events"]}, "limits": {"linkGraceMs": 30000}, "snapshot": {"lines": [{"id": "cos", "kind": "cos", "title": "Chief of Staff", "state": "idle", "unheard": 2, "pinned": true, "activity": "idle"}, {"id": "echo", "kind": "test", "title": "Echo", "state": "idle", "unheard": 0}], "calls": []}}}
+{"in": {"v": 1, "t": "welcome", "protocol": 1, "host": {"id": "h1", "name": "desktop", "version": "0.1.0"}, "mediaPlan": {"kind": "webrtc", "dataChannels": ["oai-events"]}, "limits": {"linkGraceMs": 30000}, "snapshot": {"lines": [{"id": "cos", "kind": "cos", "title": "Chief of Staff", "state": "idle", "unheard": 2, "pinned": true, "activity": "idle"}, {"id": "echo", "kind": "test", "title": "Echo", "state": "idle", "unheard": 0}], "calls": []}}}
 {"state": {"link": "up", "lines": [{"id": "cos", "unheard": 2, "pinned": true}, {"id": "echo", "unheard": 0}]}}
 {"do": {"markHeard": {"line": "cos", "delegationIds": ["d-1", "d-2"]}}}
 {"out": {"v": 1, "t": "line.heard", "lineId": "cos", "delegationIds": ["d-1", "d-2"]}}

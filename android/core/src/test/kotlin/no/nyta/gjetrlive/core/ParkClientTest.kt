@@ -24,7 +24,7 @@ import org.junit.Test
 class ParkClientTest {
     private val welcome = HostMessage.Welcome(
         protocol = 1,
-        host = HostInfo("h", "lasse-x1", "0"),
+        host = HostInfo("h", "laptop", "0"),
         mediaPlan = MediaPlan(MediaKind.WEBRTC, listOf("oai-events")),
         limits = Limits(30_000),
         snapshot = Snapshot(emptyList(), emptyList()),
@@ -292,16 +292,16 @@ class ParkClientTest {
     fun `the call knows which handoffs the agent is working on, and when someone last spoke (issue 9)`() = runTest {
         val r = rig()
         fun ev(line: String, e: LineEvent) = r.conn.deliver(HostMessage.Event("2026-12-14T00:00:00Z", line, null, e))
-        ev("cos", LineEvent.Transcript(Role.USER, "sjekk testene", final = true))
+        ev("cos", LineEvent.Transcript(Role.USER, "check the tests", final = true))
         runCurrent()
         val spoke = r.call?.spokeAt
         assertTrue(spoke != null)
-        ev("cos", LineEvent.Delegation("d1", DelegationState.SENT, "sjekk testene"))
+        ev("cos", LineEvent.Delegation("d1", DelegationState.SENT, "check the tests"))
         ev("cos", LineEvent.Delegation("d2", DelegationState.WORKING))
         ev("other", LineEvent.Delegation("d3", DelegationState.SENT))
         runCurrent()
         assertEquals(setOf("d1", "d2"), r.call?.working)
-        ev("cos", LineEvent.Delegation("d1", DelegationState.DONE, "grønt"))
+        ev("cos", LineEvent.Delegation("d1", DelegationState.DONE, "green"))
         ev("cos", LineEvent.Delegation("d2", DelegationState.FAILED, "nei"))
         runCurrent()
         assertEquals(emptySet<String>(), r.call?.working)

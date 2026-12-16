@@ -148,7 +148,7 @@ describe('cosTargets', () => {
 
 	it('cancels a running turn with turn/interrupt', async () => {
 		const { fake, cos } = await setup({ turnDelayMs: 5000 });
-		const run = collect(cos.delegate('cos', { id: 'd1', text: 'lang jobb' }));
+		const run = collect(cos.delegate('cos', { id: 'd1', text: 'long job' }));
 		await new Promise((r) => setTimeout(r, 30));
 		expect(cos.busy).toBe(true);
 		await cos.cancel('cos', 'd1');

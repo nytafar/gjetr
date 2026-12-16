@@ -39,7 +39,7 @@ fun liveCaption(call: CallView, captions: List<Caption>): Caption? = captions.la
 /** The strip leads to the call's line when the middle shows something else (an arrow, and a tap goes there). */
 fun voiceElsewhere(call: CallView, focused: LineInfo?): Boolean = focused?.id != call.lineId
 
-/** The bar's pill: how many need Lasse (blocked, errors among them) and how many finished unseen. */
+/** The bar's pill: how many need the user (blocked, errors among them) and how many finished unseen. */
 data class WaitCounts(val blocked: Int, val done: Int) {
     val any: Boolean get() = blocked > 0 || done > 0
 }

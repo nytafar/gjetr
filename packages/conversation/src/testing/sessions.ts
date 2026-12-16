@@ -33,7 +33,7 @@ const pick = (cur: string | null, opts: string[], enabled: boolean, why?: string
 	enabled,
 	...(why ? { why } : {}),
 });
-const PHASE3 = 'Endres i fase 3';
+const PHASE3 = 'Not changeable from here yet';
 export const claudeInfo = (title = 'Fix the parser'): SessionInfo => ({
 	agent: 'claude-code',
 	agentVersion: '2.1.318',
