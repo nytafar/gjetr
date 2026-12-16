@@ -64,7 +64,7 @@ class UsageTest {
     }
 
     @Test
-    fun `a value this client does not know reads as unknown, unavailable, or a blockedBy to drop`() {
+    fun `a value this client does not know reads as unknown, unavailable, or a blockedBy to drop`() = runTest {
         val text = protocol("host.usage")
             .replaceFirst("\"state\": \"ok\"", "\"state\": \"paused\"")
             .replace("\"blockedBy\": \"limit\"", "\"blockedBy\": \"policy\"")
@@ -73,9 +73,14 @@ class UsageTest {
         assertEquals(UsageState.UNKNOWN, m.accounts[0].state)
         assertEquals(BlockedBy.UNKNOWN, m.accounts[2].blockedBy)
         assertEquals(FailKind.UNAVAILABLE, m.accounts[4].failing!!.kind)
-        val view = usageView(StoredUsage(host = StoredHost("h", "desktop"), receivedAt = received, body = m.body), drawn, ZoneOffset.UTC, java.util.Locale.ENGLISH)
+        val shelf = shelf(tempDir(), received)
+        runCurrent()
+        shelf.accept(host, m.body)
+        val view = shelf.view.value
+        assertEquals(AccountViewState.UNKNOWN, view.accounts[0].state)
         assertNull(view.accounts[2].blockedBy)
         assertEquals("Blocked · usable 15:40", view.accounts[2].notes.first().text)
+        assertEquals("unavailable", view.accounts[4].failing!!.kind)
     }
 
     // ---------- the shelf ----------
@@ -132,7 +137,7 @@ class UsageTest {
     }
 
     @Test
-    fun `the view ticks once a minute while somebody collects it, and not otherwise`() = runTest {
+    fun `the view is judged again when somebody starts to collect it, then once a minute, and not otherwise`() = runTest {
         val shelf = shelf(tempDir(), received)
         runCurrent()
         shelf.accept(host, body("host.usage"))
@@ -143,10 +148,11 @@ class UsageTest {
         val seen = mutableListOf<UsageAge>()
         backgroundScope.launch { shelf.view.collect { seen.add(it.age) } }
         runCurrent()
-        advanceTimeBy(min + 1)
+        assertEquals(UsageAge.AGING, shelf.view.value.age) // at once, not a minute later
+        advanceTimeBy(100 * min)
         runCurrent()
-        assertEquals(UsageAge.AGING, shelf.view.value.age)
-        assertEquals(listOf(UsageAge.FRESH, UsageAge.AGING), seen)
+        assertEquals(UsageAge.OLD, shelf.view.value.age)
+        assertEquals(listOf(UsageAge.FRESH, UsageAge.AGING, UsageAge.OLD), seen.distinct())
     }
 
     @Test

@@ -135,7 +135,8 @@ data class AccountView(
     val id: String,
     val provider: String,
     val label: String,
-    val plan: String?,
+    /** '' when the host does not know it. */
+    val plan: String,
     val running: Int,
     val isDefault: Boolean,
     /** Agents run on it, or it is the host's default login. */
@@ -219,9 +220,10 @@ class UsageShelf(
         }
         scope.launch {
             mutable.subscriptionCount.map { it > 0 }.distinctUntilChanged().collectLatest { watched ->
+                // At once when somebody starts to look (the app may come back hours after the last body), then each minute.
                 while (watched) {
-                    clock.sleep(TICK_MS)
                     publish()
+                    clock.sleep(TICK_MS)
                 }
             }
         }
@@ -414,7 +416,7 @@ private fun accountView(a: UsageAccount, now: Long, clocks: Clocks, host: (Strin
         id = a.id,
         provider = a.provider.wire,
         label = a.label,
-        plan = a.plan,
+        plan = a.plan ?: "",
         running = a.running,
         isDefault = a.isDefault == true,
         inUse = a.running > 0 || a.isDefault == true,

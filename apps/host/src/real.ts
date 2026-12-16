@@ -105,7 +105,7 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 		log,
 	});
 	// Usage (design 10): outside the hc branch, since it needs none of it.
-	const usage = await hostUsage({ state, clock: systemClock, server: () => current, log });
+	const usage = await hostUsage({ state, clock: systemClock, codexBin: cfg.codex.bin, server: () => current, log });
 	// herdr, when hc is installed: one `hc connect` for the terminals' state (lines `hc:<terminal>`,
 	// the workspace, terminal streams, seen and pinned).
 	let targets: Targets = cos;

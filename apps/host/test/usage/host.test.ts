@@ -110,6 +110,9 @@ describe('agentAccounts (Term.account, SessionInfo.account)', () => {
 		watchers.forEach((w) => w());
 		expect(touched).toBeGreaterThan(before);
 		expect(session.of(undefined, true)).toBe('acc-codex-2');
+		// The host's codex is a wrapper with a home of its own: CoS has no account rather than a guessed one.
+		const unknownHome = agentAccounts(usage, logins, null, fakeClock(T0));
+		expect(unknownHome.session.of(undefined, true)).toBeUndefined();
 	});
 });
 

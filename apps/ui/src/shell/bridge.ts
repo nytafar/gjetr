@@ -127,7 +127,8 @@ export interface UsageAccountView {
 	id: string;
 	provider: 'claude' | 'codex';
 	label: string;
-	plan: string | null;
+	/** '' when the host does not know it. */
+	plan: string;
 	running: number;
 	isDefault: boolean;
 	inUse: boolean;
