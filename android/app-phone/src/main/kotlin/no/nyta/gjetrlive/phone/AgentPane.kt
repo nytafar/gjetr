@@ -1,7 +1,6 @@
 // An agent in the middle (spec 04, ch. 2; spec 05, 6.1): two views of the same tab, the native view and Terminal.
 // The native view is the default when the host offers it (`Term.session`); otherwise Terminal shows and the native view is grey
-// with the host's reason (`Term.sessionWhy`). Switching keeps the reading place and the draft (both in
-// SessionMemory).
+// with the host's reason (`Term.sessionWhy`). The native view is the plugin's, in a WebView (hybrid/WebSessionPane.kt).
 package no.nyta.gjetrlive.phone
 
 import androidx.compose.foundation.layout.Column
@@ -26,8 +25,6 @@ import no.nyta.gjetrlive.core.ClientState
 import no.nyta.gjetrlive.core.Feature
 import no.nyta.gjetrlive.core.Term
 import no.nyta.gjetrlive.phone.hybrid.WebSessionPane
-import no.nyta.gjetrlive.phone.session.AgentTab
-import no.nyta.gjetrlive.phone.session.SessionPane
 
 /**
  * Which view [term] shows: the reader's pick, else [default] (Settings → Views, per agent type; the native view unless
@@ -48,13 +45,10 @@ fun AgentPane(
     state: ClientState,
     addr: String?,
     lineId: String?,
-    tocOpen: Boolean,
-    onTocClose: () -> Unit,
     /** Classic shows the native view and Terminal as two buttons here; the new frame has one icon in its top bar instead. */
     tabButtons: Boolean = true,
 ) {
-    val memory = LocalContext.current.graph.okt
-    val viewEngine by LocalContext.current.graph.settings.viewEngine.collectAsState()
+    val memory = LocalContext.current.graph.tabs
     val ui by LocalContext.current.graph.settings.ui.collectAsState()
     val term = addr?.let { state.workspace?.term(it) }
     val sessionFeature = Feature.SESSION.wire in state.hostFeatures
@@ -80,13 +74,8 @@ fun AgentPane(
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 16.dp))
             }
         }
-        if (tab == AgentTab.SESSION && addr != null && viewEngine == NativeViewEngine.WEB) {
+        if (tab == AgentTab.SESSION && addr != null) {
             WebSessionPane(client, state, addr, onOpenTerminal = { memory.setTab(addr, AgentTab.TERMINAL) })
-        } else if (tab == AgentTab.SESSION && addr != null) {
-            SessionPane(
-                client, state, addr, lineId ?: term?.lineId, memory, tocOpen, onTocClose,
-                onOpenTerminal = { memory.setTab(addr, AgentTab.TERMINAL) },
-            )
         } else {
             TerminalPane(client, state, addr, lineId)
         }

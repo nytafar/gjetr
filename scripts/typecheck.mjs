@@ -4,6 +4,9 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = new URL('..', import.meta.url).pathname;
+// The plugin's packages (packages/plugin): their declarations must exist before anything that imports them is checked.
+const { buildPlugin } = await import('../packages/plugin/build.mjs');
+if (existsSync(join(root, 'vendor/obsidian-herdr/src/packages'))) await buildPlugin();
 const tsc = join(root, 'node_modules/.bin/tsc');
 let failed = false;
 for (const group of ['packages', 'apps']) {

@@ -40,7 +40,6 @@ fun rememberShellFeed(state: ClientState, current: String?): ShellFeed {
     val settings = context.graph.settings
     val ui by settings.ui.collectAsState()
     val machine by settings.machine.collectAsState()
-    val viewEngine by settings.viewEngine.collectAsState()
     val notify by settings.notify.collectAsState()
     val muteUntil by settings.muteUntil.collectAsState()
     val dark = ui.dark(isSystemInDarkTheme())
@@ -60,8 +59,8 @@ fun rememberShellFeed(state: ClientState, current: String?): ShellFeed {
     val world = remember(state.link, state.host, state.lines, state.workspace, current, tick, usage) {
         ShellCodec.world(state, System.currentTimeMillis(), current, usage)
     }
-    val prefs = remember(ui, machine, viewEngine, dark, notify, muteUntil, tick, resumed) {
-        ShellCodec.prefs(ui, machine, viewEngine, dark, BuildConfig.VERSION_NAME, notify, muteUntil, deviceNotify(context), System.currentTimeMillis())
+    val prefs = remember(ui, machine, dark, notify, muteUntil, tick, resumed) {
+        ShellCodec.prefs(ui, machine, dark, BuildConfig.VERSION_NAME, notify, muteUntil, deviceNotify(context), System.currentTimeMillis())
     }
     return ShellFeed(world, prefs)
 }

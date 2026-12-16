@@ -36,7 +36,6 @@ export function prefValue(prefs: PrefsMessage, name: string): string | undefined
 		case 'termFont':
 		case 'railKeys':
 		case 'interface':
-		case 'viewEngine':
 		case 'usageSide':
 		case 'usageDock':
 		case 'usageNote':
@@ -71,7 +70,6 @@ export function setMessage(name: string, value: string): Extract<ShellPageMessag
 		case 'viewClaude':
 		case 'viewCodex':
 		case 'interface':
-		case 'viewEngine':
 		case 'usageSide':
 		case 'usageDock':
 		case 'usageNote':

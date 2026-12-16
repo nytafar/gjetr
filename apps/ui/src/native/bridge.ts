@@ -34,15 +34,20 @@ export type AppMessage =
 	| { v: 1; t: 'reply'; id: string; ok: true; answered?: SessionAnswered }
 	| { v: 1; t: 'reply'; id: string; ok: false; code: string; message: string };
 
+/** What `session.queue` takes (protocol v1). */
+export type QueueAction = 'edit' | 'discard' | 'send-now' | 'retry' | 'send-anyway';
+
 /** Page → app. */
 export type PageMessage =
 	| { v: 1; t: 'ready' }
 	/** The page lost the rev chain: send the session as the app holds it now. */
 	| { v: 1; t: 'resync' }
-	| { v: 1; t: 'prompt'; id: string; promptId: string; text: string; when: 'now' | 'steer' }
+	/** `queue`: held in the host's queue, sent when the agent is at rest (ADR-0010). */
+	| { v: 1; t: 'prompt'; id: string; promptId: string; text: string; when: 'now' | 'steer' | 'queue' }
 	| { v: 1; t: 'answer'; id: string; requestId: string; answer: WaitingAnswer }
 	| { v: 1; t: 'interrupt'; id: string }
-	| { v: 1; t: 'queue'; id: string; promptId: string; action: 'retry' | 'send-anyway' }
+	/** An action on a row of the host's queue, or on a prompt of this page's that was not confirmed. */
+	| { v: 1; t: 'queue'; id: string; promptId: string; action: QueueAction }
 	| { v: 1; t: 'setting'; id: string; setting: 'model' | 'effort' | 'mode'; value: string }
 	| { v: 1; t: 'earlier'; id: string }
 	/** "Open in terminal": the app switches this agent to its terminal. */

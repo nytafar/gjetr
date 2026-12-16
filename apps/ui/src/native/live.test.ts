@@ -3,10 +3,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CLAUDE_FORMAT } from '@plugin/agents/claude/format';
 import { CODEX_VOCABULARY } from '@plugin/agents/codex/vocabulary';
-import { PromptHeldBack } from '@plugin/native/promptSender';
 import type { SessionChange } from '@plugin/native/sessionModel';
 import { BridgeClient, parseAppMessage, type AppMessage, type BridgePort, type PageMessage } from './bridge';
-import { LiveSenders, LiveSession } from './live';
+import { HostQueue, LiveSenders, LiveSession } from './live';
 import { frames, sessionCase } from './testing/fixtures';
 
 const BRIDGE = join(import.meta.dirname, '../../../../fixtures/bridge');
@@ -45,6 +44,101 @@ function setup(name: string, attention: 'idle' | 'working' | 'blocked' | 'done' 
 	app.send({ v: 1, t: 'frame', msg: open });
 	return { app, model, bridge, senders, changes, open, script };
 }
+
+/** The host's rows as the next patch carries them. */
+const rowsPatch = (open: { sessionKey: string; rev: number }, n: number, rows: Array<{ promptId: string; text: string; state: string; error?: string }>): AppMessage =>
+	({ v: 1, t: 'frame', msg: { v: 1, t: 'session.patch', sessionKey: open.sessionKey, rev: open.rev + n, rows: rows.map((r) => ({ ...r, at: '2026-12-14T00:00:00Z' })) } }) as AppMessage;
+const settle = async () => {
+	for (let i = 0; i < 10; i++) await Promise.resolve();
+};
+
+describe('HostQueue: the host’s queue as the plugin’s view knows one', () => {
+	function queued(attention: 'idle' | 'working' | 'blocked' = 'working') {
+		const s = setup('claude-working', attention);
+		const notices: string[] = [];
+		const queue = new HostQueue(s.bridge, s.model, s.senders, (m) => notices.push(m));
+		let drawn = 0;
+		queue.on(() => drawn++);
+		return { ...s, queue, notices, drawn: () => drawn };
+	}
+
+	it('holds while the agent works, and behind rows already waiting', () => {
+		const { queue, app, open } = queued();
+		expect(queue.holds('working')).toBe(true);
+		expect(queue.holds('idle')).toBe(false);
+		app.send(rowsPatch(open, 1, [{ promptId: 'a', text: 'one', state: 'queued' }]));
+		expect(queue.holds('idle')).toBe(true);
+		expect(queue.holds('unknown')).toBe(false);
+	});
+
+	it('queues on the host and shows the row at once, then the host’s', async () => {
+		const { queue, app, open, drawn } = queued();
+		const row = queue.add('after this turn');
+		expect(app.posted.at(-1)).toMatchObject({ t: 'prompt', promptId: row.id, text: 'after this turn', when: 'queue' });
+		expect(queue.rows.map((r) => r.text)).toEqual(['after this turn']);
+		await settle();
+		const before = drawn();
+		app.send(rowsPatch(open, 1, [{ promptId: row.id, text: 'after this turn', state: 'queued' }]));
+		expect(drawn()).toBeGreaterThan(before);
+		expect(queue.rows).toEqual([{ id: row.id, text: 'after this turn', images: [], sending: false, error: null }]);
+	});
+
+	it('shows rows other devices queued, with the host’s word on each', () => {
+		const { queue, app, open } = queued();
+		app.send(rowsPatch(open, 1, [
+			{ promptId: 'a', text: 'one', state: 'queued' },
+			{ promptId: 'b', text: 'two', state: 'failed', error: 'the core is not connected' },
+			{ promptId: 'c', text: 'three', state: 'unconfirmed', error: 'The agent has not confirmed it got this prompt.' },
+			{ promptId: 'd', text: 'typed elsewhere', state: 'sent' },
+			{ promptId: 'e', text: 'held by Claude', state: 'in-agent' },
+		]));
+		expect(queue.rows.map((r) => [r.id, r.error, r.unconfirmed])).toEqual([
+			['a', null, undefined],
+			['b', 'the core is not connected', undefined],
+			['c', 'The agent has not confirmed it got this prompt.', 'c'],
+		]);
+	});
+
+	it('edits, discards and sends now through the host', async () => {
+		const { queue, app, open } = queued();
+		app.send(rowsPatch(open, 1, [{ promptId: 'a', text: 'one', state: 'queued' }, { promptId: 'b', text: 'two', state: 'queued' }, { promptId: 'c', text: 'three', state: 'unconfirmed' }]));
+		expect(queue.take('a')).toMatchObject({ id: 'a', text: 'one' });
+		expect(app.posted.at(-1)).toMatchObject({ t: 'queue', promptId: 'a', action: 'edit' });
+		// Gone here at once, before the host's rows say so.
+		expect(queue.rows.map((r) => r.id)).toEqual(['b', 'c']);
+		expect(queue.discard('b')).toBe(true);
+		expect(app.posted.at(-1)).toMatchObject({ t: 'queue', promptId: 'b', action: 'discard' });
+		await queue.sendNow('c');
+		expect(app.posted.at(-1)).toMatchObject({ t: 'queue', promptId: 'c', action: 'send-anyway' });
+		app.send(rowsPatch(open, 2, [{ promptId: 'z', text: 'last', state: 'queued' }]));
+		await queue.sendNow('z');
+		expect(app.posted.at(-1)).toMatchObject({ t: 'queue', promptId: 'z', action: 'send-now' });
+	});
+
+	it('keeps a prompt the host could not take, says why, and queues it again on Send now', async () => {
+		const { queue, app, notices } = queued();
+		app.answer = (m) => ({ v: 1, t: 'reply', id: m.id, ok: false, code: 'unsupported', message: 'no queue' });
+		const row = queue.add('keep me');
+		await settle();
+		expect(queue.rows).toMatchObject([{ id: row.id, text: 'keep me', sending: false, error: 'The host cannot do this from the phone yet.' }]);
+		expect(notices).toHaveLength(1);
+		app.answer = (m) => ({ v: 1, t: 'reply', id: m.id, ok: true });
+		await queue.sendNow(row.id);
+		expect(app.posted.at(-1)).toMatchObject({ t: 'prompt', promptId: row.id, when: 'queue' });
+		expect(queue.rows).toMatchObject([{ id: row.id, error: null }]);
+	});
+
+	it('says when the host refuses Send now, and nothing when the row was already gone', async () => {
+		const { queue, app, open, notices } = queued('blocked');
+		app.send(rowsPatch(open, 1, [{ promptId: 'a', text: 'one', state: 'queued' }]));
+		app.answer = (m) => ({ v: 1, t: 'reply', id: m.id, ok: false, code: 'blocked', message: 'x' });
+		await queue.sendNow('a');
+		expect(notices).toEqual(['Could not send the queued prompt (The agent is waiting for an answer first.)']);
+		app.answer = (m) => ({ v: 1, t: 'reply', id: m.id, ok: false, code: 'stale', message: 'x' });
+		await queue.sendNow('a');
+		expect(notices).toHaveLength(1);
+	});
+});
 
 describe('LiveSession', () => {
 	it('holds the host’s session in the plugin’s terms and says what moved', () => {
@@ -107,10 +201,9 @@ describe('LiveSenders', () => {
 		expect(busy.app.posted.at(-1)).toMatchObject({ t: 'prompt', when: 'steer' });
 	});
 
-	it('holds a queued row back when the host says the agent is busy', async () => {
+	it('refuses a prompt in the host’s words when the agent is busy', async () => {
 		const { app, senders } = setup('claude-working', 'idle');
 		app.answer = (m) => ({ v: 1, t: 'reply', id: m.id, ok: false, code: 'busy', message: 'Agenten jobber' });
-		await expect(senders.send('t6', 'queued', undefined, { held: true })).rejects.toBeInstanceOf(PromptHeldBack);
 		await expect(senders.send('t6', 'typed')).rejects.toThrow('The agent is busy.');
 	});
 

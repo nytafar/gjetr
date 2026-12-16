@@ -33,7 +33,6 @@ import no.nyta.gjetrlive.core.Term
 import no.nyta.gjetrlive.core.TermAttention
 import no.nyta.gjetrlive.core.UsageView
 import no.nyta.gjetrlive.phone.Center
-import no.nyta.gjetrlive.phone.NativeViewEngine
 import no.nyta.gjetrlive.phone.UiPrefs
 import no.nyta.gjetrlive.phone.notify.AlertGate
 import no.nyta.gjetrlive.phone.notify.NotifyPrefs
@@ -191,7 +190,6 @@ object ShellCodec {
     fun prefs(
         ui: UiPrefs,
         machine: String?,
-        viewEngine: NativeViewEngine,
         dark: Boolean,
         version: String,
         notify: NotifyPrefs = NotifyPrefs(),
@@ -222,7 +220,7 @@ object ShellCodec {
         put("usageWhich", ui.usageWhich.wire)
         val muted = muteUntil?.takeIf { it > now }
         put("notify", !AlertGate.silenced(ui.notifications, muted, now))
-        put("viewEngine", if (viewEngine == NativeViewEngine.WEB) "web" else "classic")
+        // The pages' settings still read this; the native view is the plugin's in a WebView and nothing else.
         put("version", version)
         for ((name, value) in notify.wires()) {
             if (name == "lock") put(name, value) else put(name, value.toBooleanStrict())

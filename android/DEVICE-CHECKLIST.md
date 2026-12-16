@@ -177,25 +177,9 @@ Ghostty vs termlib (Settings → Terminalmotor; same live Claude Code session, c
 Needs the host from `herdr-client-host-2` with a Claude Code agent (session hook installed) and a managed
 Codex agent on the host's machine.
 
-The native view
+The native view (the plugin's, in a WebView; its own checks are under "Native view" below)
 - [ ] **Default tab**: a Claude agent with the hook and a managed Codex open on the native view; a plain Codex or a
       Claude without the hook opens on Terminal, with the native view grey and the host's reason under the tabs.
-- [ ] **Return and send** (U93-U94): Return makes a new line with Gboard and SwiftKey; Ctrl+Enter and the
-      Send button send with a physical keyboard; the keyboard stays up after Send.
-- [ ] **Following** (U51): open and close the keyboard while an answer streams; following stays on and
-      "↓ New messages" doesn't show up by itself. Drag up: following stops and the button counts new rows.
-- [ ] **Horizontal scroll** in code, tables and diffs (O16, 04 §10): a sideways drag in a code block
-      doesn't swallow vertical swipes and doesn't open a drawer; the edge swipe still opens the drawers.
-- [ ] **Performance** (§6.8): JankStats or Macrobenchmark scrolling a 50-turn session; first draw of a
-      large snapshot; battery for 15 min with the native view open on a busy agent.
-- [ ] **Reading place** (U53): The native view → Terminal → the native view, a drawer open and closed, and screen off and on all
-      come back to the same row with the draft intact.
-- [ ] **Markdown** on real Claude answers: long tables, nested lists, GitHub alerts, code blocks with very
-      long lines, links (Custom Tabs) and paths (copied with "Path copied").
-- [ ] **Diffs** are readable at 400 px width, folded per file, colours on light and dark theme.
-- [ ] **TalkBack**: the waiting card, the status icons, the group sentence, "Working…" announced politely.
-- [ ] **Load earlier turns** keeps the row you were reading at the same place.
-- [ ] **Innhold** (≣) jumps to a turn and a heading.
 - [ ] **Codex approval from the card**: Allow, Deny and "Allow for this session" (when offered) reach Codex;
       the card shows "Sent: …" and goes when Codex moves on.
 
@@ -263,48 +247,10 @@ Staying parked (13 Dec 13:14:50: a parked call ended "hangup" 12 s after parking
       back; it still wakes (the mic does not go deaf after its 20 s hand-over limit).
 - [ ] **Old host**: against a host without `park`, nothing changes (no setting shown, never parks).
 
-## Hybrid preview (F0, design 07)
+## Native view (F2)
 
-Settings → Hybrid preview → Open hybrid preview. The middle is the Gjetr plugin's native view in a WebView
-(a made-up session, twelve rounds long, no host); the right drawer is the agents panel (variant A) as web
-content in a native drawer. Nothing here reaches an agent. The outcome is a go or stop for each of the two:
-the native view in a WebView, and lists as web content in the drawers.
-
-Native view
-- [ ] **Prompt box with the keyboard**: tap the prompt box; the keyboard comes up and the box sits right
-      above it, nothing hidden behind the keyboard. Close the keyboard; the box goes back to the bottom.
-- [ ] **Send keeps the keyboard up**: type something and tap Send (a toast-like notice "Sent: …" in the
-      page); the keyboard stays up and the box keeps focus.
-- [ ] **Return is a new line**: Return on the keyboard adds a line in the box, it does not send.
-- [ ] **Scrolling a long session**: fling up and down through the whole session; smooth, no blank tiles,
-      no jumps when it settles. Code blocks and the table scroll sideways on their own.
-- [ ] **Text selection and copy**: long-press a word in an answer, drag the handles, Copy; paste it in the
-      prompt box. The copy buttons under a turn work too.
-- [ ] **Back gesture**: back with the drawer closed leaves the preview to Settings; with the keyboard up
-      the first back closes the keyboard.
-- [ ] **Insets**: the page clears the status bar, the notch/camera cut-out and the gesture line; in
-      landscape too. The bars' background matches the page.
-- [ ] **System font size**: set the system font size larger (Settings → Display), reopen the preview; the
-      page's text follows it, and the prompt box and buttons still fit.
-
-Lists as web content (the agents drawer)
-- [ ] **Swipe in**: from the right edge (or the handle there) drag left; the drawer follows the finger and
-      settles open when let go past half or flung. A drag that starts on the page's middle does not open it.
-- [ ] **Swipe out**: over the open drawer drag right; the drawer follows and closes. The page does not
-      scroll or select text while the drawer moves, and a vertical drag never moves the drawer.
-- [ ] **Scrolling the list**: fling the list up and down in the open drawer; smooth, with no drawer jitter.
-      The machine chips and the four view buttons respond to taps.
-- [ ] **First frame**: the first time the drawer slides in, its list is already drawn (no white or empty
-      panel, no pop-in). About 4 s after opening the preview a toast gives the time to first paint for both
-      pages; note the numbers.
-- [ ] **Closing otherwise**: a tap on the dimmed strip left of the drawer closes it; so does back.
-- [ ] **Edge versus system back**: with gesture navigation, a swipe from the very edge at the handle's
-      height opens the drawer; elsewhere on the edge it may be the system's back (it leaves the preview).
-
-## Native view on the web engine (F2)
-
-Settings → Native view engine → Web (preview). Classic is the default and stays the app's own view; switch
-back to it to compare. Use one Claude Code agent with its session hook and one managed Codex agent.
+The native view is the Gjetr plugin's, in a WebView; the app's own Compose view and the choice between
+them are gone (F5). Use one Claude Code agent with its session hook and one managed Codex agent.
 Headless Chromium has run the same bundle against recorded host frames (`node apps/ui/live.mjs`); what
 follows is what only a phone and a live host can show.
 
@@ -318,14 +264,21 @@ Opening and following
 - [ ] **Earlier turns**: in a long session scroll to the top; "Load earlier" (or the bar there) brings 20
       older turns above, and the place you read stays put.
 - [ ] **Theme and font size**: the view follows the system's dark/light theme and font size.
-- [ ] **Looked at**: while the view is open the agent counts as seen (its unread mark in the drawer clears),
-      as with Classic.
+- [ ] **Looked at**: while the view is open the agent counts as seen (its unread mark in the drawer clears).
 
 Sending
 - [ ] **Prompt, idle agent**: type a prompt, send. It shows as sent, and the agent's turn starts.
 - [ ] **Prompt while working**: send one while the agent works. It waits in the queue row under the turns
       ("Queued for the next turn"); when the turn ends it goes by itself. Send now on the row steers the
-      running turn instead; Discard drops it.
+      running turn instead; Edit puts it back in the box; Discard drops it.
+- [ ] **The queue is the host's**: queue a prompt while the agent works, then turn the screen off. When the
+      turn ends the prompt is sent all the same (the terminal on another machine shows it), and the row is
+      gone when the phone is opened again.
+- [ ] **Every device shows the same rows**: with a second device on the same session (the tablet, or
+      `gjetr-live` on another phone), a prompt queued on one shows on the other, and Discard on either
+      removes it on both.
+- [ ] **A restart keeps them**: queue a prompt, restart the host (`systemctl --user restart gjetr-live`),
+      and the row is back when the link returns; it goes when the turn ends.
 - [ ] **Stop**: while the agent works, the stop button interrupts it.
 - [ ] **Keyboard**: the prompt box stays above the keyboard; the turns are not hidden behind it.
 - [ ] **Model, effort, mode**: where the host offers a picker, the chip under the box opens it, and a pick

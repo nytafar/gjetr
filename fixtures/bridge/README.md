@@ -25,10 +25,10 @@ From the page (`page.*`):
 |---|---|
 | `ready` | The page listens. The app sends the state, the terminal and the session as one snapshot, then each frame. |
 | `resync` | The page saw a rev hole, or the reader asked to try again: the session as one snapshot again. |
-| `prompt` | Send `text` now, or steer the running turn (`when: steer`). Prompts that wait for the turn's end stay in the page. |
+| `prompt` | Send `text` now, steer the running turn (`when: steer`), or hold it in the host's queue until the turn ends (`when: queue`). |
 | `answer` | Answer the waiting request `requestId` (the protocol's `WaitingAnswer`). |
 | `interrupt` | Stop the agent. |
-| `queue` | `retry` or `send-anyway` on one of the host's prompt rows. |
+| `queue` | An action on one of the host's prompt rows: `edit` (take it back out), `discard`, `send-now`, `retry`, `send-anyway`. |
 | `setting` | Set the session's `model`, `effort` or `mode`. |
 | `earlier` | Fetch older turns; they arrive as a `frame` with a `session.page`. |
 | `terminal` | Open the terminal tab. No reply. |

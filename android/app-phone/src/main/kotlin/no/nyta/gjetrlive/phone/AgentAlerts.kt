@@ -45,8 +45,8 @@ import no.nyta.gjetrlive.phone.notify.Note
 import no.nyta.gjetrlive.phone.notify.NoteAction
 import no.nyta.gjetrlive.phone.notify.NoteState
 import no.nyta.gjetrlive.phone.notify.NoteTexts
-import no.nyta.gjetrlive.phone.session.AnswerResult
-import no.nyta.gjetrlive.phone.session.Words
+import no.nyta.gjetrlive.phone.notify.AnswerResult
+import no.nyta.gjetrlive.phone.notify.Words
 
 object AgentNotifications {
     const val NEEDS_CHANNEL = "gjetr_agent_waiting"

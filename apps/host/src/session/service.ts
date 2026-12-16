@@ -16,6 +16,8 @@ import {
 import type { SessionFeature } from '../herdr/front.ts';
 import type { TermExtras } from '../herdr/workspaceFeed.ts';
 import { readBindings, type ManagedBinding, type ManagedCodex } from './managed.ts';
+import { PromptHeldBack, PromptUnconfirmed } from '@gjetr-live/plugin/queue';
+import { HostQueues, type AgentStatus } from './queue.ts';
 import { ThreadConversation } from './thread.ts';
 import { TranscriptConversation } from './transcript.ts';
 import { claudeCard, codexCard, CODEX_MODES, codexReply, decidable, DECISION_TEXT, denyDecision, lastingDecision, recentTexts, sameWords, sessionInfo, summaryOf, type CodexModels, type CodexSent } from './view.ts';
@@ -123,6 +125,13 @@ export interface SessionDeps {
 	 * line runs on one now. The CoS line's session view is then that session, writable like any.
 	 */
 	cosSession?: () => ManagedBinding | null;
+	/**
+	 * Where the prompt queue is kept (ADR-0010): the host's state dir. Left out, the host has no queue and
+	 * `session.prompt{when: queue}` is refused.
+	 */
+	queueDir?: string;
+	/** How long a queued prompt handed over waits for its turn to start before the next may go (the plugin's default when left out). */
+	queueTurnGraceMs?: number;
 }
 
 export interface SessionAccounts {
@@ -220,6 +229,97 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		return t?.status?.state === 'working';
 	};
 
+	// ---------- the prompt queue (ADR-0010; ./queue.ts) ----------
+
+	/** What a session's queue is kept under: the agent, whatever session it is in now. Null: no queue (CoS). */
+	const queueAgent = (tg: Target): string | null =>
+		tg.via === 'transcript' ? tg.addr : tg.via === 'thread' || tg.via === 'draft' ? `codex:${tg.binding.bindingId}` : null;
+	const targetOfAgent = (agent: string): Exclude<Target, { via: 'none' }> | null => {
+		const b = agent.startsWith('codex:') ? bindings.get(agent.slice(6)) : undefined;
+		const addr = agent.startsWith('codex:') ? (b ? (b.tui ?? b.server) : null) : agent;
+		const t = addr ? d.herdr.terminal(addr) : undefined;
+		if (!t || t.state !== 'live') return null;
+		const tg = targetOf(t, bindings);
+		return tg.via !== 'none' && queueAgent(tg) === agent ? tg : null;
+	};
+	/** Agents whose queue holds rows: their session stays read, so the queue hears the turn end with no device connected. */
+	const queueHeld = new Set<string>();
+	const holdForQueue = (agent: string): void => {
+		const tg = targetOfAgent(agent);
+		if (!tg) return;
+		const s = ensure(tg.key, tg);
+		s.linger?.();
+		s.linger = null;
+	};
+	const queueStatus = (agent: string): AgentStatus => {
+		const tg = targetOfAgent(agent);
+		if (!tg || tg.via === 'cos') return 'unknown';
+		// A managed Codex with no thread yet: its first prompt starts one.
+		if (tg.via === 'draft') return 'idle';
+		if (tg.via === 'transcript') {
+			const st = d.herdr.terminal(tg.addr)?.status?.state;
+			return st === 'working' || st === 'idle' || st === 'done' || st === 'blocked' ? st : 'unknown';
+		}
+		const s = sessions.get(tg.key);
+		if (!s?.conv?.loaded) return 'unknown';
+		if (pendingOf(s)) return 'blocked';
+		return working(s) ? 'working' : 'idle';
+	};
+	const queue = d.queueDir === undefined ? null : new HostQueues({
+		dir: d.queueDir,
+		clock: d.clock,
+		log,
+		...(d.queueTurnGraceMs !== undefined ? { turnGraceMs: d.queueTurnGraceMs } : {}),
+		status: queueStatus,
+		hold(agent) {
+			queueHeld.add(agent);
+			holdForQueue(agent);
+			return () => {
+				queueHeld.delete(agent);
+				const tg = targetOfAgent(agent);
+				giveBack(tg ? (sessions.get(tg.key) ?? null) : null);
+			};
+		},
+		async send(agent, row, options) {
+			const tg = targetOfAgent(agent);
+			if (!tg) throw new Error('The agent is not running.');
+			const s = ensure(tg.key, tg);
+			s.linger?.();
+			s.linger = null;
+			try {
+				await ready(s);
+				// A held row starts a turn of its own; Send now joins the running one, or starts one at rest.
+				const when = options.held ? 'now' : working(s) ? 'steer' : 'now';
+				addRow(s, row.promptId, row.text, row.by ?? 'queue');
+				const r = await sendPrompt(s, row.text, row.promptId, when);
+				if (r.state === 'sent') return setRow(s, row.promptId, { state: 'sent' });
+				// Not sent, or not known to be: the queue keeps the row and says which.
+				s.rows = s.rows.filter((x) => x.promptId !== row.promptId);
+				schedule(s);
+				if (r.state === 'unconfirmed') throw new PromptUnconfirmed('The agent has not confirmed it got this prompt.', row.promptId);
+				if (options.held && (r.code === 'busy' || r.code === 'blocked' || /status[_ ]mismatch/i.test(r.error ?? ''))) throw new PromptHeldBack(r.error ?? 'The agent is not ready.');
+				throw new Error(r.error ?? 'Not sent.');
+			} finally {
+				giveBack(s);
+			}
+		},
+		delivered(agent, row) {
+			const tg = targetOfAgent(agent);
+			const s = tg ? sessions.get(tg.key) : undefined;
+			if (!s?.conv) return false;
+			if (s.conv instanceof ThreadConversation) return s.conv.state.codex.landed.has(`gjetr:${d.hostId}:${row.promptId}`);
+			return recentTexts(stateOf(s)).some((t) => sameWords(t, row.text));
+		},
+		changed(agent) {
+			for (const s of sessions.values()) if (queueAgent(s.target) === agent) schedule(s);
+		},
+	});
+	/** The session changed, or its agent's status may have: the queue reads it again. */
+	const pokeQueue = (s: Sess): void => {
+		const agent = queue ? queueAgent(s.target) : null;
+		if (agent && queueHeld.has(agent)) queue!.poke(agent);
+	};
+
 	function ensure(key: string, tg: Exclude<Target, { via: 'none' }>): Sess {
 		let s = sessions.get(key);
 		if (s) {
@@ -297,6 +397,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	function release(s: Sess): void {
 		if (s.links.size || s.linger) return;
+		// Its queue holds rows: it stays read until they are gone.
+		if (queueHeld.has(queueAgent(s.target) ?? '')) return;
 		const t = terminalOf(s);
 		const wait = t?.status?.state === 'blocked' ? LINGER_BLOCKED_MS : LINGER_MS;
 		s.linger = d.clock.after(wait, () => {
@@ -352,7 +454,10 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		const inAgent: PromptRow[] = s.conv instanceof TranscriptConversation
 			? s.conv.state.claude.inAgent.map((q, i) => ({ promptId: `in-agent:${i}:${q.at}`, text: q.text.slice(0, WIRE_LIMITS.text), state: 'in-agent' as const, at: q.at || new Date(d.clock.now()).toISOString() }))
 			: [];
-		return [...s.rows, ...inAgent];
+		// The host's queue: one per agent, the same rows in every session of it and on every link.
+		const agent = queue ? queueAgent(s.target) : null;
+		const queued = agent ? queue!.rows(agent).filter((q) => !s.rows.some((r) => r.promptId === q.promptId)) : [];
+		return [...s.rows, ...queued, ...inAgent];
 	}
 
 	function earlierOf(s: Sess, firstIndex: number): number | 'unknown' {
@@ -408,11 +513,13 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	}
 
 	function schedule(s: Sess): void {
-		if (s.timer) return;
-		s.timer = d.clock.after(PATCH_EVERY_MS, () => {
-			s.timer = null;
-			flush(s);
-		});
+		if (!s.timer) {
+			s.timer = d.clock.after(PATCH_EVERY_MS, () => {
+				s.timer = null;
+				flush(s);
+			});
+		}
+		pokeQueue(s);
 	}
 
 	function flush(s: Sess): void {
@@ -477,6 +584,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	/** After a change without viewers: the workspace's Term.request. */
 	function afterChange(s: Sess): void {
+		pokeQueue(s);
 		const json = JSON.stringify(pendingOf(s)?.card ?? null);
 		if (json !== s.sentPending) {
 			s.sentPending = json;
@@ -682,6 +790,11 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 				release(s);
 			}
 		}
+		// Agents with queued prompts: their session is held (a rotated one, the new one), and the queue reads the status again.
+		for (const agent of [...queueHeld]) {
+			holdForQueue(agent);
+			queue?.poke(agent);
+		}
 	});
 
 	function rebind(s: Sess): Target {
@@ -785,7 +898,14 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	async function onPrompt(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.prompt' }>, by: string): Promise<void> {
 		const s = sessionFor(ls, m.reqId, m.sessionKey);
 		if (!s || readOnly(ls, m.reqId, s)) return;
-		if (m.when === 'queue') return err(ls, m.reqId, 'unsupported', 'The queue comes later.');
+		if (m.when === 'queue') {
+			const agent = queueAgent(s.target);
+			if (!queue || !agent) return err(ls, m.reqId, 'unsupported', 'This session has no queue.');
+			// Held on the host: it goes when the agent is at rest, at once if it is now. The same id again is the same row.
+			queue.add(agent, m.promptId, m.text, by);
+			schedule(s);
+			return ls.link.send({ t: 'ack', reqId: m.reqId });
+		}
 		addRow(s, m.promptId, m.text, by);
 		const r = await sendPrompt(s, m.text, m.promptId, m.when);
 		if (r.state === 'refused') {
@@ -793,6 +913,37 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			schedule(s);
 			return err(ls, m.reqId, r.code ?? 'unavailable', r.error ?? 'Not sent.');
 		}
+		setRow(s, m.promptId, { state: r.state === 'unconfirmed' ? 'unconfirmed' : 'sent' });
+		ls.link.send({ t: 'ack', reqId: m.reqId });
+	}
+
+	/** `session.queue`: an action on a row of the host's queue, or on a prompt sent from here that was not confirmed. */
+	async function onQueue(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.queue' }>): Promise<void> {
+		const s = sessionFor(ls, m.reqId, m.sessionKey);
+		if (!s || readOnly(ls, m.reqId, s)) return;
+		const agent = queueAgent(s.target);
+		if (queue && agent && queue.has(agent, m.promptId)) {
+			const r = await queue.act(agent, m.promptId, m.action);
+			schedule(s);
+			return r.ok ? ls.link.send({ t: 'ack', reqId: m.reqId }) : err(ls, m.reqId, r.code, r.error);
+		}
+		const row = s.rows.find((r) => r.promptId === m.promptId && (r.state === 'unconfirmed' || r.state === 'failed'));
+		if (!row) return err(ls, m.reqId, 'stale', 'That prompt is no longer waiting.');
+		if (m.action === 'retry') {
+			// Whether it has arrived since: the row goes when the conversation shows it.
+			landRows(s);
+			schedule(s);
+			return ls.link.send({ t: 'ack', reqId: m.reqId });
+		}
+		if (m.action === 'edit' || m.action === 'discard') {
+			s.rows = s.rows.filter((r) => r.promptId !== m.promptId);
+			schedule(s);
+			return ls.link.send({ t: 'ack', reqId: m.reqId });
+		}
+		// Send now, Send anyway: again, knowing it may arrive twice.
+		if (row.cut) return err(ls, m.reqId, 'unsupported', 'Too long to send again from here.');
+		const r = await sendPrompt(s, row.text, m.promptId, working(s) ? 'steer' : 'now');
+		if (r.state === 'refused') return err(ls, m.reqId, r.code ?? 'unavailable', r.error ?? 'Not sent.');
 		setRow(s, m.promptId, { state: r.state === 'unconfirmed' ? 'unconfirmed' : 'sent' });
 		ls.link.send({ t: 'ack', reqId: m.reqId });
 	}
@@ -987,6 +1138,9 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		touch();
 	}
 
+	// What the queue file holds goes on from here, with no device connected.
+	queue?.restore();
+
 	return {
 		extras(t): TermExtras {
 			const tg = targetOf(t, bindings);
@@ -1023,7 +1177,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 						case 'session.prompt':
 							return run(onPrompt(ls, m, by));
 						case 'session.queue':
-							return err(ls, m.reqId, 'unsupported', 'The queue comes later.');
+							return run(onQueue(ls, m));
 						case 'session.answer': {
 							const s = sessionFor(ls, m.reqId, m.sessionKey);
 							if (s && !readOnly(ls, m.reqId, s)) run(onAnswer(ls, m.reqId, s, m.requestId, m.answer));
@@ -1088,6 +1242,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		close() {
 			unwatch();
 			unwatchCos?.();
+			queue?.close();
 			for (const s of [...sessions.values()]) drop(s);
 			links.clear();
 		},

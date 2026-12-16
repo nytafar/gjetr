@@ -1,7 +1,8 @@
 // SessionService (design 05, 5.5) through join() with a fake link, a real HerdrState, a fake hc
 // (file.read, terminal.send) and a fake managed App Server: snapshots and patches by rev, prompt
 // rows landing, the approval rule, one claim per request, and the targets.
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { connectAppServer, type MessageChannel } from '@gjetr-live/codex';
@@ -84,7 +85,7 @@ function fakeServer(version = '0.174.0') {
 	};
 }
 
-async function setup(terms: unknown[], o: { file?: string[]; version?: string; readMs?: number; documents?: Record<string, string>; accounts?: SessionAccounts } = {}) {
+async function setup(terms: unknown[], o: { file?: string[]; version?: string; readMs?: number; documents?: Record<string, string>; accounts?: SessionAccounts; queueDir?: string } = {}) {
 	const clock = fakeClock(Date.parse('2026-12-12T12:00:00Z'));
 	const herdr = new HerdrState();
 	herdr.apply({ kind: 'snapshot', seq: 1, terminals: terms });
@@ -116,6 +117,7 @@ async function setup(terms: unknown[], o: { file?: string[]; version?: string; r
 		managed: {} as ManagedCodex,
 		settings: { get: () => ({ requireTap, parkAfterSec: 15 }), set: (v) => void (requireTap = v.requireTap ?? requireTap) },
 		...(o.accounts ? { accounts: o.accounts } : {}),
+		...(o.queueDir ? { queueDir: o.queueDir } : {}),
 	});
 	const step = async (ms = 200) => {
 		await micro();
@@ -331,6 +333,26 @@ describe('SessionService: managed Codex', () => {
 		expect(phone.held().rows).toEqual([]);
 		await phone.send({ t: 'session.prompt', reqId: 'p2', sessionKey: key, promptId: 'pr2', text: 'more', when: 'steer' });
 		expect(t.server.calls.find((c) => c.method === 'turn/steer')?.params).toMatchObject({ expectedTurnId: 'tu3', clientUserMessageId: 'gjetr:h:pr2' });
+	});
+
+	it('queues a prompt while a turn runs and starts a turn with it when that one ends, with nobody connected', async () => {
+		const t = await setup(codexTerms, { queueDir: mkdtempSync(join(tmpdir(), 'gjetr-queue-')) });
+		const phone = t.link('phone');
+		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
+		await t.step();
+		const key = phone.of('session.snapshot').at(-1)!.sessionKey;
+		t.server.push({ method: 'turn/started', params: { threadId: 'th', turn: { id: 'tu2', status: 'inProgress', items: [], startedAt: 1_700_000_100 } } });
+		await t.step();
+		await phone.send({ t: 'session.prompt', reqId: 'q1', sessionKey: key, promptId: 'pq1', text: 'then this', when: 'queue' });
+		expect(phone.of('ack').map((a) => a.reqId)).toContain('q1');
+		expect(phone.held().rows).toMatchObject([{ promptId: 'pq1', state: 'queued' }]);
+		expect(t.server.calls.some((c) => c.method === 'turn/start')).toBe(false);
+		phone.close();
+		await t.step(LINGER_MS + 1000);
+		t.server.push({ method: 'turn/completed', params: { threadId: 'th', turn: { id: 'tu2', status: 'completed', items: [], startedAt: 1_700_000_100, completedAt: 1_700_000_200 } } });
+		await t.step();
+		await t.step();
+		expect(t.server.calls.find((c) => c.method === 'turn/start')?.params).toMatchObject({ threadId: 'th', clientUserMessageId: 'gjetr:h:pq1', input: [{ type: 'text', text: 'then this' }] });
 	});
 });
 

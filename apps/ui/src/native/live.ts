@@ -1,18 +1,19 @@
 // The native view against the real host (design 07, F2): a session model the plugin's surface reads, fed by
-// the bridge, and the senders it acts through. The surface, the waiting card, the queue and the prompt box
-// are the plugin's own; what is here is the seam: `SessionModelView` over the host's session (adapter.ts),
+// the bridge, and the senders it acts through. The surface, the waiting card, the queue's rows and the prompt
+// box are the plugin's own; the queue itself runs on the host (ADR-0010), and `HostQueue` is its face here; what is here is the seam: `SessionModelView` over the host's session (adapter.ts),
 // and `PromptSender`, `WaitingResponder`, `KeySender` and `SessionSettingsSender` over the bridge.
 import type { PendingRequest as HostRequest, PromptRow } from '@gjetr-live/conversation';
 import type { AgentVocabulary } from '@plugin/agents/format';
 import type { ConversationState, SessionInfo, Turn } from '@plugin/native/conversation';
 import type { PendingRequest, WaitingAnswer, WaitingResponder } from '@plugin/native/pendingRequest';
-import { PromptHeldBack, type KeySender, type PromptSender, type PromptSendOptions } from '@plugin/native/promptSender';
+import type { PaneQueue, QueuedPrompt } from '@plugin/native/promptQueue';
+import type { KeySender, PromptSender, PromptSendOptions } from '@plugin/native/promptSender';
 import type { SessionChange, SessionHandleOf, SessionModels, SessionModelView } from '@plugin/native/sessionModel';
 import type { BlockKind } from '@plugin/native/sessionWatcher';
 import type { SessionSetting, SessionSettingsSender, SettingChoice, SettingQuestion } from '@plugin/native/sessionSettings';
 import type { AgentStatus } from '@plugin/herdr/types.gen';
 import { agentStatus, hostAnswer, pluginInfo, TurnCache, waitingFacts, withPendingInput, type WaitingFacts } from './adapter';
-import { BridgeError, type AppMessage, type Attention, type BridgeClient, type SessionPhase } from './bridge';
+import { BridgeError, type AppMessage, type Attention, type BridgeClient, type QueueAction, type SessionPhase } from './bridge';
 import { HostSession } from './hostSession';
 
 /** The vocabulary each agent is shown with: the plugin's Claude format and its Codex vocabulary. */
@@ -236,15 +237,13 @@ export class LiveSenders implements PromptSender, WaitingResponder, KeySender {
 			return;
 		}
 		const promptId = `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-		// A queued row goes as a new prompt, never into a running turn; the box's own send while the agent
-		// works (Send now) is taken in at the agent's next step.
-		const when = !options?.held && this.model.agentStatus === 'working' ? 'steer' : 'now';
+		// The box's own send while the agent works is taken in at the agent's next step.
+		const when = this.model.agentStatus === 'working' ? 'steer' : 'now';
 		this.mine.set(promptId, text);
 		try {
 			await this.bridge.request({ t: 'prompt', promptId, text, when });
 		} catch (error) {
 			this.mine.delete(promptId);
-			if (options?.held && error instanceof BridgeError && (error.code === 'busy' || error.code === 'blocked')) throw new PromptHeldBack(readable(error));
 			throw new Error(readable(error));
 		}
 	}
@@ -263,6 +262,11 @@ export class LiveSenders implements PromptSender, WaitingResponder, KeySender {
 
 	canInterrupt(): boolean {
 		return this.model.view !== null;
+	}
+
+	/** Whether a prompt went from this page's box (not through the host's queue). */
+	isMine(promptId: string): boolean {
+		return this.mine.has(promptId);
 	}
 
 	unconfirmed(): { message: string; intentId: string } | null {
@@ -343,5 +347,173 @@ export class LiveSenders implements PromptSender, WaitingResponder, KeySender {
 			setEffort: (_paneId, effort) => set('effort', effort),
 			setMode: (_paneId, mode, ask) => set('mode', mode, ask),
 		};
+	}
+}
+
+/** What the plugin's view asks of a pane's queue (`queueRows.ts`, `promptBox.ts`, `surface.ts`). */
+type QueueFace = Pick<PaneQueue, 'rows' | 'pausedReason' | 'on' | 'holds' | 'canSendNow' | 'add' | 'take' | 'discard' | 'sendNow' | 'suspend'>;
+
+/** How long a row this page added or took out is shown its own way before the host's rows decide. */
+const SETTLE_MS = 3000;
+
+/**
+ * The host's prompt queue (ADR-0010) as the plugin's view knows a queue. The rows are the host's: what any
+ * device queued for this agent, sent by the host when the turn ends, whether or not this page is open.
+ * Adding, editing, discarding and Send now are requests to the host; a row this page just added shows at
+ * once, and one it took out goes at once, until the host's rows say the same.
+ */
+export class HostQueue implements QueueFace {
+	/** Rows added here that the host has not shown yet, or could not take. */
+	private added: QueuedPrompt[] = [];
+	/** The whole text of rows added here: the host's rows are cut at its wire limit. */
+	private readonly texts = new Map<string, string>();
+	/** Rows taken out here (Edit, Discard) that the host may still show for a moment. */
+	private readonly gone = new Set<string>();
+	/** Rows with a request under way. */
+	private readonly acting = new Set<string>();
+	private readonly listeners = new Set<() => void>();
+	readonly pausedReason = null;
+
+	constructor(
+		private readonly bridge: BridgeClient,
+		private readonly model: LiveSession,
+		private readonly senders: LiveSenders,
+		private readonly notify: (message: string) => void = () => {},
+	) {
+		model.on(() => {
+			// A row the host took and now shows is the host's from here on.
+			const shown = new Set(model.rows.map((r) => r.promptId));
+			this.added = this.added.filter((r) => r.sending || r.error !== null || !shown.has(r.id));
+			this.changed();
+		});
+	}
+
+	/** The host's queued rows, then this page's not yet there. */
+	get rows(): readonly QueuedPrompt[] {
+		const host = this.model.rows
+			.filter((r) => (r.state === 'queued' || r.state === 'failed' || r.state === 'unconfirmed') && !this.senders.isMine(r.promptId) && !this.gone.has(r.promptId))
+			.map((r): QueuedPrompt => ({
+				id: r.promptId,
+				text: this.texts.get(r.promptId) ?? r.text,
+				images: [],
+				sending: this.acting.has(r.promptId),
+				error: r.state === 'queued' ? null : (r.error ?? (r.state === 'unconfirmed' ? UNCONFIRMED : 'Not sent.')),
+				...(r.state === 'unconfirmed' ? { unconfirmed: r.promptId } : {}),
+			}));
+		const shown = new Set(this.model.rows.map((r) => r.promptId));
+		return [...host, ...this.added.filter((r) => !shown.has(r.id))];
+	}
+
+	on(listener: () => void): () => void {
+		this.listeners.add(listener);
+		return () => this.listeners.delete(listener);
+	}
+
+	/** As the plugin's queue holds: while the agent works, and behind rows already waiting. */
+	holds(status: AgentStatus): boolean {
+		if (status === 'working') return true;
+		return this.rows.length > 0 && status !== 'unknown';
+	}
+
+	canSendNow(status: AgentStatus): boolean {
+		return status === 'working' || status === 'idle' || status === 'done';
+	}
+
+	add(text: string, images: readonly unknown[] = []): QueuedPrompt {
+		const promptId = `q${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+		const row: QueuedPrompt = { id: promptId, text, images: [], sending: false, error: images.length ? 'Pictures cannot be sent from the phone yet.' : null };
+		this.added = [...this.added, row];
+		this.texts.set(promptId, text);
+		this.changed();
+		if (!images.length) void this.queue(row);
+		return row;
+	}
+
+	/** Edit: the row leaves the host's queue, and its words go back to the box. */
+	take(id: string): QueuedPrompt | null {
+		const row = this.rows.find((r) => r.id === id);
+		if (!row || row.sending) return null;
+		this.remove(row, 'edit');
+		return row;
+	}
+
+	discard(id: string): boolean {
+		const row = this.rows.find((r) => r.id === id);
+		if (!row || row.sending) return false;
+		this.remove(row, 'discard');
+		return true;
+	}
+
+	async sendNow(id: string): Promise<void> {
+		const row = this.rows.find((r) => r.id === id);
+		if (!row || row.sending) return;
+		// One the host never took: queue it again.
+		if (this.added.some((r) => r.id === id)) {
+			if (row.error !== null && !row.images.length) await this.queue({ ...row, error: null });
+			return;
+		}
+		await this.act(id, row.unconfirmed !== undefined ? 'send-anyway' : 'send-now');
+	}
+
+	/** The host's queue is not held back from here: the pickers the phone drives are the host's own. */
+	suspend(): () => void {
+		return () => {};
+	}
+
+	private async queue(row: QueuedPrompt): Promise<void> {
+		this.added = this.added.map((r) => (r.id === row.id ? { ...row, sending: true } : r));
+		this.changed();
+		try {
+			await this.bridge.request({ t: 'prompt', promptId: row.id, text: row.text, when: 'queue' });
+		} catch (error) {
+			this.added = this.added.map((r) => (r.id === row.id ? { ...row, sending: false, error: readable(error) } : r));
+			this.changed();
+			this.notify(`Could not queue the prompt (${readable(error)})`);
+			return;
+		}
+		// The host has it; its rows show it from the next patch. A row sent at once never shows as queued.
+		this.added = this.added.map((r) => (r.id === row.id ? { ...row, sending: false } : r));
+		setTimeout(() => {
+			this.added = this.added.filter((r) => r.id !== row.id);
+			this.changed();
+		}, SETTLE_MS);
+		this.changed();
+	}
+
+	private remove(row: QueuedPrompt, action: 'edit' | 'discard'): void {
+		this.texts.delete(row.id);
+		if (this.added.some((r) => r.id === row.id)) {
+			this.added = this.added.filter((r) => r.id !== row.id);
+			// One the host never took is only here; one on its way to the host is taken out there too.
+			if (row.error !== null) return this.changed();
+		}
+		this.gone.add(row.id);
+		this.changed();
+		void this.bridge.request({ t: 'queue', promptId: row.id, action }).then(
+			() => setTimeout(() => (this.gone.delete(row.id), this.changed()), SETTLE_MS),
+			(error: unknown) => {
+				this.gone.delete(row.id);
+				this.changed();
+				// Gone on the host already (sent, or taken out on another device): nothing to say.
+				if (!(error instanceof BridgeError && error.code === 'stale')) this.notify(`Could not ${action === 'edit' ? 'take back' : 'discard'} the queued prompt (${readable(error)})`);
+			},
+		);
+	}
+
+	private async act(id: string, action: QueueAction): Promise<void> {
+		this.acting.add(id);
+		this.changed();
+		try {
+			await this.bridge.request({ t: 'queue', promptId: id, action });
+		} catch (error) {
+			if (!(error instanceof BridgeError && error.code === 'stale')) this.notify(`Could not send the queued prompt (${readable(error)})`);
+		} finally {
+			this.acting.delete(id);
+			this.changed();
+		}
+	}
+
+	private changed(): void {
+		for (const listener of [...this.listeners]) listener();
 	}
 }

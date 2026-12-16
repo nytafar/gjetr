@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "t": "prompt",
+  "id": "w3",
+  "promptId": "p3",
+  "text": "Then run the tests",
+  "when": "queue"
+}

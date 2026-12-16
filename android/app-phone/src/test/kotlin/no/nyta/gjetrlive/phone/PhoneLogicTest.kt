@@ -10,7 +10,6 @@ import no.nyta.gjetrlive.core.LineInfo
 import no.nyta.gjetrlive.core.LineKind
 import no.nyta.gjetrlive.core.LineSort
 import no.nyta.gjetrlive.core.LineState
-import no.nyta.gjetrlive.phone.session.AgentTab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

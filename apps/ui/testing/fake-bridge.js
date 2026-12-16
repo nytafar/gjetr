@@ -24,11 +24,26 @@
 	window.__fake = {
 		send,
 		frame,
-		term: (attention, link = true) => send({ v: 1, t: 'term', attention, link }),
+		term: (attention, link = true) => {
+			send({ v: 1, t: 'term', attention, link });
+			// The host's queue: at rest, the oldest held prompt goes, as the case's script sends a prompt.
+			if ((attention === 'done' || attention === 'idle') && queued.length) sendQueued(queued[0].promptId);
+		},
 		patch: (body) => frame({ v: 1, t: 'session.patch', sessionKey: key, rev: ++rev, ...body }),
 		/** Requests the page made, answered or not. */
 		requests: () => posted.filter((m) => 'id' in m),
 	};
+
+	/** Prompts held in the host's queue (`prompt` with `when: queue`), oldest first. */
+	const queued = [];
+	const queuedRows = () => window.__fake.patch({ rows: queued.map((q) => ({ promptId: q.promptId, text: q.text, state: 'queued', by: 'Pixel', at: '2026-12-12T10:08:00.000Z' })) });
+	function sendQueued(promptId) {
+		const at = queued.findIndex((q) => q.promptId === promptId);
+		if (at < 0) return false;
+		const [q] = queued.splice(at, 1);
+		play(fixture.script.filter((l) => l.on === 'session.prompt' && l.msg.t !== 'ack'), { reqId: 'r-queue', promptId: q.promptId, text: q.text, id: '' });
+		return true;
+	}
 
 	function emit(msg, subst) {
 		let s = JSON.stringify(msg);
@@ -68,6 +83,20 @@
 			oldest = turns[0] ?? oldest;
 			earlier = typeof earlier === 'number' ? earlier - count : earlier;
 			frame({ v: 1, t: 'session.page', reqId: `r-${m.id}`, sessionKey: key, turns, earlier });
+			send({ v: 1, t: 'reply', id: m.id, ok: true });
+			return;
+		}
+		if (m.t === 'prompt' && m.when === 'queue') {
+			queued.push({ promptId: m.promptId, text: m.text });
+			send({ v: 1, t: 'reply', id: m.id, ok: true });
+			queuedRows();
+			return;
+		}
+		if (m.t === 'queue' && queued.some((q) => q.promptId === m.promptId)) {
+			if (m.action === 'edit' || m.action === 'discard') {
+				queued.splice(queued.findIndex((q) => q.promptId === m.promptId), 1);
+				queuedRows();
+			} else sendQueued(m.promptId);
 			send({ v: 1, t: 'reply', id: m.id, ok: true });
 			return;
 		}

@@ -227,7 +227,7 @@ dependencies {
     implementation("com.google.android.gms:play-services-wearable:19.0.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
 
-    // 2026.09.00 is the first BOM with Compose 1.12, which the Markdown renderer is built against.
+    // 2026.09.00 is the first BOM with Compose 1.12.
     val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")
@@ -238,10 +238,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-service:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
-    // The native view (spec 05, 6.5): Markdown with Material 3 colours and highlighted code fences.
-    implementation("com.mikepenz:multiplatform-markdown-renderer-android:0.46.0")
-    implementation("com.mikepenz:multiplatform-markdown-renderer-m3-android:0.46.0")
-    implementation("com.mikepenz:multiplatform-markdown-renderer-code-android:0.46.0")
     // Links in the native view open in Custom Tabs; Godkjenn/Avslå from a notification runs as a WorkManager job.
     implementation("androidx.browser:browser:1.10.0")
     implementation("androidx.work:work-runtime-ktx:2.12.0")

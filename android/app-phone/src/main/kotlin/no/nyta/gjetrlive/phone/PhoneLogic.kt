@@ -8,7 +8,6 @@ import no.nyta.gjetrlive.core.HistoryKind
 import no.nyta.gjetrlive.core.LineInfo
 import no.nyta.gjetrlive.core.LineKind
 import no.nyta.gjetrlive.core.LineOrder
-import no.nyta.gjetrlive.phone.session.AgentTab
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter

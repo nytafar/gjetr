@@ -33,7 +33,8 @@ both sides' tests read.
 - `src/native/adapter.ts` maps the host's turns, items and waiting request to the plugin's model. The host
   parses the agents' files once (`packages/conversation`); the plugin's own parser is not used here.
 - `src/native/live.ts` is the plugin's session model, prompt sender, waiting responder and settings, on the
-  bridge. The plugin's own queue (`PromptQueues`) holds prompts typed while the agent works, in the page.
+  bridge. Prompts typed while the agent works are held in the host's queue (`HostQueue` is its face here), so
+  they go when the turn ends with the page closed, and every device shows the same rows.
 - Markdown is sanitised (DOMPurify, a fixed set of tags; no remote images, links open outside the app), and the
   bundle carries only the Lucide icons the plugin's source and ours name (`gjetr:icons` in `build.mjs`).
 

@@ -7,7 +7,6 @@ package no.nyta.gjetrlive.phone
 
 import no.nyta.gjetrlive.core.SessionAgent
 import no.nyta.gjetrlive.phone.frame.FramePrefs
-import no.nyta.gjetrlive.phone.session.AgentTab
 
 /** Which frame the main screen is: the released Compose one, or the new one (F3a). Classic until a device has confirmed the new one. */
 enum class UiInterface(val wire: String) { CLASSIC("classic"), NEW("new") }
