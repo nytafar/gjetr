@@ -1,5 +1,5 @@
 // The sheets the native view opens (spec 05, 6.4): "Contents" (turns and their headings, U49), the copy menu (U56),
-// the to-do list (U46), the context details with Codex's rate limits, and the whole plan.
+// the to-do list (U46), the context details with the usage of the session's account, and the whole plan.
 package no.nyta.gjetrlive.phone.session
 
 import androidx.compose.foundation.clickable
@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -28,11 +29,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import no.nyta.gjetrlive.core.AccountView
 import no.nyta.gjetrlive.core.Earlier
 import no.nyta.gjetrlive.core.Item
 import no.nyta.gjetrlive.core.SessionInfo
 import no.nyta.gjetrlive.core.SessionView
+import no.nyta.gjetrlive.core.UsageLevel
 import no.nyta.gjetrlive.phone.R
+import no.nyta.gjetrlive.phone.theme.LocalGj
 
 /** One entry of "Contents": a turn (or a heading in it) and the list row to scroll to. */
 data class TocEntry(val turnId: String, val rowKey: String, val label: String, val detail: String?, val level: Int)
@@ -108,9 +112,14 @@ fun TodoSheet(todo: Item.Todo, onDismiss: () -> Unit) {
     }
 }
 
+/**
+ * The session's context, and under it the usage of the account it spends from (design 10): [account] is the
+ * usage shelf's view of `info.account`. Without one (an older host, or usage not yet here) Codex's own rate
+ * limits stand in, as before.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ContextSheet(info: SessionInfo, onDismiss: () -> Unit) {
+fun ContextSheet(info: SessionInfo, account: AccountView?, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp).navigationBarsPadding()) {
             Text(stringResource(R.string.okt_context_title), style = MaterialTheme.typography.titleMedium)
@@ -120,15 +129,55 @@ fun ContextSheet(info: SessionInfo, onDismiss: () -> Unit) {
                 c.buffer?.let { Text(stringResource(R.string.okt_context_buffer, Words.tokens(it)), style = MaterialTheme.typography.bodySmall) }
                 if (c.window == null) Text(stringResource(R.string.okt_context_no_window), style = MaterialTheme.typography.bodySmall)
             }
-            info.limits?.takeIf { it.isNotEmpty() }?.let { limits ->
-                Text(stringResource(R.string.okt_limits), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
-                for (l in limits) {
-                    Text("${l.name}: ${l.usedPercent.toInt()} %", style = MaterialTheme.typography.bodySmall)
-                    LinearProgressIndicator(progress = { (l.usedPercent / 100).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
+            if (account != null) {
+                AccountUsage(account)
+            } else {
+                info.limits?.takeIf { it.isNotEmpty() }?.let { limits ->
+                    Text(stringResource(R.string.okt_limits), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
+                    for (l in limits) {
+                        Text("${l.name}: ${l.usedPercent.toInt()} %", style = MaterialTheme.typography.bodySmall)
+                        LinearProgressIndicator(progress = { (l.usedPercent / 100).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
+                    }
                 }
             }
         }
     }
+}
+
+/** An account's windows in words and a bar each, then what the shelf says about it (its state, pace, credits). */
+@Composable
+private fun AccountUsage(acc: AccountView) {
+    val gj = LocalGj.current
+    val ink = { level: UsageLevel ->
+        when (level) {
+            UsageLevel.WARN -> gj.blocked
+            UsageLevel.CRITICAL, UsageLevel.FULL -> gj.error
+            else -> Color.Unspecified
+        }
+    }
+    Text(stringResource(R.string.okt_account, acc.label), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
+    val who = listOfNotNull(
+        "${acc.provider.replaceFirstChar { it.uppercase() }} ${acc.plan}".trim(),
+        if (acc.running > 0) stringResource(R.string.okt_account_running, acc.running) else null,
+    ).joinToString(" · ")
+    Text(who, style = MaterialTheme.typography.bodySmall)
+    for (w in acc.windows) {
+        // A clock time, never an age; a window whose reset has passed has no figure, only when it reset.
+        val line = when {
+            w.percent != null && w.reset != null -> "${w.code} ${w.percent} % · " + stringResource(R.string.okt_usage_resets, w.reset!!)
+            w.percent != null -> "${w.code} ${w.percent} %"
+            w.rolled != null -> "${w.code} – · " + stringResource(R.string.okt_usage_reset, w.rolled!!)
+            else -> "${w.code} –"
+        }
+        val tint = ink(w.level)
+        Text(line, style = MaterialTheme.typography.bodySmall, color = tint, modifier = Modifier.padding(top = 6.dp))
+        LinearProgressIndicator(
+            progress = { ((w.percent ?: 0) / 100f).coerceIn(0f, 1f) },
+            color = if (tint == Color.Unspecified) MaterialTheme.colorScheme.primary else tint,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        )
+    }
+    for (n in acc.notes.filter { it.only == null }) Text(n.text, style = MaterialTheme.typography.bodySmall, color = ink(n.level))
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

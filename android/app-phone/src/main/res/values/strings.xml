@@ -288,6 +288,10 @@
     <string name="okt_context_buffer">Buffer before auto-compact: %1$s</string>
     <string name="okt_context_no_window">The window isn\'t known, so only tokens are shown.</string>
     <string name="okt_limits">Rate limits</string>
+    <string name="okt_account">Account %1$s</string>
+    <string name="okt_account_running">%1$d running</string>
+    <string name="okt_usage_resets">resets %1$s</string>
+    <string name="okt_usage_reset">reset %1$s</string>
     <string name="okt_picker_off">Can\'t be changed from here</string>
     <string name="okt_confirm">Confirm</string>
     <string name="okt_hint">Message the agent</string>

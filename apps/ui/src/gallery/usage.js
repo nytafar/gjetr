@@ -274,7 +274,7 @@ export function usagePageGallery(stage) {
 			`<div class="gj-use-frame">${usagePage({ ...allOf(), readAt: null, age: 'none', total: 0, accounts: [], problems: [] }, 'up')}</div>` +
 
 			'<h2 class="gal-h">Session context sheet</h2>' +
-			note('Today the sheet lists Codex’s limits as name and percent. It becomes the windows of the account this agent runs on, Claude or Codex, under the context it already shows. Not in the app yet: the session’s native sheet does not read the account the host names.') +
+			note('Today the sheet lists Codex’s limits as name and percent. It becomes the windows of the account this agent runs on, Claude or Codex, under the context it already shows. In the app the native sheet draws it from the account the host names for the session; Codex’s own limits stand in while there is none.') +
 			`<div class="gj-use-frame">${sessionSheet()}</div>` +
 
 			'<h2 class="gal-h">Agent list</h2>' +

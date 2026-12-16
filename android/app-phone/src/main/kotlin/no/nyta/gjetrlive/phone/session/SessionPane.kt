@@ -68,6 +68,7 @@ import no.nyta.gjetrlive.core.RequestException
 import no.nyta.gjetrlive.core.SessionPhase
 import no.nyta.gjetrlive.core.Sessions
 import no.nyta.gjetrlive.phone.R
+import no.nyta.gjetrlive.phone.usageShelf
 
 @Composable
 fun SessionPane(
@@ -360,7 +361,10 @@ private fun SessionBody(
 
     copyRequest?.let { CopySheet(it) { copyRequest = null } }
     todoSheet?.let { TodoSheet(it) { todoSheet = null } }
-    if (contextSheet) ContextSheet(view.info) { contextSheet = false }
+    if (contextSheet) {
+        val usage by usageShelf(LocalContext.current).view.collectAsState()
+        ContextSheet(view.info, usage.account(view.info.account)) { contextSheet = false }
+    }
     planSheet?.let { PlanSheet(memory, key, it) { planSheet = null } }
     if (tocOpen) {
         TocSheet(
