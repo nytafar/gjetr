@@ -22,6 +22,8 @@ export const L = {
 	name: 'gjetr.codex.name',
 	/** The harness folder of a Chief of Staff that runs as this managed Codex (design 09, ADR-0002). */
 	cos: 'gjetr.codex.cos',
+	/** On a TUI: its server's address, so both are one line (targets-hc MANAGED.server). */
+	server: 'gjetr.codex.server',
 } as const;
 export const SPACE_LABEL = 'herdr.space';
 
@@ -168,6 +170,8 @@ export class ManagedCodex {
 	readonly #d: ManagedDeps;
 	/** Bindings whose first message is under way, so a second prompt does not start a second thread. */
 	readonly #starting = new Set<string>();
+	/** Threads started for a call that have no turn yet, by binding (threadForCall). */
+	readonly #forCall = new Map<string, Promise<string>>();
 	constructor(deps: ManagedDeps) {
 		this.#d = deps;
 	}
@@ -218,6 +222,19 @@ export class ManagedCodex {
 	async first(b: ManagedBinding, text: string, clientUserMessageId: string, spaceId?: string, keep?: boolean): Promise<{ threadId: string; tui: string | null }> {
 		if (b.thread) throw new Error('already started');
 		if (this.#starting.has(b.bindingId)) throw new Error('busy');
+		// A call started the thread and nobody has spoken yet: this text is its first turn, and
+		// threadForCall labels it and starts the TUI.
+		const forCall = this.#forCall.get(b.bindingId);
+		if (forCall) {
+			const threadId = await forCall;
+			const as = await this.#d.connect(b.sock);
+			try {
+				await as.request('turn/start', { threadId, input: [{ type: 'text', text, text_elements: [] }], clientUserMessageId }, { timeoutMs: 30_000 });
+			} finally {
+				as.close();
+			}
+			return { threadId, tui: null };
+		}
 		this.#starting.add(b.bindingId);
 		let as: AppServer | null = null;
 		try {
@@ -251,6 +268,45 @@ export class ManagedCodex {
 	}
 
 	/**
+	 * A call to a managed Codex that has no thread yet (design 09, ADR-0003): starts the thread
+	 * without a turn, so nothing is written in the session, and returns it for the voice. Codex can
+	 * resume a thread only once it has a turn, so the thread label and the TUI follow the first turn
+	 * (the first handoff). Asked again before that, it returns the same thread.
+	 */
+	async threadForCall(b: ManagedBinding, keep?: boolean): Promise<string> {
+		if (b.thread) return b.thread;
+		const had = this.#forCall.get(b.bindingId);
+		if (had) return had;
+		const p = (async () => {
+			const as = await this.#d.connect(b.sock);
+			let threadId: string;
+			try {
+				const r = await as.request<{ thread?: { id?: string } }>('thread/start', { cwd: b.cwd }, { timeoutMs: 30_000 });
+				threadId = r?.thread?.id ?? '';
+				if (!threadId) throw new Error(NOT_CONFIRMED);
+			} catch (e) {
+				as.close();
+				throw e;
+			}
+			await this.#d.request('terminal.label', { terminal: b.server, labels: { [L.first]: threadId } }).catch(() => {});
+			const space = b.scope.startsWith('space:') ? b.scope.slice(6) : undefined;
+			const off = as.on('turn/started', (p: { threadId?: string }) => {
+				if (p?.threadId !== threadId) return;
+				off();
+				void (async () => {
+					await this.#d.request('terminal.label', { terminal: b.server, labels: { [L.thread]: threadId } });
+					await this.#tui(b, threadId, space, keep);
+				})().catch(() => {}).finally(() => as.close());
+			});
+			as.onEnd(() => this.#forCall.delete(b.bindingId));
+			return threadId;
+		})();
+		this.#forCall.set(b.bindingId, p);
+		p.catch(() => this.#forCall.delete(b.bindingId));
+		return p;
+	}
+
+	/**
 	 * A thread that already exists, on a new server (a Chief of Staff's one long-lived thread after
 	 * its server was lost): `thread/resume`, the thread label, then the TUI.
 	 */
@@ -267,7 +323,7 @@ export class ManagedCodex {
 
 	async #tui(b: ManagedBinding, threadId: string, spaceId?: string, keep?: boolean): Promise<string | null> {
 		const tuiLabels: Record<string, string> = {
-			[L.id]: b.bindingId, [L.role]: 'tui', [L.scope]: b.scope, [L.thread]: threadId, [L.gen]: String(b.gen),
+			[L.id]: b.bindingId, [L.role]: 'tui', [L.scope]: b.scope, [L.thread]: threadId, [L.gen]: String(b.gen), [L.server]: b.server,
 			...(spaceId ? { [SPACE_LABEL]: spaceId } : {}), ...(b.cos ? { [L.cos]: b.cos } : {}),
 		};
 		const base = b.name || `${serverName(b.bindingId)}-t`;

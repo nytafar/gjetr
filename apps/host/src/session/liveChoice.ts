@@ -1,6 +1,6 @@
 // Which lines the fused provider takes (design 09, ADR-0003): a managed Codex on this machine with a
-// thread. Plain Codex, Claude Code, a managed Codex on another machine (ssh comes later) and a draft
-// with no thread yet stay mediated.
+// thread, or with none yet (the call starts it). Plain Codex, Claude Code and a managed Codex on
+// another machine (ssh comes later) stay mediated.
 import type { LineInfo } from '@gjetr-live/protocol';
 import type { HerdrTerminal } from '@gjetr-live/herdr';
 import { L, type ManagedBinding } from './managed.ts';
@@ -11,5 +11,6 @@ export function fusedBindingFor(line: Pick<LineInfo, 'id' | 'kind'>, terminal: (
 	if (line.kind !== 'session' || !line.id.startsWith(PREFIX)) return null;
 	const id = terminal(line.id.slice(PREFIX.length))?.labels[L.id];
 	const b = id ? bindings.get(id) : undefined;
-	return b?.local && b.thread ? b : null;
+	// No thread yet is fine: the call starts it (ManagedCodex.threadForCall).
+	return b?.local ? b : null;
 }

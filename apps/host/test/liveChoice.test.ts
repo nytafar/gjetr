@@ -23,16 +23,18 @@ describe('fused or mediated, by line', () => {
 		expect(pick('hc:t1')).toMatchObject({ bindingId: 'b1' });
 	});
 
-	it('leaves plain Codex, Claude Code, a draft, another machine and the CoS line to the mediated provider', () => {
+	it('takes an empty managed Codex too: the call starts its thread', () => {
+		expect(world([server('d1', 'draft')])('hc:d1')).toMatchObject({ bindingId: 'draft', thread: null });
+	});
+
+	it('leaves plain Codex, Claude Code, another machine and the CoS line to the mediated provider', () => {
 		const pick = world([
 			term('p1', { argv: ['codex'], status: { app: 'codex', state: 'idle' } }),
 			term('c1', { argv: ['claude'], status: { app: 'claude-code', state: 'idle' } }),
-			server('d1', 'draft'),
 			server('mac/r1', 'remote', { 'gjetr.codex.thread': 'th' }),
 		]);
 		expect(pick('hc:p1')).toBeNull();
 		expect(pick('hc:c1')).toBeNull();
-		expect(pick('hc:d1')).toBeNull();
 		expect(pick('hc:mac/r1')).toBeNull();
 		expect(pick('cos', 'cos')).toBeNull();
 		expect(pick('hc:gone')).toBeNull();
