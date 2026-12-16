@@ -4,16 +4,19 @@
 // grouping, keys and wire cuts stay in the one place v1 already has them (packages/conversation/src/project.ts).
 //
 // Rules, in short:
-// - Only what the plugin's model holds is used. Fields v1 has that the plugin's model lacks are left out
-//   (call timestamps and durations, the turn's lifecycle for Claude, compaction metadata, prompt mode);
-//   see DROPPED and INVENTED below, which the comparison report lists.
-// - Kinds and titles come from the plugin's own tables (claude/format.ts TOOL_KINDS, codex/vocabulary.ts
-//   TOOL_KINDS, native/toolCalls.ts DETAIL_FIELDS), mapped onto v1's kinds. Item shapes v1 has and the
-//   plugin's model folds into a tool call (change, sources, todo, asked, plan) are rebuilt from the
-//   call's input and result.
+// - Only what the plugin's model holds is used: see DROPPED and INVENTED below, which the comparison
+//   report lists. Since nytafar/obsidian-herdr#224 the model holds the turn's end (outcome, endedTs,
+//   workedMs, waitedMs), the prompt's mode and whether it was spoken, a call's times, a notice's tone, a
+//   compaction's cause and a background command's exit code, and they are read from it.
+// - Kinds come from the plugin's own tables (claude/format.ts and codex/vocabulary.ts `toolKinds`),
+//   mapped onto v1's kinds. Titles are v1's: which field of a call's input says what it is about, by
+//   v1 kind. Item shapes v1 has and the plugin's model folds into a tool call (change, sources, todo,
+//   asked, plan) are rebuilt from the call's input and result.
 // - Keys follow gjetr-live's conventions where the plugin has an id; where it has none (steer, notice,
 //   compaction, shell) the key is the entry's position among the turn's entries.
-import type { ToolEntry, Turn as PluginTurn, TurnEntry } from '@plugin/native/conversation';
+import { CLAUDE_FORMAT } from '@plugin/agents/claude/format';
+import { CODEX_VOCABULARY } from '@plugin/agents/codex/vocabulary';
+import type { ToolEntry, ToolKind as PluginKind, Turn as PluginTurn, TurnEntry } from '@plugin/native/conversation';
 import type { ToolKind, ToolStatus, Turn } from '@repo/packages/conversation/src/model.ts';
 import { projectTurn, type ProjectOptions } from '@repo/packages/conversation/src/project.ts';
 import { WIRE_LIMITS } from '@repo/packages/conversation/src/cuts.ts';
@@ -38,16 +41,17 @@ export const DROPPED = [
 /** v1 fields the projection has to make up, because the plugin's model has no value for them. */
 export const INVENTED = [
 	'Turn.n (position + earlier count)',
-	'Turn.live (Claude: newest turn without an outcome, unless the runtime says otherwise; Codex: no outcome)',
+	'Turn.live (the newest turn without an outcome for Claude, unless the runtime says otherwise; any turn without an outcome for Codex)',
 	'Turn.prompt null for prompt "" (plugin: "" = no prompt), except an image-only prompt ({text: "", images}) and a bash-mode turn ({text: "! <command>"})',
 	'Prompt.images (Claude: leading image entries of the turn)',
 	'Item keys for steer, notice, compaction, shell: entry position (plugin entries have no id)',
 	'thinking key th:<messageId> for Claude (gjetr-live convention)',
-	'NoticeItem.tone = info; NoticeItem.at = epoch 0 when the plugin has ""',
-	'ToolCall.kind (plugin kind table mapped: bash→command, grep/glob→search, webfetch/websearch→web; mcp__* → mcp)',
-	'ToolCall.title (plugin DETAIL_FIELDS order; mcp: "server · tool")',
+	'NoticeItem.tone = info where the plugin gives none; NoticeItem.at = epoch 0 when the plugin has ""',
+	'ToolCall.kind: the plugin\'s kind tables mapped (bash→command, grep/glob→search, webfetch/websearch→web; mcp__* → mcp), plus three names v1 shows by kind and the plugin does not (SendMessage→agent, TaskCreate/TaskUpdate→todo)',
+	'ToolCall.title (the first input field that says what the call is about, by v1 kind; mcp: "server · tool")',
 	'ToolCall.status pending→running for Claude (plugin "pending" = unanswered; v1 "pending" = awaiting approval)',
-	'ToolCall.exitCode for Claude: "exit code N" in the result, 0 for a done command (gjetr-live rule, from result text)',
+	'ToolCall.exitCode for a Claude command with no notification: "exit code N" in the result, 0 for a done command',
+	'ToolCall.durationMs for Claude: the time between the call and its answer (the plugin holds both times)',
 	'ToolCall.subagent for Claude Task/Agent: label from input.subagent_type, running from status, reportMd from report or result',
 	'ToolCall.background (DraftCall) = Claude status running (the plugin marks a background launch running)',
 	'ChangeItem added/removed counted from input (Claude) or the change diff (Codex); op from tool name / change kind',
@@ -62,36 +66,54 @@ const isRec = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const lineCount = (s: string): number => (s === '' ? 0 : s.split('\n').length);
 
-/** claude/format.ts TOOL_KINDS and codex/vocabulary.ts TOOL_KINDS, as v1 kinds. */
-const PLUGIN_KINDS: Record<string, ToolKind> = {
-	bash: 'command', read: 'read', edit: 'edit', multiedit: 'edit', notebookedit: 'edit', write: 'write',
-	grep: 'search', glob: 'search', webfetch: 'web', websearch: 'web', todowrite: 'todo', agent: 'agent', task: 'agent',
-	askuserquestion: 'question',
-	commandexecution: 'command', filechange: 'edit', mcptoolcall: 'mcp', plan: 'todo',
+/** The plugin's kinds as v1's. */
+const V1_KIND: Record<PluginKind, ToolKind> = {
+	bash: 'command', read: 'read', edit: 'edit', write: 'write', grep: 'search', glob: 'search',
+	webfetch: 'web', websearch: 'web', todo: 'todo', agent: 'agent', question: 'question', other: 'other',
 };
+/**
+ * Names v1 shows by kind and the plugin's table leaves as `other`, because its view would draw them as
+ * what they are not (a to-do list, a subagent's report).
+ */
+const V1_ONLY: Record<string, ToolKind> = { sendmessage: 'agent', taskcreate: 'todo', taskupdate: 'todo' };
 /** transcript.ts ASYNC_LAUNCH_NOTICE and BACKGROUND_COMMAND_NOTICE. */
 const LAUNCH = /^(async agent launched|command running in background with id:)/i;
-/** native/toolCalls.ts DETAIL_FIELDS. */
-const DETAIL_FIELDS = ['file_path', 'path', 'command', 'pattern', 'query', 'url', 'description', 'notebook_path'];
 
-function kindOf(name: string): ToolKind {
+function kindOf(name: string, agent: Agent): ToolKind {
 	if (/^mcp__/.test(name)) return 'mcp';
-	return PLUGIN_KINDS[name.trim().toLowerCase()] ?? 'other';
+	const key = name.trim().toLowerCase();
+	if (agent === 'codex') return key === 'mcptoolcall' ? 'mcp' : V1_KIND[CODEX_VOCABULARY.toolKinds[key] ?? 'other'];
+	const kind = CLAUDE_FORMAT.toolKinds[key];
+	return kind ? V1_KIND[kind] : (V1_ONLY[key] ?? 'other');
 }
 
-function titleOf(e: ToolEntry): string {
+/** What a call is about, in one line: the first of its input's fields that says, by v1 kind. */
+function titleOf(e: ToolEntry, kind: ToolKind): string {
+	const pick = (...keys: string[]) => keys.map((k) => str(e.input[k])).find((v) => v) ?? '';
 	if (/^mcp__/.test(e.name)) {
 		const [, server, tool] = e.name.split('__');
 		return `${server ?? ''} · ${tool ?? ''}`;
 	}
 	if (e.name === 'mcpToolCall') return `${str(e.input.server)} · ${str(e.input.tool)}`;
 	if (e.name === 'webSearch') return str(e.input.query) || 'web search';
-	for (const f of DETAIL_FIELDS) {
-		const v = e.input[f];
-		if (typeof v === 'string' && v.trim()) return v;
+	switch (kind) {
+		case 'read': case 'edit': case 'write': return pick('file_path', 'notebook_path', 'path');
+		case 'search': return pick('pattern', 'query');
+		case 'command': return pick('command', 'shell_id', 'bash_id');
+		case 'web': return pick('query', 'url');
+		case 'agent': return pick('description', 'prompt', 'message');
+		case 'question': {
+			const first = Array.isArray(e.input.questions) && isRec(e.input.questions[0]) ? e.input.questions[0] : {};
+			return str(first.question);
+		}
+		default: return pick('description', 'command', 'file_path', 'path', 'query', 'pattern', 'url') || e.name;
 	}
-	return e.name;
 }
+
+const msOf = (ts: string | undefined): number | undefined => {
+	const ms = ts ? Date.parse(ts) : Number.NaN;
+	return Number.isNaN(ms) ? undefined : ms;
+};
 
 function statusOf(e: ToolEntry, agent: Agent): ToolStatus {
 	if (agent === 'claude-code' && e.status === 'pending') return 'running';
@@ -160,8 +182,17 @@ function toolEntries(e: ToolEntry, agent: Agent, turnId: string): Entry[] {
 			return [{ t: 'todo', id: e.id, ...(str(input.explanation) ? { explanation: str(input.explanation) } : {}), items: todos.map((x) => ({ text: str(x.content), status: (['pending', 'in_progress', 'completed'].includes(str(x.status)) ? str(x.status) : 'pending') as 'pending' })) }];
 		}
 	}
-	const kind = kindOf(name);
-	const call: DraftCall = { id: e.id, kind, name, title: titleOf(e), status };
+	const kind = kindOf(name, agent);
+	const startMs = msOf(e.startTs);
+	const endMs = msOf(e.endTs);
+	// Codex times a call itself; for Claude it is the time between the call and its answer.
+	const durationMs = e.durationMs ?? (agent === 'claude-code' && startMs !== undefined && endMs !== undefined ? endMs - startMs : undefined);
+	const call: DraftCall = {
+		id: e.id, kind, name, title: titleOf(e, kind), status,
+		...(startMs !== undefined ? { startMs } : {}),
+		...(endMs !== undefined ? { endMs } : {}),
+		...(durationMs !== undefined ? { durationMs } : {}),
+	};
 	const result = e.result;
 	if (agent === 'codex') {
 		if (e.row?.kind === 'command' && e.row.exitCode !== null) call.exitCode = e.row.exitCode;
@@ -173,7 +204,8 @@ function toolEntries(e: ToolEntry, agent: Agent, turnId: string): Entry[] {
 		// A background launch's notice is no output: its notification says how it ended (gjetr-live does the same).
 		const launch = result !== null && LAUNCH.test(result.trimStart());
 		if ((kind === 'command' || kind === 'other' || kind === 'mcp') && result !== null && !launch) call.output = result;
-		if (kind === 'command' && result !== null) {
+		if (e.notification?.exitCode !== undefined) call.exitCode = e.notification.exitCode;
+		else if (kind === 'command' && result !== null) {
 			const code = /exit code (\d+)/i.exec(result)?.[1];
 			if (code !== undefined) call.exitCode = Number(code);
 			else if (status === 'done') call.exitCode = 0;
@@ -211,16 +243,21 @@ function entriesOf(t: PluginTurn, agent: Agent): Entry[] {
 				out.push(...toolEntries(e, agent, t.id));
 				return;
 			case 'steer':
-				out.push({ t: 'steer', id: `steer${i}`, text: e.text });
+				out.push({ t: 'steer', id: `steer${i}`, text: e.text, ...(e.spoken ? { spoken: true } : {}) });
 				return;
 			case 'image':
 				out.push({ t: 'image', id: e.id, mediaType: e.mediaType || 'image', ref: e.id });
 				return;
 			case 'compaction':
-				out.push({ t: 'compaction', id: `compaction${i}`, md: e.summary || null });
+				out.push({
+					t: 'compaction', id: `compaction${i}`, md: e.summary || null,
+					...(e.trigger ? { trigger: e.trigger } : {}),
+					...(e.preTokens !== undefined ? { preTokens: e.preTokens } : {}),
+					...(e.postTokens !== undefined ? { postTokens: e.postTokens } : {}),
+				});
 				return;
 			case 'notice':
-				out.push({ t: 'notice', id: `notice${i}`, text: e.text, tone: 'info', at: e.at || new Date(0).toISOString() });
+				out.push({ t: 'notice', id: `notice${i}`, text: e.text, tone: e.tone ?? 'info', at: e.at || new Date(0).toISOString() });
 				return;
 			case 'shell':
 				out.push({ t: 'shell', id: `shell${i}`, command: e.command, stdout: e.stdout, stderr: e.stderr });
@@ -238,8 +275,9 @@ function entriesOf(t: PluginTurn, agent: Agent): Entry[] {
  * open a turn with "" too: those are a prompt of their images, and `! <command>` (gjetr-live's form).
  */
 function promptOf(t: PluginTurn, images: number): DraftTurn['prompt'] {
-	if (t.prompt) return { text: t.prompt, ...(images ? { images } : {}) };
-	if (images) return { text: '', images };
+	const facts = { ...(t.promptFacts?.spoken ? { spoken: true } : {}), ...(t.promptFacts?.mode ? { mode: t.promptFacts.mode } : {}) };
+	if (t.prompt) return { text: t.prompt, ...facts, ...(images ? { images } : {}) };
+	if (images) return { text: '', ...facts, images };
 	const first = t.entries[0];
 	if (first?.kind === 'shell') return { text: `! ${first.command}` };
 	return null;
@@ -261,7 +299,10 @@ export function draftTurn(t: PluginTurn, agent: Agent, newest: boolean): DraftTu
 		live: !t.outcome && (agent === 'codex' || newest),
 		...(t.outcome ? { outcome: t.outcome } : {}),
 		...(t.ts ? { startedAt: t.ts } : {}),
-		...(t.endTs ? { endedAt: t.endTs } : {}),
+		// When the turn ended, by the record that ended it. The plugin's `endTs` (the last reply) is not that.
+		...(t.endedTs ? { endedAt: t.endedTs } : {}),
+		...(t.workedMs !== undefined ? { workedMs: t.workedMs } : {}),
+		...(t.waitedMs !== undefined ? { waitedMs: t.waitedMs } : {}),
 	};
 }
 
