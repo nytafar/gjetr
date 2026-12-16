@@ -122,7 +122,7 @@ export const LAYOUTS = [
 		build: 'Text and one meter per account; the order comes from the view. The other windows are a Row of Texts on one line, cut where it ends, so the view puts what is near its limit first. No bitmap.',
 	},
 	{
-		id: 'columns', name: 'Columns', draw: columns, surfaces: ['dock', 'widget'], min: [4, 2],
+		id: 'columns', name: 'Columns', draw: columns, surfaces: ['dock', 'widget'], min: [4, 3],
 		why: 'Accounts across, windows down: three accounts side by side with large numbers. Uses the height of 3 or 4 launcher rows; a fourth account starts a second row.',
 		build: 'A Row of Columns with defaultWeight. No bitmap.',
 	},
@@ -209,7 +209,7 @@ export function usageWidget(layout, view, { density = 'roomy', detail = 'auto', 
 }
 
 /**
- * A stand-in home screen the size of a Galaxy S22+ (384 × 832 dp): four columns of 90 × 110 dp cells, the widget
+ * A stand-in home screen the size of a Galaxy S22+ (384 × 832 dp): four columns of 90 × 95 dp cells as measured, the widget
  * in its cells, app icons in the rest and the launcher's own dock row last. `whole`: the whole screen; else only
  * the widget's rows and the row under it.
  */

@@ -3680,9 +3680,10 @@ html[data-loading] .herdr-native-prompt-hint {
 	border-radius: var(--u-radius);
 	box-shadow: var(--gj-shadow);
 	grid-template-rows: auto minmax(0, 1fr);
-	height: calc(var(--rows, 3) * var(--cell-h, 110px) - 2 * var(--cell-inset, 6px));
+	height: calc(var(--rows, 3) * var(--cell-h, 95px) - 2 * var(--cell-inset-y, 17px));
+	justify-self: center;
 	overflow: hidden;
-	width: calc(var(--cols, 4) * var(--cell-w, 90px));
+	width: calc(var(--cols, 4) * var(--cell-w, 90px) - 2 * var(--cell-inset-x, 14px));
 }
 .gj-u[data-surface='widget'][data-rows='4'] {
 	--u-line-gap: 8px;
@@ -3712,36 +3713,47 @@ html[data-loading] .herdr-native-prompt-hint {
 	--u-ring-row: 56px;
 	--u-big: 2.5rem;
 }
-/* One row high: no head, the accounts are the widget. Two columns wide: less of everything. */
+/* Two rows high (157 dp): three accounts want small rings. */
+.gj-u[data-surface='widget'][data-rows='2'] {
+	--u-ring-row: 30px;
+}
+/* One row high (62 dp): no head, the accounts are the widget. Two columns wide: less of everything. */
 .gj-u[data-surface='widget'][data-rows='1'] {
-	--u-pad: 10px 14px;
-	--u-acc-pad: 5px;
-	--u-line-gap: 5px;
-	--u-ring-row: 42px;
+	--u-pad: 9px 14px;
+	--u-acc-pad: 3px;
+	--u-col-gap: 10px;
+	--u-line-gap: 3px;
+	--u-in-gap: 4px;
+	--u-ring-row: 34px;
 	--u-mark: 14px;
-	--u-name: var(--gj-text-sm);
-	--u-num: var(--gj-text-base);
+	--u-bar: 5px;
+	--u-name: var(--gj-text-xs);
+	--u-num: var(--gj-text-sm);
+	--u-meta: var(--gj-text-2xs);
 	grid-template-rows: minmax(0, 1fr);
 }
 .gj-u[data-surface='widget'][data-rows='1'] > .gj-u-head {
 	display: none;
 }
 .gj-u[data-surface='widget'][data-cols='2'] {
-	--u-pad: 10px 12px;
+	--u-pad: 9px 12px;
 	--u-col-gap: 8px;
 	--u-mark: 14px;
 	--u-name: var(--gj-text-sm);
 	--u-num: var(--gj-text-sm);
 	--u-big: 1.5rem;
 	--u-bar: 6px;
-	--u-ring-row: 36px;
+	--u-ring-row: 34px;
 }
 .gj-u[data-surface='widget'][data-cols='2'][data-rows='1'] {
-	--u-pad: 8px 12px;
-	--u-acc-pad: 4px;
-	--u-name: var(--gj-text-xs);
-	--u-num: var(--gj-text-xs);
-	--u-bar: 5px;
+	--u-pad: 6px 11px;
+	--u-acc-pad: 1px;
+	--u-mark: 12px;
+	--u-name: var(--gj-text-2xs);
+	--u-num: var(--gj-text-2xs);
+	--u-meta: var(--gj-text-2xs);
+	--u-bar: 4px;
+	line-height: 1.1;
 }
 /* The usage page: the layouts at the page's width, with no frame of their own. */
 .gj-u[data-surface='page'] {
@@ -4143,21 +4155,14 @@ html[data-loading] .herdr-native-prompt-hint {
 .gj-u[data-meter='ring'] .gj-us-acc > em {
 	align-self: start;
 }
-/* One row high and wide: the name over the window and its figure. */
+/* One row high and wide (62 dp): the name and its window, then the bar with the figure at its end. */
 .gj-u[data-rows='1']:not([data-cols='2']):not([data-meter='ring']) .gj-us-acc {
-	grid-template: 'who who' auto 'code num' auto 'bar bar' auto / minmax(0, 1fr) auto;
+	align-items: center;
+	grid-template: 'who code' auto 'bar num' auto / minmax(0, 1fr) auto;
+	row-gap: 3px;
 }
-/* One row high and wide, with rings: the ring over the name and the window. */
-.gj-u[data-rows='1']:not([data-cols='2'])[data-meter='ring'] .gj-us-acc {
-	grid-template: 'bar bar' auto 'who code' auto / minmax(0, max-content) auto;
-	justify-content: center;
-	row-gap: 4px;
-}
-.gj-u[data-rows='1']:not([data-cols='2'])[data-meter='ring'] .gj-us-acc > .gj-use-ring {
-	justify-self: center;
-}
-.gj-u[data-rows='1']:not([data-cols='2'])[data-meter='ring'] .gj-us-who {
-	font-size: var(--u-meta);
+.gj-u[data-rows='1']:not([data-cols='2']):not([data-meter='ring']) .gj-us-acc > em {
+	justify-self: end;
 }
 /* Two columns wide: an account under the other. */
 .gj-u[data-cols='2'] > .gj-u-body[data-layout='minimal'] {
@@ -4430,9 +4435,11 @@ html[data-loading] .herdr-native-prompt-hint {
 }
 /* A Galaxy S22+ home screen, 384 × 832 dp: four columns of 90 × 110 dp cells, the widget inset in its own. */
 .gj-ulab-home {
+	/* Measured on the S22+ (One UI, 4 × 6 grid; dumpsys appwidget): a widget is cols × 89.6 − 28 by rows × 95.3 − 33.5 dp. */
 	--cell-w: 90px;
-	--cell-h: 110px;
-	--cell-inset: 6px;
+	--cell-h: 95px;
+	--cell-inset-x: 14px;
+	--cell-inset-y: 17px;
 	align-content: start;
 	align-items: center;
 	border-radius: 28px;
