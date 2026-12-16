@@ -326,7 +326,9 @@ export class ManagedCodex {
 			[L.id]: b.bindingId, [L.role]: 'tui', [L.scope]: b.scope, [L.thread]: threadId, [L.gen]: String(b.gen), [L.server]: b.server,
 			...(spaceId ? { [SPACE_LABEL]: spaceId } : {}), ...(b.cos ? { [L.cos]: b.cos } : {}),
 		};
-		const base = b.name || `${serverName(b.bindingId)}-t`;
+		// hc takes 1-32 of a-z 0-9 - _: the name given, else the folder and a short id.
+		const folder = (b.cwd.split('/').filter(Boolean).at(-1) ?? 'codex').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || 'codex';
+		const base = b.name || `${folder}-${b.bindingId.slice(0, 4)}`;
 		for (const name of [base, `${base.slice(0, 30)}-2`, `${base.slice(0, 30)}-3`]) {
 			try {
 				return addressOf(await this.#d.request('terminal.run', { argv: tuiArgv(b.bin, b.sock, threadId), cwd: b.cwd, name, labels: tuiLabels, ...(keep ? { keep: true } : {}) })) || null;

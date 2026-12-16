@@ -38,13 +38,15 @@ function server() {
 function setup() {
 	const s = server();
 	const hc: string[] = [];
+	const runs: string[] = [];
 	const request = async <T>(method: string, p?: Record<string, unknown>): Promise<T> => {
+		if (method === 'terminal.run') runs.push(String(p?.name));
 		hc.push(method === 'terminal.label' ? `label ${String(p?.terminal)} ${JSON.stringify(p?.labels)}` : `${method} ${JSON.stringify(p?.labels ?? {})}`);
 		return (method === 'terminal.run' ? { address: 't9' } : {}) as T;
 	};
 	const m = new ManagedCodex({ request, connect: s.connect, newId: () => 'x', now: () => 0 });
-	const b: ManagedBinding = { bindingId: 'b1', gen: 1, sock: '/s/b1.sock', bin: '/bin/codex', version: '0.178.0', scope: 'space:sp1', thread: null, server: 't5', tui: null, name: 'app', cwd: '/w/app', local: true };
-	return { ...s, hc, m, b };
+	const b: ManagedBinding = { bindingId: 'b1', gen: 1, sock: '/s/b1.sock', bin: '/bin/codex', version: '0.178.0', scope: 'space:sp1', thread: null, server: 't5', tui: null, name: null, cwd: '/w/app', local: true };
+	return { ...s, hc, runs, m, b };
 }
 
 describe('ManagedCodex.threadForCall', () => {
@@ -67,6 +69,7 @@ describe('ManagedCodex.threadForCall', () => {
 		await micro();
 		expect(t.hc[1]).toBe('label t5 {"gjetr.codex.thread":"th1"}');
 		const tui = JSON.parse(t.hc[2]!.slice('terminal.run '.length));
+		expect(t.runs[0]).toBe('app-b1');
 		expect(tui).toMatchObject({ 'gjetr.codex.role': 'tui', 'gjetr.codex.thread': 'th1', 'gjetr.codex.server': 't5', 'herdr.space': 'sp1' });
 	});
 
