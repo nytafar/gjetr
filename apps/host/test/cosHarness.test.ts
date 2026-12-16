@@ -23,7 +23,7 @@ describe('cos init', () => {
 		expect(r.written).toEqual(['.agents/skills/hc/SKILL.md', '.codex/config.toml', 'AGENTS.md', 'voice.md']);
 		const voice = readFileSync(join(folder, 'voice.md'), 'utf8');
 		expect(voice).toContain('Your name is Robin.');
-		expect(voice).toContain('speak Norwegian Bokmål');
+		expect(voice).toContain('Speak Norwegian Bokmål');
 		expect(voice).not.toContain('{{');
 		const config = readFileSync(join(folder, '.codex/config.toml'), 'utf8');
 		expect(config).toContain(`model = "${DEFAULT_CONFIG.cos.model}"`);
