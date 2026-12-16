@@ -20,9 +20,9 @@ const SCROLL_TOP = '(() => { const s = [...document.querySelectorAll("#session *
 const DEFAULTS = { theme: 'natt', ind: 'ring', density: 'roomy', lines: 'two', notify: 'on', scale: '100', machine: 'all' };
 const q = (over = '') => new URLSearchParams({ ...DEFAULTS, ...Object.fromEntries(new URLSearchParams(over)) }).toString();
 // The usage lab's own choices, all of them, so a shot never depends on what was last picked there.
-const LAB = 'compare=all&show=both&usageDockLayout=bands&usageWidgetLayout=auto&widSize=4x3&usageDensity=roomy&usageDetail=auto&meter=bar&usagePic=live&usageWhich=use&dockW=360';
+const LAB = 'compare=all&show=both&usageDockLayout=stacked&usageWidgetLayout=auto&widSize=4x3&usageDensity=roomy&usageDetail=auto&meter=bar&usagePic=live&usageWhich=use&dockW=360';
 // The usage page's choices, spelled out so a new default does not move a shot.
-const USAGE = 'meter=bar&usageDockLayout=bands&usageWidgetLayout=auto&usageDensity=roomy&usageDetail=auto&usageNote=always';
+const USAGE = 'meter=bar&usageDockLayout=stacked&usageWidgetLayout=auto&usageDensity=roomy&usageDetail=auto&usageNote=always';
 const lab = (over = '') => q(`${LAB}&${over}`);
 const LIST = [
 	['01-index', 'index', '', { full: true }],
@@ -77,8 +77,8 @@ const LIST = [
 	['14-usage-ring', 'usage', q(`${USAGE}&meter=ring`), { full: true }],
 	['14-usage-pips', 'usage', q(`${USAGE}&meter=pips`), { full: true }],
 	['14-usage-day', 'usage', q(`${USAGE}&theme=dag`), { full: true }],
-	['14-usage-lead', 'usage', q(`${USAGE}&usageDockLayout=lead&usageWidgetLayout=lead`), { full: true }],
-	['14-usage-table-tight', 'usage', q(`${USAGE}&usageDockLayout=table&usageWidgetLayout=table&usageDensity=tight`), { full: true }],
+	['14-usage-tightest', 'usage', q(`${USAGE}&usageDockLayout=tightest&usageWidgetLayout=tightest`), { full: true }],
+	['14-usage-side-tight', 'usage', q(`${USAGE}&usageDockLayout=side&usageWidgetLayout=side&usageDensity=tight`), { full: true }],
 	['14-usage-note-near', 'usage', q(`${USAGE}&usageNote=near`), { full: true }],
 	['14-usage-workspace-line', 'workspace', q('usageDock=line&usageSide=workspace')],
 	['14-usage-workspace-open', 'workspace', q('usageDock=open&usageSide=workspace')],
@@ -122,7 +122,7 @@ const LIST = [
 	['15-usage-lab-widget-ring-4x4', 'usage-lab', lab('show=widget&meter=ring&widSize=4x4'), { full: true, width: 1240 }],
 	['15-usage-lab-widget-ring-trouble', 'usage-lab', lab('show=widget&meter=ring&usagePic=trouble'), { full: true, width: 1240 }],
 	['15-usage-lab-widget-day', 'usage-lab', lab('show=widget&theme=dag'), { full: true, width: 1240 }],
-	['15-usage-lab-widget-home', 'usage-lab', lab('show=widget&compare=one&usageWidgetLayout=table'), { full: true }],
+	['15-usage-lab-widget-home', 'usage-lab', lab('show=widget&compare=one&usageWidgetLayout=side'), { full: true }],
 	// As the phone app's hybrid preview loads them (`?embed=1`: no gallery chrome; the app draws the frame).
 	['11-app-native', 'native', 'embed=1&theme=natt&rounds=12'],
 	['11-app-agents', 'agents', 'embed=1&theme=natt&v=A&preset=needs&open=all'],

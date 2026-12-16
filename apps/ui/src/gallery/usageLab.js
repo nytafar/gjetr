@@ -82,7 +82,7 @@ export function usageLabPage(stage) {
 		stage.innerHTML =
 			note(
 				'Layout options for the two places with room: the <b>open dock</b> at the foot of a side panel and the <b>home-screen widget</b>. Every option draws the same view (usageKit’s <code>usageView</code>), so the rules do not move: colour is the level and nothing else (neutral under 75 %, amber from 75, red from 90 and at the limit), times are clock times, a window whose reset has passed shows –. ' +
-					'A layout is an <b>organising principle</b>, the same on both surfaces: a table (accounts × windows), bands (an account at a time), lead (tightest first) or columns (accounts across). <b>Density</b> is spacing and sizes, one block of custom properties per surface and density in ui.css; <b>detail</b> is how much is said (auto, sparse or full); the <b>meter</b> is how a window is drawn (bar, segments or ring), and every layout draws every meter. Each is a line in usagePrefs.',
+					'A layout is an <b>organising principle</b>, the same on both surfaces: side by side (accounts down, windows across), stacked (an account at a time), tightest first, or columns (accounts across); minimal is the widget’s for its smallest sizes. <b>Density</b> is spacing and sizes, one block of custom properties per surface and density in ui.css; <b>detail</b> is how much is said (auto, sparse or full); the <b>meter</b> is how a window is drawn (bar, segments or ring), and every layout draws every meter. Each is a line in usagePrefs.',
 				true,
 			) +
 			note(`<b>The picture.</b> ${SCENE_NOTE[scene]}`) +

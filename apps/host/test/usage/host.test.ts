@@ -155,7 +155,7 @@ describe('gjetr-live usage', () => {
 	});
 
 	it('masker hides emails and cswap session folders', () => {
-		expect(masker(false)('x a.b@c.no /s/sessions/2-a_b.no/x')).toBe('x <email> /s/sessions/2-…/x');
-		expect(masker(true)('a.b@c.no')).toBe('a.b@c.no');
+		expect(masker(false)('x a.b@example.com /s/sessions/2-a_b.no/x')).toBe('x <email> /s/sessions/2-…/x');
+		expect(masker(true)('a.b@example.com')).toBe('a.b@example.com');
 	});
 });

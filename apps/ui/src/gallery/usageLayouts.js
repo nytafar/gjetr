@@ -46,8 +46,8 @@ const win = (w) => `data-win data-level="${w.level}"${w.stale ? ' data-stale' : 
 
 // The layouts ---------------------------------------------------------------------------------------------
 
-/** Table: accounts down, windows across. Compare the same window between accounts. */
-function table(view, { meter: m }) {
+/** Side by side: accounts down, windows across. Compare the same window between accounts. */
+function side(view, { meter: m }) {
 	const codes = view.accounts[0]?.main.map((w) => w.code) ?? [];
 	// A ring carries its own figure, so the cell is the ring with the reset beside it.
 	const cell = (w) => `<div class="gj-u-cell" ${win(w)}>${m === 'ring' ? '' : num(w)}${reset(w, 2)}${meter(w, m)}</div>`;
@@ -58,8 +58,8 @@ function table(view, { meter: m }) {
 	return view.accounts.map(row).join('');
 }
 
-/** Bands: one band per account, its windows stacked the full width. Read one account at a time. A ring here is a small dial before the figure. */
-function bands(view, { meter: m }) {
+/** Stacked: one band per account, its windows stacked the full width. Read one account at a time. A ring here is a small dial before the figure. */
+function stacked(view, { meter: m }) {
 	const line = (w) => `<div class="gj-ub-win" ${win(w)}${w.scoped && !hot(w.level) ? ' data-d="2"' : ''}><em>${w.code}</em>${meter(w, m)}${num(w)}${reset(w, 2)}</div>`;
 	return view.accounts.map((a) => acc(a, 'gj-ub-acc', who(a) + a.windows.map(line).join('') + extra(notes(a)))).join('');
 }
@@ -67,8 +67,8 @@ function bands(view, { meter: m }) {
 /** Tightest first: an account at its limit, then by the window closest to it; one with nothing to read last. */
 const rank = (a) => (a.state === 'blocked' ? 1000 : 0) + (a.state === 'relogin' ? -1 : (a.tight.percent ?? -1));
 
-/** Lead: the tightest first, each account's one number large. What is near its limit reads first. */
-function lead(view, { meter: m }) {
+/** Tightest first: each account's one number large. What is near its limit reads first. */
+function tightest(view, { meter: m }) {
 	const one = (a) => {
 		const t = a.tight;
 		const rest = a.windows.filter((w) => w.code !== t.code);
@@ -92,8 +92,8 @@ function columns(view, { meter: m }) {
 	return view.accounts.map((a) => acc(a, 'gj-uc-acc', who(a) + a.main.map(cell).join('') + extra(a.scoped.map((w) => chip(w, hot(w.level))).join('') + notes(a, ['reset', 'reset-scoped'])))).join('');
 }
 
-/** Strip: each account's tightest window and nothing else, tightest first. What a widget one row high or two columns wide. */
-function strip(view, { meter: m }) {
+/** Minimal: each account's tightest window and nothing else, tightest first. What a widget one row high or two columns wide. */
+function minimal(view, { meter: m }) {
 	const one = (a) => {
 		const t = a.tight;
 		return acc(a, 'gj-us-acc', `<span class="gj-us-who">${mark(a)}<b>${esc(a.label)}</b></span><em ${win(t)}>${t.code}</em>${m === 'ring' ? '' : num(t)}${meter(t, m)}`);
@@ -107,17 +107,17 @@ function strip(view, { meter: m }) {
  */
 export const LAYOUTS = [
 	{
-		id: 'table', name: 'Table', draw: table, surfaces: ['dock', 'widget'], min: [4, 2],
+		id: 'side', name: 'Side by side', draw: side, surfaces: ['dock', 'widget'], min: [4, 2],
 		why: 'Accounts down, 5h and 7d across. The same window lines up between accounts, so the eye compares 5h with 5h.',
 		build: 'A Column of Rows: the name in a fixed width, each window with defaultWeight. The line under a row (a model’s window, notes) is a Row of Texts cut at one line. No bitmap.',
 	},
 	{
-		id: 'bands', name: 'Bands', draw: bands, surfaces: ['dock', 'widget'], min: [4, 2],
+		id: 'stacked', name: 'Stacked', draw: stacked, surfaces: ['dock', 'widget'], min: [4, 2],
 		why: 'A band per account, its windows stacked the full width: the longest bars, a line per window with its whole reset, and a model’s own window is one more line.',
 		build: 'A Column per account, a Row per window: code, meter, number and reset in fixed widths, so a bar’s width is known. No bitmap.',
 	},
 	{
-		id: 'lead', name: 'Lead', draw: lead, surfaces: ['dock', 'widget'], min: [2, 2],
+		id: 'tightest', name: 'Tightest first', draw: tightest, surfaces: ['dock', 'widget'], min: [2, 2],
 		why: 'Tightest first, one large number per account. Answers “what is near its limit” before anything else; the other windows are words under it.',
 		build: 'Text and one meter per account; the order comes from the view. The other windows are a Row of Texts on one line, cut where it ends, so the view puts what is near its limit first. No bitmap.',
 	},
@@ -127,7 +127,7 @@ export const LAYOUTS = [
 		build: 'A Row of Columns with defaultWeight. No bitmap.',
 	},
 	{
-		id: 'strip', name: 'Strip', draw: strip, surfaces: ['widget'], min: [2, 1],
+		id: 'minimal', name: 'Minimal', draw: minimal, surfaces: ['widget'], min: [2, 1],
 		why: 'Each account’s tightest window and nothing else, tightest first. What a widget one row high has room for.',
 		build: 'A Row (or, two columns wide, a Column) of accounts: mark, label, window, number and the meter. No bitmap.',
 	},
@@ -140,9 +140,9 @@ export const LAYOUTS = [
  */
 export const WIDGET_SIZES = [[2, 1], [4, 1], [2, 2], [4, 2], [4, 3], [4, 4]];
 export const WIDGET_AUTO = [
-	{ when: (cols, rows) => rows === 1 || cols <= 2, layout: 'strip', why: 'one row or two columns: the tightest window of each account' },
-	{ when: (cols, rows) => rows >= 4, layout: 'bands', why: 'tall: a band per account, every window with its whole reset' },
-	{ when: () => true, layout: 'table', why: 'accounts down, 5h and 7d across' },
+	{ when: (cols, rows) => rows === 1 || cols <= 2, layout: 'minimal', why: 'one row or two columns: the tightest window of each account' },
+	{ when: (cols, rows) => rows >= 4, layout: 'stacked', why: 'tall: a band per account, every window with its whole reset' },
+	{ when: () => true, layout: 'side', why: 'accounts down, 5h and 7d across' },
 ];
 export const widgetAuto = (cols, rows) => WIDGET_AUTO.find((r) => r.when(cols, rows));
 /** Whether a layout can be drawn in a widget of this size. */

@@ -3607,7 +3607,7 @@ html[data-loading] .herdr-native-prompt-hint {
  * choices are attributes, and every size a layout uses is a custom property set here, one block per surface
  * and density. A new density is a block; a new layout reads the same properties.
  *   data-surface   dock | widget
- *   data-layout    table | bands | lead | columns
+ *   data-layout    side | stacked | tightest | columns | minimal
  *   data-udensity  roomy | tight           spacing and sizes: the blocks below
  *   data-detail    1 | 2 | 3               what is said: an element marked data-d shows from that detail up
  *   data-meter     bar | pips | ring
@@ -3913,24 +3913,24 @@ html[data-loading] .herdr-native-prompt-hint {
 }
 
 /* Stacked layouts: an account under an account, a line between them when the density has one. */
-.gj-u-body:is([data-layout='table'], [data-layout='bands'], [data-layout='lead']) {
+.gj-u-body:is([data-layout='side'], [data-layout='stacked'], [data-layout='tightest']) {
 	row-gap: var(--u-acc-gap);
 }
-.gj-u-body:is([data-layout='table'], [data-layout='bands'], [data-layout='lead']) > [data-acc] ~ [data-acc] {
+.gj-u-body:is([data-layout='side'], [data-layout='stacked'], [data-layout='tightest']) > [data-acc] ~ [data-acc] {
 	border-top: var(--u-acc-rule) solid var(--gj-border);
 	padding-top: var(--u-acc-pad);
 }
 /* In a widget the accounts share the height, each centred in its part. */
-.gj-u[data-surface='widget'] > .gj-u-body:is([data-layout='table'], [data-layout='bands'], [data-layout='lead']) {
+.gj-u[data-surface='widget'] > .gj-u-body:is([data-layout='side'], [data-layout='stacked'], [data-layout='tightest']) {
 	grid-auto-rows: minmax(min-content, 1fr);
 }
-.gj-u[data-surface='widget'] > .gj-u-body:is([data-layout='table'], [data-layout='bands'], [data-layout='lead']) > [data-acc] {
+.gj-u[data-surface='widget'] > .gj-u-body:is([data-layout='side'], [data-layout='stacked'], [data-layout='tightest']) > [data-acc] {
 	align-content: center;
 	padding-block: var(--u-acc-pad);
 }
 
 /* Table: accounts down, windows across. */
-.gj-u-body[data-layout='table'] {
+.gj-u-body[data-layout='side'] {
 	column-gap: var(--u-col-gap);
 	/* The label column is held to its width, so the windows get the room; a long label ends in an ellipsis. */
 	grid-template-columns: minmax(0, var(--u-label)) repeat(2, minmax(0, 1fr));
@@ -3985,13 +3985,13 @@ html[data-loading] .herdr-native-prompt-hint {
 	align-self: center;
 	grid-area: bar;
 }
-.gj-u-body[data-layout='table'] .gj-u-reset > [data-long] {
+.gj-u-body[data-layout='side'] .gj-u-reset > [data-long] {
 	display: none;
 }
-.gj-u-body[data-layout='table'] .gj-u-reset > [data-short] {
+.gj-u-body[data-layout='side'] .gj-u-reset > [data-short] {
 	display: inline;
 }
-.gj-u-body[data-layout='table'] .gj-u-run > i {
+.gj-u-body[data-layout='side'] .gj-u-run > i {
 	display: none;
 }
 /* A narrow panel has no room for the reset beside the figure: it goes under the meter. */
@@ -4025,7 +4025,7 @@ html[data-loading] .herdr-native-prompt-hint {
 }
 
 /* Bands: an account at a time, its windows stacked the full width. */
-.gj-u-body[data-layout='bands'] {
+.gj-u-body[data-layout='stacked'] {
 	column-gap: var(--u-col-gap);
 	grid-template-columns: auto minmax(0, 1fr) auto auto;
 }
@@ -4090,7 +4090,7 @@ html[data-loading] .herdr-native-prompt-hint {
 }
 
 /* Strip: each account's tightest window and nothing else. Accounts across, the figure over its meter. */
-.gj-u-body[data-layout='strip'] {
+.gj-u-body[data-layout='minimal'] {
 	align-content: space-evenly;
 	column-gap: var(--u-col-gap);
 	grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr));
@@ -4160,7 +4160,7 @@ html[data-loading] .herdr-native-prompt-hint {
 	font-size: var(--u-meta);
 }
 /* Two columns wide: an account under the other. */
-.gj-u[data-cols='2'] > .gj-u-body[data-layout='strip'] {
+.gj-u[data-cols='2'] > .gj-u-body[data-layout='minimal'] {
 	grid-template-columns: minmax(0, 1fr);
 }
 /* Two by one: an account per line, the meter between the name and the figure. */
@@ -4304,7 +4304,7 @@ html[data-loading] .herdr-native-prompt-hint {
 	grid-template: 'bar' auto 'reset' auto / minmax(0, 1fr);
 }
 /* Bands with rings: a small dial before the figure, the reset at the end of the line. */
-.gj-u[data-meter='ring'] > .gj-u-body[data-layout='bands'] {
+.gj-u[data-meter='ring'] > .gj-u-body[data-layout='stacked'] {
 	grid-template-columns: auto auto auto minmax(0, 1fr);
 }
 .gj-u[data-meter='ring'] .gj-ub-win > .gj-use-ring {
