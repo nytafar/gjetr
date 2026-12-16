@@ -103,12 +103,12 @@ export const LAYOUTS = [
 	{
 		id: 'bands', name: 'Bands', draw: bands, surfaces: ['dock', 'widget'],
 		why: 'A band per account, its windows stacked the full width: the longest bars, a line per window with its whole reset, and a model’s own window is one more line.',
-		build: 'A Column per account, a Row per window: code, bar, number and reset in fixed widths, so the bar’s width is known. No bitmap.',
+		build: 'A Column per account, a Row per window: code, meter, number and reset in fixed widths, so a bar’s width is known. No bitmap.',
 	},
 	{
 		id: 'lead', name: 'Lead', draw: lead, surfaces: ['dock', 'widget'],
 		why: 'Tightest first, one large number per account. Answers “what is near its limit” before anything else; the other windows are words under it.',
-		build: 'Text and one bar per account; the order comes from the view. The other windows are a Row of Texts on one line, cut where it ends, so the view puts what is near its limit first. No bitmap.',
+		build: 'Text and one meter per account; the order comes from the view. The other windows are a Row of Texts on one line, cut where it ends, so the view puts what is near its limit first. No bitmap.',
 	},
 	{
 		id: 'columns', name: 'Columns', draw: columns, surfaces: ['dock', 'widget'],

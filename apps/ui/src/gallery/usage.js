@@ -236,7 +236,7 @@ function notificationSection() {
 	const plain = () => shade(notification({ ...STATUS, collapsed: true, where: 'Connected · 4 need you', title: '', actions: [] }));
 	const head =
 		'<h2 class="gal-h">The permanent notification</h2>' +
-		note('<b>An app cannot keep a notification opened</b>: Android folds it, and only a pull opens it. So what should be seen without a touch is in the folded line, which may be our own row (48 dp high from Android 12, under the system’s head, as the call button already is): a cell per account in use with its label and its tightest window (which one, the figure, a bar), the tightest account first. Opened it is an account per line, 5h and 7d. <b>Always</b> shows it whenever the app is connected; <b>near a limit</b> only while a window is at 75 % or more; <b>off</b> never.');
+		note('<b>Android has no way for an app to hold its notification opened</b>: it sits folded until it is pulled open (to be confirmed on a device). So what should be seen without a touch is in the folded line. That line is already our own row today (note_status.xml: the counts and the call button, 48 dp high from Android 12, under the system’s head). <b>Proposed:</b> the row becomes usage and the counts move up into the head’s line: a cell per account in use with its label and its tightest window (which one, the figure, a bar), the tightest account first. Opened it is an account per line, 5h and 7d. <b>Always</b> shows it whenever the app is connected; <b>near a limit</b> only while a window is at 75 % or more; <b>off</b> never.');
 	if (mode === 'off') return head + cap('off', 'the notification says nothing about usage') + plain();
 	const barRows = inUse
 		.map((a) => {
