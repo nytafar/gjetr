@@ -93,7 +93,7 @@ export function lastAssistantText(jsonl: string, after?: string): string | null 
  */
 export const DEFAULT_HANDOFF = [
 	'{{User}} said by voice (transcribed, may contain errors): "{{text}}"',
-	'Your answer is read aloud in {{language}}: start with one sentence that concludes, and keep it short. Before deleting, publishing, spending money or sending messages other people will see: ask in text first.',
+	'Your answer is read aloud in {{language}}: start with one sentence that concludes, and keep it short.',
 ].join('\n');
 
 /** The request as pasted into the session: the handoff template with the user, the language and the request's text. */
