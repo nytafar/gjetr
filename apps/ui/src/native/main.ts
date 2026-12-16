@@ -13,13 +13,12 @@ import { NativePaneSurface, type NativePaneSurfaceOptions } from '@plugin/native
 import { emptyTranscript, reduce, type TranscriptState } from '@plugin/agents/claude/transcript';
 import { agentFormat } from '@plugin/agents/format';
 import { CODEX_VOCABULARY } from '@plugin/agents/codex/vocabulary';
-import { PromptQueues } from '@plugin/native/promptQueue';
-import { deviceQueueStore } from '@plugin/mobile/queueStore';
+import type { PaneQueue } from '@plugin/native/promptQueue';
 import type { SessionChange, SessionHandleOf, SessionModels, SessionModelView } from '@plugin/native/sessionModel';
 import type { PromptBoxStyle } from '@plugin/native/composerLook';
 import { transcript } from './fixture';
 import { BridgeClient, type BridgePort } from './bridge';
-import { LiveSenders, LiveSession, liveModels } from './live';
+import { HostQueue, LiveSenders, LiveSession, liveModels } from './live';
 import { renderMarkdownFragment } from './obsidian-shim';
 
 const params = new URLSearchParams(location.search);
@@ -144,9 +143,10 @@ async function startLive(port: BridgePort): Promise<void> {
 		});
 	};
 	const models = liveModels(model);
-	// The plugin's queue (#159): a prompt written while the agent works waits as a row and goes when the
-	// turn ends. Kept in this page's storage, so a row outlives the view being closed.
-	const queues = new PromptQueues({ models, sender: () => senders, notify: phone.notify, store: deviceQueueStore(app, 'gjetr-live') });
+	// The queue (ADR-0010): a prompt written while the agent works waits as a row on the host, which sends it
+	// when the turn ends, with this page open or not. Every device shows the same rows.
+	const queue = new HostQueue(bridge, model, senders, phone.notify);
+	const queues = { queue: () => queue as unknown as PaneQueue };
 	const addr = params.get('addr') ?? 'agent';
 	const openMarkdownFile = (reference: string) => {
 		const sessionKey = model.view?.sessionKey;

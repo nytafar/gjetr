@@ -41,19 +41,28 @@ const CASES = [
 			await t.until('the turns are drawn', 'document.querySelectorAll(".herdr-native-turn").length >= 3');
 			await t.until('the live turn finishes from the script', '[...document.querySelectorAll(".herdr-native-turn")].at(-1).textContent.length > 40', 8000);
 			await t.shot('12-live-claude-working');
-			// Working: Stop interrupts; a typed prompt waits in the plugin's queue.
+			// Working: Stop interrupts; a typed prompt waits in the host's queue (ADR-0010).
 			await t.until('Stop shows while the agent works', '!document.querySelector(".herdr-native-prompt-stop")?.classList.contains("herdr-is-hidden")');
 			await t.click('.herdr-native-prompt-stop');
 			await t.posted('interrupt', (m) => m.t === 'interrupt');
 			await t.type('Then run the linter too');
 			await t.click('.herdr-native-prompt-send');
+			await t.posted('the prompt, for the host to hold', (m) => m.t === 'prompt' && m.when === 'queue' && m.text === 'Then run the linter too');
 			await t.until('the prompt is held as a queued row', 'document.querySelectorAll(".herdr-native-queue-row").length === 1');
 			await t.shot('12-live-claude-queued');
-			if ((await t.requests()).some((m) => m.t === 'prompt')) throw new Error('a queued prompt went out while the agent worked');
-			// The turn ends: the row goes as a new prompt, and the script's rows and turn come back.
+			if ((await t.requests()).some((m) => m.t === 'prompt' && m.when !== 'queue')) throw new Error('the page sent a queued prompt itself');
+			// A second one, discarded on its row: the host's queue drops it.
+			await t.type('And this one, never mind');
+			await t.click('.herdr-native-prompt-send');
+			await t.until('both are held', 'document.querySelectorAll(".herdr-native-queue-row").length === 2');
+			await t.eval('document.querySelectorAll(".herdr-native-queue-discard")[1].click()');
+			await t.posted('discard', (m) => m.t === 'queue' && m.action === 'discard');
+			await t.until('one row is left', 'document.querySelectorAll(".herdr-native-queue-row").length === 1');
+			// The turn ends: the host sends the row, and its sent row and turn come back. The page sends nothing.
 			await t.eval('window.__fake.term("done")');
-			await t.posted('the queued prompt, now', (m) => m.t === 'prompt' && m.when === 'now' && m.text === 'Then run the linter too');
 			await t.until('the queue empties', 'document.querySelectorAll(".herdr-native-queue-row").length === 0', 6000);
+			await t.until('the queued prompt starts a turn', '[...document.querySelectorAll(".herdr-native-turn")].some((el) => el.textContent.includes("Then run the linter too"))', 6000);
+			if ((await t.requests()).some((m) => m.t === 'prompt' && m.when !== 'queue')) throw new Error('the page sent a queued prompt itself');
 		},
 	},
 	{

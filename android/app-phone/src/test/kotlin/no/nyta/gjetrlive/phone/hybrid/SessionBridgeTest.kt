@@ -54,6 +54,11 @@ class SessionBridgeTest {
             assertTrue(name, BridgeCodec.decode(fixture(name)) is PageMessage.Answer)
         }
         assertEquals(PageMessage.Queue("w6", "p-lost-1", QueueAction.RETRY), BridgeCodec.decode(fixture("page.queue")))
+        // The host's queue (ADR-0010): a prompt held there, and every action on its rows.
+        assertEquals(PromptWhen.QUEUE, (BridgeCodec.decode(fixture("page.prompt.queue")) as PageMessage.Prompt).whenTo)
+        for ((name, action) in listOf("edit" to QueueAction.EDIT, "discard" to QueueAction.DISCARD, "send-now" to QueueAction.SEND_NOW, "send-anyway" to QueueAction.SEND_ANYWAY)) {
+            assertEquals(PageMessage.Queue("w7", "p-queued-1", action), BridgeCodec.decode(fixture("page.queue.$name")))
+        }
         assertEquals(PageMessage.Setting("w7", SettingName.MODEL, "gpt-6.2"), BridgeCodec.decode(fixture("page.setting")))
         assertTrue(BridgeCodec.decode(fixture("page.interrupt")) is PageMessage.Interrupt)
         assertTrue(BridgeCodec.decode(fixture("page.earlier")) is PageMessage.Earlier)
@@ -64,9 +69,9 @@ class SessionBridgeTest {
         assertNull(BridgeCodec.decode("not json"))
         assertNull(BridgeCodec.decode("""{"v":2,"t":"ready"}"""))
         assertNull(BridgeCodec.decode("""{"v":1,"t":"later-thing","id":"w1"}"""))
-        // `queue` is the plugin's own: the page never sends it, and the app does not pass it on.
-        assertNull(BridgeCodec.decode("""{"v":1,"t":"prompt","id":"w1","promptId":"p","text":"x","when":"queue"}"""))
-        assertNull(BridgeCodec.decode("""{"v":1,"t":"queue","id":"w1","promptId":"p","action":"discard"}"""))
+        // A way to send, or a row action, this app does not know.
+        assertNull(BridgeCodec.decode("""{"v":1,"t":"prompt","id":"w1","promptId":"p","text":"x","when":"later"}"""))
+        assertNull(BridgeCodec.decode("""{"v":1,"t":"queue","id":"w1","promptId":"p","action":"reorder"}"""))
         assertNull(BridgeCodec.decode("""{"v":1,"t":"prompt","id":"w1","text":"x","when":"now"}"""))
     }
 
@@ -171,9 +176,16 @@ class SessionBridgeTest {
         bridge.receive(fixture("page.queue"))
         bridge.receive(fixture("page.setting"))
         bridge.receive(fixture("page.earlier"))
+        // The host's queue: the prompt and each action go on as they came.
+        bridge.receive(fixture("page.prompt.queue"))
+        for (name in listOf("edit", "discard", "send-now", "send-anyway")) bridge.receive(fixture("page.queue.$name"))
         runCurrent()
         assertEquals(
-            listOf("prompt p2 STEER Also the lint", "answer r", "interrupt", "queue p-lost-1 RETRY", "setting MODEL gpt-6.2", "earlier"),
+            listOf(
+                "prompt p2 STEER Also the lint", "answer r", "interrupt", "queue p-lost-1 RETRY", "setting MODEL gpt-6.2", "earlier",
+                "prompt p3 QUEUE Then run the tests",
+                "queue p-queued-1 EDIT", "queue p-queued-1 DISCARD", "queue p-queued-1 SEND_NOW", "queue p-queued-1 SEND_ANYWAY",
+            ),
             session.calls,
         )
         assertTrue(posted.all { it.str("t") == "reply" && it.str("ok") == "true" })

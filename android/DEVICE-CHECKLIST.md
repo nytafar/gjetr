@@ -270,7 +270,15 @@ Sending
 - [ ] **Prompt, idle agent**: type a prompt, send. It shows as sent, and the agent's turn starts.
 - [ ] **Prompt while working**: send one while the agent works. It waits in the queue row under the turns
       ("Queued for the next turn"); when the turn ends it goes by itself. Send now on the row steers the
-      running turn instead; Discard drops it.
+      running turn instead; Edit puts it back in the box; Discard drops it.
+- [ ] **The queue is the host's**: queue a prompt while the agent works, then turn the screen off. When the
+      turn ends the prompt is sent all the same (the terminal on another machine shows it), and the row is
+      gone when the phone is opened again.
+- [ ] **Every device shows the same rows**: with a second device on the same session (the tablet, or
+      `gjetr-live` on another phone), a prompt queued on one shows on the other, and Discard on either
+      removes it on both.
+- [ ] **A restart keeps them**: queue a prompt, restart the host (`systemctl --user restart gjetr-live`),
+      and the row is back when the link returns; it goes when the turn ends.
 - [ ] **Stop**: while the agent works, the stop button interrupts it.
 - [ ] **Keyboard**: the prompt box stays above the keyboard; the turns are not hidden behind it.
 - [ ] **Model, effort, mode**: where the host offers a picker, the chip under the box opens it, and a pick

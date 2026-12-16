@@ -70,13 +70,20 @@ object BridgeCodec {
                 "markdown" -> PageMessage.Markdown(o.req("sessionKey"), o.req("reference").also { require(it.length in 1..4096) })
                 "prompt" -> PageMessage.Prompt(
                     o.req("id"), o.req("promptId"), o.req("text"),
-                    when (o.str("when")) { "now" -> PromptWhen.NOW; "steer" -> PromptWhen.STEER; else -> return null },
+                    when (o.str("when")) { "now" -> PromptWhen.NOW; "steer" -> PromptWhen.STEER; "queue" -> PromptWhen.QUEUE; else -> return null },
                 )
                 "answer" -> PageMessage.Answer(o.req("id"), o.req("requestId"), json.decodeFromJsonElement(WaitingAnswer.serializer(), o.getValue("answer")))
                 "interrupt" -> PageMessage.Interrupt(o.req("id"))
                 "queue" -> PageMessage.Queue(
                     o.req("id"), o.req("promptId"),
-                    when (o.str("action")) { "retry" -> QueueAction.RETRY; "send-anyway" -> QueueAction.SEND_ANYWAY; else -> return null },
+                    when (o.str("action")) {
+                        "edit" -> QueueAction.EDIT
+                        "discard" -> QueueAction.DISCARD
+                        "send-now" -> QueueAction.SEND_NOW
+                        "retry" -> QueueAction.RETRY
+                        "send-anyway" -> QueueAction.SEND_ANYWAY
+                        else -> return null
+                    },
                 )
                 "setting" -> PageMessage.Setting(o.req("id"), json.decodeFromJsonElement(SettingName.serializer(), o.getValue("setting")), o.req("value"))
                 "earlier" -> PageMessage.Earlier(o.req("id"))

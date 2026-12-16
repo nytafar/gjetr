@@ -182,6 +182,7 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 		const accounts = usage.accounts();
 		session = createSessionService({
 			herdr: h.state, request, clock: systemClock, hostId: hostName(), connectCodex, settings, log,
+			queueDir: stateDir(),
 			managed,
 			...(fusedCos ? { cosSession: () => (cosSess.state() ? cosSess.binding() : null) } : {}),
 			hook: claudeHook(request, hostName()),
