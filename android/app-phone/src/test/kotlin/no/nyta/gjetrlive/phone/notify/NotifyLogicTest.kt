@@ -288,6 +288,20 @@ class NotifyLogicTest {
     }
 
     @Test
+    fun `with usage in the folded row, muted or off still says in the head what waits`() {
+        val usage = NoteUsageTest().view
+        fun withUsage(bell: Boolean, muteUntil: Long?) =
+            StatusModel.of(StatusInput(LinkState.UP, "xl", busy, true, false, bell, muteUntil, now = 1_000, lastUp = 500, usage = usage)) { "14:20" }
+        assertEquals("Muted until 14:20 · 4 need you", withUsage(true, 5_000).header)
+        assertEquals("Notifications off · 4 need you", withUsage(false, null).header)
+        assertEquals("Connected · 4 need you", withUsage(true, null).header)
+        assertEquals("Muted until 14:20", status(muteUntil = 5_000).header)
+        // The last picture with no link says when it was read.
+        val down = StatusModel.of(StatusInput(LinkState.DOWN, "xl", busy, true, false, true, null, now = 1_000, lastUp = 500, usage = usage)) { "14:20" }
+        assertEquals("Reconnecting… · read 13:01", down.header)
+    }
+
+    @Test
     fun `many machines are counted`() {
         val many = (1..5).map { Machine("m$it", MachineState.CONNECTED) }
         assertEquals("5 machines connected", StatusModel.machines(WorkspaceView(1, many, emptyList(), emptyList()), "xl"))

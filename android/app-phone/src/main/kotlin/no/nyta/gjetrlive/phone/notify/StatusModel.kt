@@ -2,12 +2,14 @@
 // pure so it is tested on the JVM; ConnectionService draws it. One line as it normally sits (the header:
 // "Connected · 4 need you", and Call CoS as a round green phone); opened, the counts, the machines and the
 // actions. Its own states for a link that is down, muted, notifications off, and a call, when it becomes the
-// call's notification (CallService draws that one).
+// call's notification (CallService draws that one). With usage shown (design 10, NoteUsage.kt) the folded row is
+// usage and what waits is said in the header.
 package no.nyta.gjetrlive.phone.notify
 
 import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.MachineState
 import no.nyta.gjetrlive.core.TermAttention
+import no.nyta.gjetrlive.core.UsageView
 import no.nyta.gjetrlive.core.WorkspaceView
 
 enum class StatusState { CONNECTING, CONNECTED, LINK_DOWN, MUTED, OFF, CALL }
@@ -25,6 +27,8 @@ data class StatusView(
     val call: Boolean,
     /** Since when the link has been down (the header's time), or null. */
     val downSince: Long? = null,
+    /** Usage (design 10), drawn in the folded row and under the title opened; null when there is none to show. */
+    val usage: NoteUsage? = null,
 )
 
 data class StatusInput(
@@ -38,6 +42,9 @@ data class StatusInput(
     val now: Long,
     /** When the link was last up, or null if it has not been since the service started. */
     val lastUp: Long?,
+    /** The usage shelf's view (design 10), and when the notification shows it. */
+    val usage: UsageView = UsageView.EMPTY,
+    val usageChoice: UsageNoteChoice = UsageNoteChoice.DEFAULT,
 )
 
 object StatusModel {
@@ -45,6 +52,18 @@ object StatusModel {
 
     /** [time] formats a wall-clock time as the phone does ("14:20"). */
     fun of(i: StatusInput, time: (Long) -> String): StatusView {
+        val v = status(i, time)
+        if (v.state == StatusState.CALL) return v
+        val usage = NoteUsageModel.of(i.usage, i.usageChoice, linkUp = i.link == LinkState.UP) ?: return v
+        // Usage takes the folded row, so what waits moves up into the head (connected says it already).
+        val needs = counts(i.workspace)
+        val waits = if (needs.needs > 0 && (v.state == StatusState.MUTED || v.state == StatusState.OFF)) "${v.header} · ${needs.needsText()}" else v.header
+        // An old picture, or no link: when it was read.
+        val header = if (usage.old && usage.readAt != null) "$waits · read ${usage.readAt}" else waits
+        return v.copy(usage = usage, header = header)
+    }
+
+    private fun status(i: StatusInput, time: (Long) -> String): StatusView {
         val host = i.host?.takeIf { it.isNotBlank() } ?: "the host"
         if (i.onCall) return StatusView(StatusState.CALL, "On a call", "", "", emptyList(), call = false)
         if (i.link != LinkState.UP) {

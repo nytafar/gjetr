@@ -35,16 +35,21 @@ import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.LocalDevice
 import no.nyta.gjetrlive.core.OkHttpConnector
 import no.nyta.gjetrlive.phone.notify.AlertGate
+import no.nyta.gjetrlive.widget.UsageWidgets
 
 class PhoneApp : Application() {
-    lateinit var graph: PhoneGraph
-        private set
+    /**
+     * Built when something first needs it (an activity, a service, a receiver), not when the process starts: a
+     * process started for the home-screen widget or its worker reads the usage shelf and never opens the link.
+     */
+    val graph: PhoneGraph by lazy { PhoneGraph(this) }
 
     override fun onCreate() {
         super.onCreate()
         CallNotifications.ensureChannels(this)
         AgentNotifications.ensureChannels(this)
-        graph = PhoneGraph(this)
+        // The usage widget reads the shelf, and is redrawn from it while the process lives; no graph, no link.
+        UsageWidgets.install(this, CoroutineScope(SupervisorJob() + Dispatchers.Default), ::usageShelf)
     }
 }
 

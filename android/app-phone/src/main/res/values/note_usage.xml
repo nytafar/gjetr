@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Usage in the permanent notification (design 10): its colours, from apps/ui/src/styles/tokens.css (day here,
+     night in values-night). Colour means level only: neutral under 75 %, amber from 75, red from 90. -->
+<resources>
+    <color name="note_ink">#1C1C1F</color>
+    <color name="note_muted">#595B63</color>
+    <color name="note_faint">#8D8F98</color>
+    <color name="note_track">#E2E0D9</color>
+    <color name="note_warn">#B76A00</color>
+    <color name="note_error">#C42F28</color>
+</resources>

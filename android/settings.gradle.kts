@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "gjetr-live-android"
-include(":core", ":android-call", ":app-phone", ":app-wear")
+include(":core", ":android-call", ":usage-widget", ":app-phone", ":app-wear")

@@ -555,6 +555,26 @@ panel, and settings is two tiers. Where things go is `frame/FrameLayout.kt` (fix
       line); after the call the spot is the collapsed row again. Undocked, the call is in the strip as before.
 - [ ] **Agent call**: a call to an agent's own line is in its pane's strip, docked or not.
 
+## Usage widget and usage in the permanent notification (design 10)
+
+Compare with the gallery's usage lab (`apps/ui/shots/15-usage-lab-widget-*.png`) and `14-usage.png`. The widget
+has been drawn offscreen on an S22+ at every step (`:usage-widget`'s RenderTest, its own test APK); the launcher,
+the picker, the setup screen and the notification have not run on a phone.
+
+- [ ] **Picker**: the app's widgets list "Usage" with its description and preview (Android 15 draws the widget
+      itself); it is placed at 4 × 2. Not offered on Android 11.
+- [ ] **Resize** from 2 × 1 to 4 × 4: each size steps to its layout (minimal, side by side, stacked) without a
+      clipped row; note any size between the steps that looks wrong, and the cells on another launcher or grid.
+- [ ] **Setup**: a long press → the widget's settings opens its setup; Done redraws that widget only.
+- [ ] **Cold**: force-stop the app; the widget still draws the saved picture, and no link opens (host log quiet)
+      until the app itself is opened. After two hours with no link it says "no link" in the faint ink.
+- [ ] **Live**: with the app connected, a figure that changes on the host is on the widget within a minute.
+- [ ] **Tap** opens the app.
+- [ ] **Notification, folded**: the row under the head is each account in use (tightest first, at most three)
+      with the call button at its end; what waits is in the head. **Opened**: the title, then a line per
+      account with 5h and 7d. On Android 11 the bars have their colours too. Link down: the faint ink and
+      "read HH:mm" in the head.
+
 ## Watch (same Wi-Fi as the host, or tailnet through the phone: A6)
 
 - [ ] **Pairing push**: `gjetr-live pair --name klokke --kind watch`; paste it in the phone app's

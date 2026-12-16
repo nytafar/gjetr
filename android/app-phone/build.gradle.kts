@@ -211,6 +211,8 @@ androidComponents {
 
 dependencies {
     implementation(project(":android-call"))
+    // The home-screen widget for usage (Android 12 and later); a build for older Android can leave it out.
+    implementation(project(":usage-widget"))
     implementation("androidx.core:core-telecom:1.1.0")
     // Terminal renderers (TerminalSurface.kt): Ghostty is the default, termlib selectable for comparison.
     implementation("io.github.sagernet:libghostty-android:0.1.0-alpha02")
