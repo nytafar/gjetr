@@ -10,6 +10,9 @@ import no.nyta.gjetrlive.core.LineInfo
 import no.nyta.gjetrlive.core.LineKind
 import no.nyta.gjetrlive.core.LineSort
 import no.nyta.gjetrlive.core.LineState
+import no.nyta.gjetrlive.core.Term
+import no.nyta.gjetrlive.core.TermAttention
+import no.nyta.gjetrlive.core.WorkspaceView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -19,6 +22,23 @@ import java.time.ZoneId
 class PhoneLogicTest {
     private fun line(id: String, kind: LineKind = LineKind.SESSION, pinned: Boolean? = null) =
         LineInfo(id, kind, id, state = LineState.IDLE, unheard = 0, pinned = pinned)
+
+    private fun term(addr: String, lineId: String?) =
+        Term(addr = addr, machine = "m", isAgent = true, cwd = "/", attention = TermAttention.IDLE, turn = 0, pinned = false, lineId = lineId)
+    private fun ws(vararg t: Term) = ClientState(workspace = WorkspaceView(1, emptyList(), emptyList(), t.toList()))
+
+    @Test
+    fun `the middle follows its line to the terminal that carries it now`() {
+        val opened = Center.Terminal("t5", "hc:t5")
+        // The server is still there: stay.
+        assertNull(movedTerminal(opened, ws(term("t5", "hc:t5"))))
+        // The server is hidden and the TUI carries the line: go there.
+        assertEquals(Center.Terminal("t6", "hc:t5"), movedTerminal(opened, ws(term("t6", "hc:t5"))))
+        // Gone with no successor, no line, or not a terminal: stay.
+        assertNull(movedTerminal(opened, ws(term("t7", "hc:t7"))))
+        assertNull(movedTerminal(Center.Terminal("t5", null), ws(term("t6", "hc:t5"))))
+        assertNull(movedTerminal(Center.Cos("cos"), ws(term("t6", "hc:t5"))))
+    }
 
     @Test
     fun `assist calls the pinned cos, then any cos`() {
