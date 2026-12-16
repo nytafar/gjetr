@@ -15,6 +15,9 @@ const HELP = `gjetr-live ${VERSION}
   pair --name NAME [--kind phone|watch] [--host ADDR] [--json]
                                                pair a device; prints its endpoint (and a QR code)
   devices ls | devices rm <id|name>            list or revoke paired devices
+  cos init <folder> [--name NAME] [--language CODE] [--no-start]
+                                               make a Chief of Staff harness folder, trust it in
+                                               Codex and start it as a managed Codex in herdr
   ask [--line cos] <text>                      send text to a line and print the answer
   status [--json]                              host, lines and local mode
   pending [addr] [--json]                      what waits on an answer (the card the phone shows)
@@ -106,6 +109,10 @@ export async function main(argv: string[]): Promise<number> {
 		case 'status': {
 			const { runClientCommand } = await import('./clientCommands.ts');
 			return runClientCommand(cmd, rest);
+		}
+		case 'cos': {
+			const { runCos } = await import('./cosCommand.ts');
+			return runCos(rest);
 		}
 		case undefined:
 		case '-h':

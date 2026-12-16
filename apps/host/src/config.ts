@@ -33,7 +33,16 @@ export interface HostConfig {
 	 * Which GPT-Live voice speaks stays in the ChatGPT account: Gjetr does not pick voices.
 	 */
 	voice: { language: string };
+	/**
+	 * Developer switch (design 09, ADR-0001): which live provider carries the CoS line and managed
+	 * Codex sessions on this machine. `fused` (the default) runs GPT-Live on the Codex session's own
+	 * thread; `mediated` is the old voice-plus-target pair. Claude Code, plain Codex and managed
+	 * Codex on other machines are always mediated. GJETR_LIVE_PROVIDER=mediated forces both.
+	 */
+	live: { cos: LiveChoice; sessions: LiveChoice };
 }
+
+export type LiveChoice = 'fused' | 'mediated';
 
 export const DEFAULT_CONFIG: HostConfig = {
 	listen: { hosts: ['tailscale', '127.0.0.1'], port: 7421 },
@@ -44,6 +53,7 @@ export const DEFAULT_CONFIG: HostConfig = {
 	local: { client: 'rust' },
 	user: {},
 	voice: { language: DEFAULT_LANGUAGE },
+	live: { cos: 'fused', sessions: 'fused' },
 };
 
 export function loadConfig(dir = configDir()): HostConfig {
@@ -59,6 +69,7 @@ export function loadConfig(dir = configDir()): HostConfig {
 		local: { ...DEFAULT_CONFIG.local, ...raw.local },
 		user: { ...DEFAULT_CONFIG.user, ...raw.user },
 		voice: { ...DEFAULT_CONFIG.voice, ...raw.voice },
+		live: { ...DEFAULT_CONFIG.live, ...raw.live },
 	};
 }
 

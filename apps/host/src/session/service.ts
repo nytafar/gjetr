@@ -113,6 +113,11 @@ export interface SessionDeps {
 	allow?: (t: HerdrTerminal) => boolean;
 	/** CoS's thread, for the session view on the CoS line (`session.open{addr: <its lineId>}`). */
 	cos?: CosThreadSource;
+	/**
+	 * The fused CoS (design 09, ADR-0002): its managed Codex binding with its thread, when the CoS
+	 * line runs on one now. The CoS line's session view is then that session, writable like any.
+	 */
+	cosSession?: () => ManagedBinding | null;
 }
 
 type Conv = TranscriptConversation | ThreadConversation;
@@ -238,6 +243,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	/** The CoS line's session view, or why there is none. */
 	function cosTarget(): Target {
+		const fused = d.cosSession?.();
+		if (fused?.thread) return { via: 'thread', key: `codex:${fused.bindingId}:${fused.thread}`, addr: fused.tui ?? fused.server, binding: fused };
 		const id = d.cos?.threadId();
 		if (!d.cos || !id) return { via: 'none', why: WHY.cosNoThread, agent: 'codex' };
 		return { via: 'cos', key: `cos:${id}`, addr: d.cos.lineId, threadId: id };
@@ -679,7 +686,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	}
 
 	function openSession(ls: LinkState, reqId: string, addr: string, turns = 20): void {
-		const isCos = !!d.cos && addr === d.cos.lineId;
+		const isCos = (!!d.cos || !!d.cosSession) && addr === (d.cos?.lineId ?? 'cos');
 		const t = isCos ? undefined : d.herdr.terminal(addr);
 		if (!isCos && (!t || t.state !== 'live')) return err(ls, reqId, 'unknown-terminal', `Could not find ${addr}.`);
 		const tg = isCos ? cosTarget() : targetOf(t!, bindings);
@@ -843,7 +850,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			} else if (m.agent === 'claude') addr = await run(['claude', ...(m.prompt ? [m.prompt] : [])]);
 			else if (m.agent === 'codex-plain') addr = await run(['codex', ...(m.prompt ? [m.prompt] : [])]);
 			else addr = await run(['sh', '-c', 'exec "${SHELL:-sh}" -l']);
-			if (!addr) return err(ls, m.reqId, 'unavailable', 'hc svarte uten terminaladresse.');
+			if (!addr) return err(ls, m.reqId, 'unavailable', 'hc answered without a terminal address.');
 			ls.link.send({ t: 'term.started', reqId: m.reqId, addr, lineId: `hc:${addr}` });
 		} catch (e) {
 			err(ls, m.reqId, 'unavailable', e instanceof Error ? e.message : String(e));

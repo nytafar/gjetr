@@ -34,6 +34,11 @@ export function foldLine(entries: readonly LogEntry[]): LineMemory {
 			case 'said':
 				if (e.delegationId) results.delete(e.delegationId);
 				break;
+			case 'joined':
+				// A request folded into a later one (design 09): its answer is that one's. A repeated
+				// handoff has no delegation entry, so this is a no-op for it.
+				if (e.delegationId) open.delete(e.delegationId);
+				break;
 			default:
 				break;
 		}

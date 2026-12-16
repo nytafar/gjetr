@@ -223,7 +223,7 @@ export function fakeTargets(lines: LineInfo[] = ECHO_LINES): FakeTargets {
 			const q = queues.get(delegationId);
 			if (!q) throw new Error(`no delegation ${delegationId}`);
 			q.push(ev);
-			if (ev.type === 'failed' || (ev.type === 'result' && ev.final)) q.end();
+			if (ev.type === 'failed' || ev.type === 'merged' || (ev.type === 'result' && ev.final)) q.end();
 		},
 		async cancel(_lineId, delegationId) {
 			cancelled.push(delegationId);

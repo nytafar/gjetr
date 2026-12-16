@@ -25,12 +25,14 @@ import {
 	FEATURE_MESSAGES,
 	NotATerminal,
 	VoiceOpenError,
+	mediatedProvider,
 	type Clock,
 	type DelegationRequest,
 	type EngineConfig,
 	type FeatureMessage,
 	type Features,
 	type FeatureSession,
+	type LiveProvider,
 	type LineStore,
 	type LogEntry,
 	type Targets,
@@ -51,8 +53,15 @@ export interface LiveEngine {
 }
 
 export interface EngineDeps {
+	/** The mediated provider's voice, and the provider for every line `provider` leaves out. */
 	voice: VoiceProvider;
+	/** The lines, and the mediated provider's work. */
 	targets: Targets;
+	/**
+	 * Design 09 (ADR-0001): the live provider that owns this line's call and work, or undefined for the mediated one
+	 * (`voice` + `targets`). Asked when a call starts and when a request on the line is sent.
+	 */
+	provider?: (line: LineInfo) => LiveProvider | undefined;
 	store: LineStore;
 	clock: Clock;
 	config: EngineConfig;
@@ -110,6 +119,8 @@ interface Call {
 	/** On hold (client's call.state): nothing is spoken; results stay unheard until taken off hold. */
 	held: boolean;
 	abort: AbortController;
+	/** Carries the call from start to end, resumes included. */
+	provider: LiveProvider;
 	session?: VoiceSession;
 	answer?: MediaAnswer;
 	cancelIdle?: () => void;
@@ -172,6 +183,9 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 	const policy = config.policy;
 	const report = deps.report ?? (() => {});
 	const iso = () => new Date(clock.now()).toISOString();
+	const mediated = mediatedProvider(voice, targets);
+	/** The provider for a line (design 09); the mediated one when the line is not known. */
+	const providerOf = (line: LineInfo | undefined): LiveProvider => (line && deps.provider?.(line)) || mediated;
 
 	const conns = new Set<Conn>();
 	let lines: LineInfo[] = [];
@@ -381,7 +395,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		touch(call);
 		let session: VoiceSession;
 		try {
-			session = await voice.open(await voiceRequest(call, line, msg.media), call.abort.signal);
+			session = await call.provider.open(await voiceRequest(call, line, msg.media), call.abort.signal);
 		} catch (e) {
 			if (!isCurrent(call)) return;
 			call.resuming = false;
@@ -456,14 +470,14 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 			callId: msg.callId, lineId: line.id, deviceId: conn.device.id, gen: ++gen, since: iso(),
 			phase: 'connecting', ended: false, connected: false, held: false, abort: new AbortController(),
 			queue: [], requests: new Map(), turn: 0, turnOf: new Map(), heard: [], lastTranscriptAt: 0, busyUntil: 0, saying: false,
-			parked: false, resuming: false, woken: false, connectedAt: 0, delegatedAt: 0,
+			parked: false, resuming: false, woken: false, connectedAt: 0, delegatedAt: 0, provider: providerOf(line),
 		};
 		active = call;
 		await emit({ at: iso(), lineId: call.lineId, kind: 'call-start', callId: call.callId, deviceId: call.deviceId });
 
 		let session: VoiceSession;
 		try {
-			session = await voice.open(await voiceRequest(call, line, msg.media), call.abort.signal);
+			session = await call.provider.open(await voiceRequest(call, line, msg.media), call.abort.signal);
 		} catch (e) {
 			if (!isCurrent(call)) return;
 			const code: RejectCode = e instanceof VoiceOpenError ? e.code : 'internal';
@@ -489,12 +503,12 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 
 	/** The voice for a call: the line's prompt and a seed from its log (the same on a resume). */
 	async function voiceRequest(call: Call, line: LineInfo, media: MediaOffer): Promise<VoiceOpenRequest> {
-		const caps = voice.capabilities();
+		const caps = call.provider.capabilities();
 		const memory = foldLine(await lineEntries(line.id));
 		const seed = caps.seed ? buildSeed(memory, caps.seed) : [];
 		const template = line.kind === 'cos' ? config.prompts.cos : line.kind === 'test' ? (config.prompts.test ?? config.prompts.session) : config.prompts.session;
 		const vars = deps.promptVars?.() ?? DEFAULT_PROMPT_VARS;
-		return { callId: call.callId, instructions: renderPrompt(template, { ...vars, line: line.title }), seed, media };
+		return { callId: call.callId, lineId: line.id, instructions: renderPrompt(template, { ...vars, line: line.title }), seed, media };
 	}
 
 	function attachSession(call: Call, session: VoiceSession): void {
@@ -668,16 +682,37 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 				else deliver(lineId, delegationId, spokenResult(status, answer, outcome));
 			});
 		};
+		/** Folded into a later request (a steered turn): done here, answered with `into`. */
+		const merged = (into: string) => {
+			final = true;
+			pending.delete(delegationId);
+			const request = requestOf.get(delegationId);
+			if (request) {
+				request.doneAt = clock.now();
+				requestOf.delete(delegationId);
+			}
+			void emit({ at: iso(), lineId, kind: 'joined', delegationId, joins: into }, () => {
+				broadcast(lineEvent(lineId, { type: 'delegation', delegationId, state: 'done' }));
+				broadcastLines();
+			});
+		};
 		try {
-			for await (const ev of targets.delegate(lineId, req)) {
+			// A request on the line of the call that runs goes to that call's provider (it holds the voice
+			// that handed it off), even if the line's provider has changed since the call started.
+			const provider = active && !active.ended && active.lineId === lineId ? active.provider : providerOf(lines.find((l) => l.id === lineId));
+			for await (const ev of provider.delegate(lineId, req)) {
 				if (final || closed) continue;
+				if (ev.type === 'merged') {
+					merged(ev.into);
+					continue;
+				}
 				if (ev.type === 'accepted') broadcast(lineEvent(lineId, { type: 'delegation', delegationId, state: 'working' }));
 				else if (ev.type === 'progress' || (ev.type === 'result' && !ev.final)) {
 					const t = ev.text;
 					void emit({ at: iso(), lineId, kind: 'progress', delegationId, text: t }, () =>
 						broadcast(lineEvent(lineId, { type: 'delegation', delegationId, state: 'working', text: t })));
 				} else if (ev.type === 'result') finish(ev.status, ev.text, ev.outcome);
-				else finish('failed', ev.message);
+				else if (ev.type === 'failed') finish('failed', ev.message);
 			}
 			if (!final && !closed) finish('failed', 'the target did not answer');
 		} catch (e) {
@@ -772,7 +807,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 				report('info', `${delegationId} replaces ${[...older].join(', ')} in the speech queue`);
 			}
 		}
-		const chunks = speakable(text, { maxChars: policy.maxAnswerChars, maxChunkChars: voice.capabilities().maxSayChars });
+		const chunks = speakable(text, { maxChars: policy.maxAnswerChars, maxChunkChars: call.provider.capabilities().maxSayChars });
 		const now = clock.now();
 		if (chunks.length === 0 && delegationId) {
 			markSaid(call, [delegationId, ...covers]);
