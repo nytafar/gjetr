@@ -188,8 +188,10 @@ export const SessionInfo = z.object({
 			warn: z.boolean(),
 		})
 		.optional(),
-	/** Codex rate limits. */
+	/** Codex rate limits. A client that knows `usage` ignores them when `account` is present. */
 	limits: z.array(z.object({ name: z.string(), usedPercent: z.number() })).optional(),
+	/** Design 10: the account this session runs on (an id in `usage.accounts`), when the host knows it. */
+	account: z.string().min(1).max(200).optional(),
 	/** Lines the reducer did not know, by type (U29). */
 	diag: z.object({ raw: z.record(z.string(), z.number().int()), sourceVersion: z.string().optional() }).optional(),
 });

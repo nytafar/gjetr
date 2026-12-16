@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget is offered from Android 12 (values-v31): the app's manifest enables its receiver and setup with this. -->
+<resources>
+    <bool name="usage_widget">false</bool>
+</resources>

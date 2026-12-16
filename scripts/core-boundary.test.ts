@@ -15,6 +15,7 @@ export const CORE: Record<string, string[]> = {
 	'packages/hc': ['node'],
 	'packages/herdr': [],
 	'packages/conversation': [],
+	'packages/usage': [],
 };
 const FORBIDDEN = /(?:from|import)\s*\(?\s*['"](node:[^'"]+|obsidian|electron|fs|path|child_process|os|net|ws)['"]/;
 

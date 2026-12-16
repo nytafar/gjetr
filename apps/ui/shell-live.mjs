@@ -103,6 +103,114 @@ const CASES = [
 			if (await t.eval('location.pathname.endsWith("settings.html")')) throw new Error('the settings link navigated the page');
 		},
 	},
+	// Usage (design 10): the dock, the gauge and the usage page from the app's `world.usage` and the usage prefs.
+	{
+		name: 'workspace-usage',
+		page: 'workspace',
+		world: () => fixture('app.world.usage'),
+		prefs: () => ({ ...fixture('app.prefs'), machine: null, resolved: 'natt', theme: 'natt', scale: 100 }),
+		async run(t) {
+			// The prefs: the dock is one line at the workspace panel's foot, the open dock side by side with rings.
+			await t.until('the folded dock: the three accounts in use, tightest first', 'document.querySelectorAll(".gj-dock[data-look=line] .gj-dock-part").length === 3 && document.querySelector(".gj-dock-part b").textContent === "91"');
+			await t.until('the gauge has the dot (work is at 91 %)', '!!document.querySelector(".gj-usebtn:not([data-meter]) .gj-chip-alert[data-level=critical]")');
+			await t.until('the agent on the work account is badged', 'document.querySelector("[data-key=\\"term:t7\\"] .gj-use-badge[data-level=critical]")?.textContent === "5h 91 %"');
+			await t.shot('13-shell-workspace-usage');
+			await t.click('[data-dock-open]');
+			await t.until('a tap opens it in the chosen layout and meter', '!!document.querySelector(".gj-u[data-surface=dock][data-layout=side][data-meter=ring]")');
+			if ((await t.eval('window.__posted')).some((m) => m.t === 'set' && m.name === 'usageDock')) throw new Error('opening the dock changed the setting');
+			await t.shot('13-shell-workspace-usage-open');
+			await t.click('[data-dock-fold]');
+			await t.until('the chevron folds it again', '!!document.querySelector(".gj-dock[data-look=line]") && !document.querySelector(".gj-u[data-surface=dock]")');
+			await t.click('[data-dock-open]');
+			await t.click('.gj-dock-title');
+			await t.posted('the head opens the usage page', (m) => m.t === 'go' && m.to === 'usage');
+			if (await t.eval('location.pathname.endsWith("usage.html")')) throw new Error('the head navigated the page');
+			// The dock off: the gauge is the meter of the tightest window.
+			await t.eval('window.__fake.send({ ...window.__fake.prefs(), usageDock: "off" })');
+			await t.until('no dock, and the gauge is a meter at 91', '!document.querySelector(".gj-dock, .gj-u") && document.querySelector(".gj-usebtn[data-meter] b")?.textContent === "91"');
+			await t.shot('13-shell-workspace-usage-gauge');
+			await t.click('.gj-usebtn');
+			await t.posted('the gauge opens the usage page', (m) => m.t === 'go' && m.to === 'usage');
+		},
+	},
+	{
+		name: 'agents-usage',
+		page: 'agents',
+		world: () => fixture('app.world.usage'),
+		prefs: () => ({ ...fixture('app.prefs'), usageSide: 'agents', usageDock: 'lines', usageWhich: 'all', resolved: 'natt', theme: 'natt', scale: 100 }),
+		async run(t) {
+			await t.until('a line per account, all five, at the agents panel’s foot', 'document.querySelectorAll(".gj-panel > .gj-dock[data-look=lines] .gj-dock-acc").length === 5');
+			await t.until('the blocked account says so', '/At the limit · usable 15:40/.test(document.querySelector(".gj-dock").textContent)');
+			await t.shot('13-shell-agents-usage');
+			await t.click('.gj-dock-acc[data-dock-open]');
+			await t.until('a tap on an account opens the dock', '!!document.querySelector(".gj-u[data-surface=dock]")');
+		},
+	},
+	{
+		name: 'workspace-no-usage',
+		page: 'workspace',
+		prefs: () => ({ ...fixture('app.prefs'), machine: null, usageDock: 'off', resolved: 'natt', theme: 'natt', scale: 100 }),
+		async run(t) {
+			await t.until('the tree', '/vault/.test(document.querySelector(".gj-panel-list").textContent)');
+			await t.until('no dock and the plain gauge, though the dock is off', '!document.querySelector(".gj-dock, .gj-u") && !!document.querySelector(".gj-usebtn:not([data-meter])") && !document.querySelector(".gj-usebtn .gj-chip-alert")');
+			await t.eval('window.__fake.send({ ...window.__fake.prefs(), usageDock: "open" })');
+			await t.until('the dock open but nothing to show: still no dock', '!document.querySelector(".gj-dock, .gj-u") && document.querySelector(".gj-panel-foot .gj-usebtn")');
+		},
+	},
+	{
+		name: 'usage-page',
+		page: 'usage',
+		world: () => fixture('app.world.usage'),
+		prefs: () => ({ ...fixture('app.prefs'), resolved: 'natt', theme: 'natt', scale: 100 }),
+		async run(t) {
+			await t.until('every account, side by side with rings, from the prefs', 'document.querySelectorAll(".gj-u[data-surface=page][data-layout=side][data-meter=ring] [data-acc]").length === 5');
+			await t.until('where and when it was read', '/from desktop · read 13:01/.test(document.querySelector(".gj-use-top").textContent)');
+			await t.until('the host’s problems under it', '/cswap speaks schema 2/.test(document.body.textContent)');
+			if (await t.eval('!!document.getElementById("gal")')) throw new Error('the gallery bar is on the app’s page');
+			await t.shot('13-shell-usage');
+			await t.click('[data-go=back]');
+			await t.posted('Back goes to the app', (m) => m.t === 'go' && m.to === 'back');
+		},
+	},
+	{
+		name: 'usage-page-old',
+		page: 'usage',
+		world: () => fixture('app.world.usage.old'),
+		prefs: () => ({ ...fixture('app.prefs'), usageDockLayout: 'stacked', meter: 'bar', resolved: 'natt', theme: 'natt', scale: 100 }),
+		async run(t) {
+			await t.until('the old picture says so', '/read 13:01 · no link to desktop/.test(document.querySelector(".gj-use-top").textContent) && !!document.querySelector(".gj-use-top > span[data-old]") && !!document.querySelector(".gj-u[data-old]")');
+			await t.until('a 5h window that has reset shows – and when', '/reset 16:30/.test(document.body.textContent)');
+			await t.shot('13-shell-usage-old');
+		},
+	},
+	{
+		name: 'usage-page-none',
+		page: 'usage',
+		async run(t) {
+			await t.until('the page says plainly there is none', '/No usage to show/.test(document.body.textContent) && !document.querySelector(".gj-u")');
+			await t.shot('13-shell-usage-none');
+		},
+	},
+	{
+		name: 'settings-usage',
+		page: 'settings',
+		world: () => fixture('app.world.usage'),
+		prefs: () => ({ ...fixture('app.prefs'), resolved: 'natt', theme: 'natt', scale: 100 }),
+		async run(t) {
+			await t.click('[data-section=usage]');
+			await t.until('Settings → Usage, the app’s choices', 'document.querySelector("[data-set=usageNote][data-value=near]")?.getAttribute("aria-pressed") === "true" && document.querySelector("[data-set=meter][data-value=ring]")?.getAttribute("aria-pressed") === "true"');
+			if (await t.eval('!!document.querySelector("[data-set=usageBar], [data-set=usageWidgetLayout]")')) throw new Error('the top bar’s or the widget’s choice is in the app’s settings');
+			await t.until('the preview: the folded dock from the app’s usage', '!!document.querySelector(".gj-set-usage-preview .gj-dock[data-look=line]")');
+			await t.shot('13-shell-settings-usage');
+			await t.click('[data-set=usageDock][data-value=open]');
+			await t.posted('the dock open', (m) => m.t === 'set' && m.name === 'usageDock' && m.value === 'open');
+			await t.until('the preview follows', '!!document.querySelector(".gj-set-usage-preview .gj-u[data-surface=dock]")');
+			await t.click('[data-set=usageNote][data-value=off]');
+			await t.posted('no usage in the notification', (m) => m.t === 'set' && m.name === 'usageNote' && m.value === 'off');
+			await t.click('.gj-set-row[data-go=usage]');
+			await t.posted('every account: the usage page', (m) => m.t === 'go' && m.to === 'usage');
+		},
+	},
 	{
 		name: 'settings',
 		page: 'settings',

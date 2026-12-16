@@ -17,6 +17,8 @@ export function indexPage(stage) {
 		['terminal.html', '7 · Terminal chrome', 'The one-row key rail with latches and Enter, and the direction key in both keyboard states.', 'a drawing; the terminal is native'],
 		['notifications.html', '8 · Notifications', 'What Android shows: needs you, done, error, and the permanent one that keeps the link.', 'shade · lock screen · heads-up'],
 		['settings.html', '9 · Settings', 'Every setting there is, and the page for what is sent as a notification.', 'main · notifications'],
+		['usage.html', '10 · Usage', 'How much of each Claude and Codex account is spent: widget, notification line, usage page, session sheet, list badge.', 'bar · ring · old picture'],
+		['usage-lab.html', '10b · Usage lab', 'Layout options for the open dock at the foot of a side panel and for the widget at 4 × 3 and 4 × 4 cells: table, bands, lead, columns, dials.', 'roomy · tight · live · trouble · no link'],
 	];
 	galleryBar('gjetr-live · design round 2', []);
 	stage.innerHTML =
@@ -137,7 +139,7 @@ export function topbarPage(stage) {
 				.map(
 					({ f, i }) =>
 						cap(f.title, f.note) +
-						`<div class="gj-frame" data-frame="${i}">${topBar({ agent: f.agent ?? FOCUSED, lines, view: f.view, voice: f.voice, waiting })}` +
+						`<div class="gj-frame" data-frame="${i}">${topBar({ agent: f.agent ?? FOCUSED, lines, view: f.view, voice: f.voice, waiting, usage: pick('usageBar', 'off'), files: pick('files', '0') === '1' ? 3 : 0 })}` +
 						(f.agent ? MOCK_COS : f.view === 'native' ? MOCK_NATIVE : MOCK_TERM) +
 						'</div>',
 				)
@@ -153,7 +155,15 @@ export function topbarPage(stage) {
 		else f.voice.state = f.voice.state === 'hold' ? 'listening' : 'hold';
 		draw();
 	});
-	galleryBar('Top bar and voice strip', [{ name: 'lines', label: 'top bar', options: [['two', 'two lines'], ['one', 'one line']], value: () => pick('lines', 'two') }], draw);
+	galleryBar(
+		'Top bar and voice strip',
+		[
+			{ name: 'lines', label: 'top bar', options: [['two', 'two lines'], ['one', 'one line']], value: () => pick('lines', 'two') },
+			{ name: 'usageBar', label: 'usage', options: [['off', 'off'], ['bars', 'bars'], ['ring', 'ring'], ['pct', '%'], ['context', 'context']], value: () => pick('usageBar', 'off') },
+			{ name: 'files', label: 'files', options: [['0', 'none'], ['1', '3 files']], value: () => pick('files', '0') },
+		],
+		draw,
+	);
 	draw();
 }
 

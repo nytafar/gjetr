@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A meter as a bar (Meters.kt): it fills the width Glance gives it, so no width is worked out. -->
+<ProgressBar xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/bar"
+    style="@android:style/Widget.ProgressBar.Horizontal"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:max="100"
+    android:minHeight="1dp"
+    android:maxHeight="48dp"
+    android:progressDrawable="@drawable/usage_bar" />

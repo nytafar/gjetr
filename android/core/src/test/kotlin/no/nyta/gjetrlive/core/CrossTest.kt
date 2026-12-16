@@ -124,6 +124,37 @@ class CrossTest {
     }
 
     /**
+     * Design 10 against the fake host's demo accounts: `usage` lands on the shelf, and the workspace's agents
+     * carry their account. Skipped against a host without `usage`.
+     */
+    @Test
+    fun `usage reaches the shelf from the fake host`() = runBlocking {
+        assumeTrue("GJETR_LIVE_ENDPOINT is not set", endpoint.isNotEmpty())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val shelf = UsageShelf(java.nio.file.Files.createTempDirectory("cross-usage").toFile(), SystemClock, scope)
+        val client = CallClient(
+            connector = OkHttpConnector(), endpoint = endpoint, device = LocalDevice(DeviceKind.PHONE, "cross"),
+            mediaFactory = { FakeMediaPeer() }, scope = scope,
+            app = AppInfo("gjetr-live-cross", "0"), features = listOf(Feature.WORKSPACE, Feature.USAGE), usage = shelf,
+        )
+        try {
+            val up = withTimeout(10_000) { client.state.first { it.link == LinkState.UP } }
+            assumeTrue("host without usage: ${up.hostFeatures}", Feature.USAGE.wire in up.hostFeatures)
+            val view = withTimeout(10_000) { shelf.view.first { it.total > 0 } }
+            println("cross: usage ${view.accounts.map { "${it.provider} ${it.label} ${it.state}" }}, read ${view.readAt}")
+            assertEquals(5, view.total)
+            assertEquals(3, view.accounts.count { it.inUse })
+            assertEquals(listOf(AccountViewState.BLOCKED, AccountViewState.RELOGIN), view.accounts.filter { !it.inUse }.map { it.state })
+            val ws = withTimeout(10_000) { client.state.first { it.workspace != null } }.workspace!!
+            assertEquals("private", view.account(ws.terms.first { it.addr == "t1" }.account)?.label)
+            assertEquals(shelf.current().total, 5)
+        } finally {
+            client.close()
+            scope.cancel()
+        }
+    }
+
+    /**
      * Spec 04 phase 1 against the fake host's herdr side: the workspace arrives, `t1` (a Claude Code
      * recording) streams over binary frames with credit, and typed keys come back. Skipped against a
      * host without `workspace`/`term`.

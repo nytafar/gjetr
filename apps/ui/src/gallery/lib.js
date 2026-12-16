@@ -2,10 +2,12 @@
 // own bar, and the pieces more than one page draws: an agent row, the top bar with its voice strip, a switch.
 import { agentMark, icon } from './icons.js';
 import { applySet, prefValue, setMessage } from '../shell/live.ts';
+import { usageChip } from './usageKit.js';
+import { USAGE_PREFS } from './usagePrefs.js';
 
 const query = new URLSearchParams(location.search);
 // What the app keeps as settings; the gallery remembers them so every page follows the settings page.
-const KEEP = ['theme', 'ind', 'density', 'lines', 'notify', 'scale', 'preset', 'machine'];
+const KEEP = ['theme', 'ind', 'density', 'lines', 'notify', 'scale', 'preset', 'machine', ...USAGE_PREFS.map((p) => p.id)];
 
 /**
  * Inside the phone app (`?live=1`) the choices are the app's: `pick` reads its prefs and `setPick` posts a
@@ -51,7 +53,11 @@ export function setPick(name, value) {
 			/* a file:// page may have no storage */
 		}
 	}
-	history.replaceState(null, '', `${location.pathname}?${query}`);
+	try {
+		history.replaceState(null, '', `${location.pathname}?${query}`);
+	} catch {
+		/* a page opened from a file in a sandboxed viewer may not rewrite its address; the choice still holds */
+	}
 }
 
 /** The page runs inside the phone app's WebView (`?embed=1`, set on <html> before the first paint). */
@@ -153,7 +159,7 @@ export const ringAvatar = (agent) =>
 /**
  * One agent row. `opts.machine`: show the machine (only under all machines). `opts.child`: drawn under its
  * parent. `opts.parentName`: the parent is elsewhere in the list, so name it. `opts.where`: false leaves the
- * place out (the workspace, where the tree already says it).
+ * place out (the workspace, where the tree already says it). `opts.badge`: HTML before the tags (a usage badge).
  */
 export function row(agent, opts = {}) {
 	const state = agent.state;
@@ -173,6 +179,7 @@ export function row(agent, opts = {}) {
 	const tag = agent.offline ? '' : state === 'working' && agent.progress ? `${agent.progress[0]}/${agent.progress[1]}` : TAG[state];
 	const meta =
 		(tag ? `<span class="gj-tag">${tag}</span>` : '') +
+		(opts.badge ?? '') +
 		(opts.machine ? `<span class="gj-machine">${esc(agent.machine)}</span>` : '') +
 		(agent.pinned && !agent.cos ? icon('pin', 'xs') : '');
 	const attrs =
@@ -265,9 +272,10 @@ export function voiceStrip(voice, opts = {}) {
 /**
  * The top bar. `lines`: 'two' (the default: voice has its own strip above the bar) or 'one' (the setting:
  * voice is a pill in the bar). `view`: what the middle shows now; the toggle shows the other.
- * `voice`: null, or the voice session (see voiceStrip).
+ * `voice`: null, or the voice session (see voiceStrip). `usage`: the usage entry's kind (usageKit's usageChip),
+ * or off. `files`: how many Markdown and HTML files the conversation links (the reader, pending), or 0.
  */
-export function topBar({ agent, lines = 'two', view = 'native', voice = null, waiting = '' }) {
+export function topBar({ agent, lines = 'two', view = 'native', voice = null, waiting = '', usage = 'off', files = 0 }) {
 	const ring = ringAvatar(agent);
 	const where = agent.cos ? agent.note : `${agent.machine} · ${whereOf(agent)}`;
 	const id =
@@ -279,14 +287,16 @@ export function topBar({ agent, lines = 'two', view = 'native', voice = null, wa
 		: `<button class="gj-iconbtn" data-toggle-view aria-label="${view === 'native' ? 'Show the terminal' : 'Show the native view'}">${icon(view === 'native' ? 'square-terminal' : 'message-square-text')}</button>`;
 	const pill = waiting ? `<button class="gj-waiting" aria-label="Open agents">${waiting}</button>` : '';
 	const callEntry = `<button class="gj-callbtn" aria-label="Call">${icon('phone', 's')}</button>`;
+	const extra =
+		(files ? `<button class="gj-iconbtn gj-filesbtn" aria-label="Files from the conversation">${icon('file-text')}<small>${files}</small></button>` : '') + usageChip(usage);
 
-	if (lines === 'two') return `${voice ? voiceStrip(voice) : ''}<div class="gj-bar">${id}${pill}${toggle}${voice ? '' : callEntry}</div>`;
+	if (lines === 'two') return `${voice ? voiceStrip(voice) : ''}<div class="gj-bar">${id}${pill}${extra}${toggle}${voice ? '' : callEntry}</div>`;
 
 	// One line: the pill holds the state (tap: mute), the time (tap: the call screen) and the way out.
 	const voicePart = voice
 		? `<span class="gj-callpill" data-voice="${voice.mode ?? 'call'}" data-state="${voice.state}">${voice.state === 'muted' ? icon('mic-off', 's') : lead(voice.state)}<span>${voice.state === 'ringing' || voice.state === 'hold' ? VOICE_WORD[voice.state].replace('…', '') : voice.time}</span>${endBtn()}</span>`
 		: callEntry;
-	return `<div class="gj-bar">${id}${pill}${toggle}${voicePart}</div>` + (voice?.caption ? `<div class="gj-caption">${voice.caption}</div>` : '');
+	return `<div class="gj-bar">${id}${pill}${extra}${toggle}${voicePart}</div>` + (voice?.caption ? `<div class="gj-caption">${voice.caption}</div>` : '');
 }
 
 /** A switch. Pages flip it themselves (a click on `[data-switch]`). */

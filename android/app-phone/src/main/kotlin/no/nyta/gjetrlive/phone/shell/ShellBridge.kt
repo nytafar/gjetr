@@ -31,6 +31,7 @@ import no.nyta.gjetrlive.core.Protocol
 import no.nyta.gjetrlive.core.RequestKind
 import no.nyta.gjetrlive.core.Term
 import no.nyta.gjetrlive.core.TermAttention
+import no.nyta.gjetrlive.core.UsageView
 import no.nyta.gjetrlive.phone.Center
 import no.nyta.gjetrlive.phone.NativeViewEngine
 import no.nyta.gjetrlive.phone.UiPrefs
@@ -46,6 +47,8 @@ enum class ShellGo(val wire: String) {
     BACK("back"),
     ANDROID_NOTIFICATIONS("androidNotifications"),
     BATTERY("battery"),
+    /** The usage page (design 10): from the gauge, the dock's head, or Settings → Usage. */
+    USAGE("usage"),
 }
 
 /** What only Android knows, for the notification settings (F3b). */
@@ -138,8 +141,11 @@ object ShellCodec {
         else -> null
     }
 
-    /** The `world`: what the panels list, from [state], ages counted from [now]. */
-    fun world(state: ClientState, now: Long, current: String?): String = message("world") {
+    /**
+     * The `world`: what the panels list, from [state], ages counted from [now]. [usage] (design 10): the usage
+     * shelf's view, sent as `usage` when there is one: the dock, the gauge and the usage page draw it.
+     */
+    fun world(state: ClientState, now: Long, current: String?, usage: UsageView? = null): String = message("world") {
         put("now", now)
         put("link", when (state.link) { LinkState.UP -> "up"; LinkState.CONNECTING -> "connecting"; LinkState.DOWN -> "down" })
         state.host?.name?.let { put("host", it) }
@@ -174,6 +180,7 @@ object ShellCodec {
             else state.lines.filter { it.kind != LineKind.COS }.forEach { add(line(it, host)) }
         }
         putJsonArray("shells") { ws?.terms?.filter { !it.isAgent }?.forEach { add(term(it, it.machine in unreachable)) } }
+        usage?.let { put("usage", it.toJson()) }
     }
 
     /**
@@ -205,6 +212,14 @@ object ShellCodec {
         put("viewCodex", ui.viewCodex.wire)
         put("termFont", ui.termFont)
         put("railKeys", ui.railKeys)
+        put("usageSide", ui.usageSide.wire)
+        put("usageDock", ui.usageDock.wire)
+        put("usageNote", ui.usageNote.wire)
+        put("usageDockLayout", ui.usageDockLayout.wire)
+        put("meter", ui.usageMeter.wire)
+        put("usageDensity", ui.usageDensity.wire)
+        put("usageDetail", ui.usageDetail.wire)
+        put("usageWhich", ui.usageWhich.wire)
         val muted = muteUntil?.takeIf { it > now }
         put("notify", !AlertGate.silenced(ui.notifications, muted, now))
         put("viewEngine", if (viewEngine == NativeViewEngine.WEB) "web" else "classic")
@@ -266,6 +281,8 @@ object ShellCodec {
         if (offline) put("offline", true)
         put("cwd", t.cwd)
         t.where?.takeIf { it.isNotBlank() }?.let { put("where", it) }
+        // Design 10: the usage account this agent spends from, by the id the world's usage view lists it under.
+        t.account?.let { put("account", it) }
     }
 
     /** A line as a row: the Chief of Staff, or a session when the host sends no workspace. */

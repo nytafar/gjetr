@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget's colours, from apps/ui/src/styles/tokens.css (day here, night in values-night). Colour means level
+     only: neutral under 75 %, amber (the "needs you" colour) from 75, red from 90 and at the limit. -->
+<resources>
+    <color name="usage_surface">#FFFFFF</color>
+    <color name="usage_ink">#1C1C1F</color>
+    <color name="usage_muted">#595B63</color>
+    <color name="usage_faint">#8D8F98</color>
+    <color name="usage_track">#EAE8E1</color>
+    <color name="usage_rule">#DDDBD2</color>
+    <color name="usage_warn">#B76A00</color>
+    <color name="usage_error">#C42F28</color>
+</resources>

@@ -39,9 +39,9 @@ export interface WorkspaceFeedOptions {
 /** The session view is offered for Claude Code terminals Gjetr knows the transcript of (phase 2). */
 const LABEL_SESSION = 'obsidian-herdr.session';
 
-export type TermExtras = Partial<Pick<Term, 'session' | 'sessionWhy' | 'request'>>;
+export type TermExtras = Partial<Pick<Term, 'session' | 'sessionWhy' | 'request' | 'account'>>;
 
-const defaultExtras = (t: HerdrTerminal): TermExtras => (agentOf(t) === 'claude-code' && t.labels[LABEL_SESSION] ? { session: 'claude-code' } : {});
+export const defaultExtras = (t: HerdrTerminal): TermExtras => (agentOf(t) === 'claude-code' && t.labels[LABEL_SESSION] ? { session: 'claude-code' } : {});
 
 export function termOf(o: Pick<WorkspaceFeedOptions, 'state' | 'hostName' | 'lineIdOf' | 'extras'>, t: HerdrTerminal): Term {
 	const { state } = o;

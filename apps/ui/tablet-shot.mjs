@@ -22,7 +22,7 @@ const server = createServer(async (req, res) => {
 await new Promise((r) => server.once('listening', r));
 const base = `http://127.0.0.1:${server.address().port}/tablet.html`;
 
-const D = { device: 'tablet', dockWs: '1', dockAg: '1', wWs: '320', wAg: '340', center: 'native', call: 'none', settings: 'closed', later: 'none', second: 'agent', ws: '0.5', theme: 'natt', ui: 'closed' };
+const D = { device: 'tablet', dockWs: '1', dockAg: '1', wWs: '320', wAg: '340', center: 'native', call: 'none', settings: 'closed', later: 'none', second: 'agent', ws: '0.5', theme: 'natt', ui: 'closed', usage: 'off' };
 // Every choice is named, so a shot never depends on what was last picked; the shot's own query wins.
 const q = (over) => new URLSearchParams({ ...D, ...Object.fromEntries(new URLSearchParams(over)) }).toString();
 const PHONE_LAND = { width: 832, height: 384 };
@@ -31,6 +31,11 @@ const PHONE_PORT = { width: 384, height: 832 };
 const LIST = [
 	// Decided (#10): docking each panel on its own, resizing, the two calls, two-tier settings.
 	['dock-both', ''],
+	// Usage (design 10): at the foot of a docked panel, or in the top bar.
+	['usage-foot-line', 'usage=line'],
+	['usage-foot-open', 'usage=open'],
+	['usage-agents-foot', 'usage=agents'],
+	['usage-top', 'usage=top'],
 	['dock-left', 'dockAg=0'],
 	['dock-right', 'dockWs=0'],
 	['dock-none', 'dockWs=0&dockAg=0'],

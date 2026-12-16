@@ -30,6 +30,33 @@ enum class ListPreset(val wire: String) { NEEDS("needs"), SPACE("space"), MACHIN
 /** The view an agent opens in the first time. */
 enum class ViewPick(val wire: String) { NATIVE("native"), TERMINAL("terminal") }
 
+// Usage (design 10): the choices of apps/ui/src/gallery/usagePrefs.js, by its keys and values. The top bar's
+// (`usageBar`) is held back, and the widget's layout belongs to each widget, so neither is here.
+
+/** Which side panel the usage dock sits at the foot of (`usageSide`). */
+enum class UsageSide(val wire: String) { WORKSPACE("workspace"), AGENTS("agents") }
+
+/** The dock (`usageDock`): off (the workspace panel's gauge becomes a meter), one line, a line per account, or open. */
+enum class UsageDock(val wire: String) { OFF("off"), LINE("line"), LINES("lines"), OPEN("open") }
+
+/** Usage in the permanent notification (`usageNote`): never, always, or only while a window is at 75 % or more. */
+enum class UsageNoteMode(val wire: String) { OFF("off"), ALWAYS("always"), NEAR("near") }
+
+/** How the open dock and the usage page arrange accounts and windows (`usageDockLayout`, usageLayouts.js). */
+enum class UsageLayout(val wire: String) { SIDE("side"), STACKED("stacked"), TIGHTEST("tightest"), COLUMNS("columns") }
+
+/** How a window is drawn (`meter`). */
+enum class UsageMeter(val wire: String) { BAR("bar"), PIPS("pips"), RING("ring") }
+
+/** Usage's own spacing (`usageDensity`). */
+enum class UsageDensity(val wire: String) { ROOMY("roomy"), TIGHT("tight") }
+
+/** How much is said (`usageDetail`): auto takes it from the surface. */
+enum class UsageDetail(val wire: String) { AUTO("auto"), SPARSE("sparse"), FULL("full") }
+
+/** Which accounts the dock shows (`usageWhich`): those in use, or all. The page lists every one. */
+enum class UsageWhich(val wire: String) { USE("use"), ALL("all") }
+
 data class UiPrefs(
     val ui: UiInterface = UiInterface.NEW,
     val theme: ThemeChoice = ThemeChoice.NIGHT,
@@ -47,6 +74,15 @@ data class UiPrefs(
     val railKeys: Int = 11,
     /** The bell: every notification on or off (F3b: the gate in notify/AlertGate; a timed mute is PhoneSettings.muteUntil). */
     val notifications: Boolean = true,
+    val usageSide: UsageSide = UsageSide.WORKSPACE,
+    val usageDock: UsageDock = UsageDock.LINE,
+    /** Whether the permanent notification carries usage: off, always, or only near a limit. */
+    val usageNote: UsageNoteMode = UsageNoteMode.ALWAYS,
+    val usageDockLayout: UsageLayout = UsageLayout.STACKED,
+    val usageMeter: UsageMeter = UsageMeter.BAR,
+    val usageDensity: UsageDensity = UsageDensity.ROOMY,
+    val usageDetail: UsageDetail = UsageDetail.AUTO,
+    val usageWhich: UsageWhich = UsageWhich.USE,
     /** Where the frame's side panels go on a screen wide enough to dock (frame/FrameLayout.kt). */
     val frame: FramePrefs = FramePrefs(),
 ) {
@@ -56,7 +92,10 @@ data class UiPrefs(
         val RAIL_KEYS = 10..11
 
         /** The names a page may `set` that live here (machine and the view engine live beside them in PhoneSettings). */
-        val NAMES = setOf("interface", "theme", "scale", "lines", "ind", "density", "preset", "viewClaude", "viewCodex", "termFont", "railKeys", "notify")
+        val NAMES = setOf(
+            "interface", "theme", "scale", "lines", "ind", "density", "preset", "viewClaude", "viewCodex", "termFont", "railKeys", "notify",
+            "usageSide", "usageDock", "usageNote", "usageDockLayout", "meter", "usageDensity", "usageDetail", "usageWhich",
+        )
 
         private inline fun <reified E : Enum<E>> wire(value: String, of: (E) -> String): E? = enumValues<E>().firstOrNull { of(it) == value }
     }
@@ -75,6 +114,14 @@ data class UiPrefs(
         "termFont" -> value.toIntOrNull()?.takeIf { it in TERM_FONT }?.let { copy(termFont = it) }
         "railKeys" -> value.toIntOrNull()?.takeIf { it in RAIL_KEYS }?.let { copy(railKeys = it) }
         "notify" -> value.toBooleanStrictOrNull()?.let { copy(notifications = it) }
+        "usageSide" -> wire<UsageSide>(value) { it.wire }?.let { copy(usageSide = it) }
+        "usageDock" -> wire<UsageDock>(value) { it.wire }?.let { copy(usageDock = it) }
+        "usageNote" -> wire<UsageNoteMode>(value) { it.wire }?.let { copy(usageNote = it) }
+        "usageDockLayout" -> wire<UsageLayout>(value) { it.wire }?.let { copy(usageDockLayout = it) }
+        "meter" -> wire<UsageMeter>(value) { it.wire }?.let { copy(usageMeter = it) }
+        "usageDensity" -> wire<UsageDensity>(value) { it.wire }?.let { copy(usageDensity = it) }
+        "usageDetail" -> wire<UsageDetail>(value) { it.wire }?.let { copy(usageDetail = it) }
+        "usageWhich" -> wire<UsageWhich>(value) { it.wire }?.let { copy(usageWhich = it) }
         else -> null
     }
 
@@ -92,6 +139,14 @@ data class UiPrefs(
         "termFont" to termFont.toString(),
         "railKeys" to railKeys.toString(),
         "notify" to notifications.toString(),
+        "usageSide" to usageSide.wire,
+        "usageDock" to usageDock.wire,
+        "usageNote" to usageNote.wire,
+        "usageDockLayout" to usageDockLayout.wire,
+        "meter" to usageMeter.wire,
+        "usageDensity" to usageDensity.wire,
+        "usageDetail" to usageDetail.wire,
+        "usageWhich" to usageWhich.wire,
     )
 
     /** The view an agent of [agent]'s type opens in until the reader picks one (Settings → Views). */

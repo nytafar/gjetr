@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The pace tick on a ring: a short line at the top, turned by the image's level (0..10000 is a full turn). -->
+<rotate xmlns:android="http://schemas.android.com/apk/res/android" android:fromDegrees="0" android:toDegrees="360" android:pivotX="50%" android:pivotY="50%">
+    <vector android:width="36dp" android:height="36dp" android:viewportWidth="36" android:viewportHeight="36">
+        <path android:strokeColor="@color/usage_ink" android:strokeWidth="1.6" android:pathData="M18,0.5 L18,6" />
+    </vector>
+</rotate>

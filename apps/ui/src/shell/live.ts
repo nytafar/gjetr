@@ -37,7 +37,15 @@ export function prefValue(prefs: PrefsMessage, name: string): string | undefined
 		case 'railKeys':
 		case 'interface':
 		case 'viewEngine':
-			return String(prefs[name]);
+		case 'usageSide':
+		case 'usageDock':
+		case 'usageNote':
+		case 'usageDockLayout':
+		case 'meter':
+		case 'usageDensity':
+		case 'usageDetail':
+		case 'usageWhich':
+			return prefs[name] === undefined ? undefined : String(prefs[name]);
 		default:
 			return undefined;
 	}
@@ -64,6 +72,14 @@ export function setMessage(name: string, value: string): Extract<ShellPageMessag
 		case 'viewCodex':
 		case 'interface':
 		case 'viewEngine':
+		case 'usageSide':
+		case 'usageDock':
+		case 'usageNote':
+		case 'usageDockLayout':
+		case 'meter':
+		case 'usageDensity':
+		case 'usageDetail':
+		case 'usageWhich':
 			return { v: 1, t: 'set', name, value };
 		default:
 			return NUMBERS.has(name) ? { v: 1, t: 'set', name: name as SetName, value: Number(value) } : null;

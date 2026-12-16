@@ -1,0 +1,162 @@
+{
+  "v": 1,
+  "t": "usage",
+  "at": "2026-12-12T13:01:30.000Z",
+  "accounts": [
+    {
+      "id": "6a0c41f2d9b3e857",
+      "provider": "claude",
+      "label": "private",
+      "plan": "Max 5x",
+      "state": "ok",
+      "windows": [
+        {
+          "id": "5h",
+          "usedPercent": 78,
+          "windowMins": 300,
+          "resetsAt": "2026-12-12T16:30:00.000Z",
+          "asOf": "2026-12-12T13:01:00.000Z"
+        },
+        {
+          "id": "7d",
+          "usedPercent": 74,
+          "windowMins": 10080,
+          "resetsAt": "2026-12-17T20:00:00.000Z",
+          "asOf": "2026-12-12T13:01:00.000Z"
+        },
+        {
+          "id": "model:fable",
+          "label": "Fable",
+          "usedPercent": 86,
+          "windowMins": 10080,
+          "resetsAt": "2026-12-17T20:00:00.000Z",
+          "asOf": "2026-12-12T13:01:00.000Z"
+        }
+      ],
+      "running": 3,
+      "isDefault": true
+    },
+    {
+      "id": "1d7be0c35a9f2264",
+      "provider": "claude",
+      "label": "work",
+      "plan": "Team",
+      "state": "blocked",
+      "windows": [
+        {
+          "id": "5h",
+          "usedPercent": 100,
+          "windowMins": 300,
+          "resetsAt": "2026-12-12T14:10:00.000Z",
+          "asOf": "2026-12-12T13:01:00.000Z"
+        },
+        {
+          "id": "7d",
+          "usedPercent": 52,
+          "windowMins": 10080,
+          "resetsAt": "2026-12-18T09:00:00.000Z",
+          "asOf": "2026-12-12T13:01:00.000Z"
+        }
+      ],
+      "running": 2,
+      "usableAt": "2026-12-12T14:10:00.000Z",
+      "blockedBy": "limit"
+    },
+    {
+      "id": "c83f5d1e07a4b692",
+      "provider": "claude",
+      "label": "spare",
+      "plan": "Pro",
+      "state": "blocked",
+      "usableAt": "2026-12-12T15:40:00.000Z",
+      "blockedBy": "limit",
+      "windows": [
+        {
+          "id": "5h",
+          "usedPercent": 100,
+          "windowMins": 300,
+          "resetsAt": "2026-12-12T15:40:00.000Z",
+          "asOf": "2026-12-12T13:01:00.000Z"
+        },
+        {
+          "id": "7d",
+          "usedPercent": 34,
+          "windowMins": 10080,
+          "resetsAt": "2026-12-13T12:00:00.000Z",
+          "asOf": "2026-12-12T13:01:00.000Z"
+        }
+      ],
+      "running": 0
+    },
+    {
+      "id": "93e2a6b0f4c71d58",
+      "provider": "codex",
+      "label": "private",
+      "plan": "Plus",
+      "state": "relogin",
+      "windows": [
+        {
+          "id": "5h",
+          "usedPercent": 35,
+          "windowMins": 300,
+          "resetsAt": "2026-12-12T12:45:00.000Z",
+          "asOf": "2026-12-12T08:20:00.000Z"
+        },
+        {
+          "id": "7d",
+          "usedPercent": 3,
+          "windowMins": 10080,
+          "resetsAt": "2026-12-14T08:00:00.000Z",
+          "asOf": "2026-12-12T08:20:00.000Z"
+        }
+      ],
+      "credits": {
+        "unlimited": false,
+        "balance": "412"
+      },
+      "running": 0,
+      "isDefault": true,
+      "failing": {
+        "kind": "login"
+      }
+    },
+    {
+      "id": "5be1f09c8d2a7346",
+      "provider": "codex",
+      "label": "work",
+      "plan": "Team",
+      "state": "ok",
+      "windows": [
+        {
+          "id": "5h",
+          "usedPercent": 12,
+          "windowMins": 300,
+          "resetsAt": "2026-12-12T16:20:00.000Z",
+          "asOf": "2026-12-12T12:40:00.000Z"
+        },
+        {
+          "id": "7d",
+          "usedPercent": 22,
+          "windowMins": 10080,
+          "resetsAt": "2026-12-16T10:00:00.000Z",
+          "asOf": "2026-12-12T12:40:00.000Z"
+        }
+      ],
+      "running": 0,
+      "failing": {
+        "kind": "rate-limited",
+        "retryAt": "2026-12-12T13:15:00.000Z"
+      }
+    }
+  ],
+  "problems": [
+    {
+      "source": "cswap",
+      "message": "cswap speaks schema 2; this host reads schema 1"
+    },
+    {
+      "source": "codex",
+      "message": "No Codex login found for one agent on mac (its folder has no auth.json)"
+    }
+  ]
+}

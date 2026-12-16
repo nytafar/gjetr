@@ -37,7 +37,7 @@ import no.nyta.gjetrlive.phone.shell.rememberShellFeed
 import no.nyta.gjetrlive.phone.theme.LocalGj
 
 @Composable
-fun WebSettingsScreen(state: ClientState, onBack: () -> Unit, onHost: () -> Unit) {
+fun WebSettingsScreen(state: ClientState, onBack: () -> Unit, onHost: () -> Unit, onUsage: () -> Unit) {
     val context = LocalContext.current
     val graph = context.graph
     val gj = LocalGj.current
@@ -63,6 +63,7 @@ fun WebSettingsScreen(state: ClientState, onBack: () -> Unit, onHost: () -> Unit
                     ShellGo.BACK -> onBack()
                     ShellGo.HOST -> onHost()
                     ShellGo.SETTINGS -> Unit
+                    ShellGo.USAGE -> onUsage()
                     ShellGo.ANDROID_NOTIFICATIONS -> context.startActivity(
                         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
                     )

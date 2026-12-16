@@ -70,6 +70,34 @@
             </intent-filter>
         </receiver>
 
+        <!-- The home-screen widget for usage (:usage-widget, design 10), offered from Android 12. -->
+        <receiver
+            android:name="no.nyta.gjetrlive.widget.UsageWidgetReceiver"
+            tools:targetApi="s"
+            android:enabled="@bool/usage_widget"
+            android:exported="true"
+            android:label="@string/usage_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/usage_widget_info" />
+        </receiver>
+        <!-- Its setup, opened by a long press on the widget. -->
+        <activity
+            android:name="no.nyta.gjetrlive.widget.UsageWidgetSetup"
+            tools:targetApi="s"
+            android:enabled="@bool/usage_widget"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/usage_widget_name"
+            android:theme="@android:style/Theme.Material.NoActionBar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <!-- Allow/Deny from an agent notification (AgentAlerts.kt). -->
         <receiver
             android:name=".DecideReceiver"

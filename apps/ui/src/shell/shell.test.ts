@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { parseShellMessage, type PanelMessage, type PrefsMessage, type ShellPageMessage, type WorldMessage } from './bridge.ts';
 import { applySet, prefValue, setMessage } from './live.ts';
 import { fromWorld, groupsOf, orderRows, PRESETS, presetFor, type ListEntry } from './model.ts';
+import { USAGE_PREFS } from '../gallery/usagePrefs.js';
 
 const dir = new URL('../../../../fixtures/bridge/shell/', import.meta.url);
 const fixture = (name: string): unknown => JSON.parse(readFileSync(new URL(`${name}.json`, dir), 'utf8'));
@@ -16,6 +17,44 @@ describe('shell bridge', () => {
 		expect(world().t).toBe('world');
 		expect(parseShellMessage(JSON.stringify(fixture('app.world.lines')))?.t).toBe('world');
 		expect(prefs().preset).toBe('space');
+	});
+
+	it('reads the usage the app sends in the world (design 10), and a world without it', () => {
+		const w = parseShellMessage(fixture('app.world.usage')) as WorldMessage;
+		expect(world().usage).toBeUndefined();
+		const u = w.usage!;
+		expect([u.readAt, u.age, u.host, u.total]).toEqual(['13:01', 'fresh', 'desktop', 5]);
+		expect(u.accounts.filter((a) => a.inUse).map((a) => `${a.provider} ${a.label}`)).toEqual(['claude private', 'claude work', 'codex private']);
+		const spare = u.accounts.find((a) => a.label === 'spare')!;
+		expect([spare.state, spare.level, spare.usableAt, spare.tight?.code]).toEqual(['blocked', 'full', '15:40', '5h']);
+		const relogin = u.accounts.find((a) => a.state === 'relogin')!;
+		expect(relogin.windows[0]).toMatchObject({ percent: null, rolled: '08:30', reset: null });
+		expect(relogin.notes).toEqual([{ kind: 'state', level: 'warn', detail: 1, text: 'Needs login on desktop' }]);
+		expect(u.accounts[1]!.notes[0]).toEqual({ kind: 'reset', level: 'critical', detail: 1, only: 1, text: '5h resets 14:10' });
+		// The rest of the world is the plain one, but for the agent the host says runs on the work account.
+		const { usage: _u, ...rest } = w;
+		const work = u.accounts.find((a) => a.label === 'work')!.id;
+		expect(w.agents.filter((a) => a.account).map((a) => [a.key, a.account])).toEqual([['term:t7', work]]);
+		expect({ ...rest, agents: rest.agents.map(({ account: _a, ...a }) => a) }).toEqual(world());
+		expect(fromWorld(w).agents.find((a) => a.key === 'term:t7')?.account).toBe(work);
+		expect(fromWorld(w).usage).toBe(u);
+	});
+
+	it('reads the gallery’s other pictures of usage: trouble, and the morning’s picture with no link', () => {
+		const trouble = (parseShellMessage(fixture('app.world.usage.trouble')) as WorldMessage).usage!;
+		expect(trouble.accounts.map((a) => [a.label, a.state, a.level])).toEqual([
+			['private', 'ok', 'warn'],
+			['work', 'blocked', 'full'],
+			['spare', 'blocked', 'full'],
+			['private', 'relogin', 'ok'],
+			['work', 'ok', 'ok'],
+		]);
+		expect(trouble.accounts[4]!.failing).toEqual({ kind: 'rate-limited', retryAt: '13:15' });
+		const old = parseShellMessage(fixture('app.world.usage.old')) as WorldMessage;
+		expect([old.link, old.usage!.age, old.usage!.readAt]).toEqual(['down', 'old', '13:01']);
+		// Every 5h window has reset since: no figure, and when it reset.
+		expect(old.usage!.accounts.map((a) => a.windows[0]!.percent)).toEqual([null, null, null, null, null]);
+		expect(old.usage!.accounts[2]!.state).toBe('blockEnded');
 	});
 
 	it('reads what the frame puts in a panel, and Back', () => {
@@ -43,6 +82,11 @@ describe('shell bridge', () => {
 		expect(setMessage('background', 'on')).toEqual(fixture('page.set.background'));
 		expect(setMessage('lock', 'hide')).toEqual(fixture('page.set.lock'));
 		expect(setMessage('lock', 'some')).toBeNull();
+		expect(setMessage('usageDock', 'open')).toEqual(fixture('page.set.usage-dock'));
+		expect(setMessage('meter', 'ring')).toEqual({ v: 1, t: 'set', name: 'meter', value: 'ring' });
+		// Usage's top bar is held back, and the widget's layout is each widget's own.
+		expect(setMessage('usageBar', 'ring')).toBeNull();
+		expect(setMessage('usageWidgetLayout', 'side')).toBeNull();
 		// The gallery's own choices are not the app's.
 		expect(setMessage('machines', '1')).toBeNull();
 		expect(setMessage('page', 'notifications')).toBeNull();
@@ -74,6 +118,14 @@ describe('shell bridge', () => {
 		// Turning notifications on ends a mute in the page's copy too.
 		expect(applySet({ ...p, muteUntil: 5 }, { v: 1, t: 'set', name: 'notify', value: true }).muteUntil).toBeNull();
 		expect(prefValue({ ...p, machine: null }, 'machine')).toBe('all');
+		// Usage (design 10): the keys and values of usagePrefs.js, but for the two the app does not keep.
+		expect(prefValue(p, 'usageNote')).toBe('near');
+		expect(prefValue(p, 'meter')).toBe('ring');
+		for (const pref of USAGE_PREFS) {
+			const v = prefValue(p, pref.id);
+			if (pref.id === 'usageBar' || pref.id === 'usageWidgetLayout') expect(v).toBeUndefined();
+			else expect(pref.options.map(([o]) => o)).toContain(v);
+		}
 		// Picking a theme applies it at once; System waits for the app to say which.
 		expect(applySet(p, { v: 1, t: 'set', name: 'theme', value: 'natt' }).resolved).toBe('natt');
 		expect(applySet(p, { v: 1, t: 'set', name: 'theme', value: 'system' }).resolved).toBe('dag');

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="usage_surface">#202125</color>
+    <color name="usage_ink">#E7E7EA</color>
+    <color name="usage_muted">#A2A4AD</color>
+    <color name="usage_faint">#6C6F79</color>
+    <color name="usage_track">#2A2C31</color>
+    <color name="usage_rule">#2E3036</color>
+    <color name="usage_warn">#F5A623</color>
+    <color name="usage_error">#FF6B63</color>
+</resources>

@@ -23,6 +23,7 @@
     "@gjetr-live/hc": "0.1.0",
     "@gjetr-live/herdr": "0.1.0",
     "@gjetr-live/conversation": "0.1.0",
+    "@gjetr-live/usage": "0.1.0",
     "ws": "^8.23.2"
   },
   "devDependencies": {

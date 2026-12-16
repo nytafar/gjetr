@@ -91,3 +91,16 @@ it('the rules catch what they are for', () => {
 	]);
 	expect(problems('fixtures/x.json', '{"cwd":"/home/user/code","machine":"laptop"} user@example.com this@Session.linger', words)).toEqual([]);
 });
+
+it('usage fixtures hold only made-up ids', () => {
+	// Recorded cswap and Codex output (design 10): an account or organisation id is made up (00000000-…), never a real one.
+	const all = tracked().filter((f) => f.startsWith('fixtures/usage/'));
+	expect(all.length).toBeGreaterThan(3);
+	const bad: string[] = [];
+	for (const f of all) {
+		for (const m of readFileSync(join(root, f), 'utf8').matchAll(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi)) {
+			if (!m[0].startsWith('00000000-')) bad.push(`${f}: ${m[0]}`);
+		}
+	}
+	expect(bad).toEqual([]);
+});

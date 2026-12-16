@@ -1,0 +1,7 @@
+{
+  "hook_event_name": "Status",
+  "session_id": "00000000-0000-4000-8000-00000000c002",
+  "cwd": "/work/project",
+  "model": { "id": "claude-opus-5-5", "display_name": "Opus" },
+  "version": "2.1.400"
+}

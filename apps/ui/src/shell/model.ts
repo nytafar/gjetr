@@ -2,7 +2,7 @@
 // fixture) and how the agents panel arranges it. The rules are the gallery's (design round 2): four
 // ready-made arrangements, most urgent first, pinned first within a group, a worker right under its parent
 // when both are in the group, and "No space" last.
-import type { RowState, WorldEntry, WorldMachine, WorldMessage } from './bridge.ts';
+import type { RowState, UsageView, WorldEntry, WorldMachine, WorldMessage } from './bridge.ts';
 
 export interface ListTab {
 	id: string;
@@ -38,6 +38,8 @@ export interface ListData {
 	/** The host's name and the link to it (the app's; the gallery has neither). */
 	host?: string;
 	link?: WorldMessage['link'];
+	/** Usage (design 10), as the app's usage shelf draws it; absent when the app sent none. */
+	usage?: UsageView;
 }
 
 const base = (folder: string) => folder.replace(/\/+$/, '').split('/').pop() ?? '';
@@ -73,6 +75,7 @@ export function fromWorld(w: WorldMessage): ListData {
 		current: w.current,
 		host: w.host,
 		link: w.link,
+		usage: w.usage,
 	};
 }
 

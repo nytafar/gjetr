@@ -1,13 +1,21 @@
 package no.nyta.gjetrlive.phone.shell
 
 import java.io.File
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import no.nyta.gjetrlive.core.ClientState
+import no.nyta.gjetrlive.core.Clock
 import no.nyta.gjetrlive.core.HostInfo
 import no.nyta.gjetrlive.core.HostMessage
 import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.Protocol
+import no.nyta.gjetrlive.core.UsageShelf
 import no.nyta.gjetrlive.core.WorkspaceView
 import no.nyta.gjetrlive.phone.BarLines
 import no.nyta.gjetrlive.phone.Center
@@ -16,6 +24,11 @@ import no.nyta.gjetrlive.phone.NativeViewEngine
 import no.nyta.gjetrlive.phone.ThemeChoice
 import no.nyta.gjetrlive.phone.UiInterface
 import no.nyta.gjetrlive.phone.UiPrefs
+import no.nyta.gjetrlive.phone.UsageDock
+import no.nyta.gjetrlive.phone.UsageLayout
+import no.nyta.gjetrlive.phone.UsageMeter
+import no.nyta.gjetrlive.phone.UsageNoteMode
+import no.nyta.gjetrlive.phone.UsageWhich
 import no.nyta.gjetrlive.phone.ViewPick
 import no.nyta.gjetrlive.phone.notify.LockMode
 import no.nyta.gjetrlive.phone.notify.NotifyPrefs
@@ -27,6 +40,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The app's end of the shell pages' bridge, against fixtures/bridge/shell (the pages' tests read the same files). */
+@OptIn(ExperimentalCoroutinesApi::class)
 class ShellBridgeTest {
     private val bridge = File(System.getProperty("gjetr.bridgeFixtures") ?: "../../fixtures/bridge")
     private val dir = File(bridge, "shell")
@@ -52,6 +66,60 @@ class ShellBridgeTest {
         assertEquals(json(fixture("app.world")), json(ShellCodec.world(state(true), now, "term:t7")))
     }
 
+    /** A usage shelf on the test's clock, which reads [received] when the test starts; [body] arrives then. */
+    private fun TestScope.shelf(body: String, received: Long): Pair<UsageShelf, Clock> {
+        val clock = object : Clock {
+            override fun now() = received + testScheduler.currentTime
+            override suspend fun sleep(ms: Long) = kotlinx.coroutines.delay(ms)
+        }
+        val shelf = UsageShelf(
+            java.nio.file.Files.createTempDirectory("usage").toFile(), clock, backgroundScope,
+            zone = { java.time.ZoneOffset.UTC }, io = StandardTestDispatcher(testScheduler),
+        )
+        shelf.accept(HostInfo("h-desktop", "desktop", "0.1.0"), (host(body) as HostMessage.Usage).body)
+        return shelf to clock
+    }
+
+    private val received = java.time.Instant.parse("2026-12-12T13:01:30Z").toEpochMilli()
+
+    @Test
+    fun `the world carries the usage shelf's view of the host's usage, as the fixture holds it`() = runTest {
+        // The shelf's own test (core UsageTest) pins the same view; here it rides in the world.
+        val (shelf, clock) = shelf("host.usage", received)
+        advanceTimeBy(30_000)
+        runCurrent()
+        assertEquals(now, clock.now())
+        // t7 runs on the work account, which is near its limit: the list page badges the row from this id.
+        val base = state(true)
+        val ws = base.workspace!!
+        val state = base.copy(workspace = ws.copy(terms = ws.terms.map { if (it.addr == "t7") it.copy(account = "1d7be0c35a9f2264") else it }))
+        assertEquals(json(fixture("app.world.usage")), json(ShellCodec.world(state, now, "term:t7", shelf.current())))
+        assertNull((json(ShellCodec.world(state(true), now, "term:t7")) as kotlinx.serialization.json.JsonObject)["usage"])
+    }
+
+    // The gallery's other pictures of usage (apps/ui usageKit `usageScene`), each a world with nothing else in it.
+
+    @Test
+    fun `trouble - an account at its limit, one near it, a login gone and a read that failed - is what the fixture holds`() = runTest {
+        val (shelf, _) = shelf("host.usage.trouble", received)
+        advanceTimeBy(30_000)
+        runCurrent()
+        val bare = ClientState(link = LinkState.UP, host = HostInfo("h-desktop", "desktop", "0.1.0"))
+        assertEquals(json(fixture("app.world.usage.trouble")), json(ShellCodec.world(bare, now, null, shelf.current())))
+    }
+
+    @Test
+    fun `no link - the morning's picture drawn in the evening - is what the fixture holds`() = runTest {
+        // Saved at 13:01, drawn at 18:00 with the link down: each 5h window has reset since, and the block has ended.
+        val (shelf, _) = shelf("host.usage", received)
+        runCurrent()
+        val evening = java.time.Instant.parse("2026-12-12T18:00:00Z").toEpochMilli()
+        advanceTimeBy(evening - received)
+        runCurrent()
+        val bare = ClientState(link = LinkState.DOWN, host = HostInfo("h-desktop", "desktop", "0.1.0"))
+        assertEquals(json(fixture("app.world.usage.old")), json(ShellCodec.world(bare, evening, null, shelf.current())))
+    }
+
     @Test
     fun `without a workspace the host's session lines stand in for the agents`() {
         assertEquals(json(fixture("app.world.lines")), json(ShellCodec.world(state(false), now, "line:hc:t8v")))
@@ -62,6 +130,7 @@ class ShellBridgeTest {
         val ui = UiPrefs(
             ui = UiInterface.NEW, theme = ThemeChoice.SYSTEM, textScale = 115, barLines = BarLines.TWO,
             preset = ListPreset.SPACE, viewCodex = ViewPick.TERMINAL, termFont = 12, notifications = false,
+            usageNote = UsageNoteMode.NEAR, usageDockLayout = UsageLayout.SIDE, usageMeter = UsageMeter.RING,
         )
         val notify = NotifyPrefs(done = false, quiet = true, lock = LockMode.HIDE, background = true)
         val device = DeviceNotify(canNotify = true, batteryUnrestricted = false)
@@ -96,6 +165,8 @@ class ShellBridgeTest {
         assertEquals(ShellMessage.Go(ShellGo.SETTINGS), ShellCodec.decode(fixture("page.go")))
         assertEquals(ShellMessage.Go(ShellGo.ANDROID_NOTIFICATIONS), ShellCodec.decode(fixture("page.go.android-notifications")))
         assertEquals(ShellMessage.Go(ShellGo.BATTERY), ShellCodec.decode(fixture("page.go.battery")))
+        assertEquals(ShellMessage.Go(ShellGo.USAGE), ShellCodec.decode(fixture("page.go.usage")))
+        assertEquals(ShellMessage.Set("usageDock", "open"), ShellCodec.decode(fixture("page.set.usage-dock")))
         assertEquals(ShellMessage.Set("background", "true"), ShellCodec.decode(fixture("page.set.background")))
         assertEquals(ShellMessage.Set("lock", "hide"), ShellCodec.decode(fixture("page.set.lock")))
         assertEquals(ShellMessage.Zones(listOf(ZoneRect(16f, 52f, 348f, 44f))), ShellCodec.decode(fixture("page.zones")))
@@ -132,8 +203,18 @@ class ShellBridgeTest {
         assertNull(prefs.with("termFont", "40"))
         assertNull(prefs.with("theme", "sepia"))
         assertNull(prefs.with("machines", "1"))
+        // Usage (design 10), by usagePrefs.js's keys and values; the top bar's and the widget's are not the app's.
+        assertEquals(UsageDock.OPEN, prefs.with("usageDock", "open")?.usageDock)
+        assertEquals(UsageNoteMode.NEAR, prefs.with("usageNote", "near")?.usageNote)
+        assertEquals(UsageMeter.PIPS, prefs.with("meter", "pips")?.usageMeter)
+        assertNull(prefs.with("usageDock", "wide"))
+        assertNull(prefs.with("usageBar", "ring"))
+        assertNull(prefs.with("usageWidgetLayout", "side"))
         // Every value reads back as itself.
-        val all = UiPrefs(ui = UiInterface.NEW, theme = ThemeChoice.DAY, viewClaude = ViewPick.TERMINAL, railKeys = 10)
+        val all = UiPrefs(
+            ui = UiInterface.NEW, theme = ThemeChoice.DAY, viewClaude = ViewPick.TERMINAL, railKeys = 10,
+            usageDock = UsageDock.LINES, usageWhich = UsageWhich.ALL, usageNote = UsageNoteMode.OFF,
+        )
         assertEquals(all, all.wires().entries.fold(UiPrefs()) { acc, (k, v) -> acc.with(k, v)!! })
         assertEquals(UiPrefs.NAMES, all.wires().keys)
     }
