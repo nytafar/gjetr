@@ -3016,118 +3016,6 @@ html[data-loading] .herdr-native-prompt-hint {
 	margin: 0 var(--gj-space-4) var(--gj-space-5);
 	padding: var(--gj-space-6) var(--gj-space-4);
 }
-.gj-wid {
-	background: var(--gj-surface-raised);
-	border-radius: 24px;
-	box-shadow: var(--gj-shadow);
-	display: grid;
-	gap: var(--gj-space-3);
-	padding: 14px 16px 10px;
-}
-.gj-wid[data-size='small'] {
-	width: 180px;
-}
-.gj-wid[data-size='medium'],
-.gj-wid[data-size='large'] {
-	width: min(100%, 360px);
-}
-.gj-wid[data-old] :is(.gj-wid-win, .gj-wid-line) {
-	opacity: 0.55;
-}
-.gj-wid-line {
-	align-items: center;
-	display: grid;
-	font-size: var(--gj-text-sm);
-	gap: 6px;
-	grid-template-columns: auto 1fr auto auto;
-}
-.gj-wid-line > em,
-.gj-wid-win > em {
-	color: var(--gj-text-faint);
-	font-size: var(--gj-text-xs);
-	font-style: normal;
-}
-.gj-wid-line > b {
-	color: var(--lv);
-	font-variant-numeric: tabular-nums;
-	min-width: 4ch;
-	text-align: right;
-}
-.gj-wid-line[data-level='ok'] > b {
-	color: var(--gj-text);
-}
-.gj-wid-acc {
-	display: grid;
-	gap: 6px;
-}
-.gj-wid-who {
-	align-items: center;
-	display: flex;
-	font-size: var(--gj-text-sm);
-	gap: 6px;
-}
-.gj-wid-who > small {
-	color: var(--gj-text-faint);
-	font-size: var(--gj-text-xs);
-	margin-left: auto;
-}
-.gj-wid-wins {
-	display: grid;
-	gap: var(--gj-space-4);
-	grid-template-columns: 1fr 1fr;
-}
-.gj-wid-wins[data-style='ring'] {
-	display: flex;
-	gap: var(--gj-space-5);
-}
-.gj-wid-win {
-	align-items: center;
-	display: grid;
-	font-size: var(--gj-text-xs);
-	gap: 2px 6px;
-	grid-template-columns: auto 1fr auto;
-}
-.gj-wid-win > b {
-	color: var(--lv);
-	font-variant-numeric: tabular-nums;
-	font-weight: var(--gj-weight-medium);
-}
-.gj-wid-win[data-level='ok'] > b {
-	color: var(--gj-text);
-}
-.gj-wid-win > small {
-	color: var(--gj-text-faint);
-	grid-column: 2 / -1;
-}
-.gj-wid-wins[data-style='ring'] .gj-wid-win {
-	grid-template-columns: auto auto;
-}
-.gj-wid-wins[data-style='ring'] .gj-wid-win > small {
-	grid-column: 1 / -1;
-}
-.gj-wid-win[data-stale] {
-	opacity: 0.55;
-}
-.gj-use-state {
-	color: var(--lv);
-	font-size: var(--gj-text-xs);
-}
-.gj-wid-rule {
-	border: 0;
-	border-top: 1px solid var(--gj-border);
-	margin: 0;
-}
-.gj-wid-foot {
-	align-items: center;
-	color: var(--gj-text-faint);
-	display: flex;
-	font-size: var(--gj-text-2xs);
-	gap: 4px;
-	justify-content: flex-end;
-}
-.gj-wid-foot[data-old] {
-	color: var(--gj-blocked);
-}
 .gj-home[data-two] {
 	align-items: start;
 }
@@ -3166,7 +3054,7 @@ html[data-loading] .herdr-native-prompt-hint {
 	display: flex;
 	gap: 4px;
 }
-.gj-use-frame[data-old] :is(.gj-use-win, .gj-use-credits) {
+.gj-use-frame[data-old] .gj-use-win {
 	opacity: 0.6;
 }
 .gj-use-group {
@@ -3176,60 +3064,6 @@ html[data-loading] .herdr-native-prompt-hint {
 	letter-spacing: 0.06em;
 	margin: var(--gj-space-3) 0 0;
 	text-transform: uppercase;
-}
-.gj-use-card {
-	background: var(--gj-surface-raised);
-	border-radius: var(--gj-radius-l);
-	display: grid;
-	gap: var(--gj-space-3);
-	padding: var(--gj-space-4);
-}
-.gj-use-card[data-state='relogin'],
-.gj-use-card[data-state='blocked'] {
-	box-shadow: inset 3px 0 0 var(--lv, var(--gj-error));
-}
-.gj-use-card[data-state='relogin'] {
-	--lv: var(--gj-blocked);
-}
-.gj-use-card[data-state='blocked'] {
-	--lv: var(--gj-error);
-}
-.gj-use-head {
-	align-items: center;
-	display: flex;
-	gap: var(--gj-space-3);
-}
-.gj-use-head > div {
-	display: grid;
-}
-.gj-use-head small {
-	color: var(--gj-text-faint);
-	font-size: var(--gj-text-xs);
-}
-.gj-use-chips {
-	display: flex;
-	gap: 6px;
-	margin-left: auto;
-}
-.gj-use-chip {
-	border: 1px solid var(--gj-border-strong);
-	border-radius: var(--gj-radius-pill);
-	color: var(--gj-text-muted);
-	font-size: var(--gj-text-2xs);
-	padding: 1px 8px;
-}
-.gj-use-chip[data-running] {
-	border-color: transparent;
-	background: var(--gj-working-soft);
-	color: var(--gj-working);
-}
-.gj-use-banner {
-	background: var(--lv-soft);
-	border-radius: var(--gj-radius-m);
-	color: var(--lv);
-	font-size: var(--gj-text-sm);
-	margin: 0;
-	padding: var(--gj-space-2) var(--gj-space-3);
 }
 .gj-use-win {
 	align-items: center;
@@ -3261,16 +3095,6 @@ html[data-loading] .herdr-native-prompt-hint {
 }
 .gj-use-ahead {
 	color: var(--gj-blocked);
-}
-.gj-use-credits {
-	border-top: 1px solid var(--gj-border);
-	display: flex;
-	font-size: var(--gj-text-sm);
-	justify-content: space-between;
-	padding-top: var(--gj-space-3);
-}
-.gj-use-credits > span {
-	color: var(--gj-text-muted);
 }
 .gj-use-problem {
 	color: var(--gj-text-muted);
@@ -3319,7 +3143,7 @@ html[data-loading] .herdr-native-prompt-hint {
 	white-space: nowrap;
 }
 
-/* Usage round 2: the dot, the dock, the top bar's entry and popover, bold and compact, the notification. */
+/* Usage round 2: the dot, the dock, the top bar's entry and popover, the notification. */
 .gj-use-dot {
 	background: var(--lv);
 	border-radius: 50%;
@@ -3616,169 +3440,6 @@ html[data-loading] .herdr-native-prompt-hint {
 	opacity: 0.5;
 }
 
-/* Bold: the tightest number large. */
-.gj-bold-grid {
-	display: grid;
-	gap: var(--gj-space-4);
-	grid-template-columns: 1fr 1fr;
-}
-.gj-bold {
-	display: grid;
-	gap: 4px;
-}
-.gj-bold-who {
-	align-items: center;
-	color: var(--gj-text-muted);
-	display: flex;
-	font-size: var(--gj-text-xs);
-	gap: 6px;
-}
-.gj-bold-who > b {
-	color: var(--gj-text);
-	font-size: var(--gj-text-base);
-}
-.gj-bold-who > small {
-	color: var(--gj-text-faint);
-}
-.gj-bold-n {
-	color: var(--lv);
-	font-size: 34px;
-	font-variant-numeric: tabular-nums;
-	font-weight: var(--gj-weight-bold);
-	letter-spacing: -0.02em;
-	line-height: 1;
-}
-.gj-bold[data-level='ok'] .gj-bold-n,
-.gj-boldcard[data-level='ok'] .gj-bold-n {
-	color: var(--gj-text);
-}
-.gj-bold-n > small {
-	font-size: 0.5em;
-	font-weight: var(--gj-weight-medium);
-	margin-left: 2px;
-}
-.gj-bold[data-solo] .gj-bold-n {
-	font-size: 44px;
-}
-.gj-bold-bar {
-	background: var(--gj-surface-high);
-	border-radius: var(--gj-radius-pill);
-	display: block;
-	height: 10px;
-	overflow: hidden;
-}
-.gj-bold-bar > i {
-	background: var(--lv);
-	border-radius: inherit;
-	display: block;
-	height: 100%;
-	width: calc(var(--p) * 100%);
-}
-:is(.gj-bold, .gj-bold-bar)[data-level='ok'] .gj-bold-bar > i,
-.gj-bold-bar[data-level='ok'] > i {
-	background: var(--gj-text-muted);
-}
-.gj-bold-sub {
-	color: var(--gj-text-faint);
-	font-size: var(--gj-text-xs);
-}
-.gj-bold[data-level]:not([data-level='ok']) .gj-bold-sub {
-	color: var(--lv);
-}
-.gj-boldcard {
-	align-items: end;
-	display: flex;
-	gap: var(--gj-space-3);
-	justify-content: space-between;
-}
-.gj-boldcard > div {
-	display: grid;
-	gap: 6px;
-}
-.gj-boldcard .gj-use-chips {
-	margin-left: 0;
-}
-.gj-boldcard .gj-bold-n {
-	font-size: 48px;
-}
-
-/* Compact: a table, one line per account. */
-.gj-cmp-list {
-	display: grid;
-	gap: 2px;
-	grid-template-columns: auto minmax(4em, auto) 1fr 1fr;
-}
-.gj-cmp-head,
-.gj-cmp {
-	align-items: center;
-	display: grid;
-	grid-column: 1 / -1;
-	grid-template-columns: subgrid;
-}
-.gj-cmp-head > em {
-	color: var(--gj-text-faint);
-	font-size: var(--gj-text-2xs);
-	font-style: normal;
-}
-.gj-cmp > * {
-	align-self: center;
-	padding-block: 4px;
-}
-.gj-cmp-name {
-	display: grid;
-	font-size: var(--gj-text-sm);
-	line-height: 1.2;
-	padding-left: 6px;
-}
-.gj-cmp-name > small {
-	color: var(--gj-text-faint);
-	font-size: var(--gj-text-2xs);
-}
-.gj-cmp-win {
-	align-items: center;
-	display: grid;
-	font-size: var(--gj-text-xs);
-	gap: 0 6px;
-	grid-template-columns: 1fr 3ch;
-	padding-right: var(--gj-space-3);
-}
-.gj-cmp-win .gj-use-bar {
-	height: 4px;
-	min-width: 24px;
-}
-.gj-cmp-win > b {
-	color: var(--lv);
-	font-variant-numeric: tabular-nums;
-	text-align: right;
-}
-.gj-cmp-win[data-level='ok'] > b {
-	color: var(--gj-text);
-}
-.gj-cmp-win > small {
-	color: var(--gj-text-faint);
-	font-size: var(--gj-text-2xs);
-}
-.gj-cmp-win[data-stale] {
-	opacity: 0.6;
-}
-.gj-cmp-st {
-	color: var(--lv);
-	font-size: var(--gj-text-xs);
-	grid-column: 3 / -1;
-}
-.gj-cmp[data-state='relogin'] .gj-cmp-st {
-	--lv: var(--gj-blocked);
-}
-.gj-cmp-list[data-page] {
-	background: var(--gj-surface-raised);
-	border-radius: var(--gj-radius-l);
-	padding: var(--gj-space-2) var(--gj-space-4);
-}
-.gj-cmp-list[data-page] .gj-cmp {
-	border-top: 1px solid var(--gj-border);
-	padding-block: 4px;
-}
-
 /* The permanent notification's own bodies. */
 .gj-nbars {
 	display: grid;
@@ -3888,14 +3549,6 @@ html[data-loading] .herdr-native-prompt-hint {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-}
-
-.gj-wid[data-old] .gj-bold,
-.gj-bold[data-relogin] :is(.gj-bold-n, .gj-bold-bar) {
-	opacity: 0.55;
-}
-.gj-bold[data-relogin] .gj-bold-sub {
-	color: var(--gj-blocked);
 }
 
 /* The gauge as a meter: an open ring (three quarters, the gap at the foot) filled to the tightest window. */
@@ -4058,6 +3711,43 @@ html[data-loading] .herdr-native-prompt-hint {
 	--u-ring: 60px;
 	--u-ring-row: 56px;
 	--u-big: 2.5rem;
+}
+/* One row high: no head, the accounts are the widget. Two columns wide: less of everything. */
+.gj-u[data-surface='widget'][data-rows='1'] {
+	--u-pad: 10px 14px;
+	--u-acc-pad: 5px;
+	--u-line-gap: 5px;
+	--u-ring-row: 42px;
+	--u-mark: 14px;
+	--u-name: var(--gj-text-sm);
+	--u-num: var(--gj-text-base);
+	grid-template-rows: minmax(0, 1fr);
+}
+.gj-u[data-surface='widget'][data-rows='1'] > .gj-u-head {
+	display: none;
+}
+.gj-u[data-surface='widget'][data-cols='2'] {
+	--u-pad: 10px 12px;
+	--u-col-gap: 8px;
+	--u-mark: 14px;
+	--u-name: var(--gj-text-sm);
+	--u-num: var(--gj-text-sm);
+	--u-big: 1.5rem;
+	--u-bar: 6px;
+	--u-ring-row: 36px;
+}
+.gj-u[data-surface='widget'][data-cols='2'][data-rows='1'] {
+	--u-pad: 8px 12px;
+	--u-acc-pad: 4px;
+	--u-name: var(--gj-text-xs);
+	--u-num: var(--gj-text-xs);
+	--u-bar: 5px;
+}
+/* The usage page: the layouts at the page's width, with no frame of their own. */
+.gj-u[data-surface='page'] {
+	--u-pad: 0;
+	--u-acc-gap: 12px;
+	--u-acc-pad: 12px;
 }
 
 /* The widget's own head: what it is, and when it was read. */
@@ -4399,6 +4089,103 @@ html[data-loading] .herdr-native-prompt-hint {
 	--u-big: calc(var(--u-num) * 1.35);
 }
 
+/* Strip: each account's tightest window and nothing else. Accounts across, the figure over its meter. */
+.gj-u-body[data-layout='strip'] {
+	align-content: space-evenly;
+	column-gap: var(--u-col-gap);
+	grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr));
+	row-gap: var(--u-acc-pad);
+}
+.gj-us-acc {
+	align-items: baseline;
+	column-gap: var(--u-in-gap);
+	display: grid;
+	grid-template: 'who code num' auto 'bar bar bar' auto / minmax(0, 1fr) auto auto;
+	min-width: 0;
+	row-gap: var(--u-line-gap);
+}
+.gj-us-who {
+	align-items: center;
+	display: flex;
+	font-size: var(--u-name);
+	gap: var(--u-in-gap);
+	grid-area: who;
+	min-width: 0;
+}
+.gj-us-who > b {
+	font-weight: var(--gj-weight-medium);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.gj-us-acc > em {
+	grid-area: code;
+}
+.gj-us-acc > .gj-u-num {
+	grid-area: num;
+	line-height: 1.1;
+}
+.gj-us-acc > :is(.gj-use-bar, .gj-use-pips, .gj-use-ring) {
+	grid-area: bar;
+}
+/* With rings the ring carries the figure: the name and the window beside it. */
+.gj-u[data-meter='ring'] .gj-us-acc {
+	align-items: center;
+	grid-template: 'bar who' auto 'bar code' auto / auto minmax(0, 1fr);
+	row-gap: 0;
+}
+.gj-u[data-meter='ring'] .gj-us-acc > .gj-use-ring {
+	--ring: var(--u-ring-row);
+}
+.gj-u[data-meter='ring'] .gj-us-acc > .gj-us-who {
+	align-self: end;
+}
+.gj-u[data-meter='ring'] .gj-us-acc > em {
+	align-self: start;
+}
+/* One row high and wide: the name over the window and its figure. */
+.gj-u[data-rows='1']:not([data-cols='2']):not([data-meter='ring']) .gj-us-acc {
+	grid-template: 'who who' auto 'code num' auto 'bar bar' auto / minmax(0, 1fr) auto;
+}
+/* One row high and wide, with rings: the ring over the name and the window. */
+.gj-u[data-rows='1']:not([data-cols='2'])[data-meter='ring'] .gj-us-acc {
+	grid-template: 'bar bar' auto 'who code' auto / minmax(0, max-content) auto;
+	justify-content: center;
+	row-gap: 4px;
+}
+.gj-u[data-rows='1']:not([data-cols='2'])[data-meter='ring'] .gj-us-acc > .gj-use-ring {
+	justify-self: center;
+}
+.gj-u[data-rows='1']:not([data-cols='2'])[data-meter='ring'] .gj-us-who {
+	font-size: var(--u-meta);
+}
+/* Two columns wide: an account under the other. */
+.gj-u[data-cols='2'] > .gj-u-body[data-layout='strip'] {
+	grid-template-columns: minmax(0, 1fr);
+}
+/* Two by one: an account per line, the meter between the name and the figure. */
+.gj-u[data-cols='2'][data-rows='1'] .gj-us-acc {
+	align-items: center;
+	grid-template: 'who bar code num' auto / minmax(0, max-content) minmax(16px, 1fr) auto auto;
+}
+.gj-u[data-cols='2'][data-rows='1'] .gj-us-acc > .gj-u-num {
+	min-width: 3ch;
+	text-align: right;
+}
+.gj-u[data-cols='2'][data-rows='1'][data-meter='ring'] .gj-us-acc {
+	grid-template: 'who code bar' auto / minmax(0, 1fr) auto auto;
+}
+.gj-u[data-cols='2'][data-rows='1'][data-meter='ring'] .gj-us-acc > :is(.gj-us-who, em) {
+	align-self: center;
+}
+.gj-u[data-cols='2'][data-rows='1'][data-meter='ring'] .gj-us-acc > .gj-use-ring {
+	--ring: 22px;
+}
+/* Narrow, a count says who is running: the word has no room. */
+.gj-u[data-cols='2'] .gj-u-run > i {
+	display: none;
+}
+
 /* Columns: accounts across, windows down. */
 .gj-u-body[data-layout='columns'] {
 	column-gap: var(--u-col-gap);
@@ -4667,8 +4454,14 @@ html[data-loading] .herdr-native-prompt-hint {
 	mask-image: none;
 }
 .gj-ulab-home > .gj-u {
-	grid-column: 1 / -1;
+	grid-column: span var(--cols, 4);
 	grid-row: span var(--rows);
+}
+.gj-ulab-home + .gj-ulab-home {
+	margin-top: var(--gj-space-4);
+}
+.gj-ulab-home > .gj-ulab-app {
+	justify-self: center;
 }
 .gj-ulab-status {
 	color: var(--gj-on-signal);

@@ -6,7 +6,7 @@
 // (1 sparse, 2 with resets, 3 full) hides what is marked for a fuller detail (data-d), data-meter says how a
 // window is drawn (bar, pips, ring): every layout draws every meter.
 import { icon } from './icons.js';
-import { hot, mark, meter } from './usageKit.js';
+import { hot, mark, meter, usageDock, usageView } from './usageKit.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -64,9 +64,11 @@ function bands(view, { meter: m }) {
 	return view.accounts.map((a) => acc(a, 'gj-ub-acc', who(a) + a.windows.map(line).join('') + extra(notes(a)))).join('');
 }
 
+/** Tightest first: an account at its limit, then by the window closest to it; one with nothing to read last. */
+const rank = (a) => (a.state === 'blocked' ? 1000 : 0) + (a.state === 'relogin' ? -1 : (a.tight.percent ?? -1));
+
 /** Lead: the tightest first, each account's one number large. What is near its limit reads first. */
 function lead(view, { meter: m }) {
-	const rank = (a) => (a.state === 'blocked' ? 1000 : 0) + (a.state === 'relogin' ? -1 : (a.tight.percent ?? -1));
 	const one = (a) => {
 		const t = a.tight;
 		const rest = a.windows.filter((w) => w.code !== t.code);
@@ -90,32 +92,66 @@ function columns(view, { meter: m }) {
 	return view.accounts.map((a) => acc(a, 'gj-uc-acc', who(a) + a.main.map(cell).join('') + extra(a.scoped.map((w) => chip(w, hot(w.level))).join('') + notes(a, ['reset', 'reset-scoped'])))).join('');
 }
 
+/** Strip: each account's tightest window and nothing else, tightest first. What a widget one row high or two columns wide. */
+function strip(view, { meter: m }) {
+	const one = (a) => {
+		const t = a.tight;
+		return acc(a, 'gj-us-acc', `<span class="gj-us-who">${mark(a)}<b>${esc(a.label)}</b></span><em ${win(t)}>${t.code}</em>${m === 'ring' ? '' : num(t)}${meter(t, m)}`);
+	};
+	return [...view.accounts].sort((x, y) => rank(y) - rank(x)).map(one).join('');
+}
+
 /**
- * `surfaces`: where it is offered. `why`: the reason to pick it.
+ * `surfaces`: where it is offered. `min`: the least widget, in cells, it can be drawn in. `why`: the reason to pick it.
  * `build`: how Glance (RemoteViews: rows, columns, boxes, text, images) draws it as a widget.
  */
 export const LAYOUTS = [
 	{
-		id: 'table', name: 'Table', draw: table, surfaces: ['dock', 'widget'],
+		id: 'table', name: 'Table', draw: table, surfaces: ['dock', 'widget'], min: [4, 2],
 		why: 'Accounts down, 5h and 7d across. The same window lines up between accounts, so the eye compares 5h with 5h.',
 		build: 'A Column of Rows: the name in a fixed width, each window with defaultWeight. The line under a row (a model’s window, notes) is a Row of Texts cut at one line. No bitmap.',
 	},
 	{
-		id: 'bands', name: 'Bands', draw: bands, surfaces: ['dock', 'widget'],
+		id: 'bands', name: 'Bands', draw: bands, surfaces: ['dock', 'widget'], min: [4, 2],
 		why: 'A band per account, its windows stacked the full width: the longest bars, a line per window with its whole reset, and a model’s own window is one more line.',
 		build: 'A Column per account, a Row per window: code, meter, number and reset in fixed widths, so a bar’s width is known. No bitmap.',
 	},
 	{
-		id: 'lead', name: 'Lead', draw: lead, surfaces: ['dock', 'widget'],
+		id: 'lead', name: 'Lead', draw: lead, surfaces: ['dock', 'widget'], min: [2, 2],
 		why: 'Tightest first, one large number per account. Answers “what is near its limit” before anything else; the other windows are words under it.',
 		build: 'Text and one meter per account; the order comes from the view. The other windows are a Row of Texts on one line, cut where it ends, so the view puts what is near its limit first. No bitmap.',
 	},
 	{
-		id: 'columns', name: 'Columns', draw: columns, surfaces: ['dock', 'widget'],
+		id: 'columns', name: 'Columns', draw: columns, surfaces: ['dock', 'widget'], min: [4, 2],
 		why: 'Accounts across, windows down: three accounts side by side with large numbers. Uses the height of 3 or 4 launcher rows; a fourth account starts a second row.',
 		build: 'A Row of Columns with defaultWeight. No bitmap.',
 	},
+	{
+		id: 'strip', name: 'Strip', draw: strip, surfaces: ['widget'], min: [2, 1],
+		why: 'Each account’s tightest window and nothing else, tightest first. What a widget one row high has room for.',
+		build: 'A Row (or, two columns wide, a Column) of accounts: mark, label, window, number and the meter. No bitmap.',
+	},
 ];
+
+/**
+ * The widget's sizes in launcher cells, and the layout each gets when the widget's layout is left on auto: the
+ * first rule that matches. The user resizes the widget and it steps through these; the app declares the same
+ * steps in dp (SizeMode.Responsive), so the launcher picks the best fit and no size is worked out at runtime.
+ */
+export const WIDGET_SIZES = [[2, 1], [4, 1], [2, 2], [4, 2], [4, 3], [4, 4]];
+export const WIDGET_AUTO = [
+	{ when: (cols, rows) => rows === 1 || cols <= 2, layout: 'strip', why: 'one row or two columns: the tightest window of each account' },
+	{ when: (cols, rows) => rows >= 4, layout: 'bands', why: 'tall: a band per account, every window with its whole reset' },
+	{ when: () => true, layout: 'table', why: 'accounts down, 5h and 7d across' },
+];
+export const widgetAuto = (cols, rows) => WIDGET_AUTO.find((r) => r.when(cols, rows));
+/** Whether a layout can be drawn in a widget of this size. */
+export const widgetHolds = (l, cols, rows) => cols >= l.min[0] && rows >= l.min[1];
+/** The layout a widget of this size draws: the chosen one where it can be drawn, else (and on auto) the size's own. */
+export function widgetLayout(chosen, cols, rows) {
+	const l = LAYOUTS.find((x) => x.id === chosen && x.surfaces.includes('widget'));
+	return l && widgetHolds(l, cols, rows) ? l : LAYOUTS.find((x) => x.id === widgetAuto(cols, rows).layout);
+}
 
 /** What Glance cannot do that the drawings here do, and what each becomes. Checked against the Glance reference. */
 export const GLANCE_LIMITS = [
@@ -131,7 +167,7 @@ const layoutOf = (id, surface) => layoutsFor(surface).find((l) => l.id === id) ?
 
 /** How each meter is built in Glance, for the notes beside a widget. */
 export const METER_BUILD = {
-	bar: 'Bar: two Boxes, the fill’s width in dp worked out from the widget’s size (SizeMode.Exact, LocalSize); the pace tick is a third Box 2 dp wide. Rounded ends need Android 12. LinearProgressIndicator is the fallback: square, and no tick.',
+	bar: 'Bar: a meter that fills itself, so the widget’s real width need not be known (with SizeMode.Responsive, LocalSize is the declared step, not the real size): a classic horizontal ProgressBar with our own rounded drawable through AndroidRemoteViews, or Glance’s LinearProgressIndicator (square ends). The pace tick is the open question: the bar’s secondary progress drawn as a lighter band up to where even use would be, or a stepped vector drawable laid over it. To try on a device.',
 	pips: 'Segments: ten Boxes with defaultWeight, lit up to the percent, and a mark under the segment even use has reached. No size to work out, no bitmap.',
 	ring: 'Ring: a classic ProgressBar with a ring drawable that fills by level (shape ring, useLevel), brought in through AndroidRemoteViews, its colour set from code on Android 12 and up; Glance’s own circular indicator only spins. The pace tick is a vector drawable in steps (one per 5 %) laid over it, the number a Text on top. No bitmap. To try on a device first.',
 };
@@ -141,7 +177,7 @@ export const METER_BUILD = {
 // Detail as a choice: sparse (1) or full (3). Auto takes it from the surface and its density; 2 (with resets) is
 // a step only auto lands on, when a widget has room for the reset times and not for the rest.
 const CHOSEN = { sparse: 1, full: 3 };
-const DETAIL = { dock: { roomy: 3, tight: 1 }, widget: { roomy: 3, tight: 3 } };
+const DETAIL = { dock: { roomy: 3, tight: 1 }, widget: { roomy: 3, tight: 3 }, page: { roomy: 3, tight: 3 } };
 
 function attrs(surface, l, view, { density, detail, meter: m }) {
 	const d = CHOSEN[detail] ?? DETAIL[surface][density];
@@ -163,13 +199,46 @@ export function usageDockOpen(layout, view, { density = 'roomy', detail = 'auto'
 }
 
 /**
- * The home-screen widget, `cols` × `rows` launcher cells: a box of that size and no more. With detail auto it
- * shows as much as fits (fitWidgets below).
+ * The home-screen widget, `cols` × `rows` launcher cells: a box of that size and no more. `layout`: one of the
+ * list, or auto (the size picks: WIDGET_AUTO); a layout too large for the size gives way to the size's own. With detail auto it shows as much as fits (fitWidgets below).
  */
 export function usageWidget(layout, view, { density = 'roomy', detail = 'auto', meter: m = 'bar', cols = 4, rows = 3 } = {}) {
-	const l = layoutOf(layout, 'widget');
+	const l = widgetLayout(layout, cols, rows);
 	const head = `<header class="gj-u-head">${icon('gauge', 'xs')}<b>Usage</b><small class="gj-u-cut" hidden></small>${readAt(view)}</header>`;
-	return `<div class="gj-u" ${attrs('widget', l, view, { density, detail, meter: m })} data-rows="${rows}" style="--cols:${cols};--rows:${rows}" data-total="${view.accounts.length}">${head}${body(l, view, m)}</div>`;
+	return `<div class="gj-u" ${attrs('widget', l, view, { density, detail, meter: m })} data-cols="${cols}" data-rows="${rows}"${layout === 'auto' ? ' data-layout-auto' : ''} style="--cols:${cols};--rows:${rows}" data-total="${view.accounts.length}">${head}${body(l, view, m)}</div>`;
+}
+
+/**
+ * A stand-in home screen the size of a Galaxy S22+ (384 × 832 dp): four columns of 90 × 110 dp cells, the widget
+ * in its cells, app icons in the rest and the launcher's own dock row last. `whole`: the whole screen; else only
+ * the widget's rows and the row under it.
+ */
+export function usageHome(widget, cols, rows, whole) {
+	const apps = (n) => Array.from({ length: n }, () => '<i class="gj-ulab-app"></i>').join('');
+	return (
+		`<div class="gj-home gj-ulab-home"${whole ? ' data-whole' : ''} style="--rows:${rows}">` +
+		'<div class="gj-ulab-status"><span>14:02</span><span>5G ▂▄▆ 82 %</span></div>' +
+		widget +
+		apps((4 - cols) * rows + (whole ? (6 - rows) * 4 : 4)) +
+		(whole ? `<div class="gj-ulab-hotseat">${apps(4)}</div>` : '') +
+		'</div>'
+	);
+}
+
+/** The usage page's accounts: every account, in the same layouts, the page's width. */
+export function usagePageBody(layout, view, { density = 'roomy', detail = 'full', meter: m = 'bar' } = {}) {
+	const l = layoutOf(layout, 'dock');
+	return `<div class="gj-u" ${attrs('page', l, view, { density, detail, meter: m })}>${body(l, view, m)}</div>`;
+}
+
+/**
+ * The dock as the choices make it (usagePrefs' values): folded (one line, per account) it is usageKit's, open it
+ * is the chosen layout. `scene`: the picture, for the gallery.
+ */
+export function usageDockFrom(p, { scene = 'live' } = {}) {
+	if (p.usageDock === 'off') return '';
+	if (p.usageDock !== 'open') return usageDock(p.usageDock, { all: p.usageWhich === 'all' });
+	return usageDockOpen(p.usageDockLayout, usageView({ scene, which: p.usageWhich }), { density: p.usageDensity, detail: p.usageDetail, meter: p.meter });
 }
 
 /**

@@ -13,7 +13,8 @@ import { AGENTS } from './fixture.js';
 import { agentMark, icon } from './icons.js';
 import { applyTheme, esc, galleryBar, pick, ringAvatar, row, setPick, toggleSwitch, useLive } from './lib.js';
 import { startLive } from '../shell/live.ts';
-import { usageButton, usageDock } from './usageKit.js';
+import { usageButton } from './usageKit.js';
+import { usageDockFrom } from './usageLayouts.js';
 import { USAGE_GROUPS, USAGE_PREFS, usagePrefs } from './usagePrefs.js';
 
 /** In the phone app (`?embed=1&live=1`) the values are the app's, and the links go to the app (design 07, F3a). */
@@ -111,10 +112,10 @@ function usageTier() {
 		const pref = USAGE_PREFS.find((x) => x.id === id);
 		return pref.options.find(([v]) => v === p[id])?.[1] ?? '';
 	};
-	const sum = `${p.usageDock === 'off' ? 'Gauge only' : `${name('usageDock')} in ${name('usageSide')}`} · ${name('usageLook')} · ${name('usageDensity')}`;
+	const sum = `${p.usageDock === 'off' ? 'Gauge only' : `${name('usageDock')} in ${name('usageSide')}`} · ${name('usageDockLayout')} · ${name('meter')} · ${name('usageDensity')}`;
 	const preview =
-		`<div class="gj-set-usage-preview" data-look="${p.usageLook}" data-density="${p.usageDensity}">` +
-		(p.usageDock === 'off' ? '' : usageDock(p.usageDock, { all: p.usageWhich === 'all' })) +
+		'<div class="gj-set-usage-preview">' +
+		usageDockFrom(p) +
 		`<footer class="gj-panel-foot"><button class="gj-cta" data-new-agent>${icon('plus', 's')}New agent</button>${usageButton(p.usageDock === 'off')}` +
 		`<span class="gj-iconbtn">${icon('bell')}</span><span class="gj-iconbtn">${icon('settings')}</span></footer></div>`;
 	const groups = USAGE_GROUPS.map(([g, title, foot]) =>

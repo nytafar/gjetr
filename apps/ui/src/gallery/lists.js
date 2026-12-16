@@ -14,16 +14,23 @@ import { icon, AGENT_KINDS } from './icons.js';
 import { applyTheme, counts, esc, galleryBar, pick, row, setPick, useLive, voiceStrip } from './lib.js';
 import { NO_SPACE, PRESETS, groupsOf, machineNote, orderRows, presetFor } from '../shell/model.ts';
 import { startLive } from '../shell/live.ts';
-import { usageButton, usageDock } from './usageKit.js';
+import { usageButton } from './usageKit.js';
+import { usageDockFrom } from './usageLayouts.js';
+import { usageChoice, usagePref, usagePrefs } from './usagePrefs.js';
 
 /**
  * Usage (design 10) at the foot of the panel it was put in (Settings → Usage: which panel, and how much it
  * shows). Not in the app yet: a live page has no usage to draw.
  */
+/** The usage choices a list's gallery bar offers, from usagePrefs' list. */
+const USAGE_BAR = [['usageDock', 'usage'], ['usageSide', 'usage in']].map(([id, label]) => {
+	const p = usagePref(id);
+	return { name: id, label, options: p.options.map(([v, t]) => [v, t.toLowerCase()]), value: () => usageChoice(pick, id) };
+});
 const usageFoot = (side, isLive) => {
 	if (isLive) return '';
-	const look = pick('usageDock', 'line');
-	return look === 'off' || pick('usageSide', 'workspace') !== side ? '' : usageDock(look);
+	const p = usagePrefs(pick);
+	return p.usageSide !== side ? '' : usageDockFrom(p);
 };
 
 const query = new URLSearchParams(location.search);
@@ -314,8 +321,7 @@ export function agentsPage(stage) {
 		[
 			{ name: 'machines', label: 'machines', options: [['3', 'three'], ['1', 'one']], value: () => pick('machines', '3') },
 			{ name: 'notify', label: 'notifications', options: [['on', 'on'], ['off', 'off']], value: () => pick('notify', 'on') },
-			{ name: 'usageDock', label: 'usage', options: [['off', 'off'], ['line', 'one line'], ['lines', 'per account'], ['open', 'open']], value: () => pick('usageDock', 'line') },
-			{ name: 'usageSide', label: 'usage in', options: [['workspace', 'workspace'], ['agents', 'agents']], value: () => pick('usageSide', 'workspace') },
+			...USAGE_BAR,
 		],
 		draw,
 	);
@@ -395,7 +401,7 @@ export function workspacePage(stage) {
 			// for every notification at once; what is sent when it is on lives in Settings.
 			usageFoot('workspace', Boolean(live)) +
 			`<footer class="gj-panel-foot"><button class="gj-cta" data-new-agent>${icon('plus', 's')}New agent</button>` +
-			(live ? '' : usageButton(pick('usageDock', 'line') === 'off')) +
+			(live ? '' : usageButton(usageChoice(pick, 'usageDock') === 'off')) +
 			`<button class="gj-iconbtn gj-bell" data-notify role="switch" aria-checked="${String(on)}" aria-label="Notifications">${icon(on ? 'bell' : 'bell-off')}</button>` +
 			`<a class="gj-iconbtn" href="settings.html" data-go="settings" aria-label="Settings">${icon('settings')}</a></footer>` +
 			'</section>';
@@ -421,8 +427,7 @@ export function workspacePage(stage) {
 		[
 			{ name: 'machines', label: 'machines', options: [['3', 'three'], ['1', 'one']], value: () => pick('machines', '3') },
 			{ name: 'notify', label: 'notifications', options: [['on', 'on'], ['off', 'off']], value: () => pick('notify', 'on') },
-			{ name: 'usageDock', label: 'usage', options: [['off', 'off'], ['line', 'one line'], ['lines', 'per account'], ['open', 'open']], value: () => pick('usageDock', 'line') },
-			{ name: 'usageSide', label: 'usage in', options: [['workspace', 'workspace'], ['agents', 'agents']], value: () => pick('usageSide', 'workspace') },
+			...USAGE_BAR,
 		],
 		draw,
 	);

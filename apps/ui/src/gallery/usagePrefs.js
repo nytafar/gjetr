@@ -17,10 +17,9 @@ export const USAGE_PREFS = [
 	{ id: 'usageDock', group: 'what', title: 'Dock', sub: 'Off: the gauge at the foot of the workspace panel becomes a meter of the tightest window', options: [['off', 'Off'], ['line', 'One line'], ['lines', 'Per account'], ['open', 'Open']], def: 'line' },
 	{ id: 'usageNote', group: 'what', title: 'Permanent notification', sub: 'A bar per account in its folded line, an account per line when opened. Near a limit: only while a window is at 75 % or more', options: [['off', 'Off'], ['always', 'Always'], ['near', 'Near a limit']], def: 'always' },
 	{ id: 'usageBar', group: 'what', title: 'Top bar', sub: 'Held back: a phone’s bar has no room yet (design 10, the top bar)', options: [['off', 'Off'], ['bars', 'Bars'], ['ring', 'Ring'], ['pct', '%'], ['context', 'Context']], def: 'off' },
-	{ id: 'usageLook', group: 'look', title: 'Style', sub: 'The page, the dock and the widget', options: [['standard', 'Standard'], ['bold', 'Bold'], ['compact', 'Compact']], def: 'standard' },
 	// The layouts are usageLayouts.js's list: an organising principle each, the same on the dock and the widget.
-	{ id: 'usageDockLayout', group: 'look', title: 'Dock layout', sub: 'How the open dock arranges accounts and windows', options: layouts('dock'), def: 'bands' },
-	{ id: 'usageWidgetLayout', group: 'look', title: 'Widget layout', sub: 'The same for the widget, in whatever size it is given. In the app each widget keeps its own', options: layouts('widget'), def: 'table' },
+	{ id: 'usageDockLayout', group: 'look', title: 'Layout', sub: 'How the open dock and the usage page arrange accounts and windows', options: layouts('dock'), def: 'bands' },
+	{ id: 'usageWidgetLayout', group: 'look', title: 'Widget layout', sub: 'Auto: the widget’s size picks, so resizing it changes what it shows. In the app each widget keeps its own', options: [['auto', 'Auto'], ...layouts('widget')], def: 'auto' },
 	{ id: 'meter', group: 'look', title: 'Meter', sub: 'A window as a bar, ten segments or a ring, in every layout', options: [['bar', 'Bar'], ['pips', 'Segments'], ['ring', 'Ring']], def: 'bar' },
 	{ id: 'usageDensity', group: 'look', title: 'Density', sub: 'Spacing and sizes', options: [['roomy', 'Roomy'], ['tight', 'Tight']], def: 'roomy' },
 	{ id: 'usageDetail', group: 'what', title: 'Detail', sub: 'Auto: full in a roomy dock, sparse in a tight one, and in the widget as much as fits. Sparse is the numbers and whatever is near a limit', options: [['auto', 'Auto'], ['sparse', 'Sparse'], ['full', 'Full']], def: 'auto' },
@@ -28,5 +27,11 @@ export const USAGE_PREFS = [
 ];
 
 export const usagePref = (id) => USAGE_PREFS.find((p) => p.id === id);
+/** One usage choice now. A remembered value the list no longer has (an older build's) is the default. */
+export function usageChoice(pick, id) {
+	const p = usagePref(id);
+	const v = pick(id, p.def);
+	return p.options.some(([o]) => o === v) ? v : p.def;
+}
 /** Every usage choice now, from a reader of remembered choices (lib.js pick). */
-export const usagePrefs = (pick) => Object.fromEntries(USAGE_PREFS.map((p) => [p.id, pick(p.id, p.def)]));
+export const usagePrefs = (pick) => Object.fromEntries(USAGE_PREFS.map((p) => [p.id, usageChoice(pick, p.id)]));

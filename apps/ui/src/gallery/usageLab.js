@@ -1,14 +1,14 @@
 // Usage lab (design 10): layout options for the two surfaces with room, the open dock at the foot of a side
-// panel and the home-screen widget at 4 × 3 and 4 × 4 launcher cells. The layouts are usageLayouts.js's list
+// panel and the home-screen widget at every size it steps through, 2 × 1 to 4 × 4 launcher cells. The layouts are usageLayouts.js's list
 // and draw from usageKit's one view; the choices are usagePrefs' (layout, density, detail, meter, accounts),
 // so what is flipped here is what Settings → Usage will offer. Only of this page: all options beside each
-// other or the chosen one, the picture (live, trouble, no link), the widget's rows and the panel's width.
+// other or the chosen one, the picture (live, trouble, no link), the widget's size and the panel's width.
 //   ?show=dock|widget   one of the two subjects, for a screenshot
 import { icon } from './icons.js';
 import { galleryBar, pick } from './lib.js';
 import { cap, note } from './pages.js';
 import { usageButton, usageView } from './usageKit.js';
-import { GLANCE_LIMITS, METER_BUILD, fitWidgets, layoutsFor, usageDockOpen, usageWidget } from './usageLayouts.js';
+import { GLANCE_LIMITS, METER_BUILD, WIDGET_SIZES, fitWidgets, layoutsFor, usageDockOpen, usageHome, usageWidget, widgetAuto, widgetHolds, widgetLayout } from './usageLayouts.js';
 import { usagePref } from './usagePrefs.js';
 
 const DETAIL = { 1: 'sparse', 2: 'with resets', 3: 'full' };
@@ -37,23 +37,6 @@ const panel = (dock) =>
 	`<button class="gj-iconbtn gj-bell" role="switch" aria-checked="true" aria-label="Notifications">${icon('bell')}</button>` +
 	`<a class="gj-iconbtn" href="settings.html" aria-label="Settings">${icon('settings')}</a></footer></div>`;
 
-/**
- * A stand-in home screen the size of a Galaxy S22+ (384 × 832 dp): four columns of 90 × 110 dp cells, the widget
- * in the first rows, app icons in the rest and the launcher's own dock row last. `whole`: the whole screen; else
- * only the widget and the row under it.
- */
-function home(widget, rows, whole) {
-	const apps = (n) => Array.from({ length: n }, () => '<i class="gj-ulab-app"></i>').join('');
-	return (
-		`<div class="gj-home gj-ulab-home"${whole ? ' data-whole' : ''} style="--rows:${rows}">` +
-		'<div class="gj-ulab-status"><span>14:02</span><span>5G ▂▄▆ 82 %</span></div>' +
-		widget +
-		apps(whole ? (6 - rows) * 4 : 4) +
-		(whole ? `<div class="gj-ulab-hotseat">${apps(4)}</div>` : '') +
-		'</div>'
-	);
-}
-
 const figure = (l, chosen, inner, spec) =>
 	`<figure class="gj-ulab-opt"${chosen ? ' data-chosen' : ''}><figcaption>${l.name}</figcaption>${inner}<p class="gj-ulab-spec">${l.why}</p>${spec}</figure>`;
 
@@ -63,13 +46,13 @@ export function usageLabPage(stage) {
 	const meterOf = prefChoice('meter', 'meter');
 	const which = prefChoice('usageWhich', 'accounts');
 	const dockLayout = prefChoice('usageDockLayout', 'dock');
-	const widgetLayout = prefChoice('usageWidgetLayout', 'widget');
+	const widgetChoice = prefChoice('usageWidgetLayout', 'widget');
 
 	const draw = () => {
 		const show = pick('show', 'both');
 		const all = pick('compare', 'all') === 'all';
 		const scene = pick('usagePic', 'live');
-		const rows = Number(pick('widRows', '3'));
+		const [cols, rows] = pick('widSize', '4x3').split('x').map(Number);
 		const width = Number(pick('dockW', '360'));
 		const opts = { density: density.value(), detail: detail.value(), meter: meterOf.value() };
 		const view = usageView({ scene, which: which.value() });
@@ -78,12 +61,23 @@ export function usageLabPage(stage) {
 			.filter((l) => all || l.id === dockLayout.value())
 			.map((l) => figure(l, all && l.id === dockLayout.value(), panel(usageDockOpen(l.id, view, opts)), ''))
 			.join('');
-		const widgets = layoutsFor('widget')
-			.filter((l) => all || l.id === widgetLayout.value())
-			.map((l) => {
-				return figure(l, all && l.id === widgetLayout.value(), home(usageWidget(l.id, view, { ...opts, rows }), rows, !all), `<p class="gj-ulab-spec"><b data-fit></b>${l.build}</p>`);
-			})
+		// At one size: every layout that can be drawn in it. The chosen one is marked (auto: the size's own).
+		const chosen = widgetLayout(widgetChoice.value(), cols, rows);
+		const held = layoutsFor('widget').filter((l) => widgetHolds(l, cols, rows));
+		const widgets = held
+			.filter((l) => all || l.id === chosen.id)
+			.map((l) => figure(l, all && l.id === chosen.id, usageHome(usageWidget(l.id, view, { ...opts, cols, rows }), cols, rows, !all), `<p class="gj-ulab-spec"><b data-fit></b>${l.build}</p>`))
 			.join('');
+		const leftOut = layoutsFor('widget').filter((l) => !held.includes(l)).map((l) => l.name.toLowerCase());
+		// The same widget at every size, its layout as chosen (auto, or too large for the size: the size picks).
+		const sizes = WIDGET_SIZES.map(([c, r]) => {
+			const l = widgetLayout(widgetChoice.value(), c, r);
+			const own = l.id === widgetAuto(c, r).layout && l.id !== widgetChoice.value();
+			return (
+				`<figure class="gj-ulab-opt"><figcaption>${c} × ${r} · ${l.name.toLowerCase()}</figcaption>${usageHome(usageWidget(widgetChoice.value(), view, { ...opts, cols: c, rows: r }), c, r, false)}` +
+				`<p class="gj-ulab-spec"><b data-fit></b>${own ? `The size’s own layout: ${widgetAuto(c, r).why}.` : ''}</p></figure>`
+			);
+		}).join('');
 
 		stage.innerHTML =
 			note(
@@ -99,8 +93,11 @@ export function usageLabPage(stage) {
 					`<div class="gj-ulab-grid" data-subject="dock" style="--opt-w:${width}px">${docks}</div>`) +
 			(show === 'dock'
 				? ''
-				: '<h2 class="gal-h">The widget</h2>' +
-					note(`4 × ${rows} cells of a Galaxy S22+ home screen (384 × 832 dp, cells 90 × 110): ${rows === 3 ? 'half the height above the launcher’s dock row' : 'two thirds of the height above the launcher’s dock row'}. The box is that size and no more; with detail on auto each option shows as much as fits, and the line under it says what that came to. Under it too: how Glance would draw it. A tap opens the usage page.`) +
+				: '<h2 class="gal-h">The widget, resized</h2>' +
+					note('One widget, and the size the user drags it to decides what it shows: there is no small, medium and large to pick between. <b>Proposed</b> steps, in launcher cells of a Galaxy S22+ (384 × 832 dp, cells 90 × 110; the real steps are in dp and want measuring on the phone and the tablet). With the widget’s layout on <b>auto</b> each size gets the layout that suits it; with a layout chosen, that one at every size, showing as much as fits. In the app: Glance’s <code>SizeMode.Responsive</code> with these steps, so the launcher picks the best fit while it is dragged; a meter that fills itself, so no width is worked out; the layout, meter and density as each widget’s own setup, opened by a long press (reconfigurable, and optional when it is placed); the picker’s preview drawn from the real widget on Android 15.') +
+					`<div class="gj-ulab-grid" data-subject="widget" style="--opt-w:384px">${sizes}</div>` +
+					`<h2 class="gal-h">The widget at ${cols} × ${rows}, every layout</h2>` +
+					note(`${cols} × ${rows} cells${leftOut.length ? ` (too small for ${leftOut.join(', ')})` : ''}. The box is that size and no more; with detail on auto each option shows as much as fits, and the line under it says what that came to. Under it too: how Glance would draw it. A tap opens the usage page.`) +
 					`<div class="gj-ulab-grid" data-subject="widget" style="--opt-w:384px">${widgets}</div>` +
 					note(`<b>The meter in Glance.</b> ${METER_BUILD[opts.meter]}`) +
 					note(`<b>The rest in Glance.</b> ${GLANCE_LIMITS.join(' ')} What fits is measured here in a browser at normal text size: it shows the order things are given up in, not the table the app ships.`));
@@ -118,8 +115,8 @@ export function usageLabPage(stage) {
 		[
 			{ name: 'compare', label: 'show', options: [['all', 'all options'], ['one', 'the chosen one']], value: () => pick('compare', 'all') },
 			dockLayout,
-			widgetLayout,
-			{ name: 'widRows', label: 'widget size', options: [['3', '4 × 3'], ['4', '4 × 4']], value: () => pick('widRows', '3') },
+			widgetChoice,
+			{ name: 'widSize', label: 'widget size', options: WIDGET_SIZES.map(([c, r]) => [`${c}x${r}`, `${c} × ${r}`]), value: () => pick('widSize', '4x3') },
 			density,
 			detail,
 			meterOf,

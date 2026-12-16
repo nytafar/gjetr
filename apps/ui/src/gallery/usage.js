@@ -2,172 +2,60 @@
 // draws the same view (android/core UsageShelf → UsageView), so the rules are the same everywhere: a level
 // from the percent (warn at 75, critical at 90), clock times instead of ages, a window whose reset has passed
 // shows no figure, and an old picture says so. The accounts and the small displays are usageKit's.
-// Choices on this page: the widget's meter (bar or ring) and the style (standard, bold, compact), which is a
-// setting (Settings → Usage → Style).
+// The widget, the open dock and the page are usageLayouts' drawings; the choices on this page are usagePrefs'
+// own (layout, meter, density, detail, notification), the ones Settings → Usage offers.
 import { AGENTS, FOCUSED } from './fixture.js';
 import { icon } from './icons.js';
 import { esc, galleryBar, pick, row, topBar } from './lib.js';
 import { notification, shade } from './notifications.js';
 import { cap, note } from './pages.js';
-import { usagePref } from './usagePrefs.js';
+import { fitWidgets, usageDockFrom, usageHome, usagePageBody, usageWidget } from './usageLayouts.js';
+import { usageChoice, usagePref, usagePrefs } from './usagePrefs.js';
 import {
-	ACCOUNTS, CONTEXT, EMOJI, READ, SHORT, ahead, asOld, dot, headline, inUse, level, mark, meter, pct, resetText,
-	stateText, tightest, usageButton, usageDock, usagePop, worst,
+	ACCOUNTS, CONTEXT, EMOJI, READ, SHORT, ahead, dot, headline, inUse, level, mark, meter, pct, resetText, stateText, tightest, usageButton, usagePop, usageView, who,
 } from './usageKit.js';
 
-const look = () => pick('usageLook', 'standard');
+const prefs = () => usagePrefs(pick);
+const drawn = (p) => ({ density: p.usageDensity, detail: p.usageDetail, meter: p.meter });
 
 // The widget --------------------------------------------------------------------------------------------
+// One widget, drawn by usageLayouts at the size it is given; the lab has every size and layout beside each other.
 
-/** One account as a widget row: mark, label, then each main window as code, meter, percent and reset. */
-function widgetRow(acc) {
-	const style = pick('meter', 'bar');
-	const st = stateText(acc);
-	return (
-		`<div class="gj-wid-acc" data-state="${acc.state}">` +
-		`<div class="gj-wid-who">${mark(acc)}<b>${esc(acc.label)}</b>${acc.running ? `<small>${acc.running} running</small>` : ''}</div>` +
-		(st
-			? `<span class="gj-use-state" data-level="${acc.state === 'blocked' ? 'full' : 'warn'}">${st}</span>`
-			: `<div class="gj-wid-wins" data-style="${style}">${acc.windows
-					.slice(0, 2)
-					.map((w) => `<span class="gj-wid-win" data-level="${level(w.percent)}"${w.stale ? ' data-stale' : ''}><em>${w.code}</em>${meter(w, style)}${style === 'ring' ? '' : `<b>${pct(w)}</b>`}<small>${resetText(w)}</small></span>`)
-					.join('')}</div>`) +
-		'</div>'
-	);
+function widgetAt(cols, rows, scene = 'live') {
+	const p = prefs();
+	return usageHome(usageWidget(p.usageWidgetLayout, usageView({ scene, which: p.usageWhich }), { ...drawn(p), cols, rows }), cols, rows, false);
 }
-
-/** Bold: each account is its tightest number, large, with a thick bar under it. */
-function boldTile(acc) {
-	const w = tightest(acc);
-	const st = stateText(acc);
-	const l = acc.state === 'blocked' ? 'full' : level(w.percent);
-	return (
-		`<div class="gj-bold" data-level="${l}"${acc.state === 'relogin' ? ' data-relogin' : ''}>` +
-		`<div class="gj-bold-who">${mark(acc)}<span>${esc(acc.label)}</span></div>` +
-		`<b class="gj-bold-n">${acc.state === 'blocked' ? acc.usableAt : w.percent ?? '–'}<small>${acc.state === 'blocked' ? '' : w.percent === null ? '' : '%'}</small></b>` +
-		`<span class="gj-bold-bar" style="--p:${(w.percent ?? 0) / 100}"><i></i></span>` +
-		`<small class="gj-bold-sub">${st || `${w.code} · ${resetText(w)}`}</small>` +
-		'</div>'
-	);
-}
-
-/** Compact: one line per account, its two main windows as slim bars. */
-function compactRow(acc) {
-	const st = stateText(acc);
-	const wins = acc.windows
-		.slice(0, 2)
-		.map((w) => `<span class="gj-cmp-win" data-level="${level(w.percent)}">${meter(w)}<b>${w.percent ?? '–'}</b></span>`)
-		.join('');
-	return `<div class="gj-cmp" data-state="${acc.state}" data-level="${worst(acc)}">${mark(acc)}<span class="gj-cmp-name">${esc(acc.label)}</span>${st ? `<small class="gj-cmp-st">${st}</small>` : wins}</div>`;
-}
-
-function widget(size, { old = false } = {}) {
-	const foot = old
-		? `<footer class="gj-wid-foot" data-old>${icon('wifi-off', 'xs')}<span>read 09:14 · no link to xl</span></footer>`
-		: `<footer class="gj-wid-foot"><span>read ${READ}</span></footer>`;
-	const accounts = (size === 'large' ? ACCOUNTS : inUse).map((a) => (old ? asOld(a) : a));
-	const l = look();
-	let body;
-	if (size === 'small') {
-		if (l === 'bold') {
-			const [first, second] = headline(old, 2);
-			const { a, w } = first;
-			body = `<div class="gj-bold" data-level="${level(w.percent)}" data-solo><div class="gj-bold-who">${mark(a)}<span>${esc(a.label)} · ${w.code}</span></div><b class="gj-bold-n">${w.percent ?? '–'}<small>${w.percent === null ? '' : '%'}</small></b><small class="gj-bold-sub">${resetText(w)} · next ${pct(second.w)}</small></div>`;
-		} else
-			body = headline(old, l === 'compact' ? 3 : 2)
-				.map(({ a, w }) => `<div class="gj-wid-line" data-level="${level(w.percent)}">${mark(a)}<span>${esc(a.label)}</span><em>${w.code}</em><b>${pct(w)}</b></div>`)
-				.join('');
-	} else if (l === 'bold') body = `<div class="gj-bold-grid">${accounts.map(boldTile).join('')}</div>`;
-	else if (l === 'compact') body = `<div class="gj-cmp-list"><div class="gj-cmp-head"><span></span><span></span><em>5h</em><em>7d</em></div>${accounts.map(compactRow).join('')}</div>`;
-	else if (size === 'large') body = ['claude', 'codex'].map((p) => accounts.filter((a) => a.provider === p).map(widgetRow).join('')).join('<hr class="gj-wid-rule">');
-	else body = accounts.map(widgetRow).join('');
-	return `<div class="gj-wid" data-size="${size}" data-look="${l}"${old ? ' data-old' : ''}>${body}${foot}</div>`;
-}
-
-const home = (inner, attrs = '') => `<div class="gj-home"${attrs}>${inner}</div>`;
 
 // The usage page ----------------------------------------------------------------------------------------
 
-function windowRow(w) {
-	const l = level(w.percent);
-	const right = w.rolled ? `reset at ${w.rolled}, not read since` : w.resets ? `resets ${w.resets}` : '';
-	const pace = ahead(w) ? '<span class="gj-use-ahead">ahead of pace</span>' : '';
-	return (
-		`<div class="gj-use-win" data-level="${l}"${w.stale ? ' data-stale' : ''}>` +
-		`<span class="gj-use-code">${w.code}</span>${meter(w, 'bar')}<b class="gj-use-pct">${pct(w)}</b>` +
-		`<small class="gj-use-when">${right}${pace ? ` · ${pace}` : ''}</small>` +
-		'</div>'
-	);
-}
-
-function chips(acc) {
-	return (acc.isDefault ? '<span class="gj-use-chip">default</span>' : '') + (acc.running ? `<span class="gj-use-chip" data-running>${acc.running} running</span>` : '');
-}
-
-function banner(acc) {
-	if (acc.state === 'blocked') return `<p class="gj-use-banner" data-level="full">At its 5-hour limit. Usable again at ${acc.usableAt}.</p>`;
-	if (acc.state === 'relogin') return `<p class="gj-use-banner" data-level="warn">${esc(acc.failing.why)} The figures below are from before.</p>`;
-	return '';
-}
-
-function card(acc) {
-	return (
-		`<article class="gj-use-card" data-state="${acc.state}" data-worst="${worst(acc)}">` +
-		`<header class="gj-use-head">${mark(acc)}<div><b>${esc(acc.label)}</b><small>${esc(acc.plan ?? '')}</small></div><span class="gj-use-chips">${chips(acc)}</span></header>` +
-		banner(acc) +
-		acc.windows.map(windowRow).join('') +
-		(acc.credits ? `<div class="gj-use-credits"><span>Credits</span><b>${esc(acc.credits.balance)}</b></div>` : '') +
-		'</article>'
-	);
-}
-
-/** Bold: the tightest number large beside the name; the other windows as bars under it. */
-function boldCard(acc) {
-	const w = tightest(acc);
-	const l = acc.state === 'blocked' ? 'full' : level(w.percent);
-	const rest = acc.windows.filter((x) => x !== w);
-	return (
-		`<article class="gj-use-card" data-look="bold" data-state="${acc.state}" data-worst="${worst(acc)}">` +
-		`<div class="gj-boldcard" data-level="${l}"><div><div class="gj-bold-who">${mark(acc)}<b>${esc(acc.label)}</b><small>${esc(acc.plan ?? '')}</small></div><span class="gj-use-chips">${chips(acc)}</span></div>` +
-		`<b class="gj-bold-n">${acc.state === 'blocked' ? acc.usableAt : w.percent ?? '–'}<small>${acc.state === 'blocked' ? '' : w.percent === null ? '' : '%'}</small></b></div>` +
-		`<span class="gj-bold-bar" data-level="${l}" style="--p:${(w.percent ?? 0) / 100}"><i></i></span>` +
-		`<small class="gj-bold-sub">${acc.state === 'blocked' ? 'At its 5-hour limit, usable again then' : `${w.code} · ${w.rolled ? `reset ${w.rolled}` : `resets ${w.resets}`}`}</small>` +
-		(acc.state === 'relogin' ? banner(acc) : '') +
-		rest.map(windowRow).join('') +
-		(acc.credits ? `<div class="gj-use-credits"><span>Credits</span><b>${esc(acc.credits.balance)}</b></div>` : '') +
-		'</article>'
-	);
-}
-
-/** Compact: the page as a table, one line per account, the windows as columns; resets under the bar. */
-function compactTable(accounts) {
-	const rowOf = (a) => {
-		const st = stateText(a);
-		const cells = a.windows
-			.slice(0, 2)
-			.map((w) => `<span class="gj-cmp-win" data-level="${level(w.percent)}"${w.stale ? ' data-stale' : ''}>${meter(w)}<b>${w.percent ?? '–'}</b><small>${resetText(w)}</small></span>`)
-			.join('');
-		return `<div class="gj-cmp" data-state="${a.state}" data-level="${worst(a)}">${mark(a)}<span class="gj-cmp-name">${esc(a.label)}<small>${esc(a.plan ?? '')}${a.running ? ` · ${a.running} running` : ''}</small></span>${st ? `<small class="gj-cmp-st">${st}</small>` : cells}</div>`;
-	};
-	return `<div class="gj-cmp-list" data-page><div class="gj-cmp-head"><span></span><span></span><em>5h</em><em>7d</em></div>${accounts.map(rowOf).join('')}</div>`;
-}
-
+/** Every account the host knows, in the layout and meter chosen, and under them what the host had to say. */
 function usagePage({ old = false } = {}) {
-	const l = look();
-	const draw = (list) => (l === 'compact' ? compactTable(list) : list.map(l === 'bold' ? boldCard : card).join(''));
-	const group = (p, title) => `<h3 class="gj-use-group">${title}</h3>${draw(ACCOUNTS.filter((a) => a.provider === p))}`;
+	const p = prefs();
+	const failing = ACCOUNTS.filter((a) => a.failing).map((a) => `<p class="gj-use-problem">${esc(who(a))}: ${esc(a.failing.why)}</p>`).join('');
 	return (
-		`<section class="gj-use-page" data-look="${l}">` +
+		'<section class="gj-use-page">' +
 		`<header class="gj-use-top"><h2>Usage</h2><span${old ? ' data-old' : ''}>${old ? `${icon('wifi-off', 'xs')} read 09:14 · no link to xl` : `from xl · read ${READ}`}</span></header>` +
-		group('claude', 'Claude') +
-		group('codex', 'Codex') +
+		usagePageBody(p.usageDockLayout, usageView({ scene: old ? 'old' : 'live', which: 'all' }), { density: p.usageDensity, detail: 'full', meter: p.meter }) +
 		'<h3 class="gj-use-group">Notes from the host</h3>' +
+		failing +
 		'<p class="gj-use-problem">No Codex login found for one agent on mac (its folder has no auth.json).</p>' +
 		'</section>'
 	);
 }
 
 // The session sheet and the list -------------------------------------------------------------------------
+
+/** One window as the sheet lists it: code, bar, percent, and when it resets. */
+function windowRow(w) {
+	const l = level(w.percent);
+	const right = w.rolled ? `reset at ${w.rolled}, not read since` : w.resets ? `resets ${w.resets}` : '';
+	return (
+		`<div class="gj-use-win" data-level="${l}"${w.stale ? ' data-stale' : ''}>` +
+		`<span class="gj-use-code">${w.code}</span>${meter(w, 'bar')}<b class="gj-use-pct">${pct(w)}</b>` +
+		`<small class="gj-use-when">${right}${ahead(w) ? ' · <span class="gj-use-ahead">ahead of pace</span>' : ''}</small>` +
+		'</div>'
+	);
+}
 
 function sessionSheet() {
 	const acc = ACCOUNTS[0];
@@ -232,7 +120,7 @@ const inboxLines = () =>
 	}).join('<br>');
 
 function notificationSection() {
-	const mode = pick('usageNote', usagePref('usageNote').def);
+	const mode = usageChoice(pick, 'usageNote');
 	const plain = () => shade(notification({ ...STATUS, collapsed: true, where: 'Connected · 4 need you', title: '', actions: [] }));
 	const head =
 		'<h2 class="gal-h">The permanent notification</h2>' +
@@ -266,7 +154,7 @@ function panelFoot(dockLook) {
 	return (
 		'<div class="gj-use-frame gj-use-foot">' +
 		'<div class="gj-use-fake-list"></div>' +
-		(dockLook === 'off' ? '' : usageDock(dockLook)) +
+		usageDockFrom({ ...prefs(), usageDock: dockLook }) +
 		`<footer class="gj-panel-foot"><button class="gj-cta" data-new-agent>${icon('plus', 's')}New agent</button>${usageButton(dockLook === 'off')}` +
 		`<button class="gj-iconbtn gj-bell" role="switch" aria-checked="true" aria-label="Notifications">${icon('bell')}</button>` +
 		`<a class="gj-iconbtn" href="settings.html" aria-label="Settings">${icon('settings')}</a></footer>` +
@@ -307,18 +195,19 @@ function framesSection() {
 export function usagePageGallery(stage) {
 	const draw = () => {
 		stage.innerHTML =
-			note('How much of each account’s limits is spent, from the host that reads them. <b>One picture, many places</b>: the widget, the permanent notification, a dock in a side panel, the top bar, the usage page, the session’s context sheet and a badge in the agent list. Every place prints <b>clock times</b> (“resets 17:30”, “read 14:01”), not ages, so a picture nobody has redrawn stays true. Colour only when it matters: amber from 75 %, red from 90 % and at the limit. The <b>style</b> above (standard, bold, compact) is a setting for the page and the widget.', true) +
+			note('How much of each account’s limits is spent, from the host that reads them. <b>One picture, many places</b>: the widget, the permanent notification, a dock in a side panel, the top bar, the usage page, the session’s context sheet and a badge in the agent list. Every place prints <b>clock times</b> (“resets 17:30”, “read 14:01”), not ages, so a picture nobody has redrawn stays true. Colour only when it matters: amber from 75 %, red from 90 % and at the limit. The choices above are usagePrefs’ own: the <b>layout</b> (the open dock and the page; the widget’s is its size’s unless one is chosen), the <b>meter</b>, <b>density</b> and <b>detail</b> hold everywhere usage is drawn.', true) +
 
 			'<h2 class="gal-h">Widget</h2>' +
-			note('Drawn from what the phone saved last, with no link needed. Small: the tightest windows of the accounts in use. Medium: each account in use. Large: every account. A tap opens the usage page.') +
-			cap('small · 2 × 1', look() === 'bold' ? 'the one tightest window, large' : 'the tightest window of each account in use') +
-			home(widget('small')) +
-			cap('medium · 4 × 2', 'accounts in use: running agents, or the default login') +
-			home(widget('medium')) +
-			cap('large · 4 × 3', 'every account; one at the limit, one that needs a login') +
-			home(widget('large')) +
-			cap('old picture', 'read 09:14, drawn 14:02: dimmed, and every 5h window has reset since, so it shows – rather than an old figure') +
-			home(widget('small', { old: true }) + widget('medium', { old: true }), ' data-two') +
+			note('One widget, drawn from what the phone saved last, with no link needed. <b>Its size decides what it shows</b>: resized on the home screen it steps from each account’s tightest window to every window with its reset. A tap opens the usage page. Every size and layout beside each other: the <a href="usage-lab.html">usage lab</a>.') +
+			cap('2 × 1 and 4 × 1', 'one row: the tightest window of each account in use, tightest first') +
+			widgetAt(2, 1) +
+			widgetAt(4, 1) +
+			cap('4 × 2', 'accounts down, 5h and 7d across') +
+			widgetAt(4, 2) +
+			cap('4 × 3', 'the same with the reset times and what else there is to say') +
+			widgetAt(4, 3) +
+			cap('old picture', 'read 09:14, drawn 14:02: the faint ink, and every 5h window has reset since, so it shows – rather than an old figure') +
+			widgetAt(4, 2, 'old') +
 
 			notificationSection() +
 			framesSection() +
@@ -346,13 +235,14 @@ export function usagePageGallery(stage) {
 			`<dt>${meter({ percent: 100 })} ${dot('full')} full</dt><dd>At the limit; says when it is usable again.</dd>` +
 			`<dt>${meter({ percent: null })} ${dot('unknown')} unknown</dt><dd>Never read, or the window has reset since. Shows –.</dd>` +
 			'</dl>';
+		fitWidgets(stage);
 	};
 	galleryBar(
 		'Usage',
 		[
-			...[['usageLook', 'style'], ['meter', 'widget meter'], ['usageNote', 'notification']].map(([id, label]) => {
+			...[['usageDockLayout', 'layout'], ['usageWidgetLayout', 'widget'], ['meter', 'meter'], ['usageDensity', 'density'], ['usageDetail', 'detail'], ['usageNote', 'notification']].map(([id, label]) => {
 				const p = usagePref(id);
-				return { name: id, label, options: p.options.map(([v, t]) => [v, t.toLowerCase()]), value: () => pick(id, p.def) };
+				return { name: id, label, options: p.options.map(([v, t]) => [v, t.toLowerCase()]), value: () => usageChoice(pick, id) };
 			}),
 		],
 		draw,
