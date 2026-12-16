@@ -31,7 +31,37 @@ function stamp() {
 		// Not a git checkout (a source archive): build every time.
 		return null;
 	}
-	return `${commit} build-1`;
+	return `${commit} build-4`;
+}
+
+/**
+ * The plugin commit this checkout pins (the submodule's entry in the index), or null where that cannot be
+ * told (not a git checkout).
+ */
+function pinned() {
+	try {
+		const entry = execFileSync('git', ['-C', root, 'ls-files', '-s', 'vendor/obsidian-herdr'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+		return /^160000 ([0-9a-f]{40}) /.exec(entry)?.[1] ?? null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Refuses a submodule that is not at the pinned commit: a pull that moved the pin without
+ * `git submodule update` would otherwise build an older plugin than this code imports from, and fail
+ * somewhere less clear. GJETR_PLUGIN_ANY=1 builds from whatever is checked out (work on the plugin itself).
+ */
+function checkPin() {
+	if (process.env.GJETR_PLUGIN_ANY === '1') return;
+	const want = pinned();
+	const have = stamp()?.split(' ')[0] ?? null;
+	if (want === null || have === null || want === have) return;
+	throw new Error(
+		`The Gjetr plugin in vendor/obsidian-herdr is at ${have.slice(0, 7)}, and this checkout pins ${want.slice(0, 7)}.\n` +
+			'  Run: git submodule update --init vendor/obsidian-herdr\n' +
+			'  (GJETR_PLUGIN_ANY=1 builds from what is checked out.)',
+	);
 }
 
 export function pluginIsBuilt() {
@@ -44,6 +74,7 @@ export async function buildPlugin({ force = false } = {}) {
 	if (!existsSync(entries)) {
 		throw new Error(`The Gjetr plugin's packages are missing at ${entries}.\n  Check out the submodule: git submodule update --init vendor/obsidian-herdr`);
 	}
+	checkPin();
 	if (!force && pluginIsBuilt()) return false;
 	const esbuild = await import('esbuild').catch(() => {
 		throw new Error('esbuild is missing: run `npm install` in the repo root.');

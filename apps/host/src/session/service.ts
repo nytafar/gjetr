@@ -11,15 +11,18 @@ import type { Clock, HostBody } from '@gjetr-live/protocol';
 import { MAX_MESSAGE_BYTES } from '@gjetr-live/protocol';
 import {
 	diffTurn, emptyBase, markdownFileReferences, project, utf8Length, WIRE_LIMITS,
-	type CodexDecision, type CodexRequest, type ConversationState, type PendingRequest, type PromptRow, type SessionInfo, type Turn, type TurnPatch, type WaitingAnswer,
+	type CodexDecision, type ConversationState, type PendingRequest, type PromptRow, type SessionInfo, type Turn, type TurnPatch, type WaitingAnswer,
 } from '@gjetr-live/conversation';
 import type { SessionFeature } from '../herdr/front.ts';
 import type { TermExtras } from '../herdr/workspaceFeed.ts';
 import { readBindings, type ManagedBinding, type ManagedCodex } from './managed.ts';
 import { PromptHeldBack, PromptUnconfirmed } from '@gjetr-live/plugin/queue';
 import { HostQueues, type AgentStatus } from './queue.ts';
+import type { CodexRequest } from './codexThread.ts';
+import { createTranscriptSources } from './sources.ts';
+import type { TranscriptSource } from '@gjetr-live/plugin/transcripts';
 import { ThreadConversation } from './thread.ts';
-import { TranscriptConversation } from './transcript.ts';
+import { TranscriptConversation, type OpenTiming } from './transcript.ts';
 import { claudeCard, codexCard, CODEX_MODES, codexReply, decidable, DECISION_TEXT, denyDecision, lastingDecision, recentTexts, sameWords, sessionInfo, summaryOf, type CodexModels, type CodexSent } from './view.ts';
 import type { AppServer, CosThreadSource } from '@gjetr-live/codex';
 
@@ -29,9 +32,15 @@ export const LINGER_MS = 30_000;
 export const LINGER_BLOCKED_MS = 5 * 60_000;
 export const ROW_LAND_MS = 20_000;
 export const MAX_OPEN_PER_LINK = 4;
+/** How many handed-over promptIds are remembered, to answer a repeat without sending it again. */
+export const HANDED_OVER_KEPT = 500;
 /** How long engine.* waits for a cold session's source to load. */
 export const READY_MS = 8_000;
+/** The most pages of a transcript one `session.earlier` reads to fill its answer. */
+export const MORE_PAGES = 4;
 const SNAPSHOT_BYTES = 192 * 1024;
+/** The turns of a snapshot nobody asked a number for (a rotation, a transcript read whole after its tail). */
+const SNAPSHOT_TURNS = 20;
 
 export const WHY = {
 	plainCodex: 'Codex was started outside Gjetr. Start it as Codex (managed) for the session view.',
@@ -111,6 +120,8 @@ export interface SessionDeps {
 	focus?: (device: FeatureLink['device'], m: Extract<FeatureMessage, { t: 'ui.focus' }>) => void;
 	hook?: (machine: string | null, action: 'check' | 'install') => Promise<Omit<Extract<HostBody, { t: 'claude.hook.state' }>, 't' | 'reqId'>>;
 	log?: (level: 'info' | 'warn', msg: string) => void;
+	/** Logs one line per cold `session.open` of a transcript: how long its tail and the whole file took (GJETR_LIVE_DEBUG). */
+	trace?: boolean;
 	/** Terminals the session view may open at all (default: every one). The real check narrows it to its temp folders. */
 	allow?: (t: HerdrTerminal) => boolean;
 	/** CoS's thread, for the session view on the CoS line (`session.open{addr: <its lineId>}`). */
@@ -130,6 +141,11 @@ export interface SessionDeps {
 	 * `session.prompt{when: queue}` is refused.
 	 */
 	queueDir?: string;
+	/**
+	 * Reads Claude transcripts on the host's own disk (the plugin's LocalTranscriptSource). Left out, the
+	 * host's machine is read through hc `file.read` like any other.
+	 */
+	localTranscripts?: TranscriptSource;
 	/** How long a queued prompt handed over waits for its turn to start before the next may go (the plugin's default when left out). */
 	queueTurnGraceMs?: number;
 }
@@ -164,6 +180,11 @@ interface Sess {
 	codexSent: CodexSent;
 	models?: CodexModels;
 	removed: Set<string>;
+	/**
+	 * The session this one became (a draft's thread, a rotation), once dropped: a call that awaited across
+	 * the move (a first prompt starts the thread it moves to) finishes its rows there.
+	 */
+	movedTo?: Sess;
 }
 
 interface LinkState {
@@ -193,6 +214,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	blocked(addr: string): boolean;
 } {
 	const log = d.log ?? (() => {});
+	const transcripts = createTranscriptSources({ request: d.request, herdr: d.herdr, clock: d.clock, ...(d.localTranscripts ? { local: d.localTranscripts } : {}) });
 	const sessions = new Map<string, Sess>();
 	const links = new Set<LinkState>();
 	/** The first answer to a request wins (U120): request id → the epoch it went on. */
@@ -292,22 +314,24 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 				const when = options.held ? 'now' : working(s) ? 'steer' : 'now';
 				addRow(s, row.promptId, row.text, row.by ?? 'queue');
 				const r = await sendPrompt(s, row.text, row.promptId, when);
-				if (r.state === 'sent') return setRow(s, row.promptId, { state: 'sent' });
+				const now = current(s);
+				if (r.state !== 'refused') handOver(row.promptId);
+				if (r.state === 'sent') return setRow(now, row.promptId, { state: 'sent' });
 				// Not sent, or not known to be: the queue keeps the row and says which.
-				s.rows = s.rows.filter((x) => x.promptId !== row.promptId);
-				schedule(s);
+				now.rows = now.rows.filter((x) => x.promptId !== row.promptId);
+				schedule(now);
 				if (r.state === 'unconfirmed') throw new PromptUnconfirmed('The agent has not confirmed it got this prompt.', row.promptId);
-				if (options.held && (r.code === 'busy' || r.code === 'blocked' || /status[_ ]mismatch/i.test(r.error ?? ''))) throw new PromptHeldBack(r.error ?? 'The agent is not ready.');
+				if (options.held && (r.code === 'busy' || r.code === 'blocked')) throw new PromptHeldBack(r.error ?? 'The agent is not ready.');
 				throw new Error(r.error ?? 'Not sent.');
 			} finally {
-				giveBack(s);
+				giveBack(current(s));
 			}
 		},
 		delivered(agent, row) {
 			const tg = targetOfAgent(agent);
 			const s = tg ? sessions.get(tg.key) : undefined;
 			if (!s?.conv) return false;
-			if (s.conv instanceof ThreadConversation) return s.conv.state.codex.landed.has(`gjetr:${d.hostId}:${row.promptId}`);
+			if (s.conv instanceof ThreadConversation) return s.conv.thread.landed.has(`gjetr:${d.hostId}:${row.promptId}`);
 			return recentTexts(stateOf(s)).some((t) => sameWords(t, row.text));
 		},
 		changed(agent) {
@@ -334,6 +358,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		const sess = s;
 		const changed = (c: { type: string }) => {
 			if (c.type === 'replaced') {
+				// Rows that landed in what was read go before the snapshot shows them twice.
+				landRows(sess);
 				sess.sent.clear();
 				sess.sentTurns.clear();
 				// Every link gets the whole session again, at the next rev.
@@ -345,7 +371,12 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			schedule(sess);
 		};
 		if (tg.via === 'transcript') {
-			s.conv = new TranscriptConversation({ request: d.request as never, path: tg.path, machine: tg.machine, clock: d.clock, changed, working: () => working(sess) });
+			const { machine, path } = tg;
+			s.conv = new TranscriptConversation({
+				source: transcripts.for(machine), empty: () => transcripts.empty(machine, path), trouble: transcripts.trouble(machine, path), path, clock: d.clock, changed,
+				// One line per cold open, for the trace of how long a session takes to show.
+				...(d.trace ? { opened: (t: OpenTiming) => log('info', `session.open ${key} on ${machine ?? 'this machine'}: tail ${t.tailMs} ms, ${t.settleMs === null ? 'whole in the tail' : `settle ${t.settleMs} ms`}, ${t.bytes} bytes, ${t.turns} turns (${t.held} held)`) } : {}),
+			});
 		} else if (tg.via === 'thread') {
 			s.conv = new ThreadConversation({ sock: tg.binding.sock, threadId: tg.binding.thread!, gen: tg.binding.gen, clock: d.clock, connect: d.connectCodex, changed, log });
 			void loadModels(s);
@@ -409,6 +440,13 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		});
 	}
 
+	/** The session `s` is now: itself, or the one it moved to while a call awaited. */
+	function current(s: Sess): Sess {
+		let c = s;
+		while (sessions.get(c.key) !== c && c.movedTo) c = c.movedTo;
+		return c;
+	}
+
 	function drop(s: Sess): void {
 		s.conv?.close();
 		s.timer?.();
@@ -431,14 +469,14 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	function pendingOf(s: Sess): { card: PendingRequest; request?: CodexRequest } | null {
 		const voice = !d.settings.get().requireTap;
 		if (s.conv instanceof ThreadConversation && s.target.via === 'thread') {
-			const p = codexCard(s.conv.state, s.target.binding.bindingId, voice, s.codexSent);
+			const p = codexCard(s.conv.thread, s.target.binding.bindingId, voice, s.codexSent);
 			// Codex replays only unanswered requests: the same id on a newer epoch means our answer never
 			// landed, so its claim and sent mark go and the card is open again.
 			const sent = p ? s.codexSent.get(p.card.id) : undefined;
 			if (p && sent && sent.epoch !== p.request.epoch) {
 				s.codexSent.delete(p.card.id);
 				claims.delete(p.card.id);
-				return codexCard(s.conv.state, s.target.binding.bindingId, voice, s.codexSent);
+				return codexCard(s.conv.thread, s.target.binding.bindingId, voice, s.codexSent);
 			}
 			return p;
 		}
@@ -452,7 +490,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	function rowsOf(s: Sess): PromptRow[] {
 		const inAgent: PromptRow[] = s.conv instanceof TranscriptConversation
-			? s.conv.state.claude.inAgent.map((q, i) => ({ promptId: `in-agent:${i}:${q.at}`, text: q.text.slice(0, WIRE_LIMITS.text), state: 'in-agent' as const, at: q.at || new Date(d.clock.now()).toISOString() }))
+			? s.conv.inAgent.map((q, i) => ({ promptId: `in-agent:${i}:${q.at}`, text: q.text.slice(0, WIRE_LIMITS.text), state: 'in-agent' as const, at: q.at || new Date(d.clock.now()).toISOString() }))
 			: [];
 		// The host's queue: one per agent, the same rows in every session of it and on every link.
 		const agent = queue ? queueAgent(s.target) : null;
@@ -462,7 +500,9 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	function earlierOf(s: Sess, firstIndex: number): number | 'unknown' {
 		const st = stateOf(s);
-		if (s.conv instanceof ThreadConversation && s.conv.state.codex.moreBefore) return 'unknown';
+		if (s.conv instanceof ThreadConversation && s.conv.thread.moreBefore) return 'unknown';
+		// Opened on its tail: the turns before it are read next, and counted then.
+		if (s.conv instanceof TranscriptConversation && s.conv.earlierUnknown) return 'unknown';
 		return st.earlierIds.length + firstIndex;
 	}
 
@@ -471,9 +511,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		return s.conv?.problem ?? null;
 	}
 
-	function snapshot(s: Sess, reqId?: string, want = 20, replaces?: string): HostBody {
-		const all = projected(s);
-		// Newest first until the turns asked for or 192 KiB.
+	/** Where a snapshot of `want` turns starts: newest first until the turns asked for or 192 KiB. */
+	function snapshotFrom(all: readonly Turn[], want: number): number {
 		let bytes = 0;
 		let from = all.length;
 		while (from > 0 && all.length - from < want) {
@@ -482,6 +521,12 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			bytes += b;
 			from--;
 		}
+		return from;
+	}
+
+	function snapshot(s: Sess, reqId?: string, want = SNAPSHOT_TURNS, replaces?: string): HostBody {
+		const all = projected(s);
+		const from = snapshotFrom(all, want);
 		const turns = all.slice(from);
 		for (const t of all) {
 			s.sent.set(t.id, JSON.stringify(t));
@@ -594,6 +639,17 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	// ---------- prompt rows (4.4) ----------
 
+	/**
+	 * The prompts handed to an agent lately, by promptId. A client that lost the ack sends the same id again
+	 * (U100): it is acked and not sent a second time.
+	 */
+	const handedOver = new Set<string>();
+	function handOver(promptId: string): void {
+		handedOver.delete(promptId);
+		handedOver.add(promptId);
+		if (handedOver.size > HANDED_OVER_KEPT) handedOver.delete(handedOver.values().next().value!);
+	}
+
 	function addRow(s: Sess, promptId: string, text: string, by: string): PromptRow {
 		const row: PromptRow = { promptId, text: text.slice(0, WIRE_LIMITS.text), ...(text.length > WIRE_LIMITS.text ? { cut: { omitted: text.length - WIRE_LIMITS.text } } : {}), state: 'sending', by, at: new Date(d.clock.now()).toISOString() };
 		s.rows = [...s.rows.filter((r) => r.promptId !== promptId), row];
@@ -619,7 +675,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	function landRows(s: Sess): void {
 		if (!s.rows.length || !s.conv) return;
-		const landedIds = s.conv instanceof ThreadConversation ? s.conv.state.codex.landed : null;
+		const landedIds = s.conv instanceof ThreadConversation ? s.conv.thread.landed : null;
 		const texts = recentTexts(stateOf(s));
 		const keep = s.rows.filter((r) => {
 			if (r.state !== 'sent' && r.state !== 'unconfirmed') return true;
@@ -682,7 +738,14 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			await d.request('terminal.send', { terminal: s.target.addr, text, ...(when === 'now' && st === 'idle' ? { if: 'idle' } : {}) });
 			return { state: 'sent' };
 		} catch (e) {
-			return { state: 'refused', error: e instanceof Error ? e.message : String(e) };
+			const error = e instanceof Error ? e.message : String(e);
+			const kind = (e as { kind?: unknown } | null)?.kind;
+			// hc took the request and its answer never came: the terminal may have the words.
+			if (kind === 'timeout' || kind === 'disconnected') return { state: 'unconfirmed', error };
+			// The agent started working, or asked something, between the look at its status and the send: nothing was typed.
+			if (kind === 'status_mismatch') return { state: 'refused', code: 'busy', error };
+			if (kind === 'blocked') return { state: 'refused', code: 'blocked', error };
+			return { state: 'refused', error };
 		}
 	}
 
@@ -761,16 +824,25 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			// The key changed (rotation) or the source is gone.
 			const draftToThread = s.target.via === 'draft' && now.via === 'thread';
 			const sameAgent = now.via !== 'none' && (now.via === 'transcript') === (s.target.via === 'transcript');
+			const follows = now.via !== 'none' && (s.target.via === 'transcript' ? sameAgent : draftToThread);
+			// The same agent in its next session: its links and its rows go there. A row still `sending` (the
+			// first prompt, whose send starts the thread) is finished there by the call that sent it.
+			const next = follows && (s.links.size || s.rows.length) ? ensure(now.key, now) : null;
+			if (next) {
+				next.linger?.();
+				next.linger = null;
+				const moved = s.rows.filter((r) => !next.rows.some((x) => x.promptId === r.promptId));
+				next.rows = [...next.rows, ...moved];
+				// A row already sent keeps its time to land.
+				for (const r of moved) if (r.state === 'sent' || r.state === 'unconfirmed') setRow(next, r.promptId, { state: r.state });
+				s.movedTo = next;
+			}
 			for (const ls of [...s.links]) {
 				ls.open.delete(s.key);
 				s.links.delete(ls);
-				if (now.via !== 'none' && (s.target.via === 'transcript' ? sameAgent : draftToThread)) {
-					const next = ensure(now.key, now);
+				if (next) {
 					next.links.add(ls);
 					ls.open.add(next.key);
-					next.linger?.();
-					next.linger = null;
-					next.rows = [...next.rows, ...s.rows.filter((r) => !next.rows.some((x) => x.promptId === r.promptId))];
 					ls.link.send(snapshot(next, undefined, 20, s.key));
 				} else {
 					const reason = now.via === 'none' ? (d.herdr.terminal(s.target.addr)?.state === 'live' ? 'no-session' : 'exited') : 'switched';
@@ -778,6 +850,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 				}
 			}
 			drop(s);
+			if (next && !next.links.size) release(next);
 		}
 		// Blocked agents with a session view keep their source open for the notification (4.8).
 		for (const addr of touched) {
@@ -878,19 +951,49 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	async function earlier(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.earlier' }>): Promise<void> {
 		const s = sessionFor(ls, m.reqId, m.sessionKey);
 		if (!s) return;
+		// A transcript opened on its tail is being read whole: `before` is found among the ids that read gives.
+		if (s.conv instanceof TranscriptConversation && s.conv.earlierUnknown) {
+			await s.conv.settled();
+			if (sessions.get(s.key) !== s || !ls.open.has(s.key)) return;
+		}
 		let all = projected(s);
 		let i = all.findIndex((t) => t.id === m.before);
-		if (i >= 0 && i < m.turns && s.conv instanceof ThreadConversation && s.conv.state.codex.moreBefore) {
+		// The page reaches past the turns held (a page of the transcript: 100 turns, or 16 MiB, which a few long
+		// turns fill): one more is read, and another while that brought too few, a handful at the most.
+		for (let n = 0; n < MORE_PAGES && i >= 0 && i < m.turns && s.conv instanceof TranscriptConversation && stateOf(s).earlierIds.length; n++) {
+			const held = all.length;
+			const oldest = all[0]?.id;
+			await s.conv.more().catch(() => {});
+			if (sessions.get(s.key) !== s) return;
+			all = projected(s);
+			// The turns it brought in front are paged to, never patched; and how many the host holds is not the
+			// phone's count. A turn the read brought at the end (the file grew meanwhile) is a change like any other.
+			for (const t of all.slice(0, Math.max(0, all.findIndex((x) => x.id === oldest)))) if (!s.sent.has(t.id)) {
+				s.sent.set(t.id, JSON.stringify(t));
+				s.sentTurns.set(t.id, t);
+			}
+			s.sentEarlier = JSON.stringify(earlierOf(s, 0));
+			schedule(s);
+			if (!ls.open.has(s.key)) return;
+			i = all.findIndex((t) => t.id === m.before);
+			if (all.length <= held) break;
+		}
+		if (i >= 0 && i < m.turns && s.conv instanceof ThreadConversation && s.conv.thread.moreBefore) {
+			const oldest = all[0]?.id;
 			await s.conv.loadEarlier(Math.min(50, m.turns)).catch(() => {});
 			all = projected(s);
-			// The page's turns are this link's now; no patch carries them.
-			for (const t of all) if (!s.sent.has(t.id)) {
+			// The turns in front are paged to; no patch carries them. One that started meanwhile is a change.
+			for (const t of all.slice(0, Math.max(0, all.findIndex((x) => x.id === oldest)))) if (!s.sent.has(t.id)) {
 				s.sent.set(t.id, JSON.stringify(t));
 				s.sentTurns.set(t.id, t);
 			}
 			i = all.findIndex((t) => t.id === m.before);
 		}
-		if (i < 0) i = 0;
+		if (i < 0) {
+			// `before` names no turn any more: the turn a tail began in the middle of, which the whole read gave
+			// its own id. The client has that read's snapshot by now; the answer is no turns and that snapshot's count.
+			return void ls.link.send({ t: 'session.page', reqId: m.reqId, sessionKey: s.key, turns: [], earlier: earlierOf(s, snapshotFrom(all, SNAPSHOT_TURNS)) });
+		}
 		const from = Math.max(0, i - Math.min(50, m.turns));
 		ls.link.send({ t: 'session.page', reqId: m.reqId, sessionKey: s.key, turns: all.slice(from, i), earlier: earlierOf(s, from) });
 	}
@@ -898,6 +1001,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	async function onPrompt(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.prompt' }>, by: string): Promise<void> {
 		const s = sessionFor(ls, m.reqId, m.sessionKey);
 		if (!s || readOnly(ls, m.reqId, s)) return;
+		// The same prompt again: the agent has it, or is getting it now (the queue knows its own rows by their id).
+		if (handedOver.has(m.promptId) || s.rows.some((r) => r.promptId === m.promptId && r.state === 'sending')) return ls.link.send({ t: 'ack', reqId: m.reqId });
 		if (m.when === 'queue') {
 			const agent = queueAgent(s.target);
 			if (!queue || !agent) return err(ls, m.reqId, 'unsupported', 'This session has no queue.');
@@ -908,12 +1013,15 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		}
 		addRow(s, m.promptId, m.text, by);
 		const r = await sendPrompt(s, m.text, m.promptId, m.when);
+		// A draft's first prompt starts its thread: the row is in the thread's session by now.
+		const now = current(s);
 		if (r.state === 'refused') {
-			s.rows = s.rows.filter((x) => x.promptId !== m.promptId);
-			schedule(s);
+			now.rows = now.rows.filter((x) => x.promptId !== m.promptId);
+			schedule(now);
 			return err(ls, m.reqId, r.code ?? 'unavailable', r.error ?? 'Not sent.');
 		}
-		setRow(s, m.promptId, { state: r.state === 'unconfirmed' ? 'unconfirmed' : 'sent' });
+		handOver(m.promptId);
+		setRow(now, m.promptId, { state: r.state === 'unconfirmed' ? 'unconfirmed' : 'sent' });
 		ls.link.send({ t: 'ack', reqId: m.reqId });
 	}
 
@@ -944,7 +1052,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		if (row.cut) return err(ls, m.reqId, 'unsupported', 'Too long to send again from here.');
 		const r = await sendPrompt(s, row.text, m.promptId, working(s) ? 'steer' : 'now');
 		if (r.state === 'refused') return err(ls, m.reqId, r.code ?? 'unavailable', r.error ?? 'Not sent.');
-		setRow(s, m.promptId, { state: r.state === 'unconfirmed' ? 'unconfirmed' : 'sent' });
+		setRow(current(s), m.promptId, { state: r.state === 'unconfirmed' ? 'unconfirmed' : 'sent' });
 		ls.link.send({ t: 'ack', reqId: m.reqId });
 	}
 
@@ -1241,6 +1349,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		},
 		close() {
 			unwatch();
+			transcripts.close();
 			unwatchCos?.();
 			queue?.close();
 			for (const s of [...sessions.values()]) drop(s);
@@ -1270,11 +1379,14 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 					const promptId = `${origin}-${d.clock.now().toString(36)}-${++promptSeq}`;
 					addRow(s, promptId, text, origin === 'voice' ? 'talt' : 'CoS');
 					const r = await sendPrompt(s, text, promptId, working(s) ? 'steer' : 'now');
-					if (r.state === 'refused') s.rows = s.rows.filter((x) => x.promptId !== promptId);
-					else setRow(s, promptId, { state: r.state === 'unconfirmed' ? 'unconfirmed' : 'sent' });
+					const now = current(s);
+					if (r.state === 'refused') {
+						now.rows = now.rows.filter((x) => x.promptId !== promptId);
+						schedule(now);
+					} else setRow(now, promptId, { state: r.state === 'unconfirmed' ? 'unconfirmed' : 'sent' });
 					return r;
 				} finally {
-					giveBack(s);
+					giveBack(current(s));
 				}
 			},
 			answer(addr, requestId, a, origin, opts) {

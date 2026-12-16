@@ -1,11 +1,14 @@
 {
   "turns": [],
   "earlier": 0,
-  "removed": [],
   "facts": {},
   "raw": {
+    "mode": 1,
     "atis-latch": 1,
+    "file-history-snapshot": 1,
+    "system": 1,
     "compact_boundary": 1,
+    "user": 1,
     "(unparsed)": 1
   },
   "pending": null,

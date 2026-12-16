@@ -222,27 +222,31 @@
     }
   ],
   "earlier": 0,
-  "removed": [],
   "facts": {
-    "version": "2.1.318",
     "cwd": "/home/user/project",
+    "version": "2.1.318",
+    "model": {
+      "value": "claude-sonnet-5-5",
+      "label": "Sonnet 5.5",
+      "asOf": "reply"
+    },
+    "effort": {
+      "value": "high",
+      "asOf": "reply"
+    },
     "mode": {
       "value": "acceptEdits",
       "asOf": "prompt"
     },
-    "model": {
-      "value": "Sonnet 5.5",
-      "asOf": "command"
-    },
     "context": {
       "used": 32868
-    },
-    "effort": {
-      "value": "low",
-      "asOf": "command"
     }
   },
-  "raw": {},
+  "raw": {
+    "attachment": 3,
+    "system": 27,
+    "user": 18
+  },
   "pending": null,
   "inAgent": []
 }

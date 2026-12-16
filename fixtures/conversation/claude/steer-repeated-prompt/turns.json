@@ -13,7 +13,7 @@
           "md": "Starting it."
         },
         {
-          "key": "steer:at1",
+          "key": "steer:steer1",
           "t": "steer",
           "text": "again"
         },
@@ -44,9 +44,10 @@
     }
   ],
   "earlier": 0,
-  "removed": [],
   "facts": {},
-  "raw": {},
+  "raw": {
+    "queue-operation": 2
+  },
   "pending": null,
   "inAgent": []
 }

@@ -78,6 +78,7 @@ export function toolEntry(call: ToolCall, agent: Agent): ToolEntry {
 		report: call.subagent?.reportMd !== undefined ? withCut(call.subagent.reportMd, call.subagent.reportCut) : null,
 	};
 	if (call.continues) entry.continues = call.continues;
+	if (call.durationMs !== undefined) entry.durationMs = call.durationMs;
 	if (agent === 'codex' && call.kind === 'command') entry.row = { kind: 'command', exitCode: call.exitCode ?? null };
 	else if (agent === 'codex' && call.raw !== undefined) entry.row = { kind: 'item' };
 	if (call.subagent) {
@@ -122,11 +123,19 @@ export function entriesOf(item: Item, agent: Agent, turn: { diff?: string }): Tu
 			return [{ kind: 'tool', id: item.key, name: names.search, input: item.query ? { query: item.query } : {}, result, status: 'done', notification: null, report: null }];
 		}
 		case 'steer':
-			return [{ kind: 'steer', text: withCut(item.text, item.cut) }];
+			return [{ kind: 'steer', text: withCut(item.text, item.cut), ...(item.spoken ? { spoken: true } : {}) }];
 		case 'notice':
-			return [{ kind: 'notice', text: item.text, at: item.at }];
+			return [{ kind: 'notice', text: item.text, at: item.at, ...(item.tone !== 'info' ? { tone: item.tone } : {}) }];
 		case 'compaction':
-			return [{ kind: 'compaction', summary: item.md ?? '' }];
+			return [
+				{
+					kind: 'compaction',
+					summary: item.md ?? '',
+					...(item.trigger ? { trigger: item.trigger } : {}),
+					...(item.preTokens !== undefined ? { preTokens: item.preTokens } : {}),
+					...(item.postTokens !== undefined ? { postTokens: item.postTokens } : {}),
+				},
+			];
 		case 'shell':
 			return [{ kind: 'shell', command: item.command, stdout: item.stdout === null ? null : withCut(item.stdout, item.cut), stderr: item.stderr }];
 		case 'todo':
@@ -183,7 +192,13 @@ export function pluginTurn(t: HostTurn, agent: Agent): Turn {
 		...(t.outcome ? { outcome: t.outcome } : {}),
 		...(extra.diff !== undefined ? { diff: extra.diff } : {}),
 		...(t.startedAt ? { ts: t.startedAt } : {}),
-		...(t.endedAt ? { endTs: t.endedAt } : {}),
+		// v1 has one end time, the record that ended the turn: the plugin's `endedTs`, and its last-reply time too.
+		...(t.endedAt ? { endTs: t.endedAt, endedTs: t.endedAt } : {}),
+		...(t.workedMs !== undefined ? { workedMs: t.workedMs } : {}),
+		...(t.waitedMs !== undefined ? { waitedMs: t.waitedMs } : {}),
+		...(t.prompt?.mode || t.prompt?.spoken
+			? { promptFacts: { ...(t.prompt.mode ? { mode: t.prompt.mode } : {}), ...(t.prompt.spoken ? { spoken: true } : {}) } }
+			: {}),
 	};
 }
 

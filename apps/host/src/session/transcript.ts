@@ -1,174 +1,272 @@
-// TranscriptConversation (design 05, 5.3): a Claude Code transcript read through hc `file.read`
-// (line based, offset from 1; answers {text, first, last, lines}). The first read goes in pages to
-// the end; later reads start at the last line already held, because hc refuses an offset past the end
-// ("offset N: the file has N-1 lines") and that is where a file that has not grown would be. A partial
-// last line is read again next time. A file that shrinks, or whose held last line is no longer what it
-// was, was replaced: the state starts over (U9).
+// TranscriptConversation (plan samling, step 1.5): a Claude Code transcript, read and folded by the plugin's
+// own TranscriptConversation (its tail, its reducer, its turn model) from one of the plugin's sources
+// (./sources.ts), and shown to the rest of the host as the draft the wire projection reads (./fromPlugin.ts).
+//
+// Tail first, then the whole: the plugin opens a long file near its end, so the newest turns are there in
+// one read and the view opens on them with `earlier: 'unknown'`. As soon as they are, the file is read
+// once from its start beside the tail (the plugin's load of earlier turns); when that read has caught up
+// it takes the tail's place and the state is said `replaced`, now with every turn counted and canonical
+// ids. A file that is replaced under its path starts over the same way; one that grew continues.
+//
+// What the plugin's model does not hold is kept here: the session's title (read off the lines as they
+// pass), and when each prompt in Claude's own queue was first seen.
+import '@gjetr-live/plugin/transcripts-node';
+import type { ConversationState } from '@gjetr-live/conversation';
 import type { Clock } from '@gjetr-live/protocol';
-import { claudeReducer, type ClaudeState } from '@gjetr-live/conversation';
+import { agentFormat, TranscriptConversation as PluginConversation } from '@gjetr-live/plugin/session';
+import type { TranscriptSource } from '@gjetr-live/plugin/transcripts';
+import { earlierUnread } from '@gjetr-live/plugin/turns';
+import { claudeFacts, Drafts, TitleReader } from './fromPlugin.ts';
 import type { Changed } from './thread.ts';
 
-export const PAGE_LINES = 20_000;
-export const RETRY_MS = [1000, 2000, 5000, 15_000];
-/** Polls while the agent works: with viewers, without. Idle agents are read on pokes only. */
-export const POLL_LIVE_MS = 1000;
-export const POLL_WORKING_MS = 5000;
-const POKE_DEBOUNCE_MS = 50;
-
-interface FileLines {
-	text: string;
-	first: number;
-	last: number;
-	lines: number;
-}
-
 export interface TranscriptOptions {
-	request: <T>(method: string, params: Record<string, unknown>, opts?: { timeoutMs?: number }) => Promise<T>;
+	/** Where the file is read from (./sources.ts). */
+	source: TranscriptSource;
+	/** Whether the file is missing or has no line yet: before its first prompt Claude has no file (U6). */
+	empty: () => Promise<boolean>;
+	/** Why the source gets no answer for the file right now, when it knows (./sources.ts). */
+	trouble?: { get(): string | null; watch(fn: () => void): () => void };
 	path: string;
-	/** null: the host's own machine. */
-	machine: string | null;
 	clock: Clock;
 	changed: Changed;
-	/** Whether the agent is working now (hc status). */
-	working: () => boolean;
+	/** One line per cold open: how long the tail and the whole took. */
+	opened?: (t: OpenTiming) => void;
 }
 
+/** A cold open, measured: to the tail's first turns, and from there to the whole file read. */
+export interface OpenTiming {
+	tailMs: number;
+	/** Null when the tail was the whole file. */
+	settleMs: number | null;
+	bytes: number;
+	/** Every turn of the session, and how many of them are held (a page: 100 turns or 16 MiB of transcript). */
+	turns: number;
+	held: number;
+}
+
+type PluginChange = Parameters<ConstructorParameters<typeof PluginConversation>[1]>[0];
+
 export class TranscriptConversation {
-	state: ClaudeState = claudeReducer.empty();
 	#o: TranscriptOptions;
-	#next = 1;
-	/** The last complete line held (line `#next - 1`), read again with each later read to see the file is the same. */
-	#held: string | null = null;
+	#conv: PluginConversation;
+	#drafts = new Drafts('claude-code');
+	#titles: TitleReader[] = [];
+	#inAgent: Array<{ text: string; at: string }> = [];
 	#loaded = false;
-	#problem: string | null = null;
-	#reading: Promise<void> | null = null;
-	#again = false;
-	#timer: (() => void) | null = null;
-	#poke: (() => void) | null = null;
+	#empty = false;
 	#closed = false;
-	#attempt = 0;
-	#viewers = 0;
+	/** The read of the whole file, while it runs; one per file. */
+	#settle: { done: Promise<void>; resolve: () => void; from: number } | null = null;
+	#settleTried = false;
+	/** A read that holds one more page of earlier turns, while it runs. */
+	#more: { done: Promise<void>; resolve: () => void } | null = null;
+	#unwatch: (() => void) | undefined;
+	#started: number;
+	#tailMs: number | null = null;
+	#bytes = 0;
 
 	constructor(o: TranscriptOptions) {
 		this.#o = o;
-		this.read();
+		this.#started = o.clock.now();
+		const source = this.#tee(o.source);
+		this.#conv = new PluginConversation(
+			{
+				format: agentFormat('claude') ?? null,
+				path: o.path,
+				source,
+				current: () => source,
+				// Followed for as long as the session is held, viewers or not: a blocked agent's card and a
+				// queued prompt's landing are read from it too.
+				live: true,
+				showingSubagents: false,
+				stopped: false,
+				pane: { status: 'unknown', block: null, request: null },
+			},
+			(c) => this.#said(c),
+		);
+		this.#unwatch = o.trouble?.watch(() => {
+			if (!this.#closed) this.#o.changed({ type: 'facts' });
+		});
+		this.#conv.start();
+		void o.empty().then((empty) => {
+			if (!empty || this.#closed || this.#loaded) return;
+			this.#empty = true;
+			this.#loaded = true;
+			this.#o.changed({ type: 'replaced' });
+		}, () => {});
 	}
 
+	/** The draft the projection and the view read. */
+	get state(): ConversationState {
+		const s = this.#drafts.sync(this.#conv.state);
+		s.facts = claudeFacts(this.#conv.sessionInfo, this.#titles.find((t) => t.title)?.title ?? null);
+		return s;
+	}
+
+	/** Prompts waiting in Claude's own queue (U111): the words, and when each was first seen here. */
+	get inAgent(): ReadonlyArray<{ text: string; at: string }> {
+		const queue = this.#conv.state.pendingQueue ?? [];
+		const had = [...this.#inAgent];
+		this.#inAgent = queue.map((text) => {
+			const i = had.findIndex((q) => q.text === text);
+			return i >= 0 ? had.splice(i, 1)[0]! : { text, at: new Date(this.#o.clock.now()).toISOString() };
+		});
+		return this.#inAgent;
+	}
+
+	/** The newest turns are read (or there is no file yet). */
 	get loaded(): boolean {
 		return this.#loaded;
 	}
 	get problem(): string | null {
-		return this.#problem;
+		const trouble = this.#o.trouble?.get();
+		return this.#conv.problem ?? (trouble ? `Cannot read the transcript: ${trouble}` : null);
+	}
+	/** Turns before the held ones have not been read yet: their number is not known. */
+	get earlierUnknown(): boolean {
+		return earlierUnread(this.#conv.state);
 	}
 
-	/** Someone is looking: read more often while the agent works. */
+	/** Resolves when the whole file has been read (at once when it has, or when that read failed). */
+	settled(): Promise<void> {
+		if (this.earlierUnknown && !this.#settle && this.#loaded) {
+			// An earlier try failed (the file from its start could not be read): somebody asks, so once more.
+			this.#settleTried = false;
+			this.#settleSoon();
+		}
+		return this.#settle?.done ?? Promise.resolve();
+	}
+
+	/**
+	 * Holds one more page of the turns before the held ones (the plugin's load of earlier turns: the file read
+	 * again from its start into a wider window). Resolves when they are held, or when there are none or the
+	 * read failed. The held turns stay as they were, so nothing is said: the caller pages into what is new.
+	 */
+	async more(): Promise<void> {
+		await this.settled();
+		if (this.#closed || this.earlierUnknown || !this.#conv.state.window?.earlier.length) return;
+		if (!this.#more) {
+			let resolve = (): void => {};
+			const done = new Promise<void>((r) => (resolve = r));
+			this.#more = { done, resolve };
+			this.#conv.loadEarlier();
+			if (!this.#conv.loadingEarlier) this.#moreDone();
+		}
+		return this.#more?.done;
+	}
+
+	#moreDone(): void {
+		const m = this.#more;
+		this.#more = null;
+		m?.resolve();
+	}
+
+	/** Somebody is looking. */
 	setLive(live: boolean): void {
-		this.#viewers = live ? 1 : 0;
-		this.#schedule();
+		if (live) this.#conv.look();
 	}
 
-	/** hc said something changed for the terminal (status, turn): read soon. */
+	/** hc said something changed for the terminal (status, turn): read now. */
 	poke(): void {
-		if (this.#closed || this.#poke) return;
-		this.#poke = this.#o.clock.after(POKE_DEBOUNCE_MS, () => {
-			this.#poke = null;
-			this.read();
-		});
+		if (!this.#closed) this.#conv.look();
 	}
 
-	read(): void {
+	/** Lines as they pass on their way to the plugin, for the title and the byte count. */
+	#tee(source: TranscriptSource): TranscriptSource {
+		const self = this;
+		return {
+			read: (path) => source.read(path),
+			...(source.list ? { list: (folder: string) => source.list!(folder) } : {}),
+			...(source.readLine ? { readLine: (path: string, line: number) => source.readLine!(path, line) } : {}),
+			open(path, onLines, options) {
+				if (path !== self.#o.path) return source.open(path, onLines, options);
+				// The newest read's title leads: a read from the file's start knows more than the tail did.
+				const titles = new TitleReader();
+				self.#titles.unshift(titles);
+				return source.open(path, (lines, restart, tail, skipped) => {
+					if (restart) for (const t of self.#titles) t.reset();
+					const before = titles.title;
+					titles.feed(lines);
+					for (const l of lines) self.#bytes += Buffer.byteLength(l) + 1;
+					onLines(lines, restart, tail, skipped);
+					if (titles.title !== before && !self.#closed) self.#o.changed({ type: 'facts' });
+				}, options);
+			},
+		};
+	}
+
+	#said(c: PluginChange): void {
 		if (this.#closed) return;
-		if (this.#reading) {
-			this.#again = true;
+		if (c.type === 'facts') {
+			// A read of the whole that ended without taking over (it could not be read) is over.
+			if (this.#settle && !this.#conv.loadingEarlier) this.#settled(false);
+			if (this.#more && !this.#conv.loadingEarlier) this.#moreDone();
+			this.#o.changed({ type: 'facts' });
 			return;
 		}
-		this.#reading = this.#readAll().finally(() => {
-			this.#reading = null;
-			if (this.#again) {
-				this.#again = false;
-				this.read();
-			} else this.#schedule();
-		});
-	}
-
-	async #page(offset: number, limit: number): Promise<FileLines> {
-		return this.#o.request<FileLines>('file.read', { path: this.#o.path, offset, limit, ...(this.#o.machine ? { on: this.#o.machine } : {}) }, { timeoutMs: 30_000 });
-	}
-
-	async #readAll(): Promise<void> {
-		try {
-			for (;;) {
-				const overlap = this.#next > 1 && this.#held !== null;
-				const p = await this.#page(overlap ? this.#next - 1 : this.#next, PAGE_LINES);
-				if (this.#closed) return;
-				const total = typeof p.lines === 'number' ? p.lines : 0;
-				const text = typeof p.text === 'string' ? p.text : '';
-				const complete = text.endsWith('\n') ? text : text.slice(0, text.lastIndexOf('\n') + 1);
-				const lines = complete ? complete.slice(0, -1).split('\n') : [];
-				// Shrunk below what we hold, or the held line changed: another file under the same path.
-				if (total < this.#next - 1 || (overlap && lines.shift() !== this.#held)) {
-					this.#reset();
-					continue;
-				}
-				const wasLoaded = this.#loaded;
-				if (lines.length) {
-					const r = claudeReducer.reduce(this.state, lines);
-					this.#next += lines.length;
-					this.#held = lines.at(-1)!;
-					if (wasLoaded && (r.changed.length || r.removed.length)) this.#o.changed({ type: 'turns', ...r });
-				}
-				const done = lines.length === 0 || this.#next > total;
-				if (done) {
-					const first = !this.#loaded || this.#problem !== null;
-					this.#loaded = true;
-					this.#attempt = 0;
-					this.#problem = null;
-					if (first) this.#o.changed({ type: 'replaced' });
-					return;
-				}
-			}
-		} catch (e) {
-			if (this.#closed) return;
-			const msg = e instanceof Error ? e.message : String(e);
-			const missing = /not[_ ]found|no such file|ENOENT/i.test(msg) || (e as { kind?: string }).kind === 'not_found';
-			if (missing && !this.#loaded) {
-				// Before the first prompt Claude has no file yet (U6): empty, no problem.
-				this.#loaded = true;
-				this.#o.changed({ type: 'replaced' });
-				return;
-			}
-			this.#problem = `Cannot read the transcript: ${msg}`;
-			this.#o.changed({ type: 'facts' });
-			const wait = RETRY_MS[Math.min(this.#attempt++, RETRY_MS.length - 1)]!;
-			this.#timer?.();
-			this.#timer = this.#o.clock.after(wait, () => {
-				this.#timer = null;
-				this.read();
-			});
+		// Before the tail's first lines there is nothing to show (the plugin says its empty start `replaced`).
+		if (!this.#conv.loaded) return;
+		const first = !this.#loaded || this.#empty;
+		this.#loaded = true;
+		this.#empty = false;
+		if (c.type === 'turns') this.#drafts.touch([...c.changed, ...c.removed]);
+		else this.#drafts.touch();
+		if (first) {
+			this.#tailMs = this.#o.clock.now() - this.#started;
+			if (!this.earlierUnknown) this.#timed(null);
 		}
+		if (c.type === 'replaced' && c.earlier && this.#more) {
+			// More of the same session is held; what was held is as it was. Nothing to say.
+			this.#moreDone();
+			return;
+		}
+		if (c.type === 'replaced' && c.earlier) this.#settled(true);
+		else if (c.type === 'replaced' && !first) {
+			// Another file under the same path: it is read from its tail again, and then whole.
+			this.#settled(false);
+			this.#moreDone();
+			this.#settleTried = false;
+		}
+		if (first || c.type === 'replaced') this.#o.changed({ type: 'replaced' });
+		else this.#o.changed({ type: 'turns', changed: c.changed, removed: c.removed });
+		this.#settleSoon();
 	}
 
-	#reset(): void {
-		this.state = claudeReducer.empty();
-		this.#next = 1;
-		this.#held = null;
-		this.#loaded = false;
-	}
-
-	#schedule(): void {
-		if (this.#closed || this.#reading || this.#problem) return;
-		this.#timer?.();
-		this.#timer = null;
-		if (!this.#o.working()) return;
-		this.#timer = this.#o.clock.after(this.#viewers ? POLL_LIVE_MS : POLL_WORKING_MS, () => {
-			this.#timer = null;
-			this.read();
+	/** Reads the file from its start once its tail is shown, so every turn is counted and held by its own id. */
+	#settleSoon(): void {
+		if (this.#closed || !this.#loaded || this.#settle || this.#settleTried || !this.earlierUnknown) return;
+		this.#settleTried = true;
+		let resolve = (): void => {};
+		const done = new Promise<void>((r) => (resolve = r));
+		this.#settle = { done, resolve, from: this.#o.clock.now() };
+		// Not from inside the plugin's own delivery.
+		queueMicrotask(() => {
+			if (this.#closed) return;
+			this.#conv.loadEarlier();
+			if (!this.#conv.loadingEarlier && this.earlierUnknown) this.#settled(false);
 		});
+	}
+
+	#settled(whole: boolean): void {
+		const s = this.#settle;
+		if (!s) return;
+		this.#settle = null;
+		if (whole) this.#timed(this.#o.clock.now() - s.from);
+		s.resolve();
+	}
+
+	#timed(settleMs: number | null): void {
+		if (this.#tailMs === null) return;
+		const st = this.#conv.state;
+		this.#o.opened?.({ tailMs: this.#tailMs, settleMs, bytes: this.#bytes, turns: st.turns.length + (st.window?.earlier.length ?? 0), held: st.turns.length });
+		this.#tailMs = null;
 	}
 
 	close(): void {
 		this.#closed = true;
-		this.#timer?.();
-		this.#poke?.();
+		this.#unwatch?.();
+		this.#settled(false);
+		this.#moreDone();
+		this.#conv.close();
 	}
 }

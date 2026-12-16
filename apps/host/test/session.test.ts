@@ -12,6 +12,7 @@ import { HerdrState, parseTerminal } from '@gjetr-live/herdr';
 import { applyTurnPatch, type Turn } from '@gjetr-live/conversation';
 import { readBindings } from '../src/session/managed.ts';
 import type { ManagedCodex } from '../src/session/managed.ts';
+import type { TranscriptSource } from '@gjetr-live/plugin/transcripts';
 import { createSessionService, LINGER_MS, resolveTarget, WHY, type SessionAccounts } from '../src/session/service.ts';
 import { shellLine } from '../src/session/view.ts';
 
@@ -49,8 +50,11 @@ function fakeServer(version = '0.174.0') {
 	let ended: ((e: { reason: string }) => void) | null = null;
 	/** A closing socket: sends are refused, though the end has not come yet. */
 	const link = { refuse: false, opens: 0, closes: 0 };
+	/** With `on`, thread/resume's answer waits for `release()`: everything else the host asks is answered first. */
+	const resume = { on: false, release: (): void => {} };
 	const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
-	const turn = { id: 'tu1', status: 'completed', startedAt: 1_700_000_000, items: [{ type: 'userMessage', id: 'u1', content: [{ type: 'text', text: 'hello' }] }, { type: 'agentMessage', id: 'a1', text: 'hi there', phase: 'final' }] };
+	/** What thread/resume answers, newest first (`initialTurnsPage.data`); a test may change it. */
+	const turns: unknown[] = [{ id: 'tu1', status: 'completed', startedAt: 1_700_000_000, items: [{ type: 'userMessage', id: 'u1', content: [{ type: 'text', text: 'hello' }] }, { type: 'agentMessage', id: 'a1', text: 'hi there', phase: 'final' }] }];
 	const open = async (): Promise<MessageChannel> => (link.opens++, {
 		send(text) {
 			if (link.refuse) return false;
@@ -60,9 +64,11 @@ function fakeServer(version = '0.174.0') {
 			calls.push({ method: m.method, params: m.params ?? {} });
 			let result: unknown = {};
 			if (m.method === 'initialize') result = { userAgent: `codex/${version}` };
-			if (m.method === 'thread/resume') result = { thread: { id: 'th', turns: [], cwd: '/w', cliVersion: version, status: { type: 'idle' } }, initialTurnsPage: { data: [turn], nextCursor: null }, approvalPolicy: 'on-request', sandbox: { type: 'workspaceWrite' }, approvalsReviewer: 'user', model: 'gpt-x', reasoningEffort: 'medium' };
+			if (m.method === 'thread/resume') result = { thread: { id: 'th', turns: [], cwd: '/w', cliVersion: version, status: { type: 'idle' } }, initialTurnsPage: { data: [...turns], nextCursor: null }, approvalPolicy: 'on-request', sandbox: { type: 'workspaceWrite' }, approvalsReviewer: 'user', model: 'gpt-x', reasoningEffort: 'medium' };
 			if (m.method === 'model/list') result = { data: [{ model: 'gpt-x', displayName: 'GPT X', supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'medium' }] }] };
-			queueMicrotask(() => toClient?.(JSON.stringify({ id: m.id, result })));
+			const answer = (): void => toClient?.(JSON.stringify({ id: m.id, result }));
+			if (m.method === 'thread/resume' && resume.on) resume.release = answer;
+			else queueMicrotask(answer);
 		},
 		onMessage(h) {
 			toClient = h;
@@ -75,7 +81,7 @@ function fakeServer(version = '0.174.0') {
 		},
 	});
 	return {
-		open, replies, calls, link,
+		open, replies, calls, link, turns, resume,
 		push: (msg: unknown) => toClient?.(JSON.stringify(msg)),
 		/** The App Server link falls; the thread reconnects after RECONNECT_MS[0]. */
 		drop: () => {
@@ -85,13 +91,16 @@ function fakeServer(version = '0.174.0') {
 	};
 }
 
-async function setup(terms: unknown[], o: { file?: string[]; version?: string; readMs?: number; documents?: Record<string, string>; accounts?: SessionAccounts; queueDir?: string } = {}) {
+async function setup(terms: unknown[], o: { file?: string[]; version?: string; readMs?: number; documents?: Record<string, string>; accounts?: SessionAccounts; queueDir?: string; holdResume?: boolean; localTranscripts?: TranscriptSource; log?: (level: 'info' | 'warn', msg: string) => void; managed?: (w: { herdr: HerdrState; server: ReturnType<typeof fakeServer> }) => Partial<ManagedCodex> } = {}) {
 	const clock = fakeClock(Date.parse('2026-12-12T12:00:00Z'));
 	const herdr = new HerdrState();
 	herdr.apply({ kind: 'snapshot', seq: 1, terminals: terms });
 	const server = fakeServer(o.version);
+	server.resume.on = o.holdResume ?? false;
 	const sent: Array<Record<string, unknown>> = [];
 	const file = o.file ?? [];
+	/** Each transcript read: where it started and how many lines it answered. */
+	const reads: Array<{ offset: number; lines: number }> = [];
 	const request = async <T>(method: string, params?: Record<string, unknown>): Promise<T> => {
 		if (method === 'file.read') {
 			if (String(params?.path).endsWith('.md')) {
@@ -105,6 +114,7 @@ async function setup(terms: unknown[], o: { file?: string[]; version?: string; r
 			// As hc answers (herdr-core files.rs): an offset past the end is refused, not an empty read.
 			if (offset === 0 || (offset > file.length && offset > 1)) throw Object.assign(new Error(`offset ${offset}: the file has ${file.length} lines`), { kind: 'invalid_params' });
 			const lines = file.slice(offset - 1, offset - 1 + Number(params?.limit ?? 1e9));
+			reads.push({ offset, lines: lines.length });
 			return { text: lines.map((l) => `${l}\n`).join(''), first: offset, last: offset + lines.length - 1, lines: file.length } as T;
 		}
 		sent.push({ method, ...params });
@@ -114,10 +124,12 @@ async function setup(terms: unknown[], o: { file?: string[]; version?: string; r
 	const svc = createSessionService({
 		herdr, request, clock, hostId: 'h',
 		connectCodex: () => connectAppServer(server.open, { client: { name: 't', version: '0' }, clock, unhandled: 'leave' }),
-		managed: {} as ManagedCodex,
+		managed: (o.managed?.({ herdr, server }) ?? {}) as ManagedCodex,
 		settings: { get: () => ({ requireTap, parkAfterSec: 15 }), set: (v) => void (requireTap = v.requireTap ?? requireTap) },
 		...(o.accounts ? { accounts: o.accounts } : {}),
 		...(o.queueDir ? { queueDir: o.queueDir } : {}),
+		...(o.localTranscripts ? { localTranscripts: o.localTranscripts } : {}),
+		...(o.log ? { log: o.log, trace: true } : {}),
 	});
 	const step = async (ms = 200) => {
 		await micro();
@@ -159,9 +171,9 @@ async function setup(terms: unknown[], o: { file?: string[]; version?: string; r
 			}
 			return { rev, turns: [...turns.values()], pending: pending as { id: string; kind: string; decisions?: string[]; state?: string } | null, rows: rows as Array<{ promptId: string; state: string }> };
 		};
-		return { inbox, send, of, held, close: () => fs.close() };
+		return { inbox, send, of, held, fs, close: () => fs.close() };
 	};
-	return { clock, herdr, svc, server, sent, file, step, link, setTap: (v: boolean) => (requireTap = v) };
+	return { clock, herdr, svc, server, sent, file, reads, step, link, setTap: (v: boolean) => (requireTap = v) };
 }
 
 describe('SessionService: the account a session runs on (design 10)', () => {
@@ -335,6 +347,25 @@ describe('SessionService: managed Codex', () => {
 		expect(t.server.calls.find((c) => c.method === 'turn/steer')?.params).toMatchObject({ expectedTurnId: 'tu3', clientUserMessageId: 'gjetr:h:pr2' });
 	});
 
+	// The plugin's turn has a prompt's words; the images it came with are counted from the thread's own items.
+	it('shows a prompt of images alone as a prompt, read or as it arrives', async () => {
+		const t = await setup(codexTerms);
+		const image = { type: 'image', url: 'data:image/png;base64,AAAA' };
+		// The page is newest first.
+		t.server.turns.unshift(
+			{ id: 'tu3', status: 'completed', startedAt: 1_700_000_200, items: [{ type: 'userMessage', id: 'u3', content: [{ type: 'text', text: 'and this' }, image] }] },
+			{ id: 'tu2', status: 'completed', startedAt: 1_700_000_100, items: [{ type: 'userMessage', id: 'u2', content: [image, { type: 'localImage', path: '/tmp/shot.png' }] }, { type: 'agentMessage', id: 'a2', text: 'Two images.', phase: 'final' }] },
+		);
+		const phone = t.link('phone');
+		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
+		await t.step();
+		expect(phone.held().turns.map((x) => x.prompt)).toEqual([{ text: 'hello' }, { text: '', images: 2 }, { text: 'and this', images: 1 }]);
+		t.server.push({ method: 'turn/started', params: { threadId: 'th', turn: { id: 'tu4', status: 'inProgress', items: [], startedAt: 1_700_000_300 } } });
+		t.server.push({ method: 'item/started', params: { threadId: 'th', turnId: 'tu4', item: { type: 'userMessage', id: 'u4', content: [image] } } });
+		await t.step();
+		expect(phone.held().turns.at(-1)!.prompt).toEqual({ text: '', images: 1 });
+	});
+
 	it('queues a prompt while a turn runs and starts a turn with it when that one ends, with nobody connected', async () => {
 		const t = await setup(codexTerms, { queueDir: mkdtempSync(join(tmpdir(), 'gjetr-queue-')) });
 		const phone = t.link('phone');
@@ -353,6 +384,127 @@ describe('SessionService: managed Codex', () => {
 		await t.step();
 		await t.step();
 		expect(t.server.calls.find((c) => c.method === 'turn/start')?.params).toMatchObject({ threadId: 'th', clientUserMessageId: 'gjetr:h:pq1', input: [{ type: 'text', text: 'then this' }] });
+	});
+
+	it('sends a prompt the queue file brought back once the thread is read and at rest, with nobody connected', async () => {
+		const queueDir = mkdtempSync(join(tmpdir(), 'gjetr-queue-'));
+		const before = await setup(codexTerms, { queueDir });
+		const phone = before.link('phone');
+		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
+		await before.step();
+		const key = phone.of('session.snapshot').at(-1)!.sessionKey;
+		before.server.push({ method: 'turn/started', params: { threadId: 'th', turn: { id: 'tu2', status: 'inProgress', items: [], startedAt: 1_700_000_100 } } });
+		await before.step();
+		await phone.send({ t: 'session.prompt', reqId: 'q1', sessionKey: key, promptId: 'pq1', text: 'then this', when: 'queue' });
+		expect(phone.held().rows).toMatchObject([{ promptId: 'pq1', state: 'queued' }]);
+		// The host stops there and starts again. The thread it resumes is at rest and is the last thing to
+		// answer (the model list came first), so nothing after it wakes the queue.
+		const after = await setup(codexTerms, { queueDir, holdResume: true });
+		await after.step(600);
+		await after.step();
+		expect(after.server.calls.some((c) => c.method === 'model/list')).toBe(true);
+		after.server.resume.release();
+		await after.step();
+		await after.step();
+		expect(after.server.calls.find((c) => c.method === 'turn/start')?.params).toMatchObject({ threadId: 'th', clientUserMessageId: 'gjetr:h:pq1', input: [{ type: 'text', text: 'then this' }] });
+	});
+
+	// A Codex started from the phone's New agent: its server terminal (t1) is the line until the first
+	// prompt; ManagedCodex.first starts the thread, labels the server with it and starts the TUI (t2),
+	// which carries the line from then on (790749d). The phone opens the session on t1, then on t2.
+	describe('a fresh one, from its server terminal to its TUI at the first turn', () => {
+		const fresh = 'f2f2f2f2-0000-4000-8000-000000000002';
+		const serverLabels = { 'gjetr.codex': fresh, 'gjetr.codex.role': 'server', 'gjetr.codex.sock': '/s/f2.1.sock', 'gjetr.codex.bin': '/bin/codex', 'gjetr.codex.gen': '1', 'gjetr.codex.scope': 'cwd:/w' };
+		const firstTurn = (clientId: string) => ({
+			id: 'tu1', status: 'inProgress', startedAt: 1_700_000_000,
+			items: [{ type: 'userMessage', id: 'u1', clientId, content: [{ type: 'text', text: 'build it' }] }, { type: 'agentMessage', id: 'a1', text: 'On it.', phase: 'commentary' }],
+		});
+		/**
+		 * ManagedCodex.first as it runs: turn/start, the thread label on the server (the commit point), the TUI.
+		 * `labelLate`: hc's label event comes only after it answered, when the test calls `commit`.
+		 */
+		function managed(labelLate = false) {
+			const firsts: string[] = [];
+			let commit = () => {};
+			const make = ({ herdr, server }: { herdr: HerdrState; server: ReturnType<typeof fakeServer> }): Partial<ManagedCodex> => ({
+				async first(_b, _text, clientId) {
+					firsts.push(clientId);
+					server.turns.splice(0, server.turns.length, firstTurn(clientId));
+					commit = () => {
+						herdr.apply({ kind: 'event', event: { type: 'labels', terminal: 't1', data: { labels: { ...serverLabels, 'gjetr.codex.thread': 'th' } } } as never });
+						herdr.apply({ kind: 'event', event: { type: 'created', terminal: 't2', data: term('t2', { argv: ['codex'], status: { app: 'codex', state: 'working' }, labels: { 'gjetr.codex': fresh, 'gjetr.codex.role': 'tui', 'gjetr.codex.thread': 'th', 'gjetr.codex.gen': '1', 'gjetr.codex.server': 't1' } }) } as never });
+					};
+					if (!labelLate) commit();
+					return { threadId: 'th', tui: 't2' };
+				},
+			});
+			return { firsts, make, commit: () => commit() };
+		}
+
+		async function started(labelLate = false) {
+			const m = managed(labelLate);
+			const t = await setup([term('t1', { labels: serverLabels })], { queueDir: mkdtempSync(join(tmpdir(), 'gjetr-queue-')), managed: m.make });
+			const phone = t.link('phone');
+			await phone.send({ t: 'session.open', reqId: 'o1', addr: 't1' });
+			const draft = phone.of('session.snapshot').at(-1)!;
+			expect(draft).toMatchObject({ sessionKey: `codex:${fresh}:new`, addr: 't1', turns: [] });
+			await phone.send({ t: 'session.prompt', reqId: 'p1', sessionKey: draft.sessionKey, promptId: 'pr1', text: 'build it', when: 'now' });
+			await t.step();
+			expect(m.firsts).toEqual(['gjetr:h:pr1']);
+			expect(phone.of('ack').map((a) => a.reqId)).toContain('p1');
+			if (labelLate) {
+				expect(phone.held().rows).toMatchObject([{ promptId: 'pr1', state: 'sent' }]);
+				m.commit();
+			}
+			await t.step();
+			await t.step();
+			return { t, phone, key: `codex:${fresh}:th` };
+		}
+
+		it('the link follows it: the thread replaces the draft, the TUI carries it, and the first prompt lands', async () => {
+			const { t, phone, key } = await started();
+			const moved = phone.of('session.snapshot').find((s) => s.replaces === `codex:${fresh}:new`);
+			expect(moved).toMatchObject({ sessionKey: key });
+			// The phone follows the line to the TUI and opens it there: the same session.
+			await phone.send({ t: 'session.open', reqId: 'o2', addr: 't2' });
+			expect(phone.of('session.snapshot').at(-1)).toMatchObject({ reqId: 'o2', sessionKey: key, addr: 't2' });
+			await t.step();
+			let h = phone.held();
+			expect(h.turns.map((x) => [x.prompt?.text, x.items.map((i) => i.t)])).toEqual([['build it', ['text']]]);
+			// The first prompt's row leaves `sending`: it landed in the turn, so it is gone.
+			expect(h.rows).toEqual([]);
+
+			// The turn goes on: a command waits on an approval, and the link gets the card.
+			t.server.push({ method: 'item/started', params: { threadId: 'th', turnId: 'tu1', item: { type: 'commandExecution', id: 'c1', command: 'npm test', status: 'inProgress' } } });
+			t.server.push({ id: 7, method: 'item/commandExecution/requestApproval', params: { threadId: 'th', turnId: 'tu1', itemId: 'c1', command: 'npm test', cwd: '/w', availableDecisions: ['accept', 'cancel'] } });
+			await t.step();
+			h = phone.held();
+			expect(h.pending).toMatchObject({ kind: 'codex-command', id: `${fresh}:1:7`, state: 'open' });
+
+			// A prompt queued meanwhile is held on the host, and a row action on it is taken.
+			await phone.send({ t: 'session.prompt', reqId: 'q1', sessionKey: key, promptId: 'pq1', text: 'then this', when: 'queue' });
+			expect(phone.of('ack').map((a) => a.reqId)).toContain('q1');
+			expect(phone.held().rows).toMatchObject([{ promptId: 'pq1', state: 'queued' }]);
+			await phone.send({ t: 'session.queue', reqId: 'q2', sessionKey: key, promptId: 'pq1', action: 'discard' });
+			expect(phone.of('ack').map((a) => a.reqId)).toContain('q2');
+			expect(phone.of('error')).toEqual([]);
+
+			// The turn ends: the link hears it.
+			t.server.push({ method: 'serverRequest/resolved', params: { threadId: 'th', requestId: 7 } });
+			t.server.push({ method: 'turn/completed', params: { threadId: 'th', turn: { id: 'tu1', status: 'completed', items: [], startedAt: 1_700_000_000, completedAt: 1_700_000_050 } } });
+			await t.step();
+			h = phone.held();
+			expect(h.pending).toBeNull();
+			expect(h.turns.at(-1)?.live).toBe(false);
+			expect(h.rows).toEqual([]);
+		});
+
+		it('a row already sent when hc\'s label comes moves along and lands', async () => {
+			const { t, phone, key } = await started(true);
+			expect(phone.of('session.snapshot').find((s) => s.replaces === `codex:${fresh}:new`)).toMatchObject({ sessionKey: key });
+			await t.step();
+			expect(phone.held().rows).toEqual([]);
+		});
 	});
 });
 
@@ -591,7 +743,7 @@ describe('SessionService: Claude transcript', () => {
 		const phone = t.link('phone');
 		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
 		expect(phone.of('session.snapshot')).toEqual([]);
-		for (let i = 0; i < 20; i++) await t.step();
+		for (let i = 0; i < 35; i++) await t.step();
 		const snaps = phone.of('session.snapshot');
 		expect(snaps).toHaveLength(1);
 		expect(snaps[0]!.reqId).toBe('o1');
@@ -603,6 +755,137 @@ describe('SessionService: Claude transcript', () => {
 		await p.send({ t: 'session.close', sessionKey: 'claude:cs1' });
 		for (let i = 0; i < 20; i++) await u.step();
 		expect(p.of('session.snapshot')).toEqual([]);
+	});
+
+	// The tail of a long answer begins in the middle of its turn: that turn has a temporary id until the whole
+	// file is read. Asked for the turns before it meanwhile, the host has no turn of that name afterwards.
+	it('answers earlier for a turn the whole read renamed with no turns and the count its snapshot gave', async () => {
+		const file: string[] = [];
+		for (let i = 1; i <= 30; i++) file.push(userLine(`u${i}`, i > 1 ? `a${i - 1}` : null, `question ${i}`), replyLine(`a${i}`, `u${i}`, `m${i}`, `answer ${i}`));
+		file.push(userLine('u31', 'a30', 'question 31'));
+		const pad = 'x'.repeat(1500);
+		for (let j = 1; j <= 400; j++) file.push(replyLine(`b${j}`, j > 1 ? `b${j - 1}` : 'u31', `long${j}`, `part ${j} ${pad}`));
+		const t = await setup([claudeTerm(42, 42)], { file, readMs: 300 });
+		const phone = t.link('phone');
+		phone.fs.message({ v: 1, t: 'session.open', reqId: 'o1', addr: 't3' } as FeatureMessage);
+		for (let i = 0; i < 100 && phone.of('session.snapshot').length < 1; i++) await t.step(50);
+		const [tail] = phone.of('session.snapshot');
+		expect(tail!.earlier).toBe('unknown');
+		expect(tail!.turns).toHaveLength(1);
+		expect(tail!.turns[0]!.id).not.toBe('u31');
+		phone.fs.message({ v: 1, t: 'session.earlier', reqId: 'e1', sessionKey: tail!.sessionKey, before: tail!.turns[0]!.id, turns: 20 } as FeatureMessage);
+		for (let i = 0; i < 30; i++) await t.step();
+		const whole = phone.of('session.snapshot')[1]!;
+		expect(whole.turns.at(-1)!.id).toBe('u31');
+		expect(whole.earlier).toBe(31 - whole.turns.length);
+		expect(whole.earlier).toBeGreaterThan(0);
+		const page = phone.of('session.page')[0]!;
+		expect(page).toMatchObject({ reqId: 'e1', turns: [], earlier: whole.earlier });
+		// The next page comes from the snapshot's ids.
+		phone.fs.message({ v: 1, t: 'session.earlier', reqId: 'e2', sessionKey: whole.sessionKey, before: whole.turns[0]!.id, turns: 20 } as FeatureMessage);
+		for (let i = 0; i < 10; i++) await t.step();
+		expect(phone.of('session.page')[1]!.turns.at(-1)!.n).toBe(whole.turns[0]!.n - 1);
+	});
+
+	// Paging past the held page reads the file again from its start. A turn written since the tail last looked
+	// comes with that read and no other: it is not one of the page's turns, so it still has to go out.
+	it('sends a turn that the read for an earlier page was the first to see', async () => {
+		const file: string[] = [];
+		for (let i = 1; i <= 300; i++) file.push(userLine(`u${i}`, i > 1 ? `a${i - 1}` : null, `question ${i}`), replyLine(`a${i}`, `u${i}`, `m${i}`, `answer ${i}`));
+		// A file on the host's disk that nothing watches: each read gives what the file holds then, and no more.
+		const disk: TranscriptSource = {
+			read: async () => file.join('\n'),
+			open: (_path, onLines) => {
+				let open = true;
+				queueMicrotask(() => open && onLines([...file], false, '', 0));
+				return { close: () => void (open = false) };
+			},
+		};
+		const t = await setup([claudeTerm(42, 42)], { file, localTranscripts: disk });
+		const phone = t.link('phone');
+		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
+		for (let i = 0; i < 5; i++) await t.step();
+		const opened = phone.of('session.snapshot').at(-1)!;
+		expect(opened.earlier).toBe(280);
+		await phone.send({ t: 'session.earlier', reqId: 'e1', sessionKey: opened.sessionKey, before: opened.turns[0]!.id, turns: 50 });
+		const first = phone.of('session.page')[0]!.turns[0]!;
+		expect(first.n).toBe(231);
+		file.push(userLine('u301', 'a300', 'question 301'), replyLine('a301', 'u301', 'm301', 'answer 301'));
+		const snapshots = phone.of('session.snapshot').length;
+		await phone.send({ t: 'session.earlier', reqId: 'e2', sessionKey: opened.sessionKey, before: first.id, turns: 50 });
+		for (let i = 0; i < 5; i++) await t.step();
+		expect(phone.of('session.page')[1]!.turns.map((x) => x.n)).toEqual(Array.from({ length: 50 }, (_, i) => 181 + i));
+		expect(phone.of('session.snapshot')).toHaveLength(snapshots);
+		expect(phone.held().turns.at(-1)!.prompt?.text).toBe('question 301');
+	});
+
+	// Tail first (plan samling 1.5): a long transcript opens on its newest turns in one read near the end,
+	// the turns before them not counted yet; the file is then read whole once, and the session is sent
+	// again with every turn counted and each turn under the id the whole file gives it.
+	it('opens a long transcript on its tail, then sends the whole session once', async () => {
+		const file: string[] = [];
+		const pad = 'x'.repeat(1500);
+		for (let i = 1; i <= 300; i++) file.push(userLine(`u${i}`, i > 1 ? `a${i - 1}` : null, `question ${i}`), replyLine(`a${i}`, `u${i}`, `m${i}`, `answer ${i} ${pad}`));
+		const logs: string[] = [];
+		// Every read takes a while, as over a connection: the tail is there long before the whole.
+		const t = await setup([claudeTerm(42, 42)], { file, readMs: 300, log: (_l, m) => logs.push(m) });
+		const phone = t.link('phone');
+		phone.fs.message({ v: 1, t: 'session.open', reqId: 'o1', addr: 't3' } as FeatureMessage);
+		for (let i = 0; i < 100 && phone.of('session.snapshot').length < 1; i++) await t.step(50);
+		const [tail] = phone.of('session.snapshot');
+		expect(tail!.reqId).toBe('o1');
+		expect(tail!.earlier).toBe('unknown');
+		expect(tail!.turns.at(-1)!.prompt?.text).toBe('question 300');
+		expect(tail!.turns.length).toBeLessThanOrEqual(20);
+		// Far fewer lines were asked for than the file has.
+		const asked = t.reads.reduce((n, r) => n + r.lines, 0);
+		expect(asked).toBeLessThan(400);
+
+		// Asking for earlier turns meanwhile waits for the whole read, and is answered from its ids.
+		const before = tail!.turns[0]!.id;
+		phone.fs.message({ v: 1, t: 'session.earlier', reqId: 'e1', sessionKey: tail!.sessionKey, before, turns: 5 } as FeatureMessage);
+		for (let i = 0; i < 20; i++) await t.step();
+		const snaps = phone.of('session.snapshot');
+		expect(snaps).toHaveLength(2);
+		const whole = snaps[1]!;
+		expect(whole.reqId).toBeUndefined();
+		expect(whole.sessionKey).toBe(tail!.sessionKey);
+		expect(whole.rev).toBe(tail!.rev + 1);
+		expect(whole.turns).toHaveLength(20);
+		expect(whole.turns.map((x) => x.n)).toEqual(Array.from({ length: 20 }, (_, i) => 281 + i));
+		expect(whole.turns.at(-1)!.id).toBe('u300');
+		expect(whole.earlier).toBe(280);
+		const page = phone.of('session.page')[0]!;
+		expect(phone.inbox.indexOf(page)).toBeGreaterThan(phone.inbox.indexOf(whole));
+		expect(page.reqId).toBe('e1');
+		expect(page.turns.at(-1)!.n).toBeLessThan(300);
+		expect(page.turns.every((x) => /^u\d+$/.test(x.id))).toBe(true);
+		// One line says how long the cold open took.
+		expect(logs.filter((l) => /^session\.open claude:cs1 .*tail \d+ ms, settle \d+ ms, \d+ bytes, 300 turns \(100 held\)$/.test(l))).toHaveLength(1);
+		// Paging back past the 100 turns the host holds reads one more page of the file; the view keeps its place
+		// (no snapshot), and the pages go on to the first turn.
+		let first = page.turns[0]!;
+		let pages = 0;
+		while (first.n > 1 && pages < 40) {
+			phone.fs.message({ v: 1, t: 'session.earlier', reqId: `m${++pages}`, sessionKey: whole.sessionKey, before: first.id, turns: 50 } as FeatureMessage);
+			for (let i = 0; i < 20; i++) await t.step();
+			const got = phone.of('session.page').at(-1)!;
+			expect(got.reqId).toBe(`m${pages}`);
+			expect(got.turns.length).toBeGreaterThan(0);
+			expect(got.turns.at(-1)!.n).toBe(first.n - 1);
+			expect(got.earlier).toBe(got.turns[0]!.n - 1);
+			first = got.turns[0]!;
+		}
+		expect(first.id).toBe('u1');
+		expect(phone.of('session.snapshot')).toHaveLength(2);
+		expect(phone.of('session.patch').filter((p) => p.turns?.length || p.earlier !== undefined)).toEqual([]);
+		// The file grows: a patch on the new rev, no third snapshot.
+
+		file.push(userLine('u301', 'a300', 'question 301'));
+		t.herdr.apply({ kind: 'event', event: { type: 'status', terminal: 't3', data: { status: { app: 'claude-code', state: 'working' } } } as never });
+		for (let i = 0; i < 10; i++) await t.step();
+		expect(phone.of('session.snapshot')).toHaveLength(2);
+		expect(phone.held().turns.at(-1)!.prompt?.text).toBe('question 301');
 	});
 
 	it('refuses the session view on a stale label and a prompt now while Claude works', async () => {

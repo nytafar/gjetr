@@ -39,7 +39,6 @@
     }
   ],
   "earlier": 0,
-  "removed": [],
   "facts": {
     "model": {
       "value": "claude-sonnet-5",

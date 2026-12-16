@@ -1,17 +1,18 @@
 // The session view's chrome, from what a source knows (design 05, 4.2-4.4): SessionInfo, the
 // waiting request as a card, and the rule for when a sent prompt has landed. Pure.
 import {
-	claudePending, codexPending, cutText, firstLine, WIRE_LIMITS,
-	type ClaudeState, type CodexDecision, type CodexRequest, type CodexState, type ConversationState, type PendingRequest, type Picker, type SessionInfo,
+	cutText, firstLine, WIRE_LIMITS,
+	type CodexDecision, type ConversationState, type PendingRequest, type Picker, type SessionInfo,
 } from '@gjetr-live/conversation';
+import type { CodexRequest, CodexThread } from './codexThread.ts';
 import type { HerdrTerminal } from '@gjetr-live/herdr';
 import { TESTED_CODEX_VERSIONS } from './managed.ts';
 
 const PHASE3 = 'Not changeable from here yet';
 const COS_FIXED = 'The CoS\'s settings are in the host\'s config';
 
-const pick = (cur: { value: string; asOf: 'live' | 'reply' | 'prompt' | 'command' } | undefined, options: Array<{ id: string; label: string }>, enabled: boolean, why?: string): Picker => ({
-	current: cur ? (options.find((o) => o.id === cur.value) ?? { id: cur.value, label: cur.value }) : null,
+const pick = (cur: { value: string; label?: string; asOf: 'live' | 'reply' | 'prompt' | 'command' } | undefined, options: Array<{ id: string; label: string }>, enabled: boolean, why?: string): Picker => ({
+	current: cur ? (options.find((o) => o.id === cur.value) ?? { id: cur.value, label: cur.label ?? cur.value }) : null,
 	...(cur ? { asOf: cur.asOf } : {}),
 	options: options.slice(0, 40),
 	scopes: ['session'],
@@ -160,8 +161,8 @@ const METHOD_LABEL: Record<string, string> = {
 	execCommandApproval: 'Codex wants to run a command',
 };
 
-export function codexCard(s: CodexState, bindingId: string, voice: boolean, sent: CodexSent): { card: PendingRequest; request: CodexRequest } | null {
-	const r = codexPending(s);
+export function codexCard(s: CodexThread, bindingId: string, voice: boolean, sent: CodexSent): { card: PendingRequest; request: CodexRequest } | null {
+	const r = s.pending();
 	if (!r) return null;
 	const id = `${bindingId}:${r.gen}:${String(r.rpcId)}`;
 	const p = r.params;
@@ -189,8 +190,29 @@ export function codexCard(s: CodexState, bindingId: string, voice: boolean, sent
 	};
 }
 
+export interface ClaudePending {
+	/** The tool_use the agent waits on, if the transcript has one (it can lack it, U114). */
+	callId: string;
+	name: string;
+	input: Record<string, unknown>;
+	turn: string;
+}
+
+/** The call the newest turn waits on, if the transcript shows one (U113-U114). */
+export function claudePending(s: ConversationState): ClaudePending | null {
+	const t = s.turns.at(-1);
+	if (!t) return null;
+	for (let i = t.entries.length - 1; i >= 0; i--) {
+		const e = t.entries[i]!;
+		const pendingCall = e.t === 'call' && (e.call.status === 'running' || e.call.status === 'pending') && !e.call.background;
+		const pendingOther = (e.t === 'asked' && !e.questions.some((q) => q.chosen.length || q.other) && !e.dismissed) || (e.t === 'plan' && e.outcome === 'pending') || (e.t === 'change' && e.status === 'running');
+		if (pendingCall || pendingOther) return { callId: e.id, name: e.t === 'call' ? e.call.name : e.t, input: {}, turn: t.id };
+	}
+	return null;
+}
+
 /** Claude's card: hc's status (kind, msg) leads; the transcript's dangling call gives the details. Answered in phase 3. */
-export function claudeCard(s: ClaudeState, t: HerdrTerminal, voice: boolean): PendingRequest | null {
+export function claudeCard(s: ConversationState, t: HerdrTerminal, voice: boolean): PendingRequest | null {
 	if (t.status?.state !== 'blocked') return null;
 	const kind = t.status.kind ?? '';
 	const msg = t.status.msg ?? '';

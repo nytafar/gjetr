@@ -23,7 +23,7 @@ const label = JSON.stringify({ v: 1, session: 'cs1', pid: 42, transcript: '/w/.c
 const claude = (state: string) => ({ address: 't3', argv: ['claude'], cwd: '/w', state: 'live', labels: { 'obsidian-herdr.session': label }, status: { app: 'claude-code', state }, turn: 0, title: '', pid: 1, foreground: { pid: 42, cwd: '/w' } });
 const userLine = (uuid: string, text: string) => JSON.stringify({ type: 'user', uuid, parentUuid: null, origin: { kind: 'human' }, message: { role: 'user', content: text }, timestamp: '2026-12-12T10:00:00Z', sessionId: 'cs1' });
 
-function host(o: { state?: string; dir?: string; sendFails?: () => Error | null } = {}) {
+function host(o: { state?: string; dir?: string; sendFails?: () => Error | null; sendWaits?: () => Promise<void> } = {}) {
 	const dir = o.dir ?? mkdtempSync(join(tmpdir(), 'gjetr-queue-'));
 	const clock = fakeClock(Date.parse('2026-12-12T12:00:00Z'));
 	const herdr = new HerdrState();
@@ -41,6 +41,7 @@ function host(o: { state?: string; dir?: string; sendFails?: () => Error | null 
 			const fail = o.sendFails?.();
 			if (fail) throw fail;
 			typed.push({ ...params });
+			await o.sendWaits?.();
 		}
 		return {} as T;
 	};
@@ -87,10 +88,10 @@ function host(o: { state?: string; dir?: string; sendFails?: () => Error | null 
 		const queue = (promptId: string, text: string) => send({ t: 'session.prompt', reqId: `q-${promptId}`, sessionKey: key, promptId, text, when: 'queue' });
 		const act = (promptId: string, action: 'edit' | 'discard' | 'send-now' | 'retry' | 'send-anyway') => send({ t: 'session.queue', reqId: `${action}-${promptId}`, sessionKey: key, promptId, action });
 		const reply = (reqId: string) => inbox.find((m) => (m.t === 'ack' || m.t === 'error') && m.reqId === reqId) as Extract<HostMessage, { t: 'ack' | 'error' }> | undefined;
-		return { inbox, send, open, queue, act, rows, reply, close: () => fs.close() };
+		return { inbox, send, open, queue, act, rows, reply, key: () => key, close: () => fs.close() };
 	};
 	const onDisk = () => JSON.parse(readFileSync(join(dir, QUEUE_FILE), 'utf8')) as { queues: Record<string, Array<{ promptId: string; text: string; sending: boolean }>> };
-	return { dir, clock, svc, typed, step, status, link, onDisk };
+	return { dir, clock, svc, typed, step, status, link, onDisk, file };
 }
 
 describe('the prompt queue on the host', () => {
@@ -195,6 +196,113 @@ describe('the prompt queue on the host', () => {
 		await phone.act('p1', 'retry');
 		expect(phone.reply('retry-p1')?.t).toBe('ack');
 		expect(h.typed.map((t) => t.text)).toEqual(['one']);
+	});
+
+	// The phone lost the ack and sends the same prompt again (U100) after the agent got the first.
+	it('acks a prompt it has already handed over and does not send it twice', async () => {
+		const h = host({ state: 'idle' });
+		const phone = h.link('phone');
+		await phone.open();
+		await phone.queue('p1', 'one');
+		expect(h.typed.map((t) => t.text)).toEqual(['one']);
+		h.file.push(userLine('u2', 'one'));
+		await h.status('working');
+		await h.status('idle');
+		expect(phone.rows()).toEqual([]);
+		await phone.send({ t: 'session.prompt', reqId: 'again', sessionKey: phone.key(), promptId: 'p1', text: 'one', when: 'queue' });
+		await h.status('idle');
+		expect(phone.reply('again')?.t).toBe('ack');
+		expect(phone.rows()).toEqual([]);
+		expect(h.typed.map((t) => t.text)).toEqual(['one']);
+		// The same for a prompt sent directly.
+		await phone.send({ t: 'session.prompt', reqId: 'd1', sessionKey: phone.key(), promptId: 'p2', text: 'two', when: 'now' });
+		await phone.send({ t: 'session.prompt', reqId: 'd2', sessionKey: phone.key(), promptId: 'p2', text: 'two', when: 'now' });
+		expect([phone.reply('d1')?.t, phone.reply('d2')?.t]).toEqual(['ack', 'ack']);
+		expect(h.typed.map((t) => t.text)).toEqual(['one', 'two']);
+	});
+
+	it('acks a repeated prompt while the first is still on its way to the agent', async () => {
+		let answer = (): void => {};
+		const h = host({ state: 'idle', sendWaits: () => new Promise<void>((r) => (answer = r)) });
+		const phone = h.link('phone');
+		await phone.open();
+		await phone.queue('p1', 'one');
+		await phone.send({ t: 'session.prompt', reqId: 'again', sessionKey: phone.key(), promptId: 'p1', text: 'one', when: 'queue' });
+		expect(phone.reply('again')?.t).toBe('ack');
+		answer();
+		await h.step();
+		expect(h.typed.map((t) => t.text)).toEqual(['one']);
+		expect(phone.rows().filter((r) => r.promptId === 'p1')).toHaveLength(1);
+	});
+
+	// hc refuses a send with `if: idle` when the agent started working since its status was read: nothing
+	// was typed, so the row waits for the next turn's end like any held row.
+	it('holds a row back when the agent started working just as it was sent', async () => {
+		let fail: Error | null = Object.assign(new Error('terminal t3 is working, not idle'), { kind: 'status_mismatch' });
+		const h = host({ sendFails: () => fail });
+		const phone = h.link('phone');
+		await phone.open();
+		await phone.queue('p1', 'one');
+		await h.status('idle');
+		expect(h.typed).toEqual([]);
+		expect(phone.rows()).toMatchObject([{ promptId: 'p1', state: 'queued' }]);
+		fail = null;
+		await h.status('working');
+		await h.status('idle');
+		expect(h.typed.map((t) => t.text)).toEqual(['one']);
+	});
+
+	// A send whose answer never came may have been typed: the row says so and is never typed again by itself.
+	it('marks a row unconfirmed when hc took the send and did not answer', async () => {
+		let fail: Error | null = Object.assign(new Error('herdr-core did not answer terminal.send within 30 s'), { kind: 'timeout' });
+		const h = host({ sendFails: () => fail });
+		const phone = h.link('phone');
+		await phone.open();
+		await phone.queue('p1', 'one');
+		await h.status('idle');
+		expect(phone.rows()).toMatchObject([{ promptId: 'p1', state: 'unconfirmed' }]);
+		fail = null;
+		await h.status('working');
+		await h.status('idle');
+		expect(h.typed).toEqual([]);
+	});
+
+	// The turn's prompt is the plugin's reading of it: without the image marker (finding reducer-comparison,
+	// C11), and Claude's own queue is matched on its exact words (C19). The row is matched on its words with
+	// markers and spacing aside, so it goes when the turn is there: once, and it does not come back.
+	it('takes a sent prompt\'s row away exactly once, when its turn appears', async () => {
+		const h = host();
+		const phone = h.link('phone');
+		await phone.open();
+		await phone.queue('p1', 'look at  [Image #1] this');
+		await h.status('idle');
+		expect(h.typed.map((t) => t.text)).toEqual(['look at  [Image #1] this']);
+		expect(phone.rows()).toMatchObject([{ promptId: 'p1', state: 'sent' }]);
+		// Claude takes it into its own queue, then starts the turn with it.
+		const op = (operation: string, content?: string) => JSON.stringify({ type: 'queue-operation', operation, ...(content ? { content } : {}), timestamp: '2026-12-12T12:00:01Z', sessionId: 'cs1' });
+		h.file.push(op('enqueue', 'look at [Image #1] this'));
+		await h.status('working');
+		await h.step();
+		expect(phone.rows().some((r) => r.promptId === 'p1')).toBe(true);
+		h.file.push(op('dequeue'), JSON.stringify({ type: 'user', uuid: 'u2', parentUuid: 'u1', origin: { kind: 'human' }, message: { role: 'user', content: [{ type: 'text', text: 'look at [Image #1] this' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } }] }, timestamp: '2026-12-12T12:00:02Z', sessionId: 'cs1' }));
+		await h.status('working');
+		await h.step();
+		h.file.push(JSON.stringify({ type: 'assistant', uuid: 'a2', parentUuid: 'u2', message: { id: 'm2', role: 'assistant', content: [{ type: 'text', text: 'seen' }] }, timestamp: '2026-12-12T12:00:03Z', sessionId: 'cs1' }));
+		await h.status('idle');
+		await h.step();
+		// Every frame's rows, in order: p1 is there, then it is not, and that is the only change.
+		const there: boolean[] = [];
+		let turns: string[] = [];
+		for (const m of phone.inbox) {
+			if (m.t === 'session.snapshot' || (m.t === 'session.patch' && m.rows)) there.push((m.rows ?? []).some((r) => r.promptId === 'p1'));
+			if (m.t === 'session.snapshot') turns = m.turns.map((t) => t.prompt?.text ?? '');
+			else if (m.t === 'session.patch') for (const t of m.turns ?? []) if ('full' in t && !turns.includes(t.full.prompt?.text ?? '')) turns.push(t.full.prompt?.text ?? '');
+		}
+		const changes = there.filter((v, i) => i > 0 && v !== there[i - 1]);
+		expect(there.at(-1)).toBe(false);
+		expect(changes).toEqual([true, false]);
+		expect(phone.rows()).toEqual([]);
+		expect(turns.at(-1)).toBe('look at  this');
 	});
 
 	it('brings queued prompts back after a restart, and sends them with no link', async () => {

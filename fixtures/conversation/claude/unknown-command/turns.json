@@ -8,7 +8,7 @@
       },
       "items": [
         {
-          "key": "notice:1fe7d44c-ed25-41ec-acfc-bc8fcd861db1",
+          "key": "notice:notice0",
           "t": "notice",
           "text": "Unknown command: /github-expfind\nArgs from unknown skill: find a way to switch accounts",
           "tone": "info",
@@ -30,12 +30,15 @@
     }
   ],
   "earlier": 0,
-  "removed": [],
   "facts": {
-    "version": "2.1.286",
-    "cwd": "/home/user/project"
+    "cwd": "/home/user/project",
+    "version": "2.1.286"
   },
-  "raw": {},
+  "raw": {
+    "last-prompt": 2,
+    "attachment": 13,
+    "user": 2
+  },
   "pending": null,
   "inAgent": []
 }

@@ -31,7 +31,7 @@
           ]
         },
         {
-          "key": "steer:3619d5e6-2031-45eb-ad98-dc671cc0d9cc",
+          "key": "steer:steer1",
           "t": "steer",
           "text": "Reply with just the word BRAVO."
         },
@@ -46,20 +46,21 @@
     }
   ],
   "earlier": 0,
-  "removed": [],
   "facts": {
-    "version": "2.1.318",
     "cwd": "/home/user/project",
-    "mode": {
-      "value": "bypassPermissions",
-      "asOf": "prompt"
-    },
+    "version": "2.1.318",
     "model": {
       "value": "claude-haiku-5-5",
       "asOf": "reply"
+    },
+    "mode": {
+      "value": "bypassPermissions",
+      "asOf": "prompt"
     }
   },
-  "raw": {},
+  "raw": {
+    "queue-operation": 6
+  },
   "pending": null,
   "inAgent": []
 }

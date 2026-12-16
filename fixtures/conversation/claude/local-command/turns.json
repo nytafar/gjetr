@@ -12,14 +12,15 @@
     }
   ],
   "earlier": 0,
-  "removed": [],
   "facts": {
     "model": {
       "value": "Opus 5",
       "asOf": "command"
     }
   },
-  "raw": {},
+  "raw": {
+    "user": 2
+  },
   "pending": null,
   "inAgent": []
 }

@@ -23,6 +23,7 @@ import { cosSession } from './session/cosSession.ts';
 import { fusedBindingFor } from './session/liveChoice.ts';
 import { ManagedCodex, readBindings, type ManagedBinding } from './session/managed.ts';
 import { createSessionService } from './session/service.ts';
+import { LocalTranscriptSource } from '@gjetr-live/plugin/transcripts-node';
 import { cosHcWrapper, fileSettings } from './session/settings.ts';
 import { usageFeatures } from '@gjetr-live/usage';
 import { hostUsage } from './usage/hostUsage.ts';
@@ -181,7 +182,7 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 		const only = (process.env.GJETR_LIVE_SESSION_ONLY ?? '').split(':').filter(Boolean);
 		const accounts = usage.accounts();
 		session = createSessionService({
-			herdr: h.state, request, clock: systemClock, hostId: hostName(), connectCodex, settings, log,
+			herdr: h.state, request, clock: systemClock, hostId: hostName(), connectCodex, settings, log, localTranscripts: new LocalTranscriptSource(), trace: debug,
 			queueDir: stateDir(),
 			managed,
 			...(fusedCos ? { cosSession: () => (cosSess.state() ? cosSess.binding() : null) } : {}),

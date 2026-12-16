@@ -38,7 +38,7 @@
           ]
         },
         {
-          "key": "steer:at1",
+          "key": "steer:steer2",
           "t": "steer",
           "text": "also check the styles"
         },
@@ -53,9 +53,11 @@
     }
   ],
   "earlier": 0,
-  "removed": [],
   "facts": {},
-  "raw": {},
+  "raw": {
+    "queue-operation": 2,
+    "user": 1
+  },
   "pending": null,
   "inAgent": []
 }

@@ -31,7 +31,7 @@
           ]
         },
         {
-          "key": "steer:822ac1c5-b75c-4df1-93e3-8a261bdad91b",
+          "key": "steer:steer2",
           "t": "steer",
           "text": "Reply with just the word QUEBEC. Then also ROMEO."
         },
@@ -63,20 +63,21 @@
     }
   ],
   "earlier": 0,
-  "removed": [],
   "facts": {
-    "version": "2.1.318",
     "cwd": "/home/user/project",
-    "mode": {
-      "value": "auto",
-      "asOf": "prompt"
-    },
+    "version": "2.1.318",
     "model": {
       "value": "claude-haiku-5-5",
       "asOf": "reply"
+    },
+    "mode": {
+      "value": "auto",
+      "asOf": "prompt"
     }
   },
-  "raw": {},
+  "raw": {
+    "queue-operation": 4
+  },
   "pending": null,
   "inAgent": []
 }

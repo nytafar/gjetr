@@ -6,6 +6,8 @@
 //  - A rotation (`/clear`, `--resume`) is an unasked snapshot with `replaces` = the old key: the handle
 //    switches and counts the rotation, so the UI clears its fold memory.
 //  - The phone holds the session in the middle plus the last one for 30 s (spec 05, 4.6), at most 4.
+//  - Handles are by addr, the host's hold is by key: two addrs can be one session (a managed Codex's server
+//    terminal and its TUI). Every handle on a key gets its frames, and `session.close` goes with the last.
 //  - Prompts show a local "Sending…" row until the host acks (the host's rows take over, U98); a failed
 //    send keeps the row with its error, and "Retry" sends the same promptId (idempotent, U100).
 //
@@ -144,20 +146,22 @@ class Sessions internal constructor(private val scope: CoroutineScope, private v
     internal suspend fun onMessage(m: HostMessage): Boolean {
         when (m) {
             is HostMessage.SessionSnapshot -> {
-                val h = m.reqId?.let { r -> handles.values.firstOrNull { it.openReqId == r } }
-                    ?: m.replaces?.let { old -> handles.values.firstOrNull { it.key == old } }
-                    ?: handles.values.firstOrNull { it.key == m.sessionKey }
-                    ?: handles[m.addr]
+                val asked = m.reqId?.let { r -> handles.values.firstOrNull { it.openReqId == r } }
+                // Unasked (a rotation, a patch too big): every handle on the session takes it.
+                val hs = asked?.let(::listOf)
+                    ?: m.replaces?.let { old -> keyed(old) }?.takeIf { it.isNotEmpty() }
+                    ?: keyed(m.sessionKey).takeIf { it.isNotEmpty() }
+                    ?: handles[m.addr]?.let(::listOf)
                     ?: run {
                         // Closed here before its snapshot came (a cold session's snapshot waits for its source):
                         // the host holds it open for us, so close it there too.
                         port.send(ClientMessage.SessionClose(m.sessionKey))
                         return true
                     }
-                h.snapshot(m)
+                for (h in hs) h.snapshot(m)
             }
-            is HostMessage.SessionPatch -> handles.values.firstOrNull { it.key == m.sessionKey }?.patch(m)
-            is HostMessage.SessionClosed -> handles.values.firstOrNull { it.key == m.sessionKey }?.let { h ->
+            is HostMessage.SessionPatch -> for (h in keyed(m.sessionKey)) h.patch(m)
+            is HostMessage.SessionClosed -> for (h in keyed(m.sessionKey)) {
                 h.openReqId = null
                 h.set { copy(phase = SessionPhase.Closed(m.reason)) }
             }
@@ -170,6 +174,9 @@ class Sessions internal constructor(private val scope: CoroutineScope, private v
         }
         return true
     }
+
+    /** The handles on session [key]: more than one when two terminals are one session. */
+    private fun keyed(key: String): List<Session> = handles.values.filter { it.key == key }
 
     inner class Session internal constructor(val addr: String, private val turns: Int) {
         private val mutable = MutableStateFlow(SessionUi(addr))
@@ -358,7 +365,8 @@ class Sessions internal constructor(private val scope: CoroutineScope, private v
             handles.remove(addr)
             val k = key
             openReqId = null
-            if (k != null) scope.launch { port.send(ClientMessage.SessionClose(k)) }
+            // The host holds a session once per link, whatever addr opened it: another handle may still show it.
+            if (k != null && keyed(k).isEmpty()) scope.launch { port.send(ClientMessage.SessionClose(k)) }
         }
     }
 

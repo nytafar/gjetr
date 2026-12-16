@@ -62,6 +62,33 @@ describe('HostSession over fixtures/session', () => {
 		expect(s.view!.turns[0]).toBe(kept);
 	});
 
+	// The host opens a long transcript on its tail (the turns before it not yet counted), then sends the
+	// session again once the whole file is read: the same key, the turns numbered from the file's start,
+	// the turn the tail began inside replaced by the turn it really is.
+	it('takes a tail snapshot and then the whole session for the same key', () => {
+		const { open } = sessionCase('claude-working');
+		const tail = structuredClone(open);
+		tail.earlier = 'unknown';
+		tail.turns = tail.turns.map((t, i) => ({ ...t, n: i + 1 }));
+		tail.turns[0] = { ...tail.turns[0]!, id: 'tail-start', prompt: null };
+		const s = new HostSession();
+		expect(s.apply(tail)).toEqual({ reset: true, changed: [], removed: [] });
+		expect(s.view!.earlier).toBe('unknown');
+		const whole = structuredClone(open);
+		whole.rev = tail.rev + 1;
+		whole.earlier = 40;
+		whole.turns = whole.turns.map((t, i) => ({ ...t, n: 41 + i }));
+		const change = s.apply(whole);
+		expect(change).toMatchObject({ reset: false, removed: ['tail-start'] });
+		expect(s.view!.earlier).toBe(40);
+		expect(s.view!.rev).toBe(whole.rev);
+		expect(s.view!.turns.map((t) => t.id)).toEqual(whole.turns.map((t) => t.id));
+		expect(s.view!.turns.map((t) => t.n)).toEqual(whole.turns.map((t) => t.n));
+		// A patch after it follows the new rev.
+		expect(s.apply({ v: 1, t: 'session.patch', sessionKey: open.sessionKey, rev: whole.rev + 1, earlier: 41 })).toMatchObject({ reset: false });
+		expect(s.view!.earlier).toBe(41);
+	});
+
 	it('resets on a rotation (another session key)', () => {
 		const { open, script } = sessionCase('claude-rotate');
 		const s = new HostSession();

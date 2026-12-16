@@ -40,8 +40,7 @@
           "key": "plan:toolu_01ABvLikPjzsNLcWz645fVPY",
           "t": "plan",
           "md": "Create c.txt.\n",
-          "outcome": "approved",
-          "feedback": "also write the word twice"
+          "outcome": "approved"
         },
         {
           "key": "change:toolu_01XmSJztxKhdohYZh63ryere",
@@ -85,20 +84,21 @@
     }
   ],
   "earlier": 0,
-  "removed": [],
   "facts": {
-    "version": "2.1.318",
     "cwd": "/home/user/project",
-    "mode": {
-      "value": "plan",
-      "asOf": "prompt"
-    },
+    "version": "2.1.318",
     "model": {
       "value": "claude-haiku-5-5",
       "asOf": "reply"
+    },
+    "mode": {
+      "value": "plan",
+      "asOf": "prompt"
     }
   },
-  "raw": {},
+  "raw": {
+    "system": 1
+  },
   "pending": null,
   "inAgent": []
 }
