@@ -9,6 +9,7 @@ import { icon } from './icons.js';
 import { esc, galleryBar, pick, row, topBar } from './lib.js';
 import { notification, shade } from './notifications.js';
 import { cap, note } from './pages.js';
+import { usagePref } from './usagePrefs.js';
 import {
 	ACCOUNTS, CONTEXT, EMOJI, READ, SHORT, ahead, asOld, dot, headline, inUse, level, mark, meter, pct, resetText,
 	stateText, tightest, usageButton, usageDock, usagePop, worst,
@@ -202,8 +203,10 @@ function listRows() {
 }
 
 // The permanent notification --------------------------------------------------------------------------------
-// Android's own styles carry text only; an account per line is InboxStyle, and the dots are emoji in the text.
-// Bars need our own layout inside the system's frame (DecoratedCustomViewStyle), as the call button already does.
+// Bars need our own layout inside the system's frame (DecoratedCustomViewStyle), as the call button already has:
+// a row of 48 dp when folded (setCustomContentView), an account per line when opened (setCustomBigContentView).
+// Android's own styles carry text only; that text stays behind the layout, an account per line (InboxStyle),
+// the dots as emoji. usageNote says when: off, always, or only near a limit.
 
 const STATUS = { where: 'Connected', title: '4 need you · 5 done · 6 working', call: true, actions: [['Mute 1 h'], ['Disconnect']] };
 
@@ -213,13 +216,13 @@ function customNote({ where, title = '', body, collapsed = false, actions = [] }
 		`<article class="gj-note"${collapsed ? ' data-collapsed' : ''}>` +
 		`<header class="gj-note-head"><svg class="gj-note-app" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21V8.5a4.5 4.5 0 0 1 9 0V10"/></svg><span>Gjetr</span><span>${where}</span>${icon('chevron-down', 'xs')}</header>` +
 		(title ? `<div class="gj-note-body"><div class="gj-note-text"><b>${title}</b></div><button class="gj-note-call" aria-label="Call CoS">${icon('phone', 's')}</button></div>` : '') +
-		body +
+		// Folded, the call button stays at the end of the row: it is the shortest way to a call.
+		(collapsed ? `<div class="gj-note-fold">${body}<button class="gj-note-call" aria-label="Call CoS">${icon('phone', 's')}</button></div>` : body) +
 		(actions.length ? `<footer class="gj-note-actions">${actions.map(([t]) => `<button>${t}</button>`).join('')}</footer>` : '') +
 		'</article>'
 	);
 }
 
-const emojiLine = (old = false) => headline(old).map(({ a, w }) => `${EMOJI[level(w.percent)]} ${SHORT[a.provider]} ${esc(a.label)} ${w.percent ?? '–'}`).join('  ');
 const inboxLines = () =>
 	ACCOUNTS.map((a) => {
 		const w = tightest(a);
@@ -229,28 +232,31 @@ const inboxLines = () =>
 	}).join('<br>');
 
 function notificationSection() {
+	const mode = pick('usageNote', usagePref('usageNote').def);
+	const plain = () => shade(notification({ ...STATUS, collapsed: true, where: 'Connected · 4 need you', title: '', actions: [] }));
+	const head =
+		'<h2 class="gal-h">The permanent notification</h2>' +
+		note('<b>An app cannot keep a notification opened</b>: Android folds it, and only a pull opens it. So what should be seen without a touch is in the folded line, which may be our own row (48 dp high from Android 12, under the system’s head, as the call button already is): a cell per account in use with its label and its tightest window (which one, the figure, a bar), the tightest account first. Opened it is an account per line, 5h and 7d. <b>Always</b> shows it whenever the app is connected; <b>near a limit</b> only while a window is at 75 % or more; <b>off</b> never.');
+	if (mode === 'off') return head + cap('off', 'the notification says nothing about usage') + plain();
 	const barRows = inUse
 		.map((a) => {
 			const ws = a.windows.slice(0, 2);
 			return `<div class="gj-nbar">${mark(a)}<span class="gj-nbar-name">${esc(a.label)}</span>${ws.map((w) => `<span class="gj-nbar-win" data-level="${level(w.percent)}"><em>${w.code}</em>${meter(w)}<b>${w.percent ?? '–'}</b></span>`).join('')}</div>`;
 		})
 		.join('');
-	const chipOf = ({ a, w }) => `<span class="gj-nchip" data-level="${level(w.percent)}">${mark(a)}${esc(a.label)}<b>${w.percent ?? '–'}${w.percent === null ? '' : '%'}</b></span>`;
+	const mini = (old = false) =>
+		`<div class="gj-nmini"${old ? ' data-old' : ''}>${headline(old, 3).map(({ a, w }) => `<span data-level="${level(w.percent)}">${mark(a)}<em>${esc(a.label)}</em><i>${w.code}</i><b>${w.percent ?? '–'}</b>${meter(w)}</span>`).join('')}</div>`;
 	return (
-		'<h2 class="gal-h">The permanent notification</h2>' +
-		note('Three ways, from what Android draws by itself to our own layout. <b>A</b> is text and emoji, one line per account when opened: no layout of ours. <b>B</b> is our own body under the system’s head with a bar per window, as the call button is today. <b>C</b> keeps the title and adds a row of chips. Tightest first, every account in use.') +
-		cap('A · text · one line', 'the dots are emoji in the text; the tightest account first') +
-		shade(notification({ collapsed: true, where: `Connected · ${emojiLine()}`, title: '', actions: [] })) +
-		cap('A · text · opened', 'InboxStyle: one line per account, every account, a reset or what is wrong at the end') +
-		shade(notification({ ...STATUS, text: `xl and mac connected<br>${inboxLines()}` })) +
-		cap('B · bars · opened', 'our own body: an account per line, 5h and 7d as bars') +
+		head +
+		(mode === 'near' ? cap('near a limit · nothing is', 'every window under 75 %: the line is the agents’ alone') + plain() : '') +
+		cap(mode === 'near' ? 'near a limit · work is at 91 %' : 'folded · as it normally sits', 'our own row under the head: each account’s tightest window as label, window, figure and bar; the call button at its end') +
+		shade(customNote({ where: 'Connected · 4 need you', collapsed: true, body: mini() })) +
+		cap('opened', 'our own body: an account per line, 5h and 7d as bars') +
 		shade(customNote({ where: 'Connected · read 14:01', title: STATUS.title, body: `<div class="gj-nbars">${barRows}</div>`, actions: STATUS.actions })) +
-		cap('B · bars · one line', 'folded, the bars are the line: the tightest window of each account') +
-		shade(customNote({ where: 'Connected · 4 need you', collapsed: true, body: `<div class="gj-nmini">${headline().map(({ a, w }) => `<span data-level="${level(w.percent)}">${mark(a)}${meter(w)}</span>`).join('')}</div>` })) +
-		cap('C · chips', 'the counts stay the title; the accounts are chips under it') +
-		shade(customNote({ where: 'Connected · read 14:01', title: STATUS.title, body: `<div class="gj-nchips">${headline().map(chipOf).join('')}</div>`, actions: STATUS.actions })) +
-		cap('C · chips · no link', 'the last picture, dimmed, with when it was read') +
-		shade(customNote({ where: 'Reconnecting… · read 09:14', title: 'No link to xl', body: `<div class="gj-nchips" data-old>${headline(true).map(chipOf).join('')}</div>`, actions: [['Retry now'], ['Disconnect']] }))
+		cap('no link', 'the last picture in the faint ink, with when it was read; a window that has reset since shows –') +
+		shade(customNote({ where: 'Reconnecting… · read 09:14', collapsed: true, body: mini(true) })) +
+		cap('the same in words', 'the notification’s own text, for where our layout is not drawn (a watch): InboxStyle, one line per account') +
+		shade(notification({ ...STATUS, text: `xl and mac connected<br>${inboxLines()}` }))
 	);
 }
 
@@ -344,8 +350,10 @@ export function usagePageGallery(stage) {
 	galleryBar(
 		'Usage',
 		[
-			{ name: 'usageLook', label: 'style', options: [['standard', 'standard'], ['bold', 'bold'], ['compact', 'compact']], value: () => pick('usageLook', 'standard') },
-			{ name: 'meter', label: 'widget meter', options: [['bar', 'bar'], ['ring', 'ring']], value: () => pick('meter', 'bar') },
+			...[['usageLook', 'style'], ['meter', 'widget meter'], ['usageNote', 'notification']].map(([id, label]) => {
+				const p = usagePref(id);
+				return { name: id, label, options: p.options.map(([v, t]) => [v, t.toLowerCase()]), value: () => pick(id, p.def) };
+			}),
 		],
 		draw,
 	);

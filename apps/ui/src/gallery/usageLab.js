@@ -11,7 +11,7 @@ import { usageButton, usageView } from './usageKit.js';
 import { GLANCE_LIMITS, METER_BUILD, fitWidgets, layoutsFor, usageDockOpen, usageWidget } from './usageLayouts.js';
 import { usagePref } from './usagePrefs.js';
 
-const DETAIL = { 1: 'essentials', 2: 'with resets', 3: 'everything' };
+const DETAIL = { 1: 'sparse', 2: 'with resets', 3: 'full' };
 const SCENES = [['live', 'live'], ['trouble', 'trouble'], ['old', 'no link']];
 const SCENE_NOTE = {
 	live: 'It is 14:02 and the host was read at 14:01. Three accounts in use: Claude work is at 91 % of its 5h window, Claude private is ahead of pace on the week and has a Fable window, Codex is nearly unused.',
@@ -60,7 +60,7 @@ const figure = (l, chosen, inner, spec) =>
 export function usageLabPage(stage) {
 	const density = prefChoice('usageDensity', 'density');
 	const detail = prefChoice('usageDetail', 'detail');
-	const meterOf = prefChoice('meter', 'meter', ['bar', 'pips']);
+	const meterOf = prefChoice('meter', 'meter');
 	const which = prefChoice('usageWhich', 'accounts');
 	const dockLayout = prefChoice('usageDockLayout', 'dock');
 	const widgetLayout = prefChoice('usageWidgetLayout', 'widget');
@@ -88,21 +88,21 @@ export function usageLabPage(stage) {
 		stage.innerHTML =
 			note(
 				'Layout options for the two places with room: the <b>open dock</b> at the foot of a side panel and the <b>home-screen widget</b>. Every option draws the same view (usageKit’s <code>usageView</code>), so the rules do not move: colour is the level and nothing else (neutral under 75 %, amber from 75, red from 90 and at the limit), times are clock times, a window whose reset has passed shows –. ' +
-					'A layout is an <b>organising principle</b>, the same on both surfaces: a table (accounts × windows), bands (an account at a time), lead (tightest first) or columns (accounts across). <b>Density</b> is spacing and sizes, one block of custom properties per surface and density in ui.css; <b>detail</b> is how much is said; the <b>meter</b> is how a window is drawn. Each is a line in usagePrefs.',
+					'A layout is an <b>organising principle</b>, the same on both surfaces: a table (accounts × windows), bands (an account at a time), lead (tightest first) or columns (accounts across). <b>Density</b> is spacing and sizes, one block of custom properties per surface and density in ui.css; <b>detail</b> is how much is said (auto, sparse or full); the <b>meter</b> is how a window is drawn (bar, segments or ring), and every layout draws every meter. Each is a line in usagePrefs.',
 				true,
 			) +
 			note(`<b>The picture.</b> ${SCENE_NOTE[scene]}`) +
 			(show === 'widget'
 				? ''
 				: '<h2 class="gal-h">The open dock</h2>' +
-					note(`At the foot of a side panel, ${width} px wide here (a panel is 280–460 on a tablet or desktop, about 360 as a phone’s overlay). The head opens the usage page and folds the dock to its one line. Roomy says everything; tight keeps the essentials: the numbers, who is running agents, and anything from 75 % up with its reset.`) +
+					note(`At the foot of a side panel, ${width} px wide here (a panel is 280–460 on a tablet or desktop, about 360 as a phone’s overlay). The head opens the usage page and folds the dock to its one line. With detail on auto, roomy is full and tight is sparse: the numbers, who is running agents, and anything from 75 % up with its reset.`) +
 					`<div class="gj-ulab-grid" data-subject="dock" style="--opt-w:${width}px">${docks}</div>`) +
 			(show === 'dock'
 				? ''
 				: '<h2 class="gal-h">The widget</h2>' +
-					note(`4 × ${rows} cells of a Galaxy S22+ home screen (384 × 832 dp, cells 90 × 110): ${rows === 3 ? 'half the height above the launcher’s dock row' : 'two thirds of the height above the launcher’s dock row'}. The box is that size and no more; with detail on auto each option shows as much as fits, and the line under it says what that came to. Under it too: how Glance would draw it, and whether it needs a bitmap. A tap opens the usage page.`) +
+					note(`4 × ${rows} cells of a Galaxy S22+ home screen (384 × 832 dp, cells 90 × 110): ${rows === 3 ? 'half the height above the launcher’s dock row' : 'two thirds of the height above the launcher’s dock row'}. The box is that size and no more; with detail on auto each option shows as much as fits, and the line under it says what that came to. Under it too: how Glance would draw it. A tap opens the usage page.`) +
 					`<div class="gj-ulab-grid" data-subject="widget" style="--opt-w:384px">${widgets}</div>` +
-					note(`<b>The meter in Glance.</b> ${METER_BUILD[opts.meter]} ${METER_BUILD.ring}`) +
+					note(`<b>The meter in Glance.</b> ${METER_BUILD[opts.meter]}`) +
 					note(`<b>The rest in Glance.</b> ${GLANCE_LIMITS.join(' ')} What fits is measured here in a browser at normal text size: it shows the order things are given up in, not the table the app ships.`));
 
 		// What fitted: the table the app needs, since a widget cannot measure.

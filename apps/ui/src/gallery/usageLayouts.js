@@ -3,8 +3,8 @@
 // same on every surface, and draws only from the view (usageKit's usageView), so a new one is an entry here
 // and a block in ui.css ("Usage layouts"). The surface around it carries the choices as attributes, and the
 // sheet turns them into sizes: data-udensity (roomy, tight) picks a block of custom properties, data-detail
-// (1 essentials, 2 with resets, 3 everything) hides what is marked for a fuller detail (data-d), data-meter
-// says how a window is drawn.
+// (1 sparse, 2 with resets, 3 full) hides what is marked for a fuller detail (data-d), data-meter says how a
+// window is drawn (bar, pips, ring): every layout draws every meter.
 import { icon } from './icons.js';
 import { hot, mark, meter } from './usageKit.js';
 
@@ -49,7 +49,8 @@ const win = (w) => `data-win data-level="${w.level}"${w.stale ? ' data-stale' : 
 /** Table: accounts down, windows across. Compare the same window between accounts. */
 function table(view, { meter: m }) {
 	const codes = view.accounts[0]?.main.map((w) => w.code) ?? [];
-	const cell = (w) => `<div class="gj-u-cell" ${win(w)}>${num(w)}${reset(w, 2)}${meter(w, m)}</div>`;
+	// A ring carries its own figure, so the cell is the ring with the reset beside it.
+	const cell = (w) => `<div class="gj-u-cell" ${win(w)}>${m === 'ring' ? '' : num(w)}${reset(w, 2)}${meter(w, m)}</div>`;
 	// The windows' names stand once, over the first account. Every row carries them and the sheet shows the first
 	// row's, so they stay with whichever account is first.
 	const head = `<div class="gj-ut-head"><span></span>${codes.map((c) => `<em>${c}</em>`).join('')}</div>`;
@@ -57,7 +58,7 @@ function table(view, { meter: m }) {
 	return view.accounts.map(row).join('');
 }
 
-/** Bands: one band per account, its windows stacked the full width. Read one account at a time. */
+/** Bands: one band per account, its windows stacked the full width. Read one account at a time. A ring here is a small dial before the figure. */
 function bands(view, { meter: m }) {
 	const line = (w) => `<div class="gj-ub-win" ${win(w)}${w.scoped && !hot(w.level) ? ' data-d="2"' : ''}><em>${w.code}</em>${meter(w, m)}${num(w)}${reset(w, 2)}</div>`;
 	return view.accounts.map((a) => acc(a, 'gj-ub-acc', who(a) + a.windows.map(line).join('') + extra(notes(a)))).join('');
@@ -73,23 +74,24 @@ function lead(view, { meter: m }) {
 			a,
 			'gj-ul-acc',
 			who(a) +
-				`<div class="gj-ul-n" ${win(t)}>${num(t, 'gj-u-big')}</div>` +
+				// With rings the large figure is the ring itself, and there is no bar under it.
+				`<div class="gj-ul-n" ${win(t)}>${m === 'ring' ? meter(t, 'ring') : num(t, 'gj-u-big')}</div>` +
 				`<div class="gj-ul-of" ${win(t)}><em>${t.code}</em>${reset(t)}</div>` +
-				`<div class="gj-ul-bar" ${win(t)}>${meter(t, m)}</div>` +
+				(m === 'ring' ? '' : `<div class="gj-ul-bar" ${win(t)}>${meter(t, m)}</div>`) +
 				extra(rest.map((w) => chip(w)).join('') + notes(a, ['reset', 'reset-scoped'])),
 		);
 	};
 	return [...view.accounts].sort((x, y) => rank(y) - rank(x)).map(one).join('');
 }
 
-/** Columns: accounts across, windows down. Uses height; best with three accounts. With rings it is the dials. */
+/** Columns: accounts across, windows down. Uses height; best with three accounts. With rings the figure is inside the ring. */
 function columns(view, { meter: m }) {
 	const cell = (w) => `<div class="gj-uc-win" ${win(w)}><em>${w.code}</em>${reset(w)}${m === 'ring' ? meter(w, 'ring') : num(w) + meter(w, m)}</div>`;
 	return view.accounts.map((a) => acc(a, 'gj-uc-acc', who(a) + a.main.map(cell).join('') + extra(a.scoped.map((w) => chip(w, hot(w.level))).join('') + notes(a, ['reset', 'reset-scoped'])))).join('');
 }
 
 /**
- * `surfaces`: where it is offered. `meter`: a layout that brings its own. `why`: the reason to pick it.
+ * `surfaces`: where it is offered. `why`: the reason to pick it.
  * `build`: how Glance (RemoteViews: rows, columns, boxes, text, images) draws it as a widget.
  */
 export const LAYOUTS = [
@@ -113,11 +115,6 @@ export const LAYOUTS = [
 		why: 'Accounts across, windows down: three accounts side by side with large numbers. Uses the height of 3 or 4 launcher rows; a fourth account starts a second row.',
 		build: 'A Row of Columns with defaultWeight. No bitmap.',
 	},
-	{
-		id: 'dials', name: 'Dials', draw: columns, meter: 'ring', surfaces: ['widget'],
-		why: 'Columns with a ring per window, the number inside: reads as gauges from across the room, at the cost of the reset times’ room.',
-		build: 'No bitmap, though Glance’s own ring only spins. The ring is a classic ProgressBar with a ring drawable that fills by level (shape ring, useLevel), brought in through AndroidRemoteViews; its colour set from code on Android 12 and up. The pace tick is a vector drawable in steps (one per 5 %) laid over it, the number a Text on top. To try on a device first.',
-	},
 ];
 
 /** What Glance cannot do that the drawings here do, and what each becomes. Checked against the Glance reference. */
@@ -136,25 +133,28 @@ const layoutOf = (id, surface) => layoutsFor(surface).find((l) => l.id === id) ?
 export const METER_BUILD = {
 	bar: 'Bar: two Boxes, the fill’s width in dp worked out from the widget’s size (SizeMode.Exact, LocalSize); the pace tick is a third Box 2 dp wide. Rounded ends need Android 12. LinearProgressIndicator is the fallback: square, and no tick.',
 	pips: 'Segments: ten Boxes with defaultWeight, lit up to the percent, and a mark under the segment even use has reached. No size to work out, no bitmap.',
-	ring: 'A ring (the dials) is a classic ProgressBar with a ring drawable that fills by level, inside the widget through AndroidRemoteViews; Glance’s own circular indicator only spins. The pace tick is a vector drawable in steps. No bitmap.',
+	ring: 'Ring: a classic ProgressBar with a ring drawable that fills by level (shape ring, useLevel), brought in through AndroidRemoteViews, its colour set from code on Android 12 and up; Glance’s own circular indicator only spins. The pace tick is a vector drawable in steps (one per 5 %) laid over it, the number a Text on top. No bitmap. To try on a device first.',
 };
 
 // The surfaces --------------------------------------------------------------------------------------------
 
+// Detail as a choice: sparse (1) or full (3). Auto takes it from the surface and its density; 2 (with resets) is
+// a step only auto lands on, when a widget has room for the reset times and not for the rest.
+const CHOSEN = { sparse: 1, full: 3 };
 const DETAIL = { dock: { roomy: 3, tight: 1 }, widget: { roomy: 3, tight: 3 } };
 
 function attrs(surface, l, view, { density, detail, meter: m }) {
-	const d = detail && detail !== 'auto' ? Number(detail) : DETAIL[surface][density];
-	return `data-surface="${surface}" data-layout="${l.id}" data-udensity="${density}" data-detail="${d}"${detail && detail !== 'auto' ? '' : ' data-detail-auto'} data-meter="${l.meter ?? m}"${view.old ? ' data-old' : ''}`;
+	const d = CHOSEN[detail] ?? DETAIL[surface][density];
+	return `data-surface="${surface}" data-layout="${l.id}" data-udensity="${density}" data-detail="${d}"${CHOSEN[detail] ? '' : ' data-detail-auto'} data-meter="${m}"${view.old ? ' data-old' : ''}`;
 }
 
 const body = (l, view, m) =>
-	`<div class="gj-u-body" data-layout="${l.id}"${view.accounts.length > 3 ? ' data-wrap' : ''} style="--n:${Math.min(view.accounts.length, 3)}">${l.draw(view, { meter: l.meter ?? m })}</div>`;
+	`<div class="gj-u-body" data-layout="${l.id}"${view.accounts.length > 3 ? ' data-wrap' : ''} style="--n:${Math.min(view.accounts.length, 3)}">${l.draw(view, { meter: m })}</div>`;
 const readAt = (view) => (view.old ? `<small data-old>${icon('wifi-off', 'xs')}read ${view.read} · ${view.link}</small>` : `<small>read ${view.read}</small>`);
 
 /**
- * The open dock at the foot of a side panel. `density`: roomy or tight. `detail`: auto (everything when roomy,
- * the essentials when tight), or 1, 2, 3. `meter`: bar or pips.
+ * The open dock at the foot of a side panel. `density`: roomy or tight. `detail`: auto (full when roomy,
+ * sparse when tight), sparse or full. `meter`: bar, pips or ring.
  */
 export function usageDockOpen(layout, view, { density = 'roomy', detail = 'auto', meter: m = 'bar' } = {}) {
 	const l = layoutOf(layout, 'dock');
