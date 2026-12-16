@@ -26,11 +26,11 @@ class HerdrProtocolTest {
     }
 
     private val fullTerm = """{"addr":"mac/t7","machine":"mac","name":"review","title":"✳ Review","agent":"claude-code",
-        "isAgent":true,"cwd":"/Users/lasse/code/x","where":"x / review","parent":"t1","spaceId":"s1","tabId":"tab2",
+        "isAgent":true,"cwd":"/Users/user/code/x","where":"x / review","parent":"t1","spaceId":"s1","tabId":"tab2",
         "status":{"state":"blocked","kind":"permission","msg":"approve Bash: rm -rf build"},"attention":"blocked",
         "turn":4,"seenTurn":3,"pinned":true,"statusAt":"2026-12-12T14:00:00.000Z","lineId":"hc:mac/t7",
         "session":"claude-code","size":{"cols":120,"rows":40}}"""
-    private val shell = """{"addr":"t9","machine":"lasse-x1","isAgent":false,"cwd":"/home/lasse","attention":"idle","turn":0,"pinned":false}"""
+    private val shell = """{"addr":"t9","machine":"laptop","isAgent":false,"cwd":"/home/user","attention":"idle","turn":0,"pinned":false}"""
 
     @Test
     fun `hello and welcome features`() {
@@ -46,7 +46,7 @@ class HerdrProtocolTest {
             "mediaPlan":{"kind":"webrtc","dataChannels":["oai-events"]},"limits":{"linkGraceMs":30000},
             "snapshot":{"lines":[],"calls":[]},"features":["$long"]}""")
         }
-        val welcome = """{"v":1,"t":"welcome","protocol":1,"host":{"id":"h","name":"lasse-x1","version":"0"},
+        val welcome = """{"v":1,"t":"welcome","protocol":1,"host":{"id":"h","name":"laptop","version":"0"},
             "mediaPlan":{"kind":"webrtc","dataChannels":["oai-events"]},"limits":{"linkGraceMs":30000},
             "snapshot":{"lines":[],"calls":[]},"features":["workspace","term","something-new"]}"""
         assertRoundTripHost(welcome)
@@ -58,8 +58,8 @@ class HerdrProtocolTest {
     @Test
     fun `workspace with every field and a minimal shell`() {
         val text = """{"v":1,"t":"workspace","rev":3,
-            "machines":[{"name":"lasse-x1","state":"local"},{"name":"mac","state":"connected"},{"name":"oma","state":"unreachable","why":"no route"}],
-            "spaces":[{"id":"s1","name":"hvelv","folder":"/home/lasse/hvelv","tabs":[{"id":"tab1","name":"","terminals":["t1","mac/t7"]}]}],
+            "machines":[{"name":"laptop","state":"local"},{"name":"mac","state":"connected"},{"name":"desktop","state":"unreachable","why":"no route"}],
+            "spaces":[{"id":"s1","name":"vault","folder":"/home/user/vault","tabs":[{"id":"tab1","name":"","terminals":["t1","mac/t7"]}]}],
             "terms":[$fullTerm,$shell]}"""
         assertRoundTripHost(text)
         val ws = host(text) as HostMessage.Workspace
@@ -76,7 +76,7 @@ class HerdrProtocolTest {
     @Test
     fun `workspace patch and sync`() {
         assertRoundTripHost("""{"v":1,"t":"workspace.patch","rev":4,"terms":[$shell],"removed":["t3"]}""")
-        assertRoundTripHost("""{"v":1,"t":"workspace.patch","rev":5,"machines":[{"name":"oma","state":"connected"}],"spaces":[]}""")
+        assertRoundTripHost("""{"v":1,"t":"workspace.patch","rev":5,"machines":[{"name":"desktop","state":"connected"}],"spaces":[]}""")
         assertRoundTripHost("""{"v":1,"t":"workspace.patch","rev":6}""")
         assertRoundTripClient("""{"v":1,"t":"workspace.sync"}""")
     }

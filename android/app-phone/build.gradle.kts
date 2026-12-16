@@ -230,11 +230,11 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-service:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
-    // Økt (spec 05, 6.5): Markdown with Material 3 colours and highlighted code fences.
+    // The native view (spec 05, 6.5): Markdown with Material 3 colours and highlighted code fences.
     implementation("com.mikepenz:multiplatform-markdown-renderer-android:0.46.0")
     implementation("com.mikepenz:multiplatform-markdown-renderer-m3-android:0.46.0")
     implementation("com.mikepenz:multiplatform-markdown-renderer-code-android:0.46.0")
-    // Links in Økt open in Custom Tabs; Godkjenn/Avslå from a notification runs as a WorkManager job.
+    // Links in the native view open in Custom Tabs; Godkjenn/Avslå from a notification runs as a WorkManager job.
     implementation("androidx.browser:browser:1.10.0")
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     // The hybrid preview (design 07, F0): apps/ui from the APK's assets through WebViewAssetLoader.

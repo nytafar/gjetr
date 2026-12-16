@@ -82,9 +82,9 @@ data class ClientState(
     val hostFeatures: List<String> = emptyList(),
     /** The workspace (spec 04, 4.2) once the host has sent it; null without the `workspace` feature. */
     val workspace: WorkspaceView? = null,
-    /** The host's «Krev trykk for godkjenning» (`host.settings`); null until the host has said. */
+    /** The host's "Require a tap to approve" (`host.settings`); null until the host has said. */
     val requireTap: Boolean? = null,
-    /** The host's «Parker samtalen etter» in seconds, 0 = never (design 06); null from a host that does not park. */
+    /** The host's "Park the call after" in seconds, 0 = never (design 06); null from a host that does not park. */
     val parkAfterSec: Int? = null,
 )
 
@@ -162,7 +162,7 @@ class CallClient(
         }
     }, clock, newId)
 
-    /** Økt on this client's link (spec 05, 4.5-4.6). */
+    /** The native view on this client's link (spec 05, 4.5-4.6). */
     val sessions: Sessions = Sessions(this.scope, object : Sessions.Port {
         override val ready: Boolean get() = this@CallClient.ready
         override val enabled: Boolean get() = Feature.SESSION.wire in state.value.hostFeatures
@@ -455,7 +455,7 @@ class CallClient(
     /**
      * Brings the voice back on a parked call (design 06): a new peer, its offer in `call.resume`. Does
      * nothing unless the call is parked, off hold and the host is here. [why]: speech (the phone heard
-     * Lasse start to talk), tap (strip, notification), wake (the host has something to say).
+     * The user start to talk), tap (strip, notification), wake (the host has something to say).
      *
      * Returns whether `call.resume` went to the host. An offer that fails or never finishes gathering
      * parks the call again (the peer goes, the call stays, `lastError` says resume-failed): parking
@@ -567,7 +567,7 @@ class CallClient(
         (request(timeoutMs) { ClientMessage.LineHistory(it, lineId, limit) } as HostMessage.LineHistory).items
 
     /**
-     * Tells the host Lasse has read these results (`line.heard`). Send it once they are on screen.
+     * Tells the host the user has read these results (`line.heard`). Send it once they are on screen.
      * `unheard` on the line changes with the host's next `lines`, not here.
      */
     suspend fun markHeard(lineId: String, delegationIds: List<String>) = scope.async {
@@ -656,12 +656,12 @@ class CallClient(
     suspend fun claudeHook(machine: String?, action: HookAction, timeoutMs: Long = 30_000): HostMessage.ClaudeHookState =
         request(timeoutMs) { ClientMessage.ClaudeHook(it, machine, action) } as HostMessage.ClaudeHookState
 
-    /** Sets «Krev trykk for godkjenning» on the host. The host's `host.settings` updates [ClientState.requireTap]. */
+    /** Sets "Require a tap to approve" on the host. The host's `host.settings` updates [ClientState.requireTap]. */
     suspend fun setRequireTap(on: Boolean, timeoutMs: Long = REQUEST_TIMEOUT_MS) {
         request(timeoutMs) { ClientMessage.HostSetting(it, requireTap = on) }
     }
 
-    /** Sets «Parker samtalen etter» on the host (design 06); 0 = never. The host's `host.settings` updates [ClientState.parkAfterSec]. */
+    /** Sets "Park the call after" on the host (design 06); 0 = never. The host's `host.settings` updates [ClientState.parkAfterSec]. */
     suspend fun setParkAfter(seconds: Int, timeoutMs: Long = REQUEST_TIMEOUT_MS) {
         request(timeoutMs) { ClientMessage.HostSetting(it, parkAfterSec = seconds) }
     }

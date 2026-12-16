@@ -1,5 +1,5 @@
 // Design 06, the phone's side of parking, as pure logic: voice activity on the parked mic, the few
-// seconds kept from before Lasse started to talk, and the feed that plays them into the new WebRTC
+// seconds kept from before the user started to talk, and the feed that plays them into the new WebRTC
 // session's mic track and then catches up with the live mic. The Android parts (AudioRecord, the
 // WebRTC audio callback, tones on the call's route) are thin adapters in :android-call and :app-phone.
 //
@@ -59,7 +59,7 @@ class Frame(val samples: ShortArray, val rate: Int, val levelDb: Double, val voi
 /**
  * Thresholds of the parked mic's voice detector. Energy against an adaptive noise floor: cheap enough
  * to run for an hour on a phone, and the cost of a false start is small (the voice comes back, hears
- * nothing, and the call parks again), while a missed start costs Lasse his first words.
+ * nothing, and the call parks again), while a missed start costs the user their first words.
  *
  * @param startMarginDb a frame this far above the floor counts toward a start.
  * @param voicedMarginDb a frame this far above the floor counts as speech for the lookback and the
@@ -271,7 +271,7 @@ enum class ParkCue { PARK_TONE, LISTEN_TONE, MIC_ON, MIC_OFF }
 /**
  * Turns the call's views into cues: the park tone on parking, the listening tone when the voice is
  * connected again after a resume, and the parked mic on while parked and neither muted nor held. No
- * listening tone after a resume by speech: Lasse is already talking, and the tone would be in what
+ * listening tone after a resume by speech: The user is already talking, and the tone would be in what
  * the voice hears.
  */
 class ParkCues {
@@ -281,12 +281,12 @@ class ParkCues {
     private var mic = false
     @Volatile private var bySpeech = false
 
-    /** The parked mic heard Lasse start to talk (any thread). */
+    /** The parked mic heard the user start to talk (any thread). */
     fun speech() {
         bySpeech = true
     }
 
-    /** That start did not bring the voice back (the resume was not sent): the next resume is not his. */
+    /** That start did not bring the voice back (the resume was not sent): the next resume is not theirs. */
     fun speechDropped() {
         bySpeech = false
     }

@@ -1,7 +1,7 @@
 // What the phone's two drawers list (spec 04, ch. 2), computed from ClientState so it is tested on the
 // JVM and the watch could use it. The agent order is the Gjetr plugin's (`STATUS_ORDER`,
 // views/rowModel.ts:44-51: blocked, done, working, idle) with its "recent" within a group; the tree is
-// machines → spaces → tabs → terminals in the document's order, then «Utenfor rom».
+// machines → spaces → tabs → terminals in the document's order, then "Outside spaces".
 package no.nyta.gjetrlive.core
 
 import java.time.OffsetDateTime
@@ -99,7 +99,7 @@ object AgentList {
         return cos + pinned.sortedWith(order) + rest.sortedWith(order)
     }
 
-    /** How many agents wait for Lasse («2 venter»). */
+    /** How many agents wait for the user ("2 waiting"). */
     fun waiting(rows: List<AgentRow>): Int = rows.count { !it.isCos && it.attention == TermAttention.BLOCKED }
 }
 
@@ -142,7 +142,7 @@ object WorkspaceTrees {
         return WorkspaceTree(view.machines, spaces, outside)
     }
 
-    /** The machine chips after «Alle»: the workspace's machines in its order. */
+    /** The machine chips after "All": the workspace's machines in its order. */
     fun machineNames(view: WorkspaceView): List<String> =
         (view.machines.map { it.name } + view.terms.map { it.machine }).distinct()
 }

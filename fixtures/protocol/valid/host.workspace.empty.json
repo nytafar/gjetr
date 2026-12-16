@@ -4,7 +4,7 @@
   "rev": 0,
   "machines": [
     {
-      "name": "oma",
+      "name": "desktop",
       "state": "local"
     }
   ],

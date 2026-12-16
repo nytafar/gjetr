@@ -83,7 +83,7 @@
       ],
       "enabled": true,
       "confirm": {
-        "full-access": "Full tilgang lar Codex kjøre alt uten å spørre. Slå på?"
+        "full-access": "Full access lets Codex run anything without asking. Turn it on?"
       }
     },
     "context": {

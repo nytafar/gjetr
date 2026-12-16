@@ -26,7 +26,7 @@ export const SPACE_LABEL = 'herdr.space';
 export const MIN_CODEX_VERSION = '0.172.0';
 export const TESTED_CODEX_VERSIONS = ['0.172.0', '0.174.0'];
 export const MAX_SOCKET_PATH_BYTES = 99;
-export const NOT_CONFIRMED = 'Codex bekreftet ikke den nye tråden. Ingenting ble startet.';
+export const NOT_CONFIRMED = 'Codex did not confirm the new thread. Nothing was started.';
 
 export interface ManagedBinding {
 	bindingId: string;
@@ -123,19 +123,19 @@ export function compareVersions(a: string, b: string): number {
 
 export function parsePreflight(stdout: string): Preflight {
 	const lines = stdout.split('\n').map((l) => l.trim()).filter(Boolean);
-	if (lines.at(-1) !== 'ok') return { ok: false, reason: 'Sjekken på maskinen ble ikke ferdig.' };
+	if (lines.at(-1) !== 'ok') return { ok: false, reason: 'The check on the machine did not finish.' };
 	const f = new Map(lines.slice(0, -1).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)] as const));
 	const os = f.get('os') ?? '';
-	if (os !== 'Linux' && os !== 'Darwin') return { ok: false, reason: `Codex (managed) trenger Linux eller macOS, og dette er ${os || 'ukjent'}.` };
+	if (os !== 'Linux' && os !== 'Darwin') return { ok: false, reason: `Codex (managed) needs Linux or macOS, and this is ${os || 'unknown'}.` };
 	const codex = f.get('bin') ?? '';
-	if (!codex.startsWith('/')) return { ok: false, reason: 'Fant ikke codex på maskinen.' };
+	if (!codex.startsWith('/')) return { ok: false, reason: 'Could not find codex on the machine.' };
 	const version = /(\d+\.\d+\.\d+)/.exec(f.get('ver') ?? '')?.[1];
-	if (!version) return { ok: false, reason: `${codex} sa ikke hvilken versjon den er.` };
-	if (compareVersions(version, MIN_CODEX_VERSION) < 0) return { ok: false, reason: `Codex ${version} er eldre enn ${MIN_CODEX_VERSION}.` };
-	if (f.get('listen') !== '1') return { ok: false, reason: `Codex ${version} kan ikke lytte på en Unix-socket.` };
-	if (f.get('remote') !== '1') return { ok: false, reason: `Codex ${version} kan ikke åpne en fjernøkt i TUI-en.` };
+	if (!version) return { ok: false, reason: `${codex} did not say which version it is.` };
+	if (compareVersions(version, MIN_CODEX_VERSION) < 0) return { ok: false, reason: `Codex ${version} is older than ${MIN_CODEX_VERSION}.` };
+	if (f.get('listen') !== '1') return { ok: false, reason: `Codex ${version} cannot listen on a Unix socket.` };
+	if (f.get('remote') !== '1') return { ok: false, reason: `Codex ${version} cannot open a remote session in its TUI.` };
 	const dir = (f.get('dir') ?? '').replace(/\/+$/, '');
-	if (!dir.startsWith('/')) return { ok: false, reason: 'Socketmappa er ikke en absolutt sti.' };
+	if (!dir.startsWith('/')) return { ok: false, reason: 'The socket folder is not an absolute path.' };
 	if (new TextEncoder().encode(`${dir}/00000000-0000-4000-8000-000000000000.1.sock`).length > MAX_SOCKET_PATH_BYTES) return { ok: false, reason: `Socketstien i ${dir} blir for lang.` };
 	return { ok: true, codex, version, dir };
 }

@@ -49,7 +49,8 @@ describe('fake host: parking on the slow line (design 06)', () => {
 		await send({ t: 'call.state', callId: 'c1', media: 'connected' });
 		await advance(1000);
 		const said = of('event').flatMap((e) => (e.event.type === 'transcript' && e.event.role === 'assistant' ? [e.event.text] : []));
-		expect(said).toEqual([`${DEMO_ANSWER_PREFIX}: ${DEMO_UTTERANCE}`]);
+		// The outcome comes first, as a word for the voice to say in its own language.
+		expect(said).toEqual([`Checked. ${DEMO_ANSWER_PREFIX}: ${DEMO_UTTERANCE}`]);
 		// The script ran once: one user utterance, one delegation.
 		expect(of('event').filter((e) => e.event.type === 'transcript' && e.event.role === 'user')).toHaveLength(1);
 		await engine.shutdown();

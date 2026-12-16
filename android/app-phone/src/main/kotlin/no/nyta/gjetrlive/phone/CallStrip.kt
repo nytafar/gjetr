@@ -5,7 +5,7 @@
 // with the status bar's inset consumed, so the top field moves down rather than being covered.
 //
 // Without a call it is narrow: the line in the middle (or CoS) · Ring (long press picks the line) ·
-// «N venter». In a call: line · time · mute · hold · audio route · hang up, and one line of captions;
+// "N waiting". In a call: line · time · mute · hold · audio route · hang up, and one line of captions;
 // a tap opens the full call screen.
 package no.nyta.gjetrlive.phone
 

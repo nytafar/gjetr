@@ -44,7 +44,7 @@ object LineOrder {
         LineSort.RECENT -> newestFirst.then(byTitle)
     }
 
-    /** The machines among the unpinned lines, sorted; the filter chips after «Alle». */
+    /** The machines among the unpinned lines, sorted; the filter chips after "All". */
     fun machines(lines: List<LineInfo>): List<String> =
         lines.filterNot(::isPinned).mapNotNull { it.machine?.takeIf(String::isNotBlank) }.distinct().sortedBy { it.lowercase() }
 

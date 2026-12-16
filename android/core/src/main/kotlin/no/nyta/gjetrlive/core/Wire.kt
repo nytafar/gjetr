@@ -81,7 +81,7 @@ sealed interface Earlier {
     }
     data object Unknown : Earlier
 
-    /** Whether «Last eldre turer» has anything to fetch. */
+    /** Whether "Load earlier turns" has anything to fetch. */
     val more: Boolean get() = this is Unknown || (this is Count && n > 0)
 
     object Serializer : KSerializer<Earlier> {

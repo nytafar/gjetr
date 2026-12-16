@@ -69,7 +69,7 @@ class PhoneGraph(private val app: Application) {
     /** Why the last dial didn't start, for the UI. */
     val dialError = MutableStateFlow<String?>(null)
 
-    /** What Økt remembers across the middle's changes (folds, drafts, reading place, tab). */
+    /** What the native view remembers across the middle's changes (folds, drafts, reading place, tab). */
     val okt = no.nyta.gjetrlive.phone.session.SessionMemory()
 
     /** The phone's own choices (filter, sort, assistant gesture). */

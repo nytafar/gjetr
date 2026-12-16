@@ -38,12 +38,12 @@ echo '{"started":true,"wait":{"status":"done"}}'
 describe('realHcCli send', () => {
 	it('sends again without --if when the session is done', async () => {
 		const hc = fakeHc({ kind: 'status_mismatch', message: 't1qb is done, not idle' });
-		expect(await realHcCli(hc.bin).send('t1qb', 'hei', { timeoutS: 5 })).toEqual({ started: true, wait: { status: 'done' } });
-		expect(hc.calls()).toEqual(['send --if idle --wait --timeout 5 t1qb hei --json', 'send --wait --timeout 5 t1qb hei --json']);
+		expect(await realHcCli(hc.bin).send('t1qb', 'hello', { timeoutS: 5 })).toEqual({ started: true, wait: { status: 'done' } });
+		expect(hc.calls()).toEqual(['send --if idle --wait --timeout 5 t1qb hello --json', 'send --wait --timeout 5 t1qb hello --json']);
 	});
 	it('does not type into a working session', async () => {
 		const hc = fakeHc({ kind: 'status_mismatch', message: 't1qb is working, not idle' });
-		expect(await realHcCli(hc.bin).send('t1qb', 'hei', { timeoutS: 5 })).toEqual({ started: false, status: 'working' });
+		expect(await realHcCli(hc.bin).send('t1qb', 'hello', { timeoutS: 5 })).toEqual({ started: false, status: 'working' });
 		expect(hc.calls()).toHaveLength(1);
 	});
 });

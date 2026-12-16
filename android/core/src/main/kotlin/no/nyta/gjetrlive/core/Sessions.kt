@@ -1,4 +1,4 @@
-// Økt over the host link (spec 05, 4.5-4.6 and 6.2): the phone's SessionClient.
+// The native view over the host link (spec 05, 4.5-4.6 and 6.2): the phone's SessionClient.
 //
 //  - `session.open` → `session.snapshot{reqId}`; then `session.patch` by rev. A rev hole sends
 //    `session.open` again; patches until the new snapshot are ignored.
@@ -6,8 +6,8 @@
 //  - A rotation (`/clear`, `--resume`) is an unasked snapshot with `replaces` = the old key: the handle
 //    switches and counts the rotation, so the UI clears its fold memory.
 //  - The phone holds the session in the middle plus the last one for 30 s (spec 05, 4.6), at most 4.
-//  - Prompts show a local «Sender…» row until the host acks (the host's rows take over, U98); a failed
-//    send keeps the row with its error, and «Prøv igjen» sends the same promptId (idempotent, U100).
+//  - Prompts show a local "Sending…" row until the host acks (the host's rows take over, U98); a failed
+//    send keeps the row with its error, and "Retry" sends the same promptId (idempotent, U100).
 //
 // All state is touched on the owner's single-threaded scope; the handle's methods hop onto it.
 package no.nyta.gjetrlive.core
@@ -244,7 +244,7 @@ class Sessions internal constructor(private val scope: CoroutineScope, private v
          * is proof of receipt, and the fake host's scripted cases send only the row).
          */
         suspend fun prompt(text: String, whenTo: PromptWhen, promptId: String = port.newId()) {
-            val key = scope.async { key }.await() ?: throw RequestException("not-open", "Økta er ikke åpen")
+            val key = scope.async { key }.await() ?: throw RequestException("not-open", "The session is not open")
             val row = !text.trimStart().startsWith("/") // U99: commands get no pending row
             if (row) set { copy(local = local.filter { it.promptId != promptId } + LocalPrompt(promptId, text, whenTo)) }
             try {
@@ -332,7 +332,7 @@ class Sessions internal constructor(private val scope: CoroutineScope, private v
         }
 
         private suspend fun requireKey(): String =
-            scope.async { key }.await() ?: throw RequestException("not-open", "Økta er ikke åpen")
+            scope.async { key }.await() ?: throw RequestException("not-open", "The session is not open")
 
         /** The UI stops showing it; it stays open [LINGER_MS] (or closes now with [linger] false). */
         fun release(linger: Boolean = true) {

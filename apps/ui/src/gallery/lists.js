@@ -21,7 +21,7 @@ const isLive = query.get('live') === '1';
 /** The gallery's stand-in for the app's `panel`: the pin it offers, and a call to the Chief of Staff on its spot. */
 const GALLERY_PANEL = {
 	pin: query.get('pin') === 'dock' || query.get('pin') === 'undock' ? query.get('pin') : null,
-	voice: query.get('call') ? { lineId: 'cos', state: 'speaking', time: '3:12', elsewhere: true, caption: { you: false, text: 'Sendt. «design round 2» har fått beskjeden og jobber med tastelinja nå.' } } : null,
+	voice: query.get('call') ? { lineId: 'cos', state: 'speaking', time: '3:12', elsewhere: true, caption: { you: false, text: 'Sent. "design round 2" got the message and is working on the key rail now.' } } : null,
 };
 const panelOf = (live) => (live ? live.panel ?? { pin: null, voice: null } : GALLERY_PANEL);
 

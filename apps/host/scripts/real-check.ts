@@ -1,5 +1,5 @@
 // Design 05 phase 2, the check against a real `serve` (not part of the gate). Starts its own
-// throwaway agents in temp folders, opens Økt on them over a device link and prints what came:
+// throwaway agents in temp folders, opens the native view on them over a device link and prints what came:
 //   node apps/host/scripts/real-check.ts <port> <stateDir> <codexDir> <claudeDir> [codex|claude|all]
 // Run the host with GJETR_LIVE_STATE_DIR=<stateDir> and GJETR_LIVE_SESSION_ONLY=<codexDir>:<claudeDir>.
 import { execFileSync } from 'node:child_process';
@@ -147,7 +147,7 @@ async function codexCheck(): Promise<void> {
 	const count = () => (existsSync(join(codexDir, 'count.txt')) ? readFileSync(join(codexDir, 'count.txt'), 'utf8').split('\n').filter(Boolean).length : 0);
 	say(`count.txt lines after one approval: ${count()}`);
 
-	say('=== «Krev trykk for godkjenning» on ===');
+	say('=== "Require a tap to approve" on ===');
 	phone.send({ t: 'host.setting', reqId: 'h1', requireTap: true });
 	await phone.until((m) => m.t === 'host.settings' && m.requireTap, 10_000, 'host.settings on');
 	await approval('p3');

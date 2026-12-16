@@ -77,7 +77,7 @@ export class ThreadConversation {
 		try {
 			as = await this.#o.connect(this.#o.sock);
 		} catch (e) {
-			return this.#lost(epoch, `App Server svarer ikke: ${e instanceof Error ? e.message : String(e)}`);
+			return this.#lost(epoch, `The App Server does not answer: ${e instanceof Error ? e.message : String(e)}`);
 		}
 		if (this.#closed || epoch !== this.#epoch) return this.#let(as);
 		this.#unhook();
@@ -169,7 +169,7 @@ export class ThreadConversation {
 
 	/** A request to the thread's server on the current link. */
 	request<T>(method: string, params: Record<string, unknown>, timeoutMs = 15_000): Promise<T> {
-		if (!this.#as) return Promise.reject(new Error('App Server er ikke koblet til'));
+		if (!this.#as) return Promise.reject(new Error('The App Server is not connected'));
 		return this.#as.request<T>(method, { threadId: this.#o.threadId, ...params }, { timeoutMs });
 	}
 

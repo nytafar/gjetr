@@ -169,7 +169,7 @@ export const ECHO_LINES: LineInfo[] = [
 	{ id: 'echo', kind: 'test', title: 'Echo', state: 'idle', unheard: 0 },
 ];
 
-/** Answers every delegation with "Du sa: <text>" after an optional delay, with `outcome` if given. */
+/** Answers every delegation with "You said: <text>" after an optional delay, with `outcome` if given. */
 export function echoTargets(opts: { lines?: LineInfo[]; clock?: Clock; delayMs?: number; prefix?: string; outcome?: DelegationOutcome } = {}): Targets {
 	const lines = opts.lines ?? ECHO_LINES;
 	const started = new Set<string>();
@@ -185,7 +185,7 @@ export function echoTargets(opts: { lines?: LineInfo[]; clock?: Clock; delayMs?:
 			started.add(req.id);
 			q.push({ type: 'accepted' });
 			const answer = () => {
-				q.push({ type: 'result', text: `${opts.prefix ?? 'Du sa'}: ${req.text}`, status: 'ok', final: true, ...(opts.outcome ? { outcome: opts.outcome } : {}) });
+				q.push({ type: 'result', text: `${opts.prefix ?? 'You said'}: ${req.text}`, status: 'ok', final: true, ...(opts.outcome ? { outcome: opts.outcome } : {}) });
 				q.end();
 			};
 			if (opts.clock && opts.delayMs) opts.clock.after(opts.delayMs, answer);

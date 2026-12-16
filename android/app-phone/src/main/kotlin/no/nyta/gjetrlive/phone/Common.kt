@@ -135,7 +135,7 @@ fun callStatus(call: CallView, title: String = call.lineId): String = when {
 /** Parked or on the way back: the time since connecting says nothing then. */
 val CallView.parked: Boolean get() = phase == CallPhase.PARKED || phase == CallPhase.RESUMING
 
-/** The state tag of a line. «Venter» stands out: it needs Lasse. */
+/** The state tag of a line. "Needs you" stands out: it needs the user. */
 @Composable
 fun ActivityBadge(line: LineInfo) {
     val activity = LineOrder.effectiveActivity(line)

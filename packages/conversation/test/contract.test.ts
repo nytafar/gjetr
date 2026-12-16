@@ -158,12 +158,12 @@ describe('codex specifics', () => {
 		codexReducer.reduce(s, [
 			ev('snapshot', { thread: { id: 'th', turns: [] } }),
 			ev('notification', { method: 'turn/started', params: { threadId: 'th', turn: { id: 'tu', status: 'inProgress', items: [], startedAt: 1 } } }),
-			ev('notification', { method: 'item/started', params: { threadId: 'th', turnId: 'tu', item: { type: 'userMessage', id: 'u', clientId: 'gjetr:h:p1', content: [{ type: 'text', text: '<realtime_delegation><input>kjør testene</input></realtime_delegation>' }] } } }),
+			ev('notification', { method: 'item/started', params: { threadId: 'th', turnId: 'tu', item: { type: 'userMessage', id: 'u', clientId: 'gjetr:h:p1', content: [{ type: 'text', text: '<realtime_delegation><input>run the tests</input></realtime_delegation>' }] } } }),
 			ev('notification', { method: 'item/started', params: { threadId: 'th', turnId: 'tu', item: { type: 'commandExecution', id: 'c', command: 'npm test', status: 'inProgress' } } }),
 			ev('request', { id: 0, method: 'item/commandExecution/requestApproval', params: { threadId: 'th', turnId: 'tu', itemId: 'c', command: 'npm test', availableDecisions: ['accept', 'cancel'] } }),
 		]);
 		let t = project(s, 'all', { waitingCallId: 'c' })[0]!;
-		expect(t.prompt).toEqual({ text: 'kjør testene', spoken: true });
+		expect(t.prompt).toEqual({ text: 'run the tests', spoken: true });
 		expect(t.items[0]).toMatchObject({ t: 'tools', state: 'waiting', calls: [{ id: 'c', status: 'pending' }] });
 		expect(s.codex.landed.has('gjetr:h:p1')).toBe(true);
 		codexReducer.reduce(s, [ev('resolved', { method: 'serverRequest/resolved', params: { threadId: 'th', requestId: 0 } })]);

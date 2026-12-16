@@ -18,16 +18,16 @@ import { fakeSessions, sessionTerminals } from './fakeSessions.ts';
 import { herdrFeatures } from './herdr/front.ts';
 import { startHerdr } from './herdr/hub.ts';
 
-export const DEMO_UTTERANCE = 'Hvor mange terminaler kjører?';
-export const DEMO_ANSWER_PREFIX = 'Falsk CoS svarer';
-/** The outcome the fake CoS reports with each answer, as the real one does with its status word. */
+export const DEMO_UTTERANCE = 'How many terminals are running?';
+export const DEMO_ANSWER_PREFIX = 'Fake CoS answers';
+/** The outcome the fake CoS reports with each answer, as the real one does with its outcome tag. */
 export const DEMO_OUTCOME = 'checked';
 export const FAKE_TURN_MS = 20_000;
 /** The slow test line (design 06): long enough to be parked at the shortest setting, short enough for a test. */
-export const SLOW_LINE = { id: 'slow', kind: 'test', title: 'Treg (test)', state: 'idle', unheard: 0 } as const;
+export const SLOW_LINE = { id: 'slow', kind: 'test', title: 'Slow (test)', state: 'idle', unheard: 0 } as const;
 export const FAKE_SLOW_MS = 20_000;
 
-const SESSION = JSON.stringify({ v: 1, session: '00000000-0000-4000-8000-000000000001', transcript: '/home/user/.claude/projects/-home-user-hvelv/00000000-0000-4000-8000-000000000001.jsonl' });
+const SESSION = JSON.stringify({ v: 1, session: '00000000-0000-4000-8000-000000000001', transcript: '/home/user/.claude/projects/-home-user-vault/00000000-0000-4000-8000-000000000001.jsonl' });
 
 /** The fake core's terminals (hc Terminal records). Made up; no real names or paths. */
 export function fakeTerminals(now: number): Array<Record<string, unknown>> {
@@ -35,11 +35,11 @@ export function fakeTerminals(now: number): Array<Record<string, unknown>> {
 	const t = (address: string, o: Record<string, unknown>) => ({ ...base, address, argv: ['/usr/bin/bash'], cwd: '/home/user', state: 'live', labels: {}, status: null, reported: false, turn: 0, title: '', parent: null, status_ms: null, created_ms: now - 3_600_000, cols: 120, rows: 40, name: null, ...o });
 	const claude = (state: string, extra: Record<string, unknown> = {}) => ({ state, app: 'claude-code', ...extra });
 	return [
-		t('t1', { name: 'hvelv-2', argv: ['claude'], cwd: '/home/user/hvelv', title: '✳ Workspace per vault', reported: true, turn: 4, status_ms: now - 120_000, cols: 52, rows: 30,
-			status: claude('blocked', { kind: 'permission', msg: 'approve Bash: npm test' }), labels: { 'herdr.seen': '3', 'herdr.space': 'sp-hvelv', where: 'hvelv / 1', 'obsidian-herdr.session': SESSION } }),
+		t('t1', { name: 'vault-2', argv: ['claude'], cwd: '/home/user/vault', title: '✳ Workspace per vault', reported: true, turn: 4, status_ms: now - 120_000, cols: 52, rows: 30,
+			status: claude('blocked', { kind: 'permission', msg: 'approve Bash: npm test' }), labels: { 'herdr.seen': '3', 'herdr.space': 'sp-vault', where: 'vault / 1', 'obsidian-herdr.session': SESSION } }),
 		t('t2', { name: 'api', argv: ['codex'], cwd: '/home/user/code/api', title: 'codex', reported: true, turn: 7, status_ms: now - 30_000, cols: 52, rows: 30,
-			status: { state: 'working', app: 'codex' }, labels: { 'herdr.seen': '7', where: 'hvelv / review' } }),
-		t('t3', { cwd: '/home/user/hvelv', title: 'user@box:~/hvelv' }),
+			status: { state: 'working', app: 'codex' }, labels: { 'herdr.seen': '7', where: 'vault / review' } }),
+		t('t3', { cwd: '/home/user/vault', title: 'user@box:~/vault' }),
 		t('t4', { name: 'release', argv: ['claude'], cwd: '/home/user/code/gjetr', reported: true, turn: 12, status_ms: now - 600_000,
 			status: claude('done'), labels: { 'herdr.seen': '11', 'herdr.pinned': '1', where: 'gjetr / 1' } }),
 		t('t5', { argv: ['claude'], cwd: '/home/user/notes', reported: true, turn: 2, status_ms: now - 3_000_000, status: claude('idle'), labels: { 'herdr.seen': '2' } }),
@@ -49,7 +49,7 @@ export function fakeTerminals(now: number): Array<Record<string, unknown>> {
 
 export const FAKE_DOC = {
 	spaces: [
-		{ id: 'sp-hvelv', name: 'hvelv', folder: '/home/user/hvelv', tabs: [
+		{ id: 'sp-vault', name: 'vault', folder: '/home/user/vault', tabs: [
 			{ id: 'tb-h1', name: '', root: { id: 'tb-h1', type: 'row', children: [
 				{ id: 'p1', type: 'block', content: { terminal: 't1' } },
 				{ id: 'p2', type: 'block', content: { terminal: 't3' } }] } },
@@ -62,7 +62,7 @@ export const FAKE_DOC = {
 
 export const FAKE_MACHINES = [
 	{ name: 'mac', state: 'connected', target: 'mac', id: 'm-mac', host: 'mac', version: '0.1.21' },
-	{ name: 'rohan', state: 'unreachable', why: 'cannot reach rohan: ssh: connect to host rohan port 22: Connection timed out', target: 'rohan', id: 'm-rohan', host: 'rohan', version: '0.1.20' },
+	{ name: 'studio', state: 'unreachable', why: 'cannot reach studio: ssh: connect to host studio port 22: Connection timed out', target: 'studio', id: 'm-studio', host: 'studio', version: '0.1.20' },
 ];
 
 /** fixtures/terminal/<name>.{bin,json} as paced frames, or none when the files are not there. */

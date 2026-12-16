@@ -11,7 +11,7 @@ class WorkspaceStateTest {
         Term(addr = addr, machine = "x1", isAgent = true, cwd = "/", attention = attention, turn = turn, pinned = false)
 
     private val machines = listOf(Machine("x1", MachineState.LOCAL))
-    private val spaces = listOf(Space("s1", "hvelv", "/h", listOf(Tab("tab1", "", listOf("t1")))))
+    private val spaces = listOf(Space("s1", "vault", "/h", listOf(Tab("tab1", "", listOf("t1")))))
 
     private fun full(rev: Int, vararg terms: Term) = HostMessage.Workspace(rev, machines, spaces, terms.toList())
 
@@ -33,7 +33,7 @@ class WorkspaceStateTest {
     fun `spaces and machines in a patch replace the lists`() {
         val s = WorkspaceState()
         s.apply(full(1, term("t1")))
-        val gone = listOf(Machine("x1", MachineState.LOCAL), Machine("oma", MachineState.UNREACHABLE, "timeout"))
+        val gone = listOf(Machine("x1", MachineState.LOCAL), Machine("desktop", MachineState.UNREACHABLE, "timeout"))
         val v = s.apply(HostMessage.WorkspacePatch(2, spaces = emptyList(), machines = gone)).view!!
         assertEquals(emptyList<Space>(), v.spaces)
         assertEquals(gone, v.machines)

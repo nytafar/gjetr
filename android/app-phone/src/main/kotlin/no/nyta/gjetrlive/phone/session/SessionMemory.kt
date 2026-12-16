@@ -1,6 +1,6 @@
-// What Økt remembers across the middle's changes (spec 05, 6.2-6.3, U41, U53): the reader's fold choices
+// What the native view remembers across the middle's changes (spec 05, 6.2-6.3, U41, U53): the reader's fold choices
 // per session key, the draft, the list's reading place and whether it followed the bottom, and which tab
-// (Økt or Terminal) each agent shows. It lives in the app graph, above Økt ↔ Terminal and the drawers,
+// (The native view or Terminal) each agent shows. It lives in the app graph, above the native view ↔ Terminal and the drawers,
 // so switching back and forth keeps all of it. A rotation of the conversation clears the old key's folds.
 package no.nyta.gjetrlive.phone.session
 
@@ -20,7 +20,7 @@ class SessionMemory {
     private val following = HashMap<String, Boolean>()
     private val tabs = mutableStateMapOf<String, AgentTab>()
 
-    /** The Økt pane's detail for `ui.focus` (top turn, request on screen, following), by address. */
+    /** The the native view pane's detail for `ui.focus` (top turn, request on screen, following), by address. */
     val focus = MutableStateFlow<Map<String, Focus>>(emptyMap())
 
     fun folds(sessionKey: String): SnapshotStateMap<String, Boolean> = folds.getOrPut(sessionKey) { mutableStateMapOf() }
@@ -43,7 +43,7 @@ class SessionMemory {
         following[sessionKey] = value
     }
 
-    /** The tab the reader picked for [addr], or null for the default (Økt when it is offered). */
+    /** The tab the reader picked for [addr], or null for the default (The native view when it is offered). */
     fun tab(addr: String): AgentTab? = tabs[addr]
     fun setTab(addr: String, tab: AgentTab) {
         tabs[addr] = tab

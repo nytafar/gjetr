@@ -63,13 +63,13 @@ class PhoneLogicTest {
         val oslo = ZoneId.of("Europe/Oslo")
         assertEquals("14:05", formatAt("2026-12-12T13:05:46.000Z", oslo, LocalDate.of(2026, 12, 12)))
         assertEquals("11.12. 14:05", formatAt("2026-12-11T13:05:46Z", oslo, LocalDate.of(2026, 12, 12)))
-        assertEquals("nå", formatAt("nå", oslo))
+        assertEquals("now", formatAt("now", oslo))
     }
 
     @Test
     fun `session detail and enum fallback`() {
-        val l = line("a").copy(where = "hvelv / hvelv", machine = "x1", agent = "claude-code")
-        assertEquals("hvelv / hvelv · x1 · claude-code", sessionDetail(l))
+        val l = line("a").copy(where = "vault / vault", machine = "x1", agent = "claude-code")
+        assertEquals("vault / vault · x1 · claude-code", sessionDetail(l))
         assertEquals("", sessionDetail(line("b")))
         assertEquals(LineSort.NAME, enumOr("NAME", LineSort.STATE))
         assertEquals(LineSort.STATE, enumOr("nope", LineSort.STATE))
@@ -77,7 +77,7 @@ class PhoneLogicTest {
     }
 
     @Test
-    fun `cos opens on Meldinger, Økt only from a host with session`() {
+    fun `cos opens on Messages, the native view only from a host with session`() {
         assertEquals(CosTab.MESSAGES, cosTab(sessionFeature = true, picked = null))
         assertEquals(CosTab.SESSION, cosTab(sessionFeature = true, picked = CosTab.SESSION))
         assertEquals(CosTab.MESSAGES, cosTab(sessionFeature = false, picked = CosTab.SESSION))
@@ -86,19 +86,19 @@ class PhoneLogicTest {
     @Test
     fun `cos status shows the queue the host reports, nothing when it says none`() {
         val cos = line("cos", LineKind.COS)
-        assertEquals("2 i kø", cosStatusDetail(cos.copy(subtitle = "2 i kø")))
+        assertEquals("2 queued", cosStatusDetail(cos.copy(subtitle = "2 queued")))
         assertNull(cosStatusDetail(cos))
         assertNull(cosStatusDetail(cos.copy(subtitle = "  ")))
     }
 
     @Test
-    fun `back from a terminal goes to its Økt, the drawer, the previous middle, then home`() {
+    fun `back from a terminal goes to its native view, the drawer, the previous middle, then home`() {
         val t7 = Center.Terminal("t7", "hc:t7")
         val cos = Center.Cos("cos")
         val t2 = Center.Terminal("t2", null)
-        // The agent's Terminal tab goes to its Økt first, when it has one.
+        // The agent's Terminal tab goes to its native view first, when it has one.
         assertEquals(BackStep.ToSession("t7"), backStep(t7, AgentTab.TERMINAL, sessionOffered = true, DrawerSide.AGENTS, listOf(cos), cos))
-        // On Økt (or without one): the drawer it was picked from.
+        // On the native view (or without one): the drawer it was picked from.
         assertEquals(BackStep.Reopen(DrawerSide.AGENTS), backStep(t7, AgentTab.SESSION, true, DrawerSide.AGENTS, listOf(cos), cos))
         assertEquals(BackStep.Reopen(DrawerSide.WORKSPACE), backStep(t7, AgentTab.TERMINAL, sessionOffered = false, DrawerSide.WORKSPACE, emptyList(), cos))
         // Then the previous middle.
@@ -147,9 +147,9 @@ class PhoneLogicTest {
         AgentRow(key, key, null, machine, null, null, pinned = false, isCos = cos, addr = null, lineId = null, agent = null, changedAtMs = null)
 
     @Test fun `the machine filter keeps CoS and that machine's agents`() {
-        val rows = listOf(row("cos", null, cos = true), row("a", "oma"), row("b", "asher"), row("c", null))
+        val rows = listOf(row("cos", null, cos = true), row("a", "desktop"), row("b", "server"), row("c", null))
         assertEquals(rows, agentsOn(rows, null))
-        assertEquals(listOf("cos", "a"), agentsOn(rows, "oma").map { it.key })
+        assertEquals(listOf("cos", "a"), agentsOn(rows, "desktop").map { it.key })
         assertEquals(listOf("cos"), agentsOn(rows, "mac").map { it.key })
     }
 

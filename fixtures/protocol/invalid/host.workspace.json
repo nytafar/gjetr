@@ -4,7 +4,7 @@
   "rev": 7,
   "machines": [
     {
-      "name": "oma",
+      "name": "desktop",
       "state": "local"
     },
     {
@@ -13,15 +13,15 @@
       "why": "cannot reach mac: ssh: connect to host mac port 22: Connection timed out"
     },
     {
-      "name": "rohan",
+      "name": "studio",
       "state": "connected"
     }
   ],
   "spaces": [
     {
-      "id": "sp-hvelv",
-      "name": "hvelv",
-      "folder": "/home/user/hvelv",
+      "id": "sp-vault",
+      "name": "vault",
+      "folder": "/home/user/vault",
       "tabs": [
         {
           "id": "tb-1",
@@ -35,7 +35,7 @@
           "id": "tb-2",
           "name": "review",
           "terminals": [
-            "rohan/t3"
+            "studio/t3"
           ]
         }
       ]
@@ -50,14 +50,14 @@
   "terms": [
     {
       "addr": "t7",
-      "machine": "oma",
-      "name": "hvelv-2",
+      "machine": "desktop",
+      "name": "vault-2",
       "title": "✳ Refactor the parser",
       "agent": "claude-code",
       "isAgent": true,
-      "cwd": "/home/user/hvelv",
-      "where": "hvelv / 1",
-      "spaceId": "sp-hvelv",
+      "cwd": "/home/user/vault",
+      "where": "vault / 1",
+      "spaceId": "sp-vault",
       "tabId": "tb-1",
       "status": {
         "state": "blocked",

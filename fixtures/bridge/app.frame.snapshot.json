@@ -34,7 +34,7 @@
           "session"
         ],
         "enabled": false,
-        "why": "Endres i fase 3"
+        "why": "Not changeable from here yet"
       },
       "effort": {
         "current": {
@@ -60,7 +60,7 @@
           "session"
         ],
         "enabled": false,
-        "why": "Endres i fase 3"
+        "why": "Not changeable from here yet"
       },
       "mode": {
         "current": {
@@ -86,7 +86,7 @@
           "session"
         ],
         "enabled": false,
-        "why": "Endres i fase 3"
+        "why": "Not changeable from here yet"
       },
       "context": {
         "used": 23000,
@@ -256,7 +256,7 @@
         "promptId": "p-4",
         "text": "x",
         "state": "failed",
-        "error": "Codex svarte ikke",
+        "error": "Codex did not answer",
         "at": "2026-12-12T10:02:08.000Z"
       }
     ]

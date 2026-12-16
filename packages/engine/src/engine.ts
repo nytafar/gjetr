@@ -40,6 +40,7 @@ import {
 	type VoiceSession,
 } from './ports.ts';
 import { nearlySame, normaliseRequest } from './same.ts';
+import { DEFAULT_PROMPT_VARS, renderPrompt, type PromptVars } from './prompt.ts';
 import { speakable } from './speakable.ts';
 
 export interface LiveEngine {
@@ -59,8 +60,10 @@ export interface EngineDeps {
 	features?: Features;
 	/** Operational log; never receives utterance text. */
 	report?: (level: 'info' | 'warn' | 'error', msg: string) => void;
-	/** «Parker samtalen etter» as the host stores it now (design 06), in ms; 0 = never. Default: policy.parkAfterMs. */
+	/** `parkAfterSec` as the host stores it now (design 06), in ms; 0 = never. Default: policy.parkAfterMs. */
 	parkAfterMs?: () => number;
+	/** The prompts' `{{user}}` and `{{language}}` as the host's settings say now. Default: the user, English. */
+	promptVars?: () => PromptVars;
 }
 
 interface Conn {
@@ -128,7 +131,7 @@ interface Call {
 	queue: SpeechItem[];
 	/** Requests handed off on this call, by normalised text: a repeat joins the one here. */
 	requests: Map<string, Request>;
-	/** Lasse's utterances so far (a new user transcript item counts one). */
+	/** The user's utterances so far (a new user transcript item counts one). */
 	turn: number;
 	lastUserItem?: string;
 	/** The utterance each request on this call was handed off in. */
@@ -150,6 +153,17 @@ const HISTORY_DEFAULT = 50;
 const HISTORY_MAX = 500;
 /** Quiet spell after a change report before the lines are listed again. */
 const LINES_DEBOUNCE_MS = 300;
+/** The outcome a target reports, as the voice hears it before the answer (it says it in its own language). */
+const OUTCOME_WORDS: Record<DelegationOutcome, string> = {
+	sent: 'Sent', started: 'Started', done: 'Done', checked: 'Checked', waiting: 'Waiting on you', failed: 'Failed',
+};
+
+/** What the voice is given to say for a final answer: its outcome first, when there is one. */
+export function spokenResult(status: 'ok' | 'question' | 'failed', answer: string, outcome?: DelegationOutcome): string {
+	if (outcome) return `${OUTCOME_WORDS[outcome]}. ${answer}`;
+	return status === 'failed' ? `Failed: ${answer}` : answer;
+}
+
 /** Features the engine itself offers (design 06: park); the rest belong to deps.features. */
 const ENGINE_FEATURES: ReadonlySet<string> = new Set(['park']);
 
@@ -479,7 +493,8 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		const memory = foldLine(await lineEntries(line.id));
 		const seed = caps.seed ? buildSeed(memory, caps.seed) : [];
 		const template = line.kind === 'cos' ? config.prompts.cos : line.kind === 'test' ? (config.prompts.test ?? config.prompts.session) : config.prompts.session;
-		return { callId: call.callId, instructions: template.replaceAll('{{line}}', line.title), seed, media };
+		const vars = deps.promptVars?.() ?? DEFAULT_PROMPT_VARS;
+		return { callId: call.callId, instructions: renderPrompt(template, { ...vars, line: line.title }), seed, media };
 	}
 
 	function attachSession(call: Call, session: VoiceSession): void {
@@ -497,7 +512,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		call.connected = true;
 		call.phase = 'active';
 		call.connectedAt = clock.now();
-		// Resumed because Lasse started to talk: he is talking now, so nothing queued cuts in before he is done.
+		// Resumed because the user started to talk: they are talking now, so nothing queued cuts in before they are done.
 		if (call.resumedBy === 'speech') call.lastTranscriptAt = call.connectedAt;
 		call.resumedBy = undefined;
 		touch(call);
@@ -613,7 +628,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		seenDelegations.add(delegationId);
 		pending.set(delegationId, { lineId, ...(asker ? { asker } : {}) });
 		requestKeys.set(delegationId, normaliseRequest(text));
-		// Typed during a call on the line: as fresh as what he last said.
+		// Typed during a call on the line: as fresh as what they last said.
 		if (!callId && active && !active.ended && active.lineId === lineId) active.turnOf.set(delegationId, active.turn);
 		void emit(
 			{ at: iso(), lineId, kind: 'delegation', delegationId, text, ...(callId ? { callId } : {}) },
@@ -650,7 +665,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 				// here: it has the answer, so it is heard. Otherwise it waits as unheard.
 				const onCall = active && onLine(active, lineId);
 				if (!onCall && asker && conns.has(asker)) void emit({ at: iso(), lineId, kind: 'said', delegationId, deviceId: asker.device.id }, broadcastLines);
-				else deliver(lineId, delegationId, status === 'failed' ? `Det gikk ikke: ${answer}` : answer);
+				else deliver(lineId, delegationId, spokenResult(status, answer, outcome));
 			});
 		};
 		try {
@@ -664,7 +679,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 				} else if (ev.type === 'result') finish(ev.status, ev.text, ev.outcome);
 				else finish('failed', ev.message);
 			}
-			if (!final && !closed) finish('failed', 'målet svarte ikke');
+			if (!final && !closed) finish('failed', 'the target did not answer');
 		} catch (e) {
 			if (!final && !closed) finish('failed', e instanceof Error ? e.message : String(e));
 		}
@@ -685,14 +700,14 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 			return;
 		}
 		const title = lines.find((l) => l.id === lineId)?.title ?? lineId;
-		broadcast(lineEvent(lineId, { type: 'attention', kind: 'result-waiting', text: `${title} har et svar`, delegationId }));
+		broadcast(lineEvent(lineId, { type: 'attention', kind: 'result-waiting', text: `${title} has an answer`, delegationId }));
 		broadcastLines();
 	}
 
 	// ---------- speech queue ----------
 	// The queue never replays: of several results for one request only the newest is spoken; a
 	// result nearly the same as what the voice said within `repeatWindowMs` is counted heard
-	// without being said; and once Lasse has handed off something newer, results for older
+	// without being said; and once the user has handed off something newer, results for older
 	// requests are not spoken on this call (they stay unheard, to be read in the app).
 
 	/** The normalised text of the request a delegation answers, from memory or the line's log. */
@@ -947,7 +962,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		sendTo(conn, { t: 'line.screen', reqId: msg.reqId, lineId: line.id, text, at: iso() });
 	}
 
-	/** Lasse read these results in the app: log them as heard, drop them from the speech queue. */
+	/** The user read these results in the app: log them as heard, drop them from the speech queue. */
 	async function markHeard(conn: Conn, lineId: string, delegationIds: string[]): Promise<void> {
 		if (!(await knownLine(lineId))) {
 			sendTo(conn, { t: 'error', code: 'unknown-line', message: `no line ${lineId}`, fatal: false });

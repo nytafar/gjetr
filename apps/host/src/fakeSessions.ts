@@ -16,7 +16,7 @@ import type { CodexDecision } from '@gjetr-live/conversation';
 import type { PendingRequest } from '@gjetr-live/conversation';
 import { decidable, DECISION_TEXT, denyDecision, lastingDecision } from './session/view.ts';
 
-/** As the real host: only a paired phone or watch answers while «Krev trykk» is on. */
+/** As the real host: only a paired phone or watch answers while requireTap is on. */
 const TAP_KINDS = new Set(['phone', 'watch']);
 
 type Msg = Record<string, unknown> & { t: string };
@@ -69,9 +69,10 @@ export function fakeSessions(o: { clock: Clock; cases?: Case[] }): SessionFeatur
 	const byAddr = new Map(cases.map((c) => [String(c.open.addr), c]));
 	const links = new Set<FeatureLink>();
 	let requireTap = false;
-	/** «Parker samtalen etter» (design 06); the fake host's engine reads it. */
+	/** parkAfterSec (design 06); the fake host's engine reads it. */
 	let parkAfterSec = 15;
 	let touch = () => {};
+	const settings = (): HostBody => ({ t: 'host.settings', requireTap, parkAfterSec });
 
 	const extras = (t: HerdrTerminal): TermExtras => {
 		const c = byAddr.get(t.address);
@@ -81,8 +82,8 @@ export function fakeSessions(o: { clock: Clock; cases?: Case[] }): SessionFeatur
 			return { session: c.open.agent as 'claude-code' | 'codex', ...request };
 		}
 		const agent = t.status?.app ?? t.argv[0];
-		if (agent === 'codex') return { sessionWhy: 'Codex startet utenfor Gjetr. Start den som Codex (managed) for Økt.' };
-		if (agent === 'claude' || agent === 'claude-code') return { sessionWhy: 'Økt krever sesjonskroken. Installer den fra Gjetr Obsidian eller fra Innstillinger.' };
+		if (agent === 'codex') return { sessionWhy: 'Codex was started outside Gjetr. Start it as Codex (managed) for the session view.' };
+		if (agent === 'claude' || agent === 'claude-code') return { sessionWhy: 'The session view needs the session hook. Install it from Gjetr for Obsidian or from Settings.' };
 		return {};
 	};
 
@@ -101,7 +102,7 @@ export function fakeSessions(o: { clock: Clock; cases?: Case[] }): SessionFeatur
 		join(link) {
 			links.add(link);
 			const send = (b: HostBody) => link.send(b);
-			if (link.features.has('session')) send({ t: 'host.settings', requireTap, parkAfterSec });
+			if (link.features.has('session')) send(settings());
 			/** Open sessions on this link: the case, its current key and rev, and the timers playing. */
 			const open = new Map<string, { c: Case; key: string; rev: number; cancels: Array<() => void> }>();
 			const err = (reqId: string, code: string, message: string) => send({ t: 'error', reqId, code, message, fatal: false });
@@ -146,10 +147,10 @@ export function fakeSessions(o: { clock: Clock; cases?: Case[] }): SessionFeatur
 					switch (m.t) {
 						case 'session.open': {
 							const c = byAddr.get(m.addr);
-							if (!c) return err(m.reqId, m.addr.startsWith('t') ? 'no-session' : 'unknown-terminal', 'Ingen Økt for denne terminalen.');
+							if (!c) return err(m.reqId, m.addr.startsWith('t') ? 'no-session' : 'unknown-terminal', 'No session view for this terminal.');
 							const key = String(c.open.sessionKey);
 							for (const x of open.values()) if (x.c === c) for (const cancel of x.cancels) cancel();
-							if (open.size >= 4 && !open.has(key)) return err(m.reqId, 'too-many-sessions', 'Høyst 4 åpne økter per lenke.');
+							if (open.size >= 4 && !open.has(key)) return err(m.reqId, 'too-many-sessions', 'At most 4 open sessions per link.');
 							const turns = (c.open.turns as unknown[]).slice(-(m.turns ?? 20));
 							const s = { c, key, rev: Number(c.open.rev), cancels: [] as Array<() => void> };
 							open.set(key, s);
@@ -183,24 +184,24 @@ export function fakeSessions(o: { clock: Clock; cases?: Case[] }): SessionFeatur
 							return;
 						}
 						case 'session.answer':
-							if (requireTap && !TAP_KINDS.has(link.device.kind)) return err(m.reqId, 'tap-required', 'Du må svare i appen eller i varselet');
-							return react(m, {}, () => err(m.reqId, 'unsupported', 'Svar på denne forespørselen kommer i fase 3.'));
+							if (requireTap && !TAP_KINDS.has(link.device.kind)) return err(m.reqId, 'tap-required', 'Answer in the app or the notification');
+							return react(m, {}, () => err(m.reqId, 'unsupported', 'Answering this request from here comes later.'));
 						case 'session.queue':
 						case 'session.interrupt':
 							return react(m, {}, () => send({ t: 'ack', reqId: m.reqId }));
 						case 'session.setting':
-							return react(m, {}, () => err(m.reqId, 'unsupported', 'Endres i fase 3'));
+							return react(m, {}, () => err(m.reqId, 'unsupported', 'Not changeable from here yet'));
 						case 'session.complete':
 						case 'session.item':
-							return err(m.reqId, 'unsupported', 'Kommer i fase 3');
+							return err(m.reqId, 'unsupported', 'Not supported yet');
 						case 'session.readMarkdown':
 							return err(m.reqId, 'unsupported', 'The simulated host has no agent files.');
 						case 'term.decide': {
-							if (requireTap && !TAP_KINDS.has(link.device.kind)) return err(m.reqId, 'tap-required', 'Du må svare i appen eller i varselet');
+							if (requireTap && !TAP_KINDS.has(link.device.kind)) return err(m.reqId, 'tap-required', 'Answer in the app or the notification');
 							const c = byAddr.get(m.addr);
 							const p = c?.open.pending as { id?: string } | null | undefined;
-							if (!p || p.id !== m.requestId) return err(m.reqId, 'request-gone', 'Allerede besvart');
-							return send({ t: 'session.answered', reqId: m.reqId, ok: true, outcome: 'sent', sent: m.decision === 'approve' ? 'Tillat (accept)' : 'Avslå (decline)' });
+							if (!p || p.id !== m.requestId) return err(m.reqId, 'request-gone', 'Already answered');
+							return send({ t: 'session.answered', reqId: m.reqId, ok: true, outcome: 'sent', sent: m.decision === 'approve' ? 'Allow (accept)' : 'Deny (decline)' });
 						}
 						case 'term.pending': {
 							const waiting = cases
@@ -209,23 +210,23 @@ export function fakeSessions(o: { clock: Clock; cases?: Case[] }): SessionFeatur
 							return send({ t: 'term.waiting', reqId: m.reqId, waiting });
 						}
 						case 'term.answer': {
-							if (requireTap) return err(m.reqId, 'tap-required', 'Du må svare i appen eller i varselet');
+							if (requireTap) return err(m.reqId, 'tap-required', 'Answer in the app or the notification');
 							const p = byAddr.get(m.addr)?.open.pending as { id?: string; decisions?: CodexDecision[] } | null | undefined;
-							if (!p || p.id !== m.requestId) return send({ t: 'session.answered', reqId: m.reqId, ok: false, outcome: 'gone', error: 'Allerede besvart' });
+							if (!p || p.id !== m.requestId) return send({ t: 'session.answered', reqId: m.reqId, ok: false, outcome: 'gone', error: 'Already answered' });
 							const decisions = p.decisions ?? [];
 							const decision = m.answer === 'deny' ? (denyDecision(decisions) ?? 'decline') : m.once ? 'accept' : lastingDecision(decisions);
 							return send({ t: 'session.answered', reqId: m.reqId, ok: true, outcome: 'sent', sent: DECISION_TEXT[decision] });
 						}
 						case 'host.setting':
-							if (!TAP_KINDS.has(link.device.kind)) return err(m.reqId, 'tap-required', 'Innstillingen endres fra appen.');
-							if (m.requireTap === undefined && m.parkAfterSec === undefined) return err(m.reqId, 'bad-setting', 'Ingen innstilling.');
+							if (!TAP_KINDS.has(link.device.kind)) return err(m.reqId, 'tap-required', 'This setting is changed from the app.');
+							if (m.requireTap === undefined && m.parkAfterSec === undefined) return err(m.reqId, 'bad-setting', 'No setting given.');
 							requireTap = m.requireTap ?? requireTap;
 							parkAfterSec = m.parkAfterSec ?? parkAfterSec;
-							for (const l of links) if (l.features.has('session')) l.send({ t: 'host.settings', requireTap, parkAfterSec });
+							for (const l of links) if (l.features.has('session')) l.send(settings());
 							return send({ t: 'ack', reqId: m.reqId });
 						case 'term.start':
 						{
-							// Managed Codex opens on its server (t8); plain Codex is a terminal without Økt (t12).
+							// Managed Codex opens on its server (t8); plain Codex is a terminal without a session view (t12).
 							const addr = m.agent === 'codex' ? 't8' : m.agent === 'codex-plain' ? 't12' : 't6';
 							return send({ t: 'term.started', reqId: m.reqId, addr, lineId: `hc:${addr}` });
 						}

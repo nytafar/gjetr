@@ -46,7 +46,7 @@ describe('gjetr-live serve --fake', () => {
 		const welcome = await until(() => inbox.find((m) => m.t === 'welcome'));
 		expect(welcome.t === 'welcome' && welcome.features).toEqual(['workspace', 'term', 'session']);
 		const ws = await until(() => inbox.find((m) => m.t === 'workspace' && m.terms.length > 0));
-		expect(ws.t === 'workspace' && ws.spaces.map((s) => s.name)).toEqual(['hvelv', 'gjetr']);
+		expect(ws.t === 'workspace' && ws.spaces.map((s) => s.name)).toEqual(['vault', 'gjetr']);
 		expect(welcome.t === 'welcome' && welcome.snapshot.lines.map((l) => l.id)).toContain('hc:t1');
 
 		link.send(clientMessage({ t: 'term.attach', reqId: 'a1', addr: 't3', cols: 52, rows: 30, observe: false }));

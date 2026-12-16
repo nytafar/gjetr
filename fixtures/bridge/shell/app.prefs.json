@@ -9,7 +9,7 @@
   "ind": "ring",
   "density": "roomy",
   "preset": "space",
-  "machine": "oma",
+  "machine": "desktop",
   "viewClaude": "native",
   "viewCodex": "terminal",
   "termFont": 12,

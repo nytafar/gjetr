@@ -28,7 +28,7 @@ class SessionProtocolTest {
     private val picker = """{"current":{"id":"gpt-5.5","label":"GPT-5.5"},"asOf":"live","options":[{"id":"gpt-5.5","label":"GPT-5.5","description":"fast"}],
         "scopes":["session"],"enabled":true}"""
     private val info = """{"agent":"codex","agentVersion":"0.174.0","title":"Fix tests","cwd":"/home/user/x","branch":"main",
-        "model":$picker,"effort":null,"mode":{"current":null,"options":[],"scopes":[],"enabled":false,"why":"Endres i fase 3",
+        "model":$picker,"effort":null,"mode":{"current":null,"options":[],"scopes":[],"enabled":false,"why":"Not changeable from here yet",
         "confirm":{"full":"Full tilgang?"}},"context":{"used":23000,"window":1000000,"windowSource":"agent","warn":false},
         "limits":[{"name":"5h","usedPercent":12.5}],"diag":{"raw":{"unknown-line":3},"sourceVersion":"2.1.318"}}"""
 
@@ -50,14 +50,14 @@ class SessionProtocolTest {
         """{"key":"notice:n1","t":"notice","text":"Modell byttet","tone":"info","at":"2026-12-12T11:18:00Z"}""",
         """{"key":"compaction:k1","t":"compaction","md":null,"trigger":"auto","preTokens":170000,"postTokens":9000}""",
         """{"key":"shell:s1","t":"shell","command":"ls","stdout":null,"stderr":""}""",
-        """{"key":"todo:t1","t":"todo","explanation":"Først","items":[{"text":"a","status":"completed"},{"text":"b","status":"in_progress"}]}""",
+        """{"key":"todo:t1","t":"todo","explanation":"First","items":[{"text":"a","status":"completed"},{"text":"b","status":"in_progress"}]}""",
         """{"key":"asked:q1","t":"asked","dismissed":false,"questions":[{"header":"Valg","question":"Hvilken?","options":["A","B"],"chosen":["A"],"other":"C"}]}""",
         """{"key":"plan:p1","t":"plan","md":"# Plan","outcome":"approved","feedback":"ok"}""",
         """{"key":"diff:d1","t":"diff","unified":"--- a\n+++ b\n","files":["a"]}""",
         """{"key":"image:i1","t":"image","mediaType":"image/png","ref":"img1"}""",
     )
 
-    private fun turn(id: String, n: Int, items: String = "[]", prompt: String = """{"text":"hei"}""") =
+    private fun turn(id: String, n: Int, items: String = "[]", prompt: String = """{"text":"hello"}""") =
         """{"id":"$id","n":$n,"prompt":$prompt,"items":$items,"live":false,"outcome":"completed","startedAt":"2026-12-12T11:17:00Z",
            "endedAt":"2026-12-12T11:18:00Z","workedMs":78000,"waitedMs":18000,"backgroundRunning":1}"""
 
@@ -65,7 +65,7 @@ class SessionProtocolTest {
         """{"kind":"question","id":"q1","answerable":{"now":"later","why":"fase 3","voice":true},"questions":[{"header":"H","question":"Q?",
             "multiSelect":false,"options":[{"label":"A","description":"a","recommended":true},{"label":"B"}]}],"allowOther":true}""",
         """{"kind":"permission","id":"p1","answerable":{"now":"later","voice":true},"tool":"Bash","title":"rm -rf build","command":"rm -rf build",
-            "body":"…","bodyCut":{"omitted":5},"reason":"clean","options":[{"id":"allow","label":"Ja"},{"id":"allow-always","label":"Ja, og ikke spør igjen"},{"id":"deny","label":"Nei"}]}""",
+            "body":"…","bodyCut":{"omitted":5},"reason":"clean","options":[{"id":"allow","label":"Yes"},{"id":"allow-always","label":"Yes, and don't ask again"},{"id":"deny","label":"No"}]}""",
         """{"kind":"plan","id":"pl1","answerable":{"now":"later","voice":false},"md":"# Plan","slug":"x"}""",
         """{"kind":"trust","id":"tr1","answerable":{"now":"yes","voice":true},"folder":"/home/user/new"}""",
         """{"kind":"codex-command","id":"b:1:r7","answerable":{"now":"yes","voice":true},"command":"npm test","cwd":"/rig","reason":"run tests",
@@ -78,9 +78,9 @@ class SessionProtocolTest {
         val turns = "[" + turn("u1", 1, "[" + items.joinToString(",") + "]") + "," + turn("u2", 2, prompt = "null") + "]"
         val snap = """{"v":1,"t":"session.snapshot","reqId":"r1","sessionKey":"codex:b:th","addr":"t7","agent":"codex","rev":4,
             "info":$info,"turns":$turns,"earlier":12,"pending":null,
-            "rows":[{"promptId":"p1","text":"hei","state":"sending","at":"2026-12-12T11:18:00Z"},
+            "rows":[{"promptId":"p1","text":"hello","state":"sending","at":"2026-12-12T11:18:00Z"},
                     {"promptId":"p2","text":"x","cut":{"omitted":3},"state":"failed","error":"busy","by":"voice","at":"2026-12-12T11:18:00Z"}],
-            "problem":"Kan ikke lese transkriptet: ENOENT"}"""
+            "problem":"Cannot read the transcript: ENOENT"}"""
         assertRoundTripHost(snap)
         val m = host(snap) as HostMessage.SessionSnapshot
         assertEquals(Opt.Null, m.pending)
@@ -113,7 +113,7 @@ class SessionProtocolTest {
         rejected { host(base.replace("\"turns\":[]", "\"turns\":[" + turn("u1", 1, """[{"key":"x","t":"thinking"}]""") + "]")) }
         rejected { host(base.replace("\"turns\":[]", "\"turns\":[" + turn("u1", 0) + "]")) }
         rejected { host(base.replace("\"turns\":[]", "\"turns\":[" + turn("", 1) + "]")) }
-        rejected { host(base.replace("\"turns\":[]", "\"turns\":[" + turn("u1", 1).replace(",\"prompt\":{\"text\":\"hei\"}", "") + "]")) }
+        rejected { host(base.replace("\"turns\":[]", "\"turns\":[" + turn("u1", 1).replace(",\"prompt\":{\"text\":\"hello\"}", "") + "]")) }
         rejected { host(base.replace("\"turns\":[]", "\"turns\":[" + turn("u1", 1, """[{"key":"s","t":"sources","links":[{"url":"not a url"}]}]""") + "]")) }
         rejected { host(base.replace("\"turns\":[]", "\"turns\":[" + turn("u1", 1, """[{"key":"n","t":"notice","text":"${"x".repeat(4001)}","tone":"info","at":"t"}]""") + "]")) }
         rejected { host(base.replace("\"turns\":[]", "\"turns\":[" + turn("u1", 1, """[{"key":"x","t":"text","md":"a","cut":{"omitted":0}}]""") + "]")) }
@@ -147,7 +147,7 @@ class SessionProtocolTest {
     @Test
     fun `page, answered, closed, settings, started`() {
         assertRoundTripHost("""{"v":1,"t":"session.page","reqId":"r2","sessionKey":"k","turns":[${turn("u0", 1)}],"earlier":0}""")
-        assertRoundTripHost("""{"v":1,"t":"session.answered","reqId":"r3","ok":true,"sent":"Tillat (accept)","outcome":"sent"}""")
+        assertRoundTripHost("""{"v":1,"t":"session.answered","reqId":"r3","ok":true,"sent":"Allow (accept)","outcome":"sent"}""")
         assertRoundTripHost("""{"v":1,"t":"session.answered","reqId":"r3","ok":false,"outcome":"gone","error":"request-gone"}""")
         for (r in listOf("no-session", "exited", "switched", "host")) assertRoundTripHost("""{"v":1,"t":"session.closed","sessionKey":"k","reason":"$r"}""")
         rejected { host("""{"v":1,"t":"session.closed","sessionKey":"k","reason":"bored"}""") }
@@ -168,7 +168,7 @@ class SessionProtocolTest {
         assertRoundTripClient("""{"v":1,"t":"session.close","sessionKey":"k"}""")
         assertRoundTripClient("""{"v":1,"t":"session.earlier","reqId":"r","sessionKey":"k","before":"u1","turns":20}""")
         for (w in listOf("now", "steer", "queue")) {
-            assertRoundTripClient("""{"v":1,"t":"session.prompt","reqId":"r","sessionKey":"k","promptId":"p","text":"hei","when":"$w"}""")
+            assertRoundTripClient("""{"v":1,"t":"session.prompt","reqId":"r","sessionKey":"k","promptId":"p","text":"hello","when":"$w"}""")
         }
         rejected { client("""{"v":1,"t":"session.prompt","reqId":"r","sessionKey":"k","promptId":"p","text":"","when":"now"}""") }
         rejected { client("""{"v":1,"t":"session.prompt","reqId":"r","sessionKey":"k","promptId":"p","text":"x","when":"later"}""") }
@@ -218,7 +218,7 @@ class SessionProtocolTest {
         val term = """{"v":1,"t":"workspace.patch","rev":4,"terms":[{"addr":"t7","machine":"x","agent":"codex","isAgent":true,"cwd":"/","attention":"blocked",
             "turn":2,"pinned":false,"session":"codex","request":{"id":"b:1:r7","kind":"codex-command","summary":"npm test","decidable":true}},
             {"addr":"t8","machine":"x","agent":"codex","isAgent":true,"cwd":"/","attention":"idle","turn":0,"pinned":false,
-             "sessionWhy":"Codex startet utenfor Gjetr. Start den som Codex (managed) for Økt."}]}"""
+             "sessionWhy":"Codex started outside Gjetr. Start it as Codex (managed) for the session view."}]}"""
         assertRoundTripHost(term)
         val t = (host(term) as HostMessage.WorkspacePatch).terms!!
         assertEquals(SessionAgent.CODEX, t[0].session)

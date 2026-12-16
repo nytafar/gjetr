@@ -83,7 +83,7 @@ object MicTap {
 }
 
 /**
- * The mic while parked: listens for Lasse starting to talk, keeping the last [Lookback.RING_MS] in
+ * The mic while parked: listens for the user starting to talk, keeping the last [Lookback.RING_MS] in
  * memory. On a start it arms [MicTap] with what to play and calls [onSpeech] (once), then keeps
  * feeding the live mic into the feed until WebRTC's own recording has started, so nothing said in
  * between is lost. Same source and route as the call (VOICE_COMMUNICATION under Telecom).

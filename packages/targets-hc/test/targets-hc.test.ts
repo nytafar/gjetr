@@ -5,11 +5,11 @@ import { describe, expect, it } from 'vitest';
 import { hcSessionTargets, lastAssistantText, lineIdOf, type HcCli, type HcSendResult } from '../src/index.ts';
 
 const claudeTranscript = [
-	JSON.stringify({ type: 'user', message: { role: 'user', content: 'spørsmål' } }),
-	JSON.stringify({ type: 'assistant', message: { id: 'm1', content: [{ type: 'text', text: 'Ser på det.' }] } }),
+	JSON.stringify({ type: 'user', message: { role: 'user', content: 'question' } }),
+	JSON.stringify({ type: 'assistant', message: { id: 'm1', content: [{ type: 'text', text: 'Looking at it.' }] } }),
 	JSON.stringify({ type: 'assistant', message: { id: 'm2', content: [{ type: 'tool_use', name: 'Bash' }] } }),
-	JSON.stringify({ type: 'assistant', message: { id: 'm3', content: [{ type: 'text', text: 'Testene er grønne.' }] } }),
-	JSON.stringify({ type: 'assistant', message: { id: 'm3', content: [{ type: 'text', text: 'Ingen feil.' }] } }),
+	JSON.stringify({ type: 'assistant', message: { id: 'm3', content: [{ type: 'text', text: 'The tests are green.' }] } }),
+	JSON.stringify({ type: 'assistant', message: { id: 'm3', content: [{ type: 'text', text: 'No errors.' }] } }),
 	'{half a line',
 ].join('\n');
 
@@ -24,7 +24,7 @@ const state0 = () => {
 	s.apply({ kind: 'snapshot', seq: 1, terminals: [
 		rec('t1', 'claude-code', { name: 'gjetr', cwd: '/home/x/gjetr', labels: { ...SESSION, where: 'gjetr / review' }, status: { state: 'done', app: 'claude-code' }, turn: 2 }),
 		rec('t2', null),
-		rec('asher/t3', 'codex', { cwd: '/srv/app', status: { state: 'working', app: 'codex' } }),
+		rec('server/t3', 'codex', { cwd: '/srv/app', status: { state: 'working', app: 'codex' } }),
 	] });
 	return s;
 };
@@ -42,7 +42,7 @@ function fakeHc(over: Partial<HcCli> & { sendResult?: HcSendResult } = {}) {
 			calls.push(`wait ${addr}`);
 			return { status: 'done' };
 		},
-		screen: async () => 'linje 1\nlinje 2\n',
+		screen: async () => 'line 1\nline 2\n',
 		readFile: async (machine, path) => {
 			calls.push(`read ${machine ?? 'local'} ${path}`);
 			return claudeTranscript;
@@ -60,17 +60,17 @@ const collect = async (it: AsyncIterable<DelegationEvent>) => {
 
 describe('lastAssistantText', () => {
 	it('returns the last Claude message, its text blocks merged', () => {
-		expect(lastAssistantText(claudeTranscript)).toBe('Testene er grønne.\nIngen feil.');
+		expect(lastAssistantText(claudeTranscript)).toBe('The tests are green.\nNo errors.');
 	});
 	it('reads Codex rollouts', () => {
-		const rollout = JSON.stringify({ type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Ferdig.' }] } });
-		expect(lastAssistantText(rollout)).toBe('Ferdig.');
+		const rollout = JSON.stringify({ type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Done.' }] } });
+		expect(lastAssistantText(rollout)).toBe('Done.');
 	});
 	it('is null without an answer', () => expect(lastAssistantText('')).toBeNull());
 	it('counts only answers after the request', () => {
-		const t = claudeTranscript + '\n' + JSON.stringify({ type: 'user', message: { content: 'Lasse sa: «nytt spørsmål»' } });
-		expect(lastAssistantText(t, 'nytt spørsmål')).toBeNull();
-		expect(lastAssistantText(t + '\n' + JSON.stringify({ type: 'assistant', message: { id: 'm9', content: [{ type: 'text', text: 'Nytt svar.' }] } }), 'nytt spørsmål')).toBe('Nytt svar.');
+		const t = claudeTranscript + '\n' + JSON.stringify({ type: 'user', message: { content: 'The user said: "new question"' } });
+		expect(lastAssistantText(t, 'new question')).toBeNull();
+		expect(lastAssistantText(t + '\n' + JSON.stringify({ type: 'assistant', message: { id: 'm9', content: [{ type: 'text', text: 'New answer.' }] } }), 'new question')).toBe('New answer.');
 	});
 });
 
@@ -78,14 +78,14 @@ describe('hcSessionTargets', () => {
 	it('lists live agent terminals from HerdrState as session lines', async () => {
 		const { hc } = fakeHc();
 		const clock = fakeClock(Date.parse('2026-12-12T10:00:00Z'));
-		expect(await hcSessionTargets({ hc, state: state0(), clock, machine: 'oma' }).list()).toEqual([
+		expect(await hcSessionTargets({ hc, state: state0(), clock, machine: 'desktop' }).list()).toEqual([
 			{
 				id: 'hc:t1', kind: 'session', title: 'gjetr', subtitle: 'gjetr / review', state: 'idle', unheard: 0,
-				machine: 'oma', activity: 'done', agent: 'claude-code', where: 'gjetr / review', cwd: '/home/x/gjetr', changedAt: '2026-12-12T10:00:00.000Z',
+				machine: 'desktop', activity: 'done', agent: 'claude-code', where: 'gjetr / review', cwd: '/home/x/gjetr', changedAt: '2026-12-12T10:00:00.000Z',
 			},
 			{
-				id: 'hc:asher/t3', kind: 'session', title: 'app', subtitle: 'asher', state: 'working', unheard: 0,
-				machine: 'asher', activity: 'working', agent: 'codex', cwd: '/srv/app', changedAt: '2026-12-12T10:00:00.000Z',
+				id: 'hc:server/t3', kind: 'session', title: 'app', subtitle: 'server', state: 'working', unheard: 0,
+				machine: 'server', activity: 'working', agent: 'codex', cwd: '/srv/app', changedAt: '2026-12-12T10:00:00.000Z',
 			},
 		]);
 		expect(lineIdOf({ address: 't2', state: 'live', status: null, argv: ['bash'] })).toBeNull();
@@ -152,31 +152,31 @@ describe('hcSessionTargets', () => {
 		const reads: string[] = [];
 		const { hc } = fakeHc({ screen: async (addr, lines) => (reads.push(`${addr} ${lines}`), '\x1b[1mfet\x1b[0m tekst\x1b]0;tittel\x07\r\nneste\n') });
 		const targets = hcSessionTargets({ hc, state: state0() });
-		expect(await targets.read!('hc:asher/t3', 200)).toBe('fet tekst\nneste\n');
-		expect(reads).toEqual(['asher/t3 200']);
+		expect(await targets.read!('hc:server/t3', 200)).toBe('fet tekst\nneste\n');
+		expect(reads).toEqual(['server/t3 200']);
 		await expect(targets.read!('cos', 200)).rejects.toBeInstanceOf(NotATerminal);
 	});
 
 	it('sends when idle, waits, and answers from the transcript', async () => {
 		const { hc, calls } = fakeHc();
-		const evs = await collect(hcSessionTargets({ hc, state: state0() }).delegate('hc:t1', { id: 'd1', text: 'kjør testene' }));
-		expect(evs).toEqual([{ type: 'accepted' }, { type: 'result', text: 'Testene er grønne.\nIngen feil.', status: 'ok', final: true }]);
-		expect(calls).toEqual(['send t1 Lasse sa via tale (transkribert, kan ha feil): «kjør testene»', 'read local /t.jsonl']);
+		const evs = await collect(hcSessionTargets({ hc, state: state0() }).delegate('hc:t1', { id: 'd1', text: 'run the tests' }));
+		expect(evs).toEqual([{ type: 'accepted' }, { type: 'result', text: 'The tests are green.\nNo errors.', status: 'ok', final: true }]);
+		expect(calls).toEqual(['send t1 The user said by voice (transcribed, may contain errors): "run the tests"', 'read local /t.jsonl']);
 	});
 
 	it('reads a remote transcript on its machine and follows a long turn', async () => {
 		const { hc, calls } = fakeHc({ sendResult: { started: true, wait: { status: 'working', reason: 'timeout' } } });
-		const evs = await collect(hcSessionTargets({ hc, state: state0() }).delegate('hc:asher/t3', { id: 'd1', text: 'x' }));
+		const evs = await collect(hcSessionTargets({ hc, state: state0() }).delegate('hc:server/t3', { id: 'd1', text: 'x' }));
 		expect(evs.map((e) => e.type)).toEqual(['accepted', 'progress', 'result']);
-		expect(calls).toContain('wait asher/t3');
-		expect(calls).toContain('read asher /t.jsonl');
+		expect(calls).toContain('wait server/t3');
+		expect(calls).toContain('read server /t.jsonl');
 	});
 
 	it('refuses a busy session and reports a blocked one', async () => {
 		let { hc } = fakeHc({ sendResult: { started: false, status: 'working' } });
-		expect(await collect(hcSessionTargets({ hc, state: state0() }).delegate('hc:t1', { id: 'd', text: 'x' }))).toEqual([{ type: 'failed', message: 'Sesjonen er opptatt' }]);
+		expect(await collect(hcSessionTargets({ hc, state: state0() }).delegate('hc:t1', { id: 'd', text: 'x' }))).toEqual([{ type: 'failed', message: 'The session is busy' }]);
 		({ hc } = fakeHc({ sendResult: { started: false, status: 'blocked' } }));
-		expect(await collect(hcSessionTargets({ hc, state: state0() }).delegate('hc:t1', { id: 'd', text: 'x' }))).toEqual([{ type: 'result', text: 'Sesjonen venter på et valg fra deg i terminalen.', status: 'question', final: true }]);
+		expect(await collect(hcSessionTargets({ hc, state: state0() }).delegate('hc:t1', { id: 'd', text: 'x' }))).toEqual([{ type: 'result', text: 'The session is waiting for your choice in the terminal.', status: 'question', final: true }]);
 		({ hc } = fakeHc({ sendResult: { started: true, wait: { status: 'blocked' } } }));
 		expect((await collect(hcSessionTargets({ hc, state: state0() }).delegate('hc:t1', { id: 'd', text: 'x' }))).at(-1)).toMatchObject({ status: 'question' });
 	});
@@ -186,12 +186,12 @@ describe('hcSessionTargets', () => {
 		const s = state0();
 		s.apply({ kind: 'event', event: { seq: 2, type: 'labels', terminal: 't1', data: { labels: {} } } });
 		const evs = await collect(hcSessionTargets({ hc, state: s }).delegate('hc:t1', { id: 'd', text: 'x' }));
-		expect(evs.at(-1)).toEqual({ type: 'result', text: 'Fra skjermen:\n---\nlinje 1\nlinje 2', status: 'ok', final: true });
+		expect(evs.at(-1)).toEqual({ type: 'result', text: 'From the screen:\n---\nline 1\nline 2', status: 'ok', final: true });
 	});
 
 	it('cancel interrupts the terminal', async () => {
 		const { hc, calls } = fakeHc();
-		await hcSessionTargets({ hc, state: state0() }).cancel('hc:asher/t3', 'd');
-		expect(calls).toEqual(['interrupt asher/t3']);
+		await hcSessionTargets({ hc, state: state0() }).cancel('hc:server/t3', 'd');
+		expect(calls).toEqual(['interrupt server/t3']);
 	});
 });

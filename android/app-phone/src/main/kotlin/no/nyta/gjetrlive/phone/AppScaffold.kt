@@ -5,7 +5,7 @@
 // edgeSwipes opens them: over a list a sideways drag from anywhere, over a terminal (whose own drags
 // must win elsewhere) one from an edge. The drawers' own swipes only close them: the left one's would
 // otherwise take every sideways drag, and the right one never got one. Both also open from the top
-// field's buttons. Back goes where Lasse came from (backStep): an agent's Økt, the drawer, the previous middle.
+// field's buttons. Back goes where the user came from (backStep): an agent's native view, the drawer, the previous middle.
 package no.nyta.gjetrlive.phone
 
 import android.widget.Toast
@@ -132,7 +132,7 @@ fun AppScaffold(
             onDismiss = { newAgent = null },
         )
     }
-    // A terminal keeps its own drags; Økt is a list, so the edge swipes open the drawers there.
+    // A terminal keeps its own drags; the native view is a list, so the edge swipes open the drawers there.
     val centerTab = (center as? Center.Terminal)?.addr?.let { a ->
         val t = state.workspace?.term(a)
         agentTab(t, graph.okt.tab(a), Feature.SESSION.wire in state.hostFeatures, ui.defaultTab(t?.session))
@@ -292,7 +292,7 @@ private fun TopField(
 }
 
 /**
- * `ui.focus` (spec 04, 4.7; spec 05, 7): what is in the middle, with Økt's detail (top turn, the request
+ * `ui.focus` (spec 04, 4.7; spec 05, 7): what is in the middle, with the native view's detail (top turn, the request
  * on screen, following). CallClient bumps the rev on each change and sends after 300 ms of quiet.
  */
 @Composable

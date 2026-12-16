@@ -86,9 +86,9 @@ data class Term(
     @Serializable(with = StrictBoolean::class) val pinned: Boolean,
     val statusAt: String? = null,
     val lineId: String? = null,
-    /** Økt is offered (spec 05, 4.5): Claude Code with its session hook, or managed Codex. */
+    /** The native view is offered (spec 05, 4.5): Claude Code with its session hook, or managed Codex. */
     val session: SessionAgent? = null,
-    /** Why Økt isn't offered, when the agent is known (plain Codex, no hook, another machine). */
+    /** Why the native view isn't offered, when the agent is known (plain Codex, no hook, another machine). */
     val sessionWhy: String? = null,
     /** The waiting request in short, while the agent is blocked (spec 05, 4.8). */
     val request: TermRequest? = null,

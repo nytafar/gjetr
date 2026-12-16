@@ -84,8 +84,8 @@ const CONCEPTS = [
 const frame = (src, cls = '') => `<iframe class="tb-if ${cls}" src="${src}${src.includes('?') ? '&' : '?'}embed=1&theme=${S.theme}"></iframe>`;
 const WAITING = counts(AGENTS);
 const SECOND = AGENTS.find((a) => a.state === 'blocked') ?? AGENTS[1];
-const AGENT_CALL = { state: 'listening', line: FOCUSED.name, time: '0:41', caption: '<b>You</b> og hold tastelinja på én rad', elsewhere: false };
-const CHIEF_CALL = { state: 'speaking', line: 'Chief of Staff', time: '3:12', caption: '<b>CoS</b> Sendt. «design round 2» har fått beskjeden og jobber med tastelinja nå.', elsewhere: true };
+const AGENT_CALL = { state: 'listening', line: FOCUSED.name, time: '0:41', caption: '<b>You</b> and keep the key rail on one row', elsewhere: false };
+const CHIEF_CALL = { state: 'speaking', line: 'Chief of Staff', time: '3:12', caption: '<b>CoS</b> Sent. "design round 2" got the message and is working on the key rail now.', elsewhere: true };
 
 const term = () => `<div class="tb-term"><pre class="gj-term">${[...TERM_LINES.slice(0, 13), ...TERM_LINES].join('\n')}</pre>${rail({ cols: 11 })}</div>`;
 const native = () => `<div class="tb-native">${frame('native.html?rounds=2')}</div>`;

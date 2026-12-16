@@ -4,12 +4,15 @@
 // two answers into one; deferred until we see that queueing is too slow in use).
 // Commentary messages become progress, the final answer becomes the result.
 import type { DelegationOutcome, LineInfo } from '@gjetr-live/protocol';
-import type { DelegationEvent, DelegationRequest, Targets } from '@gjetr-live/engine';
+import { DEFAULT_PROMPT_VARS, renderPrompt, type DelegationEvent, type DelegationRequest, type PromptVars, type Targets } from '@gjetr-live/engine';
 import type { AppServer } from '../appserver/index.ts';
 
 export interface CosOptions {
 	appServer: () => AppServer | null;
+	/** prompts/cos.md as a template: `{{user}}` and `{{language}}` are filled from `vars` when the thread starts or resumes. */
 	instructions: string;
+	/** Who the user is and the language to answer in, as the host's settings say now. Default: the user, English. */
+	vars?: () => PromptVars;
 	cwd: string;
 	approvalPolicy: 'never' | 'on-request' | 'untrusted';
 	sandbox: 'danger-full-access' | 'workspace-write' | 'read-only';
@@ -55,15 +58,23 @@ function channel<T>(): { push(v: T | null): void; iterable: AsyncIterable<T> } {
 	};
 }
 
-/** The status words prompts/cos.md tells CoS to open each answer with. */
-const STATUS_WORDS: Record<string, DelegationOutcome> = {
-	sendt: 'sent', startet: 'started', ferdig: 'done', sjekket: 'checked', venter: 'waiting', feilet: 'failed',
-};
+/** The outcome tags prompts/cos.md tells CoS to open each answer with. */
+const OUTCOMES: ReadonlySet<string> = new Set<DelegationOutcome>(['sent', 'started', 'done', 'checked', 'waiting', 'failed']);
 
-/** The outcome CoS reports with its answer's first word (markdown around it allowed), if it is one. */
+/**
+ * The outcome CoS reports with the tag its answer opens with (`[sent]`, `[done]`, …; markdown around it
+ * allowed), and the answer without the tag. No known tag: no outcome, and the text as it was.
+ */
+export function outcomeTag(text: string): { outcome?: DelegationOutcome; text: string } {
+	const m = /^[\s*_#>`]*\[(\w+)\][*_`]*\s*/.exec(text);
+	const word = m?.[1]?.toLowerCase();
+	if (!m || !word || !OUTCOMES.has(word)) return { text };
+	return { outcome: word as DelegationOutcome, text: text.slice(m[0].length) };
+}
+
+/** The outcome alone (see outcomeTag). */
 export function statusWord(text: string): DelegationOutcome | undefined {
-	const m = /^[\s*_#>"«'`-]*([\p{L}]+)/u.exec(text);
-	return m ? STATUS_WORDS[m[1]!.toLowerCase()] : undefined;
+	return outcomeTag(text).outcome;
 }
 
 /** The first words of a request, to name it in a context line. */
@@ -74,19 +85,20 @@ function firstWords(text: string, n = 5): string {
 
 /**
  * One CoS turn's input: a context line (the request's id, whether it came on a call or typed, the
- * other requests on the line still open, by id and first words) so CoS can see repeats and
- * corrections without guessing, then Lasse's words.
+ * other requests on the line still open, by id and first words, and the language to answer in) so
+ * CoS can see repeats and corrections without guessing, then the user's words.
  */
-export function formatRequest(req: DelegationRequest, open: readonly DelegationRequest[] = []): string {
-	const via = req.via === 'call' ? ', på samtale' : req.via === 'text' ? ', skrevet' : '';
+export function formatRequest(req: DelegationRequest, open: readonly DelegationRequest[] = [], vars: PromptVars = DEFAULT_PROMPT_VARS): string {
+	const via = req.via === 'call' ? ', on a call' : req.via === 'text' ? ', typed' : '';
 	const others = open.length
-		? `Andre åpne forespørsler: ${open.map((o) => `${o.id} «${firstWords(o.text)}»`).join(', ')}.`
-		: 'Ingen andre åpne forespørsler.';
-	const words = req.via === 'text' ? `Lasse skrev: «${req.text}»` : `Lasse sa (talegjenkjenning, kan ha feil): «${req.text}»`;
-	return `Forespørsel ${req.id}${via}. ${others}\n${words}`;
+		? `Other open requests: ${open.map((o) => `${o.id} "${firstWords(o.text)}"`).join(', ')}.`
+		: 'No other open requests.';
+	const who = renderPrompt('{{User}}', vars);
+	const words = req.via === 'text' ? `${who} wrote: "${req.text}"` : `${who} said (speech recognition, may contain errors): "${req.text}"`;
+	return `Request ${req.id}${via}. ${others} Answer in ${vars.language}.\n${words}`;
 }
 
-/** What Økt needs to show CoS's own Codex thread (design 05 §10, now in scope). */
+/** What the session view needs to show CoS's own Codex thread (design 05 §10, now in scope). */
 export interface CosThreadSource {
 	readonly lineId: string;
 	/** The thread CoS uses (or will resume on its next turn); null before its first. */
@@ -100,11 +112,12 @@ export interface CosThreadSource {
 export function cosTargets(opts: CosOptions): Targets & CosThreadSource & { readonly busy: boolean } {
 	const lineId = opts.lineId ?? 'cos';
 	const log = opts.log ?? (() => {});
+	const vars = () => opts.vars?.() ?? DEFAULT_PROMPT_VARS;
 	const queue: Job[] = [];
 	let current: Job | null = null;
 	let thread: { server: AppServer; id: string } | null = null;
 	const threadListeners = new Set<(id: string) => void>();
-	/** How CoS's last turn ended, for the line's activity: waiting (on Lasse), done, or failed. */
+	/** How CoS's last turn ended, for the line's activity: waiting (on the user), done, or failed. */
 	let last: { outcome: 'waiting' | 'done'; at: string } | null = null;
 	let changedAt = new Date().toISOString();
 	const changed = () => {
@@ -115,7 +128,7 @@ export function cosTargets(opts: CosOptions): Targets & CosThreadSource & { read
 		cwd: opts.cwd,
 		approvalPolicy: opts.approvalPolicy,
 		sandbox: opts.sandbox,
-		developerInstructions: opts.instructions,
+		developerInstructions: renderPrompt(opts.instructions, vars()),
 		...(opts.model ? { model: opts.model } : {}),
 		...(opts.serviceTier ? { serviceTier: opts.serviceTier } : {}),
 	});
@@ -141,12 +154,12 @@ export function cosTargets(opts: CosOptions): Targets & CosThreadSource & { read
 
 	async function runJob(job: Job): Promise<void> {
 		const server = opts.appServer();
-		if (!server) return job.push({ type: 'failed', message: 'Codex kjører ikke' });
+		if (!server) return job.push({ type: 'failed', message: 'Codex is not running' });
 		let threadId: string;
 		try {
 			threadId = await ensureThread(server);
 		} catch (e) {
-			return job.push({ type: 'failed', message: `kunne ikke starte CoS-tråden: ${String(e)}` });
+			return job.push({ type: 'failed', message: `could not start the CoS thread: ${String(e)}` });
 		}
 		if (job.cancelled) return;
 		let finalText: string | null = null;
@@ -170,21 +183,22 @@ export function cosTargets(opts: CosOptions): Targets & CosThreadSource & { read
 				if (p?.threadId !== threadId || (job.turnId && p.turn?.id !== job.turnId)) return;
 				const status = p.turn?.status;
 				// Interrupted or failed: neither waiting nor done.
-				last = status === 'completed' ? { outcome: finalText !== null && statusWord(finalText) === 'waiting' ? 'waiting' : 'done', at: new Date().toISOString() } : null;
+				const tagged = finalText !== null ? outcomeTag(finalText) : null;
+				last = status === 'completed' ? { outcome: tagged?.outcome === 'waiting' ? 'waiting' : 'done', at: new Date().toISOString() } : null;
 				changed();
-				if (status === 'completed' && finalText !== null) {
-					// The word stays in the text; Venter (on Lasse) makes it a question.
-					const outcome = statusWord(finalText);
-					job.push({ type: 'result', text: finalText, status: outcome === 'waiting' ? 'question' : 'ok', final: true, ...(outcome ? { outcome } : {}) });
+				if (status === 'completed' && tagged) {
+					// The tag leaves the text and travels as its outcome; [waiting] (on the user) makes it a question.
+					const { outcome, text } = tagged;
+					job.push({ type: 'result', text, status: outcome === 'waiting' ? 'question' : 'ok', final: true, ...(outcome ? { outcome } : {}) });
 				}
-				else if (status === 'completed') job.push({ type: 'result', text: 'Ferdig, men uten svar.', status: 'ok', final: true });
-				else if (status === 'interrupted') job.push({ type: 'failed', message: 'avbrutt' });
+				else if (status === 'completed') job.push({ type: 'result', text: 'Done, without an answer.', status: 'ok', final: true });
+				else if (status === 'interrupted') job.push({ type: 'failed', message: 'interrupted' });
 				else job.push({ type: 'failed', message: String(p.turn?.error?.message ?? status ?? 'turn failed') });
 				finish();
 			}));
 			server.onEnd(() => {
 				if (settled) return;
-				job.push({ type: 'failed', message: 'Codex stoppet' });
+				job.push({ type: 'failed', message: 'Codex stopped' });
 				finish();
 			});
 		});
@@ -192,7 +206,7 @@ export function cosTargets(opts: CosOptions): Targets & CosThreadSource & { read
 			const r = await server.request<{ turn: { id: string } }>('turn/start', {
 				threadId,
 				clientUserMessageId: job.req.id,
-				input: [{ type: 'text', text: formatRequest(job.req, queue.filter((j) => !j.cancelled).map((j) => j.req)), text_elements: [] }],
+				input: [{ type: 'text', text: formatRequest(job.req, queue.filter((j) => !j.cancelled).map((j) => j.req), vars()), text_elements: [] }],
 				...(opts.effort ? { effort: opts.effort } : {}),
 			}, { timeoutMs: 30_000 });
 			job.turnId = r.turn.id;
@@ -235,13 +249,13 @@ export function cosTargets(opts: CosOptions): Targets & CosThreadSource & { read
 		},
 		async list(): Promise<LineInfo[]> {
 			const queued = queue.filter((j) => !j.cancelled).length;
-			// Working, else how the last turn ended: waiting on Lasse (Venter …) or done.
+			// Working, else how the last turn ended: waiting on the user ([waiting] …) or done.
 			const activity = current ? 'working' : last?.outcome ?? 'idle';
 			return [{
 				id: lineId,
 				kind: 'cos',
 				title: opts.title ?? 'Chief of Staff',
-				...(queued ? { subtitle: `${queued} i kø` } : {}),
+				...(queued ? { subtitle: `${queued} queued` } : {}),
 				state: opts.appServer() ? (current ? 'working' : 'idle') : 'offline',
 				unheard: 0,
 				pinned: true,
@@ -252,7 +266,7 @@ export function cosTargets(opts: CosOptions): Targets & CosThreadSource & { read
 		delegate(target, req) {
 			const ch = channel<DelegationEvent>();
 			if (target !== lineId) {
-				ch.push({ type: 'failed', message: `ukjent linje ${target}` });
+				ch.push({ type: 'failed', message: `unknown line ${target}` });
 				ch.push(null);
 				return ch.iterable;
 			}

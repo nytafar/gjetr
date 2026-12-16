@@ -31,7 +31,7 @@ class NotifyLogicTest {
         parent: String? = null,
         name: String? = null,
     ) = Term(
-        addr = addr, machine = "xl", name = name, agent = "codex", isAgent = agent, cwd = "/home/l/code/$addr", attention = a, turn = 1,
+        addr = addr, machine = "xl", name = name, agent = "codex", isAgent = agent, cwd = "/home/user/code/$addr", attention = a, turn = 1,
         pinned = false, request = request, status = status, parent = parent, spaceId = "sp1",
     )
 
@@ -161,7 +161,7 @@ class NotifyLogicTest {
 
     // ---------- texts ----------
 
-    private val spaces = listOf(Space("sp1", "gjetr-live", "/home/l/code/gjetr-live", emptyList()))
+    private val spaces = listOf(Space("sp1", "gjetr-live", "/home/user/code/gjetr-live", emptyList()))
 
     @Test
     fun `a decidable command gets Allow, Deny and Open, the rest only Open`() {

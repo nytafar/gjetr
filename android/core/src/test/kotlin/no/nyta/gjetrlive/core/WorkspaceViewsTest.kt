@@ -63,7 +63,7 @@ class WorkspaceViewsTest {
     @Test
     fun `tree keeps document order, labels unnamed tabs by position, and puts the rest outside by machine and folder`() {
         val spaces = listOf(
-            Space("s1", "hvelv", "/h", listOf(Tab("a", "", listOf("t2", "mac/t1", "gone")), Tab("b", "review", listOf("t1")))),
+            Space("s1", "vault", "/h", listOf(Tab("a", "", listOf("t2", "mac/t1", "gone")), Tab("b", "review", listOf("t1")))),
             Space("s2", "empty", "/e", listOf(Tab("c", "", emptyList()))),
         )
         val view = state(

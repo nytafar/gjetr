@@ -137,7 +137,7 @@ export class TranscriptConversation {
 				this.#o.changed({ type: 'replaced' });
 				return;
 			}
-			this.#problem = `Kan ikke lese transkriptet: ${msg}`;
+			this.#problem = `Cannot read the transcript: ${msg}`;
 			this.#o.changed({ type: 'facts' });
 			const wait = RETRY_MS[Math.min(this.#attempt++, RETRY_MS.length - 1)]!;
 			this.#timer?.();

@@ -8,7 +8,7 @@
       "title": "Gjetr Live: call the Chief of Staff, call this terminal, hang up",
       "command": "mod.open",
       "args": { "name": "gjetr-live" },
-      "words": "voice call ring cos chief staff phone hang up legg på ring"
+      "words": "voice call ring cos chief staff phone hang up dial"
     }
   ]
 }

@@ -1,7 +1,7 @@
-// Drawing text in Økt (spec 05, 6.5): Markdown from the cache (plain text for the one frame a tree
+// Drawing text in the native view (spec 05, 6.5): Markdown from the cache (plain text for the one frame a tree
 // isn't ready), our own code fence (language, a copy button that is always there, horizontal scrolling
 // inside, over 30 lines folded to 20), DiffBlock without a library, folded output, and links: http(s) in
-// Custom Tabs, paths and file:// copied with «Sti kopiert».
+// Custom Tabs, paths and file:// copied with "Path copied".
 package no.nyta.gjetrlive.phone.session
 
 import android.content.ClipData
@@ -69,7 +69,7 @@ suspend fun copy(clipboard: Clipboard, context: Context, text: String, label: St
     toast?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
 }
 
-/** http(s) opens in Custom Tabs; anything else (a path, file://) is copied: «Sti kopiert». */
+/** http(s) opens in Custom Tabs; anything else (a path, file://) is copied: "Path copied". */
 @Composable
 fun rememberLinkHandler(): UriHandler {
     val context = LocalContext.current
@@ -129,7 +129,7 @@ private fun CodeFence(content: String, node: org.intellij.markdown.ast.ASTNode) 
     }
 }
 
-/** A code block with its language, a copy button (always visible, 48 dp) and «Vis alle N linjer» past 30 lines. */
+/** A code block with its language, a copy button (always visible, 48 dp) and "Show all N lines" past 30 lines. */
 @Composable
 fun CodeBlock(code: String, language: String?, body: @Composable (String) -> Unit = { MonoText(it) }) {
     val context = LocalContext.current
@@ -169,7 +169,7 @@ fun MonoText(text: String, modifier: Modifier = Modifier, color: Color = Color.U
     }
 }
 
-/** Output (a tail): over 30 lines or 1000 characters only the end shows, with «Vis alle N linjer» (O5). */
+/** Output (a tail): over 30 lines or 1000 characters only the end shows, with "Show all N lines" (O5). */
 @Composable
 fun FoldedOutput(text: String, cutOnHost: Int?) {
     var all by rememberSaveable(text) { mutableStateOf(false) }
@@ -186,7 +186,7 @@ fun FoldedOutput(text: String, cutOnHost: Int?) {
 private val ADDED = Color(0xFF2E7D32)
 private val REMOVED = Color(0xFFC62828)
 
-/** «Endringer i denne turen»: one fold per file with +N −M; `+` green, `−` red, `@@` muted; past 400 lines «Vis mer». */
+/** "Changes in this turn": one fold per file with +N −M; `+` green, `−` red, `@@` muted; past 400 lines "Show more". */
 @Composable
 fun DiffBlock(unified: String, cut: Int?) {
     val files = remember(unified) { Diffs.split(unified) }

@@ -98,7 +98,7 @@ describe('replay: the handoff flood of 12 Dec', () => {
 		for (let i = 0; i < said.length; i++) for (let j = i + 1; j < said.length; j++) expect(nearlySame(said[i]!, said[j]!)).toBe(false);
 		// The first answer, the flood's one answer, and the newest answer at the end; the results
 		// overtaken by a newer request stay unheard for the app.
-		expect(said).toEqual(['Svaret er at bryggen er malt.', 'Lageret i nord har tre kasser.', 'Sykkelen står i garasjen nå.']);
+		expect(said).toEqual(['The answer is that the pier is painted.', 'The north store has three crates.', 'The bike is in the garage now.']);
 		const results = store.all.filter((e) => e.kind === 'result').map((e) => e.delegationId);
 		const heard = new Set(store.all.filter((e) => e.kind === 'said').map((e) => e.delegationId));
 		expect(results.filter((id) => !heard.has(id))).toHaveLength(3);

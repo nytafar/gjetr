@@ -5,7 +5,7 @@
 // screen is a marked low-fidelity fallback. Sending, waiting and reading stay on the hc CLI in
 // phase 1 (HcCli: real adapter in ./node, fake in tests).
 import type { Clock, LineActivity, LineInfo } from '@gjetr-live/protocol';
-import { NotATerminal, type DelegationEvent, type DelegationRequest, type Targets } from '@gjetr-live/engine';
+import { DEFAULT_PROMPT_VARS, NotATerminal, renderPrompt, type DelegationEvent, type DelegationRequest, type PromptVars, type Targets } from '@gjetr-live/engine';
 import { agentOf, attentionOf, machineOf, type Attention, type HerdrState, type HerdrTerminal } from '@gjetr-live/herdr';
 
 export interface HcSendResult {
@@ -87,12 +87,18 @@ export function lastAssistantText(jsonl: string, after?: string): string | null 
 	return text || null;
 }
 
-/** The request as pasted into the session. Rules from LiveBridge plugin/hooks/prompt.ts:26-48 (MIT). */
-export function sessionPrompt(req: DelegationRequest): string {
-	return [
-		`Lasse sa via tale (transkribert, kan ha feil): «${req.text}»`,
-		'Svaret ditt leses opp: start med én setning som konkluderer, og hold det kort. Før du sletter, publiserer, bruker penger eller sender meldinger andre ser: spør i tekst først. Commit og push trenger ikke spørsmål.',
-	].join('\n');
+/**
+ * The request as pasted into the session, when the host gives no template (prompts/session-handoff.md
+ * says the same). Rules from LiveBridge plugin/hooks/prompt.ts:26-48 (MIT).
+ */
+export const DEFAULT_HANDOFF = [
+	'{{User}} said by voice (transcribed, may contain errors): "{{text}}"',
+	'Your answer is read aloud in {{language}}: start with one sentence that concludes, and keep it short. Before deleting, publishing, spending money or sending messages other people will see: ask in text first.',
+].join('\n');
+
+/** The request as pasted into the session: the handoff template with the user, the language and the request's text. */
+export function sessionPrompt(req: DelegationRequest, template = DEFAULT_HANDOFF, vars: PromptVars = DEFAULT_PROMPT_VARS): string {
+	return renderPrompt(template, { ...vars, text: req.text });
 }
 
 export interface HcTargetsOptions {
@@ -106,6 +112,10 @@ export interface HcTargetsOptions {
 	clock?: Clock;
 	/** This machine's name, for its own terminals (welcome.host.name). */
 	machine?: string;
+	/** The handoff template (prompts/session-handoff.md); default DEFAULT_HANDOFF. */
+	handoff?: string;
+	/** Who the user is and the language to answer in, as the host's settings say now. */
+	vars?: () => PromptVars;
 	log?: (level: 'info' | 'warn', msg: string) => void;
 }
 
@@ -157,36 +167,36 @@ export function hcSessionTargets(opts: HcTargetsOptions): Targets & { owns(lineI
 	}
 
 	async function* run(addr: string, req: DelegationRequest): AsyncGenerator<DelegationEvent> {
-		const sent = await hc.send(addr, sessionPrompt(req), { timeoutS: waitS });
+		const sent = await hc.send(addr, sessionPrompt(req, opts.handoff, opts.vars?.()), { timeoutS: waitS });
 		opts.log?.('info', `hc send ${addr}: ${JSON.stringify(sent)}`);
 		if (!sent.started && sent.status === 'blocked') {
 			markBlocked(addr);
-			yield { type: 'result', text: 'Sesjonen venter på et valg fra deg i terminalen.', status: 'question', final: true };
+			yield { type: 'result', text: 'The session is waiting for your choice in the terminal.', status: 'question', final: true };
 			return;
 		}
 		if (!sent.started) {
-			yield { type: 'failed', message: sent.status === 'working' ? 'Sesjonen er opptatt' : `Sesjonen tok ikke imot (${sent.status ?? 'ukjent'})` };
+			yield { type: 'failed', message: sent.status === 'working' ? 'The session is busy' : `The session did not take it (${sent.status ?? 'unknown'})` };
 			return;
 		}
 		blocked.delete(`${PREFIX}${addr}`);
 		yield { type: 'accepted' };
 		let status = sent.wait?.status;
 		for (let round = 1; status === 'working' && round < maxRounds; round++) {
-			yield { type: 'progress', text: 'Sesjonen jobber fortsatt.' };
+			yield { type: 'progress', text: 'The session is still working.' };
 			status = (await hc.wait(addr, { timeoutS: waitS })).status;
 		}
 		if (status === 'working') {
-			yield { type: 'result', text: 'Sesjonen jobber fortsatt; jeg sier fra senere hvis du spør igjen.', status: 'ok', final: true };
+			yield { type: 'result', text: 'The session is still working; ask again later and I will check.', status: 'ok', final: true };
 			return;
 		}
 		if (status === 'blocked') {
 			markBlocked(addr);
-			yield { type: 'result', text: 'Sesjonen venter på et valg fra deg i terminalen.', status: 'question', final: true };
+			yield { type: 'result', text: 'The session is waiting for your choice in the terminal.', status: 'question', final: true };
 			return;
 		}
 		const a = await answer(addr, JSON.stringify(req.text).slice(1, -1).slice(0, 60));
-		if (!a) yield { type: 'result', text: 'Sesjonen er ferdig, men jeg fant ikke svaret.', status: 'ok', final: true };
-		else yield { type: 'result', text: a.lowFidelity ? `Fra skjermen:\n---\n${a.text}` : a.text, status: 'ok', final: true };
+		if (!a) yield { type: 'result', text: 'The session is done, but I could not find its answer.', status: 'ok', final: true };
+		else yield { type: 'result', text: a.lowFidelity ? `From the screen:\n---\n${a.text}` : a.text, status: 'ok', final: true };
 	}
 
 	return {

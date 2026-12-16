@@ -26,7 +26,7 @@ export function combineTargets(...sources: Targets[]): Targets {
 			return (async function* (): AsyncGenerator<DelegationEvent> {
 				const t = await find(lineId);
 				if (!t) {
-					yield { type: 'failed', message: `ukjent linje ${lineId}` };
+					yield { type: 'failed', message: `unknown line ${lineId}` };
 					return;
 				}
 				yield* t.delegate(lineId, req);

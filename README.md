@@ -8,12 +8,13 @@ or as a native view that renders the session as Markdown. Answer its questions a
 card or a notification. When your hands are busy, call it: a voice agent you talk to on a real phone
 call, and a Chief of Staff behind it that runs your agents for you.
 
-It's built to one person's taste. The choices are listed under [How it's opinionated](#how-its-opinionated).
+It makes choices for you rather than offering every option; they are listed under
+[How it's opinionated](#how-its-opinionated). Matters of taste, like the language the voice speaks, are settings.
 
 <p>
   <img src="images/native-view.webp" width="32%" alt="Gjetr on a phone showing a Claude Code session in the native view: Claude Code's header with the model and folder, the prompt that asked for this README quoted, and the agent's replies under it, each with its folded tool calls. A message box sits at the bottom, and the top bar has the session's name, its machine and tab, a count of agents that need you, a terminal icon and a green call button.">
   <img src="images/terminal-cross.webp" width="32%" alt="The same session as its live terminal: Claude Code's own screen, with the one-row key rail under it (Ctrl, Alt, Shift, Esc, Tab, the direction key, slash, tilde, dash, Enter and the keyboard) and the direction key's cross open above the rail, with PgUp, Home, PgDn, End and the four arrows.">
-  <img src="images/agents.webp" width="32%" alt="The agents panel slid in from the right: machine chips (All, oma picked, asher, elite, mac shown unreachable), the sorts Needs me, Space and Recent, the Chief of Staff pinned on top with its own call button, and that machine's agents grouped as Working and Idle, each with its task and its space and tab.">
+  <img src="images/agents.webp" width="32%" alt="The agents panel slid in from the right: machine chips (All, one machine picked, two more, and one shown unreachable), the sorts Needs me, Space and Recent, the Chief of Staff pinned on top with its own call button, and that machine's agents grouped as Working and Idle, each with its task and its space and tab.">
 </p>
 
 **Sibling:** [Gjetr for Obsidian](https://github.com/nytafar/obsidian-herdr) puts the same agents in your
@@ -60,8 +61,8 @@ Live's native view *is* that plugin's code (see below), so an agent's session lo
 - **The transcript stays.** Each line keeps its history, and you can type to it as well as talk.
 
 <p>
-  <img src="images/cos-call-log.webp" width="32%" alt="The Chief of Staff's line: a log of a voice call in Norwegian, alternating Voice and You with times, and a Message Chief of Staff box at the bottom for typing to it instead.">
-  <img src="images/cos-native.webp" width="32%" alt="The Chief of Staff's own Codex thread in the native view: a Norwegian answer with bold lead-ins, inline code for a folder, a setting and config files, and links to the documentation it used.">
+  <img src="images/cos-call-log.webp" width="32%" alt="The Chief of Staff's line: a log of a voice call in Norwegian (the language is a setting), alternating Voice and You with times, and a Message Chief of Staff box at the bottom for typing to it instead.">
+  <img src="images/cos-native.webp" width="32%" alt="The Chief of Staff's own Codex thread in the native view: an answer in Norwegian with bold lead-ins, inline code for a folder, a setting and config files, and links to the documentation it used.">
 </p>
 
 **On the desktop.** `gjetr-live local` puts the same call on your machine's microphone and speaker with
@@ -75,8 +76,9 @@ the palette entry **Gjetr Live** calls the CoS or the focused terminal.
   OpenAI; the host only brokers the offer.
 - **Two agents per call: one talks, one works.** The voice (GPT-Live) never answers from its own head.
   It hands the request to the Chief of Staff, a long-lived Codex thread that drives your agents with
-  `hc`, and reads the answer back. Each answer starts with one word for what happened (*Sendt*,
-  *Startet*, *Ferdig*, *Sjekket*, *Venter*, *Feilet*), so "sent" is never mistaken for "done".
+  `hc`, and reads the answer back. Each answer starts with a tag for what happened (`[sent]`,
+  `[started]`, `[done]`, `[checked]`, `[waiting]`, `[failed]`); the host strips it, shows it, and has the
+  voice say it first in your language, so "sent" is never mistaken for "done".
 - **The call parks while work runs.** A request can take minutes. When something is working for you and
   nobody has spoken for 15 s, the host lets the realtime session go, but the phone keeps the call. It
   comes back when a result arrives, when you tap, or when you start talking. The phone listens locally
@@ -94,8 +96,11 @@ the palette entry **Gjetr Live** calls the CoS or the focused terminal.
   phone is not good enough.
 - **Your own network.** The host listens on Tailscale or your LAN, paired devices get their own token,
   and there is no relay server. The transport is a module, so a tunnel can come later.
-- **Norwegian voice, English app.** The voice and the CoS speak Norwegian bokmål. Every prompt is a file
-  in [`prompts/`](prompts/), and a file of the same name in `~/.config/gjetr-live/prompts/` replaces it.
+- **English app, your language on the call.** The app is English. The voice and the CoS speak
+  `voice.language` from the config (a language code, English by default); where voice settings live may
+  still change. Every prompt is a file in [`prompts/`](prompts/) written for any user (`{{user}}`,
+  `{{language}}`). A file `<name>.extra.md` in `~/.config/gjetr-live/prompts/` adds your own rules to a
+  prompt, and a file of the same name replaces it.
 
 ## Agents
 
@@ -132,7 +137,7 @@ Settings → Host. The watch gets its own pairing (`--kind watch`), sent from th
 ## Use
 
 ```sh
-gjetr-live ask "hvor mange terminaler kjører?"   # text to the CoS, answer printed
+gjetr-live ask "how many terminals are running?" # text to the CoS, answer printed
 gjetr-live local &                               # call from this machine (Rust client; --electron for the other)
 gjetr-live toggle                                # call / hang up the CoS: bind it to a key
 gjetr-live ptt down | up                         # push to talk
@@ -150,7 +155,9 @@ bind  = SUPER, F10, exec, gjetr-live ptt down
 bindr = SUPER, F10, exec, gjetr-live ptt up
 ```
 
-Config is `~/.config/gjetr-live/config.json` (`listen`, `codex`, `cos`, `policy`). The CoS runs on
+Config is `~/.config/gjetr-live/config.json` (`listen`, `codex`, `cos`, `policy`, `user`, `voice`):
+`"user": {"name": "Kari"}` lets the prompts use your name instead of "the user", and
+`"voice": {"language": "nb"}` sets the call's language (provisional, see above). The CoS runs on
 `gpt-6.2-sol` at `medium` effort; `cos.model`, `cos.effort` and `cos.serviceTier: "priority"` (Codex's
 Fast mode) change that. The Rust client's own flags (devices, a WAV as the mic, the key): `gjetr-live-local --help`.
 

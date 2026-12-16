@@ -1,4 +1,4 @@
-// The phone's copy of one Økt (spec 05, 4.6): a `session.snapshot` replaces it, a `session.patch` applies
+// The phone's copy of one the native view (spec 05, 4.6): a `session.snapshot` replaces it, a `session.patch` applies
 // only when its rev is exactly one past ours (otherwise the client sends `session.open` again), and a
 // `session.page` adds older turns. Pure, so it is tested without a link and against fixtures/session.
 //
