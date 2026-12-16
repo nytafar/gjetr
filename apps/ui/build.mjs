@@ -1,5 +1,5 @@
 // One command: builds the design gallery into dist/.
-//   - the gallery's pages (index, tokens, row, agents, workspace, topbar, terminal, notifications, settings):
+//   - the gallery's pages (index, tokens, row, agents, workspace, topbar, terminal, notifications, settings, usage):
 //     HTML + ui.js + the sheets
 //   - native.html: the Gjetr plugin's native view, bundled with the `obsidian` stand-in (src/native). The
 //     plugin is read from the submodule at vendor/obsidian-herdr (pinned to a commit), or from GJETR_PLUGIN
@@ -69,6 +69,7 @@ const PAGES = [
 	['terminal', 'Terminal chrome', false],
 	['notifications', 'Notifications', false],
 	['settings', 'Settings', false],
+	['usage', 'Usage', false],
 ];
 for (const [page, title, panel] of PAGES) {
 	await writeFile(

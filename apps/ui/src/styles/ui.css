@@ -2908,3 +2908,411 @@ html[data-loading] .herdr-native-prompt-hint {
 		transform: translateX(160px);
 	}
 }
+
+/* Usage (design 10) ---------------------------------------------------------------------------------- */
+/* One level per figure: ok is neutral, warn is the amber of what needs you, critical and full are red. */
+[data-level] {
+	--lv: var(--gj-text-muted);
+	--lv-soft: var(--gj-surface-high);
+}
+[data-level='warn'] {
+	--lv: var(--gj-blocked);
+	--lv-soft: var(--gj-blocked-soft);
+}
+[data-level='critical'],
+[data-level='full'] {
+	--lv: var(--gj-error);
+	--lv-soft: var(--gj-error-soft);
+}
+
+.gj-use-mark {
+	display: inline-grid;
+	flex: none;
+	height: 16px;
+	place-items: center;
+	width: 16px;
+}
+.gj-use-mark > svg {
+	height: 16px;
+	width: 16px;
+}
+
+/* A meter: a bar with the spent part, and on weekly windows a tick where even use would be by now. */
+.gj-use-bar {
+	background: var(--gj-surface-high);
+	border-radius: var(--gj-radius-pill);
+	display: block;
+	height: 6px;
+	min-width: 48px;
+	overflow: hidden;
+	position: relative;
+}
+.gj-use-fill {
+	background: var(--lv);
+	border-radius: inherit;
+	inset: 0 auto 0 0;
+	position: absolute;
+	width: calc(var(--p) * 100%);
+}
+.gj-use-bar[data-level='ok'] .gj-use-fill {
+	background: var(--gj-text-muted);
+}
+.gj-use-bar[data-level='unknown'] {
+	background: repeating-linear-gradient(90deg, var(--gj-surface-high) 0 4px, transparent 4px 7px);
+}
+.gj-use-pace {
+	background: var(--gj-text);
+	bottom: -1px;
+	left: calc(var(--at) * 100%);
+	position: absolute;
+	top: -1px;
+	width: 2px;
+}
+.gj-legend .gj-use-bar {
+	display: inline-block;
+	width: 64px;
+}
+
+.gj-use-ring {
+	display: inline-grid;
+	height: 34px;
+	place-items: center;
+	position: relative;
+	width: 34px;
+}
+.gj-use-ring > svg {
+	fill: none;
+	inset: 0;
+	position: absolute;
+	stroke-width: 3.5;
+	transform: rotate(-90deg);
+}
+.gj-use-ring-track {
+	stroke: var(--gj-surface-high);
+}
+.gj-use-ring-arc {
+	stroke: var(--lv);
+	stroke-dasharray: calc(var(--p) * 100) 100;
+	stroke-linecap: round;
+}
+.gj-use-ring[data-level='ok'] .gj-use-ring-arc {
+	stroke: var(--gj-text-muted);
+}
+.gj-use-ring > b {
+	font-size: var(--gj-text-2xs);
+	font-variant-numeric: tabular-nums;
+	font-weight: var(--gj-weight-medium);
+}
+
+/* The widget, on a stand-in home screen. Android rounds a widget's corners and leaves its size to the grid. */
+.gj-home {
+	background: radial-gradient(120% 90% at 20% 0%, #3a4a6b 0%, transparent 60%), radial-gradient(90% 80% at 100% 100%, #5b3d52 0%, transparent 60%), #1b1d26;
+	border-radius: var(--gj-radius-xl);
+	display: grid;
+	gap: var(--gj-space-4);
+	justify-items: start;
+	margin: 0 var(--gj-space-4) var(--gj-space-5);
+	padding: var(--gj-space-6) var(--gj-space-4);
+}
+.gj-wid {
+	background: var(--gj-surface-raised);
+	border-radius: 24px;
+	box-shadow: var(--gj-shadow);
+	display: grid;
+	gap: var(--gj-space-3);
+	padding: 14px 16px 10px;
+}
+.gj-wid[data-size='small'] {
+	width: 180px;
+}
+.gj-wid[data-size='medium'],
+.gj-wid[data-size='large'] {
+	width: min(100%, 360px);
+}
+.gj-wid[data-old] :is(.gj-wid-win, .gj-wid-line) {
+	opacity: 0.55;
+}
+.gj-wid-line {
+	align-items: center;
+	display: grid;
+	font-size: var(--gj-text-sm);
+	gap: 6px;
+	grid-template-columns: auto 1fr auto auto;
+}
+.gj-wid-line > em,
+.gj-wid-win > em {
+	color: var(--gj-text-faint);
+	font-size: var(--gj-text-xs);
+	font-style: normal;
+}
+.gj-wid-line > b {
+	color: var(--lv);
+	font-variant-numeric: tabular-nums;
+	min-width: 4ch;
+	text-align: right;
+}
+.gj-wid-line[data-level='ok'] > b {
+	color: var(--gj-text);
+}
+.gj-wid-acc {
+	display: grid;
+	gap: 6px;
+}
+.gj-wid-who {
+	align-items: center;
+	display: flex;
+	font-size: var(--gj-text-sm);
+	gap: 6px;
+}
+.gj-wid-who > small {
+	color: var(--gj-text-faint);
+	font-size: var(--gj-text-xs);
+	margin-left: auto;
+}
+.gj-wid-wins {
+	display: grid;
+	gap: var(--gj-space-4);
+	grid-template-columns: 1fr 1fr;
+}
+.gj-wid-wins[data-style='ring'] {
+	display: flex;
+	gap: var(--gj-space-5);
+}
+.gj-wid-win {
+	align-items: center;
+	display: grid;
+	font-size: var(--gj-text-xs);
+	gap: 2px 6px;
+	grid-template-columns: auto 1fr auto;
+}
+.gj-wid-win > b {
+	color: var(--lv);
+	font-variant-numeric: tabular-nums;
+	font-weight: var(--gj-weight-medium);
+}
+.gj-wid-win[data-level='ok'] > b {
+	color: var(--gj-text);
+}
+.gj-wid-win > small {
+	color: var(--gj-text-faint);
+	grid-column: 2 / -1;
+}
+.gj-wid-wins[data-style='ring'] .gj-wid-win {
+	grid-template-columns: auto auto;
+}
+.gj-wid-wins[data-style='ring'] .gj-wid-win > small {
+	grid-column: 1 / -1;
+}
+.gj-wid-win[data-stale] {
+	opacity: 0.55;
+}
+.gj-use-state {
+	color: var(--lv);
+	font-size: var(--gj-text-xs);
+}
+.gj-wid-rule {
+	border: 0;
+	border-top: 1px solid var(--gj-border);
+	margin: 0;
+}
+.gj-wid-foot {
+	align-items: center;
+	color: var(--gj-text-faint);
+	display: flex;
+	font-size: var(--gj-text-2xs);
+	gap: 4px;
+	justify-content: flex-end;
+}
+.gj-wid-foot[data-old] {
+	color: var(--gj-blocked);
+}
+.gj-home[data-two] {
+	align-items: start;
+}
+
+/* The usage page, the sheet and the list, each in a frame the width of a phone. */
+.gj-use-frame {
+	background: var(--gj-surface);
+	border: 1px solid var(--gj-border);
+	border-radius: var(--gj-radius-xl);
+	margin: 0 var(--gj-space-4) var(--gj-space-5);
+	max-width: 420px;
+	overflow: hidden;
+}
+.gj-use-page {
+	display: grid;
+	gap: var(--gj-space-3);
+	padding: var(--gj-space-4);
+}
+.gj-use-top {
+	align-items: baseline;
+	display: flex;
+	gap: var(--gj-space-3);
+	justify-content: space-between;
+}
+.gj-use-top > h2 {
+	font-size: var(--gj-h2);
+	margin: 0;
+}
+.gj-use-top > span {
+	color: var(--gj-text-faint);
+	font-size: var(--gj-text-xs);
+}
+.gj-use-top > span[data-old] {
+	align-items: center;
+	color: var(--gj-blocked);
+	display: flex;
+	gap: 4px;
+}
+.gj-use-frame[data-old] :is(.gj-use-win, .gj-use-credits) {
+	opacity: 0.6;
+}
+.gj-use-group {
+	color: var(--gj-text-faint);
+	font-size: var(--gj-text-xs);
+	font-weight: var(--gj-weight-medium);
+	letter-spacing: 0.06em;
+	margin: var(--gj-space-3) 0 0;
+	text-transform: uppercase;
+}
+.gj-use-card {
+	background: var(--gj-surface-raised);
+	border-radius: var(--gj-radius-l);
+	display: grid;
+	gap: var(--gj-space-3);
+	padding: var(--gj-space-4);
+}
+.gj-use-card[data-state='relogin'],
+.gj-use-card[data-state='blocked'] {
+	box-shadow: inset 3px 0 0 var(--lv, var(--gj-error));
+}
+.gj-use-card[data-state='relogin'] {
+	--lv: var(--gj-blocked);
+}
+.gj-use-card[data-state='blocked'] {
+	--lv: var(--gj-error);
+}
+.gj-use-head {
+	align-items: center;
+	display: flex;
+	gap: var(--gj-space-3);
+}
+.gj-use-head > div {
+	display: grid;
+}
+.gj-use-head small {
+	color: var(--gj-text-faint);
+	font-size: var(--gj-text-xs);
+}
+.gj-use-chips {
+	display: flex;
+	gap: 6px;
+	margin-left: auto;
+}
+.gj-use-chip {
+	border: 1px solid var(--gj-border-strong);
+	border-radius: var(--gj-radius-pill);
+	color: var(--gj-text-muted);
+	font-size: var(--gj-text-2xs);
+	padding: 1px 8px;
+}
+.gj-use-chip[data-running] {
+	border-color: transparent;
+	background: var(--gj-working-soft);
+	color: var(--gj-working);
+}
+.gj-use-banner {
+	background: var(--lv-soft);
+	border-radius: var(--gj-radius-m);
+	color: var(--lv);
+	font-size: var(--gj-text-sm);
+	margin: 0;
+	padding: var(--gj-space-2) var(--gj-space-3);
+}
+.gj-use-win {
+	align-items: center;
+	display: grid;
+	gap: 2px var(--gj-space-3);
+	grid-template-columns: 3.2em 1fr 5ch;
+}
+.gj-use-win[data-stale] {
+	opacity: 0.6;
+}
+.gj-use-code {
+	color: var(--gj-text-muted);
+	font-size: var(--gj-text-sm);
+}
+.gj-use-pct {
+	color: var(--lv);
+	white-space: nowrap;
+	font-size: var(--gj-text-sm);
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+}
+.gj-use-win[data-level='ok'] .gj-use-pct {
+	color: var(--gj-text);
+}
+.gj-use-when {
+	color: var(--gj-text-faint);
+	font-size: var(--gj-text-xs);
+	grid-column: 2 / -1;
+}
+.gj-use-ahead {
+	color: var(--gj-blocked);
+}
+.gj-use-credits {
+	border-top: 1px solid var(--gj-border);
+	display: flex;
+	font-size: var(--gj-text-sm);
+	justify-content: space-between;
+	padding-top: var(--gj-space-3);
+}
+.gj-use-credits > span {
+	color: var(--gj-text-muted);
+}
+.gj-use-problem {
+	color: var(--gj-text-muted);
+	font-size: var(--gj-text-sm);
+	margin: 0;
+}
+
+.gj-use-sheet {
+	background: var(--gj-surface-raised);
+	display: grid;
+	gap: var(--gj-space-3);
+	padding: var(--gj-space-3) var(--gj-space-5) var(--gj-space-6);
+}
+.gj-use-grip {
+	background: var(--gj-border-strong);
+	border-radius: var(--gj-radius-pill);
+	height: 4px;
+	justify-self: center;
+	width: 32px;
+}
+.gj-use-sheet > h3 {
+	align-items: center;
+	display: flex;
+	font-size: var(--gj-text-base);
+	gap: 6px;
+	margin: var(--gj-space-3) 0 0;
+}
+.gj-use-sheet > h3 > small {
+	color: var(--gj-text-faint);
+	font-size: var(--gj-text-xs);
+	font-weight: var(--gj-weight-normal);
+	margin-left: auto;
+}
+
+.gj-use-list {
+	display: grid;
+}
+.gj-use-badge {
+	background: var(--lv-soft);
+	border-radius: var(--gj-radius-xs);
+	color: var(--lv);
+	font-size: var(--gj-text-2xs);
+	font-variant-numeric: tabular-nums;
+	font-weight: var(--gj-weight-medium);
+	padding: 1px 6px;
+	white-space: nowrap;
+}

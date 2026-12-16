@@ -66,6 +66,10 @@ const LIST = [
 	['10-settings-column', 'settings', q('layout=column'), { full: true }],
 	['10-settings-notifications', 'settings', q('page=notifications&quiet=1'), { full: true }],
 	['10-settings-notifications-off', 'settings', q('page=notifications&notify=off'), { full: true }],
+	// Usage (design 10): widget, notification line, usage page, session sheet and list badge.
+	['14-usage', 'usage', q('meter=bar'), { full: true }],
+	['14-usage-ring', 'usage', q('meter=ring'), { full: true }],
+	['14-usage-day', 'usage', q('meter=bar&theme=dag'), { full: true }],
 	// As the phone app's hybrid preview loads them (`?embed=1`: no gallery chrome; the app draws the frame).
 	['11-app-native', 'native', 'embed=1&theme=natt&rounds=12'],
 	['11-app-agents', 'agents', 'embed=1&theme=natt&v=A&preset=needs&open=all'],

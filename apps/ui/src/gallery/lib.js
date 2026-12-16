@@ -153,7 +153,7 @@ export const ringAvatar = (agent) =>
 /**
  * One agent row. `opts.machine`: show the machine (only under all machines). `opts.child`: drawn under its
  * parent. `opts.parentName`: the parent is elsewhere in the list, so name it. `opts.where`: false leaves the
- * place out (the workspace, where the tree already says it).
+ * place out (the workspace, where the tree already says it). `opts.badge`: HTML before the tags (a usage badge).
  */
 export function row(agent, opts = {}) {
 	const state = agent.state;
@@ -173,6 +173,7 @@ export function row(agent, opts = {}) {
 	const tag = agent.offline ? '' : state === 'working' && agent.progress ? `${agent.progress[0]}/${agent.progress[1]}` : TAG[state];
 	const meta =
 		(tag ? `<span class="gj-tag">${tag}</span>` : '') +
+		(opts.badge ?? '') +
 		(opts.machine ? `<span class="gj-machine">${esc(agent.machine)}</span>` : '') +
 		(agent.pinned && !agent.cos ? icon('pin', 'xs') : '');
 	const attrs =

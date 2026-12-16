@@ -17,6 +17,7 @@ export function indexPage(stage) {
 		['terminal.html', '7 · Terminal chrome', 'The one-row key rail with latches and Enter, and the direction key in both keyboard states.', 'a drawing; the terminal is native'],
 		['notifications.html', '8 · Notifications', 'What Android shows: needs you, done, error, and the permanent one that keeps the link.', 'shade · lock screen · heads-up'],
 		['settings.html', '9 · Settings', 'Every setting there is, and the page for what is sent as a notification.', 'main · notifications'],
+		['usage.html', '10 · Usage', 'How much of each Claude and Codex account is spent: widget, notification line, usage page, session sheet, list badge.', 'bar · ring · old picture'],
 	];
 	galleryBar('gjetr-live · design round 2', []);
 	stage.innerHTML =

@@ -4,8 +4,9 @@ import { indexPage, nativePage, rowPage, tokensPage, topbarPage } from './pages.
 import { notificationsPage } from './notifications.js';
 import { settingsPage } from './settings.js';
 import { terminalPage } from './terminal.js';
+import { usagePageGallery } from './usage.js';
 
-const PAGES = { index: indexPage, tokens: tokensPage, row: rowPage, agents: agentsPage, workspace: workspacePage, topbar: topbarPage, terminal: terminalPage, notifications: notificationsPage, settings: settingsPage, native: nativePage };
+const PAGES = { index: indexPage, tokens: tokensPage, row: rowPage, agents: agentsPage, workspace: workspacePage, topbar: topbarPage, terminal: terminalPage, notifications: notificationsPage, settings: settingsPage, usage: usagePageGallery, native: nativePage };
 const page = document.body.dataset.page;
 PAGES[page](document.getElementById('stage'));
 // The native page is ready when the plugin's view has drawn (its own script says so).
