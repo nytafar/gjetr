@@ -107,7 +107,7 @@ export function usageLabPage(stage) {
 		// What fitted: the table the app needs, since a widget cannot measure.
 		for (const f of fitWidgets(stage)) {
 			const at = f.el.closest('.gj-ulab-opt').querySelector('[data-fit]');
-			at.textContent = `${f.shown} of ${f.of} accounts · ${DETAIL[f.detail]}. `;
+			at.textContent = `${f.shown} of ${f.of} accounts · ${DETAIL[f.detail]}${f.tightened ? ' · drawn tight to fit' : ''}. `;
 			if (!f.fits) at.dataset.over = '';
 		}
 	};

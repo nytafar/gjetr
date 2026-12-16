@@ -50,9 +50,10 @@ const win = (w) => `data-win data-level="${w.level}"${w.stale ? ' data-stale' : 
 function table(view, { meter: m }) {
 	const codes = view.accounts[0]?.main.map((w) => w.code) ?? [];
 	const cell = (w) => `<div class="gj-u-cell" ${win(w)}>${num(w)}${reset(w, 2)}${meter(w, m)}</div>`;
-	// The windows' names stand once, over the first account, and belong to its row so they stay with it.
+	// The windows' names stand once, over the first account. Every row carries them and the sheet shows the first
+	// row's, so they stay with whichever account is first.
 	const head = `<div class="gj-ut-head"><span></span>${codes.map((c) => `<em>${c}</em>`).join('')}</div>`;
-	const row = (a, i) => acc(a, 'gj-ut-row', (i ? '' : head) + who(a) + a.main.map(cell).join('') + extra(a.scoped.map((w) => chip(w)).join('') + notes(a, ['reset-scoped'])));
+	const row = (a) => acc(a, 'gj-ut-row', head + who(a) + a.main.map(cell).join('') + extra(a.scoped.map((w) => chip(w)).join('') + notes(a, ['reset-scoped'])));
 	return view.accounts.map(row).join('');
 }
 
@@ -164,30 +165,52 @@ export function usageWidget(layout, view, { density = 'roomy', detail = 'auto', 
 
 /**
  * A widget cannot scroll and Glance cannot measure, so what a size holds has to be known beforehand. Here the
- * browser measures it: with detail auto, the fullest detail that fits; then accounts are dropped from the end
- * until the rest fits, and the head says "3 of 5". Returns what each widget ended with, which is the table the
- * app needs (size and density → detail and accounts). A widget whose first account does not fit is an error.
+ * browser measures it, giving up the least important first:
+ *   1. detail (when it is auto): everything, then with resets, then the essentials;
+ *   2. room: a roomy widget that still does not fit is drawn tight, and its details tried again;
+ *   3. accounts: one at a time, the calm ones first (nothing at 75 % or more, no state to fix), from the end;
+ *      the head then says "3 of 5", and the detail is tried again for those that are left.
+ * Returns what each widget ended with, which is the table the app needs (layout, size, density and the number
+ * of accounts → detail, density and accounts shown). A widget whose one account does not fit is an error.
  */
 export function fitWidgets(root) {
 	return [...root.querySelectorAll('.gj-u[data-surface="widget"]')].map((el) => {
 		const box = el.querySelector('.gj-u-body');
 		const over = () => box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1;
-		if (el.dataset.detailAuto !== undefined) for (let d = 3; d >= 1; d--) {
-			el.dataset.detail = String(d);
-			if (!over()) break;
+		const auto = el.dataset.detailAuto !== undefined;
+		/** The fullest detail that fits; false when none does. A chosen detail is kept. */
+		const settle = () => {
+			if (!auto) return !over();
+			for (let d = 3; d >= 1; d--) {
+				el.dataset.detail = String(d);
+				if (!over()) return true;
+			}
+			return false;
+		};
+		const total = box.querySelectorAll('[data-acc]').length;
+		let fits = settle();
+		let tightened = false;
+		if (!fits && el.dataset.udensity === 'roomy') {
+			el.dataset.udensity = 'tight';
+			tightened = true;
+			fits = settle();
 		}
-		const accounts = [...box.querySelectorAll('[data-acc]')];
-		let shown = accounts.length;
-		while (over() && shown > 1) accounts[--shown].hidden = true;
-		if (shown < accounts.length) {
-			box.style.setProperty('--n', String(Math.min(shown, 3)));
-			if (shown <= 3) delete box.dataset.wrap;
+		while (!fits) {
+			const left = [...box.querySelectorAll('[data-acc]')];
+			if (left.length < 2) break;
+			const calm = left.filter((a) => a.dataset.state === 'ok' && !hot(a.dataset.level));
+			(calm.length ? calm : left).at(-1).remove();
+			box.style.setProperty('--n', String(Math.min(left.length - 1, 3)));
+			if (left.length - 1 <= 3) delete box.dataset.wrap;
+			fits = settle();
+		}
+		const shown = box.querySelectorAll('[data-acc]').length;
+		if (shown < total) {
 			const cut = el.querySelector('.gj-u-cut');
 			cut.hidden = false;
-			cut.textContent = `${shown} of ${accounts.length}`;
+			cut.textContent = `${shown} of ${total}`;
 		}
-		const fits = !over();
 		if (!fits) console.error(`usage widget ${el.dataset.layout} ${el.dataset.rows} rows ${el.dataset.udensity}: does not fit (${box.scrollWidth}×${box.scrollHeight} in ${box.clientWidth}×${box.clientHeight})`);
-		return { el, layout: el.dataset.layout, detail: Number(el.dataset.detail), shown, of: accounts.length, fits };
+		return { el, layout: el.dataset.layout, detail: Number(el.dataset.detail), shown, of: total, tightened, fits };
 	});
 }

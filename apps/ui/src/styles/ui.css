@@ -4220,6 +4220,9 @@ html[data-loading] .herdr-native-prompt-hint {
 	line-height: 1;
 	margin-bottom: var(--u-line-gap);
 }
+.gj-ut-row:not(:first-child) > .gj-ut-head {
+	display: none;
+}
 .gj-ut-row > .gj-u-who {
 	align-content: start;
 	flex-wrap: wrap;
@@ -4448,6 +4451,10 @@ html[data-loading] .herdr-native-prompt-hint {
 }
 .gj-u .gj-use-ring:is([data-level='warn'], [data-level='critical'], [data-level='full']) > b {
 	color: var(--lv);
+}
+/* A window with no figure has no arc: a round end would leave a dot at the top. */
+.gj-use-ring[data-level='unknown'] .gj-use-ring-arc {
+	stroke: none;
 }
 .gj-use-ring-pace {
 	stroke: var(--gj-text);
