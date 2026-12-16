@@ -43,7 +43,8 @@ export function classifyError(message: string): OpenErrorCode {
 }
 
 export function codexRealtimeProvider(opts: CodexRealtimeOptions): VoiceProvider {
-	const caps: VoiceCapabilities = { mediaPlan: CODEX_MEDIA_PLAN, seed: { maxItems: 128, maxTokens: 8192 }, maxSayChars: 3200 };
+	// Codex takes 128 initial items; the voice instructions use the first (encodeStart).
+	const caps: VoiceCapabilities = { mediaPlan: CODEX_MEDIA_PLAN, seed: { maxItems: 127, maxTokens: 8192 }, maxSayChars: 3200 };
 	let opening = false;
 	let mcpNames: string[] | null = null;
 	const log = opts.log ?? (() => {});

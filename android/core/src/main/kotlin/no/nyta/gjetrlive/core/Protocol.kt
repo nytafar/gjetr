@@ -50,7 +50,7 @@ internal fun requireStreamId(value: Long) = require(value in 1..MAX_U32) { "stre
 internal fun requireId(name: String, value: String) =
     require(value.isNotEmpty() && value.length <= 200) { "$name must be 1..200 characters" }
 
-/** «Parker samtalen etter» (design 06): whole seconds, 0 (never) to 600. */
+/** "Park the call after" (design 06): whole seconds, 0 (never) to 600. */
 const val MAX_PARK_AFTER_SEC = 600
 
 internal fun requireParkAfter(value: Int) = require(value in 0..MAX_PARK_AFTER_SEC) { "parkAfterSec must be 0..$MAX_PARK_AFTER_SEC" }
@@ -172,7 +172,7 @@ enum class LineKind { @SerialName("cos") COS, @SerialName("session") SESSION, @S
 @Serializable
 enum class LineState { @SerialName("idle") IDLE, @SerialName("working") WORKING, @SerialName("offline") OFFLINE }
 
-/** Finer than [LineState] (spec 03): what a line is doing, as far as Lasse is concerned. */
+/** Finer than [LineState] (spec 03): what a line is doing, as far as the user is concerned. */
 @Serializable
 enum class LineActivity {
     @SerialName("waiting") WAITING,
@@ -234,8 +234,8 @@ enum class DelegationState {
 }
 
 /**
- * What the target says it did, from the status word CoS opens its answer with (Sendt, Startet,
- * Ferdig, Sjekket, Venter, Feilet). Lenient: a word a newer host adds decodes as [UNKNOWN].
+ * What the target says it did, from the tag CoS opens its answer with ([sent], [started], [done],
+ * [checked], [waiting], [failed]; the host strips it). Lenient: a word a newer host adds decodes as [UNKNOWN].
  */
 @Serializable(with = DelegationOutcomeSerializer::class)
 enum class DelegationOutcome(val wire: String) {
@@ -420,7 +420,7 @@ sealed interface ClientMessage {
         }
     }
 
-    /** Lasse has read these results in the app; the voice won't read them out. */
+    /** The user has read these results in the app; the voice won't read them out. */
     @Serializable @SerialName("line.heard")
     data class LineHeard(val lineId: String, val delegationIds: List<String>) : ClientMessage {
         init {
@@ -477,9 +477,9 @@ sealed interface ClientMessage {
         init { requireStreamId(streamId) }
     }
 
-    // ---------- spec 04 phase 2 and spec 05: Økt, start/stop, focus, the approval setting ----------
+    // ---------- spec 04 phase 2 and spec 05: The native view, start/stop, focus, the approval setting ----------
 
-    /** Opens Økt on a terminal; answered by `session.snapshot` (with [reqId]) or `error`. [turns]: default 20, at most 50. */
+    /** Opens the native view on a terminal; answered by `session.snapshot` (with [reqId]) or `error`. [turns]: default 20, at most 50. */
     @Serializable @SerialName("session.open")
     data class SessionOpen(val reqId: String, val addr: String, @Serializable(with = StrictInt::class) val turns: Int? = null) : ClientMessage {
         init {
@@ -591,6 +591,15 @@ sealed interface ClientMessage {
         }
     }
 
+    @Serializable @SerialName("session.readMarkdown")
+    data class SessionReadMarkdown(val reqId: String, val sessionKey: String, val reference: String) : ClientMessage {
+        init {
+            requireId("reqId", reqId)
+            requireId("sessionKey", sessionKey)
+            require(reference.length in 1..4096)
+        }
+    }
+
     /** Godkjenn/Avslå from the notification (spec 05, 4.8). */
     @Serializable @SerialName("term.decide")
     data class TermDecide(val reqId: String, val addr: String, val requestId: String, val decision: Decision) : ClientMessage {
@@ -612,7 +621,7 @@ sealed interface ClientMessage {
 
     /**
      * The host CLI's `gjetr-live answer` (voice and CoS, spec 05 §7): through the host's engine, approve is the
-     * lasting option unless [once]; refused with `tap-required` while «Krev trykk» is on. Answered by
+     * lasting option unless [once]; refused with `tap-required` while "Require a tap" is on. Answered by
      * `session.answered` or `error`.
      */
     @Serializable @SerialName("term.answer")
@@ -631,7 +640,7 @@ sealed interface ClientMessage {
     }
 
     /**
-     * «Krev trykk for godkjenning» and «Parker samtalen etter» (design 06), stored on the host for every
+     * "Require a tap to approve" and "Park the call after" (design 06), stored on the host for every
      * device. Each is optional; send one at a time (an older host knows only [requireTap]).
      */
     @Serializable @SerialName("host.setting")
@@ -719,15 +728,15 @@ enum class SettingName { @SerialName("model") MODEL, @SerialName("effort") EFFOR
 @Serializable
 enum class Decision { @SerialName("approve") APPROVE, @SerialName("deny") DENY }
 
-/** `term.start`'s agent. `codex` starts managed Codex (with Økt); plain Codex is a terminal running `codex`. */
+/** `term.start`'s agent. `codex` starts managed Codex (with the native view); plain Codex is a terminal running `codex`. */
 @Serializable
 enum class StartAgent {
     @SerialName("claude") CLAUDE,
 
-    /** Managed Codex (App Server and TUI), with Økt. */
+    /** Managed Codex (App Server and TUI), with the native view. */
     @SerialName("codex") CODEX,
 
-    /** Codex in a plain terminal, without Økt. */
+    /** Codex in a plain terminal, without the native view. */
     @SerialName("codex-plain") CODEX_PLAIN,
     @SerialName("shell") SHELL,
 }
@@ -1016,6 +1025,14 @@ sealed interface HostMessage {
     @Serializable @SerialName("session.itemData")
     data class SessionItemData(val reqId: String, val text: String, val cut: Cut? = null) : HostMessage {
         init { requireId("reqId", reqId) }
+    }
+
+    @Serializable @SerialName("session.markdown")
+    data class SessionMarkdown(val reqId: String, val name: String, val text: String) : HostMessage {
+        init {
+            requireId("reqId", reqId)
+            require(name.length in 1..4096)
+        }
     }
 
     /** The host's settings, at welcome and on change. [parkAfterSec]: null from a host that does not park. */

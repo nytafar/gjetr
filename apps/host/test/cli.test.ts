@@ -30,8 +30,8 @@ describe('gjetr-live cli', () => {
 	it('ask prints the answer from the line', async () => {
 		host = await serve({ fake: true, hosts: ['127.0.0.1'], port: 0, config: DEFAULT_CONFIG, log: () => {} });
 		const out = capture();
-		expect(await runClientCommand('ask', ['--line', 'echo', 'hei', 'der'])).toBe(0);
-		expect(out).toEqual(['Falsk CoS svarer: hei der']);
+		expect(await runClientCommand('ask', ['--line', 'echo', 'hello', 'there'])).toBe(0);
+		expect(out).toEqual(['Fake CoS answers: hello there']);
 	});
 
 	it('status shows the host and its lines; fails without a host', async () => {
@@ -64,7 +64,7 @@ describe('gjetr-live cli', () => {
 		expect(await runClientCommand('answer', ['t2', id, 'deny'])).toBe(0);
 		expect(await runClientCommand('answer', ['t2', 'other', 'approve'])).toBe(1);
 		expect(await runClientCommand('answer', ['t2', id, 'maybe'])).toBe(2);
-		expect(out.slice(0, 4)).toEqual(['sent: Tillat (accept)', 'sent: Tillat (accept)', 'sent: Avslå (decline)', 'ERR Allerede besvart']);
+		expect(out.slice(0, 4)).toEqual(['sent: Allow (accept)', 'sent: Allow (accept)', 'sent: Deny (decline)', 'ERR Already answered']);
 	});
 
 	it('local commands say when local mode is not running', async () => {

@@ -1,6 +1,6 @@
-// Økt on the CoS line (05 §10, now in scope): CoS's own Codex thread, read on CoS's App Server with
+// The native view on the CoS line (05 §10, now in scope): CoS's own Codex thread, read on CoS's App Server with
 // thread/read + thread/turns/list (never thread/resume, which would load it with our settings), its
-// turns live while CoS works, read-only, and the server is CoS's: never closed by Økt.
+// turns live while CoS works, read-only, and the server is CoS's: never closed by the native view.
 import { describe, expect, it } from 'vitest';
 import { connectAppServer, cosTargets, type AppServer, type CosThreadSource } from '@gjetr-live/codex';
 import { fakeAppServer } from '@gjetr-live/codex/testing';
@@ -18,7 +18,7 @@ const micro = async (n = 40) => {
 
 async function setup(o: { saved?: string | null; source?: (cos: ReturnType<typeof cosTargets>, as: AppServer) => CosThreadSource } = {}) {
 	const clock = fakeClock(Date.parse('2026-12-13T12:00:00Z'));
-	const fake = fakeAppServer({ clock, turnDelayMs: 1000, turnReply: (s) => (s.includes('«spør') ? 'Venter: hvilken økt?' : 'Ferdig. t7 kjører.') });
+	const fake = fakeAppServer({ clock, turnDelayMs: 1000, turnReply: (s) => (s.includes('"ask me') ? '[waiting] Which session?' : '[done] t7 is running.') });
 	const as = await connectAppServer(fake.open, { client: { name: 't', version: '0' }, clock });
 	let stored = o.saved ?? null;
 	const cos = cosTargets({
@@ -81,8 +81,8 @@ async function setup(o: { saved?: string | null; source?: (cos: ReturnType<typeo
 
 const textOf = (t: Turn) => JSON.stringify(t);
 
-describe('Økt on the CoS line', () => {
-	it('says there is no Økt before CoS has a thread', async () => {
+describe('the session view on the CoS line', () => {
+	it('says there is no session view before CoS has a thread', async () => {
 		const t = await setup();
 		await t.send({ t: 'session.open', reqId: 'r1', addr: 'cos' });
 		expect(t.of('error')).toEqual([expect.objectContaining({ reqId: 'r1', code: 'no-session', message: WHY.cosNoThread })]);
@@ -90,16 +90,16 @@ describe('Økt on the CoS line', () => {
 
 	it("shows CoS's thread: its requests and answers, read without loading the thread, settings shown but fixed", async () => {
 		const t = await setup();
-		await t.ask('d1', 'sjekk t7');
+		await t.ask('d1', 'check t7');
 		const threadId = t.cos.threadId()!;
 		await t.send({ t: 'session.open', reqId: 'r1', addr: 'cos' });
-		// The answer to the open comes at once; the whole thread follows once it is read (as for any Codex Økt).
+		// The answer to the open comes at once; the whole thread follows once it is read (as for any Codex the native view).
 		expect(t.of('session.snapshot')[0]).toMatchObject({ reqId: 'r1', sessionKey: `cos:${threadId}`, addr: 'cos' });
 		const snap = t.of('session.snapshot').at(-1);
 		expect(snap).toMatchObject({ sessionKey: `cos:${threadId}`, addr: 'cos', agent: 'codex', pending: null, rows: [] });
 		expect(snap!.turns).toHaveLength(1);
-		expect(textOf(snap!.turns[0]!)).toContain('sjekk t7');
-		expect(textOf(snap!.turns[0]!)).toContain('Ferdig. t7 kjører.');
+		expect(textOf(snap!.turns[0]!)).toContain('check t7');
+		expect(textOf(snap!.turns[0]!)).toContain('[done] t7 is running.');
 		expect(snap!.info).toMatchObject({ cwd: '/tmp/cos', model: { enabled: false, current: { id: 'gpt-fake' } } });
 		// Read with thread/read + thread/turns/list; CoS's own thread/start was the only load.
 		expect(t.fake.core.calls('thread/read')).toHaveLength(1);
@@ -109,27 +109,27 @@ describe('Økt on the CoS line', () => {
 
 	it('follows CoS live: a running turn, then its answer', async () => {
 		const t = await setup();
-		await t.ask('d1', 'sjekk t7');
+		await t.ask('d1', 'check t7');
 		await t.send({ t: 'session.open', reqId: 'r1', addr: 'cos' });
 		const run = (async () => {
-			for await (const _ of t.cos.delegate('cos', { id: 'd2', text: 'spør meg om noe', via: 'call' }));
+			for await (const _ of t.cos.delegate('cos', { id: 'd2', text: 'ask me something', via: 'call' }));
 		})();
 		await t.step(300);
 		const during = t.held();
 		expect(during).toHaveLength(2);
 		expect(during.at(-1)!.live).toBe(true);
-		expect(textOf(during.at(-1)!)).toContain('spør meg om noe');
+		expect(textOf(during.at(-1)!)).toContain('ask me something');
 		for (let i = 0; i < 6; i++) await t.step(250);
 		await run;
 		const after = t.held();
 		expect(after.at(-1)!.live).toBe(false);
-		expect(textOf(after.at(-1)!)).toContain('Venter: hvilken økt?');
+		expect(textOf(after.at(-1)!)).toContain('[waiting] Which session?');
 		expect((await t.cos.list())[0]).toMatchObject({ activity: 'waiting' });
 	});
 
 	it('is read-only: prompts, settings, answers and interrupts are refused', async () => {
 		const t = await setup();
-		await t.ask('d1', 'sjekk t7');
+		await t.ask('d1', 'check t7');
 		await t.send({ t: 'session.open', reqId: 'r1', addr: 'cos' });
 		const key = t.of('session.snapshot')[0]!.sessionKey;
 		await t.send({ t: 'session.prompt', reqId: 'p1', sessionKey: key, promptId: 'x', text: 'hei', when: 'now' });
@@ -143,25 +143,25 @@ describe('Økt on the CoS line', () => {
 		expect(t.fake.core.calls('turn/interrupt')).toHaveLength(0);
 	});
 
-	it("never closes CoS's App Server: CoS keeps working after Økt is closed and dropped", async () => {
+	it("never closes CoS's App Server: CoS keeps working after the view is closed and dropped", async () => {
 		const t = await setup();
-		await t.ask('d1', 'sjekk t7');
+		await t.ask('d1', 'check t7');
 		await t.send({ t: 'session.open', reqId: 'r1', addr: 'cos' });
 		await t.send({ t: 'session.close', sessionKey: t.of('session.snapshot')[0]!.sessionKey });
 		await t.step(LINGER_MS + 1000);
 		t.svc.close();
 		expect(t.as.ended).toBe(false);
-		expect((await t.ask('d2', 'sjekk t8')).at(-1)).toMatchObject({ type: 'result', final: true });
+		expect((await t.ask('d2', 'check t8')).at(-1)).toMatchObject({ type: 'result', final: true });
 	});
 
-	it('moves an open Økt to a new CoS thread, as a rotation', async () => {
+	it('moves an open session view to a new CoS thread, as a rotation', async () => {
 		let id = 'thread-old';
 		const listeners = new Set<(id: string) => void>();
 		const t = await setup({
 			saved: 'thread-old',
 			source: (_cos, as) => ({ lineId: 'cos', threadId: () => id, appServer: () => as, onThread: (h) => (listeners.add(h), () => listeners.delete(h)) }),
 		});
-		await t.ask('d1', 'sjekk t7'); // CoS resumes thread-old on the fake
+		await t.ask('d1', 'check t7'); // CoS resumes thread-old on the fake
 		await t.send({ t: 'session.open', reqId: 'r1', addr: 'cos' });
 		expect(t.of('session.snapshot')[0]!.sessionKey).toBe('cos:thread-old');
 		// CoS moved to a fresh thread (the fake knows it once it is resumed).

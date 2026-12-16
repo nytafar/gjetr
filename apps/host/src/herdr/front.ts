@@ -12,12 +12,12 @@ import { termRelay, type TermRelay } from './termRelay.ts';
 import { workspaceFeed, type TermExtras } from './workspaceFeed.ts';
 
 export const PHASE1_FEATURES = ['workspace', 'term'] as const;
-export const SESSION_FEATURES = ['session', 'ui'] as const;
+export const SESSION_FEATURES = ['session', 'ui', 'session-markdown'] as const;
 
 /** Messages of the session feature; ui.focus belongs to `ui`. */
 const SESSION_MESSAGES = new Set([
 	'session.open', 'session.close', 'session.earlier', 'session.prompt', 'session.queue', 'session.answer', 'session.interrupt', 'session.setting',
-	'session.complete', 'session.item', 'term.decide', 'term.pending', 'term.answer', 'host.setting', 'term.start', 'term.stop', 'claude.hook',
+	'session.complete', 'session.item', 'session.readMarkdown', 'term.decide', 'term.pending', 'term.answer', 'host.setting', 'term.start', 'term.stop', 'claude.hook',
 ]);
 
 type HostBody = Parameters<FeatureLink['send']>[0];
@@ -77,6 +77,7 @@ export function herdrFeatures(o: {
 			return {
 				message(m) {
 					if (m.t === 'ui.focus') return link.features.has('ui') && sessions ? sessions.message(m) : off(m.t);
+					if (m.t === 'session.readMarkdown' && !link.features.has('session-markdown')) return off(m.t, m.reqId);
 					if (SESSION_MESSAGES.has(m.t)) return link.features.has('session') && sessions ? sessions.message(m) : off(m.t, 'reqId' in m ? m.reqId : undefined);
 					switch (m.t) {
 						case 'workspace.sync':

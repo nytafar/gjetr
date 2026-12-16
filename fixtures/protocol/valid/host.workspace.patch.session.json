@@ -36,7 +36,7 @@
       "attention": "idle",
       "turn": 0,
       "pinned": false,
-      "sessionWhy": "Codex startet utenfor Gjetr. Start den som Codex (managed) for Økt."
+      "sessionWhy": "Codex started outside Gjetr. Start it as Codex (managed) for the native view."
     }
   ]
 }

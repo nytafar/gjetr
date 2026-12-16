@@ -40,6 +40,8 @@
 
     <!-- Session and CoS -->
     <string name="back">Back</string>
+    <string name="markdown_close">Close document</string>
+    <string name="markdown_unavailable">Couldn\'t load the document.</string>
     <string name="refresh">Refresh</string>
     <string name="wrap_lines">Wrap lines</string>
     <string name="to_bottom">To bottom</string>

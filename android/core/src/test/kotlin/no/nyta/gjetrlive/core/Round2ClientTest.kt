@@ -20,7 +20,7 @@ import org.junit.Test
 class Round2ClientTest {
     private val welcome = HostMessage.Welcome(
         protocol = 1,
-        host = HostInfo("h", "lasse-x1", "0"),
+        host = HostInfo("h", "laptop", "0"),
         mediaPlan = MediaPlan(MediaKind.WEBRTC, listOf("oai-events")),
         limits = Limits(30_000),
         snapshot = Snapshot(emptyList(), emptyList()),
@@ -59,7 +59,7 @@ class Round2ClientTest {
     @Test
     fun `history returns the items, and an error with the reqId fails only that request`() = runTest {
         val r = rig()
-        val items = listOf(HistoryItem("t", HistoryKind.RESULT, "42 filer", "d1", unheard = true))
+        val items = listOf(HistoryItem("t", HistoryKind.RESULT, "42 files", "d1", unheard = true))
         val ok = async { r.client.history("cos", limit = 50) }
         runCurrent()
         r.conn.deliver(HostMessage.LineHistory("id1", "cos", items))

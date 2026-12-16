@@ -1100,6 +1100,42 @@
             },
             "t": {
               "type": "string",
+              "const": "session.readMarkdown"
+            },
+            "reqId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "sessionKey": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 400
+            },
+            "reference": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "reqId",
+            "sessionKey",
+            "reference"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
               "const": "term.decide"
             },
             "reqId": {
@@ -8901,6 +8937,40 @@
             "v",
             "t",
             "reqId",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
+              "const": "session.markdown"
+            },
+            "reqId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "reqId",
+            "name",
             "text"
           ],
           "additionalProperties": false

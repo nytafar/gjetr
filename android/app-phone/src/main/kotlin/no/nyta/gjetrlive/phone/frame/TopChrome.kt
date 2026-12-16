@@ -205,7 +205,7 @@ private fun Levels(state: VoiceState, color: Color) {
 
 /**
  * One line of what is said, only while something is (and a few seconds after, so it can be read). "You"
- * for Lasse, the line's name for the voice.
+ * for the user, the line's name for the voice.
  */
 @Composable
 fun CaptionLine(caption: Caption?, line: String) {

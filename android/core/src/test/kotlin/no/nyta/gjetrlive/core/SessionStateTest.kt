@@ -60,12 +60,12 @@ class SessionStateTest {
     fun `removed always applies, pending and problem keep missing apart from null`() {
         val withPending = snapshot(turn("a", 1), turn("b", 2)).copy(
             pending = PendingRequest.Trust("tr", Answerable(AnswerableNow.YES, voice = true), "/x"),
-            problem = "Ikke koblet til herdr",
+            problem = "Not connected to herdr",
         )
         val same = SessionReducer.patched(withPending, patch(2, removed = listOf("b", "zz")))!!
         assertEquals(listOf("a"), same.turns.map { it.id })
         assertEquals("tr", same.pending?.id)
-        assertEquals("Ikke koblet til herdr", same.problem)
+        assertEquals("Not connected to herdr", same.problem)
         val cleared = SessionReducer.patched(same, patch(3, pending = Opt.Null, problem = Opt.Null))!!
         assertNull(cleared.pending)
         assertNull(cleared.problem)

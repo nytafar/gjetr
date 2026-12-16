@@ -35,7 +35,7 @@
         "session"
       ],
       "enabled": false,
-      "why": "Endres i fase 3"
+      "why": "Not changeable from here yet"
     },
     "effort": {
       "current": {
@@ -69,7 +69,7 @@
         "session"
       ],
       "enabled": false,
-      "why": "Endres i fase 3"
+      "why": "Not changeable from here yet"
     },
     "mode": {
       "current": {
@@ -99,7 +99,7 @@
         "session"
       ],
       "enabled": false,
-      "why": "Endres i fase 3"
+      "why": "Not changeable from here yet"
     },
     "context": {
       "used": 23000,

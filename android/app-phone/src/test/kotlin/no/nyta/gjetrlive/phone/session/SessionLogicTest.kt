@@ -41,7 +41,7 @@ class SessionLogicTest {
     private fun view(vararg turns: Turn, earlier: Earlier = Earlier.Count(0), pending: PendingRequest? = null, agent: SessionAgent = SessionAgent.CODEX) =
         SessionView("codex:t", "t1", agent, 1, info, turns.toList(), earlier, pending, emptyList(), null)
 
-    private fun turn(id: String, vararg items: Item, prompt: String? = "hei") =
+    private fun turn(id: String, vararg items: Item, prompt: String? = "hello") =
         Turn(id, 1, prompt?.let { Opt.Some(TurnPrompt(it)) } ?: Opt.Null, items.toList(), live = false)
 
     private val call = ToolCall("c1", ToolKind.COMMAND, "shell", "ls", ToolStatus.DONE)
@@ -73,13 +73,13 @@ class SessionLogicTest {
 
     @Test
     fun `words`() {
-        assertEquals("Leste 3 filer, kjørte 1 kommando", Words.groupSentence(mapOf(ToolKind.COMMAND to 1, ToolKind.READ to 3)))
+        assertEquals("Read 3 files, ran 1 command", Words.groupSentence(mapOf(ToolKind.COMMAND to 1, ToolKind.READ to 3)))
         assertEquals("1 m 18 s", Words.duration(78_000))
-        assertEquals("2 t 5 m", Words.duration(7_500_000))
+        assertEquals("2 h 5 m", Words.duration(7_500_000))
         assertEquals("23k / 1M · 2 %", Words.context(23_400, 1_000_000))
         assertEquals("950", Words.context(950, null))
         assertEquals("Tittel", Words.firstLine("\n  Tittel  \nresten"))
-        assertEquals("Overskrift\nfet og kode og lenke", Words.plain("## Overskrift\n**fet** og `kode` og [lenke](https://x.no)"))
+        assertEquals("Heading\nbold and code and link", Words.plain("## Heading\n**bold** and `code` and [link](https://example.com)"))
         assertNull(Words.failed(0))
     }
 
@@ -128,20 +128,20 @@ class SessionLogicTest {
         assertEquals(listOf(CodexDecision.ACCEPT), WaitingCards.actions(cmd.copy(decisions = listOf(CodexDecision.ACCEPT))).map { it.decision })
         // Codex 0.174 (recorded): accept, the exec policy amendment, cancel; the host adds decline.
         val real = cmd.copy(decisions = listOf(CodexDecision.ACCEPT, CodexDecision.ACCEPT_ALWAYS, CodexDecision.DECLINE), amendment = "/usr/bin/bash -lc 'npm test'")
-        assertEquals(listOf("Tillat", "Tillat alltid", "Avslå"), WaitingCards.actions(real).map { it.label })
+        assertEquals(listOf("Allow", "Always allow", "Deny"), WaitingCards.actions(real).map { it.label })
         assertEquals(emptyList<CardAction>(), WaitingCards.actions(cmd.copy(answerable = Answerable(AnswerableNow.TERMINAL, voice = false))))
-        assertEquals("kjør npm test", WaitingCards.summary(cmd))
+        assertEquals("run npm test", WaitingCards.summary(cmd))
     }
 
     @Test
-    fun `an answer is «Sendt» only when the host sent it`() {
-        val answered = { ok: Boolean, outcome: AnswerOutcome?, error: String? -> HostMessage.SessionAnswered("r", ok, sent = "Tillat (accept)".takeIf { ok }, outcome = outcome, error = error) }
-        assertEquals(AnswerResult.Sent("Tillat (accept)"), AnswerResult.of(answered(true, AnswerOutcome.SENT, null)))
+    fun `an answer is "Sent" only when the host sent it`() {
+        val answered = { ok: Boolean, outcome: AnswerOutcome?, error: String? -> HostMessage.SessionAnswered("r", ok, sent = "Allow (accept)".takeIf { ok }, outcome = outcome, error = error) }
+        assertEquals(AnswerResult.Sent("Allow (accept)"), AnswerResult.of(answered(true, AnswerOutcome.SENT, null)))
         assertEquals(AnswerResult.Gone, AnswerResult.of(answered(false, AnswerOutcome.GONE, "Allerede besvart")))
         assertEquals(AnswerResult.Failed("Lenka falt"), AnswerResult.of(answered(false, AnswerOutcome.UNCERTAIN, "Lenka falt")))
         assertEquals(AnswerResult.Failed("refused"), AnswerResult.of(answered(false, AnswerOutcome.REFUSED, null)))
         assertEquals(AnswerResult.Gone, AnswerResult.of(RequestException("request-gone", "Allerede besvart")))
-        assertEquals(AnswerResult.Failed("Lenka til Codex er nede"), AnswerResult.of(RequestException("unavailable", "Lenka til Codex er nede")))
+        assertEquals(AnswerResult.Failed("The link to Codex is down"), AnswerResult.of(RequestException("unavailable", "The link to Codex is down")))
         assertEquals(AnswerResult.Failed("tap-required"), AnswerResult.of(RequestException("tap-required", "")))
     }
 

@@ -190,6 +190,19 @@ class SessionBridgeTest {
     }
 
     @Test
+    fun `a Markdown link opens a document for the session that rendered it`() = runTest {
+        val ui = MutableStateFlow(SessionUi("t7", phase = SessionPhase.Live))
+        val opened = mutableListOf<PageMessage.Markdown>()
+        val bridge = SessionBridge(
+            backgroundScope, FakeSession(), ui, { ui.value }, MutableSharedFlow(),
+            MutableStateFlow(TermFacts(null, true)), {}, onMarkdown = { opened.add(it) },
+        ) {}
+        bridge.receive("""{"v":1,"t":"markdown","reference":"docs/plan.md"}""")
+        bridge.receive("""{"v":1,"t":"markdown","sessionKey":"codex:s","reference":"docs/plan.md"}""")
+        assertEquals(listOf(PageMessage.Markdown("codex:s", "docs/plan.md")), opened)
+    }
+
+    @Test
     fun `try again on a session the host closed opens it again`() = runTest {
         val ui = MutableStateFlow(SessionUi("t7", phase = SessionPhase.Closed(ClosedReason.EXITED)))
         val session = FakeSession()

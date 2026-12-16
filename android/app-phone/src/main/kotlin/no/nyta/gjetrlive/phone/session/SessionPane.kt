@@ -1,10 +1,10 @@
-// Økt in the middle (spec 05, 6.1-6.4): one LazyColumn of flat rows keyed by the host's keys, then the
+// The native view in the middle (spec 05, 6.1-6.4): one LazyColumn of flat rows keyed by the host's keys, then the
 // to-do chip, the prompt rows, the waiting card or the write field, and the session bar.
 //
 // Following (U50-U52): `following` turns on when the last row is visible, and off only when the reader's
 // own drag moves the list up (NestedScrollSource.UserInput); the keyboard, new heights and new rows never
 // turn it off. While following, the list is pinned to the bottom after each change, after layout.
-// Otherwise «↓ Nye meldinger» counts what arrived. A tap or a drag down on the conversation puts the
+// Otherwise "↓ New messages" counts what arrived. A tap or a drag down on the conversation puts the
 // keyboard away; the draft stays (U105). The reading place lives in SessionMemory per session key (U53).
 package no.nyta.gjetrlive.phone.session
 
@@ -81,7 +81,7 @@ fun SessionPane(
     onOpenTerminal: () -> Unit,
     /**
      * Read only (CoS's own Codex thread): no write field, no settings, no terminal to open, and not
-     * a terminal Lasse is looking at (`term.looking`).
+     * a terminal the user is looking at (`term.looking`).
      */
     readOnly: Boolean = false,
 ) {
@@ -405,7 +405,7 @@ private fun Composer(memory: SessionMemory, key: String, session: Sessions.Sessi
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: RequestException) {
-                    // The local row keeps the text with «Prøv igjen»; the error shows there.
+                    // The local row keeps the text with "Retry"; the error shows there.
                     if (text.trimStart().startsWith("/")) error = e.message ?: e.code
                 } finally {
                     busy = false

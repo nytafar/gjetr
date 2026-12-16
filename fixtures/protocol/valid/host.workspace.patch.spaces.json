@@ -4,9 +4,9 @@
   "rev": 9,
   "spaces": [
     {
-      "id": "sp-hvelv",
-      "name": "hvelv",
-      "folder": "/home/user/hvelv",
+      "id": "sp-vault",
+      "name": "vault",
+      "folder": "/home/user/vault",
       "tabs": [
         {
           "id": "tb-1",
@@ -20,7 +20,7 @@
           "id": "tb-2",
           "name": "review",
           "terminals": [
-            "rohan/t3"
+            "studio/t3"
           ]
         }
       ]
@@ -28,7 +28,7 @@
   ],
   "machines": [
     {
-      "name": "oma",
+      "name": "desktop",
       "state": "local"
     },
     {
@@ -36,7 +36,7 @@
       "state": "connected"
     },
     {
-      "name": "rohan",
+      "name": "studio",
       "state": "connected"
     }
   ]

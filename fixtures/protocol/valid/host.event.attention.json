@@ -6,7 +6,7 @@
   "event": {
     "type": "attention",
     "kind": "result-waiting",
-    "text": "Chief of Staff har et svar",
+    "text": "Chief of Staff has an answer",
     "delegationId": "d-1"
   }
 }

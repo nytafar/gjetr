@@ -163,7 +163,7 @@ class CallService : LifecycleService() {
 
     /**
      * Design 06 on the phone: the tones in and out of parking, and the parked mic, which brings the
-     * voice back when Lasse starts to talk and hands what it heard to the new session.
+     * voice back when the user starts to talk and hands what it heard to the new session.
      */
     private suspend fun parking(client: CallClient) {
         val cues = ParkCues()

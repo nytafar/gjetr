@@ -41,7 +41,7 @@ class ShellBridgeTest {
         val ws = host("host.workspace") as HostMessage.Workspace
         return ClientState(
             link = if (withWorkspace) LinkState.UP else LinkState.CONNECTING,
-            host = HostInfo("h-oma", "oma", "0.1.0"),
+            host = HostInfo("h-desktop", "desktop", "0.1.0"),
             lines = lines,
             workspace = if (withWorkspace) WorkspaceView(ws.rev, ws.machines, ws.spaces, ws.terms) else null,
         )
@@ -67,7 +67,7 @@ class ShellBridgeTest {
         val device = DeviceNotify(canNotify = true, batteryUnrestricted = false)
         assertEquals(
             json(fixture("app.prefs")),
-            json(ShellCodec.prefs(ui, "oma", NativeViewEngine.WEB, dark = false, version = "0.3.0-alpha.8", notify = notify, muteUntil = 500, device = device, now = 1_000)),
+            json(ShellCodec.prefs(ui, "desktop", NativeViewEngine.WEB, dark = false, version = "0.3.0-alpha.8", notify = notify, muteUntil = 500, device = device, now = 1_000)),
         )
     }
 
@@ -84,9 +84,9 @@ class ShellBridgeTest {
     fun `each page message in the fixtures reads as what the page meant`() {
         assertEquals(ShellMessage.Ready, ShellCodec.decode(fixture("page.ready")))
         assertEquals(ShellMessage.Open("term:t7"), ShellCodec.decode(fixture("page.open")))
-        assertEquals(ShellMessage.Menu("term:rohan/t3"), ShellCodec.decode(fixture("page.menu")))
+        assertEquals(ShellMessage.Menu("term:studio/t3"), ShellCodec.decode(fixture("page.menu")))
         assertEquals(ShellMessage.Call("cos"), ShellCodec.decode(fixture("page.call")))
-        assertEquals(ShellMessage.NewAgent("sp-hvelv"), ShellCodec.decode(fixture("page.new-agent")))
+        assertEquals(ShellMessage.NewAgent("sp-vault"), ShellCodec.decode(fixture("page.new-agent")))
         assertEquals(ShellMessage.NewAgent(null), ShellCodec.decode(fixture("page.new-agent.any")))
         assertEquals(ShellMessage.Set("preset", "space"), ShellCodec.decode(fixture("page.set.preset")))
         assertEquals(ShellMessage.Set("machine", null), ShellCodec.decode(fixture("page.set.machine")))
@@ -108,7 +108,7 @@ class ShellBridgeTest {
 
     @Test
     fun `what the frame puts in a panel, and Back, are what the fixtures hold`() {
-        val voice = PanelVoice("cos", "speaking", "3:12", elsewhere = true, caption = false to "Sendt. «design round 2» har fått beskjeden.")
+        val voice = PanelVoice("cos", "speaking", "3:12", elsewhere = true, caption = false to "Sent. \"design round 2\" got the message.")
         assertEquals(json(fixture("app.panel")), json(ShellCodec.panel("undock", voice)))
         assertEquals(json(fixture("app.panel.overlay")), json(ShellCodec.panel("dock", null)))
         assertEquals(json(fixture("app.back")), json(ShellCodec.back()))

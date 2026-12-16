@@ -1,5 +1,5 @@
-// The two drawers (spec 04, ch. 2). Left, the workspace: machine chips («Alle» + one per machine, an
-// unreachable one grey with its why), spaces → tabs → terminals in the document's order, «Utenfor rom»
+// The two drawers (spec 04, ch. 2). Left, the workspace: machine chips ("All" + one per machine, an
+// unreachable one grey with its why), spaces → tabs → terminals in the document's order, "Outside spaces"
 // by machine and folder, settings at the foot. Right, the agents: CoS first, then pinned, then blocked →
 // done → working → idle (AgentList in :core); a waiting one shows orange with its short msg. Long press:
 // pin/unpin, mark unread, call. The order and the tree are computed in :core and tested there.
@@ -173,10 +173,10 @@ fun WorkspaceDrawer(state: ClientState, selectedAddr: String?, onOpen: (Term) ->
     }
 }
 
-/** The «Utenfor rom» group's key among the opened ones. */
+/** The "Outside spaces" group's key among the opened ones. */
 private const val OUTSIDE = "\u0000outside"
 
-/** The machine filter («Alle» + one chip per machine, an unreachable one grey with its why), shared by both panels. */
+/** The machine filter ("All" + one chip per machine, an unreachable one grey with its why), shared by both panels. */
 @Composable
 private fun MachineChips(state: ClientState) {
     val view = state.workspace ?: return
@@ -201,7 +201,7 @@ private fun MachineChips(state: ClientState) {
     }
 }
 
-/** A space's (or «Utenfor rom»'s) heading: folds open and shut; folded, it shows how many and the waiting. */
+/** A space's (or "Outside spaces"'s) heading: folds open and shut; folded, it shows how many and the waiting. */
 @Composable
 private fun Header(title: String, sub: String?, unfolded: Boolean, terms: List<Term>) {
     Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {

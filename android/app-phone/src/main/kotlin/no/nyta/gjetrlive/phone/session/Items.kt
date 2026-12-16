@@ -1,4 +1,4 @@
-// The rows of the Økt list (spec 05, 6.4): SessionHeader, PromptBlock, one composable per item type,
+// The rows of the native view list (spec 05, 6.4): SessionHeader, PromptBlock, one composable per item type,
 // CallRow under an open group, and TurnFoot. Every touch target is at least 48 dp (O10); status glyphs
 // carry words for TalkBack.
 package no.nyta.gjetrlive.phone.session
@@ -63,7 +63,7 @@ private val RECAP = Color(0x1F8E24AA)
 /** What a long press copies (U56): the source text, as Markdown or as plain text. */
 data class CopyRequest(val md: String, val plainOnly: Boolean = false)
 
-/** The first row (U78): agent and version, «modell · innsats», folder with ~ and branch. It scrolls away. */
+/** The first row (U78): agent and version, "model · effort", folder with ~ and branch. It scrolls away. */
 @Composable
 fun SessionHeader(info: SessionInfo, home: String?) {
     val agent = when (info.agent) {
@@ -104,7 +104,7 @@ fun PromptBlock(turn: Turn, onCopy: (CopyRequest) -> Unit) {
     }
 }
 
-/** Plain text folded at 12 lines or 900 characters, «Vis hele» only where the fold hides something. */
+/** Plain text folded at 12 lines or 900 characters, "Show all" only where the fold hides something. */
 @Composable
 private fun FoldedPlain(text: String, cutOnHost: Int?) {
     var all by rememberSaveable(text) { mutableStateOf(false) }
@@ -251,7 +251,7 @@ fun FoldHeader(label: String, open: Boolean, toggle: () -> Unit, muted: Boolean 
     }
 }
 
-/** The group line (U37, U40): state · sentence · «N feilet» in red, never cut. */
+/** The group line (U37, U40): state · sentence · "N failed" in red, never cut. */
 @Composable
 private fun ToolGroupHeader(item: Item.Tools, open: Boolean, toggle: () -> Unit) {
     val failed = Words.failed(item.failed)
@@ -296,7 +296,7 @@ private fun statusWord(s: ToolStatus): Pair<String, String> = when (s) {
     ToolStatus.RUNNING, ToolStatus.PENDING -> "⏳" to stringResource(R.string.okt_status_running)
 }
 
-/** One call under an open group (U43, U44): glyph, title, status and exit code; «Vis utdata» for the tail. */
+/** One call under an open group (U43, U44): glyph, title, status and exit code; "Show output" for the tail. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CallRow(memory: SessionMemory, session: String, turn: Turn, call: ToolCall, onCopy: (CopyRequest) -> Unit) {
@@ -338,7 +338,7 @@ fun CallRow(memory: SessionMemory, session: String, turn: Turn, call: ToolCall, 
     }
 }
 
-/** «Opprettet/Endret/Slettet `sti`» +N −M; a tap copies the path (U39). */
+/** "Created/Edited/Deleted `path`" +N −M; a tap copies the path (U39). */
 @Composable
 private fun ChangeRow(item: Item.Change) {
     val context = LocalContext.current
@@ -358,7 +358,7 @@ private fun ChangeRow(item: Item.Change) {
     }
 }
 
-/** «Kilder (3)» with links that open in Custom Tabs. */
+/** "Sources (3)" with links that open in Custom Tabs. */
 @Composable
 private fun SourcesRow(item: Item.Sources) {
     var open by rememberSaveable(item.key) { mutableStateOf(false) }
@@ -401,7 +401,7 @@ fun TodoList(todo: Item.Todo) {
     }
 }
 
-/** An answered question (U115 in the timeline): the chosen answer bold, the rest muted, «Spørsmål avvist». */
+/** An answered question (U115 in the timeline): the chosen answer bold, the rest muted, "Question dismissed". */
 @Composable
 private fun AskedBlock(item: Item.Asked, modifier: Modifier) {
     Column(modifier.padding(vertical = 4.dp)) {
@@ -423,7 +423,7 @@ private fun AskedBlock(item: Item.Asked, modifier: Modifier) {
     }
 }
 
-/** The turn foot (U30, U65): worked, time, waited, background agents; «Avbrutt»; a failure in red. */
+/** The turn foot (U30, U65): worked, time, waited, background agents; "Stopped"; a failure in red. */
 @Composable
 fun TurnFoot(turn: Turn) {
     val text = Words.foot(turn)
@@ -437,7 +437,7 @@ fun TurnFoot(turn: Turn) {
     )
 }
 
-/** «N andre kall» past the 200 the host sends in a group. */
+/** "N more calls" past the 200 the host sends in a group. */
 @Composable
 fun MoreCalls(n: Int) {
     Text(stringResource(R.string.okt_more_calls, n), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(start = 40.dp, top = 4.dp, bottom = 4.dp))

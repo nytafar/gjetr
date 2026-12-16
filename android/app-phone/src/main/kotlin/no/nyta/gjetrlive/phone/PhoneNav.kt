@@ -1,6 +1,6 @@
 // Navigation (spec 04, ch. 2-3): one main screen (AppScaffold.kt: call strip on top, two drawers, the
 // middle) and two more destinations, the full call screen and settings. Compose Navigation as before;
-// the spec's "Navigation 3 bare for innstillinger og fullskjermsamtale" is these two routes. A fourth,
+// the spec's "Navigation 3 only for settings and the full-screen call" is these two routes. A fourth,
 // the hybrid preview (design 07, F0), opens from settings only. With Settings → Interface → New (F3a) the
 // main screen is NewScaffold.kt and settings the web page; the Classic settings screen is then "host".
 package no.nyta.gjetrlive.phone

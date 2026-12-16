@@ -29,7 +29,7 @@ class SessionFixturesTest {
     }
 
     /** `$reqId`, `$promptId`, `$text` stand for the request's values. */
-    private fun fill(text: String) = text.replace("\$reqId", "r-1").replace("\$promptId", "p-1").replace("\$text", "hei")
+    private fun fill(text: String) = text.replace("\$reqId", "r-1").replace("\$promptId", "p-1").replace("\$text", "hello")
 
     private fun host(element: JsonElement, where: String): HostMessage {
         val m = Protocol.decodeHost(Protocol.parse(fill(element.toString()))) ?: error("$where: unknown t")

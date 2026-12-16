@@ -1,5 +1,5 @@
-// An agent in the middle (spec 04, ch. 2; spec 05, 6.1): two views of the same tab, Økt and Terminal.
-// Økt is the default when the host offers it (`Term.session`); otherwise Terminal shows and Økt is grey
+// An agent in the middle (spec 04, ch. 2; spec 05, 6.1): two views of the same tab, the native view and Terminal.
+// The native view is the default when the host offers it (`Term.session`); otherwise Terminal shows and the native view is grey
 // with the host's reason (`Term.sessionWhy`). Switching keeps the reading place and the draft (both in
 // SessionMemory).
 package no.nyta.gjetrlive.phone
@@ -30,8 +30,8 @@ import no.nyta.gjetrlive.phone.session.AgentTab
 import no.nyta.gjetrlive.phone.session.SessionPane
 
 /**
- * Which view [term] shows: the reader's pick, else [default] (Settings → Views, per agent type; Økt unless
- * set) when the host offers Økt and has the feature, else the terminal.
+ * Which view [term] shows: the reader's pick, else [default] (Settings → Views, per agent type; the native view unless
+ * set) when the host offers the native view and has the feature, else the terminal.
  */
 fun agentTab(term: Term?, picked: AgentTab?, sessionFeature: Boolean, default: AgentTab = AgentTab.SESSION): AgentTab {
     val offered = sessionFeature && term?.session != null
@@ -50,7 +50,7 @@ fun AgentPane(
     lineId: String?,
     tocOpen: Boolean,
     onTocClose: () -> Unit,
-    /** Classic shows Økt and Terminal as two buttons here; the new frame has one icon in its top bar instead. */
+    /** Classic shows the native view and Terminal as two buttons here; the new frame has one icon in its top bar instead. */
     tabButtons: Boolean = true,
 ) {
     val memory = LocalContext.current.graph.okt

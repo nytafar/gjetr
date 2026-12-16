@@ -2,7 +2,7 @@
 // The child is restarted when it dies; calls fail with provider-unavailable in between.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { combineTargets, VoiceOpenError, type Features, type Targets, type VoiceProvider } from '@gjetr-live/engine';
+import { combineTargets, promptVars, VoiceOpenError, type Features, type Targets, type VoiceProvider } from '@gjetr-live/engine';
 import { spawnHc } from '@gjetr-live/hc/node';
 import { codexRealtimeProvider, connectAppServer, cosTargets, type AppServer } from '@gjetr-live/codex';
 import { stdioChannel } from '@gjetr-live/codex/appserver/node';
@@ -28,7 +28,7 @@ export interface Composition {
 	targets: Targets;
 	/** The herdr client (design 04), when hc is installed. */
 	features?: Features;
-	/** «Parker samtalen etter» as stored now (design 06), in ms; 0 = never. */
+	/** parkAfterSec as stored now (design 06), in ms; 0 = never. */
 	parkAfterMs(): number;
 	close(): Promise<void>;
 	/** Current app-server, for status and CLI commands. */
@@ -48,8 +48,10 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 	let restartMs = 1000;
 	const debug = !!process.env.GJETR_LIVE_DEBUG;
 	const settings = fileSettings(state, log);
+	// The prompts' {{user}} and {{language}}, from the config (see HostConfig.voice: provisional).
+	const vars = () => promptVars(cfg.user, cfg.voice.language);
 	const withHc = cfg.sessions.hc && hasHc();
-	// CoS's hc goes through a guard that honours «Krev trykk for godkjenning» (design 05, 04 §6).
+	// CoS's hc goes through a guard that honours requireTap (design 05, 04 §6).
 	const realHc = withHc ? which('hc') : null;
 	const cosEnv = realHc ? { ...process.env, PATH: `${join(state, 'cos-bin')}:${process.env.PATH ?? ''}` } : undefined;
 	// Its check asks this host (gjetr-live pending) as well as hc; the CLI finds the host through the inherited runtime dir.
@@ -87,6 +89,7 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 	const cos = cosTargets({
 		appServer: () => current,
 		instructions: loadPrompt('cos.md'),
+		vars,
 		cwd: cosCwd,
 		approvalPolicy: cfg.cos.approvalPolicy,
 		sandbox: cfg.cos.sandbox,
@@ -108,18 +111,18 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 	if (withHc) {
 		const h = startHerdr({ spawn: spawnHc, clock: systemClock, log });
 		hub = h;
-		targets = combineTargets(cos, hcSessionTargets({ hc: realHcCli(), state: h.state, clock: systemClock, machine: hostName(), log }));
+		targets = combineTargets(cos, hcSessionTargets({ hc: realHcCli(), state: h.state, clock: systemClock, machine: hostName(), log, handoff: loadPrompt('session-handoff.md'), vars }));
 		const request = <T>(method: string, params?: Record<string, unknown>, opts?: { timeoutMs?: number }) => h.hc.request<T>(method, params, opts);
 		const connectCodex = (sock: string) =>
 			connectAppServer(() => unixSocketChannel(sock), { client: { name: 'gjetr-live', title: 'Gjetr', version: '0.1.0' }, clock: systemClock, unhandled: 'leave' });
-		// GJETR_LIVE_SESSION_ONLY: folders Økt may open (a check against a live core keeps to its own).
+		// GJETR_LIVE_SESSION_ONLY: folders the session view may open (a check against a live core keeps to its own).
 		const only = (process.env.GJETR_LIVE_SESSION_ONLY ?? '').split(':').filter(Boolean);
 		session = createSessionService({
 			herdr: h.state, request, clock: systemClock, hostId: hostName(), connectCodex, settings, log,
 			managed: new ManagedCodex({ request, connect: connectCodex, newId: () => randomUUID(), now: () => Date.now() }),
 			hook: claudeHook(request, hostName()),
 			focus: (device, m) => log('info', `ui.focus ${device.name}: ${m.view} ${m.addr ?? ''} ${m.turnId ?? ''}`),
-			// Økt on the CoS line: CoS's own Codex thread, read on its App Server.
+			// The session view on the CoS line: CoS's own Codex thread, read on its App Server.
 			cos,
 			...(only.length ? { allow: (t) => only.some((dir) => t.cwd === dir || t.cwd.startsWith(`${dir}/`)) } : {}),
 		});

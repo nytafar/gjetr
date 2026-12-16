@@ -65,7 +65,7 @@ export interface WorldEntry {
 	/** On a machine the host cannot reach, or a line the host reports offline. */
 	offline?: boolean;
 	cwd?: string;
-	/** Where the host says it is ("hvelv / 1"). */
+	/** Where the host says it is ("vault / 1"). */
 	where?: string;
 	/** A Chief of Staff's second line. */
 	note?: string;

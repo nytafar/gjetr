@@ -24,7 +24,7 @@ import no.nyta.gjetrlive.core.CallPhase
 import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.ResumeWhy
 
-/** The middle and how Lasse got there. Kept across rotation (saveable). */
+/** The middle and how the user got there. Kept across rotation (saveable). */
 @Stable
 class MainNav internal constructor(
     private val saved: MutableState<String?>,

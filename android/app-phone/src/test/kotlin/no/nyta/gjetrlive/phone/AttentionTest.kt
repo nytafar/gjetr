@@ -5,8 +5,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AttentionTest {
-    private val a = Attention("cos", "Chief of Staff har et svar", "d-1")
-    private val b = Attention("echo", "Echo har et svar")
+    private val a = Attention("cos", "Chief of Staff has an answer", "d-1")
+    private val b = Attention("echo", "Echo has an answer")
 
     @Test
     fun `only entries past the seen count are new`() {

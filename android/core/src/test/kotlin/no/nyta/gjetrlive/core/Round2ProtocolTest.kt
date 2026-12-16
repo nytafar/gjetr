@@ -28,14 +28,14 @@ class Round2ProtocolTest {
     fun `line info with every new field`() {
         val text = """{"v":1,"t":"lines","lines":[
             {"id":"cos","kind":"cos","title":"Chief of Staff","state":"idle","unheard":15,"pinned":true,"activity":"working"},
-            {"id":"hc:a","kind":"session","title":"hvelv","state":"working","unheard":0,"machine":"lasse-x1",
-             "activity":"waiting","agent":"claude-code","where":"hvelv / hvelv: workspace per vault?",
-             "cwd":"/home/lasse/hvelv","changedAt":"2026-12-12T13:05:46.000Z"}]}"""
+            {"id":"hc:a","kind":"session","title":"vault","state":"working","unheard":0,"machine":"laptop",
+             "activity":"waiting","agent":"claude-code","where":"vault / vault: workspace per vault?",
+             "cwd":"/home/user/vault","changedAt":"2026-12-12T13:05:46.000Z"}]}"""
         assertRoundTripHost(text)
         val lines = (host(text) as HostMessage.Lines).lines
         assertEquals(true, lines[0].pinned)
         assertEquals(LineActivity.WAITING, lines[1].activity)
-        assertEquals("hvelv / hvelv: workspace per vault?", lines[1].where)
+        assertEquals("vault / vault: workspace per vault?", lines[1].where)
     }
 
     @Test
@@ -78,9 +78,9 @@ class Round2ProtocolTest {
     fun `host answers`() {
         assertRoundTripHost("""{"v":1,"t":"line.screen","reqId":"r1","lineId":"hc:a","text":"$ ls\nREADME.md","at":"2026-12-12T13:00:00.000Z"}""")
         val history = """{"v":1,"t":"line.history","reqId":"r2","lineId":"cos","items":[
-            {"at":"2026-12-12T12:00:00.000Z","kind":"said","text":"Hvor mange filer?"},
-            {"at":"2026-12-12T12:00:01.000Z","kind":"heard","text":"Jeg spør."},
-            {"at":"2026-12-12T12:00:02.000Z","kind":"delegation","text":"Tell filer","delegationId":"d1"},
+            {"at":"2026-12-12T12:00:00.000Z","kind":"said","text":"How many files?"},
+            {"at":"2026-12-12T12:00:01.000Z","kind":"heard","text":"I am asking."},
+            {"at":"2026-12-12T12:00:02.000Z","kind":"delegation","text":"Count files","delegationId":"d1"},
             {"at":"2026-12-12T12:01:00.000Z","kind":"result","text":"42 filer","delegationId":"d1","unheard":true}]}"""
         assertRoundTripHost(history)
         val items = (host(history) as HostMessage.LineHistory).items

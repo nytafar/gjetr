@@ -27,7 +27,7 @@ class WearStatusTest {
 
     @Test
     fun `last caption is the newest of the call's line`() {
-        val a = Caption("cos", Role.USER, "hei", true)
+        val a = Caption("cos", Role.USER, "hello", true)
         val b = Caption("echo", Role.ASSISTANT, "annet", true)
         assertNull(lastCaption(up.copy(captions = listOf(a))))
         assertEquals(a, lastCaption(up.copy(call = CallView("c", "cos", CallPhase.ACTIVE, false), captions = listOf(a, b))))

@@ -1,312 +1,312 @@
 {"t": 0, "type": "call-start"}
-{"t": 14045, "type": "user", "text": "Lasse sier noe, ytring 1."}
-{"t": 16234, "type": "assistant", "text": "Stemmen svarer, replikk 1."}
-{"t": 24197, "type": "handoff", "id": "d01", "text": "Lasse ber om oppgave 1."}
-{"t": 30662, "type": "handoff", "id": "d02", "text": "Lasse ber om oppgave 1."}
-{"t": 32784, "type": "handoff", "id": "d03", "text": "Lasse ber om oppgave 1."}
-{"t": 36252, "type": "result", "id": "d01", "text": "Svaret er at bryggen er malt."}
+{"t": 14045, "type": "user", "text": "The user says something, utterance 1."}
+{"t": 16234, "type": "assistant", "text": "The voice answers, reply 1."}
+{"t": 24197, "type": "handoff", "id": "d01", "text": "The user asks for task 1."}
+{"t": 30662, "type": "handoff", "id": "d02", "text": "The user asks for task 1."}
+{"t": 32784, "type": "handoff", "id": "d03", "text": "The user asks for task 1."}
+{"t": 36252, "type": "result", "id": "d01", "text": "The answer is that the pier is painted."}
 {"t": 36255, "type": "said", "id": "d01"}
-{"t": 37327, "type": "user", "text": "Lasse sier noe, ytring 2."}
-{"t": 46194, "type": "assistant", "text": "Stemmen svarer, replikk 2."}
-{"t": 46954, "type": "result", "id": "d02", "text": "Svaret er at bryggen er malt. (utgave 2)"}
+{"t": 37327, "type": "user", "text": "The user says something, utterance 2."}
+{"t": 46194, "type": "assistant", "text": "The voice answers, reply 2."}
+{"t": 46954, "type": "result", "id": "d02", "text": "The answer is that the pier is painted. (version 2)"}
 {"t": 54955, "type": "said", "id": "d02"}
-{"t": 57269, "type": "result", "id": "d03", "text": "Svaret er at bryggen er malt. (utgave 3)"}
-{"t": 58305, "type": "user", "text": "Lasse sier noe, ytring 3."}
-{"t": 63359, "type": "assistant", "text": "Stemmen svarer, replikk 3."}
-{"t": 64160, "type": "user", "text": "Lasse sier noe, ytring 4."}
-{"t": 67452, "type": "assistant", "text": "Stemmen svarer, replikk 4."}
+{"t": 57269, "type": "result", "id": "d03", "text": "The answer is that the pier is painted. (version 3)"}
+{"t": 58305, "type": "user", "text": "The user says something, utterance 3."}
+{"t": 63359, "type": "assistant", "text": "The voice answers, reply 3."}
+{"t": 64160, "type": "user", "text": "The user says something, utterance 4."}
+{"t": 67452, "type": "assistant", "text": "The voice answers, reply 4."}
 {"t": 70491, "type": "said", "id": "d03"}
-{"t": 73544, "type": "user", "text": "Lasse sier noe, ytring 5."}
-{"t": 77294, "type": "assistant", "text": "Stemmen svarer, replikk 5."}
-{"t": 78462, "type": "user", "text": "Lasse sier noe, ytring 6."}
-{"t": 83359, "type": "assistant", "text": "Stemmen svarer, replikk 6."}
-{"t": 99711, "type": "handoff", "id": "d04", "text": "Lasse ber om oppgave 2."}
-{"t": 102527, "type": "handoff", "id": "d05", "text": "Lasse ber om oppgave 2."}
-{"t": 104152, "type": "progress", "id": "d04", "text": "Jobber med det."}
-{"t": 104324, "type": "handoff", "id": "d06", "text": "Lasse ber om oppgave 2."}
-{"t": 105907, "type": "handoff", "id": "d07", "text": "Lasse ber om oppgave 2."}
-{"t": 106598, "type": "handoff", "id": "d08", "text": "Lasse ber om oppgave 2."}
-{"t": 106915, "type": "handoff", "id": "d09", "text": "Lasse ber om oppgave 2."}
-{"t": 107508, "type": "handoff", "id": "d10", "text": "Lasse ber om oppgave 2."}
-{"t": 108107, "type": "handoff", "id": "d11", "text": "Lasse ber om oppgave 2."}
-{"t": 108534, "type": "handoff", "id": "d12", "text": "Lasse ber om oppgave 2."}
-{"t": 109126, "type": "handoff", "id": "d13", "text": "Lasse ber om oppgave 2."}
-{"t": 109538, "type": "handoff", "id": "d14", "text": "Lasse ber om oppgave 2."}
-{"t": 109728, "type": "handoff", "id": "d15", "text": "Lasse ber om oppgave 2."}
-{"t": 110194, "type": "handoff", "id": "d16", "text": "Lasse ber om oppgave 2."}
-{"t": 110317, "type": "handoff", "id": "d17", "text": "Lasse ber om oppgave 2."}
-{"t": 110918, "type": "handoff", "id": "d18", "text": "Lasse ber om oppgave 2."}
-{"t": 111519, "type": "handoff", "id": "d19", "text": "Lasse ber om oppgave 2."}
-{"t": 112134, "type": "handoff", "id": "d20", "text": "Lasse ber om oppgave 2."}
-{"t": 113506, "type": "handoff", "id": "d21", "text": "Lasse ber om oppgave 2."}
-{"t": 114330, "type": "handoff", "id": "d22", "text": "Lasse ber om oppgave 2."}
-{"t": 115138, "type": "handoff", "id": "d23", "text": "Lasse ber om oppgave 2."}
-{"t": 115334, "type": "handoff", "id": "d24", "text": "Lasse ber om oppgave 2."}
-{"t": 116155, "type": "handoff", "id": "d25", "text": "Lasse ber om oppgave 2."}
-{"t": 116342, "type": "handoff", "id": "d26", "text": "Lasse ber om oppgave 2."}
-{"t": 116525, "type": "handoff", "id": "d27", "text": "Lasse ber om oppgave 2."}
-{"t": 116960, "type": "handoff", "id": "d28", "text": "Lasse ber om oppgave 2."}
-{"t": 117142, "type": "handoff", "id": "d29", "text": "Lasse ber om oppgave 2."}
-{"t": 117330, "type": "handoff", "id": "d30", "text": "Lasse ber om oppgave 2."}
-{"t": 117758, "type": "handoff", "id": "d31", "text": "Lasse ber om oppgave 2."}
-{"t": 117923, "type": "handoff", "id": "d32", "text": "Lasse ber om oppgave 2."}
-{"t": 118344, "type": "handoff", "id": "d33", "text": "Lasse ber om oppgave 2."}
-{"t": 118531, "type": "handoff", "id": "d34", "text": "Lasse ber om oppgave 2."}
-{"t": 118724, "type": "handoff", "id": "d35", "text": "Lasse ber om oppgave 2."}
-{"t": 119154, "type": "handoff", "id": "d36", "text": "Lasse ber om oppgave 2."}
-{"t": 119367, "type": "handoff", "id": "d37", "text": "Lasse ber om oppgave 2."}
-{"t": 119554, "type": "handoff", "id": "d38", "text": "Lasse ber om oppgave 2."}
-{"t": 119737, "type": "handoff", "id": "d39", "text": "Lasse ber om oppgave 2."}
-{"t": 119932, "type": "handoff", "id": "d40", "text": "Lasse ber om oppgave 2."}
-{"t": 120342, "type": "handoff", "id": "d41", "text": "Lasse ber om oppgave 2."}
-{"t": 120652, "type": "handoff", "id": "d42", "text": "Lasse ber om oppgave 2."}
-{"t": 120930, "type": "handoff", "id": "d43", "text": "Lasse ber om oppgave 2."}
-{"t": 121123, "type": "handoff", "id": "d44", "text": "Lasse ber om oppgave 2."}
-{"t": 121538, "type": "handoff", "id": "d45", "text": "Lasse ber om oppgave 2."}
-{"t": 121935, "type": "handoff", "id": "d46", "text": "Lasse ber om oppgave 2."}
-{"t": 122148, "type": "handoff", "id": "d47", "text": "Lasse ber om oppgave 2."}
-{"t": 122364, "type": "handoff", "id": "d48", "text": "Lasse ber om oppgave 2."}
-{"t": 122527, "type": "handoff", "id": "d49", "text": "Lasse ber om oppgave 2."}
-{"t": 122936, "type": "handoff", "id": "d50", "text": "Lasse ber om oppgave 2."}
-{"t": 123106, "type": "handoff", "id": "d51", "text": "Lasse ber om oppgave 2."}
-{"t": 123931, "type": "handoff", "id": "d52", "text": "Lasse ber om oppgave 2."}
-{"t": 124316, "type": "handoff", "id": "d53", "text": "Lasse ber om oppgave 2."}
-{"t": 124726, "type": "handoff", "id": "d54", "text": "Lasse ber om oppgave 2."}
-{"t": 125914, "type": "handoff", "id": "d55", "text": "Lasse ber om oppgave 2."}
-{"t": 127317, "type": "handoff", "id": "d56", "text": "Lasse ber om oppgave 2."}
-{"t": 131516, "type": "handoff", "id": "d57", "text": "Lasse ber om oppgave 2."}
-{"t": 133532, "type": "handoff", "id": "d58", "text": "Lasse ber om oppgave 2."}
-{"t": 137945, "type": "handoff", "id": "d59", "text": "Lasse ber om oppgave 2."}
-{"t": 141708, "type": "handoff", "id": "d60", "text": "Lasse ber om oppgave 2."}
-{"t": 144895, "type": "handoff", "id": "d61", "text": "Lasse ber om oppgave 2."}
-{"t": 147904, "type": "handoff", "id": "d62", "text": "Lasse ber om oppgave 2."}
-{"t": 148908, "type": "handoff", "id": "d63", "text": "Lasse ber om oppgave 2."}
-{"t": 149311, "type": "handoff", "id": "d64", "text": "Lasse ber om oppgave 2."}
-{"t": 151897, "type": "handoff", "id": "d65", "text": "Lasse ber om oppgave 2."}
-{"t": 158291, "type": "handoff", "id": "d66", "text": "Lasse ber om oppgave 2."}
-{"t": 161748, "type": "handoff", "id": "d67", "text": "Lasse ber om oppgave 2."}
-{"t": 161913, "type": "handoff", "id": "d68", "text": "Lasse ber om oppgave 2."}
-{"t": 162525, "type": "handoff", "id": "d69", "text": "Lasse ber om oppgave 2."}
-{"t": 163126, "type": "handoff", "id": "d70", "text": "Lasse ber om oppgave 2."}
-{"t": 163544, "type": "handoff", "id": "d71", "text": "Lasse ber om oppgave 2."}
-{"t": 164120, "type": "handoff", "id": "d72", "text": "Lasse ber om oppgave 2."}
-{"t": 165739, "type": "handoff", "id": "d73", "text": "Lasse ber om oppgave 2."}
-{"t": 167630, "type": "handoff", "id": "d74", "text": "Lasse ber om oppgave 2."}
-{"t": 168877, "type": "handoff", "id": "d75", "text": "Lasse ber om oppgave 2."}
-{"t": 172728, "type": "handoff", "id": "d76", "text": "Lasse ber om oppgave 2."}
-{"t": 174932, "type": "handoff", "id": "d77", "text": "Lasse ber om oppgave 2."}
-{"t": 176954, "type": "progress", "id": "d04", "text": "Jobber med det."}
-{"t": 205390, "type": "result", "id": "d04", "text": "Lageret i nord har tre kasser."}
+{"t": 73544, "type": "user", "text": "The user says something, utterance 5."}
+{"t": 77294, "type": "assistant", "text": "The voice answers, reply 5."}
+{"t": 78462, "type": "user", "text": "The user says something, utterance 6."}
+{"t": 83359, "type": "assistant", "text": "The voice answers, reply 6."}
+{"t": 99711, "type": "handoff", "id": "d04", "text": "The user asks for task 2."}
+{"t": 102527, "type": "handoff", "id": "d05", "text": "The user asks for task 2."}
+{"t": 104152, "type": "progress", "id": "d04", "text": "Working on it."}
+{"t": 104324, "type": "handoff", "id": "d06", "text": "The user asks for task 2."}
+{"t": 105907, "type": "handoff", "id": "d07", "text": "The user asks for task 2."}
+{"t": 106598, "type": "handoff", "id": "d08", "text": "The user asks for task 2."}
+{"t": 106915, "type": "handoff", "id": "d09", "text": "The user asks for task 2."}
+{"t": 107508, "type": "handoff", "id": "d10", "text": "The user asks for task 2."}
+{"t": 108107, "type": "handoff", "id": "d11", "text": "The user asks for task 2."}
+{"t": 108534, "type": "handoff", "id": "d12", "text": "The user asks for task 2."}
+{"t": 109126, "type": "handoff", "id": "d13", "text": "The user asks for task 2."}
+{"t": 109538, "type": "handoff", "id": "d14", "text": "The user asks for task 2."}
+{"t": 109728, "type": "handoff", "id": "d15", "text": "The user asks for task 2."}
+{"t": 110194, "type": "handoff", "id": "d16", "text": "The user asks for task 2."}
+{"t": 110317, "type": "handoff", "id": "d17", "text": "The user asks for task 2."}
+{"t": 110918, "type": "handoff", "id": "d18", "text": "The user asks for task 2."}
+{"t": 111519, "type": "handoff", "id": "d19", "text": "The user asks for task 2."}
+{"t": 112134, "type": "handoff", "id": "d20", "text": "The user asks for task 2."}
+{"t": 113506, "type": "handoff", "id": "d21", "text": "The user asks for task 2."}
+{"t": 114330, "type": "handoff", "id": "d22", "text": "The user asks for task 2."}
+{"t": 115138, "type": "handoff", "id": "d23", "text": "The user asks for task 2."}
+{"t": 115334, "type": "handoff", "id": "d24", "text": "The user asks for task 2."}
+{"t": 116155, "type": "handoff", "id": "d25", "text": "The user asks for task 2."}
+{"t": 116342, "type": "handoff", "id": "d26", "text": "The user asks for task 2."}
+{"t": 116525, "type": "handoff", "id": "d27", "text": "The user asks for task 2."}
+{"t": 116960, "type": "handoff", "id": "d28", "text": "The user asks for task 2."}
+{"t": 117142, "type": "handoff", "id": "d29", "text": "The user asks for task 2."}
+{"t": 117330, "type": "handoff", "id": "d30", "text": "The user asks for task 2."}
+{"t": 117758, "type": "handoff", "id": "d31", "text": "The user asks for task 2."}
+{"t": 117923, "type": "handoff", "id": "d32", "text": "The user asks for task 2."}
+{"t": 118344, "type": "handoff", "id": "d33", "text": "The user asks for task 2."}
+{"t": 118531, "type": "handoff", "id": "d34", "text": "The user asks for task 2."}
+{"t": 118724, "type": "handoff", "id": "d35", "text": "The user asks for task 2."}
+{"t": 119154, "type": "handoff", "id": "d36", "text": "The user asks for task 2."}
+{"t": 119367, "type": "handoff", "id": "d37", "text": "The user asks for task 2."}
+{"t": 119554, "type": "handoff", "id": "d38", "text": "The user asks for task 2."}
+{"t": 119737, "type": "handoff", "id": "d39", "text": "The user asks for task 2."}
+{"t": 119932, "type": "handoff", "id": "d40", "text": "The user asks for task 2."}
+{"t": 120342, "type": "handoff", "id": "d41", "text": "The user asks for task 2."}
+{"t": 120652, "type": "handoff", "id": "d42", "text": "The user asks for task 2."}
+{"t": 120930, "type": "handoff", "id": "d43", "text": "The user asks for task 2."}
+{"t": 121123, "type": "handoff", "id": "d44", "text": "The user asks for task 2."}
+{"t": 121538, "type": "handoff", "id": "d45", "text": "The user asks for task 2."}
+{"t": 121935, "type": "handoff", "id": "d46", "text": "The user asks for task 2."}
+{"t": 122148, "type": "handoff", "id": "d47", "text": "The user asks for task 2."}
+{"t": 122364, "type": "handoff", "id": "d48", "text": "The user asks for task 2."}
+{"t": 122527, "type": "handoff", "id": "d49", "text": "The user asks for task 2."}
+{"t": 122936, "type": "handoff", "id": "d50", "text": "The user asks for task 2."}
+{"t": 123106, "type": "handoff", "id": "d51", "text": "The user asks for task 2."}
+{"t": 123931, "type": "handoff", "id": "d52", "text": "The user asks for task 2."}
+{"t": 124316, "type": "handoff", "id": "d53", "text": "The user asks for task 2."}
+{"t": 124726, "type": "handoff", "id": "d54", "text": "The user asks for task 2."}
+{"t": 125914, "type": "handoff", "id": "d55", "text": "The user asks for task 2."}
+{"t": 127317, "type": "handoff", "id": "d56", "text": "The user asks for task 2."}
+{"t": 131516, "type": "handoff", "id": "d57", "text": "The user asks for task 2."}
+{"t": 133532, "type": "handoff", "id": "d58", "text": "The user asks for task 2."}
+{"t": 137945, "type": "handoff", "id": "d59", "text": "The user asks for task 2."}
+{"t": 141708, "type": "handoff", "id": "d60", "text": "The user asks for task 2."}
+{"t": 144895, "type": "handoff", "id": "d61", "text": "The user asks for task 2."}
+{"t": 147904, "type": "handoff", "id": "d62", "text": "The user asks for task 2."}
+{"t": 148908, "type": "handoff", "id": "d63", "text": "The user asks for task 2."}
+{"t": 149311, "type": "handoff", "id": "d64", "text": "The user asks for task 2."}
+{"t": 151897, "type": "handoff", "id": "d65", "text": "The user asks for task 2."}
+{"t": 158291, "type": "handoff", "id": "d66", "text": "The user asks for task 2."}
+{"t": 161748, "type": "handoff", "id": "d67", "text": "The user asks for task 2."}
+{"t": 161913, "type": "handoff", "id": "d68", "text": "The user asks for task 2."}
+{"t": 162525, "type": "handoff", "id": "d69", "text": "The user asks for task 2."}
+{"t": 163126, "type": "handoff", "id": "d70", "text": "The user asks for task 2."}
+{"t": 163544, "type": "handoff", "id": "d71", "text": "The user asks for task 2."}
+{"t": 164120, "type": "handoff", "id": "d72", "text": "The user asks for task 2."}
+{"t": 165739, "type": "handoff", "id": "d73", "text": "The user asks for task 2."}
+{"t": 167630, "type": "handoff", "id": "d74", "text": "The user asks for task 2."}
+{"t": 168877, "type": "handoff", "id": "d75", "text": "The user asks for task 2."}
+{"t": 172728, "type": "handoff", "id": "d76", "text": "The user asks for task 2."}
+{"t": 174932, "type": "handoff", "id": "d77", "text": "The user asks for task 2."}
+{"t": 176954, "type": "progress", "id": "d04", "text": "Working on it."}
+{"t": 205390, "type": "result", "id": "d04", "text": "The north store has three crates."}
 {"t": 205398, "type": "said", "id": "d04"}
-{"t": 206136, "type": "user", "text": "Lasse sier noe, ytring 7."}
-{"t": 208999, "type": "result", "id": "d05", "text": "Lageret i nord har tre kasser. (utgave 2)"}
-{"t": 214908, "type": "result", "id": "d06", "text": "Lageret i nord har tre kasser. (utgave 3)"}
-{"t": 217625, "type": "result", "id": "d07", "text": "Lageret i nord har tre kasser. (utgave 4)"}
-{"t": 220564, "type": "result", "id": "d08", "text": "Lageret i nord har tre kasser. (utgave 5)"}
-{"t": 221862, "type": "assistant", "text": "Stemmen svarer, replikk 7."}
-{"t": 222594, "type": "result", "id": "d09", "text": "Lageret i nord har tre kasser. (utgave 6)"}
+{"t": 206136, "type": "user", "text": "The user says something, utterance 7."}
+{"t": 208999, "type": "result", "id": "d05", "text": "The north store has three crates. (version 2)"}
+{"t": 214908, "type": "result", "id": "d06", "text": "The north store has three crates. (version 3)"}
+{"t": 217625, "type": "result", "id": "d07", "text": "The north store has three crates. (version 4)"}
+{"t": 220564, "type": "result", "id": "d08", "text": "The north store has three crates. (version 5)"}
+{"t": 221862, "type": "assistant", "text": "The voice answers, reply 7."}
+{"t": 222594, "type": "result", "id": "d09", "text": "The north store has three crates. (version 6)"}
 {"t": 223600, "type": "said", "id": "d05"}
-{"t": 224681, "type": "result", "id": "d10", "text": "Lageret i nord har tre kasser. (utgave 7)"}
-{"t": 226771, "type": "user", "text": "Lasse sier noe, ytring 8."}
-{"t": 231483, "type": "result", "id": "d11", "text": "Lageret i nord har tre kasser. (utgave 8)"}
-{"t": 233806, "type": "assistant", "text": "Stemmen svarer, replikk 8."}
-{"t": 233972, "type": "result", "id": "d12", "text": "Lageret i nord har tre kasser. (utgave 9)"}
+{"t": 224681, "type": "result", "id": "d10", "text": "The north store has three crates. (version 7)"}
+{"t": 226771, "type": "user", "text": "The user says something, utterance 8."}
+{"t": 231483, "type": "result", "id": "d11", "text": "The north store has three crates. (version 8)"}
+{"t": 233806, "type": "assistant", "text": "The voice answers, reply 8."}
+{"t": 233972, "type": "result", "id": "d12", "text": "The north store has three crates. (version 9)"}
 {"t": 235001, "type": "said", "id": "d06"}
-{"t": 236238, "type": "result", "id": "d13", "text": "Lageret i nord har tre kasser. (utgave 10)"}
-{"t": 238844, "type": "result", "id": "d14", "text": "Lageret i nord har tre kasser. (utgave 11)"}
-{"t": 245533, "type": "result", "id": "d15", "text": "Lageret i nord har tre kasser. (utgave 12)"}
+{"t": 236238, "type": "result", "id": "d13", "text": "The north store has three crates. (version 10)"}
+{"t": 238844, "type": "result", "id": "d14", "text": "The north store has three crates. (version 11)"}
+{"t": 245533, "type": "result", "id": "d15", "text": "The north store has three crates. (version 12)"}
 {"t": 246603, "type": "said", "id": "d07"}
-{"t": 248831, "type": "result", "id": "d16", "text": "Lageret i nord har tre kasser. (utgave 13)"}
-{"t": 248872, "type": "user", "text": "Lasse sier noe, ytring 9."}
-{"t": 253009, "type": "result", "id": "d17", "text": "Lageret i nord har tre kasser. (utgave 14)"}
+{"t": 248831, "type": "result", "id": "d16", "text": "The north store has three crates. (version 13)"}
+{"t": 248872, "type": "user", "text": "The user says something, utterance 9."}
+{"t": 253009, "type": "result", "id": "d17", "text": "The north store has three crates. (version 14)"}
 {"t": 257803, "type": "said", "id": "d08"}
-{"t": 259588, "type": "result", "id": "d18", "text": "Lageret i nord har tre kasser. (utgave 15)"}
-{"t": 263403, "type": "result", "id": "d19", "text": "Lageret i nord har tre kasser. (utgave 16)"}
-{"t": 263933, "type": "assistant", "text": "Stemmen svarer, replikk 9."}
+{"t": 259588, "type": "result", "id": "d18", "text": "The north store has three crates. (version 15)"}
+{"t": 263403, "type": "result", "id": "d19", "text": "The north store has three crates. (version 16)"}
+{"t": 263933, "type": "assistant", "text": "The voice answers, reply 9."}
 {"t": 265606, "type": "said", "id": "d09"}
-{"t": 265921, "type": "result", "id": "d20", "text": "Lageret i nord har tre kasser. (utgave 17)"}
-{"t": 266763, "type": "assistant", "text": "Stemmen svarer, replikk 10."}
-{"t": 268098, "type": "result", "id": "d21", "text": "Lageret i nord har tre kasser. (utgave 18)"}
-{"t": 270441, "type": "result", "id": "d22", "text": "Lageret i nord har tre kasser. (utgave 19)"}
-{"t": 271394, "type": "handoff", "id": "d78", "text": "Lasse ber om oppgave 3."}
-{"t": 273048, "type": "result", "id": "d23", "text": "Lageret i nord har tre kasser. (utgave 20)"}
-{"t": 275549, "type": "result", "id": "d24", "text": "Lageret i nord har tre kasser. (utgave 21)"}
+{"t": 265921, "type": "result", "id": "d20", "text": "The north store has three crates. (version 17)"}
+{"t": 266763, "type": "assistant", "text": "The voice answers, reply 10."}
+{"t": 268098, "type": "result", "id": "d21", "text": "The north store has three crates. (version 18)"}
+{"t": 270441, "type": "result", "id": "d22", "text": "The north store has three crates. (version 19)"}
+{"t": 271394, "type": "handoff", "id": "d78", "text": "The user asks for task 3."}
+{"t": 273048, "type": "result", "id": "d23", "text": "The north store has three crates. (version 20)"}
+{"t": 275549, "type": "result", "id": "d24", "text": "The north store has three crates. (version 21)"}
 {"t": 275942, "type": "said", "id": "d10"}
-{"t": 276877, "type": "user", "text": "Lasse sier noe, ytring 10."}
+{"t": 276877, "type": "user", "text": "The user says something, utterance 10."}
 {"t": 284011, "type": "said", "id": "d11"}
-{"t": 284304, "type": "result", "id": "d25", "text": "Lageret i nord har tre kasser. (utgave 22)"}
-{"t": 287923, "type": "result", "id": "d26", "text": "Lageret i nord har tre kasser. (utgave 23)"}
-{"t": 291828, "type": "result", "id": "d27", "text": "Lageret i nord har tre kasser. (utgave 24)"}
+{"t": 284304, "type": "result", "id": "d25", "text": "The north store has three crates. (version 22)"}
+{"t": 287923, "type": "result", "id": "d26", "text": "The north store has three crates. (version 23)"}
+{"t": 291828, "type": "result", "id": "d27", "text": "The north store has three crates. (version 24)"}
 {"t": 292613, "type": "said", "id": "d12"}
-{"t": 294315, "type": "result", "id": "d28", "text": "Lageret i nord har tre kasser. (utgave 25)"}
-{"t": 294519, "type": "assistant", "text": "Stemmen svarer, replikk 11."}
-{"t": 296484, "type": "result", "id": "d29", "text": "Lageret i nord har tre kasser. (utgave 26)"}
-{"t": 298527, "type": "result", "id": "d30", "text": "Lageret i nord har tre kasser. (utgave 27)"}
+{"t": 294315, "type": "result", "id": "d28", "text": "The north store has three crates. (version 25)"}
+{"t": 294519, "type": "assistant", "text": "The voice answers, reply 11."}
+{"t": 296484, "type": "result", "id": "d29", "text": "The north store has three crates. (version 26)"}
+{"t": 298527, "type": "result", "id": "d30", "text": "The north store has three crates. (version 27)"}
 {"t": 300548, "type": "said", "id": "d13"}
-{"t": 300801, "type": "result", "id": "d31", "text": "Lageret i nord har tre kasser. (utgave 28)"}
-{"t": 301506, "type": "user", "text": "Lasse sier noe, ytring 11."}
-{"t": 302777, "type": "result", "id": "d32", "text": "Lageret i nord har tre kasser. (utgave 29)"}
-{"t": 305509, "type": "result", "id": "d33", "text": "Lageret i nord har tre kasser. (utgave 30)"}
-{"t": 307651, "type": "result", "id": "d34", "text": "Lageret i nord har tre kasser. (utgave 31)"}
-{"t": 309753, "type": "assistant", "text": "Stemmen svarer, replikk 12."}
-{"t": 309907, "type": "result", "id": "d35", "text": "Lageret i nord har tre kasser. (utgave 32)"}
+{"t": 300801, "type": "result", "id": "d31", "text": "The north store has three crates. (version 28)"}
+{"t": 301506, "type": "user", "text": "The user says something, utterance 11."}
+{"t": 302777, "type": "result", "id": "d32", "text": "The north store has three crates. (version 29)"}
+{"t": 305509, "type": "result", "id": "d33", "text": "The north store has three crates. (version 30)"}
+{"t": 307651, "type": "result", "id": "d34", "text": "The north store has three crates. (version 31)"}
+{"t": 309753, "type": "assistant", "text": "The voice answers, reply 12."}
+{"t": 309907, "type": "result", "id": "d35", "text": "The north store has three crates. (version 32)"}
 {"t": 310350, "type": "said", "id": "d14"}
-{"t": 311727, "type": "user", "text": "Lasse sier noe, ytring 12."}
-{"t": 315636, "type": "result", "id": "d36", "text": "Lageret i nord har tre kasser. (utgave 33)"}
-{"t": 316571, "type": "assistant", "text": "Stemmen svarer, replikk 13."}
-{"t": 318137, "type": "result", "id": "d37", "text": "Lageret i nord har tre kasser. (utgave 34)"}
+{"t": 311727, "type": "user", "text": "The user says something, utterance 12."}
+{"t": 315636, "type": "result", "id": "d36", "text": "The north store has three crates. (version 33)"}
+{"t": 316571, "type": "assistant", "text": "The voice answers, reply 13."}
+{"t": 318137, "type": "result", "id": "d37", "text": "The north store has three crates. (version 34)"}
 {"t": 319018, "type": "said", "id": "d15"}
-{"t": 321487, "type": "result", "id": "d38", "text": "Lageret i nord har tre kasser. (utgave 35)"}
-{"t": 322249, "type": "user", "text": "Lasse sier noe, ytring 13."}
-{"t": 322447, "type": "assistant", "text": "Stemmen svarer, replikk 14."}
-{"t": 323849, "type": "result", "id": "d39", "text": "Lageret i nord har tre kasser. (utgave 36)"}
-{"t": 323968, "type": "handoff", "id": "d79", "text": "Lasse ber om oppgave 4."}
-{"t": 326250, "type": "result", "id": "d40", "text": "Lageret i nord har tre kasser. (utgave 37)"}
-{"t": 328026, "type": "result", "id": "d41", "text": "Lageret i nord har tre kasser. (utgave 38)"}
+{"t": 321487, "type": "result", "id": "d38", "text": "The north store has three crates. (version 35)"}
+{"t": 322249, "type": "user", "text": "The user says something, utterance 13."}
+{"t": 322447, "type": "assistant", "text": "The voice answers, reply 14."}
+{"t": 323849, "type": "result", "id": "d39", "text": "The north store has three crates. (version 36)"}
+{"t": 323968, "type": "handoff", "id": "d79", "text": "The user asks for task 4."}
+{"t": 326250, "type": "result", "id": "d40", "text": "The north store has three crates. (version 37)"}
+{"t": 328026, "type": "result", "id": "d41", "text": "The north store has three crates. (version 38)"}
 {"t": 329286, "type": "said", "id": "d16"}
-{"t": 330302, "type": "result", "id": "d42", "text": "Lageret i nord har tre kasser. (utgave 39)"}
-{"t": 331561, "type": "user", "text": "Lasse sier noe, ytring 14."}
-{"t": 332151, "type": "result", "id": "d43", "text": "Lageret i nord har tre kasser. (utgave 40)"}
-{"t": 334159, "type": "result", "id": "d44", "text": "Lageret i nord har tre kasser. (utgave 41)"}
-{"t": 336351, "type": "result", "id": "d45", "text": "Lageret i nord har tre kasser. (utgave 42)"}
+{"t": 330302, "type": "result", "id": "d42", "text": "The north store has three crates. (version 39)"}
+{"t": 331561, "type": "user", "text": "The user says something, utterance 14."}
+{"t": 332151, "type": "result", "id": "d43", "text": "The north store has three crates. (version 40)"}
+{"t": 334159, "type": "result", "id": "d44", "text": "The north store has three crates. (version 41)"}
+{"t": 336351, "type": "result", "id": "d45", "text": "The north store has three crates. (version 42)"}
 {"t": 336821, "type": "said", "id": "d17"}
-{"t": 339555, "type": "result", "id": "d46", "text": "Lageret i nord har tre kasser. (utgave 43)"}
-{"t": 340166, "type": "assistant", "text": "Stemmen svarer, replikk 15."}
-{"t": 341870, "type": "result", "id": "d47", "text": "Lageret i nord har tre kasser. (utgave 44)"}
+{"t": 339555, "type": "result", "id": "d46", "text": "The north store has three crates. (version 43)"}
+{"t": 340166, "type": "assistant", "text": "The voice answers, reply 15."}
+{"t": 341870, "type": "result", "id": "d47", "text": "The north store has three crates. (version 44)"}
 {"t": 343622, "type": "said", "id": "d18"}
-{"t": 344558, "type": "result", "id": "d48", "text": "Lageret i nord har tre kasser. (utgave 45)"}
-{"t": 346426, "type": "result", "id": "d49", "text": "Lageret i nord har tre kasser. (utgave 46)"}
-{"t": 349807, "type": "result", "id": "d50", "text": "Lageret i nord har tre kasser. (utgave 47)"}
-{"t": 350110, "type": "user", "text": "Lasse sier noe, ytring 15."}
-{"t": 351141, "type": "assistant", "text": "Stemmen svarer, replikk 16."}
+{"t": 344558, "type": "result", "id": "d48", "text": "The north store has three crates. (version 45)"}
+{"t": 346426, "type": "result", "id": "d49", "text": "The north store has three crates. (version 46)"}
+{"t": 349807, "type": "result", "id": "d50", "text": "The north store has three crates. (version 47)"}
+{"t": 350110, "type": "user", "text": "The user says something, utterance 15."}
+{"t": 351141, "type": "assistant", "text": "The voice answers, reply 16."}
 {"t": 351890, "type": "said", "id": "d19"}
-{"t": 352982, "type": "result", "id": "d51", "text": "Lageret i nord har tre kasser. (utgave 48)"}
-{"t": 355123, "type": "user", "text": "Lasse sier noe, ytring 16."}
-{"t": 356747, "type": "result", "id": "d52", "text": "Lageret i nord har tre kasser. (utgave 49)"}
-{"t": 357180, "type": "assistant", "text": "Stemmen svarer, replikk 17."}
-{"t": 359635, "type": "result", "id": "d53", "text": "Lageret i nord har tre kasser. (utgave 50)"}
+{"t": 352982, "type": "result", "id": "d51", "text": "The north store has three crates. (version 48)"}
+{"t": 355123, "type": "user", "text": "The user says something, utterance 16."}
+{"t": 356747, "type": "result", "id": "d52", "text": "The north store has three crates. (version 49)"}
+{"t": 357180, "type": "assistant", "text": "The voice answers, reply 17."}
+{"t": 359635, "type": "result", "id": "d53", "text": "The north store has three crates. (version 50)"}
 {"t": 360958, "type": "said", "id": "d20"}
-{"t": 362650, "type": "result", "id": "d54", "text": "Lageret i nord har tre kasser. (utgave 51)"}
-{"t": 367773, "type": "result", "id": "d55", "text": "Lageret i nord har tre kasser. (utgave 52)"}
+{"t": 362650, "type": "result", "id": "d54", "text": "The north store has three crates. (version 51)"}
+{"t": 367773, "type": "result", "id": "d55", "text": "The north store has three crates. (version 52)"}
 {"t": 368160, "type": "said", "id": "d21"}
-{"t": 370174, "type": "result", "id": "d56", "text": "Lageret i nord har tre kasser. (utgave 53)"}
-{"t": 371681, "type": "user", "text": "Lasse sier noe, ytring 17."}
-{"t": 373144, "type": "assistant", "text": "Stemmen svarer, replikk 18."}
-{"t": 374440, "type": "result", "id": "d57", "text": "Lageret i nord har tre kasser. (utgave 54)"}
+{"t": 370174, "type": "result", "id": "d56", "text": "The north store has three crates. (version 53)"}
+{"t": 371681, "type": "user", "text": "The user says something, utterance 17."}
+{"t": 373144, "type": "assistant", "text": "The voice answers, reply 18."}
+{"t": 374440, "type": "result", "id": "d57", "text": "The north store has three crates. (version 54)"}
 {"t": 375630, "type": "said", "id": "d22"}
-{"t": 376721, "type": "result", "id": "d58", "text": "Lageret i nord har tre kasser. (utgave 55)"}
-{"t": 378386, "type": "user", "text": "Lasse sier noe, ytring 18."}
-{"t": 378603, "type": "assistant", "text": "Stemmen svarer, replikk 19."}
-{"t": 379488, "type": "result", "id": "d59", "text": "Lageret i nord har tre kasser. (utgave 56)"}
-{"t": 381987, "type": "handoff", "id": "d80", "text": "Lasse ber om oppgave 5."}
-{"t": 382471, "type": "result", "id": "d60", "text": "Lageret i nord har tre kasser. (utgave 57)"}
+{"t": 376721, "type": "result", "id": "d58", "text": "The north store has three crates. (version 55)"}
+{"t": 378386, "type": "user", "text": "The user says something, utterance 18."}
+{"t": 378603, "type": "assistant", "text": "The voice answers, reply 19."}
+{"t": 379488, "type": "result", "id": "d59", "text": "The north store has three crates. (version 56)"}
+{"t": 381987, "type": "handoff", "id": "d80", "text": "The user asks for task 5."}
+{"t": 382471, "type": "result", "id": "d60", "text": "The north store has three crates. (version 57)"}
 {"t": 383967, "type": "said", "id": "d23"}
-{"t": 384802, "type": "user", "text": "Lasse sier noe, ytring 19."}
+{"t": 384802, "type": "user", "text": "The user says something, utterance 19."}
 {"t": 390306, "type": "said", "id": "d24"}
-{"t": 391534, "type": "assistant", "text": "Stemmen svarer, replikk 20."}
-{"t": 393116, "type": "user", "text": "Lasse sier noe, ytring 20."}
-{"t": 394109, "type": "assistant", "text": "Stemmen svarer, replikk 21."}
+{"t": 391534, "type": "assistant", "text": "The voice answers, reply 20."}
+{"t": 393116, "type": "user", "text": "The user says something, utterance 20."}
+{"t": 394109, "type": "assistant", "text": "The voice answers, reply 21."}
 {"t": 396910, "type": "said", "id": "d25"}
-{"t": 398707, "type": "user", "text": "Lasse sier noe, ytring 21."}
-{"t": 399652, "type": "result", "id": "d61", "text": "Lageret i nord har tre kasser. (utgave 58)"}
-{"t": 402107, "type": "result", "id": "d62", "text": "Lageret i nord har tre kasser. (utgave 59)"}
-{"t": 403043, "type": "assistant", "text": "Stemmen svarer, replikk 22."}
-{"t": 404013, "type": "result", "id": "d63", "text": "Lageret i nord har tre kasser. (utgave 60)"}
-{"t": 405482, "type": "user", "text": "Lasse sier noe, ytring 22."}
+{"t": 398707, "type": "user", "text": "The user says something, utterance 21."}
+{"t": 399652, "type": "result", "id": "d61", "text": "The north store has three crates. (version 58)"}
+{"t": 402107, "type": "result", "id": "d62", "text": "The north store has three crates. (version 59)"}
+{"t": 403043, "type": "assistant", "text": "The voice answers, reply 22."}
+{"t": 404013, "type": "result", "id": "d63", "text": "The north store has three crates. (version 60)"}
+{"t": 405482, "type": "user", "text": "The user says something, utterance 22."}
 {"t": 406512, "type": "said", "id": "d26"}
-{"t": 406870, "type": "assistant", "text": "Stemmen svarer, replikk 23."}
-{"t": 407325, "type": "result", "id": "d64", "text": "Lageret i nord har tre kasser. (utgave 61)"}
-{"t": 411216, "type": "result", "id": "d65", "text": "Lageret i nord har tre kasser. (utgave 62)"}
+{"t": 406870, "type": "assistant", "text": "The voice answers, reply 23."}
+{"t": 407325, "type": "result", "id": "d64", "text": "The north store has three crates. (version 61)"}
+{"t": 411216, "type": "result", "id": "d65", "text": "The north store has three crates. (version 62)"}
 {"t": 413980, "type": "said", "id": "d27"}
-{"t": 414507, "type": "result", "id": "d66", "text": "Lageret i nord har tre kasser. (utgave 63)"}
-{"t": 415127, "type": "user", "text": "Lasse sier noe, ytring 23."}
-{"t": 415366, "type": "assistant", "text": "Stemmen svarer, replikk 24."}
-{"t": 416699, "type": "result", "id": "d67", "text": "Lageret i nord har tre kasser. (utgave 64)"}
-{"t": 417921, "type": "user", "text": "Lasse sier noe, ytring 24."}
-{"t": 420878, "type": "assistant", "text": "Stemmen svarer, replikk 25."}
-{"t": 421493, "type": "user", "text": "Lasse sier noe, ytring 25."}
-{"t": 421726, "type": "assistant", "text": "Stemmen svarer, replikk 26."}
+{"t": 414507, "type": "result", "id": "d66", "text": "The north store has three crates. (version 63)"}
+{"t": 415127, "type": "user", "text": "The user says something, utterance 23."}
+{"t": 415366, "type": "assistant", "text": "The voice answers, reply 24."}
+{"t": 416699, "type": "result", "id": "d67", "text": "The north store has three crates. (version 64)"}
+{"t": 417921, "type": "user", "text": "The user says something, utterance 24."}
+{"t": 420878, "type": "assistant", "text": "The voice answers, reply 25."}
+{"t": 421493, "type": "user", "text": "The user says something, utterance 25."}
+{"t": 421726, "type": "assistant", "text": "The voice answers, reply 26."}
 {"t": 422582, "type": "said", "id": "d28"}
-{"t": 425278, "type": "user", "text": "Lasse sier noe, ytring 26."}
-{"t": 428356, "type": "assistant", "text": "Stemmen svarer, replikk 27."}
+{"t": 425278, "type": "user", "text": "The user says something, utterance 26."}
+{"t": 428356, "type": "assistant", "text": "The voice answers, reply 27."}
 {"t": 430850, "type": "said", "id": "d29"}
-{"t": 430868, "type": "result", "id": "d68", "text": "Lageret i nord har tre kasser. (utgave 65)"}
-{"t": 434449, "type": "user", "text": "Lasse sier noe, ytring 27."}
-{"t": 434629, "type": "result", "id": "d69", "text": "Lageret i nord har tre kasser. (utgave 66)"}
+{"t": 430868, "type": "result", "id": "d68", "text": "The north store has three crates. (version 65)"}
+{"t": 434449, "type": "user", "text": "The user says something, utterance 27."}
+{"t": 434629, "type": "result", "id": "d69", "text": "The north store has three crates. (version 66)"}
 {"t": 438719, "type": "said", "id": "d30"}
-{"t": 439500, "type": "result", "id": "d70", "text": "Lageret i nord har tre kasser. (utgave 67)"}
-{"t": 440501, "type": "assistant", "text": "Stemmen svarer, replikk 28."}
-{"t": 441767, "type": "result", "id": "d71", "text": "Lageret i nord har tre kasser. (utgave 68)"}
-{"t": 444018, "type": "result", "id": "d72", "text": "Lageret i nord har tre kasser. (utgave 69)"}
+{"t": 439500, "type": "result", "id": "d70", "text": "The north store has three crates. (version 67)"}
+{"t": 440501, "type": "assistant", "text": "The voice answers, reply 28."}
+{"t": 441767, "type": "result", "id": "d71", "text": "The north store has three crates. (version 68)"}
+{"t": 444018, "type": "result", "id": "d72", "text": "The north store has three crates. (version 69)"}
 {"t": 446520, "type": "said", "id": "d31"}
-{"t": 447182, "type": "result", "id": "d73", "text": "Lageret i nord har tre kasser. (utgave 70)"}
-{"t": 447414, "type": "user", "text": "Lasse sier noe, ytring 28."}
-{"t": 449026, "type": "result", "id": "d74", "text": "Lageret i nord har tre kasser. (utgave 71)"}
-{"t": 449385, "type": "assistant", "text": "Stemmen svarer, replikk 29."}
-{"t": 450879, "type": "result", "id": "d75", "text": "Lageret i nord har tre kasser. (utgave 72)"}
-{"t": 450923, "type": "user", "text": "Lasse sier noe, ytring 29."}
-{"t": 452862, "type": "result", "id": "d76", "text": "Lageret i nord har tre kasser. (utgave 73)"}
+{"t": 447182, "type": "result", "id": "d73", "text": "The north store has three crates. (version 70)"}
+{"t": 447414, "type": "user", "text": "The user says something, utterance 28."}
+{"t": 449026, "type": "result", "id": "d74", "text": "The north store has three crates. (version 71)"}
+{"t": 449385, "type": "assistant", "text": "The voice answers, reply 29."}
+{"t": 450879, "type": "result", "id": "d75", "text": "The north store has three crates. (version 72)"}
+{"t": 450923, "type": "user", "text": "The user says something, utterance 29."}
+{"t": 452862, "type": "result", "id": "d76", "text": "The north store has three crates. (version 73)"}
 {"t": 453455, "type": "said", "id": "d32"}
-{"t": 455760, "type": "result", "id": "d77", "text": "Lageret i nord har tre kasser. (utgave 74)"}
-{"t": 458368, "type": "assistant", "text": "Stemmen svarer, replikk 30."}
+{"t": 455760, "type": "result", "id": "d77", "text": "The north store has three crates. (version 74)"}
+{"t": 458368, "type": "assistant", "text": "The voice answers, reply 30."}
 {"t": 460391, "type": "said", "id": "d33"}
-{"t": 460919, "type": "progress", "id": "d78", "text": "Jobber med det."}
+{"t": 460919, "type": "progress", "id": "d78", "text": "Working on it."}
 {"t": 468259, "type": "said", "id": "d34"}
-{"t": 469052, "type": "user", "text": "Lasse sier noe, ytring 30."}
-{"t": 469470, "type": "assistant", "text": "Stemmen svarer, replikk 31."}
-{"t": 471847, "type": "user", "text": "Lasse sier noe, ytring 31."}
-{"t": 474392, "type": "assistant", "text": "Stemmen svarer, replikk 32."}
+{"t": 469052, "type": "user", "text": "The user says something, utterance 30."}
+{"t": 469470, "type": "assistant", "text": "The voice answers, reply 31."}
+{"t": 471847, "type": "user", "text": "The user says something, utterance 31."}
+{"t": 474392, "type": "assistant", "text": "The voice answers, reply 32."}
 {"t": 475527, "type": "said", "id": "d35"}
-{"t": 476065, "type": "user", "text": "Lasse sier noe, ytring 32."}
-{"t": 477051, "type": "assistant", "text": "Stemmen svarer, replikk 33."}
-{"t": 479807, "type": "user", "text": "Lasse sier noe, ytring 33."}
-{"t": 479923, "type": "assistant", "text": "Stemmen svarer, replikk 34."}
+{"t": 476065, "type": "user", "text": "The user says something, utterance 32."}
+{"t": 477051, "type": "assistant", "text": "The voice answers, reply 33."}
+{"t": 479807, "type": "user", "text": "The user says something, utterance 33."}
+{"t": 479923, "type": "assistant", "text": "The voice answers, reply 34."}
 {"t": 482795, "type": "said", "id": "d36"}
-{"t": 483686, "type": "user", "text": "Lasse sier noe, ytring 34."}
-{"t": 485398, "type": "result", "id": "d78", "text": "Meldingen gikk til verkstedet."}
-{"t": 489494, "type": "progress", "id": "d79", "text": "Jobber med det."}
-{"t": 489936, "type": "assistant", "text": "Stemmen svarer, replikk 35."}
+{"t": 483686, "type": "user", "text": "The user says something, utterance 34."}
+{"t": 485398, "type": "result", "id": "d78", "text": "The message went to the workshop."}
+{"t": 489494, "type": "progress", "id": "d79", "text": "Working on it."}
+{"t": 489936, "type": "assistant", "text": "The voice answers, reply 35."}
 {"t": 490331, "type": "said", "id": "d37"}
-{"t": 491284, "type": "user", "text": "Lasse sier noe, ytring 35."}
-{"t": 496165, "type": "assistant", "text": "Stemmen svarer, replikk 36."}
+{"t": 491284, "type": "user", "text": "The user says something, utterance 35."}
+{"t": 496165, "type": "assistant", "text": "The voice answers, reply 36."}
 {"t": 497666, "type": "said", "id": "d38"}
-{"t": 501124, "type": "user", "text": "Lasse sier noe, ytring 36."}
-{"t": 503961, "type": "assistant", "text": "Stemmen svarer, replikk 37."}
-{"t": 504803, "type": "result", "id": "d79", "text": "Kaffen er laget."}
-{"t": 505319, "type": "user", "text": "Lasse sier noe, ytring 37."}
+{"t": 501124, "type": "user", "text": "The user says something, utterance 36."}
+{"t": 503961, "type": "assistant", "text": "The voice answers, reply 37."}
+{"t": 504803, "type": "result", "id": "d79", "text": "The coffee is made."}
+{"t": 505319, "type": "user", "text": "The user says something, utterance 37."}
 {"t": 505535, "type": "said", "id": "d39"}
-{"t": 508259, "type": "assistant", "text": "Stemmen svarer, replikk 38."}
-{"t": 510865, "type": "progress", "id": "d80", "text": "Jobber med det."}
-{"t": 511955, "type": "handoff", "id": "d81", "text": "Lasse ber om oppgave 6."}
+{"t": 508259, "type": "assistant", "text": "The voice answers, reply 38."}
+{"t": 510865, "type": "progress", "id": "d80", "text": "Working on it."}
+{"t": 511955, "type": "handoff", "id": "d81", "text": "The user asks for task 6."}
 {"t": 512871, "type": "said", "id": "d40"}
-{"t": 513792, "type": "user", "text": "Lasse sier noe, ytring 38."}
+{"t": 513792, "type": "user", "text": "The user says something, utterance 38."}
 {"t": 521740, "type": "said", "id": "d41"}
-{"t": 522511, "type": "result", "id": "d80", "text": "Toget fra Bergen går klokka fire."}
-{"t": 524342, "type": "assistant", "text": "Stemmen svarer, replikk 39."}
+{"t": 522511, "type": "result", "id": "d80", "text": "The train from the city leaves at four."}
+{"t": 524342, "type": "assistant", "text": "The voice answers, reply 39."}
 {"t": 529141, "type": "said", "id": "d42"}
-{"t": 530524, "type": "user", "text": "Lasse sier noe, ytring 39."}
-{"t": 530818, "type": "assistant", "text": "Stemmen svarer, replikk 40."}
-{"t": 531673, "type": "user", "text": "Lasse sier noe, ytring 40."}
-{"t": 532619, "type": "progress", "id": "d81", "text": "Jobber med det."}
-{"t": 534187, "type": "assistant", "text": "Stemmen svarer, replikk 41."}
+{"t": 530524, "type": "user", "text": "The user says something, utterance 39."}
+{"t": 530818, "type": "assistant", "text": "The voice answers, reply 40."}
+{"t": 531673, "type": "user", "text": "The user says something, utterance 40."}
+{"t": 532619, "type": "progress", "id": "d81", "text": "Working on it."}
+{"t": 534187, "type": "assistant", "text": "The voice answers, reply 41."}
 {"t": 536276, "type": "said", "id": "d43"}
-{"t": 537328, "type": "user", "text": "Lasse sier noe, ytring 41."}
-{"t": 537604, "type": "assistant", "text": "Stemmen svarer, replikk 42."}
-{"t": 540411, "type": "user", "text": "Lasse sier noe, ytring 42."}
-{"t": 541733, "type": "assistant", "text": "Stemmen svarer, replikk 43."}
-{"t": 543075, "type": "user", "text": "Lasse sier noe, ytring 43."}
+{"t": 537328, "type": "user", "text": "The user says something, utterance 41."}
+{"t": 537604, "type": "assistant", "text": "The voice answers, reply 42."}
+{"t": 540411, "type": "user", "text": "The user says something, utterance 42."}
+{"t": 541733, "type": "assistant", "text": "The voice answers, reply 43."}
+{"t": 543075, "type": "user", "text": "The user says something, utterance 43."}
 {"t": 543878, "type": "said", "id": "d44"}
-{"t": 546977, "type": "assistant", "text": "Stemmen svarer, replikk 44."}
-{"t": 547740, "type": "user", "text": "Lasse sier noe, ytring 44."}
-{"t": 547758, "type": "result", "id": "d81", "text": "Sykkelen står i garasjen nå."}
-{"t": 548175, "type": "assistant", "text": "Stemmen svarer, replikk 45."}
+{"t": 546977, "type": "assistant", "text": "The voice answers, reply 44."}
+{"t": 547740, "type": "user", "text": "The user says something, utterance 44."}
+{"t": 547758, "type": "result", "id": "d81", "text": "The bike is in the garage now."}
+{"t": 548175, "type": "assistant", "text": "The voice answers, reply 45."}
 {"t": 552413, "type": "said", "id": "d45"}
-{"t": 555909, "type": "user", "text": "Lasse sier noe, ytring 45."}
-{"t": 556753, "type": "assistant", "text": "Stemmen svarer, replikk 46."}
-{"t": 558943, "type": "user", "text": "Lasse sier noe, ytring 46."}
+{"t": 555909, "type": "user", "text": "The user says something, utterance 45."}
+{"t": 556753, "type": "assistant", "text": "The voice answers, reply 46."}
+{"t": 558943, "type": "user", "text": "The user says something, utterance 46."}
 {"t": 560081, "type": "said", "id": "d46"}
-{"t": 564330, "type": "assistant", "text": "Stemmen svarer, replikk 47."}
-{"t": 565960, "type": "user", "text": "Lasse sier noe, ytring 47."}
-{"t": 566830, "type": "assistant", "text": "Stemmen svarer, replikk 48."}
+{"t": 564330, "type": "assistant", "text": "The voice answers, reply 47."}
+{"t": 565960, "type": "user", "text": "The user says something, utterance 47."}
+{"t": 566830, "type": "assistant", "text": "The voice answers, reply 48."}
 {"t": 570683, "type": "said", "id": "d47"}
 {"t": 571537, "type": "call-end"}

@@ -11,7 +11,7 @@ export interface FakeCodexOptions {
 	mode?: FakeCodexMode;
 	/** SDP returned in thread/realtime/sdp. */
 	answerSdp?: string;
-	/** Reply text for a turn on a non-voice thread (the CoS). Default: "Svar: <input>". */
+	/** Reply text for a turn on a non-voice thread (the CoS). Default: "Answer: <input>". */
 	turnReply?: (input: string) => string;
 	/** After realtime starts: speak a user line and hand it off after this many ms. */
 	script?: { utterance: string; delayMs: number };
@@ -160,7 +160,7 @@ export class FakeCodexCore {
 				this.#notify('item/completed', { threadId: p.threadId, turnId, item: user });
 				this.#later(this.opts.turnDelayMs ?? 1, () => {
 					if (t.turn !== turnId) return;
-					this.#completeTurn(p.threadId, turnId, (this.opts.turnReply ?? ((s) => `Svar: ${s}`))(input));
+					this.#completeTurn(p.threadId, turnId, (this.opts.turnReply ?? ((s) => `Answer: ${s}`))(input));
 				});
 				return;
 			}

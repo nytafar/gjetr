@@ -1,0 +1,7 @@
+{
+  "v": 1,
+  "t": "session.readMarkdown",
+  "reqId": "r10",
+  "sessionKey": "claude:s",
+  "reference": "docs/Feature spec.md"
+}

@@ -33,16 +33,16 @@ export function withHook(text: string | null, scriptPath: string): { ok: true; t
 		try {
 			root = JSON.parse(text);
 		} catch (e) {
-			return { ok: false, reason: `settings.json er ikke gyldig JSON (${e instanceof Error ? e.message : String(e)})` };
+			return { ok: false, reason: `settings.json is not valid JSON (${e instanceof Error ? e.message : String(e)})` };
 		}
 		// Numbers JavaScript cannot hold exactly would change on rewrite: refuse.
-		if (/(?<!["\w.])-?\d{16,}/.test(text.replace(/"(?:[^"\\]|\\.)*"/g, '""'))) return { ok: false, reason: 'settings.json har tall som ikke kan skrives tilbake uendret' };
+		if (/(?<!["\w.])-?\d{16,}/.test(text.replace(/"(?:[^"\\]|\\.)*"/g, '""'))) return { ok: false, reason: 'settings.json has numbers that cannot be written back unchanged' };
 	}
-	if (!isObj(root)) return { ok: false, reason: 'settings.json er ikke et objekt' };
+	if (!isObj(root)) return { ok: false, reason: 'settings.json is not an object' };
 	const hooks = root.hooks ?? {};
-	if (!isObj(hooks)) return { ok: false, reason: '"hooks" er ikke et objekt' };
+	if (!isObj(hooks)) return { ok: false, reason: '"hooks" is not an object' };
 	const start = hooks.SessionStart ?? [];
-	if (!Array.isArray(start)) return { ok: false, reason: '"hooks.SessionStart" er ikke en liste' };
+	if (!Array.isArray(start)) return { ok: false, reason: '"hooks.SessionStart" is not a list' };
 	const entry = hookEntry(scriptPath);
 	const mine = start.filter(ours);
 	if (mine.length === 1 && JSON.stringify(mine[0]) === JSON.stringify(entry)) return { ok: true, text: text ?? '', changed: false };
@@ -80,11 +80,11 @@ export function claudeHook(request: Request, hostName: string) {
 			const r = await request<{ stdout?: string; code?: number }>('machine.exec', { argv: ['sh', '-c', 'printf "%s\\n%s\\n" "$HOME" "${CLAUDE_CONFIG_DIR:-}"'], timeout: 15, ...on });
 			[home = '', configEnv = ''] = b64(r?.stdout).split('\n');
 		} catch (e) {
-			return { machine: name, state: 'unavailable', why: `Kan ikke nå maskinen: ${e instanceof Error ? e.message : String(e)}` };
+			return { machine: name, state: 'unavailable', why: `Cannot reach the machine: ${e instanceof Error ? e.message : String(e)}` };
 		}
 		const env = configEnv.trim();
 		const dir = (env.startsWith('/') ? env : env === '~' || env.startsWith('~/') ? `${home}${env.slice(1)}` : `${home}/.claude`).replace(/\/+$/, '');
-		if (!dir.startsWith('/')) return { machine: name, state: 'unavailable', why: 'Fant ikke Claude-mappa der (ingen POSIX-hjemmemappe).' };
+		if (!dir.startsWith('/')) return { machine: name, state: 'unavailable', why: 'Could not find the Claude folder there (no POSIX home folder).' };
 		const settingsPath = `${dir}/settings.json`;
 		const scriptPath = `${dir}/hooks/${HOOK_FILE}`;
 		const read = async (path: string): Promise<string | null> => {
@@ -105,7 +105,7 @@ export function claudeHook(request: Request, hostName: string) {
 			const edit = withHook(settings, scriptPath);
 			if (!edit.ok) return { machine: name, state: 'refused', why: edit.reason, ...paths };
 			// The file must not have changed between the read and the write.
-			if ((await read(settingsPath)) !== settings) return { machine: name, state: 'refused', why: 'settings.json ble endret mens vi leste den. Prøv igjen.', ...paths };
+			if ((await read(settingsPath)) !== settings) return { machine: name, state: 'refused', why: 'settings.json changed while it was read. Try again.', ...paths };
 			await request('file.write', { path: scriptPath, data: Buffer.from(HOOK_SCRIPT, 'utf8').toString('base64'), ...on });
 			if (edit.changed) await request('file.write', { path: settingsPath, data: Buffer.from(edit.text, 'utf8').toString('base64'), ...on });
 			return { machine: name, state: hookStatus(await read(settingsPath), await read(scriptPath), scriptPath), ...paths };

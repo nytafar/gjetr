@@ -61,7 +61,7 @@ describe('shell bridge', () => {
 
 	it('reads the app’s prefs as the gallery spells them', () => {
 		const p = prefs();
-		expect(prefValue(p, 'machine')).toBe('oma');
+		expect(prefValue(p, 'machine')).toBe('desktop');
 		expect(prefValue(p, 'notify')).toBe('off');
 		expect(prefValue(p, 'scale')).toBe('115');
 		expect(prefValue(p, 'theme')).toBe('system');
@@ -87,11 +87,11 @@ describe('the lists from the app’s world', () => {
 		expect(t7.min).toBe(3);
 		expect(d.agents.find((x) => x.key === 'term:t12')!.where).toBe('/home/user/code/gjetr-live');
 		expect(d.cos[0]).toMatchObject({ cos: true, min: null, note: 'CoS' });
-		const hvelv = d.spaces.find((s) => s.id === 'sp-hvelv')!;
-		expect(hvelv.machines.sort()).toEqual(['oma', 'rohan']);
+		const vault = d.spaces.find((s) => s.id === 'sp-vault')!;
+		expect(vault.machines.sort()).toEqual(['desktop', 'studio']);
 		// An empty space without a name: its folder's name, under the host's own machine.
-		expect(d.spaces.find((s) => s.id === 'sp-empty')).toMatchObject({ name: 'scratch', machines: ['oma'] });
-		expect(d).toMatchObject({ current: 'term:t7', host: 'oma', link: 'up' });
+		expect(d.spaces.find((s) => s.id === 'sp-empty')).toMatchObject({ name: 'scratch', machines: ['desktop'] });
+		expect(d).toMatchObject({ current: 'term:t7', host: 'desktop', link: 'up' });
 	});
 
 	it('arranges Needs me, Space and Recent', () => {
@@ -99,15 +99,15 @@ describe('the lists from the app’s world', () => {
 		const keys = (preset: string) => groupsOf(d.agents, PRESETS[preset]!.group, d).map((g) => [g.title, g.items.map((x) => x.key)]);
 		expect(keys('needs')).toEqual([
 			['Needs you', ['term:t7']],
-			['Done', ['term:rohan/t3']],
+			['Done', ['term:studio/t3']],
 			['Working', ['term:t12']],
 		]);
 		expect(keys('space')).toEqual([
-			['hvelv', ['term:t7', 'term:rohan/t3']],
+			['vault', ['term:t7', 'term:studio/t3']],
 			['No space', ['term:t12']],
 		]);
 		const recent = groupsOf(d.agents, 'none', d)[0]!;
-		expect(orderRows(recent.items, 'recent', d.agents).map((r) => r.entry.key)).toEqual(['term:t7', 'term:t12', 'term:rohan/t3']);
+		expect(orderRows(recent.items, 'recent', d.agents).map((r) => r.entry.key)).toEqual(['term:t7', 'term:t12', 'term:studio/t3']);
 	});
 
 	it('falls back to Needs me where by machine has no meaning', () => {
@@ -117,7 +117,7 @@ describe('the lists from the app’s world', () => {
 	});
 
 	it('puts a worker under its parent, and names a parent that is elsewhere', () => {
-		const e = (addr: string, extra: Partial<ListEntry> = {}): ListEntry => ({ key: `term:${addr}`, addr, machine: 'oma', name: addr, state: 'working', pinned: false, min: 1, ...extra });
+		const e = (addr: string, extra: Partial<ListEntry> = {}): ListEntry => ({ key: `term:${addr}`, addr, machine: 'desktop', name: addr, state: 'working', pinned: false, min: 1, ...extra });
 		const parent = e('t1', { min: 9 });
 		const worker = e('t2', { parent: 't1', min: 0 });
 		const lone = e('t3', { parent: 't1', state: 'done' });

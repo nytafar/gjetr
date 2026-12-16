@@ -20,7 +20,7 @@ import org.junit.Test
 class SessionsClientTest {
     private val welcome = HostMessage.Welcome(
         protocol = 1,
-        host = HostInfo("h", "lasse-x1", "0"),
+        host = HostInfo("h", "laptop", "0"),
         mediaPlan = MediaPlan(MediaKind.WEBRTC, listOf("oai-events")),
         limits = Limits(30_000),
         snapshot = Snapshot(emptyList(), emptyList()),
@@ -146,16 +146,16 @@ class SessionsClientTest {
         r.conn.deliver(snap("id1"))
         runCurrent()
 
-        val sent = async { session.prompt("kjør testene", PromptWhen.NOW, promptId = "p1") }
+        val sent = async { session.prompt("run the tests", PromptWhen.NOW, promptId = "p1") }
         runCurrent()
-        assertEquals(ClientMessage.SessionPrompt("id2", "codex:b:th", "p1", "kjør testene", PromptWhen.NOW), r.conn.sent.last())
+        assertEquals(ClientMessage.SessionPrompt("id2", "codex:b:th", "p1", "run the tests", PromptWhen.NOW), r.conn.sent.last())
         assertEquals(listOf("p1"), session.state.value.local.map { it.promptId })
         r.conn.deliver(HostMessage.Ack("id2"))
         runCurrent()
         sent.await()
         assertEquals(emptyList<LocalPrompt>(), session.state.value.local)
 
-        val busy = async { runCatching { session.prompt("igjen", PromptWhen.NOW, promptId = "p2") } }
+        val busy = async { runCatching { session.prompt("again", PromptWhen.NOW, promptId = "p2") } }
         runCurrent()
         r.conn.deliver(HostMessage.Error("busy", "Agenten jobber", fatal = false, reqId = "id3"))
         runCurrent()
@@ -180,9 +180,9 @@ class SessionsClientTest {
         r.conn.deliver(snap("id1"))
         runCurrent()
 
-        val sent = async { session.prompt("kjør", PromptWhen.STEER, promptId = "p9") }
+        val sent = async { session.prompt("run", PromptWhen.STEER, promptId = "p9") }
         runCurrent()
-        r.conn.deliver(HostMessage.SessionPatch("codex:b:th", 2, rows = listOf(PromptRow("p9", "kjør", state = PromptRowState.SENDING, at = "2026-12-12T10:00:00Z"))))
+        r.conn.deliver(HostMessage.SessionPatch("codex:b:th", 2, rows = listOf(PromptRow("p9", "run", state = PromptRowState.SENDING, at = "2026-12-12T10:00:00Z"))))
         runCurrent()
         sent.await()
         assertEquals(emptyList<LocalPrompt>(), session.state.value.local)
@@ -232,9 +232,9 @@ class SessionsClientTest {
         val a = async { session.answer("b:1:r7", WaitingAnswer.Codex(CodexDecision.ACCEPT)) }
         runCurrent()
         assertEquals(ClientMessage.SessionAnswer("id2", "codex:b:th", "b:1:r7", WaitingAnswer.Codex(CodexDecision.ACCEPT)), r.conn.sent.last())
-        r.conn.deliver(HostMessage.SessionAnswered("id2", ok = true, sent = "Tillat (accept)", outcome = AnswerOutcome.SENT))
+        r.conn.deliver(HostMessage.SessionAnswered("id2", ok = true, sent = "Allow (accept)", outcome = AnswerOutcome.SENT))
         runCurrent()
-        assertEquals("Tillat (accept)", a.await().sent)
+        assertEquals("Allow (accept)", a.await().sent)
 
         val e = async { session.earlier() }
         runCurrent()

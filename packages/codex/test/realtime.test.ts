@@ -21,9 +21,13 @@ describe('dialect', () => {
 	it('encodes the mediated start params', () => {
 		expect(encodeStart('t1', REQ)).toEqual({
 			threadId: 't1', version: 'v3', outputModality: 'audio', transport: { type: 'webrtc', sdp: 'v=0 offer' },
-			prompt: 'VOICE', includeStartupContext: false, initialItems: [{ role: 'user', text: 'hei' }],
+			prompt: 'VOICE', includeStartupContext: false, initialItems: [{ role: 'developer', text: 'VOICE' }, { role: 'user', text: 'hei' }],
 			clientManagedHandoffs: true, delegationAckFiller: false, realtimeStartInstructions: 'Do no work. Reply only: [FINAL]', voiceSessionId: 'call-1',
 		});
+	});
+
+	it('sends the instructions as the first initial item even without a seed', () => {
+		expect(encodeStart('t1', { ...REQ, seed: [] }).initialItems).toEqual([{ role: 'developer', text: 'VOICE' }]);
 	});
 
 	for (const [file, threadField] of [['s2v3-webrtc-call.jsonl', 'threadId'], ['s4-mediated.jsonl', 'threadId']] as const) {
@@ -68,7 +72,7 @@ describe('codexRealtimeProvider', () => {
 			{ type: 'handoff', id: 'h-1', text: 'Tell filene' },
 		]);
 		expect(fake.core.calls('turn/interrupt')).toHaveLength(1);
-		await s.say('Det er tre filer.');
+		await s.say('There are three files.');
 		await wait();
 		expect(evs.filter((e) => e.type === 'transcript' && e.role === 'assistant' && e.final).length).toBe(1);
 		await s.close();

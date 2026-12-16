@@ -1,6 +1,6 @@
-// «＋ Ny agent» (spec 04, ch. 2 and fase 2; spec 05, 3.1 and 11.1): machine, folder (known `cwd`s and
-// the space folders), then the agent. «Codex» is managed Codex with Økt (`term.start {agent: 'codex'}`);
-// «Codex (vanlig terminal)» is `codex-plain`, Terminal only.
+// "＋ New agent" (spec 04, ch. 2 and phase 2; spec 05, 3.1 and 11.1): machine, folder (known `cwd`s and
+// the space folders), then the agent. «Codex» is managed Codex with the native view (`term.start {agent: 'codex'}`);
+// "Codex (plain terminal)" is `codex-plain`, Terminal only.
 package no.nyta.gjetrlive.phone
 
 import androidx.compose.foundation.clickable
@@ -49,7 +49,7 @@ import no.nyta.gjetrlive.core.WorkspaceView
 
 enum class NewAgentKind { CODEX, CODEX_PLAIN, CLAUDE, SHELL }
 
-/** An open «＋ Ny agent», from a space or from the drawer's foot. */
+/** An open "＋ New agent", from a space or from the drawer's foot. */
 data class NewAgentAsk(val space: Space?)
 
 object NewAgent {

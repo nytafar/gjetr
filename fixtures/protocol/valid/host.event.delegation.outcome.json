@@ -7,7 +7,7 @@
     "type": "delegation",
     "delegationId": "d-1",
     "state": "done",
-    "text": "Sendt til api: fortsett med migreringen.",
+    "text": "Sent to api: carry on with the migration.",
     "outcome": "sent"
   }
 }

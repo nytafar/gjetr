@@ -389,7 +389,7 @@ data class Picker(
     val scopes: List<SettingScope>,
     @Serializable(with = StrictBoolean::class) val enabled: Boolean,
     val why: String? = null,
-    /** Option id → confirmation text («Full tilgang»). */
+    /** Option id → confirmation text ("Full access"). */
     val confirm: Map<String, String>? = null,
 ) {
     init { requireMaxSize("options", options, 40) }
@@ -453,7 +453,7 @@ enum class AnswerableNow {
 data class Answerable(
     val now: AnswerableNow,
     val why: String? = null,
-    /** False when «Krev trykk for godkjenning» is on. */
+    /** False when "Require a tap to approve" is on. */
     @Serializable(with = StrictBoolean::class) val voice: Boolean,
 )
 
@@ -479,7 +479,7 @@ enum class PermitOption { @SerialName("allow") ALLOW, @SerialName("allow-always"
 data class PermissionOption(val id: PermitOption, val label: String)
 
 /**
- * A command approval's answer. ACCEPT_ALWAYS: «Tillat alltid», Codex's exec policy amendment (the card's
+ * A command approval's answer. ACCEPT_ALWAYS: "Always allow", Codex's exec policy amendment (the card's
  * `amendment`). DECLINE: no, the turn goes on; CANCEL: no, and the turn stops.
  */
 @Serializable
@@ -551,7 +551,7 @@ sealed interface PendingRequest {
         val cwd: String,
         val reason: String? = null,
         val decisions: List<CodexDecision>,
-        /** What «Tillat alltid» allows from now on: the command prefix Codex adds to its policy. */
+        /** What "Always allow" allows from now on: the command prefix Codex adds to its policy. */
         val amendment: String? = null,
         val state: CodexRequestState,
     ) : PendingRequest {

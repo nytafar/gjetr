@@ -182,7 +182,7 @@ private fun SwitchRow(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
 }
 
 /**
- * «Krev trykk for godkjenning» (spec 04 §6): stored on the host, off by default. While on, only a tap on
+ * "Require a tap to approve" (spec 04 §6): stored on the host, off by default. While on, only a tap on
  * the phone approves; CoS and the voice can't. Unknown until the host has sent `host.settings`.
  */
 @Composable
@@ -226,7 +226,7 @@ private fun ApprovalSection(state: ClientState) {
 }
 
 /**
- * «Parker samtalen etter» (design 06): stored on the host like «Krev trykk». A call whose line is working
+ * "Park the call after" (design 06): stored on the host like "Require a tap". A call whose line is working
  * and where nothing has been said for this long lets the voice go and comes back when there is
  * something to say. Av: never.
  */
@@ -286,7 +286,7 @@ private fun HoldMusicSection() {
     Text(stringResource(R.string.hold_music_help), style = MaterialTheme.typography.bodySmall)
 }
 
-/** «Installer Claude-krok» per machine, after consent (spec 05, 11.3). */
+/** "Install Claude hook" per machine, after consent (spec 05, 11.3). */
 @Composable
 private fun HookSection(state: ClientState) {
     val client by LocalContext.current.graph.client.collectAsState()

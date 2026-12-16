@@ -46,7 +46,7 @@ export function foldLine(entries: readonly LogEntry[]): LineMemory {
 }
 
 /**
- * The line's message log for `line.history`: what Lasse said, what the voice said, delegations and
+ * The line's message log for `line.history`: what the user said, what the voice said, delegations and
  * results (unheard ones marked), oldest first, the newest `limit`. Partials, progress and call
  * bookkeeping are left out.
  */
@@ -95,7 +95,7 @@ export function estimateTokens(text: string): number {
 export const SEED_MAX_CHARS = 1200;
 /** Each quoted line is cut to this. */
 const SEED_LINE_CHARS = 160;
-/** Newest lines kept per part: what Lasse said, what the voice said, open requests. */
+/** Newest lines kept per part: what the user said, what the voice said, open requests. */
 const SEED_LINES = { said: 4, heard: 3, open: 3 };
 
 function clip(text: string): string {
@@ -108,7 +108,7 @@ function clip(text: string): string {
 
 /**
  * One developer item that reads as background, not as new requests (a raw old `user` item looks
- * like an unanswered request to the voice model): what Lasse said before, what the voice already
+ * like an unanswered request to the voice model): what the user said before, what the voice already
  * said, and what is still open. Short, oldest lines dropped first to fit; empty when there is nothing.
  */
 export function buildSeed(memory: LineMemory, limits: { maxItems: number; maxTokens: number }): SeedItem[] {
@@ -119,11 +119,11 @@ export function buildSeed(memory: LineMemory, limits: { maxItems: number; maxTok
 		heard: newest('assistant', SEED_LINES.heard),
 		open: memory.open.slice(-SEED_LINES.open).map((o) => clip(o.text)),
 	};
-	const quote = (lines: string[]) => lines.map((l) => `«${l}»`).join(' ');
+	const quote = (lines: string[]) => lines.map((l) => `"${l}"`).join(' ');
 	const render = () => [
-		parts.said.length ? `Fra forrige samtale (bakgrunn, ikke nye forespørsler): ${quote(parts.said)}` : '',
-		parts.heard.length ? `Allerede sagt: ${quote(parts.heard)}` : '',
-		parts.open.length ? `Åpent: ${quote(parts.open)}` : '',
+		parts.said.length ? `From the previous call (background, not new requests): ${quote(parts.said)}` : '',
+		parts.heard.length ? `Already said: ${quote(parts.heard)}` : '',
+		parts.open.length ? `Still open: ${quote(parts.open)}` : '',
 	].filter(Boolean).join('\n');
 	let text = render();
 	while (text && (text.length > SEED_MAX_CHARS || estimateTokens(text) > limits.maxTokens)) {

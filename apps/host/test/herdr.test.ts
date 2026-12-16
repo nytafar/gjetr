@@ -58,19 +58,19 @@ describe('workspace', () => {
 		expect(w.machines).toEqual([
 			{ name: 'box', state: 'local' },
 			{ name: 'mac', state: 'connected' },
-			{ name: 'rohan', state: 'unreachable', why: 'cannot reach rohan: ssh: connect to host rohan port 22: Connection timed out' },
+			{ name: 'studio', state: 'unreachable', why: 'cannot reach studio: ssh: connect to host studio port 22: Connection timed out' },
 		]);
 		expect(w.spaces.map((s) => [s.id, s.tabs.map((x) => [x.id, x.name, x.terminals])])).toEqual([
-			['sp-hvelv', [['tb-h1', '', ['t1', 't3']], ['tb-h2', 'review', ['t2']]]],
+			['sp-vault', [['tb-h1', '', ['t1', 't3']], ['tb-h2', 'review', ['t2']]]],
 			['sp-gjetr', [['tb-g1', '', ['t4']], ['tb-g2', 'mac', ['mac/t3']]]],
 		]);
 		const byAddr = Object.fromEntries(w.terms.map((x) => [x.addr, x]));
 		expect(byAddr.t1).toMatchObject({
-			machine: 'box', name: 'hvelv-2', agent: 'claude-code', isAgent: true, spaceId: 'sp-hvelv', tabId: 'tb-h1', attention: 'blocked',
+			machine: 'box', name: 'vault-2', agent: 'claude-code', isAgent: true, spaceId: 'sp-vault', tabId: 'tb-h1', attention: 'blocked',
 			status: { state: 'blocked', kind: 'permission', msg: 'approve Bash: npm test' }, turn: 4, seenTurn: 3, pinned: false,
-			lineId: 'hc:t1', session: 'claude-code', size: { cols: 52, rows: 30 }, where: 'hvelv / 1',
+			lineId: 'hc:t1', session: 'claude-code', size: { cols: 52, rows: 30 }, where: 'vault / 1',
 		});
-		expect(byAddr.t3).toMatchObject({ agent: 'bash', isAgent: false, attention: 'idle', spaceId: 'sp-hvelv' });
+		expect(byAddr.t3).toMatchObject({ agent: 'bash', isAgent: false, attention: 'idle', spaceId: 'sp-vault' });
 		expect(byAddr.t3!.lineId).toBeUndefined();
 		expect(byAddr.t4).toMatchObject({ attention: 'done', pinned: true, lineId: 'hc:t4' });
 		expect(byAddr.t5).toMatchObject({ attention: 'idle' });

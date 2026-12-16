@@ -45,7 +45,7 @@ export async function perform(exec, action, wait) {
   const args = action.kind === "dial" ? ["dial", action.line] : ["hangup"];
   let r = await exec(BIN, args, { timeout: 20_000 }).catch((e) => ({ code: 127, stdout: "", stderr: String(e?.message ?? e) }));
   if (r.code !== 0 && NOT_RUNNING.test(r.stderr) && action.kind === "dial") {
-    if (!(await startLocal(exec, wait))) return { ok: false, text: "Lokal modus startet ikke (se terminalen gjetr-live-local)" };
+    if (!(await startLocal(exec, wait))) return { ok: false, text: "Local mode did not start (see the terminal gjetr-live-local)" };
     r = await exec(BIN, args, { timeout: 20_000 });
   }
   const text = (r.code === 0 ? r.stdout : r.stderr || r.stdout).trim();
@@ -54,9 +54,9 @@ export async function perform(exec, action, wait) {
 
 /** One line for the panel's header. */
 export function summary(s) {
-  if (!s?.host) return `Hosten kjører ikke${s?.hostError ? `: ${s.hostError}` : ""}`;
+  if (!s?.host) return `The host is not running${s?.hostError ? `: ${s.hostError}` : ""}`;
   const call = s.local?.call;
-  if (call) return `I samtale: ${call.lineId} (${call.phase}${call.muted ? ", dempet" : ""})`;
+  if (call) return `On a call: ${call.lineId} (${call.phase}${call.muted ? ", muted" : ""})`;
   const unheard = (s.lines ?? []).reduce((n, l) => n + (l.unheard ?? 0), 0);
-  return `${s.host.name}: klar${unheard ? `, ${unheard} svar venter` : ""}`;
+  return `${s.host.name}: ready${unheard ? `, ${unheard} ${unheard === 1 ? "answer waits" : "answers wait"}` : ""}`;
 }

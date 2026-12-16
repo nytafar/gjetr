@@ -67,7 +67,7 @@ class FrameLogicTest {
 
     @Test
     fun `an error report reads as an error, not only as blocked`() {
-        val t = Term("t1", "oma", isAgent = true, cwd = "/", attention = TermAttention.BLOCKED, turn = 0, pinned = false)
+        val t = Term("t1", "desktop", isAgent = true, cwd = "/", attention = TermAttention.BLOCKED, turn = 0, pinned = false)
         assertEquals(RowLook.BLOCKED, rowLook(t))
         assertEquals(RowLook.ERROR, rowLook(t.copy(status = TermStatus("error", msg = "529"))))
         assertEquals(RowLook.WORKING, rowLook(t.copy(attention = TermAttention.WORKING)))
@@ -89,7 +89,7 @@ class FrameLogicTest {
 
     @Test
     fun `an agent opens in its type's view until the reader picks one`() {
-        val claude = Term("t1", "oma", agent = "claude-code", isAgent = true, cwd = "/", attention = TermAttention.IDLE, turn = 0, pinned = false, session = SessionAgent.CLAUDE_CODE)
+        val claude = Term("t1", "desktop", agent = "claude-code", isAgent = true, cwd = "/", attention = TermAttention.IDLE, turn = 0, pinned = false, session = SessionAgent.CLAUDE_CODE)
         val codex = claude.copy(agent = "codex", session = SessionAgent.CODEX)
         val prefs = UiPrefs(viewCodex = ViewPick.TERMINAL)
         assertEquals(AgentTab.SESSION, agentTab(claude, null, true, prefs.defaultTab(claude.session)))

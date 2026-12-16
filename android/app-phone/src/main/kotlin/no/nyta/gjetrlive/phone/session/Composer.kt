@@ -5,7 +5,7 @@
 // a physical keyboard, the Send button never takes focus so the keyboard stays up, and the field is at
 // most a third of the visible height with its text scrolling inside. The button follows the agent's
 // status: Send, Styr (steer) while it works, Start for managed Codex before its first message, off with
-// the reason otherwise; «Stopp» stands beside it while the agent works.
+// the reason otherwise; "Stop" stands beside it while the agent works.
 package no.nyta.gjetrlive.phone.session
 
 import androidx.compose.foundation.clickable
@@ -69,7 +69,7 @@ import no.nyta.gjetrlive.phone.R
 
 private val AMBER = Color(0xFFF9A825)
 
-/** «☑ 3/5 · gjeldende punkt ▸»: opens the list in a sheet (U46). */
+/** "☑ 3/5 · current item ▸": opens the list in a sheet (U46). */
 @Composable
 fun TodoChip(todo: TodoSummary, onOpen: () -> Unit) {
     AssistChip(
@@ -87,7 +87,7 @@ fun TodoChip(todo: TodoSummary, onOpen: () -> Unit) {
 
 /**
  * The rows for prompts that haven't landed (U98, U71, U111): the host's rows, and this phone's own until
- * the host acks them. «Prøv igjen» / «Send likevel» on unconfirmed and failed rows.
+ * the host acks them. "Retry" / "Send anyway" on unconfirmed and failed rows.
  */
 @Composable
 fun PromptRows(session: Sessions.Session, ui: SessionUi, rows: List<PromptRow>) {
@@ -148,7 +148,7 @@ private fun RowLine(label: String, text: String, error: Boolean, actions: @Compo
     }
 }
 
-/** The write field with its button (and «Stopp»). [onSend] gets the trimmed text; the draft is the caller's. */
+/** The write field with its button (and "Stop"). [onSend] gets the trimmed text; the draft is the caller's. */
 @Composable
 fun PromptBox(
     draft: String,

@@ -3,11 +3,11 @@
   "t": "world",
   "now": 1797080520000,
   "link": "up",
-  "host": "oma",
+  "host": "desktop",
   "current": "term:t7",
   "machines": [
     {
-      "name": "oma",
+      "name": "desktop",
       "state": "local"
     },
     {
@@ -16,15 +16,15 @@
       "why": "cannot reach mac: ssh: connect to host mac port 22: Connection timed out"
     },
     {
-      "name": "rohan",
+      "name": "studio",
       "state": "connected"
     }
   ],
   "spaces": [
     {
-      "id": "sp-hvelv",
-      "name": "hvelv",
-      "folder": "/home/user/hvelv",
+      "id": "sp-vault",
+      "name": "vault",
+      "folder": "/home/user/vault",
       "tabs": [
         {
           "id": "tb-1",
@@ -38,7 +38,7 @@
           "id": "tb-2",
           "name": "review",
           "terminals": [
-            "rohan/t3"
+            "studio/t3"
           ]
         }
       ]
@@ -54,7 +54,7 @@
     {
       "key": "line:cos",
       "lineId": "cos",
-      "machine": "oma",
+      "machine": "desktop",
       "name": "Chief of Staff",
       "agent": "cos",
       "state": "working",
@@ -67,40 +67,40 @@
       "key": "term:t7",
       "addr": "t7",
       "lineId": "hc:t7",
-      "machine": "oma",
-      "name": "hvelv-2",
+      "machine": "desktop",
+      "name": "vault-2",
       "agent": "claude-code",
-      "space": "sp-hvelv",
+      "space": "sp-vault",
       "tab": "tb-1",
       "state": "blocked",
       "kind": "permission",
       "msg": "approve Bash: npm test",
       "at": 1797080283120,
       "pinned": true,
-      "cwd": "/home/user/hvelv",
-      "where": "hvelv / 1"
+      "cwd": "/home/user/vault",
+      "where": "vault / 1"
     },
     {
-      "key": "term:rohan/t3",
-      "addr": "rohan/t3",
-      "lineId": "hc:rohan/t3",
-      "machine": "rohan",
+      "key": "term:studio/t3",
+      "addr": "studio/t3",
+      "lineId": "hc:studio/t3",
+      "machine": "studio",
       "name": "api",
       "agent": "codex",
-      "space": "sp-hvelv",
+      "space": "sp-vault",
       "tab": "tb-2",
       "state": "done",
       "at": 1797079200000,
       "pinned": false,
-      "parent": "rohan/t1",
+      "parent": "studio/t1",
       "cwd": "/srv/api",
-      "where": "hvelv / review"
+      "where": "vault / review"
     },
     {
       "key": "term:t12",
       "addr": "t12",
       "lineId": "hc:t12",
-      "machine": "oma",
+      "machine": "desktop",
       "name": "gjetr-live",
       "agent": "claude-code",
       "state": "working",
@@ -113,14 +113,14 @@
     {
       "key": "term:t9",
       "addr": "t9",
-      "machine": "oma",
-      "name": "user@oma:~/hvelv",
+      "machine": "desktop",
+      "name": "user@desktop:~/vault",
       "agent": "bash",
-      "space": "sp-hvelv",
+      "space": "sp-vault",
       "tab": "tb-1",
       "state": "idle",
       "pinned": false,
-      "cwd": "/home/user/hvelv"
+      "cwd": "/home/user/vault"
     }
   ]
 }

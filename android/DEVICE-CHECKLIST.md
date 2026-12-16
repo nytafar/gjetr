@@ -45,19 +45,19 @@ on failure.
 Needs a host with the spec-03 protocol (`line.read`, `line.history`, `line.heard`, `held`). On an older
 host the lists still work, the terminal and message screens show an error, and hold only holds locally.
 
-- [ ] **Home**: CoS is a card at the top with its state and "N uhørte"; under it the hc sessions with
-      title, `where`, machine, agent and a state tag. A session waiting for you shows a red «Venter på deg».
+- [ ] **Home**: CoS is a card at the top with its state and "N unheard"; under it the hc sessions with
+      title, `where`, machine, agent and a state tag. A session waiting for you shows a red "Needs you".
 - [ ] **Sort**: the list icon switches Tilstand / Navn / Nylig. Under Tilstand: waiting, working, done,
       idle, offline, newest first within each. CoS stays on top in all three.
-- [ ] **Machine filter**: chips «Alle» + one per machine (e.g. oma, asher, martinmain). Picking one
+- [ ] **Machine filter**: chips "All" + one per machine (e.g. desktop, server, workstation). Picking one
       filters; CoS stays. Kill the app and reopen: the same chip is still selected.
 - [ ] **Read a terminal without calling**: tap a session. The terminal opens at the bottom, monospace,
       and updates about every 2 s (watch the host log for `line.read`). Scroll up: it stops following and
-      «Til bunnen» shows. Background the app: `line.read` stops; foreground: it starts again.
-      «Bryt linjer» toggles wrapping.
+      "To bottom" shows. Background the app: `line.read` stops; foreground: it starts again.
+      "Wrap lines" toggles wrapping.
 - [ ] **Send text**: type in a session's field and send; the session gets it (`line.send`).
 - [ ] **CoS messages**: tap the CoS card. The log shows said / heard / delegations / results, oldest
-      first, unheard results highlighted «Ny». A result counts as read only after it has been on screen
+      first, unheard results highlighted "New". A result counts as read only after it has been on screen
       (half the row, or half the viewport) for about a second with the app in front; results scrolled out
       of view stay unheard. Back on home, the count drops by the ones you read. Call CoS: the voice does
       not read those out again.
@@ -66,28 +66,28 @@ host the lists still work, the terminal and message screens show an error, and h
       resume the call. The voice reads out the other one; the unheard count showed 1 before resuming.
 - [ ] **Attention notification** opens the line it is about (CoS: the message log).
 - [ ] **Call screen**: dial from home; the call screen opens full screen with name, status and a ticking
-      time, captions, Demp / Sett på vent / route chips / Legg på.
+      time, captions, Mute / Hold / route chips / Hang up.
 - [ ] **Call bar**: minimise (arrow top left). On every other screen a bar at the bottom shows the line,
-      the time, Demp and Legg på; tapping it goes back to the call. Open a session and read its terminal
+      the time, Mute and Hang up; tapping it goes back to the call. Open a session and read its terminal
       while talking: audio continues.
 - [ ] **Call another line during a call**: tap the phone icon on another line; a dialog asks to hang up
       and call; the new call starts (the old service must have stopped; note if it doesn't).
-- [ ] **Notification buttons**: the CallStyle notification shows Legg på, Demp/Slå på lyd and
-      Sett på vent/Fortsett; each works and the label flips. Tapping the notification opens the call screen.
+- [ ] **Notification buttons**: the CallStyle notification shows Hang up, Mute/Unmute and
+      Hold/Resume; each works and the label flips. Tapping the notification opens the call screen.
 - [ ] **Hold**: hold from the app and from the notification. The other side hears nothing and you hear
       nothing (mic and playout off); host logs `call.state{held:true}`; results that arrive meanwhile are
-      not read out, and are read out after Fortsett. Mute, hold, resume: still muted.
+      not read out, and are read out after Resume. Mute, hold, resume: still muted.
 - [ ] **System hold**: during a call, take a GSM call. Our call should go on hold (Telecom
-      `onSetInactive`: status «På vent», host logs held). End the GSM call: note whether Telecom resumes
-      ours on its own (`onSetActive`) or you have to tap Fortsett.
+      `onSetInactive`: status "On hold", host logs held). End the GSM call: note whether Telecom resumes
+      ours on its own (`onSetActive`) or you have to tap Resume.
 - [ ] **Hold in the system UI**: if the dialer or a car/watch shows our call, its hold button holds and
       resumes it (`setInactive`/`setActive` accepted; `adb logcat -s GjetrTelecom` shows no "telecom refused").
 - [ ] **Assistant entry**: Settings → Apps → Default apps → Digital assistant app lists gjetr-live and it
-      can be chosen. Settings in the app says «gjetr-live er digital assistent».
-- [ ] **Assistant gesture, «Ring Chief of Staff direkte»**: with the app killed, long-press power (or swipe
+      can be chosen. Settings in the app says "Gjetr is the digital assistant."
+- [ ] **Assistant gesture, "Call Chief of Staff directly"**: with the app killed, long-press power (or swipe
       from the corner). The app opens and calls CoS once the host is connected (within 10 s). With a call
       running, the gesture opens the call instead.
-- [ ] **Assistant gesture, «Åpne appen»**: switch the setting; the gesture only opens the app on home.
+- [ ] **Assistant gesture, "Open the app"**: switch the setting; the gesture only opens the app on home.
 - [ ] **Settings screen**: the cog on home opens it; host and address, Bytt endepunkt / Koble fra, the
       watch field, assistant choice, machine filter and sort (the same values the chips use), version.
 
@@ -102,60 +102,60 @@ working/done every 10 s, keys are echoed. Then repeat the terminal items against
 Logs: `adb logcat -s GjetrMedia GjetrTelecom GjetrCallService` plus the host's.
 
 Layout and drawers
-- [ ] **Launcher**: the app is called «Gjetr»; the assistant entry too.
+- [ ] **Launcher**: the app is called "Gjetr"; the assistant entry too.
 - [ ] **Strip on top**: without a call a narrow strip under the status bar shows the line in the middle
-      (or CoS), «Ring» and «N venter» when agents wait. Nothing is covered by the status bar or the notch.
-- [ ] **Left drawer**: ☰ opens it. Machine chips «Alle» + one per machine; the unreachable one is grey with
-      «utilgjengelig: <why>». Spaces → tabs (an unnamed tab shows its number) → terminals with state dot,
-      agent or «skall», and «Festet». «Utenfor rom» lists the rest by machine and folder. Picking a machine
+      (or CoS), "Call" and "N waiting" when agents wait. Nothing is covered by the status bar or the notch.
+- [ ] **Left drawer**: ☰ opens it. Machine chips "All" + one per machine; the unreachable one is grey with
+      "unreachable: <why>". Spaces → tabs (an unnamed tab shows its number) → terminals with state dot,
+      agent or "shell", and "Pinned". "Outside spaces" lists the rest by machine and folder. Picking a machine
       filters; it survives an app restart. Settings sits at the foot.
 - [ ] **Right drawer**: 👤 opens it, with a badge counting waiting agents. CoS first, then pinned, then
       waiting (orange, with its short message) → done → working → idle. On the fake host `t2` moves between
       done and working every 10 s without the list jumping elsewhere.
-- [ ] **Long press in the right drawer**: Fest/Løsne, Merk som ulest, Ring. Pin: the row moves up and stays
+- [ ] **Long press in the right drawer**: Pin/Unpin, Mark unread, Call. Pin: the row moves up and stays
       after a restart (host `herdr.pinned`). Merk som ulest: herdr-app shows it unread too. An error shows under the row.
-- [ ] **Gestures vs. back**: with CoS, Økt, the call screen or Settings in the middle a sideways drag from
+- [ ] **Gestures vs. back**: with CoS, the native view, the call screen or Settings in the middle a sideways drag from
       anywhere opens a drawer: rightward the workspace, leftward the agents (the right one used to open only
       from 👤). Over a terminal only a drag from an edge does. A swipe closes an open drawer. Back closes an
       open drawer first, then leaves the app. Note any clash with Android's back gesture on the edges.
-- [ ] **Workspace folded**: spaces and «Utenfor rom» start folded with a count (and an orange dot when an
+- [ ] **Workspace folded**: spaces and "Outside spaces" start folded with a count (and an orange dot when an
       agent in them waits); a tap folds them open and shut. A tab with one terminal shows just the terminal.
 - [ ] **Machine filter in the agent drawer**: the same chips as the workspace, one choice for both; CoS
       always stays; the choice survives a restart.
-- [ ] **CoS Økt field**: write from Økt; the request shows up in Meldinger and becomes CoS's next turn in Økt.
+- [ ] **CoS native view field**: write from the native view; the request shows up in Messages and becomes CoS's next turn in the native view.
 
 Terminal
-- [ ] **Open a terminal** from either drawer: «Kobler til terminalen…» then the screen. The agent redraws to
+- [ ] **Open a terminal** from either drawer: "Attaching to the terminal…" then the screen. The agent redraws to
       the phone's width (active viewer, reflow); on the desktop herdr-app it shrinks to the phone's size.
 - [ ] **Rotation and keyboard**: rotate; the agent redraws to the new width. Raise the keyboard; the grid
       shrinks and the agent redraws (RESIZE). Leave the terminal: the desktop gets its own size back.
-- [ ] **«Bare se»**: toggle it on; the desktop keeps its size and the phone shows the host's grid (termlib:
+- [ ] **"Just look"**: toggle it on; the desktop keeps its size and the phone shows the host's grid (termlib:
       exact; Ghostty: font fitted, note how it looks). The key rail and write field go away. Toggle off: back
       to active viewer. Survives a rotation.
 - [ ] **Write mode vs keys**: on an agent with a line the field at the bottom sends with `line.send`.
-      «Taster» (or a tap in the terminal) switches to the soft keyboard and the rail.
+      "Keys" (or a tap in the terminal) switches to the soft keyboard and the rail.
 - [ ] **Rail and latches**: Esc, Tab, arrows (hold to repeat), PgUp/PgDn, / - | ~, Enter. Ctrl once: the
       next key only (Ctrl+C interrupts). Ctrl twice: locked until a third tap. Alt the same. Ctrl from the rail
-      with a letter from the soft keyboard. On Claude Code the extra row has «⇧Tab modus» and «Esc Esc».
-- [ ] **IME**: type Norwegian letters (æøå), autocorrect words and swipe typing; check nothing doubles and
+      with a letter from the soft keyboard. On Claude Code the extra row has "⇧Tab mode" and "Esc Esc".
+- [ ] **IME**: type letters outside ASCII (æøå, é, ß), autocorrect words and swipe typing; check nothing doubles and
       backspace works. Note the keyboard you used.
 - [ ] **Bluetooth keyboard**: connect one; the rail hides, keys and Ctrl combos go straight through.
 - [ ] **Background**: home the app; the host log shows `term.detach` within a second. Come back: re-attach and
       a fresh paint.
-- [ ] **Link drop**: airplane mode 10 s with a terminal open: «Venter på hosten…», then it re-attaches by
+- [ ] **Link drop**: airplane mode 10 s with a terminal open: "Waiting for the host…", then it re-attaches by
       itself after the link is back.
 - [ ] **Credit**: `cat` a big file (or `yes | head -c 20M`) on mobile data. The screen keeps up or catches up
       with a repaint; no growing lag, no crash. Switch Wi-Fi → mobile mid-stream.
-- [ ] **Terminal ends**: `exit` in a shell; «Terminalen lukket: <reason>» shows.
+- [ ] **Terminal ends**: `exit` in a shell; "Terminal closed: <reason>" shows.
 - [ ] **Older host** (main's `gjetr-live serve`): the drawer on the right lists lines; a session opens the
-      2-second `line.read` view with «Hosten strømmer ikke terminaler; …».
+      2-second `line.read` view with "The host does not stream terminals; …".
 - [ ] **Seen**: with a done agent in the middle, screen on and the app in front, herdr-app marks it seen
       (`herdr.seen`). With the screen off or the app in the background it is not marked.
 
 Call strip
-- [ ] **Ring from the strip**: calls the line in the middle, or CoS when the middle has none. A long press
+- [ ] **Call from the strip**: calls the line in the middle, or CoS when the middle has none. A long press
       lists the lines to pick one.
-- [ ] **In a call**: the strip grows (0.3 s) to line · time · Demp · Sett på vent · route · Legg på, with one
+- [ ] **In a call**: the strip grows (0.3 s) to line · time · Mute · Hold · route · Hang up, with one
       caption line under it; colour follows held/muted. A tap opens the full call screen; minimise returns.
       Open terminals and drawers during the call: audio continues, the strip stays.
 - [ ] **Telecom**: hold from the strip and from the notification agree; the route button cycles
@@ -172,73 +172,73 @@ Ghostty vs termlib (Settings → Terminalmotor; same live Claude Code session, c
       Battery) and whether the phone gets warm.
 - [ ] **Switching engine** with a terminal open re-attaches and repaints without a crash.
 
-## Phone, round 3 phase 2 (spec 05 Økt, spec 04 phase 2)
+## Phone, round 3 phase 2 (spec 05 the native view, spec 04 phase 2)
 
 Needs the host from `herdr-client-host-2` with a Claude Code agent (session hook installed) and a managed
 Codex agent on the host's machine.
 
-Økt
-- [ ] **Default tab**: a Claude agent with the hook and a managed Codex open on Økt; a plain Codex or a
-      Claude without the hook opens on Terminal, with Økt grey and the host's reason under the tabs.
+The native view
+- [ ] **Default tab**: a Claude agent with the hook and a managed Codex open on the native view; a plain Codex or a
+      Claude without the hook opens on Terminal, with the native view grey and the host's reason under the tabs.
 - [ ] **Return and send** (U93-U94): Return makes a new line with Gboard and SwiftKey; Ctrl+Enter and the
       Send button send with a physical keyboard; the keyboard stays up after Send.
 - [ ] **Following** (U51): open and close the keyboard while an answer streams; following stays on and
-      «↓ Nye meldinger» doesn't show up by itself. Drag up: following stops and the button counts new rows.
+      "↓ New messages" doesn't show up by itself. Drag up: following stops and the button counts new rows.
 - [ ] **Horizontal scroll** in code, tables and diffs (O16, 04 §10): a sideways drag in a code block
       doesn't swallow vertical swipes and doesn't open a drawer; the edge swipe still opens the drawers.
 - [ ] **Performance** (§6.8): JankStats or Macrobenchmark scrolling a 50-turn session; first draw of a
-      large snapshot; battery for 15 min with Økt open on a busy agent.
-- [ ] **Reading place** (U53): Økt → Terminal → Økt, a drawer open and closed, and screen off and on all
+      large snapshot; battery for 15 min with the native view open on a busy agent.
+- [ ] **Reading place** (U53): The native view → Terminal → the native view, a drawer open and closed, and screen off and on all
       come back to the same row with the draft intact.
 - [ ] **Markdown** on real Claude answers: long tables, nested lists, GitHub alerts, code blocks with very
-      long lines, links (Custom Tabs) and paths (copied with «Sti kopiert»).
+      long lines, links (Custom Tabs) and paths (copied with "Path copied").
 - [ ] **Diffs** are readable at 400 px width, folded per file, colours on light and dark theme.
-- [ ] **TalkBack**: the waiting card, the status icons, the group sentence, «Jobber…» announced politely.
+- [ ] **TalkBack**: the waiting card, the status icons, the group sentence, "Working…" announced politely.
 - [ ] **Load earlier turns** keeps the row you were reading at the same place.
 - [ ] **Innhold** (≣) jumps to a turn and a heading.
-- [ ] **Codex approval from the card**: Tillat, Avslå and «Tillat for økta» (when offered) reach Codex;
-      the card shows «Sendt: …» and goes when Codex moves on.
+- [ ] **Codex approval from the card**: Allow, Deny and "Allow for this session" (when offered) reach Codex;
+      the card shows "Sent: …" and goes when Codex moves on.
 
 Notifications
-- [ ] **Venter på deg**: an agent that blocks notifies once (high priority), not while it's in the middle
+- [ ] **Needs you**: an agent that blocks notifies once (high priority), not while it's in the middle
       with the app in front; it goes away when the agent moves on.
-- [ ] **Godkjenn/Avslå from the lock screen** (Krev trykk on, a decidable Codex request): the answer goes
-      through WorkManager with the app in the background; answering first on the PC gives «Allerede besvart».
+- [ ] **Allow/Deny from the lock screen** (Require a tap on, a decidable Codex request): the answer goes
+      through WorkManager with the app in the background; answering first on the PC gives "Already answered".
 - [ ] **No buttons** when Krev trykk is off, or for a Claude question.
-- [ ] **Ferdig** shows the answer's first line when unlocked and only the agent and «Ferdig» on the lock
+- [ ] **Ferdig** shows the answer's first line when unlocked and only the agent and "Done" on the lock
       screen.
-- [ ] **Åpne** opens that agent in the middle; **Ring** calls its line.
+- [ ] **Open** opens that agent in the middle; **Call CoS** calls its line.
 
 Start, stop, settings
-- [ ] **＋ Ny agent**: Codex (managed) starts with Økt; Codex (vanlig terminal) starts a terminal running
+- [ ] **＋ Ny agent**: Codex (managed) starts with the native view; Codex (vanlig terminal) starts a terminal running
       `codex` with Terminal only; Claude and shell start in the picked folder and space.
 - [ ] **Stopp** asks first and removes the terminal; **Avbryt** stops a working agent's turn.
 - [ ] **Krev trykk for godkjenning** toggles on the host and shows the same value on a second phone.
-- [ ] **Installer Claude-krok** asks first, then a new Claude in that machine gets Økt.
+- [ ] **Installer Claude-krok** asks first, then a new Claude in that machine gets the native view.
 
 ## Phone, parking (design 06)
 
-Set «Parker samtalen etter» to 10 s in Settings, call CoS and give it something that takes a minute
-(or call «Treg (test)» on `serve --fake`, which answers after 20 s). Logcat tags: GjetrParkedMic,
+Set "Park the call after" to 10 s in Settings, call CoS and give it something that takes a minute
+(or call "Slow (test)" on `serve --fake`, which answers after 20 s). Logcat tags: GjetrParkedMic,
 GjetrMicTap.
 
 Parking
 - [ ] **Parks**: 10 s after the last words with the job running, a short falling tone; the strip and the
-      notification say «Venter på CoS …», the call stays in the system (call chip, Bluetooth headset
+      notification say "Waiting for CoS …", the call stays in the system (call chip, Bluetooth headset
       still shows a call, the audio route is unchanged).
 - [ ] **Not while talking or listening**: it does not park while the voice speaks or while you talk, and
       not on a call with nothing running (that one still closes as idle after the usual time).
-- [ ] **Av**: with «Parker samtalen etter» on Av it never parks.
+- [ ] **Av**: with "Park the call after" on Av it never parks.
 - [ ] **The mic indicator** stays on while parked (the phone listens for you), and goes off on mute or
       hold.
 
 Coming back
 - [ ] **On the answer**: the call wakes by itself, a short rising tone, and the answer is said.
-- [ ] **On a tap**: tapping the strip, «Snakk nå» on the call screen, or the notification brings the
+- [ ] **On a tap**: tapping the strip, "Talk now" on the call screen, or the notification brings the
       voice back with the rising tone; it asks or waits for you.
-- [ ] **On speech**: start talking to a parked call with a full sentence («Hei, hvordan går det med
-      jobben?»). The voice comes back without a tone and answers the whole sentence, first words
-      included. Logcat: «speech: N ms kept», «first buffer … ms after the start», «caught up …».
+- [ ] **On speech**: start talking to a parked call with a full sentence ("Hi, how is the job
+      going?"). The voice comes back without a tone and answers the whole sentence, first words
+      included. Logcat: "speech: N ms kept", "first buffer … ms after the start", "caught up …".
 - [ ] **Lookback over Bluetooth**: the same with a Bluetooth headset as the route.
 - [ ] **Hand-over without a gap**: speak a long sentence just as the voice reconnects; no words are lost
       or doubled at the hand-over from the parked mic to WebRTC (the parked mic must stop at WebRTC's
@@ -250,15 +250,15 @@ Coming back
       The host's journal names who: `ended: hangup (user, parked)`, `(notification, parked)`,
       `(telecom, parked)` for the headset, car or watch.
 
-Staying parked (13 Dec 13:14:50: a parked call ended «hangup» 12 s after parking)
+Staying parked (13 Dec 13:14:50: a parked call ended "hangup" 12 s after parking)
 - [ ] **Stays up for minutes**: park, keep quiet for 3 min with the job running; the call is still there
       and the host journal has no `ended:` line. If it ends, the journal says why in brackets
       (`bad-media` would be an older app; `telecom` the system/headset; `service-gone` the service died).
 - [ ] **The park tone does not wake it**: right after parking, on speaker and on the earpiece, the call
       stays parked (no `resuming (speech)` within 2 s in the journal while you are quiet).
 - [ ] **A failed resume stays parked**: with the host unreachable (Wi-Fi and data off for 30 s), talk to
-      the parked call; it stays «Venter på …» and is not hung up. Turn the network on and talk again:
-      the voice comes back. Logcat GjetrParkedMic: «listening again».
+      the parked call; it stays "Waiting for …" and is not hung up. Turn the network on and talk again:
+      the voice comes back. Logcat GjetrParkedMic: "listening again".
 - [ ] **Speech after a wake that failed**: talk again 30 s after a start that did not bring the voice
       back; it still wakes (the mic does not go deaf after its 20 s hand-over limit).
 - [ ] **Old host**: against a host without `park`, nothing changes (no setting shown, never parks).
@@ -273,7 +273,7 @@ the native view in a WebView, and lists as web content in the drawers.
 Native view
 - [ ] **Prompt box with the keyboard**: tap the prompt box; the keyboard comes up and the box sits right
       above it, nothing hidden behind the keyboard. Close the keyboard; the box goes back to the bottom.
-- [ ] **Send keeps the keyboard up**: type something and tap Send (a toast-like notice «Sent: …» in the
+- [ ] **Send keeps the keyboard up**: type something and tap Send (a toast-like notice "Sent: …" in the
       page); the keyboard stays up and the box keeps focus.
 - [ ] **Return is a new line**: Return on the keyboard adds a line in the box, it does not send.
 - [ ] **Scrolling a long session**: fling up and down through the whole session; smooth, no blank tiles,
@@ -309,7 +309,7 @@ Headless Chromium has run the same bundle against recorded host frames (`node ap
 follows is what only a phone and a live host can show.
 
 Opening and following
-- [ ] **Opens**: tap an agent, Økt tab. The plugin's view shows the session in a second or two: the agent's
+- [ ] **Opens**: tap an agent, the native view tab. The plugin's view shows the session in a second or two: the agent's
       header, the last turns, the prompt box. No blank page, no "This page needs the Gjetr app" line.
 - [ ] **Streams**: send the agent work from the terminal or the desktop. Its turn grows in the view as it
       runs (tools group, text appears), and the status line says Working… while it works.
@@ -524,7 +524,7 @@ says when a stream fails.
 - [ ] **No false wake**: on the earpiece, the music alone never wakes a parked call.
 - [ ] **Routes**: heard in the earpiece and on Bluetooth (on Bluetooth it goes over the call channel and
       will sound thin; note how thin).
-- [ ] **Call screen toggle**: «Hold music» off stops what plays and keeps it off on the next hold, also
+- [ ] **Call screen toggle**: "Hold music" off stops what plays and keeps it off on the next hold, also
       after a restart; on starts it again while held.
 - [ ] **Streams**: each of ABM Lofi, Nightride Chillsynth and Ambient Sleeping Pill plays from the call
       screen's picker, with no ads; picking one while held switches at once; a made-up address (Settings)

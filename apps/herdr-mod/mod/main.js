@@ -25,7 +25,7 @@ export default class GjetrLive extends View {
   act(cx, action) {
     if (this.busy) return;
     this.busy = true;
-    this.message = action.kind === "dial" ? `Ringer ${action.line}…` : "Legger på…";
+    this.message = action.kind === "dial" ? `Calling ${action.line}…` : "Hanging up…";
     cx.notify();
     cx.spawn(async (cx) => {
       const r = await perform(exec, action, (ms) => cx.sleep(ms));
@@ -60,10 +60,10 @@ export default class GjetrLive extends View {
       .child(h_flex().items_center()
         .child(div().flex_1().text_size(15).font_semibold().text_color(t.foreground).child("Gjetr Live"))
         .child(div().text_size(11).text_color(t.dim).child("Esc")))
-      .child(div().text_color(t.muted).child(this.state ? summary(this.state) : "Sjekker…"))
-      .child(button("cos", "c", "Ring Chief of Staff", () => this.act(cx, { kind: "dial", line: "cos" })))
-      .child(button("term", "t", line ? `Ring denne terminalen (${this.terminal})` : "Ring denne terminalen (ingen valgt)", () => line && this.act(cx, { kind: "dial", line }), !!line))
-      .child(button("hang", "h", "Legg på", () => this.act(cx, { kind: "hangup" }), inCall))
+      .child(div().text_color(t.muted).child(this.state ? summary(this.state) : "Checking…"))
+      .child(button("cos", "c", "Call the Chief of Staff", () => this.act(cx, { kind: "dial", line: "cos" })))
+      .child(button("term", "t", line ? `Call this terminal (${this.terminal})` : "Call this terminal (none focused)", () => line && this.act(cx, { kind: "dial", line }), !!line))
+      .child(button("hang", "h", "Hang up", () => this.act(cx, { kind: "hangup" }), inCall))
       .child(div().text_size(12).text_color(t.dim).child(this.message));
   }
 }

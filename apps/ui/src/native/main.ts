@@ -20,6 +20,7 @@ import type { PromptBoxStyle } from '@plugin/native/composerLook';
 import { transcript } from './fixture';
 import { BridgeClient, type BridgePort } from './bridge';
 import { LiveSenders, LiveSession, liveModels } from './live';
+import { renderMarkdownFragment } from './obsidian-shim';
 
 const params = new URLSearchParams(location.search);
 const format = agentFormat('claude');
@@ -127,7 +128,13 @@ async function startFixture(): Promise<void> {
 /** The agent's session from the host, through the app. */
 async function startLive(port: BridgePort): Promise<void> {
 	const model = new LiveSession({ claude: format!, codex: CODEX_VOCABULARY });
-	const bridge = new BridgeClient(port, (m) => model.receive(m));
+	let restorePosition: (() => void) | undefined;
+	const bridge = new BridgeClient(port, (m) => {
+		if (m.t === 'markdown.closed') {
+			restorePosition?.();
+			restorePosition = undefined;
+		} else model.receive(m);
+	});
 	const senders = new LiveSenders(bridge, model);
 	model.onResync = () => bridge.post({ v: 1, t: 'resync' });
 	model.onLoadEarlier = () => {
@@ -141,9 +148,23 @@ async function startLive(port: BridgePort): Promise<void> {
 	// turn ends. Kept in this page's storage, so a row outlives the view being closed.
 	const queues = new PromptQueues({ models, sender: () => senders, notify: phone.notify, store: deviceQueueStore(app, 'gjetr-live') });
 	const addr = params.get('addr') ?? 'agent';
+	const openMarkdownFile = (reference: string) => {
+		const sessionKey = model.view?.sessionKey;
+		if (!sessionKey) return;
+		const position = surface.readingPosition();
+		const viewport = host.querySelector<HTMLElement>('.herdr-native-turns');
+		const scrollTop = viewport?.scrollTop;
+		restorePosition = () => {
+			if (model.view?.sessionKey !== sessionKey) return;
+			if (position) surface.restoreReadingPosition(position);
+			else if (viewport && scrollTop !== undefined) viewport.scrollTop = scrollTop;
+		};
+		bridge.post({ v: 1, t: 'markdown', sessionKey, reference });
+	};
 	const surface = new NativePaneSurface({
 		...phone,
 		identity: { paneId: addr, mode: 'control', endpointId: 'host' },
+		app: { ...app, openMarkdownFile } as App,
 		models,
 		queues,
 		sender: senders,
@@ -173,8 +194,20 @@ async function startLive(port: BridgePort): Promise<void> {
 	root.dataset.readyMs = String(Math.round(performance.now()));
 }
 
+async function startDocument(port: BridgePort): Promise<void> {
+	const body = host.appendChild(document.createElement('article'));
+	body.className = 'markdown-rendered markdown-preview-sizer';
+	host.classList.add('markdown-preview-view', 'is-readable-line-width', 'gj-markdown-document');
+	port.onmessage = ({ data }) => {
+		if (typeof data !== 'string') return;
+		body.replaceChildren(renderMarkdownFragment(data));
+	};
+	port.postMessage('ready');
+}
+
 const port = (window as unknown as { gjetrBridge?: BridgePort }).gjetrBridge;
-const start = params.get('live') ? (port ? startLive(port) : Promise.reject(new Error('This page needs the Gjetr app: the bridge is missing.'))) : startFixture();
+const mode = params.has('document') ? startDocument : params.has('live') ? startLive : null;
+const start = mode ? (port ? mode(port) : Promise.reject(new Error('This page needs the Gjetr app: the bridge is missing.'))) : startFixture();
 start.then(
 	() => {
 		document.documentElement.dataset.ready = '1';

@@ -1,7 +1,7 @@
 // The waiting card (spec 05, 6.6): it takes the write field's place while the agent waits, at most half
 // the height, its content folding rather than scrolling. Phase 2 answers Codex command approvals (Tillat,
-// Avslå, «Tillat alltid» with the rule it adds and «Tillat for økta» when announced) and trust («Stol på mappa»); Claude's question, permission and
-// plan are shown with «Åpne terminal». «Åpne terminal» is always there (U119). The card shows what was
+// Avslå, "Always allow" with the rule it adds and "Allow for this session" when announced) and trust ("Trust the folder"); Claude's question, permission and
+// plan are shown with "Open terminal". "Open terminal" is always there (U119). The card shows what was
 // sent and goes away on the host's proof (a new pending), not on the tap. It folds to a strip (U123).
 package no.nyta.gjetrlive.phone.session
 
@@ -81,7 +81,7 @@ fun WaitingCard(
             } finally {
                 sending = false
             }
-            // «Sendt» only for an answer that went; gone and failures say so instead.
+            // "Sent" only for an answer that went; gone and failures say so instead.
             when (result) {
                 is AnswerResult.Sent -> sent = result.what ?: label
                 AnswerResult.Gone -> error = gone

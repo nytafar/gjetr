@@ -29,7 +29,7 @@ const LOCAL_KINDS = new Set(['local', 'mod', 'cli']);
 /**
  * A link on the host-local token. Its kind is what the client says (local, mod or cli; never phone or
  * watch), and the session service counts every one of them as `cli` for answers and host.setting
- * while «Krev trykk for godkjenning» is on (anything running as this user can read the token).
+ * while "Require a tap to approve" is on (anything running as this user can read the token).
  */
 export function authorizeLocal(expected: string, token: string, hint?: { kind?: string; name?: string }): Device | null {
 	const a = Buffer.from(expected);
