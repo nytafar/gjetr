@@ -2,9 +2,10 @@
 // The child is restarted when it dies; calls fail with provider-unavailable in between.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { combineFeatures, combineTargets, promptVars, VoiceOpenError, type Features, type Targets, type VoiceProvider } from '@gjetr-live/engine';
+import { combineFeatures, combineTargets, promptVars, renderPrompt, VoiceOpenError, type Features, type LiveProvider, type Targets, type VoiceProvider } from '@gjetr-live/engine';
+import type { LineInfo } from '@gjetr-live/protocol';
 import { spawnHc } from '@gjetr-live/hc/node';
-import { codexRealtimeProvider, connectAppServer, cosTargets, type AppServer } from '@gjetr-live/codex';
+import { codexFusedProvider, codexRealtimeProvider, connectAppServer, cosTargets, type AppServer, type CodexFusedProvider } from '@gjetr-live/codex';
 import { stdioChannel } from '@gjetr-live/codex/appserver/node';
 import { hcSessionTargets, lineIdOf } from '@gjetr-live/targets-hc';
 import { realHcCli } from '@gjetr-live/targets-hc/node';
@@ -17,7 +18,10 @@ import { hostName, stateDir } from './platform.ts';
 import { randomUUID } from 'node:crypto';
 import { unixSocketChannel } from './session/codexSocket.ts';
 import { claudeHook } from './session/hook.ts';
-import { ManagedCodex } from './session/managed.ts';
+import { COS_STATE_FILE } from './cosCommand.ts';
+import { cosSession } from './session/cosSession.ts';
+import { fusedBindingFor } from './session/liveChoice.ts';
+import { ManagedCodex, readBindings, type ManagedBinding } from './session/managed.ts';
 import { createSessionService } from './session/service.ts';
 import { cosHcWrapper, fileSettings } from './session/settings.ts';
 import { usageFeatures } from '@gjetr-live/usage';
@@ -32,6 +36,8 @@ export interface Composition {
 	features: Features;
 	/** parkAfterSec as stored now (design 06), in ms; 0 = never. */
 	parkAfterMs(): number;
+	/** Design 09: the fused provider for the CoS line and local managed Codex lines. */
+	provider?: (line: LineInfo) => LiveProvider | undefined;
 	close(): Promise<void>;
 	/** Current app-server, for status and CLI commands. */
 	appServer(): AppServer | null;
@@ -112,6 +118,8 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 	let hub: HerdrHub | null = null;
 	let herdr: (Features & { close(): void }) | null = null;
 	let session: ReturnType<typeof createSessionService> | null = null;
+	let provider: ((line: LineInfo) => LiveProvider | undefined) | undefined;
+	const fused = new Map<string, CodexFusedProvider>();
 	if (withHc) {
 		const h = startHerdr({ spawn: spawnHc, clock: systemClock, log });
 		hub = h;
@@ -119,12 +127,61 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 		const request = <T>(method: string, params?: Record<string, unknown>, opts?: { timeoutMs?: number }) => h.hc.request<T>(method, params, opts);
 		const connectCodex = (sock: string) =>
 			connectAppServer(() => unixSocketChannel(sock), { client: { name: 'gjetr-live', title: 'Gjetr', version: '0.1.0' }, clock: systemClock, unhandled: 'leave' });
+		const managed = new ManagedCodex({ request, connect: connectCodex, newId: () => randomUUID(), now: () => Date.now() });
+		const bindings = () => readBindings(h.state.terminals());
+
+		// Design 09 (ADR-0001..0003): the fused provider, GPT-Live on the Codex session's own thread,
+		// for the CoS (a managed Codex in its harness folder) and for local managed Codex sessions.
+		const forced = process.env.GJETR_LIVE_PROVIDER === 'mediated';
+		const fusedCos = !forced && cfg.live.cos === 'fused';
+		const fusedSessions = !forced && cfg.live.sessions === 'fused';
+		// herdr's first snapshot: until then every binding looks gone.
+		let synced!: () => void;
+		const herdrReady = new Promise<void>((r) => (synced = r));
+		const offReady = h.state.watch((c) => {
+			if (!c.reset) return;
+			synced();
+			offReady();
+		});
+		const cosSess = cosSession({ file: join(state, COS_STATE_FILE), managed, bindings, connect: connectCodex, clock: systemClock, log, ready: () => herdrReady });
+		const fusedPrompt = loadPrompt('session-fused.md');
+		// A folder's own voice.md, filled in like the prompts; null when it has none.
+		const folderVoice = (cwd: string, line: string): string | null => {
+			const p = join(cwd, 'voice.md');
+			return existsSync(p) ? renderPrompt(readFileSync(p, 'utf8').trim(), { ...vars(), line }) : null;
+		};
+		const fusedFor = (key: string, session: (broken?: string) => Promise<{ sock: string; threadId: string; instructions: string | null }>): CodexFusedProvider => {
+			let p = fused.get(key);
+			if (!p) {
+				p = codexFusedProvider({ id: 'codex-fused', session, connect: connectCodex, clock: systemClock, log, trace: debug });
+				fused.set(key, p);
+			}
+			return p;
+		};
+		const cosProvider = () => fusedFor('cos', async (broken) => {
+			const b = await cosSess.ensure(broken);
+			return { sock: b.sock, threadId: b.thread!, instructions: folderVoice(b.cwd, 'cos') };
+		});
+		const sessionProvider = (b: ManagedBinding, title: string) => fusedFor(b.bindingId, async () => {
+			const now = bindings().get(b.bindingId);
+			if (!now?.thread) throw new Error('the managed Codex session is gone');
+			return { sock: now.sock, threadId: now.thread, instructions: folderVoice(now.cwd, title) ?? renderPrompt(fusedPrompt, { ...vars(), line: title }) };
+		});
+		provider = (line) => {
+			if (line.kind === 'cos') return fusedCos && cosSess.state() ? cosProvider() : undefined;
+			if (!fusedSessions) return undefined;
+			const b = fusedBindingFor(line, (addr) => h.state.terminal(addr), bindings());
+			return b ? sessionProvider(b, line.title) : undefined;
+		};
+		if (fusedCos && cosSess.state()) void cosSess.ensure().catch((e: unknown) => log('warn', `Chief of Staff session: ${String(e)}`));
+
 		// GJETR_LIVE_SESSION_ONLY: folders the session view may open (a check against a live core keeps to its own).
 		const only = (process.env.GJETR_LIVE_SESSION_ONLY ?? '').split(':').filter(Boolean);
 		const accounts = usage.accounts();
 		session = createSessionService({
 			herdr: h.state, request, clock: systemClock, hostId: hostName(), connectCodex, settings, log,
-			managed: new ManagedCodex({ request, connect: connectCodex, newId: () => randomUUID(), now: () => Date.now() }),
+			managed,
+			...(fusedCos ? { cosSession: () => (cosSess.state() ? cosSess.binding() : null) } : {}),
 			hook: claudeHook(request, hostName()),
 			focus: (device, m) => log('info', `ui.focus ${device.name}: ${m.view} ${m.addr ?? ''} ${m.turnId ?? ''}`),
 			// The session view on the CoS line: CoS's own Codex thread, read on its App Server.
@@ -138,10 +195,12 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 		voice,
 		targets,
 		features: combineFeatures([herdr, usageFeatures(usage.usage)], log),
+		...(provider ? { provider } : {}),
 		parkAfterMs: () => settings.get().parkAfterSec * 1000,
 		appServer: () => current,
 		async close() {
 			stopped = true;
+			for (const p of fused.values()) p.close();
 			current?.close();
 			herdr?.close();
 			session?.close();

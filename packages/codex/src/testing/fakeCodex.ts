@@ -29,6 +29,8 @@ type Json = Record<string, any>;
 
 export class FakeCodexCore {
 	readonly received: Json[] = [];
+	/** The `projects` table of the fake's config (trust levels). */
+	readonly projects: Record<string, Json> = {};
 	readonly opts: FakeCodexOptions;
 	#emit: (obj: Json) => void;
 	#seq = 0;
@@ -79,7 +81,12 @@ export class FakeCodexCore {
 			case 'mcpServerStatus/list':
 				return reply({ data: [] });
 			case 'config/read':
-				return reply({ config: { mcp_servers: { 'example-server': { command: 'example' } } } });
+				return reply({ config: { mcp_servers: { 'example-server': { command: 'example' } }, ...(Object.keys(this.projects).length ? { projects: this.projects } : {}) } });
+			// Only what `cos init` writes: an upsert of the projects table.
+			case 'config/value/write':
+				if (p.keyPath !== 'projects' || p.mergeStrategy !== 'upsert') return fail(-32602, 'fake codex: only an upsert of projects');
+				Object.assign(this.projects, p.value);
+				return reply({ status: 'ok', version: 'sha256:fake', filePath: '/tmp/fake-codex/config.toml' });
 			case 'thread/start': {
 				const id = this.#id('thread');
 				this.#threads.set(id, { realtime: false, ephemeral: !!p.ephemeral, turn: null });
@@ -226,6 +233,51 @@ export class FakeCodexCore {
 		const turnId = this.#id('turn');
 		t.turn = turnId;
 		this.#notify('turn/started', { threadId, turn: { id: turnId, status: 'inProgress', items: [] } });
+	}
+	/**
+	 * A handoff on a session's own thread (the fused provider, probe §1 and §5): the handoff_request
+	 * item, then Codex starts a turn with a `<realtime_delegation>` user item, or, when a turn runs,
+	 * steers it with a second such item on the same turn. The turn does not end by itself.
+	 */
+	pushFusedHandoff(id: string, text: string): string | null {
+		const threadId = this.#realtimeThread;
+		if (!threadId) return null;
+		this.#notify('thread/realtime/itemAdded', {
+			threadId,
+			item: { type: 'handoff_request', handoff_id: id, item_id: id, input_transcript: text, active_transcript: [{ role: 'user', text }] },
+		});
+		const t = this.#threads.get(threadId)!;
+		let turnId = t.turn;
+		if (!turnId) {
+			turnId = this.#id('turn');
+			t.turn = turnId;
+			this.#notify('turn/started', { threadId, turn: { id: turnId, status: 'inProgress', items: [] } });
+		}
+		const wrapped = `<realtime_delegation>\n  <input>${text}</input>\n  <transcript_delta>user: ${text}</transcript_delta>\n</realtime_delegation>`;
+		const user = { type: 'userMessage', id: this.#id('item'), content: [{ type: 'text', text: wrapped, text_elements: [] }] };
+		this.#notify('item/started', { threadId, turnId, item: user });
+		this.#notify('item/completed', { threadId, turnId, item: user });
+		return turnId;
+	}
+	/** An agent message on the thread's running turn (`commentary` or `final_answer`). */
+	pushAgentMessage(threadId: string, phase: 'commentary' | 'final_answer' | null, text: string): void {
+		const t = this.#threads.get(threadId);
+		if (!t?.turn) return;
+		const item = { type: 'agentMessage', id: this.#id('item'), text, phase };
+		this.#notify('item/started', { threadId, turnId: t.turn, item: { ...item, text: '' } });
+		this.#notify('item/completed', { threadId, turnId: t.turn, item });
+	}
+	/** Ends the thread's running turn. */
+	endTurn(threadId: string, status: 'completed' | 'interrupted' | 'failed' = 'completed'): void {
+		const t = this.#threads.get(threadId);
+		if (!t?.turn) return;
+		const turnId = t.turn;
+		t.turn = null;
+		this.#notify('turn/completed', { threadId, turn: { id: turnId, status, items: [] } });
+	}
+	/** The thread's running turn. */
+	turnOf(threadId: string): string | null {
+		return this.#threads.get(threadId)?.turn ?? null;
 	}
 	/** The provider ends the realtime session on its own. */
 	pushClosed(reason = 'transport_closed'): void {

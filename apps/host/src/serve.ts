@@ -1,7 +1,8 @@
 // Composition root: config → provider, targets, store, transport → engine.
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createLiveEngine, promptVars, type Features, type LiveEngine, type Targets, type VoiceProvider } from '@gjetr-live/engine';
+import { createLiveEngine, promptVars, type Features, type LiveEngine, type LiveProvider, type Targets, type VoiceProvider } from '@gjetr-live/engine';
+import type { LineInfo } from '@gjetr-live/protocol';
 import { formatEndpoint } from '@gjetr-live/transport';
 import { wsHostTransport, type HostTransport } from '@gjetr-live/transport/ws-host';
 import { systemClock } from './clock.ts';
@@ -31,6 +32,8 @@ export interface Composed {
 	features?: Features;
 	/** parkAfterSec as stored now (design 06), in ms; 0 = never. */
 	parkAfterMs?: () => number;
+	/** Design 09: a line's own live provider; the mediated one (voice + targets) when undefined. */
+	provider?: (line: LineInfo) => LiveProvider | undefined;
 	close(): Promise<void>;
 }
 
@@ -73,6 +76,7 @@ export async function serve(opts: ServeOptions = {}): Promise<RunningHost> {
 		targets: composition.targets,
 		...(composition.features ? { features: composition.features } : {}),
 		...(composition.parkAfterMs ? { parkAfterMs: composition.parkAfterMs } : {}),
+		...(composition.provider ? { provider: composition.provider } : {}),
 		// {{user}} and {{language}} in the voice prompts (the CoS and the sessions get the same in real.ts).
 		promptVars: () => promptVars(cfg.user, cfg.voice.language),
 		store: fileLineStore(join(state, 'log')),

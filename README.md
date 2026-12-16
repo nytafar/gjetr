@@ -79,6 +79,13 @@ the palette entry **Gjetr Live** calls the CoS or the focused terminal.
   `hc`, and reads the answer back. Each answer starts with a tag for what happened (`[sent]`,
   `[started]`, `[done]`, `[checked]`, `[waiting]`, `[failed]`); the host strips it, shows it, and has the
   voice say it first in your language, so "sent" is never mistaken for "done".
+- **Or one agent that does both.** A Codex session can take the call itself: GPT-Live runs on the
+  session's own thread, the session does the work, and its final answers are spoken (working notes
+  are shown, not spoken). This is how managed Codex sessions on the host's machine answer a call, and
+  how the Chief of Staff runs once you give it a harness folder: `gjetr-live cos init <folder>` writes
+  its instructions (`AGENTS.md`), voice (`voice.md`), Codex settings and an `hc` skill there, trusts
+  the folder in Codex and starts it in herdr. The folder is yours to edit. Claude Code, plain Codex
+  and agents on other machines keep the two-agent call.
 - **The call parks while work runs.** A request can take minutes. When something is working for you and
   nobody has spoken for 15 s, the host lets the realtime session go, but the phone keeps the call. It
   comes back when a result arrives, when you tap, or when you start talking. The phone listens locally
@@ -145,6 +152,7 @@ gjetr-live dial hc:t7                            # call one agent's terminal
 gjetr-live pending [t7]                          # what agents wait on
 gjetr-live answer t7 <requestId> approve         # --once for just this time; deny to refuse
 gjetr-live status
+gjetr-live cos init ~/cos/chief --name Robin      # the Chief of Staff as a Codex session in that folder
 ```
 
 Hyprland:
@@ -159,7 +167,9 @@ Config is `~/.config/gjetr-live/config.json` (`listen`, `codex`, `cos`, `policy`
 `"user": {"name": "Kari"}` lets the prompts use your name instead of "the user", and
 `"voice": {"language": "nb"}` sets the call's language (provisional, see above). The CoS runs on
 `gpt-6.2-sol` at `medium` effort; `cos.model`, `cos.effort` and `cos.serviceTier: "priority"` (Codex's
-Fast mode) change that. The Rust client's own flags (devices, a WAV as the mic, the key): `gjetr-live-local --help`.
+Fast mode) change that (`cos init` copies them into the folder's `.codex/config.toml`).
+`"live": {"cos": "mediated", "sessions": "mediated"}` (or `GJETR_LIVE_PROVIDER=mediated`) is a
+developer switch back to the two-agent call. The Rust client's own flags (devices, a WAV as the mic, the key): `gjetr-live-local --help`.
 
 ## Inside
 
@@ -170,7 +180,8 @@ implementation is tested against.
 |---|---|
 | `apps/host` | `gjetr-live`: the CLI, the host, the herdr front, and `serve --fake` with a made-up workspace |
 | `packages/engine` | `LiveEngine`: calls, lines, handoffs, parking and the speech queue, behind ports for the voice, the targets and the log |
-| `packages/codex` | the `codex app-server` client and the GPT-Live voice provider |
+| `packages/codex` | the `codex app-server` client, the mediated GPT-Live voice and the fused provider (GPT-Live on a Codex session's own thread) |
+| `harness/cos` | the template `gjetr-live cos init` writes into a Chief of Staff's harness folder |
 | `packages/conversation` | Claude Code and Codex transcripts parsed into one session model, sent as patches |
 | `packages/protocol` | wire protocol v1 (zod schema, JSON Schema in `schema/`) |
 | `packages/hc`, `herdr`, `targets-hc` | herdr-core: workspace, terminal streams, agents as call targets |

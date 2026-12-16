@@ -1,7 +1,7 @@
 import { clientMessage, fakeClock, linkPair, type ClientBody, type Device, type HostMessage } from '@gjetr-live/protocol';
 import { describe, expect, it } from 'vitest';
 import type { LineInfo } from '@gjetr-live/protocol';
-import { combineFeatures, createLiveEngine, DEFAULT_POLICY, promptVars, type EngineConfig, type FeatureLink, type Features, type LogEntry, type PromptVars, type Targets } from '../src/index.ts';
+import { combineFeatures, createLiveEngine, DEFAULT_POLICY, mediatedProvider, promptVars, type EngineConfig, type LiveProvider, type FeatureLink, type Features, type LogEntry, type PromptVars, type Targets } from '../src/index.ts';
 import { ECHO_LINES, echoTargets, fakeTargets, fakeVoiceProvider, memoryLineStore } from '../src/testing/index.ts';
 
 const settle = async () => {
@@ -12,7 +12,7 @@ const settle = async () => {
 
 const OFFER = { kind: 'webrtc' as const, sdp: 'v=0 offer' };
 
-function setup(opts: { targets?: Targets; initialLog?: LogEntry[]; prompts?: EngineConfig['prompts']; features?: Features; report?: (level: 'info' | 'warn' | 'error', msg: string) => void; promptVars?: () => PromptVars } = {}) {
+function setup(opts: { provider?: (line: LineInfo) => LiveProvider | undefined; targets?: Targets; initialLog?: LogEntry[]; prompts?: EngineConfig['prompts']; features?: Features; report?: (level: 'info' | 'warn' | 'error', msg: string) => void; promptVars?: () => PromptVars } = {}) {
 	const clock = fakeClock(Date.parse('2026-12-12T10:00:00Z'));
 	const voice = fakeVoiceProvider();
 	const targets = opts.targets ?? fakeTargets();
@@ -22,7 +22,7 @@ function setup(opts: { targets?: Targets; initialLog?: LogEntry[]; prompts?: Eng
 		prompts: opts.prompts ?? { cos: 'COS-PROMPT', session: 'SESSION-PROMPT' },
 		policy: DEFAULT_POLICY,
 	};
-	const engine = createLiveEngine({ voice, targets, store, clock, config, ...(opts.features ? { features: opts.features } : {}), ...(opts.report ? { report: opts.report } : {}), ...(opts.promptVars ? { promptVars: opts.promptVars } : {}) });
+	const engine = createLiveEngine({ voice, targets, store, clock, config, ...(opts.features ? { features: opts.features } : {}), ...(opts.report ? { report: opts.report } : {}), ...(opts.promptVars ? { promptVars: opts.promptVars } : {}), ...(opts.provider ? { provider: opts.provider } : {}) });
 
 	async function connect(id = 'phone-1', kind: Device['kind'] = 'phone', features?: string[]) {
 		const { server, client } = linkPair();
@@ -342,6 +342,57 @@ describe('call lifecycle', () => {
 		await t.call(d);
 		await d.send({ t: 'call.state', callId: 'c1', media: 'failed' });
 		expect(d.of('call.ended')[0]).toMatchObject({ reason: 'error' });
+	});
+});
+
+describe('line providers (design 09)', () => {
+	it('gives a line its own provider for the call and the work, and folds a merged request into the later one', async () => {
+		const sessionVoice = fakeVoiceProvider();
+		const sessionWork = fakeTargets();
+		const own = { ...mediatedProvider(sessionVoice, sessionWork), id: 'codex-session' };
+		const ft = fakeTargets();
+		const t = setup({ targets: ft, provider: (line) => (line.id === 'echo' ? own : undefined) });
+		const d = await t.connect();
+		await t.call(d, 'c1', 'echo');
+		expect(t.voice.sessions).toHaveLength(0);
+		const v = sessionVoice.last();
+		v.handoff('h1', 'Count the files');
+		await settle();
+		v.handoff('h2', 'And the terminals');
+		await settle();
+		expect(ft.requests).toEqual([]);
+		expect(sessionWork.requests.map((r) => r.req.id)).toEqual(['h1', 'h2']);
+		sessionWork.push('h1', { type: 'progress', text: 'Counting.' });
+		sessionWork.push('h1', { type: 'merged', into: 'h2' });
+		sessionWork.push('h2', { type: 'result', text: 'Eight files, three terminals.', status: 'ok', final: true });
+		await settle();
+		for (let i = 0; i < 3; i++) {
+			t.clock.advance(DEFAULT_POLICY.maxHoldMs);
+			await settle();
+		}
+		expect(v.said).toEqual(['Eight files, three terminals.']);
+		const log = t.store.all.filter((e) => e.lineId === 'echo');
+		expect(log.filter((e) => e.kind === 'joined')).toMatchObject([{ delegationId: 'h1', joins: 'h2' }]);
+		const finals = d.of('event').map((e) => e.event).filter((e) => e.type === 'delegation' && e.state === 'done');
+		expect(finals).toHaveLength(2);
+		expect(finals).toEqual(expect.arrayContaining([
+			{ type: 'delegation', delegationId: 'h1', state: 'done' },
+			{ type: 'delegation', delegationId: 'h2', state: 'done', text: 'Eight files, three terminals.' },
+		]));
+		// Neither is left open or unheard.
+		const line = d.of('lines').at(-1)?.lines.find((l) => l.id === 'echo');
+		if (line) expect(line.unheard).toBe(0);
+	});
+
+	it('uses the mediated provider for the other lines', async () => {
+		const sessionVoice = fakeVoiceProvider();
+		const own = { ...mediatedProvider(sessionVoice, fakeTargets()), id: 'codex-session' };
+		const t = setup({ provider: (line) => (line.id === 'echo' ? own : undefined) });
+		const d = await t.connect();
+		await t.call(d, 'c1', 'cos');
+		expect(sessionVoice.sessions).toHaveLength(0);
+		expect(t.voice.sessions).toHaveLength(1);
+		expect(t.voice.sessions[0]!.request.lineId).toBe('cos');
 	});
 });
 

@@ -20,6 +20,8 @@ export const L = {
 	started: 'gjetr.codex.started',
 	first: 'gjetr.codex.first',
 	name: 'gjetr.codex.name',
+	/** The harness folder of a Chief of Staff that runs as this managed Codex (design 09, ADR-0002). */
+	cos: 'gjetr.codex.cos',
 } as const;
 export const SPACE_LABEL = 'herdr.space';
 
@@ -45,6 +47,8 @@ export interface ManagedBinding {
 	cwd: string;
 	/** On the host's own machine (phase 2 reaches only those sockets). */
 	local: boolean;
+	/** The harness folder, when this is a Chief of Staff's session. */
+	cos?: string | null;
 }
 
 const lab = (t: HerdrTerminal, k: string): string | null => {
@@ -85,6 +89,7 @@ export function readBindings(terminals: Iterable<HerdrTerminal>): Map<string, Ma
 			name: lab(s, L.name),
 			cwd: s.cwd,
 			local: !s.address.includes('/'),
+			cos: lab(s, L.cos),
 		});
 	}
 	return out;
@@ -172,8 +177,12 @@ export class ManagedCodex {
 		return parsePreflight(b64(r?.stdout));
 	}
 
-	/** Step 2: the server terminal. Returns its address; the session opens empty on it. */
-	async start(o: { cwd: string; spaceId?: string; name?: string }): Promise<{ addr: string; bindingId: string }> {
+	/**
+	 * Step 2: the server terminal. Returns its address and the binding it carries; the session opens
+	 * empty on it. `cos`: the harness folder of a Chief of Staff (labelled, so the host finds it).
+	 * `keep`: hc recovers the terminal in place when it is lost.
+	 */
+	async start(o: { cwd: string; spaceId?: string; name?: string; cos?: string; keep?: boolean }): Promise<{ addr: string; bindingId: string; binding: ManagedBinding }> {
 		const pf = await this.preflight(o.cwd);
 		if (!pf.ok) throw new Error(pf.reason);
 		for (let attempt = 0; ; attempt++) {
@@ -183,12 +192,17 @@ export class ManagedCodex {
 				[L.id]: bindingId, [L.role]: 'server', [L.scope]: o.spaceId ? `space:${o.spaceId}` : `cwd:${o.cwd}`, [L.gen]: '1',
 				[L.sock]: sock, [L.bin]: pf.codex, [L.ver]: pf.version, [L.started]: String(Math.floor(this.#d.now())),
 				...(o.name ? { [L.name]: o.name } : {}),
+				...(o.cos ? { [L.cos]: o.cos } : {}),
 			};
 			try {
-				const r = await this.#d.request('terminal.run', { argv: serverArgv(pf.dir, pf.codex, bindingId, 1), cwd: o.cwd, name: serverName(bindingId), labels });
+				const r = await this.#d.request('terminal.run', { argv: serverArgv(pf.dir, pf.codex, bindingId, 1), cwd: o.cwd, name: serverName(bindingId), labels, ...(o.keep ? { keep: true } : {}) });
 				const addr = addressOf(r);
-				if (!addr) throw new Error('hc svarte uten terminaladresse');
-				return { addr, bindingId };
+				if (!addr) throw new Error('hc answered without a terminal address');
+				const binding: ManagedBinding = {
+					bindingId, gen: 1, sock, bin: pf.codex, version: pf.version, scope: labels[L.scope]!, thread: null, server: addr, tui: null,
+					name: o.name ?? null, cwd: o.cwd, local: true, cos: o.cos ?? null,
+				};
+				return { addr, bindingId, binding };
 			} catch (e) {
 				if ((e as { kind?: string }).kind === 'name_taken' && attempt === 0) continue;
 				throw e;
@@ -201,7 +215,7 @@ export class ManagedCodex {
 	 * thread label on the server (the commit point), then the TUI. Throws NOT_CONFIRMED when the
 	 * thread was never confirmed; the server terminal is then removed.
 	 */
-	async first(b: ManagedBinding, text: string, clientUserMessageId: string, spaceId?: string): Promise<{ threadId: string; tui: string | null }> {
+	async first(b: ManagedBinding, text: string, clientUserMessageId: string, spaceId?: string, keep?: boolean): Promise<{ threadId: string; tui: string | null }> {
 		if (b.thread) throw new Error('already started');
 		if (this.#starting.has(b.bindingId)) throw new Error('busy');
 		this.#starting.add(b.bindingId);
@@ -229,22 +243,42 @@ export class ManagedCodex {
 			await as.request('turn/start', { threadId, input: [{ type: 'text', text, text_elements: [] }], clientUserMessageId }, { timeoutMs: 30_000 });
 			await Promise.race([started, new Promise((r) => setTimeout(r, 10_000))]);
 			await this.#d.request('terminal.label', { terminal: b.server, labels: { [L.thread]: threadId } });
-			let tui: string | null = null;
-			const tuiLabels: Record<string, string> = { [L.id]: b.bindingId, [L.role]: 'tui', [L.scope]: b.scope, [L.thread]: threadId, [L.gen]: String(b.gen), ...(spaceId ? { [SPACE_LABEL]: spaceId } : {}) };
-			const base = b.name || `${serverName(b.bindingId)}-t`;
-			for (const name of [base, `${base.slice(0, 30)}-2`, `${base.slice(0, 30)}-3`]) {
-				try {
-					tui = addressOf(await this.#d.request('terminal.run', { argv: tuiArgv(b.bin, b.sock, threadId), cwd: b.cwd, name, labels: tuiLabels }));
-					break;
-				} catch (e) {
-					if ((e as { kind?: string }).kind !== 'name_taken') break;
-				}
-			}
-			return { threadId, tui };
+			return { threadId, tui: await this.#tui(b, threadId, spaceId, keep) };
 		} finally {
 			this.#starting.delete(b.bindingId);
 			as?.close();
 		}
+	}
+
+	/**
+	 * A thread that already exists, on a new server (a Chief of Staff's one long-lived thread after
+	 * its server was lost): `thread/resume`, the thread label, then the TUI.
+	 */
+	async resume(b: ManagedBinding, threadId: string, keep?: boolean): Promise<{ threadId: string; tui: string | null }> {
+		const as = await this.#d.connect(b.sock);
+		try {
+			await as.request('thread/resume', { threadId, excludeTurns: true }, { timeoutMs: 30_000 });
+		} finally {
+			as.close();
+		}
+		await this.#d.request('terminal.label', { terminal: b.server, labels: { [L.thread]: threadId } });
+		return { threadId, tui: await this.#tui(b, threadId, undefined, keep) };
+	}
+
+	async #tui(b: ManagedBinding, threadId: string, spaceId?: string, keep?: boolean): Promise<string | null> {
+		const tuiLabels: Record<string, string> = {
+			[L.id]: b.bindingId, [L.role]: 'tui', [L.scope]: b.scope, [L.thread]: threadId, [L.gen]: String(b.gen),
+			...(spaceId ? { [SPACE_LABEL]: spaceId } : {}), ...(b.cos ? { [L.cos]: b.cos } : {}),
+		};
+		const base = b.name || `${serverName(b.bindingId)}-t`;
+		for (const name of [base, `${base.slice(0, 30)}-2`, `${base.slice(0, 30)}-3`]) {
+			try {
+				return addressOf(await this.#d.request('terminal.run', { argv: tuiArgv(b.bin, b.sock, threadId), cwd: b.cwd, name, labels: tuiLabels, ...(keep ? { keep: true } : {}) })) || null;
+			} catch (e) {
+				if ((e as { kind?: string }).kind !== 'name_taken') return null;
+			}
+		}
+		return null;
 	}
 
 	/** term.stop for a managed agent: the TUI and the server both end. */
