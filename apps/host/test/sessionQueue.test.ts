@@ -87,7 +87,7 @@ function host(o: { state?: string; dir?: string; sendFails?: () => Error | null 
 		const queue = (promptId: string, text: string) => send({ t: 'session.prompt', reqId: `q-${promptId}`, sessionKey: key, promptId, text, when: 'queue' });
 		const act = (promptId: string, action: 'edit' | 'discard' | 'send-now' | 'retry' | 'send-anyway') => send({ t: 'session.queue', reqId: `${action}-${promptId}`, sessionKey: key, promptId, action });
 		const reply = (reqId: string) => inbox.find((m) => (m.t === 'ack' || m.t === 'error') && m.reqId === reqId) as Extract<HostMessage, { t: 'ack' | 'error' }> | undefined;
-		return { inbox, send, open, queue, act, rows, reply, close: () => fs.close() };
+		return { inbox, send, open, queue, act, rows, reply, key: () => key, close: () => fs.close() };
 	};
 	const onDisk = () => JSON.parse(readFileSync(join(dir, QUEUE_FILE), 'utf8')) as { queues: Record<string, Array<{ promptId: string; text: string; sending: boolean }>> };
 	return { dir, clock, svc, typed, step, status, link, onDisk, file };
@@ -195,6 +195,29 @@ describe('the prompt queue on the host', () => {
 		await phone.act('p1', 'retry');
 		expect(phone.reply('retry-p1')?.t).toBe('ack');
 		expect(h.typed.map((t) => t.text)).toEqual(['one']);
+	});
+
+	// The phone lost the ack and sends the same prompt again (U100) after the agent got the first.
+	it('acks a prompt it has already handed over and does not send it twice', async () => {
+		const h = host({ state: 'idle' });
+		const phone = h.link('phone');
+		await phone.open();
+		await phone.queue('p1', 'one');
+		expect(h.typed.map((t) => t.text)).toEqual(['one']);
+		h.file.push(userLine('u2', 'one'));
+		await h.status('working');
+		await h.status('idle');
+		expect(phone.rows()).toEqual([]);
+		await phone.send({ t: 'session.prompt', reqId: 'again', sessionKey: phone.key(), promptId: 'p1', text: 'one', when: 'queue' });
+		await h.status('idle');
+		expect(phone.reply('again')?.t).toBe('ack');
+		expect(phone.rows()).toEqual([]);
+		expect(h.typed.map((t) => t.text)).toEqual(['one']);
+		// The same for a prompt sent directly.
+		await phone.send({ t: 'session.prompt', reqId: 'd1', sessionKey: phone.key(), promptId: 'p2', text: 'two', when: 'now' });
+		await phone.send({ t: 'session.prompt', reqId: 'd2', sessionKey: phone.key(), promptId: 'p2', text: 'two', when: 'now' });
+		expect([phone.reply('d1')?.t, phone.reply('d2')?.t]).toEqual(['ack', 'ack']);
+		expect(h.typed.map((t) => t.text)).toEqual(['one', 'two']);
 	});
 
 	// hc refuses a send with `if: idle` when the agent started working since its status was read: nothing

@@ -32,6 +32,8 @@ export const LINGER_MS = 30_000;
 export const LINGER_BLOCKED_MS = 5 * 60_000;
 export const ROW_LAND_MS = 20_000;
 export const MAX_OPEN_PER_LINK = 4;
+/** How many handed-over promptIds are remembered, to answer a repeat without sending it again. */
+export const HANDED_OVER_KEPT = 500;
 /** How long engine.* waits for a cold session's source to load. */
 export const READY_MS = 8_000;
 /** The most pages of a transcript one `session.earlier` reads to fill its answer. */
@@ -311,6 +313,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 				addRow(s, row.promptId, row.text, row.by ?? 'queue');
 				const r = await sendPrompt(s, row.text, row.promptId, when);
 				const now = current(s);
+				if (r.state !== 'refused') handOver(row.promptId);
 				if (r.state === 'sent') return setRow(now, row.promptId, { state: 'sent' });
 				// Not sent, or not known to be: the queue keeps the row and says which.
 				now.rows = now.rows.filter((x) => x.promptId !== row.promptId);
@@ -628,6 +631,17 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	}
 
 	// ---------- prompt rows (4.4) ----------
+
+	/**
+	 * The prompts handed to an agent lately, by promptId. A client that lost the ack sends the same id again
+	 * (U100): it is acked and not sent a second time.
+	 */
+	const handedOver = new Set<string>();
+	function handOver(promptId: string): void {
+		handedOver.delete(promptId);
+		handedOver.add(promptId);
+		if (handedOver.size > HANDED_OVER_KEPT) handedOver.delete(handedOver.values().next().value!);
+	}
 
 	function addRow(s: Sess, promptId: string, text: string, by: string): PromptRow {
 		const row: PromptRow = { promptId, text: text.slice(0, WIRE_LIMITS.text), ...(text.length > WIRE_LIMITS.text ? { cut: { omitted: text.length - WIRE_LIMITS.text } } : {}), state: 'sending', by, at: new Date(d.clock.now()).toISOString() };
@@ -971,6 +985,9 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	async function onPrompt(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.prompt' }>, by: string): Promise<void> {
 		const s = sessionFor(ls, m.reqId, m.sessionKey);
 		if (!s || readOnly(ls, m.reqId, s)) return;
+		// The same prompt again: the agent has it, or is getting it now.
+		if (handedOver.has(m.promptId)) return ls.link.send({ t: 'ack', reqId: m.reqId });
+		if (s.rows.some((r) => r.promptId === m.promptId && r.state === 'sending')) return err(ls, m.reqId, 'busy', 'It is being sent now.');
 		if (m.when === 'queue') {
 			const agent = queueAgent(s.target);
 			if (!queue || !agent) return err(ls, m.reqId, 'unsupported', 'This session has no queue.');
@@ -988,6 +1005,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			schedule(now);
 			return err(ls, m.reqId, r.code ?? 'unavailable', r.error ?? 'Not sent.');
 		}
+		handOver(m.promptId);
 		setRow(now, m.promptId, { state: r.state === 'unconfirmed' ? 'unconfirmed' : 'sent' });
 		ls.link.send({ t: 'ack', reqId: m.reqId });
 	}
