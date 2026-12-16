@@ -20,7 +20,8 @@ import { unixSocketChannel } from './session/codexSocket.ts';
 import { claudeHook } from './session/hook.ts';
 import { COS_STATE_FILE } from './cosCommand.ts';
 import { cosSession } from './session/cosSession.ts';
-import { ManagedCodex, readBindings } from './session/managed.ts';
+import { fusedBindingFor } from './session/liveChoice.ts';
+import { ManagedCodex, readBindings, type ManagedBinding } from './session/managed.ts';
 import { createSessionService } from './session/service.ts';
 import { cosHcWrapper, fileSettings } from './session/settings.ts';
 
@@ -129,6 +130,7 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 		// for the CoS (a managed Codex in its harness folder) and for local managed Codex sessions.
 		const forced = process.env.GJETR_LIVE_PROVIDER === 'mediated';
 		const fusedCos = !forced && cfg.live.cos === 'fused';
+		const fusedSessions = !forced && cfg.live.sessions === 'fused';
 		// herdr's first snapshot: until then every binding looks gone.
 		let synced!: () => void;
 		const herdrReady = new Promise<void>((r) => (synced = r));
@@ -138,6 +140,7 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 			offReady();
 		});
 		const cosSess = cosSession({ file: join(state, COS_STATE_FILE), managed, bindings, connect: connectCodex, clock: systemClock, log, ready: () => herdrReady });
+		const fusedPrompt = loadPrompt('session-fused.md');
 		// A folder's own voice.md, filled in like the prompts; null when it has none.
 		const folderVoice = (cwd: string, line: string): string | null => {
 			const p = join(cwd, 'voice.md');
@@ -155,7 +158,17 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 			const b = await cosSess.ensure(broken);
 			return { sock: b.sock, threadId: b.thread!, instructions: folderVoice(b.cwd, 'cos') };
 		});
-		provider = (line) => (line.kind === 'cos' && fusedCos && cosSess.state() ? cosProvider() : undefined);
+		const sessionProvider = (b: ManagedBinding, title: string) => fusedFor(b.bindingId, async () => {
+			const now = bindings().get(b.bindingId);
+			if (!now?.thread) throw new Error('the managed Codex session is gone');
+			return { sock: now.sock, threadId: now.thread, instructions: folderVoice(now.cwd, title) ?? renderPrompt(fusedPrompt, { ...vars(), line: title }) };
+		});
+		provider = (line) => {
+			if (line.kind === 'cos') return fusedCos && cosSess.state() ? cosProvider() : undefined;
+			if (!fusedSessions) return undefined;
+			const b = fusedBindingFor(line, (addr) => h.state.terminal(addr), bindings());
+			return b ? sessionProvider(b, line.title) : undefined;
+		};
 		if (fusedCos && cosSess.state()) void cosSess.ensure().catch((e: unknown) => log('warn', `Chief of Staff session: ${String(e)}`));
 
 		// GJETR_LIVE_SESSION_ONLY: folders the session view may open (a check against a live core keeps to its own).
