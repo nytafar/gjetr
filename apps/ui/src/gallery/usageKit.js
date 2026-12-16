@@ -73,7 +73,7 @@ export function failText(acc) {
 	const f = acc.failing;
 	if (!f) return '';
 	const what = { login: 'the login has expired', 'rate-limited': 'the last read was rate limited', unsupported: 'this host cannot read it', unavailable: 'the last read failed' }[f.kind] ?? 'the last read failed';
-	return `${what}${f.retryAt ? `; tried again ${f.retryAt}` : ''}; the figures are the last good ones`;
+	return `${what}${f.retryAt ? `; retry ${f.retryAt}` : ''}; the figures are the last good ones`;
 }
 /** A level as a coloured dot, for a line of text that has no room for a bar (and as the emoji Android text would use). */
 export const dot = (l) => `<i class="gj-use-dot" data-level="${l}"></i>`;
