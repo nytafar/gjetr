@@ -49,10 +49,14 @@ class Subs3(private val scope: CoroutineScope) {
         var snap: Message? = null
         val patches = ArrayList<Message>()
         var patchChars = 0L
+        /** The whole was asked for again: patches are dropped until its snapshot. */
+        var asked = false
         val listeners = LinkedHashSet<Listener>()
         var release: Job? = null
     }
 
+    // One lock for the store and for handing messages on, so a page gets the replay and what follows it in
+    // order. Listeners only post to their page; they must not block.
     private val lock = Any()
     private val byWhat = HashMap<String, Entry>()
     private val bySub = HashMap<Int, Entry>()
@@ -66,21 +70,17 @@ class Subs3(private val scope: CoroutineScope) {
      * to it first. Returns the release; the subscription ends [RELEASE_MS] after its last listener goes.
      */
     fun subscribe(what: String, l: Listener): () -> Unit {
-        val replay: List<Message>
-        val send: Entry?
         synchronized(lock) {
             var e = byWhat[what]
             if (e == null) {
                 e = Entry(what, nextSub++).also { byWhat[what] = it; bySub[it.sub] = it }
-                send = e
-            } else send = null
+                sendSub(e)
+            }
             e.release?.cancel()
             e.release = null
             e.listeners += l
-            replay = listOfNotNull(e.snap) + e.patches
+            if (!e.asked) (listOfNotNull(e.snap) + e.patches).forEach(l::onMessage)
         }
-        if (send != null) sendSub(send, fresh = true)
-        replay.forEach(l::onMessage)
         return { release(what, l) }
     }
 
@@ -90,24 +90,28 @@ class Subs3(private val scope: CoroutineScope) {
             if (!e.listeners.remove(l) || e.listeners.isNotEmpty()) return
             e.release = scope.launch {
                 delay(RELEASE_MS)
-                val drop = synchronized(lock) {
-                    if (e.listeners.isNotEmpty() || byWhat[what] !== e) false
-                    else { byWhat.remove(what); bySub.remove(e.sub); true }
+                synchronized(lock) {
+                    if (e.listeners.isNotEmpty() || byWhat[what] !== e) return@launch
+                    byWhat.remove(what)
+                    bySub.remove(e.sub)
+                    port?.send(header("unsub", e.sub), null)
                 }
-                if (drop) port?.send(header("unsub", e.sub), null)
             }
         }
     }
+
+    /** The subscriptions held now, by what (for tests and the app's diagnostics). */
+    val held: Set<String> get() = synchronized(lock) { byWhat.keys.toSet() }
 
     /** A page's request (a `req` body, v1's request without `v` and `reqId`). */
     suspend fun request(body: String, timeoutMs: Long = 20_000): Rep {
         val rid: String
         val answer = CompletableDeferred<Rep>()
-        synchronized(lock) {
+        val sent = synchronized(lock) {
             rid = "s${++nextRid}"
             pending[rid] = answer
+            port?.send(JsonObject(mapOf("t" to JsonPrimitive("req"), "rid" to JsonPrimitive(rid))), body) ?: false
         }
-        val sent = port?.send(JsonObject(mapOf("t" to JsonPrimitive("req"), "rid" to JsonPrimitive(rid))), body) ?: false
         if (!sent) {
             synchronized(lock) { pending.remove(rid) }
             return Rep("link-lost", """{"message":"The host is not connected."}""")
@@ -123,27 +127,29 @@ class Subs3(private val scope: CoroutineScope) {
 
     // ---------- the link's side ----------
 
-    /** What hello names: every subscription, with the epoch and rev it holds. */
-    fun held(): List<JsonObject> = synchronized(lock) {
-        byWhat.values.map { e ->
+    /**
+     * A link is up: [hello] sends its hello with the subscriptions held (each with the epoch and rev it
+     * holds), and when it went, what is subscribed after it goes on [p]. Nothing comes between the two.
+     */
+    fun attach(p: Port, hello: (List<JsonObject>) -> Boolean): Boolean = synchronized(lock) {
+        val held = byWhat.values.map { e ->
             val m = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>()
             m["sub"] = JsonPrimitive(e.sub)
             m["what"] = Protocol.json.parseToJsonElement(e.what)
-            e.epoch?.let { m["epoch"] = JsonPrimitive(it) }
-            e.rev?.let { m["rev"] = JsonPrimitive(it) }
+            if (!e.asked) {
+                e.epoch?.let { m["epoch"] = JsonPrimitive(it) }
+                e.rev?.let { m["rev"] = JsonPrimitive(it) }
+            }
             JsonObject(m)
         }
+        hello(held).also { if (it) port = p }
     }
 
-    /** A link is up and its hello named [held]: what is subscribed later goes on it. */
-    fun attach(p: Port) {
-        synchronized(lock) { port = p }
-    }
-
-    /** The link is gone: the store stays; requests in flight fail. */
-    fun detach() {
+    /** [p]'s link is gone: the store stays; requests in flight fail. A later link's port is left alone. */
+    fun detach(p: Port) {
         val failed: List<CompletableDeferred<Rep>>
         synchronized(lock) {
+            if (port !== p) return
             port = null
             failed = pending.values.toList()
             pending.clear()
@@ -160,61 +166,48 @@ class Subs3(private val scope: CoroutineScope) {
                 answer.complete(Rep(m.code, m.body.decodeToString()))
                 return true
             }
-            "sub.snap", "sub.patch", "sub.end" -> {
+            "sub.snap", "sub.patch", "sub.end" -> synchronized(lock) {
                 val sub = m.sub ?: return false
+                val e = bySub[sub] ?: return sub >= FIRST_SUB
                 val msg = Message(m.t, m.epoch, m.rev, m.code, m.body.decodeToString())
-                var again: Entry? = null
-                var to: List<Listener> = emptyList()
-                synchronized(lock) {
-                    val e = bySub[sub] ?: return sub >= FIRST_SUB
-                    when (m.t) {
-                        "sub.snap" -> {
-                            e.epoch = msg.epoch
-                            e.rev = msg.rev
-                            e.snap = msg
-                            e.patches.clear()
-                            e.patchChars = 0
-                        }
-                        "sub.patch" -> {
-                            if (e.snap == null || msg.epoch != e.epoch || msg.rev != (e.rev ?: -1) + 1) {
-                                // A gap: the store cannot follow; the whole again (the pages wait for it).
-                                again = e
-                                e.epoch = null
-                                e.rev = null
-                                return@synchronized
-                            }
-                            e.rev = msg.rev
-                            e.patches += msg
-                            e.patchChars += msg.body.length
-                            if (e.patches.size > MAX_PATCHES || e.patchChars > e.snap!!.body.length) again = e
-                        }
-                        "sub.end" -> {
-                            byWhat.remove(e.what)
-                            bySub.remove(e.sub)
-                        }
+                when (m.t) {
+                    "sub.snap" -> {
+                        e.asked = false
+                        e.epoch = msg.epoch
+                        e.rev = msg.rev
+                        e.snap = msg
+                        e.patches.clear()
+                        e.patchChars = 0
                     }
-                    to = e.listeners.toList()
+                    "sub.patch" -> {
+                        if (e.asked) return true
+                        if (e.snap == null || msg.epoch != e.epoch || msg.rev != (e.rev ?: -1) + 1) {
+                            // A gap: the store cannot follow; the whole again (the pages wait for it).
+                            sendSub(e)
+                            return true
+                        }
+                        e.rev = msg.rev
+                        e.patches += msg
+                        e.patchChars += msg.body.length
+                    }
+                    "sub.end" -> {
+                        byWhat.remove(e.what)
+                        bySub.remove(e.sub)
+                    }
                 }
-                if (again != null && m.t == "sub.patch" && again!!.epoch == null) {
-                    sendSub(again!!, fresh = true)
-                    return true
-                }
-                to.forEach { it.onMessage(msg) }
-                again?.let { sendSub(it, fresh = true) }
+                e.listeners.forEach { it.onMessage(msg) }
+                // Patches that outweigh their snapshot: the whole again, so a page that comes later gets less.
+                if (m.t == "sub.patch" && (e.patches.size > MAX_PATCHES || e.patchChars > e.snap!!.body.length)) sendSub(e)
                 return true
             }
         }
         return false
     }
 
-    private fun sendSub(e: Entry, fresh: Boolean) {
-        val h = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>()
-        h["t"] = JsonPrimitive("sub")
-        h["sub"] = JsonPrimitive(e.sub)
-        if (!fresh) {
-            e.epoch?.let { h["epoch"] = JsonPrimitive(it) }
-            e.rev?.let { h["rev"] = JsonPrimitive(it) }
-        }
+    /** Asks for [e]'s whole (`sub` without epoch and rev); patches wait for it. */
+    private fun sendSub(e: Entry) {
+        e.asked = true
+        val h = mapOf("t" to JsonPrimitive("sub"), "sub" to JsonPrimitive(e.sub))
         port?.send(JsonObject(h), e.what)
     }
 

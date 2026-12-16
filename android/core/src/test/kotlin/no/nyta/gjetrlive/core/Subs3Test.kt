@@ -1,0 +1,102 @@
+package no.nyta.gjetrlive.core
+
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class Subs3Test {
+    private val what = """{"kind":"session","addr":"t1"}"""
+    private val sent = mutableListOf<Pair<JsonObject, String?>>()
+    private val port = Subs3.Port { h, b -> sent += h to b; true }
+
+    private fun ctl(t: String, sub: Int, epoch: String? = null, rev: Long? = null, body: String = "{}"): Transport3.Control {
+        val h = buildMap {
+            put("t", JsonPrimitive(t))
+            put("sub", JsonPrimitive(sub))
+            epoch?.let { put("epoch", JsonPrimitive(it)) }
+            rev?.let { put("rev", JsonPrimitive(it)) }
+        }
+        return Transport3.Control(0, JsonObject(h), body.encodeToByteArray())
+    }
+
+    private fun Subs3.up() = attach(port) { true }
+
+    @Test
+    fun `a page that comes later gets the snapshot and the patches after it, then what follows`() {
+        val subs = Subs3(TestScope())
+        subs.up()
+        val first = mutableListOf<String>()
+        subs.subscribe(what) { first += "${it.t}:${it.rev}" }
+        assertEquals("sub" to what, sent.single().let { (it.first["t"] as JsonPrimitive).content to it.second })
+        val sub = (sent.single().first["sub"] as JsonPrimitive).content.toInt()
+        subs.onControl(ctl("sub.snap", sub, "e1", 3, """{"turns":[]}"""))
+        subs.onControl(ctl("sub.patch", sub, "e1", 4))
+        val later = mutableListOf<String>()
+        subs.subscribe(what) { later += "${it.t}:${it.rev}" }
+        subs.onControl(ctl("sub.patch", sub, "e1", 5))
+        assertEquals(listOf("sub.snap:3", "sub.patch:4", "sub.patch:5"), first)
+        assertEquals(listOf("sub.snap:3", "sub.patch:4", "sub.patch:5"), later)
+        assertEquals("one sub for both pages", 1, sent.size)
+    }
+
+    @Test
+    fun `a gap asks for the whole once, and patches wait for it`() {
+        val subs = Subs3(TestScope())
+        subs.up()
+        val got = mutableListOf<String>()
+        subs.subscribe(what) { got += "${it.t}:${it.rev}" }
+        val sub = (sent.single().first["sub"] as JsonPrimitive).content.toInt()
+        subs.onControl(ctl("sub.snap", sub, "e1", 1, """{"turns":[]}"""))
+        subs.onControl(ctl("sub.patch", sub, "e1", 3)) // 2 is missing
+        subs.onControl(ctl("sub.patch", sub, "e1", 4))
+        assertEquals("asked again once", 2, sent.size)
+        assertTrue("without epoch or rev", sent[1].first.keys == setOf("t", "sub"))
+        subs.onControl(ctl("sub.snap", sub, "e1", 4, """{"turns":[]}"""))
+        assertEquals(listOf("sub.snap:1", "sub.snap:4"), got)
+    }
+
+    @Test
+    fun `hello names what is held with its epoch and rev, and a link that went leaves a newer one alone`() {
+        val subs = Subs3(TestScope())
+        subs.up()
+        subs.subscribe(what) {}
+        val sub = (sent.single().first["sub"] as JsonPrimitive).content.toInt()
+        subs.onControl(ctl("sub.snap", sub, "e1", 7, "{}"))
+        val other = Subs3.Port { _, _ -> true }
+        var named: List<JsonObject> = emptyList()
+        subs.attach(other) { named = it; true }
+        assertEquals("e1", (named.single()["epoch"] as JsonPrimitive).content)
+        assertEquals(7L, (named.single()["rev"] as JsonPrimitive).content.toLong())
+        subs.detach(port) // the old link's end comes after the new link is up
+        sent.clear()
+        subs.subscribe("""{"kind":"alerts"}""") {}
+        assertTrue("the old port got nothing", sent.isEmpty())
+    }
+
+    @Test
+    fun `the last page gone lets go after 30 s, unless one comes back`() {
+        val scope = TestScope()
+        val subs = Subs3(scope)
+        subs.up()
+        val release = subs.subscribe(what) {}
+        release()
+        scope.advanceTimeBy(Subs3.RELEASE_MS - 1)
+        scope.runCurrent()
+        val back = subs.subscribe(what) {}
+        scope.advanceTimeBy(Subs3.RELEASE_MS * 2)
+        scope.runCurrent()
+        assertEquals(1, sent.size)
+        back()
+        scope.advanceTimeBy(Subs3.RELEASE_MS + 1)
+        scope.runCurrent()
+        assertEquals("unsub", (sent.last().first["t"] as JsonPrimitive).content)
+        assertTrue(subs.held.isEmpty())
+    }
+}

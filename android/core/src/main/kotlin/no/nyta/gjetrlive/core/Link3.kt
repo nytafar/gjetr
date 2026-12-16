@@ -94,12 +94,22 @@ class Link3 internal constructor(
 ) : HostLink {
     companion object {
         const val WORKSPACE_SUB = 1
-        /** Requests a page makes, which CallClient makes too until they move into the pages (#34). */
-        private val PAGE_REQUESTS = setOf(
-            "session.prompt", "session.queue", "session.answer", "session.interrupt", "session.setting", "session.earlier",
-            "session.complete", "session.item", "session.readMarkdown", "term.mark", "term.start", "term.stop",
+        /**
+         * Requests a page makes that CallClient still makes (#34 moves them), and the v1 answer each waits
+         * for: they go as `req`, and the `rep` comes back as that answer (`ack` when none is named).
+         */
+        private val PAGE_REQUESTS = mapOf(
+            "term.mark" to "ack", "term.start" to "term.started", "term.stop" to "ack",
+            "session.answer" to "session.answered", "session.readMarkdown" to "session.markdown",
+            "session.complete" to "session.completions", "session.item" to "session.itemData",
         )
-        private val ANSWER_OF = mapOf("term.start" to "term.started", "session.answer" to "session.answered", "session.readMarkdown" to "session.markdown")
+        /** v1 messages protocol 3 carries as they are (messages.ts `SHELL_FROM_CLIENT`). */
+        private val SHELL = setOf(
+            "call.start", "call.state", "call.end", "call.resume", "line.send", "line.read", "line.history", "line.heard",
+            "sync", "term.looking", "term.attach", "term.detach", "term.decide", "host.setting", "claude.hook", "ui.focus",
+        )
+        /** The most terminal bytes one frame carries (framing.ts `MAX_TERM_DATA`). */
+        private const val MAX_TERM_DATA = 60 * 1024
     }
 
     @Volatile internal var ws: WebSocket? = null
@@ -115,11 +125,15 @@ class Link3 internal constructor(
     override val incoming: Flow<HostMessage> = channel.receiveAsFlow()
     override val binary: Flow<ByteArray> = binaryChannel.receiveAsFlow()
 
+    private val sending = Any()
+
+    /** One control message, in parts when it is long; the parts of two messages never interleave. */
     private fun put(header: JsonObject, body: String?): Boolean {
         val w = ws ?: return false
         val bytes = body?.encodeToByteArray() ?: ByteArray(0)
         return try {
-            Wire3.controlParts(header, bytes).all { w.send(it.toByteString()) }
+            val parts = Wire3.controlParts(header, bytes)
+            synchronized(sending) { parts.all { w.send(it.toByteString()) } }
         } catch (_: WireException) {
             false
         }
@@ -130,15 +144,24 @@ class Link3 internal constructor(
     override suspend fun send(message: ClientMessage) {
         val obj = Protocol.encodeClient(message)
         val t = (obj["t"] as JsonPrimitive).content
+        val reqId = (obj["reqId"] as? JsonPrimitive)?.contentOrNull
         val ok = when {
             message is ClientMessage.Hello -> hello(message)
             message is ClientMessage.WorkspaceSync -> put(head("sub", "sub" to JsonPrimitive(WORKSPACE_SUB)), """{"kind":"workspace"}""")
-            t in PAGE_REQUESTS -> {
-                val reqId = (obj["reqId"] as? JsonPrimitive)?.contentOrNull ?: throw IOException("$t without reqId")
+            t in PAGE_REQUESTS && reqId != null -> {
                 asked[reqId] = t
                 put(head("req", "rid" to JsonPrimitive(reqId)), JsonObject(obj - "v" - "reqId").toString())
             }
-            else -> put(head(t), JsonObject(obj - "v" - "t").takeIf { it.isNotEmpty() }?.toString())
+            t in SHELL -> put(head(t), JsonObject(obj - "v" - "t").takeIf { it.isNotEmpty() }?.toString())
+            else -> {
+                // v1's sessions (session.open and the rest) and term.pending are not carried: the pages
+                // subscribe themselves. A request gets its answer here rather than waiting for a timeout.
+                if (reqId != null) {
+                    v1("error", JsonObject(mapOf("code" to JsonPrimitive("unsupported"), "message" to JsonPrimitive("$t is not carried by protocol 3"), "fatal" to JsonPrimitive(false))), "reqId" to JsonPrimitive(reqId))
+                        ?.let { channel.trySend(it) }
+                }
+                true
+            }
         }
         if (!ok) throw IOException("link closed")
     }
@@ -161,20 +184,30 @@ class Link3 internal constructor(
             })
             put("app", buildJsonObject { put("name", h.app.name); put("version", h.app.version) })
             put("caps", JsonArray(caps.map(::JsonPrimitive)))
-            val held = subs.held()
-            if (held.isNotEmpty()) put("subs", JsonArray(held))
         }
-        val sent = put(head("hello"), body.toString())
-        if (sent) subs.attach { header, b -> put(header, b) }
-        return sent
+        return subs.attach(port) { held ->
+            val withSubs = if (held.isEmpty()) body else JsonObject(body + ("subs" to JsonArray(held)))
+            put(head("hello"), withSubs.toString())
+        }
     }
+
+    private val port = Subs3.Port { header, b -> put(header, b) }
 
     override suspend fun sendBinary(bytes: ByteArray) {
         val w = ws ?: throw IOException("link closed")
-        val out = ByteArray(bytes.size + 1)
-        out[0] = Wire3.T_TERM.toByte()
-        bytes.copyInto(out, 1)
-        if (!w.send(out.toByteString())) throw IOException("link closed")
+        val h = TermFrames.HEADER
+        val pieces = if (bytes.size <= h + MAX_TERM_DATA) listOf(bytes) else {
+            // v1's DATA may be 64 KiB; protocol 3's message is a little smaller: the same frame in pieces.
+            (h until bytes.size step MAX_TERM_DATA).map { at ->
+                bytes.copyOfRange(0, h) + bytes.copyOfRange(at, minOf(bytes.size, at + MAX_TERM_DATA))
+            }
+        }
+        for (p in pieces) {
+            val out = ByteArray(p.size + 1)
+            out[0] = Wire3.T_TERM.toByte()
+            p.copyInto(out, 1)
+            if (!w.send(out.toByteString())) throw IOException("link closed")
+        }
     }
 
     override fun close() {
@@ -248,7 +281,10 @@ class Link3 internal constructor(
                 val body = bodyOf(m)
                 val answer = when {
                     m.code != null -> v1("error", JsonObject(mapOf("code" to JsonPrimitive(m.code), "message" to (body["message"] ?: JsonPrimitive("")), "fatal" to JsonPrimitive(false))), "reqId" to JsonPrimitive(rid))
-                    else -> v1(ANSWER_OF[t] ?: "ack", if (ANSWER_OF[t] != null) body else JsonObject(emptyMap()), "reqId" to JsonPrimitive(rid))
+                    else -> {
+                        val answer = PAGE_REQUESTS[t] ?: "ack"
+                        v1(answer, if (answer == "ack") JsonObject(emptyMap()) else body, "reqId" to JsonPrimitive(rid))
+                    }
                 }
                 answer?.let { channel.trySend(it) }
             }
@@ -280,7 +316,7 @@ class Link3 internal constructor(
     private fun finish() {
         if (closed) return
         closed = true
-        subs.detach()
+        subs.detach(port)
         channel.close()
         binaryChannel.close()
     }

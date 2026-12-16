@@ -40,7 +40,7 @@ class Protocol3CrossTest {
             val up = withTimeout(10_000) { client.state.first { it.link == LinkState.UP && it.workspace != null } }
             println("cross3: host ${up.host}, features ${up.hostFeatures}, ${up.workspace!!.terms.size} terms")
             assertTrue(up.hostFeatures.containsAll(listOf("workspace", "term", "session", "usage")))
-            assertTrue(up.workspace!!.terms.any { it.addr == "t3" })
+            assertTrue(up.workspace.terms.any { it.addr == "t3" })
 
             // A request CallClient makes goes as req and comes back as v1's ack; the workspace patch follows.
             client.markTerm("t5", unread = true)
@@ -56,8 +56,9 @@ class Protocol3CrossTest {
                     if ("hei3" in d.bytes.decodeToString()) echoed.complete("ok")
                 }
             }
-            stream.input("hei3".encodeToByteArray())
-            assertEquals("ok", withTimeout(5_000) { echoed.await() })
+            // 100 KB typed at once: more than one protocol 3 frame carries, so it goes in pieces.
+            stream.input(("x".repeat(100_000) + "hei3").encodeToByteArray())
+            assertEquals("ok", withTimeout(10_000) { echoed.await() })
             reader.cancel()
 
             // The shell's store: the alert set, opened by the shell.
@@ -91,6 +92,35 @@ class Protocol3CrossTest {
             withTimeout(5_000) { client.state.first { it.call?.phase == CallPhase.ACTIVE } }
             client.hangUp()
             assertNull(client.state.value.lastError)
+
+            // What the store holds, and a new link: hello names it. The fake host has no protocol 3 sessions
+            // (fakeSessions.ts plays v1 fixtures), so the alert set stands in: its epoch is the link's, so
+            // the new link sends it once, whole.
+            val got = mutableListOf<String>()
+            val snap = CompletableDeferred<Unit>()
+            val releaseSession = subs.subscribe(Protocol3.WHAT_ALERTS) { m ->
+                synchronized(got) { got += m.t }
+                if (m.t == "sub.snap") snap.complete(Unit)
+            }
+            withTimeout(5_000) { snap.await() }
+            client.close()
+            val client2 = CallClient(
+                connector = OkHttp3Connector(subs), endpoint = endpoint, device = LocalDevice(DeviceKind.PHONE, "cross3"),
+                mediaFactory = { FakeMediaPeer() }, scope = scope,
+                app = AppInfo("gjetr-live-cross", "0"), features = listOf(Feature.WORKSPACE, Feature.SESSION),
+            )
+            try {
+                withTimeout(10_000) { client2.state.first { it.link == LinkState.UP && it.workspace != null } }
+                kotlinx.coroutines.delay(500)
+                println("cross3: alerts after resume ${synchronized(got) { got.toList() }}")
+                assertEquals(listOf("sub.snap", "sub.snap"), synchronized(got) { got.filter { it == "sub.snap" || it == "sub.end" } })
+                assertEquals(setOf(Protocol3.WHAT_ALERTS), subs.held)
+                // The page's request on the new link.
+                assertNull(subs.request("""{"t":"term.mark","addr":"t5","pinned":false}""").code)
+            } finally {
+                releaseSession()
+                client2.close()
+            }
         } finally {
             client.close()
             scope.cancel()
