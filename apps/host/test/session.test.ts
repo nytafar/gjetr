@@ -50,7 +50,8 @@ function fakeServer(version = '0.174.0') {
 	/** A closing socket: sends are refused, though the end has not come yet. */
 	const link = { refuse: false, opens: 0, closes: 0 };
 	const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
-	const turn = { id: 'tu1', status: 'completed', startedAt: 1_700_000_000, items: [{ type: 'userMessage', id: 'u1', content: [{ type: 'text', text: 'hello' }] }, { type: 'agentMessage', id: 'a1', text: 'hi there', phase: 'final' }] };
+	/** What thread/resume answers, newest first (`initialTurnsPage.data`); a test may change it. */
+	const turns: unknown[] = [{ id: 'tu1', status: 'completed', startedAt: 1_700_000_000, items: [{ type: 'userMessage', id: 'u1', content: [{ type: 'text', text: 'hello' }] }, { type: 'agentMessage', id: 'a1', text: 'hi there', phase: 'final' }] }];
 	const open = async (): Promise<MessageChannel> => (link.opens++, {
 		send(text) {
 			if (link.refuse) return false;
@@ -60,7 +61,7 @@ function fakeServer(version = '0.174.0') {
 			calls.push({ method: m.method, params: m.params ?? {} });
 			let result: unknown = {};
 			if (m.method === 'initialize') result = { userAgent: `codex/${version}` };
-			if (m.method === 'thread/resume') result = { thread: { id: 'th', turns: [], cwd: '/w', cliVersion: version, status: { type: 'idle' } }, initialTurnsPage: { data: [turn], nextCursor: null }, approvalPolicy: 'on-request', sandbox: { type: 'workspaceWrite' }, approvalsReviewer: 'user', model: 'gpt-x', reasoningEffort: 'medium' };
+			if (m.method === 'thread/resume') result = { thread: { id: 'th', turns: [], cwd: '/w', cliVersion: version, status: { type: 'idle' } }, initialTurnsPage: { data: [...turns], nextCursor: null }, approvalPolicy: 'on-request', sandbox: { type: 'workspaceWrite' }, approvalsReviewer: 'user', model: 'gpt-x', reasoningEffort: 'medium' };
 			if (m.method === 'model/list') result = { data: [{ model: 'gpt-x', displayName: 'GPT X', supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'medium' }] }] };
 			queueMicrotask(() => toClient?.(JSON.stringify({ id: m.id, result })));
 		},
@@ -75,7 +76,7 @@ function fakeServer(version = '0.174.0') {
 		},
 	});
 	return {
-		open, replies, calls, link,
+		open, replies, calls, link, turns,
 		push: (msg: unknown) => toClient?.(JSON.stringify(msg)),
 		/** The App Server link falls; the thread reconnects after RECONNECT_MS[0]. */
 		drop: () => {
@@ -85,7 +86,7 @@ function fakeServer(version = '0.174.0') {
 	};
 }
 
-async function setup(terms: unknown[], o: { file?: string[]; version?: string; readMs?: number; documents?: Record<string, string>; accounts?: SessionAccounts; queueDir?: string; log?: (level: 'info' | 'warn', msg: string) => void } = {}) {
+async function setup(terms: unknown[], o: { file?: string[]; version?: string; readMs?: number; documents?: Record<string, string>; accounts?: SessionAccounts; queueDir?: string; log?: (level: 'info' | 'warn', msg: string) => void; managed?: (w: { herdr: HerdrState; server: ReturnType<typeof fakeServer> }) => Partial<ManagedCodex> } = {}) {
 	const clock = fakeClock(Date.parse('2026-12-12T12:00:00Z'));
 	const herdr = new HerdrState();
 	herdr.apply({ kind: 'snapshot', seq: 1, terminals: terms });
@@ -117,7 +118,7 @@ async function setup(terms: unknown[], o: { file?: string[]; version?: string; r
 	const svc = createSessionService({
 		herdr, request, clock, hostId: 'h',
 		connectCodex: () => connectAppServer(server.open, { client: { name: 't', version: '0' }, clock, unhandled: 'leave' }),
-		managed: {} as ManagedCodex,
+		managed: (o.managed?.({ herdr, server }) ?? {}) as ManagedCodex,
 		settings: { get: () => ({ requireTap, parkAfterSec: 15 }), set: (v) => void (requireTap = v.requireTap ?? requireTap) },
 		...(o.accounts ? { accounts: o.accounts } : {}),
 		...(o.queueDir ? { queueDir: o.queueDir } : {}),
@@ -357,6 +358,104 @@ describe('SessionService: managed Codex', () => {
 		await t.step();
 		await t.step();
 		expect(t.server.calls.find((c) => c.method === 'turn/start')?.params).toMatchObject({ threadId: 'th', clientUserMessageId: 'gjetr:h:pq1', input: [{ type: 'text', text: 'then this' }] });
+	});
+
+	// A Codex started from the phone's New agent: its server terminal (t1) is the line until the first
+	// prompt; ManagedCodex.first starts the thread, labels the server with it and starts the TUI (t2),
+	// which carries the line from then on (790749d). The phone opens the session on t1, then on t2.
+	describe('a fresh one, from its server terminal to its TUI at the first turn', () => {
+		const fresh = 'f2f2f2f2-0000-4000-8000-000000000002';
+		const serverLabels = { 'gjetr.codex': fresh, 'gjetr.codex.role': 'server', 'gjetr.codex.sock': '/s/f2.1.sock', 'gjetr.codex.bin': '/bin/codex', 'gjetr.codex.gen': '1', 'gjetr.codex.scope': 'cwd:/w' };
+		const firstTurn = (clientId: string) => ({
+			id: 'tu1', status: 'inProgress', startedAt: 1_700_000_000,
+			items: [{ type: 'userMessage', id: 'u1', clientId, content: [{ type: 'text', text: 'build it' }] }, { type: 'agentMessage', id: 'a1', text: 'On it.', phase: 'commentary' }],
+		});
+		/**
+		 * ManagedCodex.first as it runs: turn/start, the thread label on the server (the commit point), the TUI.
+		 * `labelLate`: hc's label event comes only after it answered, when the test calls `commit`.
+		 */
+		function managed(labelLate = false) {
+			const firsts: string[] = [];
+			let commit = () => {};
+			const make = ({ herdr, server }: { herdr: HerdrState; server: ReturnType<typeof fakeServer> }): Partial<ManagedCodex> => ({
+				async first(_b, _text, clientId) {
+					firsts.push(clientId);
+					server.turns.splice(0, server.turns.length, firstTurn(clientId));
+					commit = () => {
+						herdr.apply({ kind: 'event', event: { type: 'labels', terminal: 't1', data: { labels: { ...serverLabels, 'gjetr.codex.thread': 'th' } } } as never });
+						herdr.apply({ kind: 'event', event: { type: 'created', terminal: 't2', data: term('t2', { argv: ['codex'], status: { app: 'codex', state: 'working' }, labels: { 'gjetr.codex': fresh, 'gjetr.codex.role': 'tui', 'gjetr.codex.thread': 'th', 'gjetr.codex.gen': '1', 'gjetr.codex.server': 't1' } }) } as never });
+					};
+					if (!labelLate) commit();
+					return { threadId: 'th', tui: 't2' };
+				},
+			});
+			return { firsts, make, commit: () => commit() };
+		}
+
+		async function started(labelLate = false) {
+			const m = managed(labelLate);
+			const t = await setup([term('t1', { labels: serverLabels })], { queueDir: mkdtempSync(join(tmpdir(), 'gjetr-queue-')), managed: m.make });
+			const phone = t.link('phone');
+			await phone.send({ t: 'session.open', reqId: 'o1', addr: 't1' });
+			const draft = phone.of('session.snapshot').at(-1)!;
+			expect(draft).toMatchObject({ sessionKey: `codex:${fresh}:new`, addr: 't1', turns: [] });
+			await phone.send({ t: 'session.prompt', reqId: 'p1', sessionKey: draft.sessionKey, promptId: 'pr1', text: 'build it', when: 'now' });
+			await t.step();
+			expect(m.firsts).toEqual(['gjetr:h:pr1']);
+			expect(phone.of('ack').map((a) => a.reqId)).toContain('p1');
+			if (labelLate) {
+				expect(phone.held().rows).toMatchObject([{ promptId: 'pr1', state: 'sent' }]);
+				m.commit();
+			}
+			await t.step();
+			await t.step();
+			return { t, phone, key: `codex:${fresh}:th` };
+		}
+
+		it('the link follows it: the thread replaces the draft, the TUI carries it, and the first prompt lands', async () => {
+			const { t, phone, key } = await started();
+			const moved = phone.of('session.snapshot').find((s) => s.replaces === `codex:${fresh}:new`);
+			expect(moved).toMatchObject({ sessionKey: key });
+			// The phone follows the line to the TUI and opens it there: the same session.
+			await phone.send({ t: 'session.open', reqId: 'o2', addr: 't2' });
+			expect(phone.of('session.snapshot').at(-1)).toMatchObject({ reqId: 'o2', sessionKey: key, addr: 't2' });
+			await t.step();
+			let h = phone.held();
+			expect(h.turns.map((x) => [x.prompt?.text, x.items.map((i) => i.t)])).toEqual([['build it', ['text']]]);
+			// The first prompt's row leaves `sending`: it landed in the turn, so it is gone.
+			expect(h.rows).toEqual([]);
+
+			// The turn goes on: a command waits on an approval, and the link gets the card.
+			t.server.push({ method: 'item/started', params: { threadId: 'th', turnId: 'tu1', item: { type: 'commandExecution', id: 'c1', command: 'npm test', status: 'inProgress' } } });
+			t.server.push({ id: 7, method: 'item/commandExecution/requestApproval', params: { threadId: 'th', turnId: 'tu1', itemId: 'c1', command: 'npm test', cwd: '/w', availableDecisions: ['accept', 'cancel'] } });
+			await t.step();
+			h = phone.held();
+			expect(h.pending).toMatchObject({ kind: 'codex-command', id: `${fresh}:1:7`, state: 'open' });
+
+			// A prompt queued meanwhile is held on the host, and a row action on it is taken.
+			await phone.send({ t: 'session.prompt', reqId: 'q1', sessionKey: key, promptId: 'pq1', text: 'then this', when: 'queue' });
+			expect(phone.of('ack').map((a) => a.reqId)).toContain('q1');
+			expect(phone.held().rows).toMatchObject([{ promptId: 'pq1', state: 'queued' }]);
+			await phone.send({ t: 'session.queue', reqId: 'q2', sessionKey: key, promptId: 'pq1', action: 'discard' });
+			expect(phone.of('ack').map((a) => a.reqId)).toContain('q2');
+			expect(phone.of('error')).toEqual([]);
+
+			// The turn ends: the link hears it.
+			t.server.push({ method: 'serverRequest/resolved', params: { threadId: 'th', requestId: 7 } });
+			t.server.push({ method: 'turn/completed', params: { threadId: 'th', turn: { id: 'tu1', status: 'completed', items: [], startedAt: 1_700_000_000, completedAt: 1_700_000_050 } } });
+			await t.step();
+			h = phone.held();
+			expect(h.pending).toBeNull();
+			expect(h.turns.at(-1)?.live).toBe(false);
+			expect(h.rows).toEqual([]);
+		});
+
+		it('a row already sent when hc\'s label comes moves along and lands', async () => {
+			const { t, phone, key } = await started(true);
+			expect(phone.of('session.snapshot').find((s) => s.replaces === `codex:${fresh}:new`)).toMatchObject({ sessionKey: key });
+			await t.step();
+			expect(phone.held().rows).toEqual([]);
+		});
 	});
 });
 

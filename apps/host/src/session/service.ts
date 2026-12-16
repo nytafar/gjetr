@@ -176,6 +176,11 @@ interface Sess {
 	codexSent: CodexSent;
 	models?: CodexModels;
 	removed: Set<string>;
+	/**
+	 * The session this one became (a draft's thread, a rotation), once dropped: a call that awaited across
+	 * the move (a first prompt starts the thread it moves to) finishes its rows there.
+	 */
+	movedTo?: Sess;
 }
 
 interface LinkState {
@@ -305,15 +310,16 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 				const when = options.held ? 'now' : working(s) ? 'steer' : 'now';
 				addRow(s, row.promptId, row.text, row.by ?? 'queue');
 				const r = await sendPrompt(s, row.text, row.promptId, when);
-				if (r.state === 'sent') return setRow(s, row.promptId, { state: 'sent' });
+				const now = current(s);
+				if (r.state === 'sent') return setRow(now, row.promptId, { state: 'sent' });
 				// Not sent, or not known to be: the queue keeps the row and says which.
-				s.rows = s.rows.filter((x) => x.promptId !== row.promptId);
-				schedule(s);
+				now.rows = now.rows.filter((x) => x.promptId !== row.promptId);
+				schedule(now);
 				if (r.state === 'unconfirmed') throw new PromptUnconfirmed('The agent has not confirmed it got this prompt.', row.promptId);
 				if (options.held && (r.code === 'busy' || r.code === 'blocked' || /status[_ ]mismatch/i.test(r.error ?? ''))) throw new PromptHeldBack(r.error ?? 'The agent is not ready.');
 				throw new Error(r.error ?? 'Not sent.');
 			} finally {
-				giveBack(s);
+				giveBack(current(s));
 			}
 		},
 		delivered(agent, row) {
@@ -347,6 +353,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		const sess = s;
 		const changed = (c: { type: string }) => {
 			if (c.type === 'replaced') {
+				// Rows that landed in what was read go before the snapshot shows them twice.
+				landRows(sess);
 				sess.sent.clear();
 				sess.sentTurns.clear();
 				// Every link gets the whole session again, at the next rev.
@@ -425,6 +433,13 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			if (terminalOf(s)?.status?.state === 'blocked') return release(s);
 			drop(s);
 		});
+	}
+
+	/** The session `s` is now: itself, or the one it moved to while a call awaited. */
+	function current(s: Sess): Sess {
+		let c = s;
+		while (sessions.get(c.key) !== c && c.movedTo) c = c.movedTo;
+		return c;
 	}
 
 	function drop(s: Sess): void {
@@ -781,16 +796,25 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			// The key changed (rotation) or the source is gone.
 			const draftToThread = s.target.via === 'draft' && now.via === 'thread';
 			const sameAgent = now.via !== 'none' && (now.via === 'transcript') === (s.target.via === 'transcript');
+			const follows = now.via !== 'none' && (s.target.via === 'transcript' ? sameAgent : draftToThread);
+			// The same agent in its next session: its links and its rows go there. A row still `sending` (the
+			// first prompt, whose send starts the thread) is finished there by the call that sent it.
+			const next = follows && (s.links.size || s.rows.length) ? ensure(now.key, now) : null;
+			if (next) {
+				next.linger?.();
+				next.linger = null;
+				const moved = s.rows.filter((r) => !next.rows.some((x) => x.promptId === r.promptId));
+				next.rows = [...next.rows, ...moved];
+				// A row already sent keeps its time to land.
+				for (const r of moved) if (r.state === 'sent' || r.state === 'unconfirmed') setRow(next, r.promptId, { state: r.state });
+				s.movedTo = next;
+			}
 			for (const ls of [...s.links]) {
 				ls.open.delete(s.key);
 				s.links.delete(ls);
-				if (now.via !== 'none' && (s.target.via === 'transcript' ? sameAgent : draftToThread)) {
-					const next = ensure(now.key, now);
+				if (next) {
 					next.links.add(ls);
 					ls.open.add(next.key);
-					next.linger?.();
-					next.linger = null;
-					next.rows = [...next.rows, ...s.rows.filter((r) => !next.rows.some((x) => x.promptId === r.promptId))];
 					ls.link.send(snapshot(next, undefined, 20, s.key));
 				} else {
 					const reason = now.via === 'none' ? (d.herdr.terminal(s.target.addr)?.state === 'live' ? 'no-session' : 'exited') : 'switched';
@@ -798,6 +822,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 				}
 			}
 			drop(s);
+			if (next && !next.links.size) release(next);
 		}
 		// Blocked agents with a session view keep their source open for the notification (4.8).
 		for (const addr of touched) {
@@ -950,12 +975,14 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		}
 		addRow(s, m.promptId, m.text, by);
 		const r = await sendPrompt(s, m.text, m.promptId, m.when);
+		// A draft's first prompt starts its thread: the row is in the thread's session by now.
+		const now = current(s);
 		if (r.state === 'refused') {
-			s.rows = s.rows.filter((x) => x.promptId !== m.promptId);
-			schedule(s);
+			now.rows = now.rows.filter((x) => x.promptId !== m.promptId);
+			schedule(now);
 			return err(ls, m.reqId, r.code ?? 'unavailable', r.error ?? 'Not sent.');
 		}
-		setRow(s, m.promptId, { state: r.state === 'unconfirmed' ? 'unconfirmed' : 'sent' });
+		setRow(now, m.promptId, { state: r.state === 'unconfirmed' ? 'unconfirmed' : 'sent' });
 		ls.link.send({ t: 'ack', reqId: m.reqId });
 	}
 
@@ -986,7 +1013,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		if (row.cut) return err(ls, m.reqId, 'unsupported', 'Too long to send again from here.');
 		const r = await sendPrompt(s, row.text, m.promptId, working(s) ? 'steer' : 'now');
 		if (r.state === 'refused') return err(ls, m.reqId, r.code ?? 'unavailable', r.error ?? 'Not sent.');
-		setRow(s, m.promptId, { state: r.state === 'unconfirmed' ? 'unconfirmed' : 'sent' });
+		setRow(current(s), m.promptId, { state: r.state === 'unconfirmed' ? 'unconfirmed' : 'sent' });
 		ls.link.send({ t: 'ack', reqId: m.reqId });
 	}
 
@@ -1313,11 +1340,14 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 					const promptId = `${origin}-${d.clock.now().toString(36)}-${++promptSeq}`;
 					addRow(s, promptId, text, origin === 'voice' ? 'talt' : 'CoS');
 					const r = await sendPrompt(s, text, promptId, working(s) ? 'steer' : 'now');
-					if (r.state === 'refused') s.rows = s.rows.filter((x) => x.promptId !== promptId);
-					else setRow(s, promptId, { state: r.state === 'unconfirmed' ? 'unconfirmed' : 'sent' });
+					const now = current(s);
+					if (r.state === 'refused') {
+						now.rows = now.rows.filter((x) => x.promptId !== promptId);
+						schedule(now);
+					} else setRow(now, promptId, { state: r.state === 'unconfirmed' ? 'unconfirmed' : 'sent' });
 					return r;
 				} finally {
-					giveBack(s);
+					giveBack(current(s));
 				}
 			},
 			answer(addr, requestId, a, origin, opts) {

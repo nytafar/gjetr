@@ -78,6 +78,55 @@ class SessionsClientTest {
     }
 
     @Test
+    fun `one session under two terminals - both follow it, and the host keeps it open until the last goes`() = runTest {
+        val r = rig()
+        // A Codex started from the phone opens on its server terminal; at its first turn the middle follows
+        // the line to its TUI, which the host answers with the same session.
+        val onServer = async { r.client.sessions.open("t5") }
+        runCurrent()
+        val server = onServer.await()
+        r.conn.deliver(snap("id1"))
+        runCurrent()
+        val onTui = async { r.client.sessions.open("t6") }
+        runCurrent()
+        val tui = onTui.await()
+        r.conn.deliver(snap("id2"))
+        runCurrent()
+        server.release()
+        runCurrent()
+
+        // The session goes on: the view in the middle gets every patch and the request with it.
+        r.conn.deliver(HostMessage.SessionPatch("codex:b:th", 2, turns = listOf(TurnPatch.Full(turn("u2", 2)))))
+        runCurrent()
+        assertEquals(listOf("u1", "u2"), tui.state.value.view!!.turns.map { it.id })
+        assertEquals(2, tui.state.value.view!!.rev)
+
+        // The server's handle lingers out, and a peek at it comes and goes: the host keeps the session open.
+        r.conn.sent.clear()
+        advanceTimeBy(Sessions.LINGER_MS + 1)
+        runCurrent()
+        val peek = async { r.client.sessions.peek("t5") }
+        runCurrent()
+        val peekId = (r.conn.sent.last() as ClientMessage.SessionOpen).reqId
+        r.conn.deliver(snap(peekId, rev = 2))
+        runCurrent()
+        peek.await()
+        runCurrent()
+        assertEquals(emptyList<ClientMessage>(), r.conn.sent.filterIsInstance<ClientMessage.SessionClose>())
+        r.conn.deliver(HostMessage.SessionPatch("codex:b:th", 3, turns = listOf(TurnPatch.Full(turn("u3", 3)))))
+        runCurrent()
+        assertEquals(listOf("u1", "u2", "u3"), tui.state.value.view!!.turns.map { it.id })
+
+        // A switch reaches it too; once the last view of it goes, the host is told.
+        r.conn.deliver(HostMessage.SessionClosed("codex:b:th", ClosedReason.SWITCHED))
+        runCurrent()
+        assertEquals(SessionPhase.Closed(ClosedReason.SWITCHED), tui.state.value.phase)
+        tui.release(linger = false)
+        runCurrent()
+        assertEquals(listOf<ClientMessage>(ClientMessage.SessionClose("codex:b:th")), r.conn.sent.filterIsInstance<ClientMessage.SessionClose>())
+    }
+
+    @Test
     fun `a snapshot for a session closed here before it came is closed on the host`() = runTest {
         val r = rig()
         val s = async { r.client.sessions.open("t7") }

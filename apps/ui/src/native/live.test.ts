@@ -163,6 +163,23 @@ describe('LiveSession', () => {
 		expect(model.answeredByProtocol).toBe(true);
 	});
 
+	it('follows a managed Codex from its draft to its thread: the snapshot that replaces the draft re-keys the view, and the turn fills in', () => {
+		const { app, model, changes, open, script } = setup('codex-first-message', 'idle');
+		expect(model.state.turns).toEqual([]);
+		const [row, moved, answered] = frames(script, 'session.prompt', { rev: open.rev, key: open.sessionKey }).map((f) => JSON.parse(JSON.stringify(f).replaceAll('$text', 'build it').replaceAll('$promptId', 'pr1')) as typeof f);
+		app.send({ v: 1, t: 'frame', msg: row! });
+		expect(moved).toMatchObject({ t: 'session.snapshot', replaces: open.sessionKey });
+		app.send({ v: 1, t: 'frame', msg: moved! });
+		expect(changes.at(-1)).toMatchObject({ reset: true });
+		expect(model.state.turns.map((t) => [t.prompt, t.entries.length])).toEqual([['build it', 0]]);
+		expect(model.agentStatus).toBe('working');
+		// The patch after it is on the thread's key: applied, not a resync.
+		app.send({ v: 1, t: 'frame', msg: answered! });
+		expect(app.posted.some((m) => m.t === 'resync')).toBe(false);
+		expect(model.state.turns.map((t) => [t.prompt, t.entries.map((e) => e.kind)])).toEqual([['build it', ['text']]]);
+		expect(model.agentStatus).toBe('idle');
+	});
+
 	it('asks the app again on a rev hole', () => {
 		const { app, open } = setup('claude-working');
 		app.send({ v: 1, t: 'frame', msg: { v: 1, t: 'session.patch', sessionKey: open.sessionKey, rev: open.rev + 5 } });
