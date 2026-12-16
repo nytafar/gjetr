@@ -3,7 +3,7 @@
 // plain geometry, not a vendor's logo.
 import {
 	ArrowBigUp, ArrowDown, ArrowLeft, ArrowLeftToLine, ArrowRight, ArrowRightToLine, ArrowUp, AudioLines, Bell, BellOff,
-	Bot, Check, ChevronDown, ChevronRight, CircleHelp, CornerDownLeft, CornerDownRight, Ellipsis, FlaskConical, Keyboard,
+	Bot, Check, ChevronDown, ChevronRight, ChevronUp, FileText, Gauge, CircleHelp, CornerDownLeft, CornerDownRight, Ellipsis, FlaskConical, Keyboard,
 	Link, List, MessageSquareText, Mic, MicOff, Minus, Monitor, Moon, Move, Palette, Pause, Phone, PhoneOff, Pin, PinOff, Play, Plus, Server, Settings,
 	ShieldAlert, SquareTerminal, Sun, Terminal, TriangleAlert, Volume2, WifiOff, X,
 } from 'lucide';
@@ -11,7 +11,7 @@ import {
 const LINE = {
 	'arrow-big-up': ArrowBigUp, 'arrow-down': ArrowDown, 'arrow-left': ArrowLeft, 'arrow-left-to-line': ArrowLeftToLine,
 	'arrow-right': ArrowRight, 'arrow-right-to-line': ArrowRightToLine, 'arrow-up': ArrowUp, 'audio-lines': AudioLines,
-	bell: Bell, 'bell-off': BellOff, bot: Bot, check: Check, 'chevron-down': ChevronDown, 'chevron-right': ChevronRight,
+	bell: Bell, 'bell-off': BellOff, bot: Bot, check: Check, 'chevron-down': ChevronDown, 'chevron-right': ChevronRight, 'chevron-up': ChevronUp, 'file-text': FileText, gauge: Gauge,
 	'circle-help': CircleHelp, 'corner-down-left': CornerDownLeft, 'corner-down-right': CornerDownRight, ellipsis: Ellipsis,
 	'flask-conical': FlaskConical, keyboard: Keyboard, link: Link, list: List, 'message-square-text': MessageSquareText, mic: Mic,
 	'mic-off': MicOff, minus: Minus, monitor: Monitor, moon: Moon, move: Move, palette: Palette, pause: Pause, phone: Phone,

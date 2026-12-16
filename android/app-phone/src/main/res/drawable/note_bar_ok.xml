@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A usage bar in the permanent notification, under 75 %: the track, the spent part and the pace tick (the secondary
+     progress). One drawable per colour: a notification is drawn on Android 11 too, where a tint cannot be set. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background">
+        <shape android:shape="rectangle"><corners android:radius="99dp" /><solid android:color="@color/note_track" /></shape>
+    </item>
+    <item android:id="@android:id/progress">
+        <scale android:scaleWidth="100%" android:scaleGravity="start">
+            <shape android:shape="rectangle"><corners android:radius="99dp" /><solid android:color="@color/note_muted" /></shape>
+        </scale>
+    </item>
+    <item android:id="@android:id/secondaryProgress">
+        <scale android:scaleWidth="100%" android:scaleGravity="start">
+            <layer-list>
+                <item android:gravity="end" android:width="2dp"><shape android:shape="rectangle"><solid android:color="@color/note_ink" /></shape></item>
+            </layer-list>
+        </scale>
+    </item>
+</layer-list>

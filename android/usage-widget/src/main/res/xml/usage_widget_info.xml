@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The usage widget in the picker. One widget: the size it is given decides what it shows, from 2 × 1 to 4 × 4
+     cells; it is placed at 4 × 3, where three accounts fit with both windows. Its setup (UsageWidgetSetup) opens on a long press and is optional at placing. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:targetApi="s"
+    android:description="@string/usage_widget_description"
+    android:minWidth="250dp"
+    android:minHeight="180dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="40dp"
+    android:maxResizeWidth="600dp"
+    android:maxResizeHeight="460dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="3"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable|configuration_optional"
+    android:configure="no.nyta.gjetrlive.widget.UsageWidgetSetup"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:previewLayout="@layout/usage_widget_preview"
+    android:updatePeriodMillis="0" />

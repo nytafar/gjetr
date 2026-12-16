@@ -24,7 +24,9 @@ enum class Feature {
     @SerialName("ui") UI,
     /** Design 06: this client can be parked (`call.parked` … `call.resumed`). */
     @SerialName("park") PARK,
-    @SerialName("session-markdown") SESSION_MARKDOWN;
+    @SerialName("session-markdown") SESSION_MARKDOWN,
+    /** Design 10: the host sends `usage`, every account's usage (UsageShelf keeps it). */
+    @SerialName("usage") USAGE;
 
     val wire: String get() = serializer().descriptor.getElementName(ordinal)
 }
@@ -93,6 +95,8 @@ data class Term(
     /** The waiting request in short, while the agent is blocked (spec 05, 4.8). */
     val request: TermRequest? = null,
     val size: TermSize? = null,
+    /** Design 10: the account this agent runs on (an id in `usage.accounts`), on the host's own machine when known. */
+    val account: String? = null,
 ) {
     init {
         requireId("addr", addr)

@@ -1078,6 +1078,14 @@ sealed interface HostMessage {
         init { requireId("reqId", reqId) }
     }
 
+    /** Design 10 (feature usage): every account's usage, the whole state. Right after `welcome` and on change. */
+    @Serializable @SerialName("usage")
+    data class Usage(val at: String, val accounts: List<UsageAccount>, val problems: List<UsageProblem>? = null) : HostMessage {
+        init { body }
+
+        val body: UsageBody get() = UsageBody(at, accounts, problems)
+    }
+
     /** Phase 3: the voice asks the phone to show something; ignored unless [rev] is the phone's latest. */
     @Serializable @SerialName("ui.navigate")
     data class UiNavigate(

@@ -109,6 +109,8 @@ class CallClient(
     private val newId: () -> String = { UUID.randomUUID().toString() },
     /** What `hello` asks for (spec 04, 4.1). The watch asks for nothing, and its hello is unchanged. */
     private val features: List<Feature> = emptyList(),
+    /** Where `usage` goes (design 10, 1.7) when this link asks for [Feature.USAGE]. The state holds no copy of it. */
+    private val usage: UsageShelf? = null,
 ) {
     companion object {
         val RECONNECT_DELAYS_MS = listOf(1_000L, 2_000L, 5_000L)
@@ -374,6 +376,7 @@ class CallClient(
             is HostMessage.SessionMarkdown -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.SessionSnapshot, is HostMessage.SessionPatch, is HostMessage.SessionClosed -> sessions.onMessage(m)
             is HostMessage.HostSettings -> set { copy(requireTap = m.requireTap, parkAfterSec = m.parkAfterSec) }
+            is HostMessage.Usage -> state.value.host?.let { usage?.accept(it, m.body) }
             is HostMessage.CallParked -> {
                 val call = state.value.call
                 if (call == null || call.callId != m.callId || (call.phase != CallPhase.ACTIVE && call.phase != CallPhase.CONNECTING)) return

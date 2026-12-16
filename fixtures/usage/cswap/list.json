@@ -1,0 +1,88 @@
+{
+ "schemaVersion": 1,
+ "activeAccountNumber": 2,
+ "accounts": [
+  {
+   "number": 1,
+   "email": "first-login",
+   "organizationName": "First Org",
+   "organizationUuid": "00000000-0000-4000-8000-0000000000a1",
+   "isOrganization": true,
+   "active": false,
+   "usageStatus": "relogin_required",
+   "usage": null,
+   "loginExpiresAt": "2027-01-01T22:42:45Z",
+   "lastGoodUsage": {
+    "fiveHour": { "pct": 25.0, "resetsAt": "2026-12-10T22:00:00.779646+00:00", "countdown": "0m", "clock": "Dec 10 23:00" },
+    "sevenDay": { "pct": 58.0, "resetsAt": "2026-12-12T13:00:00.779667+00:00", "countdown": "0m", "clock": "Dec 12 14:00", "expectedPct": 76.5, "aheadOfPace": false, "projectedExhaustionAt": "2026-12-14T18:34:25Z", "willLastToReset": true },
+    "scoped": [
+     { "pct": 32.0, "resetsAt": "2026-12-12T13:00:00.779897+00:00", "countdown": "0m", "clock": "Dec 12 14:00", "expectedPct": 76.5, "aheadOfPace": false, "projectedExhaustionAt": "2026-12-22T06:36:08Z", "willLastToReset": true, "name": "Fable" }
+    ]
+   },
+   "lastGoodFetchedAt": "2026-12-10T21:30:46Z",
+   "lastGoodAgeSeconds": 428945.8
+  },
+  {
+   "number": 2,
+   "email": "second-login",
+   "organizationName": "Team",
+   "organizationUuid": "00000000-0000-4000-8000-0000000000a2",
+   "isOrganization": true,
+   "active": true,
+   "usageStatus": "ok",
+   "usage": {
+    "fiveHour": { "pct": 16.0, "resetsAt": "2026-12-15T21:59:59.993009+00:00", "countdown": "1h 20m", "clock": "22:59" },
+    "sevenDay": { "pct": 19.0, "resetsAt": "2026-12-19T02:59:59.993031+00:00", "countdown": "3d 6h", "clock": "Dec 19 03:59", "expectedPct": 53.4, "aheadOfPace": false, "projectedExhaustionAt": "2026-12-31T18:55:06Z", "willLastToReset": true },
+    "scoped": [
+     { "pct": 21.0, "resetsAt": "2026-12-19T02:59:59.993263+00:00", "countdown": "3d 6h", "clock": "Dec 19 03:59", "expectedPct": 53.4, "aheadOfPace": false, "projectedExhaustionAt": "2026-12-29T21:58:26Z", "willLastToReset": true, "name": "Fable" }
+    ]
+   },
+   "alias": "work",
+   "loginExpiresAt": "2026-12-31T16:37:26Z",
+   "plan": { "label": "Team", "tier": "default_claude_max_5x", "organizationType": "claude_team", "billingType": "stripe_subscription", "subscriptionStatus": "active", "expired": false, "fetchedAt": "2026-12-15T18:41:18Z" },
+   "usageFetchedAt": "2026-12-15T20:39:52Z",
+   "usageAgeSeconds": 0.0
+  },
+  {
+   "number": 3,
+   "email": "third-login",
+   "organizationName": "",
+   "organizationUuid": "",
+   "isOrganization": false,
+   "active": false,
+   "usageStatus": "ok",
+   "usage": {
+    "fiveHour": { "pct": 100.0, "resetsAt": "2026-12-15T22:00:00+00:00", "countdown": "1h", "clock": "23:00" },
+    "sevenDay": { "pct": 40.0, "resetsAt": "2026-12-18T10:00:00+00:00", "countdown": "3d", "clock": "Dec 18 11:00" },
+    "spend": { "used": 12.5, "limit": 50.0, "pct": 25.0, "currency": "USD", "resetsAt": "2027-01-01T00:00:00+00:00" }
+   },
+   "alias": "private",
+   "plan": { "label": "Pro", "tier": "default_claude_pro", "expired": false, "fetchedAt": "2026-12-15T18:41:18Z" },
+   "usableAt": "2026-12-15T22:00:00Z",
+   "usageFetchedAt": "2026-12-15T20:30:00Z",
+   "usageAgeSeconds": 600.0
+  },
+  {
+   "number": 4,
+   "email": "fourth-login",
+   "organizationName": "Other",
+   "organizationUuid": "00000000-0000-4000-8000-0000000000a4",
+   "isOrganization": true,
+   "active": false,
+   "usageStatus": "unavailable",
+   "usage": null,
+   "usageError": "http-429",
+   "usageRetryAt": "2026-12-15T21:10:00Z"
+  },
+  {
+   "number": 5,
+   "email": "fifth-login",
+   "organizationName": "Keys",
+   "organizationUuid": "00000000-0000-4000-8000-0000000000a5",
+   "isOrganization": true,
+   "active": false,
+   "usageStatus": "api_key",
+   "usage": null
+  }
+ ]
+}

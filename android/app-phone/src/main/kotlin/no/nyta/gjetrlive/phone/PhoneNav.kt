@@ -44,6 +44,7 @@ import no.nyta.gjetrlive.core.ClientState
 import no.nyta.gjetrlive.core.LineInfo
 import no.nyta.gjetrlive.phone.frame.NewScaffold
 import no.nyta.gjetrlive.phone.frame.WebSettingsScreen
+import no.nyta.gjetrlive.phone.frame.WebUsageScreen
 import no.nyta.gjetrlive.phone.hybrid.HybridPreviewScreen
 
 object Screens {
@@ -54,6 +55,8 @@ object Screens {
     const val HYBRID = "hybrid"
     /** The Classic settings screen, reached from the new interface's settings page (F3a). */
     const val HOST = "host"
+    /** The usage page (design 10), from the new interface's gauge, dock and settings. */
+    const val USAGE = "usage"
 }
 
 @Composable
@@ -161,6 +164,16 @@ private fun Main(client: CallClient, requests: StateFlow<UiRequest?>, consumed: 
     val newUi = ui.ui == UiInterface.NEW
     fun openSettings() = nav.navigate(Screens.SETTINGS) { launchSingleTop = true }
     fun openHost() = nav.navigate(Screens.HOST) { launchSingleTop = true }
+    fun openUsage() = nav.navigate(Screens.USAGE) { launchSingleTop = true }
+    // The usage widget's tap: the usage page, whatever screen is up.
+    LaunchedEffect(requests) {
+        requests.collect { r ->
+            if (r is UiRequest.OpenUsage) {
+                consumed(r)
+                openUsage()
+            }
+        }
+    }
 
     NavHost(nav, startDestination = Screens.MAIN, modifier = Modifier.fillMaxSize()) {
         composable(Screens.MAIN) {
@@ -174,6 +187,7 @@ private fun Main(client: CallClient, requests: StateFlow<UiRequest?>, consumed: 
                     onOpenCall = ::openCall,
                     onSettings = ::openSettings,
                     onHost = ::openHost,
+                    onUsage = ::openUsage,
                     drawerAsk = drawerAsk,
                     onDrawerAsked = { drawerAsk = null },
                 )
@@ -196,10 +210,13 @@ private fun Main(client: CallClient, requests: StateFlow<UiRequest?>, consumed: 
         }
         composable(Screens.SETTINGS) {
             if (newUi) {
-                WebSettingsScreen(state, onBack = { nav.popBackStack() }, onHost = ::openHost)
+                WebSettingsScreen(state, onBack = { nav.popBackStack() }, onHost = ::openHost, onUsage = ::openUsage)
             } else {
                 ClassicSettings(state, nav::popBackStack, ::toDrawer) { nav.navigate(Screens.HYBRID) { launchSingleTop = true } }
             }
+        }
+        composable(Screens.USAGE) {
+            WebUsageScreen(state, onBack = { nav.popBackStack() })
         }
         composable(Screens.HOST) {
             ClassicSettings(state, nav::popBackStack, ::toDrawer) { nav.navigate(Screens.HYBRID) { launchSingleTop = true } }

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A small ring before a figure (the stacked layout): a thicker stroke, as the gallery's dial. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background">
+        <shape android:shape="ring" android:innerRadiusRatio="3.2" android:thicknessRatio="6" android:useLevel="false"><solid android:color="@color/usage_track" /></shape>
+    </item>
+    <item android:id="@android:id/progress">
+        <rotate android:fromDegrees="270" android:toDegrees="270" android:pivotX="50%" android:pivotY="50%">
+            <shape android:shape="ring" android:innerRadiusRatio="3.2" android:thicknessRatio="6" android:useLevel="true"><solid android:color="@color/usage_muted" /></shape>
+        </rotate>
+    </item>
+</layer-list>

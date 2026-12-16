@@ -1,0 +1,48 @@
+{
+  "v": 1,
+  "t": "usage",
+  "at": "2026-12-12T13:01:30.000Z",
+  "accounts": [
+    {
+      "id": "93e2a6b0f4c71d58",
+      "provider": "codex",
+      "label": "private",
+      "state": "blocked",
+      "blockedBy": "credits",
+      "windows": [
+        {
+          "id": "5h",
+          "usedPercent": null,
+          "asOf": "2026-12-12T13:01:00.000Z"
+        },
+        {
+          "id": "limit:codex_other",
+          "label": "Other",
+          "usedPercent": 55.5,
+          "windowMins": 1440,
+          "resetsAt": "2026-12-13T00:00:00.000Z",
+          "asOf": "2026-12-12T13:01:00.000Z"
+        }
+      ],
+      "credits": {
+        "unlimited": false,
+        "balance": "0",
+        "usedPercent": 100,
+        "resetsAt": "2026-12-20T00:00:00.000Z"
+      },
+      "running": 0,
+      "failing": {
+        "kind": "rate-limited",
+        "retryAt": "2026-12-12T13:20:00.000Z"
+      }
+    },
+    {
+      "id": "0f4a7c2b9e1d6385",
+      "provider": "claude",
+      "label": "unread@example.com",
+      "state": "unknown",
+      "windows": [],
+      "running": 0
+    }
+  ]
+}

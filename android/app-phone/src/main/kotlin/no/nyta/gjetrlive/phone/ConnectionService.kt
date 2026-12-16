@@ -19,7 +19,6 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.text.format.DateFormat
 import android.util.Log
-import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -37,6 +36,7 @@ import kotlinx.coroutines.launch
 import no.nyta.gjetrlive.call.CallNotifications
 import no.nyta.gjetrlive.core.ClientState
 import no.nyta.gjetrlive.core.LineKind
+import no.nyta.gjetrlive.phone.notify.NoteUsageViews
 import no.nyta.gjetrlive.phone.notify.StatusAction
 import no.nyta.gjetrlive.phone.notify.StatusInput
 import no.nyta.gjetrlive.phone.notify.StatusModel
@@ -143,6 +143,8 @@ class ConnectionService : LifecycleService() {
         }
         combine(clientState, g.settings.ui, g.settings.muteUntil, g.serviceRunning, g.lastUp) { _, _, _, _, _ -> Unit }
             .combine(minute) { _, _ -> Unit }
+            // Usage (design 10): a redraw when the shelf's view changes; one that changes nothing drawn is skipped.
+            .combine(usageShelf(this).view) { _, _ -> Unit }
             .collect { redraw() }
     }
 
@@ -181,6 +183,8 @@ class ConnectionService : LifecycleService() {
                 muteUntil = g.settings.muteUntil.value,
                 now = System.currentTimeMillis(),
                 lastUp = g.lastUp.value,
+                usage = usageShelf(this).view.value,
+                usageChoice = g.settings.ui.value.usageNote,
             ),
         ) { DateFormat.getTimeFormat(this).format(java.util.Date(it)) }
     }
@@ -197,15 +201,6 @@ class ConnectionService : LifecycleService() {
         val call = cos?.takeIf { v.call }?.let {
             PendingIntent.getActivity(this, "call-cos".hashCode(), MainActivity.dialLine(this, it.id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
-        fun views(layout: Int, withText: Boolean) = RemoteViews(packageName, layout).apply {
-            setTextViewText(R.id.title, v.title)
-            if (withText) {
-                setTextViewText(R.id.text, v.text)
-                setViewVisibility(R.id.text, if (v.text.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE)
-            }
-            if (call != null) setOnClickPendingIntent(R.id.call, call)
-            setViewVisibility(R.id.call, if (call != null) android.view.View.VISIBLE else android.view.View.GONE)
-        }
         val open = PendingIntent.getActivity(
             this, "open-app".hashCode(),
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -217,8 +212,8 @@ class ConnectionService : LifecycleService() {
             .setContentTitle(v.title.ifEmpty { v.header })
             .setContentText(v.text)
             .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-            .setCustomContentView(views(R.layout.note_status, withText = false))
-            .setCustomBigContentView(views(R.layout.note_status_big, withText = true))
+            .setCustomContentView(NoteUsageViews.status(this, folded = true, v, call))
+            .setCustomBigContentView(NoteUsageViews.status(this, folded = false, v, call))
             .setContentIntent(open)
             .setOngoing(true)
             .setSilent(true)

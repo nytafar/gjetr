@@ -1,0 +1,497 @@
+{
+  "v": 1,
+  "t": "world",
+  "now": 1797080520000,
+  "link": "up",
+  "host": "desktop",
+  "current": "term:t7",
+  "machines": [
+    {
+      "name": "desktop",
+      "state": "local"
+    },
+    {
+      "name": "mac",
+      "state": "unreachable",
+      "why": "cannot reach mac: ssh: connect to host mac port 22: Connection timed out"
+    },
+    {
+      "name": "studio",
+      "state": "connected"
+    }
+  ],
+  "spaces": [
+    {
+      "id": "sp-vault",
+      "name": "vault",
+      "folder": "/home/user/vault",
+      "tabs": [
+        {
+          "id": "tb-1",
+          "name": "",
+          "terminals": [
+            "t7",
+            "t9"
+          ]
+        },
+        {
+          "id": "tb-2",
+          "name": "review",
+          "terminals": [
+            "studio/t3"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sp-empty",
+      "name": "",
+      "folder": "/home/user/scratch",
+      "tabs": []
+    }
+  ],
+  "cos": [
+    {
+      "key": "line:cos",
+      "lineId": "cos",
+      "machine": "desktop",
+      "name": "Chief of Staff",
+      "agent": "cos",
+      "state": "working",
+      "pinned": true,
+      "note": "CoS"
+    }
+  ],
+  "agents": [
+    {
+      "key": "term:t7",
+      "addr": "t7",
+      "lineId": "hc:t7",
+      "machine": "desktop",
+      "name": "vault-2",
+      "agent": "claude-code",
+      "space": "sp-vault",
+      "tab": "tb-1",
+      "state": "blocked",
+      "kind": "permission",
+      "msg": "approve Bash: npm test",
+      "at": 1797080283120,
+      "pinned": true,
+      "cwd": "/home/user/vault",
+      "where": "vault / 1",
+      "account": "1d7be0c35a9f2264"
+    },
+    {
+      "key": "term:studio/t3",
+      "addr": "studio/t3",
+      "lineId": "hc:studio/t3",
+      "machine": "studio",
+      "name": "api",
+      "agent": "codex",
+      "space": "sp-vault",
+      "tab": "tb-2",
+      "state": "done",
+      "at": 1797079200000,
+      "pinned": false,
+      "parent": "studio/t1",
+      "cwd": "/srv/api",
+      "where": "vault / review"
+    },
+    {
+      "key": "term:t12",
+      "addr": "t12",
+      "lineId": "hc:t12",
+      "machine": "desktop",
+      "name": "gjetr-live",
+      "agent": "claude-code",
+      "state": "working",
+      "at": 1797080470500,
+      "pinned": false,
+      "cwd": "/home/user/code/gjetr-live"
+    }
+  ],
+  "shells": [
+    {
+      "key": "term:t9",
+      "addr": "t9",
+      "machine": "desktop",
+      "name": "user@desktop:~/vault",
+      "agent": "bash",
+      "space": "sp-vault",
+      "tab": "tb-1",
+      "state": "idle",
+      "pinned": false,
+      "cwd": "/home/user/vault"
+    }
+  ],
+  "usage": {
+    "readAt": "13:01",
+    "age": "fresh",
+    "host": "desktop",
+    "total": 5,
+    "accounts": [
+      {
+        "id": "6a0c41f2d9b3e857",
+        "provider": "claude",
+        "label": "private",
+        "plan": "Max 5x",
+        "running": 3,
+        "isDefault": true,
+        "inUse": true,
+        "state": "ok",
+        "usableAt": null,
+        "blockedBy": null,
+        "level": "ok",
+        "tight": {
+          "id": "7d",
+          "code": "7d",
+          "scoped": false,
+          "percent": 71,
+          "level": "ok",
+          "reset": "Thu 20:00",
+          "resetShort": "Thu",
+          "rolled": null,
+          "stale": false,
+          "pace": {
+            "at": 0.24,
+            "ahead": true
+          }
+        },
+        "windows": [
+          {
+            "id": "5h",
+            "code": "5h",
+            "scoped": false,
+            "percent": 62,
+            "level": "ok",
+            "reset": "16:30",
+            "resetShort": "16:30",
+            "rolled": null,
+            "stale": false,
+            "pace": null
+          },
+          {
+            "id": "7d",
+            "code": "7d",
+            "scoped": false,
+            "percent": 71,
+            "level": "ok",
+            "reset": "Thu 20:00",
+            "resetShort": "Thu",
+            "rolled": null,
+            "stale": false,
+            "pace": {
+              "at": 0.24,
+              "ahead": true
+            }
+          },
+          {
+            "id": "model:fable",
+            "code": "Fable",
+            "scoped": true,
+            "percent": 10,
+            "level": "ok",
+            "reset": "Thu 20:00",
+            "resetShort": "Thu",
+            "rolled": null,
+            "stale": false,
+            "pace": {
+              "at": 0.24,
+              "ahead": false
+            }
+          }
+        ],
+        "credits": null,
+        "failing": null,
+        "notes": [
+          {
+            "kind": "pace",
+            "level": "ok",
+            "detail": 3,
+            "text": "7d ahead of pace"
+          }
+        ]
+      },
+      {
+        "id": "1d7be0c35a9f2264",
+        "provider": "claude",
+        "label": "work",
+        "plan": "Team",
+        "running": 2,
+        "isDefault": false,
+        "inUse": true,
+        "state": "ok",
+        "usableAt": null,
+        "blockedBy": null,
+        "level": "critical",
+        "tight": {
+          "id": "5h",
+          "code": "5h",
+          "scoped": false,
+          "percent": 91,
+          "level": "critical",
+          "reset": "14:10",
+          "resetShort": "14:10",
+          "rolled": null,
+          "stale": false,
+          "pace": null
+        },
+        "windows": [
+          {
+            "id": "5h",
+            "code": "5h",
+            "scoped": false,
+            "percent": 91,
+            "level": "critical",
+            "reset": "14:10",
+            "resetShort": "14:10",
+            "rolled": null,
+            "stale": false,
+            "pace": null
+          },
+          {
+            "id": "7d",
+            "code": "7d",
+            "scoped": false,
+            "percent": 48,
+            "level": "ok",
+            "reset": "Fri 09:00",
+            "resetShort": "Fri",
+            "rolled": null,
+            "stale": false,
+            "pace": {
+              "at": 0.17,
+              "ahead": true
+            }
+          }
+        ],
+        "credits": null,
+        "failing": null,
+        "notes": [
+          {
+            "kind": "reset",
+            "level": "critical",
+            "detail": 1,
+            "only": 1,
+            "text": "5h resets 14:10"
+          },
+          {
+            "kind": "pace",
+            "level": "ok",
+            "detail": 3,
+            "text": "7d ahead of pace"
+          }
+        ]
+      },
+      {
+        "id": "c83f5d1e07a4b692",
+        "provider": "claude",
+        "label": "spare",
+        "plan": "Pro",
+        "running": 0,
+        "isDefault": false,
+        "inUse": false,
+        "state": "blocked",
+        "usableAt": "15:40",
+        "blockedBy": "limit",
+        "level": "full",
+        "tight": {
+          "id": "5h",
+          "code": "5h",
+          "scoped": false,
+          "percent": 100,
+          "level": "full",
+          "reset": "15:40",
+          "resetShort": "15:40",
+          "rolled": null,
+          "stale": false,
+          "pace": null
+        },
+        "windows": [
+          {
+            "id": "5h",
+            "code": "5h",
+            "scoped": false,
+            "percent": 100,
+            "level": "full",
+            "reset": "15:40",
+            "resetShort": "15:40",
+            "rolled": null,
+            "stale": false,
+            "pace": null
+          },
+          {
+            "id": "7d",
+            "code": "7d",
+            "scoped": false,
+            "percent": 34,
+            "level": "ok",
+            "reset": "Sun 12:00",
+            "resetShort": "Sun",
+            "rolled": null,
+            "stale": false,
+            "pace": {
+              "at": 0.86,
+              "ahead": false
+            }
+          }
+        ],
+        "credits": null,
+        "failing": null,
+        "notes": [
+          {
+            "kind": "state",
+            "level": "full",
+            "detail": 1,
+            "text": "At the limit · usable 15:40"
+          }
+        ]
+      },
+      {
+        "id": "93e2a6b0f4c71d58",
+        "provider": "codex",
+        "label": "private",
+        "plan": "Plus",
+        "running": 1,
+        "isDefault": true,
+        "inUse": true,
+        "state": "ok",
+        "usableAt": null,
+        "blockedBy": null,
+        "level": "ok",
+        "tight": {
+          "id": "5h",
+          "code": "5h",
+          "scoped": false,
+          "percent": 17,
+          "level": "ok",
+          "reset": "17:45",
+          "resetShort": "17:45",
+          "rolled": null,
+          "stale": false,
+          "pace": null
+        },
+        "windows": [
+          {
+            "id": "5h",
+            "code": "5h",
+            "scoped": false,
+            "percent": 17,
+            "level": "ok",
+            "reset": "17:45",
+            "resetShort": "17:45",
+            "rolled": null,
+            "stale": false,
+            "pace": null
+          },
+          {
+            "id": "7d",
+            "code": "7d",
+            "scoped": false,
+            "percent": 3,
+            "level": "ok",
+            "reset": "Mon 08:00",
+            "resetShort": "Mon",
+            "rolled": null,
+            "stale": false,
+            "pace": {
+              "at": 0.74,
+              "ahead": false
+            }
+          }
+        ],
+        "credits": {
+          "unlimited": false,
+          "balance": "412",
+          "usedPercent": null,
+          "resetsAt": null
+        },
+        "failing": null,
+        "notes": [
+          {
+            "kind": "credits",
+            "level": "ok",
+            "detail": 3,
+            "text": "412 credits"
+          }
+        ]
+      },
+      {
+        "id": "5be1f09c8d2a7346",
+        "provider": "codex",
+        "label": "work",
+        "plan": "Team",
+        "running": 0,
+        "isDefault": false,
+        "inUse": false,
+        "state": "relogin",
+        "usableAt": null,
+        "blockedBy": null,
+        "level": "ok",
+        "tight": {
+          "id": "7d",
+          "code": "7d",
+          "scoped": false,
+          "percent": 22,
+          "level": "ok",
+          "reset": "Wed 10:00",
+          "resetShort": "Wed",
+          "rolled": null,
+          "stale": true,
+          "pace": {
+            "at": 0.45,
+            "ahead": false
+          }
+        },
+        "windows": [
+          {
+            "id": "5h",
+            "code": "5h",
+            "scoped": false,
+            "percent": null,
+            "level": "unknown",
+            "reset": null,
+            "resetShort": null,
+            "rolled": "08:30",
+            "stale": true,
+            "pace": null
+          },
+          {
+            "id": "7d",
+            "code": "7d",
+            "scoped": false,
+            "percent": 22,
+            "level": "ok",
+            "reset": "Wed 10:00",
+            "resetShort": "Wed",
+            "rolled": null,
+            "stale": true,
+            "pace": {
+              "at": 0.45,
+              "ahead": false
+            }
+          }
+        ],
+        "credits": null,
+        "failing": {
+          "kind": "login",
+          "retryAt": null
+        },
+        "notes": [
+          {
+            "kind": "state",
+            "level": "warn",
+            "detail": 1,
+            "text": "Needs login on desktop"
+          }
+        ]
+      }
+    ],
+    "problems": [
+      {
+        "source": "cswap",
+        "message": "cswap speaks schema 2; this host reads schema 1"
+      }
+    ]
+  }
+}

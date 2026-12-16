@@ -2,7 +2,7 @@
 // The child is restarted when it dies; calls fail with provider-unavailable in between.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { combineTargets, promptVars, renderPrompt, VoiceOpenError, type Features, type LiveProvider, type Targets, type VoiceProvider } from '@gjetr-live/engine';
+import { combineFeatures, combineTargets, promptVars, renderPrompt, VoiceOpenError, type Features, type LiveProvider, type Targets, type VoiceProvider } from '@gjetr-live/engine';
 import type { LineInfo } from '@gjetr-live/protocol';
 import { spawnHc } from '@gjetr-live/hc/node';
 import { codexFusedProvider, codexRealtimeProvider, connectAppServer, cosTargets, type AppServer, type CodexFusedProvider } from '@gjetr-live/codex';
@@ -24,14 +24,16 @@ import { fusedBindingFor } from './session/liveChoice.ts';
 import { ManagedCodex, readBindings, type ManagedBinding } from './session/managed.ts';
 import { createSessionService } from './session/service.ts';
 import { cosHcWrapper, fileSettings } from './session/settings.ts';
+import { usageFeatures } from '@gjetr-live/usage';
+import { hostUsage } from './usage/hostUsage.ts';
 
 type Log = (level: 'info' | 'warn' | 'error', msg: string) => void;
 
 export interface Composition {
 	voice: VoiceProvider;
 	targets: Targets;
-	/** The herdr client (design 04), when hc is installed. */
-	features?: Features;
+	/** The herdr client (design 04) when hc is installed, and usage (design 10) always. */
+	features: Features;
 	/** parkAfterSec as stored now (design 06), in ms; 0 = never. */
 	parkAfterMs(): number;
 	/** Design 09: the fused provider for the CoS line and local managed Codex lines. */
@@ -108,11 +110,13 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 		},
 		log,
 	});
+	// Usage (design 10): outside the hc branch, since it needs none of it.
+	const usage = await hostUsage({ state, clock: systemClock, codexBin: cfg.codex.bin, server: () => current, log });
 	// herdr, when hc is installed: one `hc connect` for the terminals' state (lines `hc:<terminal>`,
 	// the workspace, terminal streams, seen and pinned).
 	let targets: Targets = cos;
 	let hub: HerdrHub | null = null;
-	let features: (Features & { close(): void }) | null = null;
+	let herdr: (Features & { close(): void }) | null = null;
 	let session: ReturnType<typeof createSessionService> | null = null;
 	let provider: ((line: LineInfo) => LiveProvider | undefined) | undefined;
 	const fused = new Map<string, CodexFusedProvider>();
@@ -173,6 +177,7 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 
 		// GJETR_LIVE_SESSION_ONLY: folders the session view may open (a check against a live core keeps to its own).
 		const only = (process.env.GJETR_LIVE_SESSION_ONLY ?? '').split(':').filter(Boolean);
+		const accounts = usage.accounts();
 		session = createSessionService({
 			herdr: h.state, request, clock: systemClock, hostId: hostName(), connectCodex, settings, log,
 			managed,
@@ -181,14 +186,15 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 			focus: (device, m) => log('info', `ui.focus ${device.name}: ${m.view} ${m.addr ?? ''} ${m.turnId ?? ''}`),
 			// The session view on the CoS line: CoS's own Codex thread, read on its App Server.
 			cos,
+			accounts: accounts.session,
 			...(only.length ? { allow: (t) => only.some((dir) => t.cwd === dir || t.cwd.startsWith(`${dir}/`)) } : {}),
 		});
-		features = herdrFeatures({ hub: h, clock: systemClock, hostName: hostName(), lineIdOf, log, session });
+		herdr = herdrFeatures({ hub: h, clock: systemClock, hostName: hostName(), lineIdOf, log, session, accounts: accounts.term });
 	}
 	return {
 		voice,
 		targets,
-		...(features ? { features } : {}),
+		features: combineFeatures([herdr, usageFeatures(usage.usage)], log),
 		...(provider ? { provider } : {}),
 		parkAfterMs: () => settings.get().parkAfterSec * 1000,
 		appServer: () => current,
@@ -196,9 +202,10 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 			stopped = true;
 			for (const p of fused.values()) p.close();
 			current?.close();
-			features?.close();
+			herdr?.close();
 			session?.close();
 			hub?.close();
+			await usage.close();
 		},
 	};
 }

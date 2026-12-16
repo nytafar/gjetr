@@ -1,5 +1,6 @@
 // One command: builds the design gallery into dist/.
-//   - the gallery's pages (index, tokens, row, agents, workspace, topbar, terminal, notifications, settings):
+//   - the gallery's pages (index, tokens, row, agents, workspace, topbar, terminal, notifications, settings, usage,
+//     usage-lab):
 //     HTML + ui.js + the sheets
 //   - native.html: the Gjetr plugin's native view, bundled with the `obsidian` stand-in (src/native). The
 //     plugin is read from the submodule at vendor/obsidian-herdr (pinned to a commit), or from GJETR_PLUGIN
@@ -59,6 +60,7 @@ ${sheets.map((s) => `<link rel="stylesheet" href="${s}">`).join('\n')}
 </head>`;
 
 // `panel`: the page is one screen (a panel over the middle); the others are spec pages that scroll.
+// `lab`: options to choose between, not in the app's bundle.
 const PAGES = [
 	['index', 'Design round 2', false],
 	['tokens', 'Tokens', false],
@@ -69,8 +71,11 @@ const PAGES = [
 	['terminal', 'Terminal chrome', false],
 	['notifications', 'Notifications', false],
 	['settings', 'Settings', false],
+	['usage', 'Usage', false],
+	['usage-lab', 'Usage lab', false, true],
 ];
-for (const [page, title, panel] of PAGES) {
+for (const [page, title, panel, lab] of PAGES) {
+	if (app && lab) continue;
 	await writeFile(
 		join(dist, `${page}.html`),
 		`${head(title, ['tokens.css', 'ui.css'])}

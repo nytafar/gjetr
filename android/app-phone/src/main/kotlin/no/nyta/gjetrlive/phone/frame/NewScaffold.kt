@@ -103,6 +103,7 @@ fun NewScaffold(
     onOpenCall: () -> Unit,
     onSettings: () -> Unit,
     onHost: () -> Unit,
+    onUsage: () -> Unit,
     drawerAsk: DrawerSide? = null,
     onDrawerAsked: () -> Unit = {},
 ) {
@@ -246,6 +247,7 @@ fun NewScaffold(
                 when (m.to) {
                     ShellGo.SETTINGS -> onSettings()
                     ShellGo.HOST -> onHost()
+                    ShellGo.USAGE -> onUsage()
                     ShellGo.BACK, ShellGo.ANDROID_NOTIFICATIONS, ShellGo.BATTERY -> Unit // only the settings page asks for these
                 }
             }

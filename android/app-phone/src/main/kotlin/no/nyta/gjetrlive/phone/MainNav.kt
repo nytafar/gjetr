@@ -92,6 +92,9 @@ fun HandleUiRequests(
     val currentOpenCall by rememberUpdatedState(onOpenCall)
     LaunchedEffect(requests, client) {
         requests.filterNotNull().collect { r ->
+            // The usage page is a screen of its own: PhoneNav's Main opens it and consumes the request, so
+            // leave it standing here (consuming it first would hide it from Main).
+            if (r is UiRequest.OpenUsage) return@collect
             consumed(r)
             when (r) {
                 is UiRequest.OpenCall -> client.state.value.call?.let { call ->
@@ -105,6 +108,7 @@ fun HandleUiRequests(
                     currentShow(Center.ofLine(r.lineId, client.state.value))
                 }
                 is UiRequest.OpenTerm -> currentShow(Center.Terminal(r.addr, r.lineId))
+                is UiRequest.OpenUsage -> Unit
                 is UiRequest.DialLine -> {
                     val line = withTimeoutOrNull(5_000) { client.state.first { s -> s.lines.any { it.id == r.lineId } } }
                         ?.lines?.firstOrNull { it.id == r.lineId }

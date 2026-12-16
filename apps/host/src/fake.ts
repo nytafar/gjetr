@@ -7,13 +7,18 @@
 // fake herdr-core with a made-up workspace. Attaching to t1 (Claude Code) or t2 (Codex) replays a
 // real recording from fixtures/terminal at its own pace, in a loop; keys typed into any fake
 // terminal are echoed. t2 goes working → done every FAKE_TURN_MS, so the lists move.
+//
+// Design 10: usage from demoSource (the gallery's five accounts under aliases), kept in memory, with the fake
+// agent terminals on those accounts.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Clock } from '@gjetr-live/protocol';
-import { combineTargets, type Features, type Targets, type VoiceProvider } from '@gjetr-live/engine';
+import { combineFeatures, combineTargets, type Features, type Targets, type VoiceProvider } from '@gjetr-live/engine';
 import { echoTargets, fakeVoiceProvider } from '@gjetr-live/engine/testing';
 import { fakeCore, parseRecording, type FakeCore, type RecordedFrame } from '@gjetr-live/hc/testing';
 import { hcSessionTargets, lineIdOf, type HcCli } from '@gjetr-live/targets-hc';
+import { accountId, createUsage, usageFeatures } from '@gjetr-live/usage';
+import { demoIdentity, demoSource, memoryStore } from '@gjetr-live/usage/testing';
 import { fakeSessions, sessionTerminals } from './fakeSessions.ts';
 import { herdrFeatures } from './herdr/front.ts';
 import { startHerdr } from './herdr/hub.ts';
@@ -65,6 +70,14 @@ export const FAKE_MACHINES = [
 	{ name: 'studio', state: 'unreachable', why: 'cannot reach studio: ssh: connect to host studio port 22: Connection timed out', target: 'studio', id: 'm-studio', host: 'studio', version: '0.1.20' },
 ];
 
+/** The demo account each fake agent terminal runs on (Term.account). */
+export const FAKE_ACCOUNTS: Record<string, string> = {
+	t1: accountId(demoIdentity('claude', 'private')),
+	t2: accountId(demoIdentity('codex', 'private')),
+	t4: accountId(demoIdentity('claude', 'work')),
+	t5: accountId(demoIdentity('claude', 'work')),
+};
+
 /** fixtures/terminal/<name>.{bin,json} as paced frames, or none when the files are not there. */
 export function loadRecording(name: string, dir = join(import.meta.dirname, '../../../fixtures/terminal')): RecordedFrame[] {
 	const bin = join(dir, `${name}.bin`);
@@ -115,7 +128,7 @@ function fakeHcCli(): HcCli {
 	};
 }
 
-export function fakeComposition(clock: Clock, opts: { scriptDelayMs?: number; answerDelayMs?: number; slowMs?: number; hostName?: string } = {}): { voice: VoiceProvider; targets: Targets; features: Features; parkAfterMs: () => number; close(): void } {
+export function fakeComposition(clock: Clock, opts: { scriptDelayMs?: number; answerDelayMs?: number; slowMs?: number; hostName?: string } = {}): { voice: VoiceProvider; targets: Targets; features: Features; parkAfterMs: () => number; close(): Promise<void> } {
 	const inner = fakeVoiceProvider({ echoSpeech: true });
 	// The script plays once per call: a resumed call (design 06) opens a new session without it.
 	const scripted = new Set<string>();
@@ -142,16 +155,18 @@ export function fakeComposition(clock: Clock, opts: { scriptDelayMs?: number; an
 	const slow = echoTargets({ lines: [{ ...SLOW_LINE }], clock, delayMs: opts.slowMs ?? FAKE_SLOW_MS, prefix: DEMO_ANSWER_PREFIX, outcome: DEMO_OUTCOME });
 	const targets = combineTargets(echo, slow, hcSessionTargets({ hc: fakeHcCli(), state: hub.state, clock, machine: hostName }));
 	const sessions = fakeSessions({ clock });
-	const features = herdrFeatures({ hub, clock, hostName, lineIdOf, session: sessions });
+	const herdr = herdrFeatures({ hub, clock, hostName, lineIdOf, session: sessions, accounts: { of: (t) => FAKE_ACCOUNTS[t.address], bind: () => {} } });
+	const usage = createUsage({ sources: [demoSource(clock)], store: memoryStore(), clock });
 	return {
 		voice,
 		targets,
-		features,
+		features: combineFeatures([herdr, usageFeatures(usage)]),
 		parkAfterMs: () => sessions.parkAfterSec * 1000,
-		close() {
+		async close() {
 			fake.stop();
-			features.close();
+			herdr.close();
 			hub.close();
+			await usage.close();
 		},
 	};
 }

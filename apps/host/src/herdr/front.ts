@@ -9,7 +9,7 @@ import type { HerdrTerminal } from '@gjetr-live/herdr';
 import type { HerdrHub } from './hub.ts';
 import { seenWriter, UnknownTerminal } from './seenWriter.ts';
 import { termRelay, type TermRelay } from './termRelay.ts';
-import { workspaceFeed, type TermExtras } from './workspaceFeed.ts';
+import { defaultExtras, workspaceFeed, type TermExtras } from './workspaceFeed.ts';
 
 export const PHASE1_FEATURES = ['workspace', 'term'] as const;
 export const SESSION_FEATURES = ['session', 'ui', 'session-markdown'] as const;
@@ -47,19 +47,36 @@ export interface SessionFeature {
 	close(): void;
 }
 
+/** The account an agent terminal runs on (design 10), as the workspace's `Term.account`. */
+export interface TermAccounts {
+	of(t: HerdrTerminal): string | undefined;
+	/** Called once with the feed's touch: an answer of `of` appeared or changed. */
+	bind(touch: () => void): void;
+}
+
 export function herdrFeatures(o: {
 	hub: HerdrHub;
 	clock: Clock;
 	hostName: string;
 	lineIdOf: (t: HerdrTerminal) => string | null;
 	session?: SessionFeature;
+	/** Design 10: `Term.account`, for the terminals it knows (the host's own agents). */
+	accounts?: TermAccounts;
 	log?: (level: 'info' | 'warn', msg: string) => void;
 }): Features & { close(): void } {
+	const base = o.session ? (t: HerdrTerminal) => o.session!.extras(t) : defaultExtras;
+	const extras = o.accounts
+		? (t: HerdrTerminal): TermExtras => {
+				const account = o.accounts!.of(t);
+				return account ? { ...base(t), account } : base(t);
+			}
+		: base;
 	const feed = workspaceFeed({
-		state: o.hub.state, clock: o.clock, hostName: o.hostName, lineIdOf: o.lineIdOf,
-		...(o.session ? { extras: (t: HerdrTerminal) => o.session!.extras(t), hidden: (t: HerdrTerminal) => o.session!.hidden(t) } : {}),
+		state: o.hub.state, clock: o.clock, hostName: o.hostName, lineIdOf: o.lineIdOf, extras,
+		...(o.session ? { hidden: (t: HerdrTerminal) => o.session!.hidden(t) } : {}),
 	});
 	o.session?.bind(() => feed.touch());
+	o.accounts?.bind(() => feed.touch());
 	const seen = seenWriter({ state: o.hub.state, hc: o.hub.hc, ...(o.log ? { log: o.log } : {}) });
 	const offered = o.session ? [...PHASE1_FEATURES, ...SESSION_FEATURES] : [...PHASE1_FEATURES];
 	return {

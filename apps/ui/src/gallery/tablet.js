@@ -28,7 +28,7 @@ function icon(name, size = '', cls = '') {
 }
 
 // ---- State: the query string wins, then the last pick, then the default ---------------------------------
-const DEFAULTS = { device: 'tablet', dockWs: '1', dockAg: '1', last: 'workspace', wWs: '320', wAg: '340', center: 'native', call: 'none', settings: 'closed', later: 'none', second: 'agent', ws: '0.5', theme: 'natt', ui: 'open' };
+const DEFAULTS = { device: 'tablet', dockWs: '1', dockAg: '1', last: 'workspace', wWs: '320', wAg: '340', center: 'native', call: 'none', settings: 'closed', later: 'none', second: 'agent', ws: '0.5', theme: 'natt', ui: 'open', usage: 'line' };
 const query = new URLSearchParams(location.search);
 const S = {};
 for (const [k, v] of Object.entries(DEFAULTS)) S[k] = query.get(k) ?? localStorage.getItem(`gj.tab2.${k}`) ?? v;
@@ -77,8 +77,23 @@ const CONCEPTS = [
 	},
 	{ name: 'later', label: 'Later', options: [['none', '—', ''], ['rails', 'Rails', 'Exploration, not decided: both panels folded to 72 dp rails.'], ['tabs', 'One sidebar', 'Exploration: one docked sidebar with Workspace and Agents as tabs.'], ['split', 'Split', 'Later, with herdr’s tab model. The Chief of Staff is the first to use it: it stays in one pane, and the agents it is working with open in the other.']] },
 	{ name: 'second', label: 'Split', when: () => S.later === 'split', options: [['agent', 'CoS + agents', 'The Chief of Staff on the left; the agents it works with open on the right.'], ['term', 'Native + terminal', 'One agent: its native view on the left, its terminal on the right.']] },
+	{
+		name: 'usage',
+		label: 'Usage',
+		options: [
+			['line', 'Foot, one line', 'Design 10: usage at the foot of the workspace panel, folded to one line: each account in use as its mark and the percent of its tightest window. A tap folds it out.'],
+			['lines', 'Foot, per account', 'One thin line per account in use: its tightest window as a bar.'],
+			['open', 'Foot, open', 'Each account in use with 5h and 7d and when they reset.'],
+			['agents', 'Agents foot', 'The same one line at the foot of the agents panel instead (Settings → Usage → In a panel).'],
+			['top', 'Top bar', 'An entry in the top bar beside the files, the terminal and the call: this session’s context as a ring, with a dot when an account in use is near its limit. A tap shows the context and the accounts, as the Claude app does.'],
+			['off', 'Off', 'Only the gauge at the foot of the workspace panel, which opens the usage page.'],
+		],
+	},
 	{ name: 'theme', label: 'Theme', options: [['natt', 'Night', ''], ['dag', 'Day', '']] },
 ];
+/** What the panels and the bar are told about usage, from the concept. */
+const usageQuery = () =>
+	S.usage === 'top' || S.usage === 'off' ? '&usageDock=off' : S.usage === 'agents' ? '&usageDock=line&usageSide=agents' : `&usageDock=${S.usage}&usageSide=workspace`;
 
 // ---- Pieces ------------------------------------------------------------------------------------------------
 const frame = (src, cls = '') => `<iframe class="tb-if ${cls}" src="${src}${src.includes('?') ? '&' : '?'}embed=1&theme=${S.theme}"></iframe>`;
@@ -93,7 +108,7 @@ const native = () => `<div class="tb-native">${frame('native.html?rounds=2')}</d
 /** One session pane: its bar, and the voice strip over it when the call's place is this pane. */
 function pane(agent, view, { voice = null, id = 'a', focused = true } = {}) {
 	const body = view === 'terminal' ? term() : native();
-	return `<section class="tb-pane" data-pane="${id}"${focused ? ' data-focus' : ''}><div class="tb-bar">${topBar({ agent, lines: 'two', view, voice, waiting: WAITING })}</div>${body}</section>`;
+	return `<section class="tb-pane" data-pane="${id}"${focused ? ' data-focus' : ''}><div class="tb-bar">${topBar({ agent, lines: 'two', view, voice, waiting: WAITING, usage: S.usage === 'top' ? 'context' : 'off', files: S.usage === 'top' ? 3 : 0 })}</div>${body}</section>`;
 }
 
 const handle = (side) => `<div class="tb-handle" data-drag="${side}" aria-label="Resize the ${side} panel"><i></i></div>`;
@@ -102,7 +117,7 @@ const PAGE = { workspace: 'workspace.html', agents: 'agents.html' };
 /** A panel's page with what the frame puts in it: the pin it offers, and the Chief of Staff's call on its spot. */
 function panelPage(L, side, call) {
 	const offer = pinOffer(L, side);
-	return frame(`${PAGE[side]}?panel=${side}${offer ? `&pin=${offer}` : ''}${call ? '&call=1' : ''}`);
+	return frame(`${PAGE[side]}?panel=${side}${offer ? `&pin=${offer}` : ''}${call ? '&call=1' : ''}${usageQuery()}`);
 }
 
 function docked(L, side, call = false, after = '') {

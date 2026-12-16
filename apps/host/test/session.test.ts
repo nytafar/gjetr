@@ -11,7 +11,7 @@ import { HerdrState, parseTerminal } from '@gjetr-live/herdr';
 import { applyTurnPatch, type Turn } from '@gjetr-live/conversation';
 import { readBindings } from '../src/session/managed.ts';
 import type { ManagedCodex } from '../src/session/managed.ts';
-import { createSessionService, LINGER_MS, resolveTarget, WHY } from '../src/session/service.ts';
+import { createSessionService, LINGER_MS, resolveTarget, WHY, type SessionAccounts } from '../src/session/service.ts';
 import { shellLine } from '../src/session/view.ts';
 
 type FeatureBody = FeatureMessage extends infer M ? (M extends unknown ? Omit<M, 'v'> : never) : never;
@@ -84,7 +84,7 @@ function fakeServer(version = '0.174.0') {
 	};
 }
 
-async function setup(terms: unknown[], o: { file?: string[]; version?: string; readMs?: number; documents?: Record<string, string> } = {}) {
+async function setup(terms: unknown[], o: { file?: string[]; version?: string; readMs?: number; documents?: Record<string, string>; accounts?: SessionAccounts } = {}) {
 	const clock = fakeClock(Date.parse('2026-12-12T12:00:00Z'));
 	const herdr = new HerdrState();
 	herdr.apply({ kind: 'snapshot', seq: 1, terminals: terms });
@@ -115,6 +115,7 @@ async function setup(terms: unknown[], o: { file?: string[]; version?: string; r
 		connectCodex: () => connectAppServer(server.open, { client: { name: 't', version: '0' }, clock, unhandled: 'leave' }),
 		managed: {} as ManagedCodex,
 		settings: { get: () => ({ requireTap, parkAfterSec: 15 }), set: (v) => void (requireTap = v.requireTap ?? requireTap) },
+		...(o.accounts ? { accounts: o.accounts } : {}),
 	});
 	const step = async (ms = 200) => {
 		await micro();
@@ -160,6 +161,32 @@ async function setup(terms: unknown[], o: { file?: string[]; version?: string; r
 	};
 	return { clock, herdr, svc, server, sent, file, step, link, setTap: (v: boolean) => (requireTap = v) };
 }
+
+describe('SessionService: the account a session runs on (design 10)', () => {
+	it('is in the info when known, and a change goes out as a patch', async () => {
+		let account: string | undefined = 'acc-1';
+		let touch = () => {};
+		const asked: Array<[string | undefined, boolean]> = [];
+		const host = await setup([claudeTerm(42, 42)], {
+			file: [userLine('u1', null, 'hello')],
+			accounts: { of: (t, cos) => (asked.push([t?.address, cos]), account), bind: (fn) => (touch = fn) },
+		});
+		const phone = host.link();
+		await phone.send({ t: 'session.open', reqId: 'open', addr: 't3' });
+		await host.step();
+		expect(phone.of('session.snapshot').at(-1)!.info.account).toBe('acc-1');
+		expect(asked.at(-1)).toEqual(['t3', false]);
+		account = 'acc-2';
+		touch();
+		await host.step();
+		expect(phone.of('session.patch').at(-1)!.info?.account).toBe('acc-2');
+		account = undefined;
+		touch();
+		await host.step();
+		const info = phone.of('session.patch').at(-1)!.info!;
+		expect('account' in info).toBe(false);
+	});
+});
 
 describe('SessionService: linked Markdown', () => {
 	it('reads only references in the open session and uses that agent’s working directory and machine', async () => {

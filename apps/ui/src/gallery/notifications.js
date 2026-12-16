@@ -17,7 +17,7 @@ const APP = '<svg class="gj-note-app" viewBox="0 0 24 24" aria-hidden="true"><pa
  * `call`: the round Call CoS button, an icon, where the large icon would be (so it is there on one line too).
  * `actions`: [text, kind] where kind is '' | 'primary' | 'danger'. `reply`: the inline reply is open.
  */
-function notification({ state = '', where = '', time = '', title, text = '', agent = null, actions = [], reply = '', collapsed = false, call = false, attrs = '' }) {
+export function notification({ state = '', where = '', time = '', title, text = '', agent = null, actions = [], reply = '', collapsed = false, call = false, attrs = '' }) {
 	return (
 		`<article class="gj-note" data-state="${state}"${collapsed ? ' data-collapsed' : ''}${attrs}>` +
 		`<header class="gj-note-head">${APP}<span>Gjetr</span>${where ? `<span>${where}</span>` : ''}${time ? `<span>${time}</span>` : ''}${icon('chevron-down', 'xs')}</header>` +
@@ -28,7 +28,7 @@ function notification({ state = '', where = '', time = '', title, text = '', age
 	);
 }
 
-const shade = (inner, attrs = '') => `<div class="gj-shade"${attrs}>${inner}</div>`;
+export const shade = (inner, attrs = '') => `<div class="gj-shade"${attrs}>${inner}</div>`;
 const group = (inner) => `<div class="gj-note-group">${inner}</div>`;
 
 const PERMISSION = { state: 'blocked', where: 'xl · gjetr-live', time: 'now', title: 'device proof WebView needs permission', text: 'Bash: adb install -r app-phone-debug.apk', agent: find('t12'), actions: [['Allow', 'primary'], ['Deny'], ['Open']] };
