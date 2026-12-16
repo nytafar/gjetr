@@ -1,56 +1,19 @@
 // The ledger's interface (design 10, 1.2) and the UsageSource seam (1.3).
-import type { Clock } from '@gjetr-live/protocol';
+import type { Clock, UsageAccount, UsageBody, UsageWindow } from '@gjetr-live/protocol';
 
 export type Provider = 'claude' | 'codex';
 
-// ---------- The wire body (1.1). Local until the `usage` message joins packages/protocol. ----------
+// ---------- The wire body (1.1): the `usage` message of packages/protocol. ----------
+
+export type { UsageAccount, UsageBody, UsageWindow };
 
 export const MAX_ACCOUNTS = 64;
 export const MAX_WINDOWS = 16;
 export const MAX_PROBLEMS = 8;
 
-export interface UsageWindow {
-	/** Stable within the account: '5h', '7d', 'model:<slug>', 'limit:<id>'. */
-	id: string;
-	label?: string;
-	/** 0–100 as the provider said; null when it listed the window without a figure. */
-	usedPercent: number | null;
-	windowMins?: number;
-	resetsAt?: string;
-	/** When this figure was read at its source. */
-	asOf: string;
-}
-
-export type AccountState = 'ok' | 'blocked' | 'relogin' | 'unknown';
-export type BlockedBy = 'limit' | 'credits' | 'workspace';
-export type FailKind = 'rate-limited' | 'login' | 'unavailable' | 'unsupported';
-
-export interface UsageAccount {
-	/** Opaque. The same for one (provider, account, organisation) on every host and after every restart. */
-	id: string;
-	provider: Provider;
-	/** The user's alias for it, else its email. */
-	label: string;
-	plan?: string;
-	state: AccountState;
-	usableAt?: string;
-	blockedBy?: BlockedBy;
-	windows: UsageWindow[];
-	credits?: { unlimited?: boolean; balance?: string; usedPercent?: number; resetsAt?: string };
-	/** Agent processes on the host that run on this account now. */
-	running: number;
-	isDefault?: boolean;
-	/** The last read failed; `windows` are the last good ones. */
-	failing?: { kind: FailKind; retryAt?: string };
-}
-
-/** The `usage` message without `v` and `t`. The whole state: a client replaces what it had. */
-export interface UsageBody {
-	/** The host's clock when it sent this. */
-	at: string;
-	accounts: UsageAccount[];
-	problems?: Array<{ source: string; message: string }>;
-}
+export type AccountState = UsageAccount['state'];
+export type BlockedBy = NonNullable<UsageAccount['blockedBy']>;
+export type FailKind = NonNullable<UsageAccount['failing']>['kind'];
 
 // ---------- The ledger (1.2) ----------
 

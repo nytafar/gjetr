@@ -1,4 +1,4 @@
-import { fakeClock, type FakeClock } from '@gjetr-live/protocol';
+import { fakeClock, parseHostMessage, type FakeClock } from '@gjetr-live/protocol';
 import { describe, expect, it } from 'vitest';
 import { fnv1a64 } from '../src/id.ts';
 import { accountId, createUsage, ReadError, type Identity, type Sighting, type UsageBody, type UsagePolicy } from '../src/index.ts';
@@ -553,19 +553,58 @@ describe('accountAt', () => {
 });
 
 describe('demoSource', () => {
-	it('two Claude accounts, one blocked and one to log in again, and a Codex account that climbs', async () => {
+	it('three accounts in use, one at its limit and one to log in again, with aliases for labels', async () => {
 		const clock = fakeClock(T0);
 		const usage = createUsage({ sources: [demoSource(clock)], store: memoryStore(), clock, policy: { jitter: 0 } });
 		const bodies: UsageBody[] = [];
 		usage.watch((b) => bodies.push(b));
 		await advance(clock, 10 * MIN, 1000);
 		const b = bodies.at(-1)!;
-		expect(b.accounts.map((a) => [a.provider, a.label, a.state])).toEqual([
-			['claude', 'work', 'blocked'],
-			['claude', 'private@example.com', 'relogin'],
-			['codex', 'codex@example.com', 'ok'],
+		expect(b.accounts.map((a) => [a.provider, a.label, a.state, a.running])).toEqual([
+			['claude', 'private', 'ok', 3],
+			['claude', 'work', 'ok', 2],
+			['claude', 'spare', 'blocked', 0],
+			['codex', 'private', 'ok', 1],
+			['codex', 'work', 'relogin', 0],
 		]);
-		expect(b.accounts[2]!.windows[0]!.usedPercent).toBeGreaterThan(20);
+		expect(b.accounts[3]!.windows[0]!.usedPercent).toBeGreaterThan(17);
+		expect(b.accounts[2]!.usableAt).toBe(b.accounts[2]!.windows[0]!.resetsAt);
+		// A day later every reset of an account that is read is still ahead.
+		await advance(clock, 24 * HOUR, 60_000);
+		const later = bodies.at(-1)!;
+		for (const a of later.accounts.slice(0, 4)) for (const w of a.windows) expect(Date.parse(w.resetsAt!)).toBeGreaterThan(clock.now());
+		await usage.close();
+	});
+});
+
+describe('the body on the wire', () => {
+	it("parses as the protocol's `usage`, also past the caps and with an account no source can prove", async () => {
+		const long = 'x'.repeat(500);
+		const many = Array.from({ length: 20 }, (_, i) => win(`model:m${i}`, 150, T0, T0 + HOUR));
+		const s = fakeSource('claude', {
+			problem: long,
+			sightings: [
+				{ identity: A, provider: 'claude', label: long, plan: long, windows: many, credits: { balance: '3', usedPercent: 20, resetsAt: T0 + HOUR } },
+				{ identity: null, provider: 'claude', local: 'slot 2', failing: { kind: 'rate-limited', retryAt: T0 + MIN } },
+			],
+		});
+		const { clock, last, usage } = start([s]);
+		await advance(clock, 2 * SEC);
+		const msg = parseHostMessage({ v: 1, t: 'usage', ...last()! });
+		expect(msg?.t).toBe('usage');
+		expect(last()!.accounts).toHaveLength(2);
+		await usage.close();
+	});
+
+	it('is stamped with the time it is sent, also for a watcher that joins late', async () => {
+		const s = fakeSource('claude', { sightings: [{ identity: A, provider: 'claude', windows: [win('5h', 10, T0)] }] });
+		const { clock, usage } = start([s]);
+		await advance(clock, 10 * MIN, 1000);
+		// Between two discovers nothing is built: the body the ledger holds is from before.
+		clock.advance(20 * SEC);
+		let got: UsageBody | null = null;
+		usage.watch((b) => (got = b));
+		expect(Date.parse(got!.at)).toBe(clock.now());
 		await usage.close();
 	});
 });

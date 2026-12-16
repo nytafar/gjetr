@@ -433,8 +433,11 @@ data class SessionInfo(
     val effort: Opt<Picker>,
     val mode: Picker,
     val context: ContextUse? = null,
+    /** Codex rate limits, for older phones; one that knows `usage` ignores them when [account] is present. */
     val limits: List<RateLimit>? = null,
     val diag: SessionDiag? = null,
+    /** Design 10: the account this session runs on (an id in `usage.accounts`), when the host knows it. */
+    val account: String? = null,
 )
 
 // ---------- pending request and answers (4.3) ----------

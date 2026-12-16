@@ -2717,6 +2717,11 @@
                       "rows"
                     ],
                     "additionalProperties": false
+                  },
+                  "account": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
                   }
                 },
                 "required": [
@@ -2911,6 +2916,11 @@
                       "rows"
                     ],
                     "additionalProperties": false
+                  },
+                  "account": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
                   }
                 },
                 "required": [
@@ -3525,6 +3535,11 @@
                     ],
                     "additionalProperties": false
                   }
+                },
+                "account": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
                 },
                 "diag": {
                   "type": "object",
@@ -7243,6 +7258,11 @@
                     "additionalProperties": false
                   }
                 },
+                "account": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
                 "diag": {
                   "type": "object",
                   "properties": {
@@ -9577,6 +9597,218 @@
             "reqId",
             "machine",
             "state"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
+              "const": "usage"
+            },
+            "at": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "accounts": {
+              "maxItems": 64,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "provider": {
+                    "type": "string",
+                    "enum": [
+                      "claude",
+                      "codex"
+                    ]
+                  },
+                  "label": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "plan": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "ok",
+                      "blocked",
+                      "relogin",
+                      "unknown"
+                    ]
+                  },
+                  "usableAt": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "blockedBy": {
+                    "type": "string",
+                    "enum": [
+                      "limit",
+                      "credits",
+                      "workspace"
+                    ]
+                  },
+                  "windows": {
+                    "maxItems": 16,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "label": {
+                          "type": "string",
+                          "maxLength": 60
+                        },
+                        "usedPercent": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "windowMins": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "resetsAt": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 40
+                        },
+                        "asOf": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 40
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "usedPercent",
+                        "asOf"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "credits": {
+                    "type": "object",
+                    "properties": {
+                      "unlimited": {
+                        "type": "boolean"
+                      },
+                      "balance": {
+                        "type": "string",
+                        "maxLength": 40
+                      },
+                      "usedPercent": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      "resetsAt": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "running": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "isDefault": {
+                    "type": "boolean"
+                  },
+                  "failing": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "rate-limited",
+                          "login",
+                          "unavailable",
+                          "unsupported"
+                        ]
+                      },
+                      "retryAt": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "id",
+                  "provider",
+                  "label",
+                  "state",
+                  "windows",
+                  "running"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "problems": {
+              "maxItems": 8,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "message": {
+                    "type": "string",
+                    "maxLength": 400
+                  }
+                },
+                "required": [
+                  "source",
+                  "message"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "at",
+            "accounts"
           ],
           "additionalProperties": false
         }

@@ -700,7 +700,8 @@ export function createUsage(deps: UsageDeps): Usage {
 		w.sentAt = now;
 		w.changedAt = undefined;
 		try {
-			w.fn(body);
+			// `at` is when it is sent: a watcher that joins late gets the body as of now, not of the last change.
+			w.fn({ ...body, at: iso(now) });
 		} catch (e) {
 			log('warn', `usage: a watcher threw: ${String(e)}`);
 		}
