@@ -27,6 +27,13 @@ export function combineFeatures(parts: ReadonlyArray<Features | null | undefined
 				message: (m) => opened.forEach((s) => s.message(m)),
 				binary: (d) => opened.forEach((s) => s.binary(d)),
 				close: () => opened.forEach((s) => s.close()),
+				// Protocol 3's session subscriptions: to the parts that follow sessions (one, the herdr client).
+				sub: (sub, addr, epoch, rev) => {
+					const s = opened.find((x) => x.sub);
+					if (s) s.sub!(sub, addr, epoch, rev);
+					else link.v3?.end(sub, 'unsupported');
+				},
+				unsub: (sub) => opened.forEach((s) => s.unsub?.(sub)),
 			};
 		},
 	};
