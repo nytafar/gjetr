@@ -1,31 +1,30 @@
 // Usage (design 10): every choice about where usage shows, how it looks and how much room it takes, as one
 // list. The settings page draws itself from this list and every surface reads the same values, so a new
-// option is one line here and one branch where it is drawn. Groups: place (where), style (how it looks),
-// density (how much room). The ids are the gallery's remembered choices (lib.js KEEP), and later the app's prefs.
+// option is one line here and one branch where it is drawn. Two groups: what (logical choices: what is shown
+// and where) and look (visual settings: how it is drawn, never what is said). The ids are the gallery's remembered choices (lib.js KEEP), and later the app's prefs.
 
 import { layoutsFor } from './usageLayouts.js';
 
 const layouts = (surface) => layoutsFor(surface).map((l) => [l.id, l.name]);
 
 export const USAGE_GROUPS = [
-	['place', 'Placement', 'Where usage shows besides its own page and the widget.'],
-	['style', 'Style', 'How the numbers look, everywhere usage shows.'],
-	['density', 'Density', 'How much room it takes, and how much it says.'],
+	['what', 'What and where', 'Logical choices: what is shown, and in which place. They change what you learn.'],
+	['look', 'Look', 'Visual settings: how it is drawn. They never change what is said.'],
 ];
 
 export const USAGE_PREFS = [
-	{ id: 'usageSide', group: 'place', title: 'Panel', sub: 'The dock sits at the foot of this side panel', options: [['workspace', 'Workspace'], ['agents', 'Agents']], def: 'workspace' },
-	{ id: 'usageDock', group: 'place', title: 'Dock', sub: 'Off: the gauge at the foot of the workspace panel becomes a meter of the tightest window', options: [['off', 'Off'], ['line', 'One line'], ['lines', 'Per account'], ['open', 'Open']], def: 'line' },
-	{ id: 'usageNote', group: 'place', title: 'Permanent notification', sub: 'What its line says about usage', options: [['off', 'Off'], ['text', 'Text'], ['bars', 'Bars'], ['chips', 'Chips']], def: 'chips' },
-	{ id: 'usageBar', group: 'place', title: 'Top bar', sub: 'Held back: a phone’s bar has no room yet (design 10, the top bar)', options: [['off', 'Off'], ['bars', 'Bars'], ['ring', 'Ring'], ['pct', '%'], ['context', 'Context']], def: 'off' },
-	{ id: 'usageLook', group: 'style', title: 'Style', sub: 'The page, the dock and the widget', options: [['standard', 'Standard'], ['bold', 'Bold'], ['compact', 'Compact']], def: 'standard' },
+	{ id: 'usageSide', group: 'what', title: 'Panel', sub: 'The dock sits at the foot of this side panel', options: [['workspace', 'Workspace'], ['agents', 'Agents']], def: 'workspace' },
+	{ id: 'usageDock', group: 'what', title: 'Dock', sub: 'Off: the gauge at the foot of the workspace panel becomes a meter of the tightest window', options: [['off', 'Off'], ['line', 'One line'], ['lines', 'Per account'], ['open', 'Open']], def: 'line' },
+	{ id: 'usageNote', group: 'what', title: 'Permanent notification', sub: 'What its line says about usage', options: [['off', 'Off'], ['text', 'Text'], ['bars', 'Bars'], ['chips', 'Chips']], def: 'chips' },
+	{ id: 'usageBar', group: 'what', title: 'Top bar', sub: 'Held back: a phone’s bar has no room yet (design 10, the top bar)', options: [['off', 'Off'], ['bars', 'Bars'], ['ring', 'Ring'], ['pct', '%'], ['context', 'Context']], def: 'off' },
+	{ id: 'usageLook', group: 'look', title: 'Style', sub: 'The page, the dock and the widget', options: [['standard', 'Standard'], ['bold', 'Bold'], ['compact', 'Compact']], def: 'standard' },
 	// The layouts are usageLayouts.js's list: an organising principle each, the same on the dock and the widget.
-	{ id: 'usageDockLayout', group: 'style', title: 'Dock layout', sub: 'How the open dock arranges accounts and windows', options: layouts('dock'), def: 'bands' },
-	{ id: 'usageWidgetLayout', group: 'style', title: 'Widget layout', sub: 'The same for the widget, in whatever size it is given', options: layouts('widget'), def: 'table' },
-	{ id: 'meter', group: 'style', title: 'Meter', sub: 'A window as a bar, ten segments or a ring', options: [['bar', 'Bar'], ['pips', 'Segments'], ['ring', 'Ring']], def: 'bar' },
-	{ id: 'usageDensity', group: 'density', title: 'Density', sub: 'Spacing and sizes', options: [['roomy', 'Roomy'], ['tight', 'Tight']], def: 'roomy' },
-	{ id: 'usageDetail', group: 'density', title: 'Detail', sub: 'Auto: all of it in a roomy dock, the essentials in a tight one, and in the widget as much as fits. Essentials are the numbers and whatever is near a limit', options: [['auto', 'Auto'], ['1', 'Essentials'], ['2', 'Resets'], ['3', 'Everything']], def: 'auto' },
-	{ id: 'usageWhich', group: 'density', title: 'Accounts', sub: 'In use: running agents or the default login. The page always lists every one', options: [['use', 'In use'], ['all', 'All']], def: 'use' },
+	{ id: 'usageDockLayout', group: 'look', title: 'Dock layout', sub: 'How the open dock arranges accounts and windows', options: layouts('dock'), def: 'bands' },
+	{ id: 'usageWidgetLayout', group: 'look', title: 'Widget layout', sub: 'The same for the widget, in whatever size it is given', options: layouts('widget'), def: 'table' },
+	{ id: 'meter', group: 'look', title: 'Meter', sub: 'A window as a bar, ten segments or a ring', options: [['bar', 'Bar'], ['pips', 'Segments'], ['ring', 'Ring']], def: 'bar' },
+	{ id: 'usageDensity', group: 'look', title: 'Density', sub: 'Spacing and sizes', options: [['roomy', 'Roomy'], ['tight', 'Tight']], def: 'roomy' },
+	{ id: 'usageDetail', group: 'what', title: 'Detail', sub: 'Auto: all of it in a roomy dock, the essentials in a tight one, and in the widget as much as fits. Essentials are the numbers and whatever is near a limit', options: [['auto', 'Auto'], ['1', 'Essentials'], ['2', 'Resets'], ['3', 'Everything']], def: 'auto' },
+	{ id: 'usageWhich', group: 'what', title: 'Accounts', sub: 'In use: running agents or the default login. The page always lists every one', options: [['use', 'In use'], ['all', 'All']], def: 'use' },
 ];
 
 export const usagePref = (id) => USAGE_PREFS.find((p) => p.id === id);

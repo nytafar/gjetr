@@ -102,7 +102,7 @@ function liveTail(notify) {
 
 /**
  * Usage (design 10): its own section, drawn from the one list of usage choices (usagePrefs), grouped as
- * placement, style and density, under a preview of what the choices make: the dock or the gauge at the foot
+ * logical choices (what and where) and visual settings (look), under a preview of what the choices make: the dock or the gauge at the foot
  * of a panel. A new choice is a line in usagePrefs, not a change here.
  */
 function usageTier() {
