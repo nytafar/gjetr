@@ -1,0 +1,46 @@
+{
+	"dir": "client",
+	"opens": "shell",
+	"header": {
+		"t": "hello"
+	},
+	"body": {
+		"token": "dev-token-1",
+		"device": {
+			"kind": "phone",
+			"name": "Pixel"
+		},
+		"app": {
+			"name": "gjetr-live-android",
+			"version": "0.4.0"
+		},
+		"caps": [
+			"calls",
+			"alerts",
+			"subs",
+			"term",
+			"usage",
+			"park",
+			"session-markdown"
+		],
+		"subs": [
+			{
+				"sub": 1,
+				"what": {
+					"kind": "alerts"
+				},
+				"epoch": "h7-alerts",
+				"rev": 12
+			},
+			{
+				"sub": 2,
+				"what": {
+					"kind": "session",
+					"addr": "t7"
+				},
+				"epoch": "s-1c9e",
+				"rev": 40
+			}
+		]
+	}
+}

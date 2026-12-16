@@ -1,0 +1,12 @@
+{
+	"dir": "host",
+	"opens": "pages",
+	"header": {
+		"t": "rep",
+		"rid": "p1-9",
+		"code": "request-gone"
+	},
+	"body": {
+		"message": "The request was answered elsewhere."
+	}
+}

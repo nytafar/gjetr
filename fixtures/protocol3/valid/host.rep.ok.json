@@ -1,0 +1,9 @@
+{
+	"dir": "host",
+	"opens": "pages",
+	"header": {
+		"t": "rep",
+		"rid": "p1-7"
+	},
+	"body": {}
+}

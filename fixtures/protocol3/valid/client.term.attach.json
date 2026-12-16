@@ -1,0 +1,15 @@
+{
+	"dir": "client",
+	"opens": "shell",
+	"header": {
+		"t": "term.attach"
+	},
+	"body": {
+		"reqId": "r-30",
+		"addr": "t7",
+		"cols": 52,
+		"rows": 30,
+		"observe": false,
+		"history": 2000
+	}
+}

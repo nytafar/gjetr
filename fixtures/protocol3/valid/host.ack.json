@@ -1,0 +1,10 @@
+{
+	"dir": "host",
+	"opens": "shell",
+	"header": {
+		"t": "ack"
+	},
+	"body": {
+		"reqId": "r-9"
+	}
+}

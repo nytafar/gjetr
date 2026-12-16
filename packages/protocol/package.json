@@ -3,7 +3,15 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
-  "scripts": { "test": "vitest run --root ../.. packages/protocol" },
-  "dependencies": { "@gjetr-live/conversation": "0.1.0", "zod": "^4.6.7" }
+  "exports": {
+    ".": "./src/index.ts",
+    "./v3": "./src/v3/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run --root ../.. packages/protocol"
+  },
+  "dependencies": {
+    "@gjetr-live/conversation": "0.1.0",
+    "zod": "^4.6.7"
+  }
 }

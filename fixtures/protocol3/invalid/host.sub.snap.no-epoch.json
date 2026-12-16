@@ -1,0 +1,9 @@
+{
+	"dir": "host",
+	"header": {
+		"t": "sub.snap",
+		"sub": 2,
+		"rev": 3
+	},
+	"why": "sub.snap without epoch"
+}

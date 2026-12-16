@@ -1,0 +1,46 @@
+{
+	"dir": "host",
+	"opens": "pages",
+	"what": {
+		"kind": "workspace"
+	},
+	"header": {
+		"t": "sub.patch",
+		"sub": 3,
+		"epoch": "h7-ws",
+		"rev": 8
+	},
+	"body": {
+		"terms": [
+			{
+				"addr": "t7",
+				"machine": "desktop",
+				"name": "vault-2",
+				"title": "✳ Refactor the parser",
+				"agent": "claude-code",
+				"isAgent": true,
+				"cwd": "/home/user/vault",
+				"where": "vault / 1",
+				"spaceId": "sp-vault",
+				"tabId": "tb-1",
+				"status": {
+					"state": "working"
+				},
+				"attention": "working",
+				"turn": 4,
+				"seenTurn": 3,
+				"pinned": true,
+				"statusAt": "2026-12-12T13:02:00.000Z",
+				"lineId": "hc:t7",
+				"session": "claude-code",
+				"size": {
+					"cols": 52,
+					"rows": 30
+				}
+			}
+		],
+		"removed": [
+			"t12"
+		]
+	}
+}

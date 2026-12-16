@@ -1,0 +1,117 @@
+{
+	"dir": "host",
+	"opens": "pages",
+	"what": {
+		"kind": "session",
+		"addr": "t7"
+	},
+	"header": {
+		"t": "sub.snap",
+		"sub": 2,
+		"epoch": "s-77aa",
+		"rev": 1
+	},
+	"body": {
+		"sessionKey": "/home/user/.claude/projects/demo/9b21.jsonl",
+		"addr": "t7",
+		"agent": "claude-code",
+		"info": {
+			"agent": "claude-code",
+			"agentVersion": "2.1.318",
+			"title": "Fix the parser",
+			"cwd": "/home/user/code/demo",
+			"branch": "main",
+			"model": {
+				"current": {
+					"id": "claude-opus-4-5",
+					"label": "claude-opus-4-5"
+				},
+				"asOf": "live",
+				"options": [
+					{
+						"id": "claude-opus-4-5",
+						"label": "claude-opus-4-5"
+					},
+					{
+						"id": "claude-sonnet-4-5",
+						"label": "claude-sonnet-4-5"
+					}
+				],
+				"scopes": [
+					"session"
+				],
+				"enabled": false,
+				"why": "Not changeable from here yet"
+			},
+			"effort": {
+				"current": {
+					"id": "high",
+					"label": "high"
+				},
+				"asOf": "live",
+				"options": [
+					{
+						"id": "low",
+						"label": "low"
+					},
+					{
+						"id": "medium",
+						"label": "medium"
+					},
+					{
+						"id": "high",
+						"label": "high"
+					}
+				],
+				"scopes": [
+					"session"
+				],
+				"enabled": false,
+				"why": "Not changeable from here yet"
+			},
+			"mode": {
+				"current": {
+					"id": "default",
+					"label": "default"
+				},
+				"asOf": "live",
+				"options": [
+					{
+						"id": "default",
+						"label": "default"
+					},
+					{
+						"id": "acceptEdits",
+						"label": "acceptEdits"
+					},
+					{
+						"id": "plan",
+						"label": "plan"
+					}
+				],
+				"scopes": [
+					"session"
+				],
+				"enabled": false,
+				"why": "Not changeable from here yet"
+			},
+			"context": {
+				"used": 23000,
+				"window": 200000,
+				"windowSource": "runtime",
+				"warn": false
+			},
+			"diag": {
+				"raw": {
+					"file-history-snapshot": 2
+				},
+				"sourceVersion": "2.1.318"
+			}
+		},
+		"turns": [],
+		"earlier": 0,
+		"pending": null,
+		"rows": [],
+		"replaces": "/home/user/.claude/projects/demo/7f3a.jsonl"
+	}
+}

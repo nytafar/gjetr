@@ -1,0 +1,7 @@
+{
+	"dir": "host",
+	"opens": "shell",
+	"header": {
+		"t": "pong"
+	}
+}

@@ -1,0 +1,17 @@
+{
+	"dir": "client",
+	"opens": "pages",
+	"header": {
+		"t": "req",
+		"rid": "p1-8"
+	},
+	"body": {
+		"t": "session.answer",
+		"sessionKey": "claude:s",
+		"requestId": "toolu_p1",
+		"answer": {
+			"t": "permit",
+			"option": "allow-always"
+		}
+	}
+}

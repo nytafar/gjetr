@@ -1,0 +1,11 @@
+{
+	"dir": "host",
+	"opens": "shell",
+	"header": {
+		"t": "call.ended"
+	},
+	"body": {
+		"callId": "c-1",
+		"reason": "idle"
+	}
+}

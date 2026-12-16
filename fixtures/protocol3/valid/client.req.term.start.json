@@ -1,0 +1,15 @@
+{
+	"dir": "client",
+	"opens": "pages",
+	"header": {
+		"t": "req",
+		"rid": "p2-1"
+	},
+	"body": {
+		"t": "term.start",
+		"cwd": "/home/user/code/demo",
+		"agent": "codex",
+		"spaceId": "sp-demo",
+		"name": "demo-codex"
+	}
+}

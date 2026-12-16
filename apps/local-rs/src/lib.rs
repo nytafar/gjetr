@@ -11,4 +11,5 @@ pub mod link;
 pub mod paths;
 pub mod peer;
 pub mod protocol;
+pub mod protocol3;
 pub mod session;

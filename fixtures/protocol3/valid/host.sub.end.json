@@ -1,0 +1,12 @@
+{
+	"dir": "host",
+	"opens": "pages",
+	"header": {
+		"t": "sub.end",
+		"sub": 2,
+		"code": "exited"
+	},
+	"body": {
+		"message": "The agent exited."
+	}
+}

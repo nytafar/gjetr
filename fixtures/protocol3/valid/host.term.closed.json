@@ -1,0 +1,13 @@
+{
+	"dir": "host",
+	"opens": "shell",
+	"header": {
+		"t": "term.closed"
+	},
+	"body": {
+		"streamId": 1,
+		"reason": "exited",
+		"exitCode": 0,
+		"signal": null
+	}
+}

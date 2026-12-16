@@ -1,0 +1,7 @@
+{
+	"dir": "client",
+	"opens": "shell",
+	"header": {
+		"t": "ping"
+	}
+}

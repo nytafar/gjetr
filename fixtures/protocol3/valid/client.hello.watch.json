@@ -1,0 +1,22 @@
+{
+	"dir": "client",
+	"opens": "shell",
+	"header": {
+		"t": "hello"
+	},
+	"body": {
+		"token": "dev-token-2",
+		"device": {
+			"kind": "watch",
+			"name": "Watch"
+		},
+		"app": {
+			"name": "gjetr-live-wear",
+			"version": "0.4.0"
+		},
+		"caps": [
+			"calls",
+			"park"
+		]
+	}
+}

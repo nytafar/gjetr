@@ -1,0 +1,11 @@
+{
+	"dir": "client",
+	"header": {
+		"t": "req",
+		"rid": "p9"
+	},
+	"body": {
+		"t": "session.dance"
+	},
+	"why": "a request the host does not serve"
+}

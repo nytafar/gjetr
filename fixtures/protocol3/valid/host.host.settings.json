@@ -1,0 +1,10 @@
+{
+	"dir": "host",
+	"opens": "shell",
+	"header": {
+		"t": "host.settings"
+	},
+	"body": {
+		"requireTap": false
+	}
+}

@@ -1,0 +1,12 @@
+{
+	"dir": "host",
+	"opens": "shell",
+	"header": {
+		"t": "error"
+	},
+	"body": {
+		"code": "bad-message",
+		"message": "call.start: media.sdp required",
+		"fatal": false
+	}
+}

@@ -1,0 +1,95 @@
+{
+	"dir": "host",
+	"opens": "shell",
+	"what": {
+		"kind": "alerts"
+	},
+	"header": {
+		"t": "sub.snap",
+		"sub": 1,
+		"epoch": "h7-alerts",
+		"rev": 13
+	},
+	"body": {
+		"alerts": [
+			{
+				"id": "p:t7:toolu_5",
+				"kind": "permission",
+				"at": "2026-12-16T10:05:00.000Z",
+				"addr": "t7",
+				"machine": "oma",
+				"agent": "claude",
+				"name": "parser fix",
+				"where": "demo / work",
+				"lineId": "line-t7",
+				"request": {
+					"id": "toolu_5",
+					"kind": "permission",
+					"summary": "Bash: npm publish",
+					"decidable": true
+				},
+				"actions": [
+					"approve",
+					"deny"
+				]
+			},
+			{
+				"id": "q:mac/t3:toolu_8",
+				"kind": "question",
+				"at": "2026-12-16T10:04:00.000Z",
+				"addr": "mac/t3",
+				"machine": "mac",
+				"name": "design",
+				"request": {
+					"id": "toolu_8",
+					"kind": "question",
+					"summary": "Which option?",
+					"decidable": false
+				}
+			},
+			{
+				"id": "d:t9:u-12",
+				"kind": "done",
+				"at": "2026-12-16T10:03:00.000Z",
+				"addr": "t9",
+				"machine": "oma",
+				"agent": "codex",
+				"name": "docs",
+				"turnId": "u-12",
+				"last": "All tests pass.",
+				"parent": "t7"
+			},
+			{
+				"id": "e:t4:u-2",
+				"kind": "error",
+				"at": "2026-12-16T10:02:00.000Z",
+				"addr": "t4",
+				"machine": "oma",
+				"name": "build",
+				"message": "API error"
+			},
+			{
+				"id": "m:asher",
+				"kind": "machine-down",
+				"at": "2026-12-16T09:00:00.000Z",
+				"machine": "asher",
+				"why": "ssh: connection timed out"
+			}
+		],
+		"summary": {
+			"needs": 2,
+			"done": 1,
+			"working": 3,
+			"machines": [
+				{
+					"name": "oma",
+					"state": "local"
+				},
+				{
+					"name": "asher",
+					"state": "unreachable"
+				}
+			]
+		}
+	}
+}

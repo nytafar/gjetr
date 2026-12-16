@@ -1,0 +1,29 @@
+{
+	"dir": "host",
+	"opens": "shell",
+	"header": {
+		"t": "snapshot"
+	},
+	"body": {
+		"snapshot": {
+			"lines": [
+				{
+					"id": "cos",
+					"kind": "cos",
+					"title": "Chief of Staff",
+					"state": "idle",
+					"unheard": 1
+				}
+			],
+			"calls": [
+				{
+					"callId": "c-1",
+					"lineId": "cos",
+					"deviceId": "d-phone",
+					"state": "active",
+					"since": "2026-12-12T10:00:00.000Z"
+				}
+			]
+		}
+	}
+}

@@ -1,0 +1,14 @@
+{
+	"dir": "client",
+	"opens": "pages",
+	"header": {
+		"t": "req",
+		"rid": "p1-9"
+	},
+	"body": {
+		"t": "session.earlier",
+		"sessionKey": "claude:00000000-0000-4000-8000-000000000001",
+		"before": "u-0001",
+		"turns": 20
+	}
+}

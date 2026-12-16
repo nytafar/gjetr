@@ -1,0 +1,28 @@
+{
+	"dir": "host",
+	"what": {
+		"kind": "alerts"
+	},
+	"header": {
+		"t": "sub.snap",
+		"sub": 1,
+		"epoch": "e",
+		"rev": 1
+	},
+	"body": {
+		"alerts": [
+			{
+				"id": "x",
+				"kind": "birthday",
+				"at": "2026-12-16T00:00:00Z"
+			}
+		],
+		"summary": {
+			"needs": 0,
+			"done": 0,
+			"working": 0,
+			"machines": []
+		}
+	},
+	"why": "an alert kind the schema does not know"
+}

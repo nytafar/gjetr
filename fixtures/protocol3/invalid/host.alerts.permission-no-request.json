@@ -1,0 +1,34 @@
+{
+	"dir": "host",
+	"what": {
+		"kind": "alerts"
+	},
+	"header": {
+		"t": "sub.snap",
+		"sub": 1,
+		"epoch": "e",
+		"rev": 1
+	},
+	"body": {
+		"alerts": [
+			{
+				"id": "p:t1:x",
+				"kind": "permission",
+				"at": "2026-12-16T00:00:00Z",
+				"addr": "t1",
+				"machine": "oma",
+				"name": "n",
+				"actions": [
+					"approve"
+				]
+			}
+		],
+		"summary": {
+			"needs": 1,
+			"done": 0,
+			"working": 0,
+			"machines": []
+		}
+	},
+	"why": "a permission alert without its request"
+}
