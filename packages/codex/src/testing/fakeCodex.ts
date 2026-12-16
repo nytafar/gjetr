@@ -24,6 +24,8 @@ type Json = Record<string, any>;
 
 export class FakeCodexCore {
 	readonly received: Json[] = [];
+	/** The `projects` table of the fake's config (trust levels). */
+	readonly projects: Record<string, Json> = {};
 	readonly opts: FakeCodexOptions;
 	#emit: (obj: Json) => void;
 	#seq = 0;
@@ -71,7 +73,12 @@ export class FakeCodexCore {
 			case 'mcpServerStatus/list':
 				return reply({ data: [] });
 			case 'config/read':
-				return reply({ config: { mcp_servers: { 'example-server': { command: 'example' } } } });
+				return reply({ config: { mcp_servers: { 'example-server': { command: 'example' } }, ...(Object.keys(this.projects).length ? { projects: this.projects } : {}) } });
+			// Only what `cos init` writes: an upsert of the projects table.
+			case 'config/value/write':
+				if (p.keyPath !== 'projects' || p.mergeStrategy !== 'upsert') return fail(-32602, 'fake codex: only an upsert of projects');
+				Object.assign(this.projects, p.value);
+				return reply({ status: 'ok', version: 'sha256:fake', filePath: '/tmp/fake-codex/config.toml' });
 			case 'thread/start': {
 				const id = this.#id('thread');
 				this.#threads.set(id, { realtime: false, ephemeral: !!p.ephemeral, turn: null });

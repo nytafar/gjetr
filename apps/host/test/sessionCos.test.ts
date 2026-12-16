@@ -8,7 +8,7 @@ import type { DelegationEvent, FeatureMessage } from '@gjetr-live/engine';
 import { HerdrState } from '@gjetr-live/herdr';
 import { fakeClock, hostMessage, parseHostMessage, type HostBody, type HostMessage } from '@gjetr-live/protocol';
 import { applyTurnPatch, type Turn } from '@gjetr-live/conversation';
-import type { ManagedCodex } from '../src/session/managed.ts';
+import type { ManagedBinding, ManagedCodex } from '../src/session/managed.ts';
 import { createSessionService, LINGER_MS, WHY } from '../src/session/service.ts';
 
 type FeatureBody = FeatureMessage extends infer M ? (M extends unknown ? Omit<M, 'v'> : never) : never;
@@ -16,7 +16,7 @@ const micro = async (n = 40) => {
 	for (let i = 0; i < n; i++) await Promise.resolve();
 };
 
-async function setup(o: { saved?: string | null; source?: (cos: ReturnType<typeof cosTargets>, as: AppServer) => CosThreadSource } = {}) {
+async function setup(o: { saved?: string | null; source?: (cos: ReturnType<typeof cosTargets>, as: AppServer) => CosThreadSource; fused?: (as: AppServer) => Promise<ManagedBinding> } = {}) {
 	const clock = fakeClock(Date.parse('2026-12-13T12:00:00Z'));
 	const fake = fakeAppServer({ clock, turnDelayMs: 1000, turnReply: (s) => (s.includes('"ask me') ? '[waiting] Which session?' : '[done] t7 is running.') });
 	const as = await connectAppServer(fake.open, { client: { name: 't', version: '0' }, clock });
@@ -27,9 +27,11 @@ async function setup(o: { saved?: string | null; source?: (cos: ReturnType<typeo
 	});
 	const herdr = new HerdrState();
 	herdr.apply({ kind: 'snapshot', seq: 1, terminals: [] });
+	const fused = o.fused ? await o.fused(as) : null;
 	const svc = createSessionService({
 		herdr, request: (async () => ({})) as never, clock, hostId: 'h',
-		connectCodex: () => Promise.reject(new Error('no managed codex here')),
+		connectCodex: fused ? async () => as : () => Promise.reject(new Error('no managed codex here')),
+		...(fused ? { cosSession: () => fused } : {}),
 		managed: {} as ManagedCodex,
 		settings: { get: () => ({ requireTap: false, parkAfterSec: 15 }), set: () => {} },
 		cos: o.source ? o.source(cos, as) : cos,
@@ -173,5 +175,23 @@ describe('the session view on the CoS line', () => {
 		expect(snaps.find((m) => m.replaces)).toMatchObject({ sessionKey: 'cos:thread-new', replaces: 'cos:thread-old', addr: 'cos' });
 		expect(snaps.at(-1)).toMatchObject({ sessionKey: 'cos:thread-new' });
 		expect(snaps.at(-1)!.turns).toEqual([]);
+	});
+});
+
+describe('the fused CoS (design 09)', () => {
+	it('shows the CoS session itself on the CoS line, writable: a prompt is a turn on its thread', async () => {
+		const t = await setup({
+			fused: async (as) => {
+				const thread = (await as.request<{ thread: { id: string } }>('thread/start', { cwd: '/tmp/harness' })).thread.id;
+				return { bindingId: 'b1', gen: 1, sock: '/tmp/b1.sock', bin: '/usr/bin/codex', version: '0.178.0', scope: 'cwd:/tmp/harness', thread, server: 'srv', tui: 'tui', name: 'cos', cwd: '/tmp/harness', local: true, cos: '/tmp/harness' };
+			},
+		});
+		await t.send({ t: 'session.open', reqId: 'r1', addr: 'cos' });
+		const snap = t.of('session.snapshot')[0]!;
+		const thread = t.fake.core.calls('thread/start')[0] && snap.sessionKey.split(':')[2];
+		expect(snap.sessionKey).toBe(`codex:b1:${thread}`);
+		await t.send({ t: 'session.prompt', reqId: 'p1', sessionKey: snap.sessionKey, promptId: 'x', text: 'What is on my plate', when: 'now' });
+		expect(t.of('error')).toEqual([]);
+		expect(t.fake.core.calls('turn/start').at(-1)!.params).toMatchObject({ threadId: thread });
 	});
 });

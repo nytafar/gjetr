@@ -40,8 +40,11 @@ export interface FusedSession {
 
 export interface CodexFusedOptions {
 	id?: string;
-	/** Where the session is now. Asked at each call and each request; it may start the session. */
-	session: () => Promise<FusedSession>;
+	/**
+	 * Where the session is now. Asked at each call and each request; it may start the session.
+	 * `broken`: a socket that did not answer, so the session can be brought back.
+	 */
+	session: (broken?: string) => Promise<FusedSession>;
 	/** Connects to a socket (initialize done). */
 	connect: (sock: string) => Promise<AppServer>;
 	clock: Clock;
@@ -257,12 +260,19 @@ export function codexFusedProvider(opts: CodexFusedOptions): CodexFusedProvider 
 	}
 
 	async function connect(): Promise<Link> {
-		const s = await opts.session();
+		let s = await opts.session();
 		if (link && !link.as.ended && link.sock === s.sock && link.threadId === s.threadId) return link;
 		if (linking) return linking;
 		linking = (async () => {
 			drop('the Codex session moved');
-			const as = await opts.connect(s.sock);
+			let as: AppServer;
+			try {
+				as = await opts.connect(s.sock);
+			} catch (e) {
+				log('warn', `the Codex session at ${s.sock} does not answer: ${String(e)}`);
+				s = await opts.session(s.sock);
+				as = await opts.connect(s.sock);
+			}
 			const l: Link = { sock: s.sock, threadId: s.threadId, as, offs: [] };
 			l.offs.push(as.on('*', (params, method) => {
 				if (!params || params.threadId !== l.threadId) return;
