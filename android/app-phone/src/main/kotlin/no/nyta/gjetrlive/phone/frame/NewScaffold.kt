@@ -76,6 +76,7 @@ import no.nyta.gjetrlive.phone.assistTarget
 import no.nyta.gjetrlive.phone.backStep
 import no.nyta.gjetrlive.phone.edgeSwipes
 import no.nyta.gjetrlive.phone.focusedLine
+import no.nyta.gjetrlive.phone.movedTerminal
 import no.nyta.gjetrlive.phone.graph
 import no.nyta.gjetrlive.phone.linkLabel
 import no.nyta.gjetrlive.phone.parked
@@ -129,6 +130,9 @@ fun NewScaffold(
     val home = assistTarget(state.lines)?.let { Center.Cos(it.id) }
     val nav = rememberMainNav(home) { panels.close() }
     val center = nav.center
+    // A Codex Gjetr started moves from its server terminal to its TUI at the first turn: follow it.
+    val moved = movedTerminal(center, state)
+    LaunchedEffect(moved) { moved?.let(nav::replace) }
     LaunchedEffect(drawerAsk) {
         val side = drawerAsk ?: return@LaunchedEffect
         onDrawerAsked()

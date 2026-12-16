@@ -58,6 +58,11 @@ class MainNav internal constructor(
         saved.value = c.encode()
     }
 
+    /** The same middle under a new address (its terminal moved): no history entry, the panel kept. */
+    fun replace(c: Center) {
+        saved.value = c.encode()
+    }
+
     /** The panel is reopened: the middle no longer counts as picked from it. */
     fun forgetPanel() {
         picked.value = null

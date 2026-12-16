@@ -70,6 +70,21 @@ fun focusedLine(center: Center?, state: ClientState): LineInfo? {
     return state.lines.firstOrNull { it.id == id }
 }
 
+/**
+ * Where the middle goes when its terminal left the workspace but its line lives on in another
+ * terminal: a Codex Gjetr started opens on its app-server terminal, and once its first turn starts
+ * the host shows the agent's TUI on the same line and hides the server. Null: stay.
+ */
+fun movedTerminal(center: Center?, state: ClientState): Center.Terminal? {
+    val c = center as? Center.Terminal ?: return null
+    val addr = c.addr ?: return null
+    val lineId = c.lineId ?: return null
+    val ws = state.workspace ?: return null
+    if (ws.term(addr) != null) return null
+    val next = ws.terms.firstOrNull { it.lineId == lineId && it.addr != addr } ?: return null
+    return Center.Terminal(next.addr, lineId)
+}
+
 /** Whether the line opens the message log (CoS) rather than a terminal. */
 fun opensHistory(line: LineInfo): Boolean = line.kind == LineKind.COS
 
