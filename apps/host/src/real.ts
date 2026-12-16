@@ -7,7 +7,7 @@ import type { LineInfo } from '@gjetr-live/protocol';
 import { spawnHc } from '@gjetr-live/hc/node';
 import { codexFusedProvider, codexRealtimeProvider, connectAppServer, cosTargets, type AppServer, type CodexFusedProvider } from '@gjetr-live/codex';
 import { stdioChannel } from '@gjetr-live/codex/appserver/node';
-import { hcSessionTargets, lineIdOf } from '@gjetr-live/targets-hc';
+import { hcSessionTargets, workspaceLineIdOf } from '@gjetr-live/targets-hc';
 import { realHcCli } from '@gjetr-live/targets-hc/node';
 import { execFileSync } from 'node:child_process';
 import { systemClock } from './clock.ts';
@@ -191,7 +191,7 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 			accounts: accounts.session,
 			...(only.length ? { allow: (t) => only.some((dir) => t.cwd === dir || t.cwd.startsWith(`${dir}/`)) } : {}),
 		});
-		herdr = herdrFeatures({ hub: h, clock: systemClock, hostName: hostName(), lineIdOf, log, session, accounts: accounts.term });
+		herdr = herdrFeatures({ hub: h, clock: systemClock, hostName: hostName(), lineIdOf: workspaceLineIdOf(h.state), log, session, accounts: accounts.term });
 	}
 	return {
 		voice,

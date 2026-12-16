@@ -16,7 +16,7 @@ import type { Clock } from '@gjetr-live/protocol';
 import { combineFeatures, combineTargets, type Features, type Targets, type VoiceProvider } from '@gjetr-live/engine';
 import { echoTargets, fakeVoiceProvider } from '@gjetr-live/engine/testing';
 import { fakeCore, parseRecording, type FakeCore, type RecordedFrame } from '@gjetr-live/hc/testing';
-import { hcSessionTargets, lineIdOf, type HcCli } from '@gjetr-live/targets-hc';
+import { hcSessionTargets, workspaceLineIdOf, type HcCli } from '@gjetr-live/targets-hc';
 import { accountId, createUsage, usageFeatures } from '@gjetr-live/usage';
 import { demoIdentity, demoSource, memoryStore } from '@gjetr-live/usage/testing';
 import { fakeSessions, sessionTerminals } from './fakeSessions.ts';
@@ -155,7 +155,7 @@ export function fakeComposition(clock: Clock, opts: { scriptDelayMs?: number; an
 	const slow = echoTargets({ lines: [{ ...SLOW_LINE }], clock, delayMs: opts.slowMs ?? FAKE_SLOW_MS, prefix: DEMO_ANSWER_PREFIX, outcome: DEMO_OUTCOME });
 	const targets = combineTargets(echo, slow, hcSessionTargets({ hc: fakeHcCli(), state: hub.state, clock, machine: hostName }));
 	const sessions = fakeSessions({ clock });
-	const herdr = herdrFeatures({ hub, clock, hostName, lineIdOf, session: sessions, accounts: { of: (t) => FAKE_ACCOUNTS[t.address], bind: () => {} } });
+	const herdr = herdrFeatures({ hub, clock, hostName, lineIdOf: workspaceLineIdOf(hub.state), session: sessions, accounts: { of: (t) => FAKE_ACCOUNTS[t.address], bind: () => {} } });
 	const usage = createUsage({ sources: [demoSource(clock)], store: memoryStore(), clock });
 	return {
 		voice,

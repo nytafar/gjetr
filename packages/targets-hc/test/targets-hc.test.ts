@@ -2,7 +2,7 @@ import { NotATerminal, type DelegationEvent } from '@gjetr-live/engine';
 import { HerdrState } from '@gjetr-live/herdr';
 import { fakeClock } from '@gjetr-live/protocol';
 import { describe, expect, it } from 'vitest';
-import { COS_LABEL, MANAGED, hcSessionTargets, lastAssistantText, lineIdOf, type HcCli, type HcSendResult } from '../src/index.ts';
+import { COS_LABEL, MANAGED, workspaceLineIdOf, hcSessionTargets, lastAssistantText, lineIdOf, type HcCli, type HcSendResult } from '../src/index.ts';
 
 const claudeTranscript = [
 	JSON.stringify({ type: 'user', message: { role: 'user', content: 'question' } }),
@@ -91,8 +91,21 @@ describe('hcSessionTargets', () => {
 
 		it('once its TUI exists, the same line shows the TUI', async () => {
 			const s = world(srv(), tui({ [MANAGED.server]: 't5' }));
-			expect(await lines(s)).toEqual(['hc:t5 app codex working']);
+			expect(await lines(s)).toEqual(['hc:t5 app-voice codex working']);
 			expect(lineIdOf(s.terminal('t6')!)).toBe('hc:t5');
+		});
+
+		it('in the workspace, the line belongs to the server only until the TUI exists', () => {
+			const empty = world(srv());
+			expect(workspaceLineIdOf(empty)(empty.terminal('t5')!)).toBe('hc:t5');
+			const both = world(srv(), tui({ [MANAGED.server]: 't5' }));
+			expect(workspaceLineIdOf(both)(both.terminal('t5')!)).toBeNull();
+			expect(workspaceLineIdOf(both)(both.terminal('t6')!)).toBe('hc:t5');
+		});
+
+		it('without a given name, the line is called by its folder', async () => {
+			const s = world(rec('t5', null, { cwd: '/home/x/app', labels: { [MANAGED.id]: 'b1', [MANAGED.role]: 'server' } }), tui({ [MANAGED.server]: 't5' }));
+			expect(await lines(s)).toEqual(['hc:t5 app codex working']);
 		});
 
 		it('a TUI from before the server label keeps its own line', async () => {

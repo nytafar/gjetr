@@ -48,6 +48,18 @@ export function lineIdOf(t: Pick<HerdrTerminal, 'address' | 'state' | 'status' |
 	const agent = agentOf(t);
 	return agent && AGENTS.has(agent) ? `${PREFIX}${t.address}` : null;
 }
+/**
+ * The line a workspace terminal opens on the phone: a managed Codex's line belongs to its TUI once
+ * there is one, so the phone opens the agent and not its app-server; before that, to the server.
+ */
+export function workspaceLineIdOf(state: Pick<HerdrState, 'terminals'>): (t: HerdrTerminal) => string | null {
+	return (t) => {
+		const id = t.labels[MANAGED.id];
+		if (id && t.labels[MANAGED.role] === 'server' && state.terminals().some((x) => x.state === 'live' && x.labels[MANAGED.role] === 'tui' && x.labels[MANAGED.id] === id && x.labels[MANAGED.server])) return null;
+		return lineIdOf(t);
+	};
+}
+
 export const addrOf = (lineId: string) => lineId.slice(PREFIX.length);
 
 /** HerdrState's attention as LineInfo.activity: blocked is `waiting`. */
@@ -247,7 +259,8 @@ export function hcSessionTargets(opts: HcTargetsOptions): Targets & { owns(lineI
 				const remote = machineOf(t.address);
 				const base = t.cwd.split('/').filter(Boolean).at(-1) ?? t.address;
 				const where = t.labels.where || null;
-				const title = (tui ? t.name : null) ?? (role === 'server' ? s.labels[MANAGED.name] : t.name) ?? base;
+				// A managed Codex is called by the name it was given, else its folder (its TUI's name is made up).
+				const title = role === 'server' ? (s.labels[MANAGED.name] ?? base) : (t.name ?? base);
 				const subtitle = [remote, where ?? (t.name ? base : null)].filter(Boolean).join(' · ');
 				const machine = remote ?? opts.machine;
 				const activity = activityFor(id, t);
