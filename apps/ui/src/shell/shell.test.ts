@@ -18,6 +18,23 @@ describe('shell bridge', () => {
 		expect(prefs().preset).toBe('space');
 	});
 
+	it('reads the usage the app sends in the world (design 10), and a world without it', () => {
+		const w = parseShellMessage(fixture('app.world.usage')) as WorldMessage;
+		expect(world().usage).toBeUndefined();
+		const u = w.usage!;
+		expect([u.readAt, u.age, u.host, u.total]).toEqual(['13:01', 'fresh', 'desktop', 5]);
+		expect(u.accounts.filter((a) => a.inUse).map((a) => `${a.provider} ${a.label}`)).toEqual(['claude private', 'claude work', 'codex private']);
+		const spare = u.accounts.find((a) => a.label === 'spare')!;
+		expect([spare.state, spare.level, spare.usableAt, spare.tight?.code]).toEqual(['blocked', 'full', '15:40', '5h']);
+		const relogin = u.accounts.find((a) => a.state === 'relogin')!;
+		expect(relogin.windows[0]).toMatchObject({ percent: null, rolled: '08:30', reset: null });
+		expect(relogin.notes).toEqual([{ kind: 'state', level: 'warn', detail: 1, text: 'Needs login on desktop' }]);
+		expect(u.accounts[1]!.notes[0]).toEqual({ kind: 'reset', level: 'critical', detail: 1, only: 1, text: '5h resets 14:10' });
+		// The rest of the world is the plain one.
+		const { usage: _u, ...rest } = w;
+		expect(rest).toEqual(world());
+	});
+
 	it('reads what the frame puts in a panel, and Back', () => {
 		const p = parseShellMessage(fixture('app.panel')) as PanelMessage;
 		expect(p).toMatchObject({ t: 'panel', pin: 'undock', voice: { lineId: 'cos', state: 'speaking', elsewhere: true } });

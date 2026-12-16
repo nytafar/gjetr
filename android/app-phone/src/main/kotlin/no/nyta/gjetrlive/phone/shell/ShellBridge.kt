@@ -31,6 +31,7 @@ import no.nyta.gjetrlive.core.Protocol
 import no.nyta.gjetrlive.core.RequestKind
 import no.nyta.gjetrlive.core.Term
 import no.nyta.gjetrlive.core.TermAttention
+import no.nyta.gjetrlive.core.UsageView
 import no.nyta.gjetrlive.phone.Center
 import no.nyta.gjetrlive.phone.NativeViewEngine
 import no.nyta.gjetrlive.phone.UiPrefs
@@ -138,8 +139,11 @@ object ShellCodec {
         else -> null
     }
 
-    /** The `world`: what the panels list, from [state], ages counted from [now]. */
-    fun world(state: ClientState, now: Long, current: String?): String = message("world") {
+    /**
+     * The `world`: what the panels list, from [state], ages counted from [now]. [usage] (design 10): the usage
+     * shelf's view, sent as `usage` when there is one (no page draws it yet).
+     */
+    fun world(state: ClientState, now: Long, current: String?, usage: UsageView? = null): String = message("world") {
         put("now", now)
         put("link", when (state.link) { LinkState.UP -> "up"; LinkState.CONNECTING -> "connecting"; LinkState.DOWN -> "down" })
         state.host?.name?.let { put("host", it) }
@@ -174,6 +178,7 @@ object ShellCodec {
             else state.lines.filter { it.kind != LineKind.COS }.forEach { add(line(it, host)) }
         }
         putJsonArray("shells") { ws?.terms?.filter { !it.isAgent }?.forEach { add(term(it, it.machine in unreachable)) } }
+        usage?.let { put("usage", it.toJson()) }
     }
 
     /**

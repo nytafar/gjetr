@@ -1,12 +1,14 @@
 // processAccounts, the text-file store and `gjetr-live usage`.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { parseTerminal } from '@gjetr-live/herdr';
 import { fakeClock } from '@gjetr-live/protocol';
 import { accountId, type Identity, type LoginRef, type UsageBody } from '@gjetr-live/usage';
 import { fakeSource, memoryStore } from '@gjetr-live/usage/testing';
 import { describe, expect, it } from 'vitest';
 import { masker, runUsageCommand, tracker } from '../../src/usage/command.ts';
 import type { Login, Logins } from '../../src/usage/logins.ts';
+import { agentAccounts } from '../../src/usage/hostUsage.ts';
 import { processAccounts } from '../../src/usage/processAccounts.ts';
 import { textFile } from '../../src/usage/textFile.ts';
 import { tempDir } from './homes.ts';
@@ -60,6 +62,57 @@ describe('processAccounts', () => {
 		accounts.of(7);
 		await tick();
 		expect(asked).toEqual([7, 8, 7]);
+	});
+
+	it('binds every caller: the workspace and the session view are both told', async () => {
+		const u = fakeUsage();
+		u.at.set('claude:/h/.claude', 'acc-1');
+		const accounts = processAccounts(u.usage, { ofProcess: async () => ({ provider: 'claude', home: '/h/.claude' }) }, fakeClock(T0));
+		const told: string[] = [];
+		accounts.bind(() => told.push('workspace'));
+		accounts.bind(() => told.push('session'));
+		accounts.of(7);
+		await tick();
+		expect(told).toEqual(['workspace', 'session']);
+	});
+});
+
+describe('agentAccounts (Term.account, SessionInfo.account)', () => {
+	const terminal = (address: string, fg: number | null) =>
+		parseTerminal({ address, argv: ['claude'], cwd: '/w', state: 'live', labels: {}, status: null, turn: 0, title: '', pid: 3, foreground: fg ? { pid: fg, cwd: '/w' } : null })!;
+
+	it('maps the host’s own agents by their process, never another machine’s, and CoS by the host’s Codex home', async () => {
+		const at = new Map([['claude:/h/.claude', 'acc-1'], ['codex:/h/.codex', 'acc-codex']]);
+		const watchers: Array<() => void> = [];
+		const usage = {
+			watch: (fn: (b: UsageBody) => void) => (watchers.push(() => fn({ at: '', accounts: [] })), () => {}),
+			accountAt: (r: LoginRef) => at.get(`${r.provider}:${r.home}`) ?? null,
+		};
+		const asked: number[] = [];
+		const logins: Pick<Logins, 'ofProcess'> = { ofProcess: async (pid) => (asked.push(pid), { provider: 'claude', home: '/h/.claude' }) };
+		const { term, session } = agentAccounts(usage, logins, '/h/.codex', fakeClock(T0));
+		let touched = 0;
+		term.bind(() => touched++);
+		session.bind(() => touched++);
+		expect(term.of(terminal('t1', 7))).toBeUndefined();
+		expect(term.of(terminal('mac/t3', 9))).toBeUndefined();
+		expect(term.of(terminal('t2', null))).toBeUndefined(); // no foreground: the terminal's own process
+		await tick();
+		expect(asked).toEqual([7, 3]);
+		expect(term.of(terminal('t1', 7))).toBe('acc-1');
+		expect(session.of(terminal('t1', 7), false)).toBe('acc-1');
+		expect(session.of(undefined, true)).toBe('acc-codex');
+		expect(session.of(undefined, false)).toBeUndefined();
+		expect(touched).toBeGreaterThanOrEqual(2);
+		// A re-login in the host's Codex home moves CoS: the session view is told on the ledger's change.
+		const before = touched;
+		at.set('codex:/h/.codex', 'acc-codex-2');
+		watchers.forEach((w) => w());
+		expect(touched).toBeGreaterThan(before);
+		expect(session.of(undefined, true)).toBe('acc-codex-2');
+		// The host's codex is a wrapper with a home of its own: CoS has no account rather than a guessed one.
+		const unknownHome = agentAccounts(usage, logins, null, fakeClock(T0));
+		expect(unknownHome.session.of(undefined, true)).toBeUndefined();
 	});
 });
 

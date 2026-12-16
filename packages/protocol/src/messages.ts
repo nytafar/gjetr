@@ -79,10 +79,10 @@ export const HistoryItem = z.object({
 /**
  * Opt-in features (design 04, 4.1). A client asks for them in `hello.features`; the host answers
  * with those it turned on in `welcome.features`. Known: workspace, term (phase 1), session, ui (later),
- * park (design 06: the client can be parked, `call.parked` … `call.resumed`), and session-markdown.
- * Unknown names are allowed on the wire and simply not turned on.
+ * park (design 06: the client can be parked, `call.parked` … `call.resumed`), session-markdown, and usage
+ * (design 10: the host sends `usage`). Unknown names are allowed on the wire and simply not turned on.
  */
-export const FEATURES = ['workspace', 'term', 'session', 'ui', 'park', 'session-markdown'] as const;
+export const FEATURES = ['workspace', 'term', 'session', 'ui', 'park', 'session-markdown', 'usage'] as const;
 export type Feature = (typeof FEATURES)[number];
 const featureList = z.array(z.string().min(1).max(40)).max(16);
 
@@ -134,6 +134,8 @@ export const Term = z.object({
 	/** The agent waits on a request (design 05, 4.8). decidable: approve/deny can answer it from here (term.decide). */
 	request: z.object({ id: z.string().min(1).max(300), kind: RequestKind, summary: z.string().max(400), decidable: z.boolean() }).optional(),
 	size: z.object({ cols: count, rows: count }).optional(),
+	/** Design 10: the account (an id in `usage.accounts`) of an agent on the host's own machine whose login is known. */
+	account: id.optional(),
 });
 
 /** Binary frames (design 04, 4.4): `[streamId u32 LE][kind u8][payload]` on the same WebSocket. */
@@ -375,6 +377,62 @@ export const TermWaiting = m('term.waiting', {
 	waiting: z.array(z.object({ addr, name: z.string().max(200).optional(), request: PendingRequest })).max(200),
 });
 export const TermStarted = m('term.started', { reqId: id, addr, lineId: id.optional() });
+// ---------- design 10: usage of every Claude and Codex account (feature `usage`) ----------
+
+/** ISO-8601, as `statusAt` and `changedAt` already are. */
+const iso = z.string().min(1).max(40);
+
+export const UsageWindow = z.object({
+	/** Stable within the account: '5h', '7d', 'model:<slug>', 'limit:<id>'. Clients key on it and show `label`. */
+	id: z.string().min(1).max(100),
+	/** For scoped windows (a model, a metered feature). Absent for 5h and 7d. */
+	label: z.string().max(60).optional(),
+	/** 0–100 as the provider said; null when it listed the window without a figure. */
+	usedPercent: z.number().min(0).max(100).nullable(),
+	windowMins: z.number().int().positive().optional(),
+	resetsAt: iso.optional(),
+	/** When this figure was read at its source. Every window has its own. */
+	asOf: iso,
+});
+
+export const UsageAccount = z.object({
+	/** Opaque. The same for one (provider, account, organisation) on every host and after every restart. */
+	id,
+	provider: z.enum(['claude', 'codex']),
+	/** The user's alias for it, else its email. */
+	label: z.string().max(200),
+	plan: z.string().max(60).optional(),
+	/** ok: usable. blocked: at a limit. relogin: the login is dead. unknown: found, never read. A client reads a value it does not know as unknown. */
+	state: z.enum(['ok', 'blocked', 'relogin', 'unknown']),
+	/** With `blocked`: when it can serve again. Absent when no end is known (credits used up). */
+	usableAt: iso.optional(),
+	/** A client drops a value it does not know. */
+	blockedBy: z.enum(['limit', 'credits', 'workspace']).optional(),
+	windows: z.array(UsageWindow).max(16),
+	credits: z
+		.object({ unlimited: z.boolean().optional(), balance: z.string().max(40).optional(), usedPercent: z.number().min(0).max(100).optional(), resetsAt: iso.optional() })
+		.optional(),
+	/** Agent processes on the host that run on this account now. */
+	running: count,
+	/** The login a plain `claude` or `codex` uses on the host. */
+	isDefault: z.boolean().optional(),
+	/** The last read failed; `windows` are the last good ones. A client reads a `kind` it does not know as unavailable. */
+	failing: z.object({ kind: z.enum(['rate-limited', 'login', 'unavailable', 'unsupported']), retryAt: iso.optional() }).optional(),
+});
+
+/**
+ * Feature `usage`. Sent right after `welcome` and on change. The whole state: the client replaces what it had.
+ * A change is sent within a second; a change in `asOf` alone waits for a real change or 60 s. Only absolute
+ * times: ages are judged where the picture is drawn.
+ */
+export const Usage = m('usage', {
+	/** The host's clock when it sent this. */
+	at: iso,
+	accounts: z.array(UsageAccount).max(64),
+	/** Things only the usage page shows: "cswap speaks schema 2", "no Codex login found". */
+	problems: z.array(z.object({ source: z.string().max(40), message: z.string().max(400) })).max(8).optional(),
+});
+
 export const ClaudeHookState = m('claude.hook.state', {
 	reqId: id,
 	machine: z.string(),
@@ -400,7 +458,7 @@ export const HostMessage = z.discriminatedUnion('t', [
 	Welcome, SnapshotMsg, Lines, CallAccepted, CallRejected, CallEnded, CallParked, CallWake, CallResumed, EventMsg, ErrorMsg, LineScreen, LineHistory,
 	Ack, Workspace, WorkspacePatch, TermAttached, TermClosed,
 	SessionSnapshot, SessionPatch, SessionPage, SessionAnswered, SessionClosed, SessionCompletions, SessionItemData, SessionMarkdown,
-	HostSettings, TermWaiting, TermStarted, ClaudeHookState,
+	HostSettings, TermWaiting, TermStarted, ClaudeHookState, Usage,
 ]);
 
 export type MediaPlan = z.infer<typeof MediaPlan>;
@@ -429,6 +487,10 @@ export type UiView = z.infer<typeof UiView>;
 export type SessionSnapshot = z.infer<typeof SessionSnapshot>;
 export type SessionPatch = z.infer<typeof SessionPatch>;
 export type SessionError = (typeof SESSION_ERRORS)[number];
+export type UsageWindow = z.infer<typeof UsageWindow>;
+export type UsageAccount = z.infer<typeof UsageAccount>;
+/** The `usage` message without `v` and `t`. */
+export type UsageBody = Omit<z.infer<typeof Usage>, 'v' | 't'>;
 export type ClientMessage = z.infer<typeof ClientMessage>;
 export type HostMessage = z.infer<typeof HostMessage>;
 

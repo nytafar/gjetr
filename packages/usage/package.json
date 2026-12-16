@@ -5,5 +5,5 @@
   "type": "module",
   "exports": { ".": "./src/index.ts", "./testing": "./src/testing/index.ts" },
   "scripts": { "test": "vitest run --root ../.. packages/usage" },
-  "dependencies": { "@gjetr-live/protocol": "0.1.0" }
+  "dependencies": { "@gjetr-live/engine": "0.1.0", "@gjetr-live/protocol": "0.1.0" }
 }

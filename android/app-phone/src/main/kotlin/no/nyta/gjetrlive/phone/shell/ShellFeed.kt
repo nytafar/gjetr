@@ -20,6 +20,7 @@ import no.nyta.gjetrlive.core.ClientState
 import no.nyta.gjetrlive.phone.AgentNotifications
 import no.nyta.gjetrlive.phone.BuildConfig
 import no.nyta.gjetrlive.phone.graph
+import no.nyta.gjetrlive.phone.usageShelf
 
 /** The `world` and `prefs` messages as they stand. [current]: the key of what is in the middle. */
 data class ShellFeed(val world: String, val prefs: String)
@@ -54,9 +55,10 @@ fun rememberShellFeed(state: ClientState, current: String?): ShellFeed {
         resumed++
         onPauseOrDispose { }
     }
+    val usage by usageShelf(context).view.collectAsState()
     // Only what the lists show: a caption or a call change does not rebuild the world.
-    val world = remember(state.link, state.host, state.lines, state.workspace, current, tick) {
-        ShellCodec.world(state, System.currentTimeMillis(), current)
+    val world = remember(state.link, state.host, state.lines, state.workspace, current, tick, usage) {
+        ShellCodec.world(state, System.currentTimeMillis(), current, usage)
     }
     val prefs = remember(ui, machine, viewEngine, dark, notify, muteUntil, tick, resumed) {
         ShellCodec.prefs(ui, machine, viewEngine, dark, BuildConfig.VERSION_NAME, notify, muteUntil, deviceNotify(context), System.currentTimeMillis())

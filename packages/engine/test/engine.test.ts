@@ -1,7 +1,7 @@
 import { clientMessage, fakeClock, linkPair, type ClientBody, type Device, type HostMessage } from '@gjetr-live/protocol';
 import { describe, expect, it } from 'vitest';
 import type { LineInfo } from '@gjetr-live/protocol';
-import { createLiveEngine, DEFAULT_POLICY, promptVars, type EngineConfig, type FeatureLink, type Features, type LogEntry, type PromptVars, type Targets } from '../src/index.ts';
+import { combineFeatures, createLiveEngine, DEFAULT_POLICY, promptVars, type EngineConfig, type FeatureLink, type Features, type LogEntry, type PromptVars, type Targets } from '../src/index.ts';
 import { ECHO_LINES, echoTargets, fakeTargets, fakeVoiceProvider, memoryLineStore } from '../src/testing/index.ts';
 
 const settle = async () => {
@@ -129,6 +129,60 @@ describe('features (design 04)', () => {
 		await d.send({ t: 'term.mark', reqId: 'r9', addr: 't7', pinned: true });
 		expect(d.of('error')[0]).toMatchObject({ code: 'feature-off', reqId: 'r9' });
 		expect(r.log).toEqual([]);
+	});
+});
+
+describe('combineFeatures (design 10, 1.5)', () => {
+	function part(name: string, offered: string[], log: string[], opts: { throws?: boolean } = {}): Features {
+		return {
+			offered: () => offered,
+			open(link) {
+				if (opts.throws) throw new Error(`${name} is broken`);
+				log.push(`${name} open ${[...link.features].join(',')}`);
+				return {
+					message: (m) => log.push(`${name} message ${m.t}`),
+					binary: (d) => log.push(`${name} binary ${d.length}`),
+					close: () => log.push(`${name} close`),
+				};
+			},
+		};
+	}
+
+	it('offers the union, and opens for a link only the parts that offer a feature it turned on', async () => {
+		const log: string[] = [];
+		const t = setup({ features: combineFeatures([part('herdr', ['workspace', 'term'], log), part('usage', ['usage'], log)]) });
+		const both = await t.connect('phone-1', 'phone', ['workspace', 'usage', 'park']);
+		expect(both.of('welcome')[0]!.features).toEqual(['workspace', 'usage', 'park']);
+		expect(log).toEqual(['herdr open workspace,usage,park', 'usage open workspace,usage,park']);
+		await both.send({ t: 'workspace.sync' });
+		both.client.sendBinary(new Uint8Array([1, 0, 0, 0, 0, 97]));
+		await settle();
+		expect(log.slice(2)).toEqual(['herdr message workspace.sync', 'usage message workspace.sync', 'herdr binary 6', 'usage binary 6']);
+		log.length = 0;
+		const usageOnly = await t.connect('phone-2', 'phone', ['usage']);
+		expect(usageOnly.of('welcome')[0]!.features).toEqual(['usage']);
+		expect(log).toEqual(['usage open usage']);
+		usageOnly.client.close();
+		await settle();
+		expect(log.at(-1)).toBe('usage close');
+	});
+
+	it('leaves out a part that throws in open, and the others still open', async () => {
+		const log: string[] = [];
+		const warnings: string[] = [];
+		const t = setup({ features: combineFeatures([part('herdr', ['workspace'], log, { throws: true }), part('usage', ['usage'], log)], (_l, m) => warnings.push(m)) });
+		const d = await t.connect('phone-1', 'phone', ['workspace', 'usage']);
+		expect(d.of('welcome')[0]!.features).toEqual(['workspace', 'usage']);
+		expect(log).toEqual(['usage open workspace,usage']);
+		expect(warnings).toEqual(['a feature part failed to open for phone-1: herdr is broken']);
+	});
+
+	it('works with no herdr on the host: a null part is skipped', async () => {
+		const log: string[] = [];
+		const t = setup({ features: combineFeatures([null, part('usage', ['usage'], log), undefined]) });
+		const d = await t.connect('phone-1', 'phone', ['workspace', 'usage']);
+		expect(d.of('welcome')[0]!.features).toEqual(['usage']);
+		expect(log).toEqual(['usage open usage']);
 	});
 });
 
