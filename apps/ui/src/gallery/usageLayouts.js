@@ -167,9 +167,9 @@ const layoutOf = (id, surface) => layoutsFor(surface).find((l) => l.id === id) ?
 
 /** How each meter is built in Glance, for the notes beside a widget. */
 export const METER_BUILD = {
-	bar: 'Bar: a meter that fills itself, so the widget’s real width need not be known (with SizeMode.Responsive, LocalSize is the declared step, not the real size): a classic horizontal ProgressBar with our own rounded drawable through AndroidRemoteViews, or Glance’s LinearProgressIndicator (square ends). The pace tick is the open question: the bar’s secondary progress drawn as a lighter band up to where even use would be, or a stepped vector drawable laid over it. To try on a device.',
+	bar: 'Bar: a classic horizontal ProgressBar with our own drawable, through AndroidRemoteViews. It fills itself, so the widget’s real width need not be known (with SizeMode.Responsive, LocalSize is the declared step, not the real size). Rounded ends; the level’s colour set from code (setProgressTintList, Android 12); the pace tick is the bar’s secondary progress, a 2 dp line at the end of a drawable scaled to it. Tried on an S22+ (Android 16): draws as here. Glance’s own LinearProgressIndicator has square ends and no tick.',
 	pips: 'Segments: ten Boxes with defaultWeight, lit up to the percent, and a mark under the segment even use has reached. No size to work out, no bitmap.',
-	ring: 'Ring: a classic ProgressBar with a ring drawable that fills by level (shape ring, useLevel), brought in through AndroidRemoteViews, its colour set from code on Android 12 and up; Glance’s own circular indicator only spins. The pace tick is a vector drawable in steps (one per 5 %) laid over it, the number a Text on top. No bitmap. To try on a device first.',
+	ring: 'Ring: a classic ProgressBar with a ring drawable that fills by level (shape ring, useLevel), through AndroidRemoteViews, its colour set from code; the number is a TextView in the same frame, and the pace tick an image turned by its level (a rotate drawable, setImageLevel). No bitmap. Tried on an S22+ (Android 16): draws as here, but with butt ends, since a ring shape has no round caps.',
 };
 
 // The surfaces --------------------------------------------------------------------------------------------
