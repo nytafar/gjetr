@@ -13,6 +13,8 @@ import { AGENTS } from './fixture.js';
 import { agentMark, icon } from './icons.js';
 import { applyTheme, esc, galleryBar, pick, ringAvatar, row, setPick, toggleSwitch, useLive } from './lib.js';
 import { startLive } from '../shell/live.ts';
+import { usageButton, usageDock } from './usageKit.js';
+import { USAGE_GROUPS, USAGE_PREFS, usagePrefs } from './usagePrefs.js';
 
 /** In the phone app (`?embed=1&live=1`) the values are the app's, and the links go to the app (design 07, F3a). */
 const isLive = new URLSearchParams(location.search).get('live') === '1';
@@ -98,25 +100,39 @@ function liveTail(notify) {
 	];
 }
 
-const DOCK = { off: 'Off', line: 'One line', lines: 'Per account', open: 'Open' };
-const SIDE = { workspace: 'workspace panel', agents: 'agents panel' };
-/** Where usage shows besides its own page and the widget, and how much (design 10). */
+/**
+ * Usage (design 10): its own section, drawn from the one list of usage choices (usagePrefs), grouped as
+ * placement, style and density, under a preview of what the choices make: the dock or the gauge at the foot
+ * of a panel. A new choice is a line in usagePrefs, not a change here.
+ */
 function usageTier() {
-	const dock = pick('usageDock', 'line');
-	const side = pick('usageSide', 'workspace');
-	const bar = pick('usageBar', 'off');
-	return tier(
-		'usage',
-		'Usage',
-		'gauge',
-		`${dock === 'off' ? 'Not in a panel' : `${DOCK[dock]} in the ${SIDE[side]}`}${bar === 'off' ? '' : ' · top bar'}`,
-		item('In a panel', 'At the foot of the panel, under the list', seg('usageSide', [['workspace', 'Workspace'], ['agents', 'Agents']], side), ' data-stack') +
-			item('Shows', 'One line folds out on a tap', seg('usageDock', [['off', 'Off'], ['line', 'One line'], ['lines', 'Per account'], ['open', 'Open']], dock), ' data-stack') +
-			item('In the top bar', 'Beside the terminal and the call; a tap shows this session’s context and the accounts', seg('usageBar', [['off', 'Off'], ['bars', 'Bars'], ['ring', 'Ring'], ['pct', '%'], ['context', 'Context']], bar), ' data-stack') +
-			item('Style', 'The usage page and the widget', seg('usageLook', [['standard', 'Standard'], ['bold', 'Bold'], ['compact', 'Compact']], pick('usageLook', 'standard')), ' data-stack') +
-			link('Every account', '', '5 accounts', 'usage.html'),
-		'The gauge at the foot of the workspace panel opens the usage page. The widget is added from the home screen.',
-	);
+	const p = usagePrefs(pick);
+	const name = (id) => {
+		const pref = USAGE_PREFS.find((x) => x.id === id);
+		return pref.options.find(([v]) => v === p[id])?.[1] ?? '';
+	};
+	const sum = `${p.usageDock === 'off' ? 'Gauge only' : `${name('usageDock')} in ${name('usageSide')}`} · ${name('usageLook')} · ${name('usageDensity')}`;
+	const preview =
+		`<div class="gj-set-usage-preview" data-look="${p.usageLook}" data-density="${p.usageDensity}">` +
+		(p.usageDock === 'off' ? '' : usageDock(p.usageDock, { all: p.usageWhich === 'all' })) +
+		`<footer class="gj-panel-foot"><button class="gj-cta" data-new-agent>${icon('plus', 's')}New agent</button>${usageButton(p.usageDock === 'off')}` +
+		`<span class="gj-iconbtn">${icon('bell')}</span><span class="gj-iconbtn">${icon('settings')}</span></footer></div>`;
+	const groups = USAGE_GROUPS.map(([g, title, foot]) =>
+		section(
+			title,
+			USAGE_PREFS.filter((x) => x.group === g)
+				.map((x) => item(x.title, x.sub ?? '', seg(x.id, x.options, p[x.id]), ' data-stack'))
+				.join(''),
+			foot,
+		),
+	).join('');
+	return {
+		id: 'usage',
+		title: 'Usage',
+		ico: 'gauge',
+		sum,
+		html: `<h2 class="gj-set-h">Preview</h2>${preview}${groups}<div class="gj-set-card">${link('Every account', 'The usage page', '5 accounts', 'usage.html')}</div>`,
+	};
 }
 
 /** The main page's sections, in order. */

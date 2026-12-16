@@ -3919,3 +3919,15 @@ html[data-loading] .herdr-native-prompt-hint {
 .gj-usebtn[data-meter][data-level='ok'] > b {
 	color: var(--gj-text);
 }
+
+/* Settings → Usage: the preview of the dock and the foot, as the choices make them. */
+.gj-set-usage-preview {
+	background: var(--gj-surface);
+	border: 1px solid var(--gj-border);
+	border-radius: var(--gj-radius-l);
+	display: grid;
+	overflow: hidden;
+}
+.gj-set-usage-preview > .gj-dock:first-child {
+	border-top: 0;
+}
