@@ -284,7 +284,7 @@ private fun ColumnScope.Minimal(d: Draw) {
                     } else if (ring) {
                         // A third of the width: the mark goes before the window, so the label has the line.
                         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Meter(d, w)
+                            Meter(d, w, ring = minOf(t.ringRow, MINIMAL_RING))
                             Gap(t.inGap + 1f)
                             Column(GlanceModifier.defaultWeight()) {
                                 T(a.label, t.name, weight = FontWeight.Medium)

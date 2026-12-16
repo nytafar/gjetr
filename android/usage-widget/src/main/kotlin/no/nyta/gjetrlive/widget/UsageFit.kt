@@ -50,6 +50,9 @@ fun headHeight(c: Cells, t: Tokens, type: Type): Float = if (c.rows == 1) 0f els
 /** How many accounts a row of the across layouts (minimal wide, columns) holds. */
 const val ACROSS = 3
 
+/** The largest ring in minimal across: a third of the width leaves the label no room beside a larger one. */
+const val MINIMAL_RING = 40f
+
 /** The height [accounts] take in [layout], without the head and the padding. */
 fun bodyHeight(layout: WidgetLayout, c: Cells, t: Tokens, detail: Int, meter: Meter, type: Type, accounts: List<AccountView>): Float {
     if (accounts.isEmpty()) return type.line(t.meta)
@@ -64,7 +67,7 @@ fun bodyHeight(layout: WidgetLayout, c: Cells, t: Tokens, detail: Int, meter: Me
             c.narrow && c.rows == 1 -> n * maxOf(l(t.name), if (ring) t.ringRow else l(t.num)) + (n - 1) * t.accPad
             c.narrow -> n * (if (ring) maxOf(t.ringRow, l(t.name) + l(t.meta)) else maxOf(l(t.name), l(t.num)) + t.lineGap + bar) + (n - 1) * 2 * t.accPad
             else -> {
-                val one = if (ring) maxOf(t.ringRow, l(t.name) + l(t.meta))
+                val one = if (ring) maxOf(minOf(t.ringRow, MINIMAL_RING), l(t.name) + l(t.meta))
                 else l(t.name) + t.lineGap + maxOf(l(t.num), bar)
                 val lines = ceil(n / ACROSS.toFloat()).toInt()
                 lines * one + (lines - 1) * 2 * t.accPad
