@@ -116,7 +116,7 @@ export const LAYOUTS = [
 	{
 		id: 'dials', name: 'Dials', draw: columns, meter: 'ring', surfaces: ['widget'],
 		why: 'Columns with a ring per window, the number inside: reads as gauges from across the room, at the cost of the reset times’ room.',
-		build: 'Needs a bitmap: Glance has no determinate ring, so each ring (arc, track, pace tick) is drawn on a Canvas and shown as an Image; the texts stay text.',
+		build: 'No bitmap, though Glance’s own ring only spins. The ring is a classic ProgressBar with a ring drawable that fills by level (shape ring, useLevel), brought in through AndroidRemoteViews; its colour set from code on Android 12 and up. The pace tick is a vector drawable in steps (one per 5 %) laid over it, the number a Text on top. To try on a device first.',
 	},
 ];
 
@@ -136,7 +136,7 @@ const layoutOf = (id, surface) => layoutsFor(surface).find((l) => l.id === id) ?
 export const METER_BUILD = {
 	bar: 'Bar: two Boxes, the fill’s width in dp worked out from the widget’s size (SizeMode.Exact, LocalSize); the pace tick is a third Box 2 dp wide. Rounded ends need Android 12. LinearProgressIndicator is the fallback: square, and no tick.',
 	pips: 'Segments: ten Boxes with defaultWeight, lit up to the percent, and a mark under the segment even use has reached. No size to work out, no bitmap.',
-	ring: 'A ring (the dials) is a bitmap: Glance’s circular indicator only spins.',
+	ring: 'A ring (the dials) is a classic ProgressBar with a ring drawable that fills by level, inside the widget through AndroidRemoteViews; Glance’s own circular indicator only spins. The pace tick is a vector drawable in steps. No bitmap.',
 };
 
 // The surfaces --------------------------------------------------------------------------------------------
