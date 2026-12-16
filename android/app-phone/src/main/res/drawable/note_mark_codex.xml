@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Codex's mark (apps/ui/src/gallery/icons.js, CODEX), for usage in the permanent notification. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="16dp" android:height="16dp" android:viewportWidth="100" android:viewportHeight="100">
+    <path android:fillColor="@color/note_ink" android:pathData="M39.6 20L17.6 50L39.6 80L28.4 80L6.4 50L28.4 20ZM49.6 82L59.6 18L50.4 18L40.4 82ZM71.6 20L93.6 50L71.6 80L60.4 80L82.4 50L60.4 20Z" />
+</vector>

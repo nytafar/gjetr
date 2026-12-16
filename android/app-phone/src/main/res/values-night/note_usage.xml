@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="note_ink">#E7E7EA</color>
+    <color name="note_muted">#A2A4AD</color>
+    <color name="note_faint">#6C6F79</color>
+    <color name="note_track">#3A3C42</color>
+    <color name="note_warn">#F5A623</color>
+    <color name="note_error">#FF6B63</color>
+</resources>

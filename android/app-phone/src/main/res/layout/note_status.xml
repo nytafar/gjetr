@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The permanent notification, one line (design 07 §3c): the counts, and Call CoS as a round green phone on
-     the right, so it is there also while the notification is collapsed. Inside the system's frame
+<!-- The permanent notification, one line (design 07 §3c): the counts, or usage when it is shown (design 10), and
+     Call CoS as a round green phone on the right, so it is there also while the notification is collapsed. Inside the system's frame
      (DecoratedCustomViewStyle): Android draws the header and the actions. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
@@ -9,6 +9,15 @@
     android:layout_height="wrap_content"
     android:gravity="center_vertical"
     android:orientation="horizontal">
+
+    <!-- Usage (design 10): an account per cell (note_usage_cell.xml), added from code; the counts are then in the head. -->
+    <LinearLayout
+        android:id="@+id/usage"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="horizontal"
+        android:visibility="gone" />
 
     <TextView
         android:id="@+id/title"

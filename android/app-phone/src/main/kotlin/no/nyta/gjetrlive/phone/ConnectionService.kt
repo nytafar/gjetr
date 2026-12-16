@@ -37,11 +37,13 @@ import kotlinx.coroutines.launch
 import no.nyta.gjetrlive.call.CallNotifications
 import no.nyta.gjetrlive.core.ClientState
 import no.nyta.gjetrlive.core.LineKind
+import no.nyta.gjetrlive.phone.notify.NoteUsageViews
 import no.nyta.gjetrlive.phone.notify.StatusAction
 import no.nyta.gjetrlive.phone.notify.StatusInput
 import no.nyta.gjetrlive.phone.notify.StatusModel
 import no.nyta.gjetrlive.phone.notify.StatusState
 import no.nyta.gjetrlive.phone.notify.StatusView
+import no.nyta.gjetrlive.phone.notify.usageNoteChoice
 
 class ConnectionService : LifecycleService() {
     companion object {
@@ -143,6 +145,8 @@ class ConnectionService : LifecycleService() {
         }
         combine(clientState, g.settings.ui, g.settings.muteUntil, g.serviceRunning, g.lastUp) { _, _, _, _, _ -> Unit }
             .combine(minute) { _, _ -> Unit }
+            // Usage (design 10): a redraw when the shelf's view changes; one that changes nothing drawn is skipped.
+            .combine(usageShelf(this).view) { _, _ -> Unit }
             .collect { redraw() }
     }
 
@@ -181,6 +185,8 @@ class ConnectionService : LifecycleService() {
                 muteUntil = g.settings.muteUntil.value,
                 now = System.currentTimeMillis(),
                 lastUp = g.lastUp.value,
+                usage = usageShelf(this).view.value,
+                usageChoice = usageNoteChoice(this),
             ),
         ) { DateFormat.getTimeFormat(this).format(java.util.Date(it)) }
     }
@@ -202,6 +208,11 @@ class ConnectionService : LifecycleService() {
             if (withText) {
                 setTextViewText(R.id.text, v.text)
                 setViewVisibility(R.id.text, if (v.text.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE)
+            }
+            // Usage (design 10): folded it takes the row and the counts are in the head; opened it goes under them.
+            v.usage?.let { u ->
+                NoteUsageViews.fill(this@ConnectionService, this, folded = !withText, u)
+                if (!withText) setViewVisibility(R.id.title, android.view.View.GONE)
             }
             if (call != null) setOnClickPendingIntent(R.id.call, call)
             setViewVisibility(R.id.call, if (call != null) android.view.View.VISIBLE else android.view.View.GONE)
