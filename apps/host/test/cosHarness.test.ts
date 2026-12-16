@@ -60,8 +60,8 @@ describe('cos init', () => {
 	it('trusts the folder through Codex\'s own config write', async () => {
 		const fake = fakeAppServer();
 		const as = await connectAppServer(fake.open, { client: { name: 't', version: '0' }, clock: realClock });
-		expect(await trustFolder(as, '/home/someone/chief')).toBeNull();
-		expect(fake.core.calls('config/value/write')[0]!.params).toEqual({ keyPath: 'projects', mergeStrategy: 'upsert', value: { '/home/someone/chief': { trust_level: 'trusted' } } });
+		expect(await trustFolder(as, '/srv/harness/chief')).toBeNull();
+		expect(fake.core.calls('config/value/write')[0]!.params).toEqual({ keyPath: 'projects', mergeStrategy: 'upsert', value: { '/srv/harness/chief': { trust_level: 'trusted' } } });
 		expect(trustLine('/x/y')).toBe('[projects."/x/y"]\ntrust_level = "trusted"');
 	});
 });
