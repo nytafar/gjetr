@@ -742,8 +742,9 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			const kind = (e as { kind?: unknown } | null)?.kind;
 			// hc took the request and its answer never came: the terminal may have the words.
 			if (kind === 'timeout' || kind === 'disconnected') return { state: 'unconfirmed', error };
-			// The agent started working between the look at its status and the send (`if: idle`): nothing was typed.
+			// The agent started working, or asked something, between the look at its status and the send: nothing was typed.
 			if (kind === 'status_mismatch') return { state: 'refused', code: 'busy', error };
+			if (kind === 'blocked') return { state: 'refused', code: 'blocked', error };
 			return { state: 'refused', error };
 		}
 	}
@@ -978,10 +979,11 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			if (all.length <= held) break;
 		}
 		if (i >= 0 && i < m.turns && s.conv instanceof ThreadConversation && s.conv.thread.moreBefore) {
+			const oldest = all[0]?.id;
 			await s.conv.loadEarlier(Math.min(50, m.turns)).catch(() => {});
 			all = projected(s);
-			// The page's turns are this link's now; no patch carries them.
-			for (const t of all) if (!s.sent.has(t.id)) {
+			// The turns in front are paged to; no patch carries them. One that started meanwhile is a change.
+			for (const t of all.slice(0, Math.max(0, all.findIndex((x) => x.id === oldest)))) if (!s.sent.has(t.id)) {
 				s.sent.set(t.id, JSON.stringify(t));
 				s.sentTurns.set(t.id, t);
 			}
@@ -999,9 +1001,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	async function onPrompt(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.prompt' }>, by: string): Promise<void> {
 		const s = sessionFor(ls, m.reqId, m.sessionKey);
 		if (!s || readOnly(ls, m.reqId, s)) return;
-		// The same prompt again: the agent has it, or is getting it now.
-		if (handedOver.has(m.promptId)) return ls.link.send({ t: 'ack', reqId: m.reqId });
-		if (s.rows.some((r) => r.promptId === m.promptId && r.state === 'sending')) return err(ls, m.reqId, 'busy', 'It is being sent now.');
+		// The same prompt again: the agent has it, or is getting it now (the queue knows its own rows by their id).
+		if (handedOver.has(m.promptId) || s.rows.some((r) => r.promptId === m.promptId && r.state === 'sending')) return ls.link.send({ t: 'ack', reqId: m.reqId });
 		if (m.when === 'queue') {
 			const agent = queueAgent(s.target);
 			if (!queue || !agent) return err(ls, m.reqId, 'unsupported', 'This session has no queue.');

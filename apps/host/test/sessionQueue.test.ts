@@ -23,7 +23,7 @@ const label = JSON.stringify({ v: 1, session: 'cs1', pid: 42, transcript: '/w/.c
 const claude = (state: string) => ({ address: 't3', argv: ['claude'], cwd: '/w', state: 'live', labels: { 'obsidian-herdr.session': label }, status: { app: 'claude-code', state }, turn: 0, title: '', pid: 1, foreground: { pid: 42, cwd: '/w' } });
 const userLine = (uuid: string, text: string) => JSON.stringify({ type: 'user', uuid, parentUuid: null, origin: { kind: 'human' }, message: { role: 'user', content: text }, timestamp: '2026-12-12T10:00:00Z', sessionId: 'cs1' });
 
-function host(o: { state?: string; dir?: string; sendFails?: () => Error | null } = {}) {
+function host(o: { state?: string; dir?: string; sendFails?: () => Error | null; sendWaits?: () => Promise<void> } = {}) {
 	const dir = o.dir ?? mkdtempSync(join(tmpdir(), 'gjetr-queue-'));
 	const clock = fakeClock(Date.parse('2026-12-12T12:00:00Z'));
 	const herdr = new HerdrState();
@@ -41,6 +41,7 @@ function host(o: { state?: string; dir?: string; sendFails?: () => Error | null 
 			const fail = o.sendFails?.();
 			if (fail) throw fail;
 			typed.push({ ...params });
+			await o.sendWaits?.();
 		}
 		return {} as T;
 	};
@@ -218,6 +219,20 @@ describe('the prompt queue on the host', () => {
 		await phone.send({ t: 'session.prompt', reqId: 'd2', sessionKey: phone.key(), promptId: 'p2', text: 'two', when: 'now' });
 		expect([phone.reply('d1')?.t, phone.reply('d2')?.t]).toEqual(['ack', 'ack']);
 		expect(h.typed.map((t) => t.text)).toEqual(['one', 'two']);
+	});
+
+	it('acks a repeated prompt while the first is still on its way to the agent', async () => {
+		let answer = (): void => {};
+		const h = host({ state: 'idle', sendWaits: () => new Promise<void>((r) => (answer = r)) });
+		const phone = h.link('phone');
+		await phone.open();
+		await phone.queue('p1', 'one');
+		await phone.send({ t: 'session.prompt', reqId: 'again', sessionKey: phone.key(), promptId: 'p1', text: 'one', when: 'queue' });
+		expect(phone.reply('again')?.t).toBe('ack');
+		answer();
+		await h.step();
+		expect(h.typed.map((t) => t.text)).toEqual(['one']);
+		expect(phone.rows().filter((r) => r.promptId === 'p1')).toHaveLength(1);
 	});
 
 	// hc refuses a send with `if: idle` when the agent started working since its status was read: nothing
