@@ -1,7 +1,7 @@
 // Shapes an answer for speech: code and tables out, cut at a sentence end, split into chunks.
 // Pattern from LiveBridge Text/AnswerShaper.swift:8-110 (MIT) and Talkative src/voice/speakable.ts (MIT).
 
-export const CODE_OMITTED = '(kode utelatt, se sesjonen)';
+export const CODE_OMITTED = '(code left out, see the session)';
 
 /** Returns the chunks to speak, in order. Empty if nothing speakable remains. */
 export function speakable(text: string, opts: { maxChars: number; maxChunkChars: number }): string[] {

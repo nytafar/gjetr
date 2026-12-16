@@ -16,8 +16,8 @@ describe('combineTargets', () => {
 		const broken: Targets = { list: () => Promise.reject(new Error('down')), delegate: () => (async function* () {})(), cancel: async () => {} };
 		const t = combineTargets(a, broken, b);
 		expect((await t.list()).map((l) => l.id)).toEqual(['cos', 'hc:t1']);
-		expect((await collect(t.delegate('hc:t1', { id: 'd', text: 'hei' }))).at(-1)).toMatchObject({ type: 'result', text: 'B: hei' });
-		expect(await collect(t.delegate('nope', { id: 'e', text: 'x' }))).toEqual([{ type: 'failed', message: 'ukjent linje nope' }]);
+		expect((await collect(t.delegate('hc:t1', { id: 'd', text: 'hello' }))).at(-1)).toMatchObject({ type: 'result', text: 'B: hello' });
+		expect(await collect(t.delegate('nope', { id: 'e', text: 'x' }))).toEqual([{ type: 'failed', message: 'unknown line nope' }]);
 	});
 
 	it('watch subscribes to every source that can watch, and stops them all', async () => {

@@ -169,7 +169,7 @@
     "id": "tu-q1",
     "answerable": {
       "now": "later",
-      "why": "Svar herfra kommer i fase 3. Svar i terminalen.",
+      "why": "Answering from here comes later. Answer in the terminal.",
       "voice": true
     },
     "allowOther": true,

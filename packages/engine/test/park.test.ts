@@ -1,5 +1,5 @@
 // Design 06: call parking. The voice session is stopped while a delegation runs and brought back
-// when there is something to say, Lasse taps, or he starts to talk; the call itself goes on.
+// when there is something to say, the user taps, or they start to talk; the call itself goes on.
 import { clientMessage, fakeClock, linkPair, type ClientBody, type HostMessage } from '@gjetr-live/protocol';
 import { describe, expect, it } from 'vitest';
 import { createLiveEngine, DEFAULT_POLICY, type EngineConfig, type EnginePolicy } from '../src/index.ts';
@@ -45,8 +45,8 @@ function setup(opts: { policy?: Partial<EnginePolicy>; parkAfterMs?: () => numbe
 		await dev.send({ t: 'call.start', callId: 'c1', lineId: 'cos', media: OFFER });
 		await dev.send({ t: 'call.state', callId: 'c1', media: 'connected' });
 		const v = voice.last();
-		v.user('Hvor mange filer er det?');
-		v.handoff('h1', 'Hvor mange filer er det?');
+		v.user('How many files are there?');
+		v.handoff('h1', 'How many files are there?');
 		await settle();
 		return v;
 	}
@@ -113,7 +113,7 @@ describe('parking (design 06)', () => {
 		v.handoff('h1', 'Tell filene');
 		v.handoff('h2', 'Og mappene');
 		await settle();
-		t.targets.push('h1', { type: 'result', text: 'Tolv filer. '.repeat(20), status: 'ok', final: true });
+		t.targets.push('h1', { type: 'result', text: 'Twelve files. '.repeat(20), status: 'ok', final: true });
 		await settle();
 		// h2 is still open, but h1's answer is being said (busy until the estimate runs out).
 		expect(v.said).toHaveLength(1);
@@ -129,10 +129,10 @@ describe('parking (design 06)', () => {
 		const d = await t.connect();
 		const v = await t.waiting(d);
 		await t.advance(PARK - 1000);
-		v.assistant('Jeg sjekker.', false);
+		v.assistant('I am checking.', false);
 		await t.advance(PARK - 1000);
 		expect(d.of('call.parked')).toEqual([]);
-		for (let i = 0; i < 10; i++) v.handoff(`r${i}`, 'Hvor mange filer er det?');
+		for (let i = 0; i < 10; i++) v.handoff(`r${i}`, 'How many files are there?');
 		await t.advance(1000);
 		expect(d.of('call.parked')).toHaveLength(1);
 		expect(t.targets.requests).toHaveLength(1);
@@ -143,7 +143,7 @@ describe('parking (design 06)', () => {
 		const d = await t.connect();
 		const first = await t.waiting(d);
 		await t.advance(PARK);
-		t.targets.push('h1', { type: 'result', text: 'Det er tolv filer.', status: 'ok', final: true });
+		t.targets.push('h1', { type: 'result', text: 'There are twelve files.', status: 'ok', final: true });
 		await settle();
 		expect(d.of('call.wake')).toEqual([{ v: 1, t: 'call.wake', callId: 'c1' }]);
 		expect(d.of('event').some((e) => e.event.type === 'attention')).toBe(false);
@@ -153,11 +153,11 @@ describe('parking (design 06)', () => {
 		expect(second).not.toBe(first);
 		expect(second.request.media).toEqual(OFFER2);
 		expect(second.request.instructions).toBe('COS-PROMPT');
-		expect(second.request.seed.map((s) => s.text).join('\n')).toContain('Hvor mange filer er det?');
+		expect(second.request.seed.map((s) => s.text).join('\n')).toContain('How many files are there?');
 		expect(d.of('call.resumed')).toEqual([{ v: 1, t: 'call.resumed', callId: 'c1', media: second.media }]);
 		expect(second.said).toEqual([]);
 		await d.send({ t: 'call.state', callId: 'c1', media: 'connected' });
-		expect(second.said).toEqual(['Det er tolv filer.']);
+		expect(second.said).toEqual(['There are twelve files.']);
 		expect(first.said).toEqual([]);
 		expect(t.store.all.filter((e) => e.kind === 'resume')).toMatchObject([{ status: 'wake' }]);
 		expect(t.store.all.filter((e) => e.kind === 'said').map((e) => e.delegationId)).toEqual(['h1']);
@@ -177,23 +177,23 @@ describe('parking (design 06)', () => {
 		expect(d.of('call.parked')).toHaveLength(2);
 	});
 
-	it('after a resume by speech, a result waits for Lasse to finish before it is spoken', async () => {
+	it('after a resume by speech, a result waits for the user to finish before it is spoken', async () => {
 		const t = setup();
 		const d = await t.connect();
 		await t.waiting(d);
 		await t.advance(PARK);
 		await d.send({ t: 'call.resume', callId: 'c1', media: OFFER2, why: 'speech' });
-		t.targets.push('h1', { type: 'result', text: 'Det er tolv filer.', status: 'ok', final: true });
+		t.targets.push('h1', { type: 'result', text: 'There are twelve files.', status: 'ok', final: true });
 		await settle();
 		expect(d.of('call.wake')).toEqual([]); // already coming back
 		await d.send({ t: 'call.state', callId: 'c1', media: 'connected' });
 		const v = t.voice.last();
 		expect(v.said).toEqual([]);
-		v.user('og hvor mange', false);
+		v.user('and how many', false);
 		await t.advance(DEFAULT_POLICY.quietMs - 1);
 		expect(v.said).toEqual([]);
 		await t.advance(DEFAULT_POLICY.quietMs + 1);
-		expect(v.said).toEqual(['Det er tolv filer.']);
+		expect(v.said).toEqual(['There are twelve files.']);
 	});
 
 	it('a held parked call is not woken by a result; taking it off hold wakes it', async () => {
@@ -202,7 +202,7 @@ describe('parking (design 06)', () => {
 		await t.waiting(d);
 		await t.advance(PARK);
 		await d.send({ t: 'call.state', callId: 'c1', held: true });
-		t.targets.push('h1', { type: 'result', text: 'Det er tolv filer.', status: 'ok', final: true });
+		t.targets.push('h1', { type: 'result', text: 'There are twelve files.', status: 'ok', final: true });
 		await settle();
 		expect(d.of('call.wake')).toEqual([]);
 		expect(d.of('event').some((e) => e.event.type === 'attention')).toBe(true);
@@ -210,7 +210,7 @@ describe('parking (design 06)', () => {
 		expect(d.of('call.wake')).toHaveLength(1);
 		await d.send({ t: 'call.resume', callId: 'c1', media: OFFER2, why: 'wake' });
 		await d.send({ t: 'call.state', callId: 'c1', media: 'connected' });
-		expect(t.voice.last().said).toEqual(['Det er tolv filer.']);
+		expect(t.voice.last().said).toEqual(['There are twelve files.']);
 	});
 
 	it('a parked call lives as long as the target works, up to parkedMaxMs; with nothing open it closes as an idle call', async () => {
@@ -227,7 +227,7 @@ describe('parking (design 06)', () => {
 		const e = await u.connect();
 		await u.waiting(e);
 		await u.advance(PARK);
-		// Lasse reads the answer in the app meanwhile: nothing is open and nothing waits.
+		// The user reads the answer in the app meanwhile: nothing is open and nothing waits.
 		u.targets.push('h1', { type: 'result', text: 'Tolv.', status: 'ok', final: true });
 		await settle();
 		await e.send({ t: 'line.heard', lineId: 'cos', delegationIds: ['h1'] });

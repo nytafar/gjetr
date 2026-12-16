@@ -32,15 +32,15 @@ export const READY_MS = 8_000;
 const SNAPSHOT_BYTES = 192 * 1024;
 
 export const WHY = {
-	plainCodex: 'Codex startet utenfor Gjetr. Start den som Codex (managed) for Økt.',
-	noHook: 'Økt krever sesjonskroken. Installer den fra Innstillinger.',
-	stalePid: 'Sesjonsetiketten hører til en Claude som har stoppet. Den skrives på nytt ved neste start eller /clear.',
-	remoteCodex: 'Økt for Codex på andre maskiner kommer senere.',
-	noServer: 'App Server for denne Codex-agenten kjører ikke.',
-	tapRequired: 'Du må svare i appen eller i varselet',
-	cosNoThread: 'CoS har ingen Codex-tråd ennå. Den lages ved første forespørsel.',
-	cosReadOnly: 'CoS-økta vises bare. Skriv til CoS i Meldinger.',
-	cosDown: 'CoS sin Codex kjører ikke.',
+	plainCodex: 'Codex was started outside Gjetr. Start it as Codex (managed) for the session view.',
+	noHook: 'The session view needs the session hook. Install it from Settings.',
+	stalePid: 'The session label belongs to a Claude that has stopped. It is written again at its next start or /clear.',
+	remoteCodex: 'The session view for Codex on other machines comes later.',
+	noServer: 'This Codex agent\'s App Server is not running.',
+	tapRequired: 'Answer in the app or the notification',
+	cosNoThread: 'The CoS has no Codex thread yet. It is made at the first request.',
+	cosReadOnly: 'The CoS session is read-only. Write to the CoS on its line.',
+	cosDown: 'The CoS\'s Codex is not running.',
 };
 
 export type Target =
@@ -86,7 +86,7 @@ type Request = <T = unknown>(method: string, params?: Record<string, unknown>, o
 
 export interface HostSettings {
 	requireTap: boolean;
-	/** «Parker samtalen etter» (design 06): seconds; 0 = never. */
+	/** Park the call after this much quiet (design 06): seconds; 0 = never. */
 	parkAfterSec: number;
 }
 
@@ -109,9 +109,9 @@ export interface SessionDeps {
 	focus?: (device: FeatureLink['device'], m: Extract<FeatureMessage, { t: 'ui.focus' }>) => void;
 	hook?: (machine: string | null, action: 'check' | 'install') => Promise<Omit<Extract<HostBody, { t: 'claude.hook.state' }>, 't' | 'reqId'>>;
 	log?: (level: 'info' | 'warn', msg: string) => void;
-	/** Terminals Økt may open at all (default: every one). The real check narrows it to its temp folders. */
+	/** Terminals the session view may open at all (default: every one). The real check narrows it to its temp folders. */
 	allow?: (t: HerdrTerminal) => boolean;
-	/** CoS's thread, for Økt on the CoS line (`session.open{addr: <its lineId>}`). */
+	/** CoS's thread, for the session view on the CoS line (`session.open{addr: <its lineId>}`). */
 	cos?: CosThreadSource;
 }
 
@@ -148,7 +148,7 @@ interface LinkState {
 }
 
 /**
- * Links whose tap counts as Lasse's own for «Krev trykk for godkjenning» (04 §6): paired phones and
+ * Links whose tap counts as the user's own for `requireTap` (04 §6): paired phones and
  * watches. Links on the host-local token (local mode, the herdr mod, the CLI) count as `cli` here
  * whatever kind they claim: the token is readable by anything running as the same user, CoS too.
  */
@@ -158,7 +158,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	engine: {
 		/** The card a terminal shows now, once its source has loaded (a cold session is opened and waited for). */
 		pending(addr: string): Promise<PendingRequest | null>;
-		/** Every terminal waiting on an answer that Økt can show (or the one at `addr`), with its card. */
+		/** Every terminal waiting on an answer that the session view can show (or the one at `addr`), with its card. */
 		waiting(addr?: string): Promise<Array<{ addr: string; name?: string; request: PendingRequest }>>;
 		prompt(addr: string, text: string, origin: 'voice' | 'cos'): Promise<Receipt>;
 		/** approve is the lasting option when one is offered (05 §7), the plain one with `once`. */
@@ -236,14 +236,14 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		return s;
 	}
 
-	/** The CoS line's Økt, or why there is none. */
+	/** The CoS line's session view, or why there is none. */
 	function cosTarget(): Target {
 		const id = d.cos?.threadId();
 		if (!d.cos || !id) return { via: 'none', why: WHY.cosNoThread, agent: 'codex' };
 		return { via: 'cos', key: `cos:${id}`, addr: d.cos.lineId, threadId: id };
 	}
 
-	/** CoS's Økt is read-only: its turns come from the engine's queue, not from Økt. */
+	/** CoS's session view is read-only: its turns come from the engine's queue, not from the view. */
 	function readOnly(ls: LinkState, reqId: string, s: Sess): boolean {
 		if (s.target.via !== 'cos') return false;
 		err(ls, reqId, 'unsupported', WHY.cosReadOnly);
@@ -506,7 +506,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	async function sendPrompt(s: Sess, text: string, promptId: string, when: 'now' | 'steer'): Promise<Receipt> {
 		const clientId = `gjetr:${d.hostId}:${promptId}`;
 		if (s.target.via === 'draft') {
-			if (when === 'steer') return { state: 'refused', code: 'not-working', error: 'Agenten jobber ikke.' };
+			if (when === 'steer') return { state: 'refused', code: 'not-working', error: 'The agent is not working.' };
 			const b = s.target.binding;
 			const space = b.scope.startsWith('space:') ? b.scope.slice(6) : undefined;
 			try {
@@ -521,7 +521,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			const live = conv.state.turns.at(-1);
 			const input = [{ type: 'text', text, text_elements: [] }];
 			if (when === 'now') {
-				if (live?.live) return { state: 'refused', code: 'busy', error: 'Agenten jobber. Styr den, eller vent.' };
+				if (live?.live) return { state: 'refused', code: 'busy', error: 'The agent is working. Steer it, or wait.' };
 				try {
 					await conv.request('turn/start', { input, clientUserMessageId: clientId }, 30_000);
 					return { state: 'sent' };
@@ -529,7 +529,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 					return /timeout|no answer|ended|closed/i.test(String(e)) ? { state: 'unconfirmed' } : { state: 'refused', error: String(e instanceof Error ? e.message : e) };
 				}
 			}
-			if (!live?.live) return { state: 'refused', code: 'not-working', error: 'Agenten jobber ikke.' };
+			if (!live?.live) return { state: 'refused', code: 'not-working', error: 'The agent is not working.' };
 			try {
 				await conv.request('turn/steer', { expectedTurnId: live.id, input, clientUserMessageId: clientId }, 30_000);
 				return { state: 'sent' };
@@ -540,9 +540,9 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		// Claude through the terminal (HcClaudeControl).
 		const t = terminalOf(s);
 		const st = t?.status?.state;
-		if (st === 'blocked') return { state: 'refused', code: 'blocked', error: 'Agenten venter på et svar.' };
-		if (when === 'now' && st === 'working') return { state: 'refused', code: 'busy', error: 'Agenten jobber. Styr den, eller vent.' };
-		if (when === 'steer' && st !== 'working') return { state: 'refused', code: 'not-working', error: 'Agenten jobber ikke.' };
+		if (st === 'blocked') return { state: 'refused', code: 'blocked', error: 'The agent is waiting on an answer.' };
+		if (when === 'now' && st === 'working') return { state: 'refused', code: 'busy', error: 'The agent is working. Steer it, or wait.' };
+		if (when === 'steer' && st !== 'working') return { state: 'refused', code: 'not-working', error: 'The agent is not working.' };
 		try {
 			await d.request('terminal.send', { terminal: s.target.addr, text, ...(when === 'now' && st === 'idle' ? { if: 'idle' } : {}) });
 			return { state: 'sent' };
@@ -566,17 +566,17 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	/** One answer to the request shown now. `requestId` must still be it; the first claim wins (U120). */
 	async function answer(s: Sess, requestId: string, a: WaitingAnswer): Promise<AnswerResult> {
 		const p = pendingOf(s);
-		if (!p || p.card.id !== requestId) return { outcome: 'gone', code: 'request-gone', error: 'Allerede besvart' };
+		if (!p || p.card.id !== requestId) return { outcome: 'gone', code: 'request-gone', error: 'Already answered' };
 		if (p.card.kind !== 'codex-command' || !p.request || !(s.conv instanceof ThreadConversation)) {
-			return { outcome: 'refused', code: 'unsupported', error: 'Svar på denne forespørselen kommer i fase 3. Svar i terminalen.' };
+			return { outcome: 'refused', code: 'unsupported', error: 'Answering this request from here comes later. Answer in the terminal.' };
 		}
-		if (a.t !== 'codex') return { outcome: 'refused', code: 'unsupported', error: 'Feil svartype for en Codex-kommando.' };
-		if (!p.card.decisions.includes(a.decision)) return { outcome: 'refused', code: 'unsupported', error: `Codex tilbyr ikke ${a.decision} her.` };
-		if (p.card.state !== 'open' || claims.has(requestId)) return { outcome: 'gone', code: 'request-gone', error: 'Allerede besvart' };
+		if (a.t !== 'codex') return { outcome: 'refused', code: 'unsupported', error: 'Wrong kind of answer for a Codex command.' };
+		if (!p.card.decisions.includes(a.decision)) return { outcome: 'refused', code: 'unsupported', error: `Codex does not offer ${a.decision} here.` };
+		if (p.card.state !== 'open' || claims.has(requestId)) return { outcome: 'gone', code: 'request-gone', error: 'Already answered' };
 		const reply = codexReply(p.request, a.decision);
-		if (!reply) return { outcome: 'refused', code: 'unsupported', error: `Codex tilbyr ikke ${a.decision} her.` };
+		if (!reply) return { outcome: 'refused', code: 'unsupported', error: `Codex does not offer ${a.decision} here.` };
 		// Claimed only once the answer really went out; a link that is down leaves the request open.
-		if (!s.conv.reply(p.request, reply)) return { outcome: 'refused', code: 'unavailable', error: 'Lenka til Codex er nede. Svaret ble ikke sendt; prøv igjen.' };
+		if (!s.conv.reply(p.request, reply)) return { outcome: 'refused', code: 'unavailable', error: 'The link to Codex is down. The answer was not sent; try again.' };
 		claims.set(requestId, p.request.epoch);
 		s.codexSent.set(requestId, { state: 'sent', epoch: p.request.epoch });
 		schedule(s);
@@ -644,7 +644,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			}
 			drop(s);
 		}
-		// Blocked agents with Økt keep their source open for the notification (4.8).
+		// Blocked agents with a session view keep their source open for the notification (4.8).
 		for (const addr of touched) {
 			const t = d.herdr.terminal(addr);
 			if (t?.status?.state !== 'blocked') continue;
@@ -672,7 +672,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	function sessionFor(ls: LinkState, reqId: string, key: string): Sess | null {
 		const s = sessions.get(key);
 		if (!s || !ls.open.has(key)) {
-			err(ls, reqId, 'stale', `Økta ${key} er ikke åpen.`);
+			err(ls, reqId, 'stale', `Session ${key} is not open.`);
 			return null;
 		}
 		return s;
@@ -681,10 +681,10 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	function openSession(ls: LinkState, reqId: string, addr: string, turns = 20): void {
 		const isCos = !!d.cos && addr === d.cos.lineId;
 		const t = isCos ? undefined : d.herdr.terminal(addr);
-		if (!isCos && (!t || t.state !== 'live')) return err(ls, reqId, 'unknown-terminal', `Fant ikke ${addr}.`);
+		if (!isCos && (!t || t.state !== 'live')) return err(ls, reqId, 'unknown-terminal', `Could not find ${addr}.`);
 		const tg = isCos ? cosTarget() : targetOf(t!, bindings);
-		if (tg.via === 'none') return err(ls, reqId, 'no-session', tg.why ?? 'Ingen Økt for denne terminalen.');
-		if (!ls.open.has(tg.key) && ls.open.size >= MAX_OPEN_PER_LINK) return err(ls, reqId, 'too-many-sessions', `Høyst ${MAX_OPEN_PER_LINK} åpne økter per lenke.`);
+		if (tg.via === 'none') return err(ls, reqId, 'no-session', tg.why ?? 'No session view for this terminal.');
+		if (!ls.open.has(tg.key) && ls.open.size >= MAX_OPEN_PER_LINK) return err(ls, reqId, 'too-many-sessions', `At most ${MAX_OPEN_PER_LINK} open sessions per link.`);
 		const s = ensure(tg.key, tg);
 		s.linger?.();
 		s.linger = null;
@@ -758,13 +758,13 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	async function onPrompt(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.prompt' }>, by: string): Promise<void> {
 		const s = sessionFor(ls, m.reqId, m.sessionKey);
 		if (!s || readOnly(ls, m.reqId, s)) return;
-		if (m.when === 'queue') return err(ls, m.reqId, 'unsupported', 'Køen kommer i fase 3.');
+		if (m.when === 'queue') return err(ls, m.reqId, 'unsupported', 'The queue comes later.');
 		addRow(s, m.promptId, m.text, by);
 		const r = await sendPrompt(s, m.text, m.promptId, m.when);
 		if (r.state === 'refused') {
 			s.rows = s.rows.filter((x) => x.promptId !== m.promptId);
 			schedule(s);
-			return err(ls, m.reqId, r.code ?? 'unavailable', r.error ?? 'Ble ikke sendt.');
+			return err(ls, m.reqId, r.code ?? 'unavailable', r.error ?? 'Not sent.');
 		}
 		setRow(s, m.promptId, { state: r.state === 'unconfirmed' ? 'unconfirmed' : 'sent' });
 		ls.link.send({ t: 'ack', reqId: m.reqId });
@@ -802,11 +802,11 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	}
 
 	async function onAnswer(ls: LinkState, reqId: string, s: Sess, requestId: string, a: WaitingAnswer): Promise<void> {
-		// A phone or watch's answer is always taken (04 §6); any other link's only with «Krev trykk» off.
+		// A phone or watch's answer is always taken (04 §6); any other link's only with requireTap off.
 		if (d.settings.get().requireTap && !TAP_KINDS.has(ls.link.device.kind)) return err(ls, reqId, 'tap-required', WHY.tapRequired);
 		const r = await answer(s, requestId, a);
 		if (r.code && r.outcome !== 'sent') {
-			if (r.code === 'request-gone') return ls.link.send({ t: 'session.answered', reqId, ok: false, outcome: 'gone', error: r.error ?? 'Allerede besvart' });
+			if (r.code === 'request-gone') return ls.link.send({ t: 'session.answered', reqId, ok: false, outcome: 'gone', error: r.error ?? 'Already answered' });
 			return err(ls, reqId, r.code, r.error ?? '');
 		}
 		ls.link.send({ t: 'session.answered', reqId, ok: r.outcome === 'sent', outcome: r.outcome, ...(r.sent ? { sent: r.sent } : {}), ...(r.error ? { error: r.error } : {}) });
@@ -815,8 +815,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	async function onSetting(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.setting' }>): Promise<void> {
 		const s = sessionFor(ls, m.reqId, m.sessionKey);
 		if (!s || readOnly(ls, m.reqId, s)) return;
-		if (!(s.conv instanceof ThreadConversation)) return err(ls, m.reqId, 'unsupported', 'Endres i fase 3');
-		if (m.scope === 'default') return err(ls, m.reqId, 'unsupported', 'Bare for denne økta i fase 2.');
+		if (!(s.conv instanceof ThreadConversation)) return err(ls, m.reqId, 'unsupported', 'Not changeable from here yet');
+		if (m.scope === 'default') return err(ls, m.reqId, 'unsupported', 'Only for this session for now.');
 		const params: Record<string, unknown> =
 			m.setting === 'model' ? { model: m.value } : m.setting === 'effort' ? { effort: m.value } : { ...(CODEX_MODES[m.value]?.settings ?? {}) };
 		if (m.setting === 'mode' && !CODEX_MODES[m.value]) return err(ls, m.reqId, 'unsupported', `Ukjent modus ${m.value}.`);
@@ -853,7 +853,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	async function onStop(ls: LinkState, m: Extract<FeatureMessage, { t: 'term.stop' }>): Promise<void> {
 		try {
 			const t = d.herdr.terminal(m.addr);
-			if (!t) return err(ls, m.reqId, 'unknown-terminal', `Fant ikke ${m.addr}.`);
+			if (!t) return err(ls, m.reqId, 'unknown-terminal', `Could not find ${m.addr}.`);
 			const tg = targetOf(t, bindings);
 			if (m.how === 'interrupt') {
 				const s = tg.via !== 'none' ? sessions.get(tg.key) : undefined;
@@ -899,17 +899,17 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	}
 
 	async function engineAnswer(addr: string, requestId: string, a: WaitingAnswer | 'approve' | 'deny', origin: string, once: boolean): Promise<AnswerResult> {
-		// Voice, CoS and the CLI answer only with «Krev trykk» off (04 §6).
+		// Voice, CoS and the CLI answer only with requireTap off (04 §6).
 		if (d.settings.get().requireTap) return { outcome: 'refused', code: 'tap-required', error: WHY.tapRequired };
 		const s = borrow(addr);
-		if (!s) return { outcome: 'gone', code: 'request-gone', error: 'Allerede besvart' };
+		if (!s) return { outcome: 'gone', code: 'request-gone', error: 'Already answered' };
 		try {
 			await ready(s);
 			let w: WaitingAnswer;
 			if (a === 'approve' || a === 'deny') {
 				const p = pendingOf(s)?.card;
 				const decisions = p?.kind === 'codex-command' ? p.decisions : [];
-				// «Tillat alltid er gullstandarden»: the lasting approval when one is offered (§7, §11), unless «bare denne gangen».
+				// Allow always is the default: the lasting approval when one is offered (§7, §11), unless "just this once".
 				w = { t: 'codex', decision: a === 'deny' ? (denyDecision(decisions) ?? 'decline') : once ? 'accept' : lastingDecision(decisions) };
 			} else w = a;
 			log('info', `session: ${origin} answers ${requestId} on ${addr}`);
@@ -946,9 +946,13 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		return out;
 	}
 
-	function broadcastSettings(): void {
+	function settingsMessage(): HostBody {
 		const { requireTap, parkAfterSec } = d.settings.get();
-		for (const ls of links) if (ls.link.features.has('session')) ls.link.send({ t: 'host.settings', requireTap, parkAfterSec });
+		return { t: 'host.settings', requireTap, parkAfterSec };
+	}
+
+	function broadcastSettings(): void {
+		for (const ls of links) if (ls.link.features.has('session')) ls.link.send(settingsMessage());
 		// Answerable.voice follows the setting.
 		for (const s of sessions.values()) schedule(s);
 		touch();
@@ -975,7 +979,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		join(link) {
 			const ls: LinkState = { link, open: new Set() };
 			links.add(ls);
-			if (link.features.has('session')) link.send({ t: 'host.settings', requireTap: d.settings.get().requireTap, parkAfterSec: d.settings.get().parkAfterSec });
+			if (link.features.has('session')) link.send(settingsMessage());
 			const by = link.device.name;
 			const run = (p: Promise<void>) => void p.catch((e: unknown) => log('warn', `session: ${String(e)}`));
 			return {
@@ -990,7 +994,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 						case 'session.prompt':
 							return run(onPrompt(ls, m, by));
 						case 'session.queue':
-							return err(ls, m.reqId, 'unsupported', 'Køen kommer i fase 3.');
+							return err(ls, m.reqId, 'unsupported', 'The queue comes later.');
 						case 'session.answer': {
 							const s = sessionFor(ls, m.reqId, m.sessionKey);
 							if (s && !readOnly(ls, m.reqId, s)) run(onAnswer(ls, m.reqId, s, m.requestId, m.answer));
@@ -1007,10 +1011,10 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 							return run(readMarkdown(ls, m));
 						case 'session.complete':
 						case 'session.item':
-							return err(ls, m.reqId, 'unsupported', 'Kommer i fase 3');
+							return err(ls, m.reqId, 'unsupported', 'Not supported yet');
 						case 'term.decide': {
 							const s = borrow(m.addr);
-							if (!s) return err(ls, m.reqId, 'request-gone', 'Allerede besvart');
+							if (!s) return err(ls, m.reqId, 'request-gone', 'Already answered');
 							// The notification's buttons: one tap is one decision, never the lasting one; deny is
 							// decline, or cancel where Codex offers only that.
 							const card = pendingOf(s)?.card;
@@ -1025,12 +1029,12 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 							// The CLI's `gjetr-live answer`: the engine's way, with its gate, claim and lasting option.
 							return run(engineAnswer(m.addr, m.requestId, m.answer, `${link.device.kind} ${link.device.name}`, m.once === true).then((r) => {
 								if (r.outcome === 'sent') return ls.link.send({ t: 'session.answered', reqId: m.reqId, ok: true, outcome: 'sent', ...(r.sent ? { sent: r.sent } : {}) });
-								if (r.code === 'request-gone' || r.outcome === 'gone') return ls.link.send({ t: 'session.answered', reqId: m.reqId, ok: false, outcome: 'gone', error: r.error ?? 'Allerede besvart' });
-								return err(ls, m.reqId, r.code ?? 'unavailable', r.error ?? 'Ble ikke sendt.');
+								if (r.code === 'request-gone' || r.outcome === 'gone') return ls.link.send({ t: 'session.answered', reqId: m.reqId, ok: false, outcome: 'gone', error: r.error ?? 'Already answered' });
+								return err(ls, m.reqId, r.code ?? 'unavailable', r.error ?? 'Not sent.');
 							}));
 						case 'host.setting':
-							if (!TAP_KINDS.has(link.device.kind)) return err(ls, m.reqId, 'tap-required', 'Innstillingen endres fra appen.');
-							if (m.requireTap === undefined && m.parkAfterSec === undefined) return err(ls, m.reqId, 'bad-setting', 'Ingen innstilling.');
+							if (!TAP_KINDS.has(link.device.kind)) return err(ls, m.reqId, 'tap-required', 'This setting is changed from the app.');
+							if (m.requireTap === undefined && m.parkAfterSec === undefined) return err(ls, m.reqId, 'bad-setting', 'No setting given.');
 							d.settings.set({ ...(m.requireTap !== undefined ? { requireTap: m.requireTap } : {}), ...(m.parkAfterSec !== undefined ? { parkAfterSec: m.parkAfterSec } : {}) });
 							broadcastSettings();
 							return ls.link.send({ t: 'ack', reqId: m.reqId });
@@ -1039,7 +1043,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 						case 'term.stop':
 							return run(onStop(ls, m));
 						case 'claude.hook':
-							if (!d.hook) return err(ls, m.reqId, 'unavailable', 'Kroken kan ikke installeres herfra.');
+							if (!d.hook) return err(ls, m.reqId, 'unavailable', 'The hook cannot be installed from here.');
 							return run(d.hook(m.machine ?? null, m.action).then((r) => ls.link.send({ t: 'claude.hook.state', reqId: m.reqId, ...r } as HostBody)));
 						case 'ui.focus':
 							d.focus?.(link.device, m);
@@ -1077,7 +1081,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			},
 			async prompt(addr, text, origin) {
 				const s = borrow(addr);
-				if (!s) return { state: 'refused', code: 'no-session', error: 'Ingen Økt for denne terminalen.' };
+				if (!s) return { state: 'refused', code: 'no-session', error: 'No session view for this terminal.' };
 				try {
 					const promptId = `${origin}-${d.clock.now().toString(36)}-${++promptSeq}`;
 					addRow(s, promptId, text, origin === 'voice' ? 'talt' : 'CoS');

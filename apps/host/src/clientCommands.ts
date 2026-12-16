@@ -73,7 +73,7 @@ function printWaiting(w: Waiting): void {
 	if (r.kind === 'codex-command') {
 		console.log(`  cwd: ${r.cwd}${r.reason ? `\n  reason: ${r.reason}` : ''}`);
 		console.log(`  decisions: ${r.decisions.join(', ')}${r.state !== 'open' ? `  (${r.state})` : ''}`);
-		if (r.amendment) console.log(`  approve adds to Codex's rules (Tillat alltid): ${r.amendment}`);
+		if (r.amendment) console.log(`  approve adds to Codex's rules (Allow always): ${r.amendment}`);
 	}
 	if (r.answerable.now === 'yes') console.log(`  answer: gjetr-live answer ${w.addr} ${r.id} approve|deny [--once]`);
 	else console.log(`  answer in the terminal${r.answerable.why ? ` (${r.answerable.why})` : ''}`);
@@ -94,7 +94,7 @@ async function pending(args: string[]): Promise<number> {
 	}
 	if (m.t !== 'term.waiting') return 1;
 	if (values.json) console.log(JSON.stringify(m.waiting, null, 2));
-	else if (!m.waiting.length) console.log(positionals[0] ? `${positionals[0]} waits on nothing Økt can see` : 'nothing waits');
+	else if (!m.waiting.length) console.log(positionals[0] ? `${positionals[0]} waits on nothing the session view can see` : 'nothing waits');
 	else for (const w of m.waiting) printWaiting(w);
 	return 0;
 }
@@ -102,7 +102,7 @@ async function pending(args: string[]): Promise<number> {
 /**
  * `answer <addr> <requestId> approve|deny [--once]`: through the host's engine, so the request id must
  * still be the one shown, the first answer wins, approve is the lasting option unless --once, and
- * «Krev trykk for godkjenning» refuses it (exit 3).
+ * requireTap refuses it (exit 3).
  */
 async function answer(args: string[]): Promise<number> {
 	const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { once: { type: 'boolean' } } });
@@ -176,7 +176,11 @@ async function status(args: string[]): Promise<number> {
 function warnings(): string[] {
 	const out: string[] = [];
 	const dir = join(configDir(), 'prompts');
-	if (existsSync(dir)) for (const f of readdirSync(dir)) out.push(`prompt ${f} is overridden by ${join(dir, f)}`);
+	if (existsSync(dir)) {
+		for (const f of readdirSync(dir)) {
+			out.push(f.endsWith('.extra.md') ? `prompt ${f.replace(/\.extra\.md$/, '.md')} is extended by ${join(dir, f)}` : `prompt ${f} is overridden by ${join(dir, f)}`);
+		}
+	}
 	try {
 		const v = execFileSync(loadConfig().codex.bin, ['--version'], { encoding: 'utf8', timeout: 5000 }).trim();
 		if (!v.includes(TESTED_CODEX)) out.push(`Codex is ${v}; gjetr-live is tested with ${TESTED_CODEX}`);

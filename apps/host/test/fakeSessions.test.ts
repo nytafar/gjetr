@@ -135,7 +135,7 @@ describe('fake host sessions', () => {
 		}
 	});
 
-	it('starts plain Codex as a terminal without Økt, managed Codex on its server', async () => {
+	it('starts plain Codex as a terminal without a session view, managed Codex on its server', async () => {
 		const t = await setup();
 		await t.send({ t: 'term.start', reqId: 's1', cwd: '/home/user/code/demo', agent: 'codex-plain' });
 		await t.send({ t: 'term.start', reqId: 's2', cwd: '/home/user/code/demo', agent: 'codex' });

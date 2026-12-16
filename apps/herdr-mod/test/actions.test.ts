@@ -50,9 +50,9 @@ describe('herdr mod actions', () => {
 
 	it('summarises status', async () => {
 		const { exec } = fakeExec(() => ({ code: 1, stdout: JSON.stringify({ host: null, hostError: 'no host running here' }) }));
-		expect(summary(await status(exec))).toBe('Hosten kjører ikke: no host running here');
-		expect(summary({ host: { name: 'oma' }, lines: [{ unheard: 2 }], local: { call: null } })).toBe('oma: klar, 2 svar venter');
-		expect(summary({ host: { name: 'oma' }, local: { call: { lineId: 'cos', phase: 'active', muted: true } } })).toBe('I samtale: cos (active, dempet)');
+		expect(summary(await status(exec))).toBe('The host is not running: no host running here');
+		expect(summary({ host: { name: 'box' }, lines: [{ unheard: 2 }], local: { call: null } })).toBe('box: ready, 2 answers wait');
+		expect(summary({ host: { name: 'oma' }, local: { call: { lineId: 'cos', phase: 'active', muted: true } } })).toBe('On a call: cos (active, muted)');
 		const missing = await status(async () => Promise.reject(new Error('spawn gjetr-live ENOENT')));
 		expect(summary(missing)).toMatch(/ENOENT/);
 	});

@@ -219,7 +219,7 @@ Start, stop, settings
 ## Phone, parking (design 06)
 
 Set «Parker samtalen etter» to 10 s in Settings, call CoS and give it something that takes a minute
-(or call «Treg (test)» on `serve --fake`, which answers after 20 s). Logcat tags: GjetrParkedMic,
+(or call "Slow (test)" on `serve --fake`, which answers after 20 s). Logcat tags: GjetrParkedMic,
 GjetrMicTap.
 
 Parking

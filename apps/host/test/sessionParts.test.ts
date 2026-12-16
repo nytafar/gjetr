@@ -159,7 +159,7 @@ describe('host settings file', () => {
 		expect(fileSettings(dir).get()).toEqual({ requireTap: false, parkAfterSec: 15 });
 	});
 
-	it('keeps «Parker samtalen etter» beside «Krev trykk», each set alone (design 06)', () => {
+	it('keeps parkAfterSec beside requireTap, each set alone (design 06)', () => {
 		const dir = mkdtempSync(join(tmpdir(), 'gjetr-settings-'));
 		const s = fileSettings(dir);
 		s.set({ requireTap: true });
@@ -187,7 +187,7 @@ describe('host settings file', () => {
 });
 
 describe("CoS's hc guard", () => {
-	it('refuses keys and send to a blocked terminal only while «Krev trykk» is on', () => {
+	it('refuses keys and send to a blocked terminal only while requireTap is on', () => {
 		const dir = mkdtempSync(join(tmpdir(), 'gjetr-cos-hc-'));
 		const fake = join(dir, 'real-hc');
 		// hc get --json <t>: tb is blocked, tz does not exist, the rest are idle. Anything else prints what ran.

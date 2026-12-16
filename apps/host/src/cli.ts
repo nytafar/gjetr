@@ -20,8 +20,8 @@ const HELP = `gjetr-live ${VERSION}
   pending [addr] [--json]                      what waits on an answer (the card the phone shows)
   answer <addr> <requestId> approve|deny [--once]
                                                answer it through the host: approve is the lasting
-                                               option («Tillat alltid») unless --once; refused (exit 3)
-                                               while «Krev trykk for godkjenning» is on
+                                               option (Allow always) unless --once; refused (exit 3)
+                                               while Require tap for approval is on
   local [--electron|--rust] [args]             run local mode (this machine's mic/speaker); the Rust client
                                                by default, or config local.client; --sim and --show run Electron
   dial [line] | hangup | toggle [line] | ptt down|up

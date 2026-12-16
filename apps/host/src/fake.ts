@@ -18,13 +18,13 @@ import { fakeSessions, sessionTerminals } from './fakeSessions.ts';
 import { herdrFeatures } from './herdr/front.ts';
 import { startHerdr } from './herdr/hub.ts';
 
-export const DEMO_UTTERANCE = 'Hvor mange terminaler kjører?';
-export const DEMO_ANSWER_PREFIX = 'Falsk CoS svarer';
-/** The outcome the fake CoS reports with each answer, as the real one does with its status word. */
+export const DEMO_UTTERANCE = 'How many terminals are running?';
+export const DEMO_ANSWER_PREFIX = 'Fake CoS answers';
+/** The outcome the fake CoS reports with each answer, as the real one does with its outcome tag. */
 export const DEMO_OUTCOME = 'checked';
 export const FAKE_TURN_MS = 20_000;
 /** The slow test line (design 06): long enough to be parked at the shortest setting, short enough for a test. */
-export const SLOW_LINE = { id: 'slow', kind: 'test', title: 'Treg (test)', state: 'idle', unheard: 0 } as const;
+export const SLOW_LINE = { id: 'slow', kind: 'test', title: 'Slow (test)', state: 'idle', unheard: 0 } as const;
 export const FAKE_SLOW_MS = 20_000;
 
 const SESSION = JSON.stringify({ v: 1, session: '00000000-0000-4000-8000-000000000001', transcript: '/home/user/.claude/projects/-home-user-hvelv/00000000-0000-4000-8000-000000000001.jsonl' });

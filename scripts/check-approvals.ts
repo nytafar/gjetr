@@ -108,10 +108,10 @@ try {
 	const t1 = await turn('amend');
 	const p1 = await pending('amend');
 	say(`pending: ${p1.request.id} ${p1.request.kind} decisions=${JSON.stringify(p1.request.decisions)} amendment=${p1.request.amendment}`);
-	check(p1.request.decisions?.includes('acceptWithExecpolicyAmendment') === true && !!p1.request.amendment, 'the card offers «Tillat alltid» with the rule it adds');
+	check(p1.request.decisions?.includes('acceptWithExecpolicyAmendment') === true && !!p1.request.amendment, 'the card offers Allow always with the rule it adds');
 	const a1 = gl('answer', addr, p1.request.id, 'approve');
 	say(`gjetr-live answer approve: exit ${a1.status} ${a1.stdout.trim()}${a1.stderr.trim()}`);
-	check(a1.status === 0 && a1.stdout.includes('Tillat alltid (acceptWithExecpolicyAmendment)'), 'approve went as the lasting option');
+	check(a1.status === 0 && a1.stdout.includes('Allow always (acceptWithExecpolicyAmendment)'), 'approve went as the lasting option');
 	await until(() => completed.get(t1), 30_000, 'the amend turn');
 	check(runs('amend') >= 1 && items.some((i) => i.type === 'commandExecution' && String(i.command).includes(' amend ') && i.status === 'completed'), `the command ran (${runs('amend')}x in the turn)`);
 	const rule = rules();
@@ -139,11 +139,11 @@ try {
 	};
 	await setTap(true, 's1');
 	const refused = gl('answer', addr, p2.request.id, 'deny');
-	check(refused.status === 3, `with «Krev trykk» on, gjetr-live answer is refused (exit ${refused.status}: ${refused.stderr.trim()})`);
+	check(refused.status === 3, `with requireTap on, gjetr-live answer is refused (exit ${refused.status}: ${refused.stderr.trim()})`);
 	// CoS's hc (the wrapper this host wrote): hc says the server terminal is not blocked, the host's card says it waits.
 	const cosHc = join(state, 'cos-bin/hc');
 	const keys = spawnSync(cosHc, ['--json', 'keys', addr, 'esc'], { env, encoding: 'utf8', timeout: 60_000 });
-	check(keys.status === 3 && /venter på et svar/.test(keys.stderr), `CoS's hc refuses keys to it (exit ${keys.status}: ${keys.stderr.trim()})`);
+	check(keys.status === 3 && /is waiting on an answer/.test(keys.stderr), `CoS's hc refuses keys to it (exit ${keys.status}: ${keys.stderr.trim()})`);
 	const exec = spawnSync(cosHc, ['exec', 'true'], { env, encoding: 'utf8', timeout: 60_000 });
 	check(exec.status === 3, `CoS's hc refuses exec while the setting is on (exit ${exec.status})`);
 	await setTap(false, 's2');
@@ -152,7 +152,7 @@ try {
 	// 3. deny on 0.174: decline.
 	const a2 = gl('answer', addr, p2.request.id, 'deny');
 	say(`gjetr-live answer deny: exit ${a2.status} ${a2.stdout.trim()}${a2.stderr.trim()}`);
-	check(a2.status === 0 && a2.stdout.includes('Avslå (decline)'), 'deny went as decline');
+	check(a2.status === 0 && a2.stdout.includes('Decline (decline)'), 'deny went as decline');
 	const done = await until(() => completed.get(t2), 30_000, 'the deny turn');
 	const declined = items.find((i) => i.type === 'commandExecution' && String(i.command).includes(' deny '));
 	check(runs('deny') === 0 && declined?.status === 'declined' && done === 'completed', `nothing ran, the item is ${String(declined?.status)}, the turn ${done}`);

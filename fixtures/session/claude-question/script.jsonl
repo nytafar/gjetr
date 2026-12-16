@@ -1,1 +1,1 @@
-{"on":"session.answer","after":0,"msg":{"v":1,"t":"error","reqId":"$reqId","code":"unsupported","message":"Svar på Claude kommer i fase 3. Svar i terminalen.","fatal":false}}
+{"on":"session.answer","after":0,"msg":{"v":1,"t":"error","reqId":"$reqId","code":"unsupported","message":"Answering Claude from here comes later. Answer in the terminal.","fatal":false}}

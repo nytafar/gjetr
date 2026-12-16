@@ -24,8 +24,8 @@ class CrossTest {
     private val endpoint = System.getenv("GJETR_LIVE_ENDPOINT").orEmpty()
 
     // apps/host/src/fake.ts
-    private val utterance = "Hvor mange terminaler kjører?"
-    private val answerPrefix = "Falsk CoS svarer"
+    private val utterance = "How many terminals are running?"
+    private val answerPrefix = "Fake CoS answers"
 
     @Test
     fun `a full call against the fake host`() = runBlocking {

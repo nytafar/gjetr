@@ -7,8 +7,8 @@ import {
 import type { HerdrTerminal } from '@gjetr-live/herdr';
 import { TESTED_CODEX_VERSIONS } from './managed.ts';
 
-const PHASE3 = 'Endres i fase 3';
-const COS_FIXED = 'CoS sine innstillinger står i vertens oppsett';
+const PHASE3 = 'Not changeable from here yet';
+const COS_FIXED = 'The CoS\'s settings are in the host\'s config';
 
 const pick = (cur: { value: string; asOf: 'live' | 'reply' | 'prompt' | 'command' } | undefined, options: Array<{ id: string; label: string }>, enabled: boolean, why?: string): Picker => ({
 	current: cur ? (options.find((o) => o.id === cur.value) ?? { id: cur.value, label: cur.value }) : null,
@@ -21,10 +21,10 @@ const pick = (cur: { value: string; asOf: 'live' | 'reply' | 'prompt' | 'command
 
 /** Codex's modes as presets of thread settings (the plugin's parity recordings). */
 export const CODEX_MODES: Record<string, { label: string; settings: Record<string, string> }> = {
-	ask: { label: 'Spør', settings: { approvalPolicy: 'on-request', approvalsReviewer: 'user', permissions: ':workspace' } },
-	'auto-review': { label: 'Godkjenn for meg', settings: { approvalPolicy: 'on-request', approvalsReviewer: 'auto_review', permissions: ':workspace' } },
-	'read-only': { label: 'Bare les', settings: { approvalPolicy: 'on-request', approvalsReviewer: 'user', permissions: ':read-only' } },
-	'full-access': { label: 'Full tilgang', settings: { approvalPolicy: 'never', permissions: ':danger-full-access' } },
+	ask: { label: 'Ask', settings: { approvalPolicy: 'on-request', approvalsReviewer: 'user', permissions: ':workspace' } },
+	'auto-review': { label: 'Approve for me', settings: { approvalPolicy: 'on-request', approvalsReviewer: 'auto_review', permissions: ':workspace' } },
+	'read-only': { label: 'Read only', settings: { approvalPolicy: 'on-request', approvalsReviewer: 'user', permissions: ':read-only' } },
+	'full-access': { label: 'Full access', settings: { approvalPolicy: 'never', permissions: ':danger-full-access' } },
 };
 
 export function codexModeOf(m: { approvalPolicy?: string; sandbox?: string; reviewer?: string } | undefined): string | null {
@@ -68,7 +68,7 @@ export function sessionInfo(agent: 'claude-code' | 'codex', s: ConversationState
 		...base,
 		model: pick(f.model, modelOptions, modelOptions.length > 0),
 		effort: pick(f.effort, efforts, true),
-		mode: { ...pick(mode ? { value: mode, asOf: 'live' } : undefined, modes, true), confirm: { 'full-access': 'Full tilgang lar Codex kjøre alt uten å spørre. Slå på?' } },
+		mode: { ...pick(mode ? { value: mode, asOf: 'live' } : undefined, modes, true), confirm: { 'full-access': 'Full access lets Codex run anything without asking. Turn it on?' } },
 	};
 }
 
@@ -110,13 +110,13 @@ export function codexDecisions(r: CodexRequest, version: string | undefined): Co
 	return out;
 }
 
-/** What a decision is in words, for «Sendt: …». */
+/** What a decision is in words, for "Sent: …". */
 export const DECISION_TEXT: Record<CodexDecision, string> = {
-	accept: 'Tillat (accept)',
-	acceptForSession: 'Tillat for økta (acceptForSession)',
-	acceptWithExecpolicyAmendment: 'Tillat alltid (acceptWithExecpolicyAmendment)',
-	decline: 'Avslå (decline)',
-	cancel: 'Avslå og stopp (cancel)',
+	accept: 'Allow (accept)',
+	acceptForSession: 'Allow for this session (acceptForSession)',
+	acceptWithExecpolicyAmendment: 'Allow always (acceptWithExecpolicyAmendment)',
+	decline: 'Decline (decline)',
+	cancel: 'Decline and stop (cancel)',
 };
 
 /** Deny: decline (the turn goes on), else cancel (the turn stops), else nothing to say no with. */
@@ -132,7 +132,7 @@ export function decidable(decisions: readonly CodexDecision[]): boolean {
 }
 
 /**
- * The lasting approval when Codex offers one («tillat alltid er gullstandarden», 05 §7, §11): the
+ * The lasting approval when Codex offers one (Allow always is the default, 05 §7, §11): the
  * exec policy amendment first (it outlives the session), then acceptForSession, else accept.
  */
 export function lastingDecision(decisions: readonly CodexDecision[]): CodexDecision {
@@ -152,12 +152,12 @@ export function codexReply(r: CodexRequest, decision: CodexDecision): { decision
 export type CodexSent = Map<string, { state: 'sent' | 'uncertain'; epoch: number }>;
 
 const METHOD_LABEL: Record<string, string> = {
-	'item/fileChange/requestApproval': 'Codex vil endre filer',
-	'item/tool/requestUserInput': 'Codex spør om noe',
+	'item/fileChange/requestApproval': 'Codex wants to change files',
+	'item/tool/requestUserInput': 'Codex is asking something',
 	'item/permissions/requestApproval': 'Codex ber om tillatelser',
-	'mcpServer/elicitation/request': 'Et MCP-verktøy spør om noe',
-	applyPatchApproval: 'Codex vil endre filer',
-	execCommandApproval: 'Codex vil kjøre en kommando',
+	'mcpServer/elicitation/request': 'An MCP tool is asking something',
+	applyPatchApproval: 'Codex wants to change files',
+	execCommandApproval: 'Codex wants to run a command',
 };
 
 export function codexCard(s: CodexState, bindingId: string, voice: boolean, sent: CodexSent): { card: PendingRequest; request: CodexRequest } | null {
@@ -173,7 +173,7 @@ export function codexCard(s: CodexState, bindingId: string, voice: boolean, sent
 			request: r,
 			card: {
 				kind: 'codex-command', id,
-				answerable: state === 'open' ? { now: 'yes', voice } : { now: 'terminal', why: state === 'sent' ? 'Svaret er sendt.' : 'Svaret kom kanskje ikke fram. Se i terminalen.', voice: false },
+				answerable: state === 'open' ? { now: 'yes', voice } : { now: 'terminal', why: state === 'sent' ? 'The answer was sent.' : 'The answer may not have arrived. Look in the terminal.', voice: false },
 				command: cutText(command, WIRE_LIMITS.text).text,
 				cwd: typeof p.cwd === 'string' ? p.cwd : (s.facts.cwd ?? ''),
 				...(typeof p.reason === 'string' && p.reason ? { reason: firstLine(p.reason, 300) } : {}),
@@ -185,7 +185,7 @@ export function codexCard(s: CodexState, bindingId: string, voice: boolean, sent
 	}
 	return {
 		request: r,
-		card: { kind: 'other', id, answerable: { now: 'terminal', why: 'Svar i terminalen.', voice: false }, label: METHOD_LABEL[r.method] ?? r.method },
+		card: { kind: 'other', id, answerable: { now: 'terminal', why: 'Answer in the terminal.', voice: false }, label: METHOD_LABEL[r.method] ?? r.method },
 	};
 }
 
@@ -195,7 +195,7 @@ export function claudeCard(s: ClaudeState, t: HerdrTerminal, voice: boolean): Pe
 	const kind = t.status.kind ?? '';
 	const msg = t.status.msg ?? '';
 	const p = claudePending(s);
-	const later = { now: 'later' as const, why: 'Svar herfra kommer i fase 3. Svar i terminalen.', voice: false };
+	const later = { now: 'later' as const, why: 'Answering from here comes later. Answer in the terminal.', voice: false };
 	const id = p?.callId ?? `hc:${t.address}:${t.turn}:${hash(`${kind}\n${msg}`)}`;
 	const input = (p?.input ?? {}) as Record<string, unknown>;
 	if ((kind === 'question' || p?.name === 'AskUserQuestion') && Array.isArray(input.questions)) {
@@ -214,7 +214,7 @@ export function claudeCard(s: ClaudeState, t: HerdrTerminal, voice: boolean): Pe
 		const md = cutText(typeof input.plan === 'string' ? input.plan : msg, WIRE_LIMITS.text);
 		return { kind: 'plan', id, answerable: later, md: md.text, ...(md.cut ? { cut: md.cut } : {}) };
 	}
-	if (kind === 'trust') return { kind: 'trust', id, answerable: { now: 'terminal', why: 'Svar i terminalen.', voice: false }, folder: t.cwd };
+	if (kind === 'trust') return { kind: 'trust', id, answerable: { now: 'terminal', why: 'Answer in the terminal.', voice: false }, folder: t.cwd };
 	if (kind === 'permission' || p) {
 		const command = typeof input.command === 'string' ? input.command : undefined;
 		const path = typeof input.file_path === 'string' ? input.file_path : typeof input.path === 'string' ? input.path : undefined;
@@ -227,19 +227,19 @@ export function claudeCard(s: ClaudeState, t: HerdrTerminal, voice: boolean): Pe
 			...(path ? { path } : {}),
 			...(!command && body.text ? { body: body.text } : {}),
 			...(body.cut ? { bodyCut: body.cut } : {}),
-			options: [{ id: 'allow', label: 'Ja' }, { id: 'allow-always', label: 'Ja, og ikke spør igjen' }, { id: 'deny', label: 'Nei' }],
+			options: [{ id: 'allow', label: 'Yes' }, { id: 'allow-always', label: 'Yes, and don\'t ask again' }, { id: 'deny', label: 'No' }],
 		};
 	}
-	return { kind: 'other', id, answerable: { now: 'terminal', why: 'Svar i terminalen.', voice: false }, label: firstLine(msg || 'Claude venter', 300) };
+	return { kind: 'other', id, answerable: { now: 'terminal', why: 'Answer in the terminal.', voice: false }, label: firstLine(msg || 'Claude is waiting', 300) };
 }
 
 export function summaryOf(p: PendingRequest): string {
 	switch (p.kind) {
 		case 'codex-command': return firstLine(p.command, 300);
-		case 'question': return firstLine(p.questions[0]?.question ?? 'Spørsmål', 300);
+		case 'question': return firstLine(p.questions[0]?.question ?? 'Question', 300);
 		case 'permission': return p.title;
 		case 'plan': return 'Plan';
-		case 'trust': return `Stol på ${p.folder}?`;
+		case 'trust': return `Trust ${p.folder}?`;
 		case 'other': return p.label;
 	}
 }

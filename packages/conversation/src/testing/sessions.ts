@@ -55,13 +55,13 @@ export const codexInfo = (title?: string): SessionInfo => ({
 	mode: {
 		...pick('ask', ['ask', 'auto-review', 'read-only', 'full-access'], true),
 		options: [
-			{ id: 'ask', label: 'Spør' },
-			{ id: 'auto-review', label: 'Godkjenn for meg' },
-			{ id: 'read-only', label: 'Bare les' },
-			{ id: 'full-access', label: 'Full tilgang' },
+			{ id: 'ask', label: 'Ask' },
+			{ id: 'auto-review', label: 'Approve for me' },
+			{ id: 'read-only', label: 'Read only' },
+			{ id: 'full-access', label: 'Full access' },
 		],
-		current: { id: 'ask', label: 'Spør' },
-		confirm: { 'full-access': 'Full tilgang lar Codex kjøre alt uten å spørre. Slå på?' },
+		current: { id: 'ask', label: 'Ask' },
+		confirm: { 'full-access': 'Full access lets Codex run anything without asking. Turn it on?' },
 	},
 	context: { used: 18_500, window: 258_400, windowSource: 'agent', warn: false },
 });
@@ -179,7 +179,7 @@ function claudeQuestion(): SessionCase {
 		live: true, startedAt: at(0),
 	};
 	const pending: PendingRequest = {
-		kind: 'question', id: 'tu-q1', answerable: { now: 'later', why: 'Svar herfra kommer i fase 3. Svar i terminalen.', voice: true }, allowOther: true,
+		kind: 'question', id: 'tu-q1', answerable: { now: 'later', why: 'Answering from here comes later. Answer in the terminal.', voice: true }, allowOther: true,
 		questions: [{ header: 'Library', question: 'Which validation library?', multiSelect: false, options: [
 			{ label: 'zod', description: 'Schema first, inferred types', recommended: true },
 			{ label: 'valibot', description: 'Smaller bundle' },
@@ -187,7 +187,7 @@ function claudeQuestion(): SessionCase {
 	};
 	const s = new Script(key, 7, [t1]);
 	const open = snapshot({ sessionKey: key, addr, agent: 'claude-code', rev: 7, info: claudeInfo('Input validation'), turns: [t1], earlier: 0, pending, rows: [] });
-	s.say(0, { t: 'error', reqId: '$reqId', code: 'unsupported', message: 'Svar på Claude kommer i fase 3. Svar i terminalen.', fatal: false }, 'session.answer');
+	s.say(0, { t: 'error', reqId: '$reqId', code: 'unsupported', message: 'Answering Claude from here comes later. Answer in the terminal.', fatal: false }, 'session.answer');
 	return { name: 'claude-question', addr, open, script: s.lines };
 }
 
@@ -257,7 +257,7 @@ function codexUnconfirmed(): SessionCase {
 	const addr = 't9';
 	const key = `codex:${BINDING.replace('c0de', 'cafe')}:01a24cb7-37a4-72e0-be41-410787a7cfbc`;
 	const t1: Turn = { id: 'turn-u1', n: 1, prompt: { text: 'Count the files' }, items: [text('m1', 'There are 42 files.', 'final')], live: false, outcome: 'completed', startedAt: at(0), endedAt: at(5), workedMs: 5000 };
-	const row: PromptRow = { promptId: 'p-lost-1', text: 'And the folders?', state: 'unconfirmed', by: 'Pixel', at: at(30), error: 'Codex bekreftet ikke. Prøv igjen, eller send likevel.' };
+	const row: PromptRow = { promptId: 'p-lost-1', text: 'And the folders?', state: 'unconfirmed', by: 'Pixel', at: at(30), error: 'Codex did not confirm. Try again, or send anyway.' };
 	const s = new Script(key, 9, [t1]);
 	const open = snapshot({ sessionKey: key, addr, agent: 'codex', rev: 9, info: codexInfo('Count'), turns: [t1], earlier: 0, pending: null, rows: [row] });
 	s.say(0, { t: 'ack', reqId: '$reqId' }, 'session.queue');

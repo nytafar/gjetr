@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DEFAULT_POLICY, type EnginePolicy } from '@gjetr-live/engine';
+import { DEFAULT_LANGUAGE, DEFAULT_POLICY, type EnginePolicy } from '@gjetr-live/engine';
 import { configDir } from './platform.ts';
 
 export interface HostConfig {
@@ -21,6 +21,18 @@ export interface HostConfig {
 	policy: EnginePolicy;
 	/** Which client `gjetr-live local` runs: the native Rust one (apps/local-rs) or the Electron one (apps/local). */
 	local: { client: 'rust' | 'electron' };
+	/** The user, for the prompts' `{{user}}`; without a name they say "the user". */
+	user: { name?: string };
+	/**
+	 * The spoken language (BCP-47, e.g. "en", "nb") that the voice prompts, the CoS and the session
+	 * handoff fill in as `{{language}}`.
+	 *
+	 * PROVISIONAL: where voice settings live (this config, the host's settings from the app, per-call
+	 * overrides, or a Codex project folder per Chief of Staff) is not decided. This one field is the
+	 * minimum the prompts need; it is read in one place (real.ts) so it can move. The voice itself
+	 * (which GPT-Live voice speaks) is not set by Gjetr yet.
+	 */
+	voice: { language: string };
 }
 
 export const DEFAULT_CONFIG: HostConfig = {
@@ -30,6 +42,8 @@ export const DEFAULT_CONFIG: HostConfig = {
 	sessions: { hc: true },
 	policy: DEFAULT_POLICY,
 	local: { client: 'rust' },
+	user: {},
+	voice: { language: DEFAULT_LANGUAGE },
 };
 
 export function loadConfig(dir = configDir()): HostConfig {
@@ -43,14 +57,21 @@ export function loadConfig(dir = configDir()): HostConfig {
 		sessions: { ...DEFAULT_CONFIG.sessions, ...raw.sessions },
 		policy: { ...DEFAULT_CONFIG.policy, ...raw.policy },
 		local: { ...DEFAULT_CONFIG.local, ...raw.local },
+		user: { ...DEFAULT_CONFIG.user, ...raw.user },
+		voice: { ...DEFAULT_CONFIG.voice, ...raw.voice },
 	};
 }
 
 const REPO_PROMPTS = new URL('../../../prompts/', import.meta.url).pathname;
 
-/** Prompt text: `<configDir>/prompts/<name>` overrides the repo's `prompts/<name>`. */
-export function loadPrompt(name: string, dir = configDir()): string {
+/**
+ * Prompt text: `<configDir>/prompts/<name>` replaces the repo's `prompts/<name>`, and
+ * `<configDir>/prompts/<name minus .md>.extra.md` is appended to whichever is used, so the user's own
+ * rules stay theirs while the shipped prompt keeps getting fixes.
+ */
+export function loadPrompt(name: string, dir = configDir(), repo = REPO_PROMPTS): string {
 	const override = join(dir, 'prompts', name);
-	const p = existsSync(override) ? override : join(REPO_PROMPTS, name);
-	return readFileSync(p, 'utf8').trim();
+	const base = readFileSync(existsSync(override) ? override : join(repo, name), 'utf8').trim();
+	const extra = join(dir, 'prompts', name.replace(/\.md$/, '') + '.extra.md');
+	return existsSync(extra) ? `${base}\n\n${readFileSync(extra, 'utf8').trim()}` : base;
 }
