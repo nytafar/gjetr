@@ -81,12 +81,21 @@ export const who = (acc) => `${SHORT[acc.provider]} ${acc.label}`;
 export const dot = (l) => `<i class="gj-use-dot" data-level="${l}"></i>`;
 export const EMOJI = { ok: '🟢', warn: '🟡', critical: '🔴', full: '⛔', unknown: '⚪' };
 
-/** One meter. `style`: bar or ring. The tick on a weekly bar is where even use would be by now. */
+/** One meter. `style`: bar, ring or pips (ten segments). The tick on a weekly bar is where even use would be by now. */
 export function meter(w, style = 'bar') {
 	const l = level(w.percent);
 	const p = w.percent ?? 0;
-	if (style === 'ring')
-		return `<span class="gj-use-ring" data-level="${l}" style="--p:${p / 100}"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="gj-use-ring-track" cx="18" cy="18" r="15"/><circle class="gj-use-ring-arc" cx="18" cy="18" r="15" pathLength="100"/></svg><b>${w.percent ?? '–'}</b></span>`;
+	if (style === 'ring') {
+		// The svg is turned a quarter back, so the arc and the pace tick both start at the top.
+		const at = w.elapsed !== undefined && w.percent !== null && w.percent !== undefined ? `<line class="gj-use-ring-pace" x1="30.6" y1="18" x2="35.4" y2="18" style="--at:${w.elapsed}"/>` : '';
+		return `<span class="gj-use-ring" data-level="${l}" style="--p:${p / 100}"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="gj-use-ring-track" cx="18" cy="18" r="15"/><circle class="gj-use-ring-arc" cx="18" cy="18" r="15" pathLength="100"/>${at}</svg><b>${w.percent ?? '–'}</b></span>`;
+	}
+	if (style === 'pips') {
+		// Ten segments, the way a widget can draw a meter from boxes alone. The pace mark sits on the segment even use has reached.
+		const on = w.percent ? Math.max(1, Math.floor(w.percent / 10)) : 0; // floored: only a full window lights all ten
+		const at = w.elapsed !== undefined && w.percent !== null && w.percent !== undefined ? Math.min(9, Math.floor(w.elapsed * 10)) : -1;
+		return `<span class="gj-use-pips" data-level="${l}">${Array.from({ length: 10 }, (_, i) => `<i${i < on ? ' data-on' : ''}${i === at ? ' data-pace' : ''}></i>`).join('')}</span>`;
+	}
 	const tick = w.elapsed !== undefined ? `<i class="gj-use-pace" style="--at:${w.elapsed}"></i>` : '';
 	return `<span class="gj-use-bar" data-level="${l}" style="--p:${p / 100}"><i class="gj-use-fill"></i>${tick}</span>`;
 }
@@ -96,6 +105,90 @@ export function stateText(acc) {
 	if (acc.state === 'blocked') return `At the limit · usable ${acc.usableAt}`;
 	if (acc.state === 'relogin') return 'Needs login on xl';
 	return '';
+}
+
+// The view --------------------------------------------------------------------------------------------------
+// What every layout draws from (usageLayouts.js): plain data per account, the rules already applied. It is the
+// gallery's stand-in for core's UsageView.rows(snapshot, now): a layout never reads an account itself.
+
+const MAIN = ['5h', '7d'];
+const HOT = ['warn', 'critical', 'full'];
+export const hot = (l) => HOT.includes(l);
+
+/** One window as it is drawn. `scoped`: a model's own window (Fable), beside the account's 5h and 7d. */
+export function windowView(w) {
+	const known = w.percent !== null && w.percent !== undefined;
+	return {
+		...w,
+		percent: known ? w.percent : null,
+		scoped: !MAIN.includes(w.code),
+		level: level(w.percent),
+		num: known ? String(w.percent) : '–',
+		// Clock times, never ages. A window whose reset has passed has no figure and says when it reset.
+		reset: w.rolled ? null : (w.resets ?? null),
+		resetShort: w.rolled ? null : (w.short ?? w.resets ?? null),
+		rolled: w.rolled ?? null,
+		stale: Boolean(w.stale),
+		pace: known && w.elapsed !== undefined ? { at: w.elapsed, ahead: ahead(w) } : null,
+	};
+}
+
+/**
+ * One account as it is drawn. `level` is its worst; `tight` the window closest to its limit. `notes` are the
+ * things said in words, each with the least `detail` that shows it (1 essentials, 2 with resets, 3 everything:
+ * the plan, pace in words, credits; the tick on the meter says pace at every detail);
+ * `only: 1` marks a note that stands in for something the fuller details draw themselves (a hot window's reset:
+ * kind reset for 5h and 7d, reset-scoped for a model's own window, so a layout can leave out the ones it draws).
+ */
+export function accountView(acc) {
+	const windows = acc.windows.map(windowView);
+	const blocked = acc.state === 'blocked';
+	const relogin = acc.state === 'relogin';
+	const notes = [];
+	if (blocked) notes.push({ kind: 'state', level: 'full', detail: 1, text: `At the limit · usable ${acc.usableAt}` });
+	if (relogin) notes.push({ kind: 'state', level: 'warn', detail: 1, text: 'Needs login on xl' });
+	for (const w of windows) {
+		if (hot(w.level) && w.reset && !(blocked && w.level === 'full')) notes.push({ kind: w.scoped ? 'reset-scoped' : 'reset', level: w.level, detail: 1, only: 1, text: `${w.code} resets ${w.reset}` });
+		if (w.pace?.ahead) notes.push({ kind: 'pace', level: 'ok', detail: 3, text: `${w.code} ahead of pace` });
+	}
+	if (acc.credits) notes.push({ kind: 'credits', level: 'ok', detail: 3, text: acc.credits.balance });
+	const tight = windowView(tightest(acc));
+	return {
+		id: acc.id,
+		provider: acc.provider,
+		label: acc.label,
+		plan: acc.plan ?? '',
+		running: acc.running ?? 0,
+		isDefault: Boolean(acc.isDefault),
+		state: acc.state,
+		usableAt: acc.usableAt ?? null,
+		level: blocked ? 'full' : worst(acc),
+		tight,
+		windows,
+		main: windows.filter((w) => !w.scoped),
+		scoped: windows.filter((w) => w.scoped),
+		notes,
+	};
+}
+
+/**
+ * Later the same afternoon, made up, for the states the accounts in use do not have at 14:02: work has hit its
+ * 5h limit with two agents waiting, private is past 75 % with Fable close behind, and Codex needs a login.
+ */
+const TROUBLE = {
+	a1: { state: 'blocked', usableAt: '15:10', blockedBy: 'limit', windows: [{ code: '5h', percent: 100, resets: '15:10' }, { code: '7d', percent: 52, resets: 'Fri 09:00', short: 'Fri', elapsed: 0.58 }] },
+	a2: { windows: [{ code: '5h', percent: 78, resets: '17:30', before: '12:40' }, { code: '7d', percent: 74, resets: 'Thu 21:00', short: 'Thu', elapsed: 0.45 }, { code: 'Fable', percent: 86, resets: 'Thu 21:00', short: 'Thu' }] },
+	b1: { state: 'relogin', running: 0, windows: [{ code: '5h', percent: null, resets: null, rolled: '13:10' }, { code: '7d', percent: 3, resets: 'Mon 08:00', short: 'Mon', elapsed: 0.15, stale: true }], failing: { why: 'The login on xl has expired. Run codex login there.' } },
+};
+
+/**
+ * The whole picture for a surface. `scene`: live (14:02, read 14:01), trouble (above) or old (saved 09:14, drawn
+ * 14:02 with no link: every 5h window has reset since). `which`: use (the accounts in use) or all.
+ */
+export function usageView({ scene = 'live', which = 'use' } = {}) {
+	const old = scene === 'old';
+	const list = (which === 'all' ? ACCOUNTS : inUse).map((a) => (scene === 'trouble' && TROUBLE[a.id] ? { ...a, ...TROUBLE[a.id] } : old ? asOld(a) : a));
+	return { old, read: old ? '09:14' : READ, link: old ? 'no link to xl' : '', total: ACCOUNTS.length, accounts: list.map(accountView) };
 }
 
 // The dock: usage at the foot of a side panel ------------------------------------------------------------

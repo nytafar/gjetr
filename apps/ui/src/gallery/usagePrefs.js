@@ -3,6 +3,10 @@
 // option is one line here and one branch where it is drawn. Groups: place (where), style (how it looks),
 // density (how much room). The ids are the gallery's remembered choices (lib.js KEEP), and later the app's prefs.
 
+import { layoutsFor } from './usageLayouts.js';
+
+const layouts = (surface) => layoutsFor(surface).map((l) => [l.id, l.name]);
+
 export const USAGE_GROUPS = [
 	['place', 'Placement', 'Where usage shows besides its own page and the widget.'],
 	['style', 'Style', 'How the numbers look, everywhere usage shows.'],
@@ -15,10 +19,15 @@ export const USAGE_PREFS = [
 	{ id: 'usageNote', group: 'place', title: 'Permanent notification', sub: 'What its line says about usage', options: [['off', 'Off'], ['text', 'Text'], ['bars', 'Bars'], ['chips', 'Chips']], def: 'chips' },
 	{ id: 'usageBar', group: 'place', title: 'Top bar', sub: 'Held back: a phone’s bar has no room yet (design 10, the top bar)', options: [['off', 'Off'], ['bars', 'Bars'], ['ring', 'Ring'], ['pct', '%'], ['context', 'Context']], def: 'off' },
 	{ id: 'usageLook', group: 'style', title: 'Style', sub: 'The page, the dock and the widget', options: [['standard', 'Standard'], ['bold', 'Bold'], ['compact', 'Compact']], def: 'standard' },
-	{ id: 'meter', group: 'style', title: 'Meter', sub: 'A window as a bar or a ring', options: [['bar', 'Bar'], ['ring', 'Ring']], def: 'bar' },
+	// The layouts are usageLayouts.js's list: an organising principle each, the same on the dock and the widget.
+	{ id: 'usageDockLayout', group: 'style', title: 'Dock layout', sub: 'How the open dock arranges accounts and windows', options: layouts('dock'), def: 'bands' },
+	{ id: 'usageWidgetLayout', group: 'style', title: 'Widget layout', sub: 'The same for the widget, in whatever size it is given', options: layouts('widget'), def: 'table' },
+	{ id: 'meter', group: 'style', title: 'Meter', sub: 'A window as a bar, ten segments or a ring', options: [['bar', 'Bar'], ['pips', 'Segments'], ['ring', 'Ring']], def: 'bar' },
 	{ id: 'usageDensity', group: 'density', title: 'Density', sub: 'Spacing and sizes', options: [['roomy', 'Roomy'], ['tight', 'Tight']], def: 'roomy' },
+	{ id: 'usageDetail', group: 'density', title: 'Detail', sub: 'Auto: all of it in a roomy dock, the essentials in a tight one, and in the widget as much as fits. Essentials are the numbers and whatever is near a limit', options: [['auto', 'Auto'], ['1', 'Essentials'], ['2', 'Resets'], ['3', 'Everything']], def: 'auto' },
 	{ id: 'usageWhich', group: 'density', title: 'Accounts', sub: 'In use: running agents or the default login. The page always lists every one', options: [['use', 'In use'], ['all', 'All']], def: 'use' },
 ];
 
+export const usagePref = (id) => USAGE_PREFS.find((p) => p.id === id);
 /** Every usage choice now, from a reader of remembered choices (lib.js pick). */
 export const usagePrefs = (pick) => Object.fromEntries(USAGE_PREFS.map((p) => [p.id, pick(p.id, p.def)]));
