@@ -18,6 +18,7 @@ export function indexPage(stage) {
 		['notifications.html', '8 · Notifications', 'What Android shows: needs you, done, error, and the permanent one that keeps the link.', 'shade · lock screen · heads-up'],
 		['settings.html', '9 · Settings', 'Every setting there is, and the page for what is sent as a notification.', 'main · notifications'],
 		['usage.html', '10 · Usage', 'How much of each Claude and Codex account is spent: widget, notification line, usage page, session sheet, list badge.', 'bar · ring · old picture'],
+		['usage-lab.html', '10b · Usage lab', 'Layout options for the open dock at the foot of a side panel and for the widget at 4 × 3 and 4 × 4 cells: table, bands, lead, columns, dials.', 'roomy · tight · live · trouble · no link'],
 	];
 	galleryBar('gjetr-live · design round 2', []);
 	stage.innerHTML =

@@ -13,11 +13,15 @@ const only = process.argv[2] ?? '';
 const W = 412;
 const H = 915;
 
-// name, page, query, options: full (the whole page, not one screen), act (a script run before the shot)
+// name, page, query, options: full (the whole page, not one screen), act (a script run before the shot),
+// width (a viewport wider than the phone's, for options beside each other)
 const SCROLL_TOP = '(() => { const s = [...document.querySelectorAll("#session *")].find(e => e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY)); if (s) s.scrollTop = 0; })()';
 // Every setting the gallery remembers is named, so a shot never depends on what was last picked.
 const DEFAULTS = { theme: 'natt', ind: 'ring', density: 'roomy', lines: 'two', notify: 'on', scale: '100', machine: 'all' };
 const q = (over = '') => new URLSearchParams({ ...DEFAULTS, ...Object.fromEntries(new URLSearchParams(over)) }).toString();
+// The usage lab's own choices, all of them, so a shot never depends on what was last picked there.
+const LAB = 'compare=all&show=both&usageDockLayout=bands&usageWidgetLayout=table&widRows=3&usageDensity=roomy&usageDetail=auto&meter=bar&usagePic=live&usageWhich=use&dockW=360';
+const lab = (over = '') => q(`${LAB}&${over}`);
 const LIST = [
 	['01-index', 'index', '', { full: true }],
 	['02-tokens-night', 'tokens', 'theme=natt', { full: true }],
@@ -77,6 +81,30 @@ const LIST = [
 	['14-usage-agents-lines', 'agents', q('preset=needs&usageDock=lines&usageSide=agents')],
 	['14-usage-topbar', 'topbar', q('usageBar=context&files=1'), { full: true }],
 	['14-usage-settings', 'settings', q('section=usage'), { full: true }],
+	// Usage lab: layout options for the open dock and the widget. Every choice is named. The page at a phone's
+	// width, then each subject wide, the options beside each other.
+	['15-usage-lab', 'usage-lab', lab(), { full: true }],
+	['15-usage-lab-dock', 'usage-lab', lab('show=dock&dockW=360'), { full: true, width: 1540 }],
+	['15-usage-lab-dock-tight', 'usage-lab', lab('show=dock&dockW=360&usageDensity=tight'), { full: true, width: 1540 }],
+	['15-usage-lab-dock-280', 'usage-lab', lab('show=dock&dockW=280'), { full: true, width: 1220 }],
+	['15-usage-lab-dock-280-tight', 'usage-lab', lab('show=dock&dockW=280&usageDensity=tight'), { full: true, width: 1220 }],
+	['15-usage-lab-dock-460', 'usage-lab', lab('show=dock&dockW=460'), { full: true, width: 1940 }],
+	['15-usage-lab-dock-trouble', 'usage-lab', lab('show=dock&usagePic=trouble'), { full: true, width: 1540 }],
+	['15-usage-lab-dock-trouble-tight', 'usage-lab', lab('show=dock&usagePic=trouble&usageDensity=tight'), { full: true, width: 1540 }],
+	['15-usage-lab-dock-old', 'usage-lab', lab('show=dock&usagePic=old'), { full: true, width: 1540 }],
+	['15-usage-lab-dock-all', 'usage-lab', lab('show=dock&usageWhich=all&usageDensity=tight'), { full: true, width: 1540 }],
+	['15-usage-lab-dock-resets-tight', 'usage-lab', lab('show=dock&usageDensity=tight&usageDetail=2'), { full: true, width: 1540 }],
+	['15-usage-lab-dock-day', 'usage-lab', lab('show=dock&theme=dag'), { full: true, width: 1540 }],
+	['15-usage-lab-widget-4x3', 'usage-lab', lab('show=widget'), { full: true, width: 1240 }],
+	['15-usage-lab-widget-4x3-tight', 'usage-lab', lab('show=widget&usageDensity=tight'), { full: true, width: 1240 }],
+	['15-usage-lab-widget-4x4', 'usage-lab', lab('show=widget&widRows=4'), { full: true, width: 1240 }],
+	['15-usage-lab-widget-4x4-tight', 'usage-lab', lab('show=widget&widRows=4&usageDensity=tight'), { full: true, width: 1240 }],
+	['15-usage-lab-widget-trouble', 'usage-lab', lab('show=widget&usagePic=trouble'), { full: true, width: 1240 }],
+	['15-usage-lab-widget-old', 'usage-lab', lab('show=widget&usagePic=old'), { full: true, width: 1240 }],
+	['15-usage-lab-widget-all', 'usage-lab', lab('show=widget&widRows=4&usageWhich=all&usageDensity=tight'), { full: true, width: 1240 }],
+	['15-usage-lab-widget-pips', 'usage-lab', lab('show=widget&meter=pips'), { full: true, width: 1240 }],
+	['15-usage-lab-widget-day', 'usage-lab', lab('show=widget&theme=dag'), { full: true, width: 1240 }],
+	['15-usage-lab-widget-home', 'usage-lab', lab('show=widget&compare=one&usageWidgetLayout=table'), { full: true }],
 	// As the phone app's hybrid preview loads them (`?embed=1`: no gallery chrome; the app draws the frame).
 	['11-app-native', 'native', 'embed=1&theme=natt&rounds=12'],
 	['11-app-agents', 'agents', 'embed=1&theme=natt&v=A&preset=needs&open=all'],
@@ -122,7 +150,7 @@ const send = (method, params = {}, sessionId) =>
 const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
 const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
 const page = (method, params) => send(method, params, sessionId);
-const metrics = (height) => page('Emulation.setDeviceMetricsOverride', { width: W, height, deviceScaleFactor: 2, mobile: true });
+const metrics = (height, width = W) => page('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true });
 await page('Page.enable');
 await page('Runtime.enable');
 await metrics(H);
@@ -143,7 +171,7 @@ try {
 			continue;
 		}
 		events = [];
-		await metrics(H);
+		await metrics(H, opts.width);
 		await page('Page.navigate', { url: `file://${join(here, `dist/${file}.html`)}${query ? `?${query}` : ''}` });
 		let state = '';
 		for (let i = 0; i < 100 && !state; i++) {
@@ -157,7 +185,7 @@ try {
 		if (opts.act || opts.type) await sleep(300);
 		if (opts.full) {
 			const height = await evaluate('Math.ceil(document.documentElement.scrollHeight)');
-			await metrics(Math.max(H, height));
+			await metrics(Math.max(H, height), opts.width);
 			await sleep(150);
 		}
 		const { data } = await page('Page.captureScreenshot', { format: 'png' });

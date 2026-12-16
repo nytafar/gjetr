@@ -29,7 +29,7 @@ function widgetRow(acc) {
 			? `<span class="gj-use-state" data-level="${acc.state === 'blocked' ? 'full' : 'warn'}">${st}</span>`
 			: `<div class="gj-wid-wins" data-style="${style}">${acc.windows
 					.slice(0, 2)
-					.map((w) => `<span class="gj-wid-win" data-level="${level(w.percent)}"${w.stale ? ' data-stale' : ''}><em>${w.code}</em>${meter(w, style)}${style === 'bar' ? `<b>${pct(w)}</b>` : ''}<small>${resetText(w)}</small></span>`)
+					.map((w) => `<span class="gj-wid-win" data-level="${level(w.percent)}"${w.stale ? ' data-stale' : ''}><em>${w.code}</em>${meter(w, style)}${style === 'ring' ? '' : `<b>${pct(w)}</b>`}<small>${resetText(w)}</small></span>`)
 					.join('')}</div>`) +
 		'</div>'
 	);

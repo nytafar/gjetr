@@ -3919,3 +3919,695 @@ html[data-loading] .herdr-native-prompt-hint {
 .gj-usebtn[data-meter][data-level='ok'] > b {
 	color: var(--gj-text);
 }
+
+/* Usage layouts (design 10; usageLayouts.js) -------------------------------------------------------------- */
+/*
+ * A surface with room (.gj-u: the open dock, the widget) draws one of the layouts from the one view. Its
+ * choices are attributes, and every size a layout uses is a custom property set here, one block per surface
+ * and density. A new density is a block; a new layout reads the same properties.
+ *   data-surface   dock | widget
+ *   data-layout    table | bands | lead | columns | dials
+ *   data-udensity  roomy | tight           spacing and sizes: the blocks below
+ *   data-detail    1 | 2 | 3               what is said: an element marked data-d shows from that detail up
+ *   data-meter     bar | pips | ring
+ */
+.gj-u {
+	--u-pad: 6px 12px 12px 16px; /* the surface's own padding */
+	--u-head-gap: 6px; /* under the head */
+	--u-acc-gap: 10px; /* between accounts, above the line */
+	--u-acc-pad: 10px; /* between accounts, under the line */
+	--u-acc-rule: 1px; /* the line between accounts; 0 for none */
+	--u-line-gap: 5px; /* between an account's lines */
+	--u-col-gap: 10px; /* between columns */
+	--u-in-gap: 6px; /* inside a line: mark, name, figure */
+	--u-bar: 6px; /* a meter's thickness */
+	--u-ring: 44px; /* a ring's size */
+	--u-mark: 16px; /* the provider's mark */
+	--u-name: var(--gj-text-sm); /* the account's label */
+	--u-num: var(--gj-text-sm); /* a window's figure */
+	--u-num-weight: var(--gj-weight-medium);
+	--u-big: 1.5rem; /* the one large figure (lead) */
+	--u-meta: var(--gj-text-2xs); /* codes, resets, running, notes */
+	--u-meta-ink: var(--gj-text-faint);
+	color: var(--gj-text);
+	container: gj-u / inline-size;
+	display: grid;
+	line-height: var(--gj-leading-tight);
+	padding: var(--u-pad);
+	row-gap: var(--u-head-gap);
+}
+.gj-u[data-surface='dock'] {
+	border-top: 1px solid var(--gj-border);
+}
+.gj-u[data-surface='dock'][data-udensity='tight'] {
+	--u-pad: 2px 12px 8px 16px;
+	--u-head-gap: 2px;
+	--u-acc-gap: 7px;
+	--u-acc-pad: 0px;
+	--u-acc-rule: 0px;
+	--u-line-gap: 3px;
+	--u-col-gap: 8px;
+	--u-in-gap: 5px;
+	--u-bar: 4px;
+	--u-mark: 14px;
+	--u-name: var(--gj-text-xs);
+	--u-num: var(--gj-text-xs);
+	--u-big: 1.125rem;
+}
+/* The widget: cols × rows launcher cells and no more. Android rounds its corners; the launcher insets it. */
+.gj-u[data-surface='widget'] {
+	--u-pad: 12px 16px 12px;
+	--u-radius: 24px;
+	--u-head-gap: 6px;
+	--u-acc-gap: 0px;
+	--u-acc-pad: 6px;
+	--u-line-gap: 6px;
+	--u-col-gap: 14px;
+	--u-bar: 8px;
+	--u-ring: 62px;
+	--u-mark: 18px;
+	--u-name: var(--gj-text-base);
+	--u-num: var(--gj-text-lg);
+	--u-num-weight: var(--gj-weight-bold);
+	--u-big: 2.5rem;
+	--u-meta: var(--gj-text-xs);
+	--u-meta-ink: var(--gj-text-muted);
+	background: var(--gj-surface-raised);
+	border-radius: var(--u-radius);
+	box-shadow: var(--gj-shadow);
+	grid-template-rows: auto minmax(0, 1fr);
+	height: calc(var(--rows, 3) * var(--cell-h, 110px) - 2 * var(--cell-inset, 6px));
+	overflow: hidden;
+	width: calc(var(--cols, 4) * var(--cell-w, 90px));
+}
+.gj-u[data-surface='widget'][data-rows='4'] {
+	--u-line-gap: 8px;
+	--u-bar: 10px;
+	--u-ring: 78px;
+	--u-num: var(--gj-text-xl);
+	--u-big: 3.25rem;
+}
+.gj-u[data-surface='widget'][data-udensity='tight'] {
+	--u-pad: 10px 14px 10px;
+	--u-acc-pad: 4px;
+	--u-line-gap: 4px;
+	--u-col-gap: 12px;
+	--u-in-gap: 5px;
+	--u-bar: 6px;
+	--u-ring: 50px;
+	--u-mark: 16px;
+	--u-name: var(--gj-text-sm);
+	--u-num: var(--gj-text-base);
+	--u-big: 2rem;
+	--u-meta: var(--gj-text-2xs);
+}
+.gj-u[data-surface='widget'][data-rows='4'][data-udensity='tight'] {
+	--u-ring: 60px;
+	--u-big: 2.5rem;
+}
+
+/* The widget's own head: what it is, and when it was read. */
+.gj-u-head {
+	align-items: center;
+	color: var(--u-meta-ink);
+	display: flex;
+	font-size: var(--u-meta);
+	gap: 5px;
+	line-height: 1;
+}
+.gj-u-head > b {
+	color: var(--gj-text-muted);
+	font-weight: var(--gj-weight-medium);
+}
+.gj-u-head > small {
+	font-size: inherit;
+}
+.gj-u-head > small:last-child {
+	margin-left: auto;
+}
+.gj-u :is(.gj-u-head, .gj-dock-head) > small[data-old] {
+	align-items: center;
+	color: var(--gj-blocked);
+	display: inline-flex;
+	gap: 4px;
+}
+
+/* The pieces every layout uses. */
+.gj-u-body {
+	display: grid;
+	min-width: 0;
+}
+.gj-u-body > [hidden],
+.gj-u-head > [hidden] {
+	display: none;
+}
+.gj-u .gj-use-mark,
+.gj-u .gj-use-mark > svg {
+	height: var(--u-mark);
+	width: var(--u-mark);
+}
+.gj-u-who {
+	align-items: center;
+	display: flex;
+	font-size: var(--u-name);
+	gap: 0 var(--u-in-gap);
+	min-width: 0;
+}
+.gj-u-who > b {
+	font-weight: var(--gj-weight-medium);
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.gj-u-sub {
+	align-items: center;
+	color: var(--u-meta-ink);
+	display: flex;
+	flex: none;
+	font-size: var(--u-meta);
+	gap: var(--u-in-gap);
+	margin-left: auto;
+	white-space: nowrap;
+}
+.gj-u-sub > small {
+	font-size: inherit;
+}
+/* Running agents: a count in the text's own colour. Colour is for levels. */
+.gj-u-run {
+	align-items: center;
+	color: var(--gj-text-muted);
+	display: inline-flex;
+	gap: 3px;
+}
+.gj-u-run > svg {
+	fill: currentColor;
+	height: 9px;
+	width: 9px;
+}
+.gj-u-run > b {
+	font-variant-numeric: tabular-nums;
+	font-weight: var(--gj-weight-medium);
+}
+.gj-u-run > i {
+	font-style: normal;
+}
+.gj-u-num,
+.gj-u-big {
+	color: var(--gj-text);
+	font-variant-numeric: tabular-nums;
+	font-weight: var(--u-num-weight);
+	white-space: nowrap;
+}
+.gj-u-num {
+	font-size: var(--u-num);
+}
+.gj-u-big {
+	font-size: var(--u-big);
+	font-weight: var(--gj-weight-bold);
+	letter-spacing: -0.02em;
+	line-height: 1;
+}
+.gj-u-num > small {
+	font-size: 0.75em;
+	font-weight: var(--gj-weight-medium);
+	margin-left: 0.15em;
+}
+.gj-u-big > small {
+	font-size: 0.5em;
+	font-weight: var(--gj-weight-medium);
+	letter-spacing: 0;
+	margin-left: 0.08em;
+}
+:is(.gj-u-num, .gj-u-big, .gj-u-note):is([data-level='warn'], [data-level='critical'], [data-level='full']) {
+	color: var(--lv);
+}
+:is(.gj-u-num, .gj-u-big)[data-level='unknown'] {
+	color: var(--gj-text-faint);
+}
+.gj-u-body em,
+.gj-u-reset,
+.gj-u-extra {
+	color: var(--u-meta-ink);
+	font-size: var(--u-meta);
+	font-style: normal;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+.gj-u-reset > [data-short] {
+	display: none;
+}
+.gj-u .gj-use-bar {
+	height: var(--u-bar);
+	min-width: 16px;
+}
+/* What is said in words under an account: a model's own window, the state, pace, credits. No line when empty. */
+.gj-u-extra {
+	column-gap: var(--u-col-gap);
+	display: flex;
+	flex-wrap: wrap;
+	min-width: 0;
+	white-space: normal;
+}
+.gj-u-extra > * {
+	margin-top: var(--u-line-gap);
+}
+.gj-u-chip {
+	align-items: baseline;
+	display: inline-flex;
+	gap: 4px;
+	white-space: nowrap;
+}
+.gj-u-chip > .gj-u-num {
+	font-size: inherit;
+	font-weight: var(--gj-weight-medium);
+}
+/* An old picture, and a figure from before a login failed: dimmed. */
+.gj-u[data-old] [data-win],
+.gj-u [data-win][data-stale] {
+	opacity: 0.55;
+}
+
+/* Stacked layouts: an account under an account, a line between them when the density has one. */
+.gj-u-body:is([data-layout='table'], [data-layout='bands'], [data-layout='lead']) {
+	row-gap: var(--u-acc-gap);
+}
+.gj-u-body:is([data-layout='table'], [data-layout='bands'], [data-layout='lead']) > [data-acc] ~ [data-acc] {
+	border-top: var(--u-acc-rule) solid var(--gj-border);
+	padding-top: var(--u-acc-pad);
+}
+/* In a widget the accounts share the height, each centred in its part. */
+.gj-u[data-surface='widget'] > .gj-u-body:is([data-layout='table'], [data-layout='bands'], [data-layout='lead']) {
+	grid-auto-rows: minmax(min-content, 1fr);
+}
+.gj-u[data-surface='widget'] > .gj-u-body:is([data-layout='table'], [data-layout='bands'], [data-layout='lead']) > [data-acc] {
+	align-content: center;
+	padding-block: var(--u-acc-pad);
+}
+
+/* Table: accounts down, windows across. */
+.gj-u-body[data-layout='table'] {
+	column-gap: var(--u-col-gap);
+	grid-template-columns: fit-content(42%) repeat(2, minmax(0, 1fr));
+}
+.gj-ut-head,
+.gj-ut-row {
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
+}
+.gj-ut-head {
+	line-height: 1;
+	margin-bottom: var(--u-line-gap);
+}
+.gj-ut-row > .gj-u-who {
+	align-content: start;
+	flex-wrap: wrap;
+}
+.gj-ut-row .gj-u-sub {
+	flex-basis: 100%;
+	margin-left: 0;
+	padding-left: calc(var(--u-mark) + var(--u-in-gap));
+}
+.gj-ut-row > .gj-u-extra {
+	grid-column: 2 / -1;
+}
+.gj-u-cell {
+	align-items: baseline;
+	display: grid;
+	gap: var(--u-line-gap) var(--u-in-gap);
+	grid-template: 'num reset' auto 'bar bar' auto / auto minmax(0, 1fr);
+	min-width: 0;
+}
+.gj-u-cell > .gj-u-num {
+	grid-area: num;
+	line-height: 1.1;
+}
+.gj-u-cell > .gj-u-reset {
+	grid-area: reset;
+	justify-self: end;
+}
+.gj-u-cell > :is(.gj-use-bar, .gj-use-pips, .gj-use-ring) {
+	align-self: center;
+	grid-area: bar;
+}
+.gj-u-body[data-layout='table'] .gj-u-reset > [data-long] {
+	display: none;
+}
+.gj-u-body[data-layout='table'] .gj-u-reset > [data-short] {
+	display: inline;
+}
+.gj-u-body[data-layout='table'] .gj-u-run > i {
+	display: none;
+}
+/* A narrow panel has no room for the reset beside the figure: it goes under the meter. */
+@container gj-u (max-width: 330px) {
+	.gj-u:not([data-detail='1']) .gj-u-cell {
+		grid-template: 'num' auto 'bar' auto 'reset' auto / minmax(0, 1fr);
+	}
+	.gj-u-cell > .gj-u-reset {
+		justify-self: start;
+	}
+}
+/* Essentials: one line an account, the meter then the figure. */
+.gj-u[data-detail='1'] .gj-ut-row {
+	align-items: center;
+}
+.gj-u[data-detail='1'] .gj-ut-row > .gj-u-who {
+	flex-wrap: nowrap;
+}
+.gj-u[data-detail='1'] .gj-ut-row .gj-u-sub {
+	flex-basis: auto;
+	margin-left: auto;
+	padding-left: 0;
+}
+.gj-u[data-detail='1'] .gj-u-cell {
+	align-items: center;
+	grid-template: 'bar num' auto / minmax(0, 1fr) auto;
+}
+.gj-u[data-detail='1'] .gj-u-cell > .gj-u-num {
+	min-width: 2.6em;
+	text-align: right;
+}
+
+/* Bands: an account at a time, its windows stacked the full width. */
+.gj-u-body[data-layout='bands'] {
+	column-gap: var(--u-col-gap);
+	grid-template-columns: auto minmax(0, 1fr) auto auto;
+}
+.gj-ub-acc,
+.gj-ub-win {
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
+}
+.gj-ub-acc > :is(.gj-u-who, .gj-u-extra) {
+	grid-column: 1 / -1;
+}
+.gj-ub-win {
+	align-items: center;
+	margin-top: var(--u-line-gap);
+}
+.gj-ub-win > .gj-u-num {
+	line-height: 1.15;
+	text-align: right;
+}
+.gj-ub-win > .gj-u-reset {
+	text-align: right;
+}
+
+/* Lead: tightest first, the account's one number large. */
+.gj-ul-acc {
+	column-gap: var(--u-col-gap);
+	display: grid;
+	grid-template: 'who n' auto 'of n' auto 'bar bar' auto 'extra extra' auto / minmax(0, 1fr) auto;
+}
+.gj-ul-acc > .gj-u-who {
+	grid-area: who;
+}
+.gj-ul-acc .gj-u-sub {
+	margin-left: var(--u-in-gap);
+}
+.gj-ul-n {
+	align-self: end;
+	grid-area: n;
+}
+.gj-ul-of {
+	align-items: baseline;
+	display: flex;
+	gap: var(--u-in-gap);
+	grid-area: of;
+	margin-top: 2px;
+}
+.gj-ul-bar {
+	display: grid;
+	grid-area: bar;
+	margin-top: var(--u-line-gap);
+}
+.gj-ul-bar > :is(.gj-use-bar, .gj-use-pips) {
+	height: calc(var(--u-bar) * 1.5);
+}
+.gj-ul-acc > .gj-u-extra {
+	grid-area: extra;
+}
+/* In a widget the first, the tightest, gets the room. */
+.gj-u[data-surface='widget'] .gj-ul-acc:not(:first-child) {
+	--u-big: calc(var(--u-num) * 1.35);
+}
+
+/* Columns: accounts across, windows down. With rings they are the dials. */
+.gj-u-body:is([data-layout='columns'], [data-layout='dials']) {
+	column-gap: var(--u-col-gap);
+	grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr));
+	row-gap: var(--u-acc-gap);
+}
+.gj-uc-acc {
+	display: grid;
+	grid-row: span 4;
+	grid-template-rows: subgrid;
+	min-width: 0;
+}
+.gj-uc-acc:not(:nth-child(3n + 1)) {
+	border-left: var(--u-acc-rule) solid var(--gj-border);
+	padding-left: var(--u-col-gap);
+}
+.gj-uc-acc > .gj-u-who {
+	align-content: start;
+	flex-wrap: wrap;
+}
+.gj-uc-acc .gj-u-sub {
+	flex-basis: 100%;
+	margin-left: 0;
+}
+.gj-uc-win {
+	align-content: start;
+	align-items: baseline;
+	display: grid;
+	gap: var(--u-line-gap) var(--u-in-gap);
+	grid-template: 'code reset' auto 'num num' auto 'bar bar' auto / auto minmax(0, 1fr);
+	min-width: 0;
+}
+.gj-uc-win > em {
+	grid-area: code;
+}
+.gj-uc-win > .gj-u-reset {
+	grid-area: reset;
+	justify-self: end;
+}
+.gj-uc-win > .gj-u-num {
+	grid-area: num;
+	line-height: 1;
+}
+.gj-uc-win > :is(.gj-use-bar, .gj-use-pips) {
+	grid-area: bar;
+}
+.gj-uc-win > .gj-use-ring {
+	grid-column: 1 / -1;
+	grid-row: 2 / -1;
+	justify-self: center;
+}
+.gj-uc-acc > .gj-u-extra {
+	display: grid;
+}
+.gj-uc-acc .gj-u-chip {
+	flex-wrap: wrap;
+}
+/* In a widget the windows share the height that is left. */
+.gj-u[data-surface='widget'] > .gj-u-body:is([data-layout='columns'], [data-layout='dials']) {
+	--u-acc-gap: 10px;
+	grid-template-rows: auto repeat(2, minmax(min-content, 1fr)) auto;
+}
+.gj-u[data-surface='widget'] > .gj-u-body:is([data-layout='columns'], [data-layout='dials'])[data-wrap] {
+	grid-template-rows: repeat(2, auto repeat(2, minmax(min-content, 1fr)) auto);
+}
+/* In a widget a column has the room for a larger figure. */
+.gj-u[data-surface='widget'] .gj-uc-win > .gj-u-num {
+	font-size: calc(var(--u-num) * 1.35);
+}
+/* A dock is narrower: the short reset, and the count alone. Beside the plan the count is alone everywhere. */
+.gj-u[data-surface='dock'] .gj-uc-acc .gj-u-reset > [data-long],
+.gj-u[data-surface='dock'] .gj-uc-acc .gj-u-run > i,
+.gj-u[data-detail='3'] .gj-uc-acc .gj-u-run > i {
+	display: none;
+}
+.gj-u[data-surface='dock'] .gj-uc-acc .gj-u-reset > [data-short] {
+	display: inline;
+}
+
+/* A ring in a layout takes its size from the surface, and its figure the level. */
+.gj-u .gj-use-ring {
+	height: var(--u-ring);
+	width: var(--u-ring);
+}
+.gj-u .gj-use-ring > svg {
+	stroke-width: 3.2;
+}
+.gj-u .gj-use-ring > b {
+	font-size: calc(var(--u-ring) * 0.3);
+	font-weight: var(--gj-weight-bold);
+}
+.gj-u .gj-use-ring:is([data-level='warn'], [data-level='critical'], [data-level='full']) > b {
+	color: var(--lv);
+}
+.gj-use-ring-pace {
+	stroke: var(--gj-text);
+	stroke-width: 1.4;
+	transform: rotate(calc(var(--at) * 360deg));
+	transform-origin: 18px 18px;
+}
+
+/* Ten segments: a meter from boxes alone. The mark under one is where even use would be by now. */
+.gj-use-pips {
+	display: grid;
+	gap: 2px;
+	grid-template-columns: repeat(10, minmax(0, 1fr));
+	height: var(--u-bar, 6px);
+	min-width: 40px;
+}
+.gj-use-pips > i {
+	background: var(--gj-surface-high);
+	border-radius: 1.5px;
+	position: relative;
+}
+.gj-use-pips > i[data-on] {
+	background: var(--lv);
+}
+.gj-use-pips > i[data-pace]::after {
+	background: var(--gj-text);
+	border-radius: 1px;
+	bottom: -3px;
+	content: '';
+	height: 2px;
+	inset-inline: 0;
+	position: absolute;
+}
+
+/* Detail: an element marked for a fuller detail is not there in a lesser one. Last, so nothing above undoes it. */
+.gj-u[data-detail='1'] [data-d]:is([data-d='2'], [data-d='3']),
+.gj-u[data-detail='2'] [data-d][data-d='3'],
+.gj-u:not([data-detail='1']) [data-d][data-only='1'] {
+	display: none;
+}
+
+/* The lab page (usage-lab.html): options beside each other, a panel's foot, a home screen. Gallery chrome. */
+.gj-ulab-grid {
+	align-items: flex-start;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--gj-space-6) var(--gj-space-4);
+	overflow-x: auto;
+	padding: 0 var(--gj-space-4) var(--gj-space-5);
+}
+.gj-ulab-opt {
+	display: grid;
+	flex: none;
+	gap: var(--gj-space-3);
+	margin: 0;
+	width: var(--opt-w);
+}
+.gj-ulab-opt > figcaption {
+	color: var(--gj-text-muted);
+	font-family: var(--gj-font-mono);
+	font-size: var(--gj-text-xs);
+	font-weight: var(--gj-weight-medium);
+}
+.gj-ulab-opt[data-chosen] > figcaption::after {
+	color: var(--gj-text-faint);
+	content: ' · chosen';
+}
+.gj-ulab-spec {
+	color: var(--gj-text-muted);
+	font-size: var(--gj-text-xs);
+	line-height: 1.4;
+	margin: 0;
+}
+.gj-ulab-spec > b {
+	color: var(--gj-text-muted);
+	font-weight: var(--gj-weight-medium);
+}
+.gj-ulab-spec > b[data-over] {
+	color: var(--gj-error);
+}
+.gj-ulab-spec + .gj-ulab-spec {
+	color: var(--gj-text-faint);
+}
+.gj-ulab-panel {
+	background: var(--gj-surface);
+	border: 1px solid var(--gj-border);
+	border-radius: var(--gj-radius-xl);
+	display: grid;
+	overflow: hidden;
+}
+.gj-ulab-panel > .gj-use-fake-list {
+	height: 53px;
+}
+/* A Galaxy S22+ home screen, 384 × 832 dp: four columns of 90 × 110 dp cells, the widget inset in its own. */
+.gj-ulab-home {
+	--cell-w: 90px;
+	--cell-h: 110px;
+	--cell-inset: 6px;
+	align-content: start;
+	align-items: center;
+	border-radius: 28px;
+	gap: 0;
+	grid-auto-rows: var(--cell-h);
+	grid-template-columns: repeat(4, var(--cell-w));
+	grid-template-rows: 28px;
+	height: calc(28px + (var(--rows) + 1) * var(--cell-h) - 44px);
+	justify-content: center;
+	justify-items: center;
+	margin: 0;
+	mask-image: linear-gradient(var(--gj-on-signal) calc(100% - 60px), transparent);
+	overflow: hidden;
+	padding: 0;
+	width: 384px;
+}
+.gj-ulab-home[data-whole] {
+	height: 832px;
+	mask-image: none;
+}
+.gj-ulab-home > .gj-u {
+	grid-column: 1 / -1;
+	grid-row: span var(--rows);
+}
+.gj-ulab-status {
+	color: var(--gj-on-signal);
+	display: flex;
+	font-size: var(--gj-text-xs);
+	grid-column: 1 / -1;
+	justify-content: space-between;
+	opacity: 0.8;
+	padding: 0 var(--gj-space-5);
+	width: 100%;
+}
+.gj-ulab-app {
+	background: color-mix(in srgb, var(--gj-on-signal) 14%, transparent);
+	border-radius: 16px;
+	height: 52px;
+	width: 52px;
+}
+.gj-ulab-hotseat {
+	align-items: center;
+	align-self: end;
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
+	height: var(--cell-h);
+	justify-items: center;
+	margin-top: 24px;
+}
+/* The lab's bar has many choices: side by side where there is room, and not following the page on a phone. */
+@media (min-width: 900px) {
+	[data-page='usage-lab'] .gal {
+		display: flex;
+		flex-wrap: wrap;
+	}
+	[data-page='usage-lab'] .gal-row:first-child {
+		flex: 0 0 100%;
+	}
+}
+@media (max-width: 899px) {
+	[data-page='usage-lab'] .gal {
+		position: static;
+	}
+}

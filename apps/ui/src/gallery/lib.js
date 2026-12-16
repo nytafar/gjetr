@@ -3,10 +3,11 @@
 import { agentMark, icon } from './icons.js';
 import { applySet, prefValue, setMessage } from '../shell/live.ts';
 import { usageChip } from './usageKit.js';
+import { USAGE_PREFS } from './usagePrefs.js';
 
 const query = new URLSearchParams(location.search);
 // What the app keeps as settings; the gallery remembers them so every page follows the settings page.
-const KEEP = ['theme', 'ind', 'density', 'lines', 'notify', 'scale', 'preset', 'machine', 'usageDock', 'usageSide', 'usageBar', 'usageLook', 'usageNote', 'usageDensity', 'usageWhich', 'meter'];
+const KEEP = ['theme', 'ind', 'density', 'lines', 'notify', 'scale', 'preset', 'machine', ...USAGE_PREFS.map((p) => p.id)];
 
 /**
  * Inside the phone app (`?live=1`) the choices are the app's: `pick` reads its prefs and `setPick` posts a
