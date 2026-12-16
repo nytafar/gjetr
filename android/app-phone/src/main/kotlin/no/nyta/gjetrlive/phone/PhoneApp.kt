@@ -35,6 +35,7 @@ import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.LocalDevice
 import no.nyta.gjetrlive.core.OkHttpConnector
 import no.nyta.gjetrlive.phone.notify.AlertGate
+import no.nyta.gjetrlive.widget.UsageWidgets
 
 class PhoneApp : Application() {
     /**
@@ -47,6 +48,8 @@ class PhoneApp : Application() {
         super.onCreate()
         CallNotifications.ensureChannels(this)
         AgentNotifications.ensureChannels(this)
+        // The usage widget reads the shelf, and is redrawn from it while the process lives; no graph, no link.
+        UsageWidgets.install(this, CoroutineScope(SupervisorJob() + Dispatchers.Default), ::usageShelf)
     }
 }
 

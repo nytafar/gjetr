@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A small ring before a figure (the stacked layout): no figure inside, no tick. -->
+<ProgressBar xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/ring"
+    style="@android:style/Widget.ProgressBar.Horizontal"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:max="100"
+    android:minHeight="1dp"
+    android:maxHeight="200dp"
+    android:progressDrawable="@drawable/usage_ring_dial" />

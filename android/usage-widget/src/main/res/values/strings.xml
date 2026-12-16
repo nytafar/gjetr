@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="usage_widget_name">Usage</string>
+    <string name="usage_widget_description">How much of each Claude and Codex account\'s limits is spent, and when they reset</string>
+</resources>

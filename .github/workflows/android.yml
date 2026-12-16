@@ -57,6 +57,7 @@ jobs:
         run: >-
           ./gradlew --console=plain
           :android-call:assembleDebug :android-call:lint
+          :usage-widget:assembleDebug :usage-widget:lint :usage-widget:testDebugUnitTest
           :app-phone:assembleDebug :app-phone:lint :app-phone:testDebugUnitTest
           :app-wear:assembleDebug :app-wear:lint :app-wear:testDebugUnitTest
       - name: cross-language test (Kotlin core against the fake host)
