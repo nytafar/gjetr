@@ -8,7 +8,7 @@
 		"addr": "t7",
 		"live": true,
 		"name": "parser fix",
-		"machine": "oma",
+		"machine": "box",
 		"where": "demo / work",
 		"agent": "claude",
 		"attention": "working",

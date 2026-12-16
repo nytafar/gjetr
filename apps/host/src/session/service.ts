@@ -22,6 +22,9 @@ import type { CodexRequest } from './codexThread.ts';
 import { createTranscriptSources } from './sources.ts';
 import type { TranscriptSource } from '@gjetr-live/plugin/transcripts';
 import { ThreadConversation } from './thread.ts';
+import { Track3, type View3 } from './track3.ts';
+import { turns3 } from './turns3.ts';
+import { MAX_SESSION_SUBS, type SubEndCode, type Turn3 } from '@gjetr-live/protocol/v3';
 import { TranscriptConversation, type OpenTiming } from './transcript.ts';
 import { claudeCard, codexCard, CODEX_MODES, codexReply, decidable, DECISION_TEXT, denyDecision, lastingDecision, recentTexts, sameWords, sessionInfo, summaryOf, type CodexModels, type CodexSent } from './view.ts';
 import type { AppServer, CosThreadSource } from '@gjetr-live/codex';
@@ -185,12 +188,22 @@ interface Sess {
 	 * the move (a first prompt starts the thread it moves to) finishes its rows there.
 	 */
 	movedTo?: Sess;
+	/** Its protocol 3 subscribers' epoch, rev and diff base (design 11). */
+	track3: Track3;
 }
 
 interface LinkState {
 	link: FeatureLink;
 	open: Set<string>;
+	/** A protocol 3 link: its subscriptions by session key. */
+	subs3?: Map<string, number>;
 }
+
+/** How an open was asked for: v1's `session.open` (its reqId), or a protocol 3 subscription. */
+type Who = string | { sub: number; epoch?: string; rev?: number };
+
+/** v1's error codes for an open that failed, as a subscription's end. */
+const SUB_END: Record<string, SubEndCode> = { 'unknown-terminal': 'unknown-terminal', 'no-session': 'no-session', 'too-many-sessions': 'too-many' };
 
 /**
  * Links whose tap counts as the user's own for `requireTap` (04 §6): paired phones and
@@ -352,7 +365,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		}
 		s = {
 			key, target: tg, conv: null, rev: 0, sent: new Map(), sentTurns: new Map(), sentInfo: '', sentPending: 'null', sentRows: '[]', sentEarlier: '0', sentProblem: null,
-			rows: [], rowTimers: new Map(), links: new Set(), timer: null, linger: null, codexSent: new Map(), removed: new Set(),
+			rows: [], rowTimers: new Map(), links: new Set(), timer: null, linger: null, codexSent: new Map(), removed: new Set(), track3: new Track3(),
 		};
 		sessions.set(key, s);
 		const sess = s;
@@ -364,7 +377,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 				sess.sentTurns.clear();
 				// Every link gets the whole session again, at the next rev.
 				sess.rev++;
-				for (const ls of sess.links) ls.link.send(snapshot(sess));
+				sess.track3.dirty();
+				for (const ls of sess.links) whole(ls, sess);
 				afterChange(sess);
 				return;
 			}
@@ -569,8 +583,14 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	function flush(s: Sess): void {
 		landRows(s);
-		if (!s.links.size) {
-			// Nobody has it open: only the workspace's request and the row timers care.
+		const v3 = [...s.links].filter((ls) => ls.subs3);
+		if (!v3.length) s.track3.dirty();
+		else {
+			const p = s.track3.patch(view3(s));
+			if (p) for (const ls of v3) ls.link.v3!.sub(ls.subs3!.get(s.key)!, 'sub.patch', s.track3.epoch, s.track3.rev, p);
+		}
+		if (v3.length === s.links.size) {
+			// No v1 viewer: only the workspace's request and the row timers care.
 			afterChange(s);
 			s.sent.clear();
 			s.sentTurns.clear();
@@ -622,7 +642,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			let out = body as HostBody;
 			// A patch over the frame limit becomes a new snapshot (4.7).
 			if (utf8Length(JSON.stringify(out)) > MAX_MESSAGE_BYTES) out = snapshot(s);
-			for (const ls of s.links) ls.link.send(out);
+			for (const ls of s.links) if (!ls.subs3) ls.link.send(out);
 		}
 		if (pendingChanged) touch();
 	}
@@ -793,7 +813,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 				ls.open.delete(s.key);
 				s.links.delete(ls);
 				if (now.via !== 'cos') {
-					ls.link.send({ t: 'session.closed', sessionKey: s.key, reason: 'switched' });
+					closed(ls, s.key, 'switched');
 					continue;
 				}
 				const next = ensure(now.key, now);
@@ -801,7 +821,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 				ls.open.add(next.key);
 				next.linger?.();
 				next.linger = null;
-				ls.link.send(snapshot(next, undefined, 20, s.key));
+				moveSub(ls, s.key, next.key);
+				whole(ls, next, s.key);
 			}
 			drop(s);
 		}
@@ -843,10 +864,11 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 				if (next) {
 					next.links.add(ls);
 					ls.open.add(next.key);
-					ls.link.send(snapshot(next, undefined, 20, s.key));
+					moveSub(ls, s.key, next.key);
+					whole(ls, next, s.key);
 				} else {
 					const reason = now.via === 'none' ? (d.herdr.terminal(s.target.addr)?.state === 'live' ? 'no-session' : 'exited') : 'switched';
-					ls.link.send({ t: 'session.closed', sessionKey: s.key, reason });
+					closed(ls, s.key, reason);
 				}
 			}
 			drop(s);
@@ -882,6 +904,71 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	const err = (ls: LinkState, reqId: string, code: string, message: string) => ls.link.send({ t: 'error', reqId, code, message: message.slice(0, 400), fatal: false });
 
+	function failOpen(ls: LinkState, who: Who, code: string, message: string): void {
+		if (typeof who === 'string') return err(ls, who, code, message);
+		ls.link.v3!.end(who.sub, SUB_END[code] ?? 'host', message.slice(0, 400));
+	}
+
+	// ---------- protocol 3 (design 11, section 4.2) ----------
+
+	/** The plugin's turns of `s` as protocol 3 carries them, numbered as v1's are. */
+	function projected3(s: Sess): Turn3[] {
+		const conv = s.conv;
+		if (!conv) return [];
+		const before = stateOf(s).earlierIds.length;
+		const t = terminalOf(s);
+		if (conv instanceof ThreadConversation) {
+			return turns3(conv.thread.thread.turns, { agent: 'codex', before, promptImages: (id) => conv.thread.promptImages(id) });
+		}
+		const working = t?.status ? t.status.state === 'working' || t.status.state === 'blocked' : undefined;
+		return turns3(conv.pluginTurns, { agent: 'claude-code', before, ...(working !== undefined ? { working } : {}) });
+	}
+
+	function view3(s: Sess): View3 {
+		return {
+			key: s.key,
+			addr: s.target.addr,
+			agent: agentOf(s),
+			info: infoOf(s),
+			turns: projected3(s),
+			earlier: (i) => earlierOf(s, i),
+			pending: pendingOf(s)?.card ?? null,
+			rows: rowsOf(s),
+			problem: problemOf(s),
+		};
+	}
+
+	/** The whole session to one link: v1's snapshot, or a protocol 3 `sub.snap` at the session's rev. */
+	function whole(ls: LinkState, s: Sess, replaces?: string): void {
+		if (!ls.subs3) return void ls.link.send(snapshot(s, undefined, 20, replaces));
+		const sub = ls.subs3.get(s.key);
+		if (sub === undefined) return;
+		const body = s.track3.snapshot(view3(s), SNAPSHOT_TURNS, SNAPSHOT_BYTES, replaces);
+		ls.link.v3!.sub(sub, 'sub.snap', s.track3.epoch, s.track3.rev, body);
+	}
+
+	/** The session is gone for this link (v1's session.closed; a protocol 3 subscription's end). */
+	function closed(ls: LinkState, key: string, reason: 'no-session' | 'exited' | 'switched'): void {
+		if (!ls.subs3) return void ls.link.send({ t: 'session.closed', sessionKey: key, reason });
+		const sub = ls.subs3.get(key);
+		ls.subs3.delete(key);
+		if (sub !== undefined) ls.link.v3!.end(sub, reason);
+	}
+
+	/** A rotation: the link's subscription follows the agent to its next session. */
+	function moveSub(ls: LinkState, from: string, to: string): void {
+		const sub = ls.subs3?.get(from);
+		if (sub === undefined) return;
+		ls.subs3!.delete(from);
+		ls.subs3!.set(to, sub);
+	}
+
+	/** Turns a load brought in front of `oldest`: paged to, never patched, in protocol 3's base too. */
+	function sentInFront3(s: Sess, oldest: string | undefined): void {
+		const all = projected3(s);
+		s.track3.sentAlready(all.slice(0, Math.max(0, all.findIndex((x) => x.id === oldest))));
+	}
+
 	function sessionFor(ls: LinkState, reqId: string, key: string): Sess | null {
 		const s = sessions.get(key);
 		if (!s || !ls.open.has(key)) {
@@ -891,13 +978,20 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		return s;
 	}
 
-	function openSession(ls: LinkState, reqId: string, addr: string, turns = 20): void {
+	function openSession(ls: LinkState, reqId: Who, addr: string, turns = 20): void {
 		const isCos = (!!d.cos || !!d.cosSession) && addr === (d.cos?.lineId ?? 'cos');
 		const t = isCos ? undefined : d.herdr.terminal(addr);
-		if (!isCos && (!t || t.state !== 'live')) return err(ls, reqId, 'unknown-terminal', `Could not find ${addr}.`);
+		if (!isCos && (!t || t.state !== 'live')) return failOpen(ls, reqId, 'unknown-terminal', `Could not find ${addr}.`);
 		const tg = isCos ? cosTarget() : targetOf(t!, bindings);
-		if (tg.via === 'none') return err(ls, reqId, 'no-session', tg.why ?? 'No session view for this terminal.');
-		if (!ls.open.has(tg.key) && ls.open.size >= MAX_OPEN_PER_LINK) return err(ls, reqId, 'too-many-sessions', `At most ${MAX_OPEN_PER_LINK} open sessions per link.`);
+		if (tg.via === 'none') return failOpen(ls, reqId, 'no-session', tg.why ?? 'No session view for this terminal.');
+		const max = ls.subs3 ? MAX_SESSION_SUBS : MAX_OPEN_PER_LINK;
+		if (!ls.open.has(tg.key) && ls.open.size >= max) return failOpen(ls, reqId, 'too-many-sessions', `At most ${max} open sessions per link.`);
+		if (typeof reqId !== 'string') {
+			// One subscription per session and link: another for the same session takes its place.
+			const had = ls.subs3!.get(tg.key);
+			if (had !== undefined && had !== reqId.sub) ls.link.v3!.end(had, 'switched');
+			ls.subs3!.set(tg.key, reqId.sub);
+		}
 		const s = ensure(tg.key, tg);
 		s.linger?.();
 		s.linger = null;
@@ -924,7 +1018,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		joinSession(ls, reqId, s, turns);
 	}
 
-	function joinSession(ls: LinkState, reqId: string, s: Sess, turns: number): void {
+	function joinSession(ls: LinkState, reqId: Who, s: Sess, turns: number): void {
 		if (s.timer) {
 			// The others get what is pending first, so the joiner starts at the same rev.
 			s.timer();
@@ -934,11 +1028,14 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		s.links.add(ls);
 		ls.open.add(s.key);
 		if (s.conv instanceof TranscriptConversation) s.conv.setLive(true);
-		ls.link.send(snapshot(s, reqId, Math.min(50, Math.max(1, turns))));
+		if (typeof reqId === 'string') return void ls.link.send(snapshot(s, reqId, Math.min(50, Math.max(1, turns))));
+		// A resumed subscription that holds this epoch and rev has it all: nothing goes.
+		if (!s.track3.holds(reqId.epoch, reqId.rev)) whole(ls, s);
 	}
 
 	function closeSession(ls: LinkState, key: string): void {
 		ls.open.delete(key);
+		ls.subs3?.delete(key);
 		const s = sessions.get(key);
 		if (!s) return;
 		s.links.delete(ls);
@@ -973,6 +1070,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 				s.sentTurns.set(t.id, t);
 			}
 			s.sentEarlier = JSON.stringify(earlierOf(s, 0));
+			sentInFront3(s, oldest);
 			schedule(s);
 			if (!ls.open.has(s.key)) return;
 			i = all.findIndex((t) => t.id === m.before);
@@ -987,7 +1085,15 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 				s.sent.set(t.id, JSON.stringify(t));
 				s.sentTurns.set(t.id, t);
 			}
+			sentInFront3(s, oldest);
 			i = all.findIndex((t) => t.id === m.before);
+		}
+		if (ls.subs3) {
+			// The same turns as protocol 3 carries them (the same ids, in the same order).
+			const all3 = projected3(s);
+			if (i < 0) return ls.link.v3!.rep(m.reqId, { sessionKey: s.key, turns: [], earlier: earlierOf(s, Track3.from(all3, SNAPSHOT_TURNS, SNAPSHOT_BYTES)) });
+			const from = Math.max(0, i - Math.min(50, m.turns));
+			return ls.link.v3!.rep(m.reqId, { sessionKey: s.key, turns: all3.slice(from, i), earlier: earlierOf(s, from) });
 		}
 		if (i < 0) {
 			// `before` names no turn any more: the turn a tail began in the middle of, which the whole read gave
@@ -1268,7 +1374,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			touch = fn;
 		},
 		join(link) {
-			const ls: LinkState = { link, open: new Set() };
+			const ls: LinkState = { link, open: new Set(), ...(link.v3 ? { subs3: new Map<string, number>() } : {}) };
 			links.add(ls);
 			if (link.features.has('session')) link.send(settingsMessage());
 			const by = link.device.name;
@@ -1340,6 +1446,14 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 							d.focus?.(link.device, m);
 							return;
 					}
+				},
+				sub(sub, addr, epoch, rev) {
+					if (!ls.subs3) return;
+					openSession(ls, { sub, ...(epoch !== undefined ? { epoch } : {}), ...(rev !== undefined ? { rev } : {}) }, addr);
+				},
+				unsub(sub) {
+					const key = [...(ls.subs3 ?? [])].find(([, n]) => n === sub)?.[0];
+					if (key !== undefined) closeSession(ls, key);
 				},
 				close() {
 					links.delete(ls);

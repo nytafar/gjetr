@@ -33,7 +33,7 @@ describe('protocol 3 carries the plugin turn model', () => {
 		expectTypeOf<Norm<WireOf<'resume'>>>().toEqualTypeOf<Norm<Of<'resume'>>>();
 	});
 	it('keeps the turn as the plugin has it, with its number, whether it is live, and the cuts', () => {
-		type Head3 = Omit<Turn3, 'entries' | 'n' | 'live' | 'cuts' | 'backgroundRunning'>;
+		type Head3 = Omit<Turn3, 'entries' | 'n' | 'live' | 'cuts' | 'backgroundRunning' | 'promptImages'>;
 		type HeadPlugin = Omit<PluginTurn, 'entries'>;
 		expectTypeOf<Norm<Head3>>().toEqualTypeOf<Norm<HeadPlugin>>();
 		expectTypeOf<z.infer<typeof import('../src/v3/session.ts').Turn3>['entries'][number]>().toEqualTypeOf<Entry3>();

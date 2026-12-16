@@ -16,7 +16,7 @@
 				"kind": "question",
 				"at": "2026-12-16T00:00:00Z",
 				"addr": "t1",
-				"machine": "oma",
+				"machine": "box",
 				"name": "n"
 			}
 		],

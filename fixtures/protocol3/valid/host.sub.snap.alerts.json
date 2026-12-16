@@ -17,7 +17,7 @@
 				"kind": "permission",
 				"at": "2026-12-16T10:05:00.000Z",
 				"addr": "t7",
-				"machine": "oma",
+				"machine": "box",
 				"agent": "claude",
 				"name": "parser fix",
 				"where": "demo / work",
@@ -38,7 +38,7 @@
 				"kind": "permission",
 				"at": "2026-12-16T10:04:00.000Z",
 				"addr": "t2",
-				"machine": "oma",
+				"machine": "box",
 				"agent": "claude",
 				"name": "tests",
 				"actions": []
@@ -62,7 +62,7 @@
 				"kind": "done",
 				"at": "2026-12-16T10:03:00.000Z",
 				"addr": "t9",
-				"machine": "oma",
+				"machine": "box",
 				"agent": "codex",
 				"name": "docs",
 				"turnId": "u-12",
@@ -74,15 +74,15 @@
 				"kind": "error",
 				"at": "2026-12-16T10:02:00.000Z",
 				"addr": "t4",
-				"machine": "oma",
+				"machine": "box",
 				"name": "build",
 				"message": "API error"
 			},
 			{
-				"id": "m:asher",
+				"id": "m:mac",
 				"kind": "machine-down",
 				"at": "2026-12-16T09:00:00.000Z",
-				"machine": "asher",
+				"machine": "mac",
 				"why": "ssh: connection timed out"
 			}
 		],
@@ -92,11 +92,11 @@
 			"working": 3,
 			"machines": [
 				{
-					"name": "oma",
+					"name": "box",
 					"state": "local"
 				},
 				{
-					"name": "asher",
+					"name": "mac",
 					"state": "unreachable"
 				}
 			]

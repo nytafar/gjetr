@@ -18,7 +18,7 @@
 			"working": 0,
 			"machines": [
 				{
-					"name": "oma",
+					"name": "box",
 					"state": "local"
 				}
 			]

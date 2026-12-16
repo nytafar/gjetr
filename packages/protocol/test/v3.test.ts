@@ -31,6 +31,10 @@ import {
 	whatText,
 	WireError,
 	type Transport,
+	applyTurnPatch3,
+	diffTurn3,
+	TurnPatch3,
+	type Turn3,
 } from '../src/v3/index.ts';
 import { buildV3Fixtures, type V3Fixture, type V3Invalid } from './v3-fixtures.ts';
 
@@ -158,4 +162,37 @@ describe('protocol 3 framing', () => {
 	for (const b of built.binary.invalid) {
 		it(`rejects ${b.name} (${b.why})`, () => expect(() => decodeTransport(unhex(b.hex))).toThrow(WireError));
 	}
+});
+
+describe('protocol 3 turn patches', () => {
+	const session = built.valid['host.sub.snap.session']!.body as { turns: Turn3[] };
+	// The sample's richest turn: a prompt time, and an entry of every kind.
+	const base = session.turns[0]!;
+	const e = (key: string, text: string): Turn3['entries'][number] => ({ key, kind: 'text', messageId: key, text });
+	const cases: Array<[string, (t: Turn3) => Turn3]> = [
+		['an entry grows', (t) => ({ ...t, entries: t.entries.map((x) => (x.kind === 'text' ? { ...x, text: `${x.text} more` } : x)) })],
+		['an entry is added', (t) => ({ ...t, entries: [...t.entries, e('x:new', 'new')] })],
+		['an entry goes', (t) => ({ ...t, entries: t.entries.slice(1) })],
+		['entries swap', (t) => ({ ...t, entries: [...t.entries].reverse() })],
+		['the head changes', (t) => ({ ...t, live: !t.live, outcome: 'completed' as const })],
+		['a head field goes', (t) => {
+			const { ts: _ts, ...rest } = t;
+			return rest as Turn3;
+		}],
+		['a new one before the rest', (t) => ({ ...t, entries: [e('x:first', 'first'), ...t.entries] })],
+	];
+	for (const [name, change] of cases) {
+		it(`gives the new turn when ${name}`, () => {
+			const next = change(structuredClone(base));
+			const p = diffTurn3(base, next);
+			expect(p).not.toBeNull();
+			TurnPatch3.parse(p);
+			expect(applyTurnPatch3(base, p!)).toEqual(next);
+		});
+	}
+	it('says nothing changed when nothing did, and sends a turn new to the reader whole', () => {
+		expect(diffTurn3(base, structuredClone(base))).toBeNull();
+		expect(diffTurn3(undefined, base)).toEqual({ full: base });
+		expect(applyTurnPatch3(undefined, { id: base.id, set: [] })).toBeNull();
+	});
 });

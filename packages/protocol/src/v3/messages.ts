@@ -36,6 +36,7 @@ export const SnapHeader = z.object({ t: z.literal('sub.snap'), sub: subId, epoch
 export const PatchHeader = z.object({ t: z.literal('sub.patch'), sub: subId, epoch, rev });
 export const SubEventHeader = z.object({ t: z.literal('sub.event'), sub: subId });
 export const SubEndCode = z.enum(['no-session', 'exited', 'switched', 'unknown-terminal', 'too-many', 'unsupported', 'host']);
+export type SubEndCode = z.infer<typeof SubEndCode>;
 export const SubEndHeader = z.object({ t: z.literal('sub.end'), sub: subId, code: SubEndCode });
 export const ReqHeader = z.object({ t: z.literal('req'), rid: id });
 export const RepHeader = z.object({ t: z.literal('rep'), rid: id, code: z.string().min(1).max(60).optional() });

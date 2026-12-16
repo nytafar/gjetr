@@ -226,7 +226,7 @@ export function buildV3Fixtures(v1: (name: string) => Record<string, unknown>) {
 					kind: 'permission',
 					at: '2026-12-16T10:05:00.000Z',
 					addr: 't7',
-					machine: 'oma',
+					machine: 'box',
 					agent: 'claude',
 					name: 'parser fix',
 					where: 'demo / work',
@@ -235,16 +235,16 @@ export function buildV3Fixtures(v1: (name: string) => Record<string, unknown>) {
 					actions: ['approve', 'deny'],
 				},
 				// Blocked while nobody had its session open: the host does not know the request, so no Allow and Deny.
-				{ id: 'p:t2:5:1765879440000', kind: 'permission', at: '2026-12-16T10:04:00.000Z', addr: 't2', machine: 'oma', agent: 'claude', name: 'tests', actions: [] },
+				{ id: 'p:t2:5:1765879440000', kind: 'permission', at: '2026-12-16T10:04:00.000Z', addr: 't2', machine: 'box', agent: 'claude', name: 'tests', actions: [] },
 				{ id: 'q:mac/t3:toolu_8', kind: 'question', at: '2026-12-16T10:04:00.000Z', addr: 'mac/t3', machine: 'mac', name: 'design', request: { id: 'toolu_8', kind: 'question', summary: 'Which option?', decidable: false } },
-				{ id: 'd:t9:u-12', kind: 'done', at: '2026-12-16T10:03:00.000Z', addr: 't9', machine: 'oma', agent: 'codex', name: 'docs', turnId: 'u-12', last: 'All tests pass.', parent: 't7' },
-				{ id: 'e:t4:u-2', kind: 'error', at: '2026-12-16T10:02:00.000Z', addr: 't4', machine: 'oma', name: 'build', message: 'API error' },
-				{ id: 'm:asher', kind: 'machine-down', at: '2026-12-16T09:00:00.000Z', machine: 'asher', why: 'ssh: connection timed out' },
+				{ id: 'd:t9:u-12', kind: 'done', at: '2026-12-16T10:03:00.000Z', addr: 't9', machine: 'box', agent: 'codex', name: 'docs', turnId: 'u-12', last: 'All tests pass.', parent: 't7' },
+				{ id: 'e:t4:u-2', kind: 'error', at: '2026-12-16T10:02:00.000Z', addr: 't4', machine: 'box', name: 'build', message: 'API error' },
+				{ id: 'm:mac', kind: 'machine-down', at: '2026-12-16T09:00:00.000Z', machine: 'mac', why: 'ssh: connection timed out' },
 			],
-			summary: { needs: 3, done: 1, working: 3, machines: [{ name: 'oma', state: 'local' }, { name: 'asher', state: 'unreachable' }] },
+			summary: { needs: 3, done: 1, working: 3, machines: [{ name: 'box', state: 'local' }, { name: 'mac', state: 'unreachable' }] },
 		},
 	};
-	valid['host.sub.snap.alerts.empty'] = { dir: 'host', opens: 'shell', what: { kind: 'alerts' }, header: { t: 'sub.snap', sub: 1, epoch: 'h7-alerts', rev: 14 }, body: { alerts: [], summary: { needs: 0, done: 0, working: 0, machines: [{ name: 'oma', state: 'local' }] } } };
+	valid['host.sub.snap.alerts.empty'] = { dir: 'host', opens: 'shell', what: { kind: 'alerts' }, header: { t: 'sub.snap', sub: 1, epoch: 'h7-alerts', rev: 14 }, body: { alerts: [], summary: { needs: 0, done: 0, working: 0, machines: [{ name: 'box', state: 'local' }] } } };
 
 	// ---- the pages' requests ----
 	valid['client.req.session.prompt'] = { dir: 'client', opens: 'pages', header: { t: 'req', rid: 'p1-7' }, body: asReq(v1('client.session.prompt.json')) };
@@ -269,7 +269,7 @@ export function buildV3Fixtures(v1: (name: string) => Record<string, unknown>) {
 		const m = v1(`client.${n}.json`);
 		valid[`client.${n}`] = { dir: 'client', opens: 'shell', header: { t: String(m.t) }, body: strip(m) };
 	}
-	valid['host.term.info'] = { dir: 'host', opens: 'shell', header: { t: 'term.info' }, body: { addr: 't7', live: true, name: 'parser fix', machine: 'oma', where: 'demo / work', agent: 'claude', attention: 'working', cols: 120, rows: 40 } };
+	valid['host.term.info'] = { dir: 'host', opens: 'shell', header: { t: 'term.info' }, body: { addr: 't7', live: true, name: 'parser fix', machine: 'box', where: 'demo / work', agent: 'claude', attention: 'working', cols: 120, rows: 40 } };
 	valid['client.term.watch'] = { dir: 'client', opens: 'shell', header: { t: 'term.watch' }, body: { addr: 't7', on: true } };
 
 	// ---- invalid ----
@@ -289,7 +289,7 @@ export function buildV3Fixtures(v1: (name: string) => Record<string, unknown>) {
 		dir: 'host',
 		what: { kind: 'alerts' },
 		header: { t: 'sub.snap', sub: 1, epoch: 'e', rev: 1 },
-		body: { alerts: [{ id: 'q:t1:x', kind: 'question', at: '2026-12-16T00:00:00Z', addr: 't1', machine: 'oma', name: 'n' }], summary: { needs: 1, done: 0, working: 0, machines: [] } },
+		body: { alerts: [{ id: 'q:t1:x', kind: 'question', at: '2026-12-16T00:00:00Z', addr: 't1', machine: 'box', name: 'n' }], summary: { needs: 1, done: 0, working: 0, machines: [] } },
 		why: 'a question alert without its question',
 	};
 	invalid['host.session.entry-no-key'] = {

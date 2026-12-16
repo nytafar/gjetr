@@ -95,6 +95,8 @@ const turnHead = {
 	workedMs: z.number().int().nonnegative().optional(),
 	waitedMs: z.number().int().nonnegative().optional(),
 	promptFacts: z.object({ mode: z.string().optional(), spoken: z.boolean().optional() }).optional(),
+	/** The host's: how many images the prompt came with, where the turn model keeps only its words (Codex). */
+	promptImages: z.number().int().positive().optional(),
 	/** Background work of this turn still running. */
 	backgroundRunning: z.number().int().nonnegative().optional(),
 	/** Cuts in the prompt or the diff. */

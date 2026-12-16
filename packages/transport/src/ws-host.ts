@@ -12,10 +12,15 @@ import {
 	type HostMessage,
 	type ServerLink,
 } from '@gjetr-live/protocol';
+import { SUBPROTOCOL_3 } from '@gjetr-live/protocol/v3';
 import type { AuthFrame, AuthReply } from './endpoint.ts';
+import { accept3, type ServerLink3 } from './ws-host3.ts';
+
+export type { ServerLink3, Link3Handler } from './ws-host3.ts';
 
 export interface HostTransport {
-	listen(onLink: (link: ServerLink, device: Device) => void): Promise<{ endpoints: string[] }>;
+	/** `onLink3`: protocol 3 links (design 11); left out, a socket asking for it is answered as v1's. */
+	listen(onLink: (link: ServerLink, device: Device) => void, onLink3?: (link: ServerLink3) => void): Promise<{ endpoints: string[] }>;
 	close(): Promise<void>;
 }
 
@@ -44,8 +49,9 @@ export function wsHostTransport(opts: WsHostOptions): HostTransport {
 	const timers = new Set<ReturnType<typeof setInterval>>();
 	const log = opts.log ?? (() => {});
 
-	function accept(ws: WebSocket, req: IncomingMessage, onLink: (link: ServerLink, device: Device) => void) {
+	function accept(ws: WebSocket, req: IncomingMessage, onLink: (link: ServerLink, device: Device) => void, onLink3?: (link: ServerLink3) => void) {
 		const from = req.socket.remoteAddress ?? '?';
+		if (ws.protocol === SUBPROTOCOL_3 && onLink3) return accept3Ws(ws, from, onLink3);
 		let authed = false;
 		let who: string | null = null;
 		let since = 0;
@@ -113,16 +119,41 @@ export function wsHostTransport(opts: WsHostOptions): HostTransport {
 		});
 	}
 
+	/** A protocol 3 socket: its own handshake (accept3), the same pings as v1's. */
+	function accept3Ws(ws: WebSocket, from: string, onLink3: (link: ServerLink3) => void) {
+		let lastPong = Date.now();
+		ws.on('pong', () => (lastPong = Date.now()));
+		const ping = setInterval(() => {
+			if (Date.now() - lastPong > (opts.deadMs ?? 30_000)) {
+				log('warn', `connection from ${from}: no pong for ${Math.round((Date.now() - lastPong) / 1000)} s, dropping it`);
+				ws.terminate();
+				return;
+			}
+			try { ws.ping(); } catch { /* closed */ }
+		}, opts.pingMs ?? 10_000);
+		timers.add(ping);
+		ws.on('close', () => {
+			clearInterval(ping);
+			timers.delete(ping);
+		});
+		ws.on('error', (e) => log('warn', `ws error: ${e.message}`));
+		accept3(ws, from, { authorize: opts.authorize, ...(opts.authTimeoutMs !== undefined ? { authTimeoutMs: opts.authTimeoutMs } : {}), log, onLink3 }, toBytes);
+	}
+
 	return {
-		async listen(onLink) {
+		async listen(onLink, onLink3) {
 			const endpoints: string[] = [];
 			for (const host of opts.hosts) {
-				const wss = new WebSocketServer({ host, port: opts.port, path, maxPayload: MAX_MESSAGE_BYTES });
+				const wss = new WebSocketServer({
+					host, port: opts.port, path, maxPayload: MAX_MESSAGE_BYTES,
+					// Protocol 3 when the client asks for it and the host serves it; any other ask is v1's socket.
+					handleProtocols: (protocols) => (onLink3 && protocols.has(SUBPROTOCOL_3) ? SUBPROTOCOL_3 : false),
+				});
 				await new Promise<void>((resolve, reject) => {
 					wss.once('listening', resolve);
 					wss.once('error', reject);
 				});
-				wss.on('connection', (ws, req) => accept(ws, req, onLink));
+				wss.on('connection', (ws, req) => accept(ws, req, onLink, onLink3));
 				servers.push(wss);
 				const addr = wss.address();
 				const port = typeof addr === 'object' && addr ? addr.port : opts.port;

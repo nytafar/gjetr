@@ -43,7 +43,7 @@ export interface SessionFeature {
 	/** Called once with the feed's touch: the feature says when extras changed. */
 	bind(touch: () => void): void;
 	/** One per link that turned on `session` or `ui`. Sends host.settings first when the link has `session`. */
-	join(link: FeatureLink): { message(m: FeatureMessage): void; close(): void };
+	join(link: FeatureLink): { message(m: FeatureMessage): void; close(): void; sub?(sub: number, addr: string, epoch?: string, rev?: number): void; unsub?(sub: number): void };
 	close(): void;
 }
 
@@ -118,6 +118,14 @@ export function herdrFeatures(o: {
 				},
 				binary(d) {
 					relay?.binary(d);
+				},
+				sub(sub, addr, epoch, rev) {
+					if (!link.v3) return;
+					if (!sessions?.sub) return link.v3.end(sub, 'unsupported');
+					sessions.sub(sub, addr, epoch, rev);
+				},
+				unsub(sub) {
+					sessions?.unsub?.(sub);
 				},
 				close() {
 					leave?.();
