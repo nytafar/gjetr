@@ -355,6 +355,7 @@ export function codexFusedProvider(opts: CodexFusedOptions): CodexFusedProvider 
 				includeStartupContext: false,
 				...(instructions ? { initialItems: [{ role: 'developer', text: instructions }] } : {}),
 			};
+			if (opts.trace) log('info', `fused start ${tid} instructions ${JSON.stringify(instructions ?? null).slice(0, 400)}`);
 			let sdp: string;
 			try {
 				sdp = await new Promise<string>((resolve, reject) => {
