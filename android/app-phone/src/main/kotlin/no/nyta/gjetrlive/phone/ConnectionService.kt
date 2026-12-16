@@ -19,7 +19,6 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.text.format.DateFormat
 import android.util.Log
-import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -202,20 +201,6 @@ class ConnectionService : LifecycleService() {
         val call = cos?.takeIf { v.call }?.let {
             PendingIntent.getActivity(this, "call-cos".hashCode(), MainActivity.dialLine(this, it.id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
-        fun views(layout: Int, withText: Boolean) = RemoteViews(packageName, layout).apply {
-            setTextViewText(R.id.title, v.title)
-            if (withText) {
-                setTextViewText(R.id.text, v.text)
-                setViewVisibility(R.id.text, if (v.text.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE)
-            }
-            // Usage (design 10): folded it takes the row and the counts are in the head; opened it goes under them.
-            v.usage?.let { u ->
-                NoteUsageViews.fill(this@ConnectionService, this, folded = !withText, u)
-                if (!withText) setViewVisibility(R.id.title, android.view.View.GONE)
-            }
-            if (call != null) setOnClickPendingIntent(R.id.call, call)
-            setViewVisibility(R.id.call, if (call != null) android.view.View.VISIBLE else android.view.View.GONE)
-        }
         val open = PendingIntent.getActivity(
             this, "open-app".hashCode(),
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -227,8 +212,8 @@ class ConnectionService : LifecycleService() {
             .setContentTitle(v.title.ifEmpty { v.header })
             .setContentText(v.text)
             .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-            .setCustomContentView(views(R.layout.note_status, withText = false))
-            .setCustomBigContentView(views(R.layout.note_status_big, withText = true))
+            .setCustomContentView(NoteUsageViews.status(this, folded = true, v, call))
+            .setCustomBigContentView(NoteUsageViews.status(this, folded = false, v, call))
             .setContentIntent(open)
             .setOngoing(true)
             .setSilent(true)

@@ -3,6 +3,7 @@
 // ProgressBars, each with its own drawable, shown by level.
 package no.nyta.gjetrlive.phone.notify
 
+import android.app.PendingIntent
 import android.content.Context
 import android.view.View
 import android.widget.RemoteViews
@@ -19,6 +20,27 @@ object NoteUsageViews {
     private val LINE_CODES = listOf(R.id.code1, R.id.code2)
     private val LINE_NUMS = listOf(R.id.num1, R.id.num2)
     private val LINE_GROUPS = listOf(R.id.bars1, R.id.bars2)
+
+    /**
+     * The permanent notification's own views under the system's head: the folded row, or the opened body.
+     * [call]: the round Call CoS button's tap, or null for no button. ConnectionService posts these; the render
+     * test on a device (androidTest NoteRenderTest) draws the same.
+     */
+    fun status(context: Context, folded: Boolean, v: StatusView, call: PendingIntent?): RemoteViews =
+        RemoteViews(context.packageName, if (folded) R.layout.note_status else R.layout.note_status_big).apply {
+            setTextViewText(R.id.title, v.title)
+            if (!folded) {
+                setTextViewText(R.id.text, v.text)
+                setViewVisibility(R.id.text, if (v.text.isEmpty()) View.GONE else View.VISIBLE)
+            }
+            // Usage (design 10): folded it takes the row and the counts are in the head; opened it goes under them.
+            v.usage?.let { u ->
+                fill(context, this, folded, u)
+                if (folded) setViewVisibility(R.id.title, View.GONE)
+            }
+            if (call != null) setOnClickPendingIntent(R.id.call, call)
+            setViewVisibility(R.id.call, if (call != null) View.VISIBLE else View.GONE)
+        }
 
     /** Fills [into] (the folded row's or the opened body's usage container) from [u]. */
     fun fill(context: Context, into: RemoteViews, folded: Boolean, u: NoteUsage) {

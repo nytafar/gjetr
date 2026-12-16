@@ -117,6 +117,7 @@ android {
         targetSdk = 35
         versionCode = (findProperty("gjetr.versionCode") as String?)?.toInt() ?: 1
         versionName = (findProperty("gjetr.versionName") as String?) ?: "0.1.0-dev"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -134,6 +135,11 @@ android {
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("sideload")
+        }
+        debug {
+            // -Pgjetr.debugSuffix=.render: a debug build under its own id, so the render test (androidTest) can
+            // be installed beside a release build without replacing it.
+            (findProperty("gjetr.debugSuffix") as String?)?.let { applicationIdSuffix = it }
         }
     }
 
@@ -243,5 +249,7 @@ dependencies {
     implementation("androidx.webkit:webkit:1.18.0")
 
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
 }
