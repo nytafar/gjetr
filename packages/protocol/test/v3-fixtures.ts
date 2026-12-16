@@ -13,6 +13,8 @@ export interface V3Fixture {
 	bodyText?: string;
 	/** For `sub.*`: what the subscription follows, so a page knows the body's schema. */
 	what?: { kind: string; addr?: string };
+	/** For `rep`: the request it answers, so a page knows the body's schema (the header does not say). */
+	answers?: string;
 	/** The body is new to every schema here (a content kind added later): only routing is checked. */
 	passthrough?: true;
 }
@@ -232,12 +234,14 @@ export function buildV3Fixtures(v1: (name: string) => Record<string, unknown>) {
 					request: { id: 'toolu_5', kind: 'permission', summary: 'Bash: npm publish', decidable: true },
 					actions: ['approve', 'deny'],
 				},
+				// Blocked while nobody had its session open: the host does not know the request, so no Allow and Deny.
+				{ id: 'p:t2:5:1765879440000', kind: 'permission', at: '2026-12-16T10:04:00.000Z', addr: 't2', machine: 'oma', agent: 'claude', name: 'tests', actions: [] },
 				{ id: 'q:mac/t3:toolu_8', kind: 'question', at: '2026-12-16T10:04:00.000Z', addr: 'mac/t3', machine: 'mac', name: 'design', request: { id: 'toolu_8', kind: 'question', summary: 'Which option?', decidable: false } },
 				{ id: 'd:t9:u-12', kind: 'done', at: '2026-12-16T10:03:00.000Z', addr: 't9', machine: 'oma', agent: 'codex', name: 'docs', turnId: 'u-12', last: 'All tests pass.', parent: 't7' },
 				{ id: 'e:t4:u-2', kind: 'error', at: '2026-12-16T10:02:00.000Z', addr: 't4', machine: 'oma', name: 'build', message: 'API error' },
 				{ id: 'm:asher', kind: 'machine-down', at: '2026-12-16T09:00:00.000Z', machine: 'asher', why: 'ssh: connection timed out' },
 			],
-			summary: { needs: 2, done: 1, working: 3, machines: [{ name: 'oma', state: 'local' }, { name: 'asher', state: 'unreachable' }] },
+			summary: { needs: 3, done: 1, working: 3, machines: [{ name: 'oma', state: 'local' }, { name: 'asher', state: 'unreachable' }] },
 		},
 	};
 	valid['host.sub.snap.alerts.empty'] = { dir: 'host', opens: 'shell', what: { kind: 'alerts' }, header: { t: 'sub.snap', sub: 1, epoch: 'h7-alerts', rev: 14 }, body: { alerts: [], summary: { needs: 0, done: 0, working: 0, machines: [{ name: 'oma', state: 'local' }] } } };
@@ -249,7 +253,11 @@ export function buildV3Fixtures(v1: (name: string) => Record<string, unknown>) {
 	valid['client.req.term.start'] = { dir: 'client', opens: 'pages', header: { t: 'req', rid: 'p2-1' }, body: asReq(v1('client.term.start.json')) };
 	valid['client.req.term.mark'] = { dir: 'client', opens: 'pages', header: { t: 'req', rid: 'p2-2' }, body: asReq(v1('client.term.mark.pinned.json')) };
 	valid['host.rep.ok'] = { dir: 'host', opens: 'pages', header: { t: 'rep', rid: 'p1-7' }, body: {} };
-	valid['host.rep.answered'] = { dir: 'host', opens: 'pages', header: { t: 'rep', rid: 'p1-8' }, body: strip(v1('host.session.answered.json'), 'reqId') };
+	valid['host.rep.answered'] = { dir: 'host', opens: 'pages', answers: 'session.answer', header: { t: 'rep', rid: 'p1-8' }, body: strip(v1('host.session.answered.json'), 'reqId') };
+	valid['host.rep.earlier'] = {
+		dir: 'host', opens: 'pages', answers: 'session.earlier', header: { t: 'rep', rid: 'p1-10' },
+		body: { sessionKey: session.sessionKey, turns: session.turns.slice(0, 1), earlier: 0 },
+	};
 	valid['host.rep.error'] = { dir: 'host', opens: 'pages', header: { t: 'rep', rid: 'p1-9', code: 'request-gone' }, body: { message: 'The request was answered elsewhere.' } };
 
 	// ---- calls, lines, terminals, usage: v1's content (section 8) ----
@@ -277,12 +285,12 @@ export function buildV3Fixtures(v1: (name: string) => Record<string, unknown>) {
 		body: { alerts: [{ id: 'x', kind: 'birthday', at: '2026-12-16T00:00:00Z' }], summary: { needs: 0, done: 0, working: 0, machines: [] } },
 		why: 'an alert kind the schema does not know',
 	};
-	invalid['host.alerts.permission-no-request'] = {
+	invalid['host.alerts.question-no-request'] = {
 		dir: 'host',
 		what: { kind: 'alerts' },
 		header: { t: 'sub.snap', sub: 1, epoch: 'e', rev: 1 },
-		body: { alerts: [{ id: 'p:t1:x', kind: 'permission', at: '2026-12-16T00:00:00Z', addr: 't1', machine: 'oma', name: 'n', actions: ['approve'] }], summary: { needs: 1, done: 0, working: 0, machines: [] } },
-		why: 'a permission alert without its request',
+		body: { alerts: [{ id: 'q:t1:x', kind: 'question', at: '2026-12-16T00:00:00Z', addr: 't1', machine: 'oma', name: 'n' }], summary: { needs: 1, done: 0, working: 0, machines: [] } },
+		why: 'a question alert without its question',
 	};
 	invalid['host.session.entry-no-key'] = {
 		dir: 'host',

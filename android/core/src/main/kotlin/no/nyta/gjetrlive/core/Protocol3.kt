@@ -168,7 +168,8 @@ data class Alert3(
 ) {
     /** Whether the shell can act on it: a kind it knows, with what that kind needs. */
     val usable: Boolean get() = when (kind) {
-        "permission", "question" -> addr != null && request != null
+        "permission" -> addr != null
+        "question" -> addr != null && request != null
         "done", "error" -> addr != null
         "machine-down" -> machine != null
         else -> false

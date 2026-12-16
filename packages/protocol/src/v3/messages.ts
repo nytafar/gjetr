@@ -95,7 +95,9 @@ const agentFacts = {
 };
 const request = z.object({ id: z.string().min(1).max(300), kind: z.string().max(40), summary: z.string().max(400).optional(), decidable: z.boolean() });
 export const Alert = z.discriminatedUnion('kind', [
-	z.object({ ...alertBase, ...agentFacts, kind: z.literal('permission'), request, actions: z.array(z.enum(['approve', 'deny'])).max(4) }),
+	// `request` is missing when the host has not read the agent's session (nobody had it open): the alert
+	// then has no actions, and its id is the hc block's (`p:<addr>:<turn>:<status ms>`).
+	z.object({ ...alertBase, ...agentFacts, kind: z.literal('permission'), request: request.optional(), actions: z.array(z.enum(['approve', 'deny'])).max(4) }),
 	z.object({ ...alertBase, ...agentFacts, kind: z.literal('question'), request }),
 	z.object({ ...alertBase, ...agentFacts, kind: z.literal('done'), turnId: id.optional(), last: z.string().max(400).optional() }),
 	z.object({ ...alertBase, ...agentFacts, kind: z.literal('error'), message: z.string().max(400).optional() }),

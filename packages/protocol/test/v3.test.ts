@@ -13,7 +13,9 @@ import {
 	PageRequest,
 	Parts,
 	PatchHeader,
+	RepBodies,
 	RepError,
+	RepOk,
 	RepHeader,
 	ReqHeader,
 	shellBodyFromClient,
@@ -76,6 +78,8 @@ function check(f: V3Fixture | V3Invalid): void {
 			return;
 		case 'rep':
 			if ('code' in f.header && f.header.code) RepError.parse(body);
+			else if ('answers' in f && f.answers) (RepBodies as Record<string, z.ZodType>)[f.answers]!.parse(body);
+			else RepOk.parse(body);
 			return;
 		default: {
 			const schema = f.dir === 'host' ? shellBodyFromHost(t) : shellBodyFromClient(t);

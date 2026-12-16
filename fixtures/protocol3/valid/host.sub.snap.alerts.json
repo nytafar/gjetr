@@ -34,6 +34,16 @@
 				]
 			},
 			{
+				"id": "p:t2:5:1765879440000",
+				"kind": "permission",
+				"at": "2026-12-16T10:04:00.000Z",
+				"addr": "t2",
+				"machine": "oma",
+				"agent": "claude",
+				"name": "tests",
+				"actions": []
+			},
+			{
 				"id": "q:mac/t3:toolu_8",
 				"kind": "question",
 				"at": "2026-12-16T10:04:00.000Z",
@@ -77,7 +87,7 @@
 			}
 		],
 		"summary": {
-			"needs": 2,
+			"needs": 3,
 			"done": 1,
 			"working": 3,
 			"machines": [

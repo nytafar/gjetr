@@ -83,11 +83,12 @@ class Protocol3FixturesTest {
         assumeTrue("no $root", root.exists())
         val m = binary()["messages"]!!.jsonArray.first { it.jsonObject["name"]!!.jsonPrimitive.content == "host.sub.snap.alerts" }
         val a = Protocol3.alerts(whole(m.jsonObject["parts"]!!.jsonArray))
-        val p = a.alerts.first { it.kind == "permission" }
+        val p = a.alerts.first { it.kind == "permission" && it.request != null }
+        assertEquals(emptyList<String>(), a.alerts.first { it.kind == "permission" && it.request == null }.actions)
         assertEquals("t7", p.addr)
         assertEquals("toolu_5", p.request!!.id)
         assertEquals(listOf("approve", "deny"), p.actions)
-        assertEquals(2, a.summary.needs)
+        assertEquals(3, a.summary.needs)
         assertEquals(setOf("permission", "question", "done", "error", "machine-down"), a.alerts.map { it.kind }.toSet())
     }
 

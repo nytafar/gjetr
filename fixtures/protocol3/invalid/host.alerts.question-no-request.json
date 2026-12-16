@@ -12,15 +12,12 @@
 	"body": {
 		"alerts": [
 			{
-				"id": "p:t1:x",
-				"kind": "permission",
+				"id": "q:t1:x",
+				"kind": "question",
 				"at": "2026-12-16T00:00:00Z",
 				"addr": "t1",
 				"machine": "oma",
-				"name": "n",
-				"actions": [
-					"approve"
-				]
+				"name": "n"
 			}
 		],
 		"summary": {
@@ -30,5 +27,5 @@
 			"machines": []
 		}
 	},
-	"why": "a permission alert without its request"
+	"why": "a question alert without its question"
 }
