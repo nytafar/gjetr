@@ -1,6 +1,8 @@
-// The reducers' draft of a conversation (design 05, 5.2): agent-neutral turns of entries, folded
-// in place. `project()` turns it into the wire model; the draft keeps no wire limits, groups or keys
-// of groups, only what the source said, in order.
+// The draft of a conversation (design 05, 5.2): agent-neutral turns of entries, as the host holds a
+// session between its source and the wire. The host fills it from the plugin's turn model
+// (apps/host/src/session/fromPlugin.ts); `project()` turns it into the wire model. The draft keeps no
+// wire limits, groups or keys of groups, only what the source said, in order. It goes when the wire
+// carries the plugin's model itself (protocol 3).
 import type { Prompt, TodoItem, ToolCall, ToolKind, ToolStatus, Turn } from './model.ts';
 
 export interface DraftCall {
@@ -70,87 +72,17 @@ export interface Facts {
 	limits?: Array<{ name: string; usedPercent: number }>;
 }
 
-export const MAX_HELD_TURNS = 100;
-
-/** The part every reducer's state has, which project() and the services read. */
+/** A session as the host holds it: what project() and the services read. */
 export interface ConversationState {
 	turns: DraftTurn[];
 	byId: Map<string, DraftTurn>;
-	/** Turns that fell out of the window (oldest first): `earlier` names them. */
+	/** Turns of the session that are not held (oldest first): `earlier` counts them. */
 	earlierIds: string[];
-	/** Turns removed for good (rewind, resend): never come back with the same id. */
-	removed: Set<string>;
-	/** Unknown input by type (U29). */
+	/** Input that renders nothing, counted by type (U29). */
 	raw: Record<string, number>;
 	facts: Facts;
-	window: number;
 }
 
-export function emptyBase(window = MAX_HELD_TURNS): ConversationState {
-	return { turns: [], byId: new Map(), earlierIds: [], removed: new Set(), raw: {}, facts: {}, window };
-}
-
-export function countRaw(s: ConversationState, key: string): void {
-	s.raw[key] = (s.raw[key] ?? 0) + 1;
-}
-
-/** Tracks what one reduce call changed. */
-export class Changes {
-	readonly changed = new Set<string>();
-	readonly removed = new Set<string>();
-	touch(id: string | undefined): void {
-		if (id) this.changed.add(id);
-	}
-	result(): { changed: string[]; removed: string[] } {
-		for (const r of this.removed) this.changed.delete(r);
-		return { changed: [...this.changed], removed: [...this.removed] };
-	}
-}
-
-export function newTurn(s: ConversationState, ch: Changes, id: string, prompt: Prompt | null, startedAt?: string): DraftTurn {
-	const t: DraftTurn = { id, prompt, entries: [], byId: new Map(), live: true, ...(startedAt ? { startedAt } : {}) };
-	s.turns.push(t);
-	s.byId.set(id, t);
-	ch.touch(id);
-	while (s.turns.length > s.window) {
-		const old = s.turns.shift()!;
-		s.byId.delete(old.id);
-		s.earlierIds.push(old.id);
-		ch.changed.delete(old.id);
-	}
-	return t;
-}
-
-/** Removes held turns for good (rewind). */
-export function removeTurns(s: ConversationState, ch: Changes, ids: readonly string[]): void {
-	if (!ids.length) return;
-	const drop = new Set(ids);
-	s.turns = s.turns.filter((t) => !drop.has(t.id));
-	for (const id of ids) {
-		s.byId.delete(id);
-		s.removed.add(id);
-		ch.removed.add(id);
-	}
-}
-
-export function addEntry(t: DraftTurn, e: Entry): Entry {
-	const had = t.byId.get(e.id);
-	if (had) return had;
-	t.entries.push(e);
-	t.byId.set(e.id, e);
-	return e;
-}
-
-export const OUTPUT_KEEP = 64 * 1024;
-export function keepTail(s: string): string {
-	return s.length > OUTPUT_KEEP ? s.slice(s.length - OUTPUT_KEEP) : s;
-}
-
-/** A deep copy for previews (a fork must not reach the state it came from). */
-export function cloneBase<S extends ConversationState>(s: S): S {
-	const turns = s.turns.map((t) => {
-		const entries = t.entries.map((e) => structuredClone(e));
-		return { ...t, prompt: t.prompt ? { ...t.prompt } : null, entries, byId: new Map(entries.map((e) => [e.id, e] as const)) };
-	});
-	return { ...s, turns, byId: new Map(turns.map((t) => [t.id, t] as const)), earlierIds: [...s.earlierIds], removed: new Set(s.removed), raw: { ...s.raw }, facts: structuredClone(s.facts) };
+export function emptyBase(): ConversationState {
+	return { turns: [], byId: new Map(), earlierIds: [], raw: {}, facts: {} };
 }
