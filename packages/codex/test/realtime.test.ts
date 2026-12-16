@@ -21,9 +21,13 @@ describe('dialect', () => {
 	it('encodes the mediated start params', () => {
 		expect(encodeStart('t1', REQ)).toEqual({
 			threadId: 't1', version: 'v3', outputModality: 'audio', transport: { type: 'webrtc', sdp: 'v=0 offer' },
-			prompt: 'VOICE', includeStartupContext: false, initialItems: [{ role: 'user', text: 'hei' }],
+			prompt: 'VOICE', includeStartupContext: false, initialItems: [{ role: 'developer', text: 'VOICE' }, { role: 'user', text: 'hei' }],
 			clientManagedHandoffs: true, delegationAckFiller: false, realtimeStartInstructions: 'Do no work. Reply only: [FINAL]', voiceSessionId: 'call-1',
 		});
+	});
+
+	it('sends the instructions as the first initial item even without a seed', () => {
+		expect(encodeStart('t1', { ...REQ, seed: [] }).initialItems).toEqual([{ role: 'developer', text: 'VOICE' }]);
 	});
 
 	for (const [file, threadField] of [['s2v3-webrtc-call.jsonl', 'threadId'], ['s4-mediated.jsonl', 'threadId']] as const) {
