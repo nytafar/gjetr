@@ -22,6 +22,12 @@ export interface CosSessionState {
 export const COS_FIRST_MESSAGE = 'Gjetr started this session as the Chief of Staff. Read AGENTS.md, then reply in one short line that you are ready.';
 export const COS_NOT_SET_UP = 'No Chief of Staff session is set up. Run `gjetr-live cos init <folder>` first.';
 
+/** A herdr terminal name for the CoS: 1-32 of a-z 0-9 - _ (hc refuses others), from the voice's name. */
+export function terminalName(name?: string): string {
+	const slug = (name ?? '').toLowerCase().replace(/æ/g, 'ae').replace(/ø/g, 'o').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32);
+	return slug || 'cos';
+}
+
 export function readCosState(file: string): CosSessionState | null {
 	if (!existsSync(file)) return null;
 	try {
@@ -98,7 +104,7 @@ export function cosSession(d: CosSessionDeps): CosSession {
 			return b;
 		}
 		if (!b) {
-			const started = await d.managed.start({ cwd: st.cwd, name: st.name ?? 'cos', cos: st.cwd, keep: true });
+			const started = await d.managed.start({ cwd: st.cwd, name: terminalName(st.name), cos: st.cwd, keep: true });
 			b = started.binding;
 			await listening(b.sock);
 		}
@@ -112,6 +118,7 @@ export function cosSession(d: CosSessionDeps): CosSession {
 		r ??= await d.managed.first(b, COS_FIRST_MESSAGE, randomUUID(), undefined, true);
 		save(r.threadId);
 		log('info', `Chief of Staff session on ${b.server}, thread ${r.threadId}`);
+		if (!r.tui) log('warn', `the Chief of Staff's terminal (TUI) did not start; the session runs on ${b.server} without one`);
 		return { ...b, thread: r.threadId, tui: r.tui };
 	}
 
