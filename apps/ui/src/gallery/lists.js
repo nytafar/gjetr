@@ -395,7 +395,7 @@ export function workspacePage(stage) {
 			// for every notification at once; what is sent when it is on lives in Settings.
 			usageFoot('workspace', Boolean(live)) +
 			`<footer class="gj-panel-foot"><button class="gj-cta" data-new-agent>${icon('plus', 's')}New agent</button>` +
-			(live ? '' : usageButton()) +
+			(live ? '' : usageButton(pick('usageDock', 'line') === 'off')) +
 			`<button class="gj-iconbtn gj-bell" data-notify role="switch" aria-checked="${String(on)}" aria-label="Notifications">${icon(on ? 'bell' : 'bell-off')}</button>` +
 			`<a class="gj-iconbtn" href="settings.html" data-go="settings" aria-label="Settings">${icon('settings')}</a></footer>` +
 			'</section>';

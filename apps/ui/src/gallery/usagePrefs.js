@@ -1,0 +1,24 @@
+// Usage (design 10): every choice about where usage shows, how it looks and how much room it takes, as one
+// list. The settings page draws itself from this list and every surface reads the same values, so a new
+// option is one line here and one branch where it is drawn. Groups: place (where), style (how it looks),
+// density (how much room). The ids are the gallery's remembered choices (lib.js KEEP), and later the app's prefs.
+
+export const USAGE_GROUPS = [
+	['place', 'Placement', 'Where usage shows besides its own page and the widget.'],
+	['style', 'Style', 'How the numbers look, everywhere usage shows.'],
+	['density', 'Density', 'How much room it takes, and how much it says.'],
+];
+
+export const USAGE_PREFS = [
+	{ id: 'usageSide', group: 'place', title: 'Panel', sub: 'The dock sits at the foot of this side panel', options: [['workspace', 'Workspace'], ['agents', 'Agents']], def: 'workspace' },
+	{ id: 'usageDock', group: 'place', title: 'Dock', sub: 'Off: the gauge at the foot of the workspace panel becomes a meter of the tightest window', options: [['off', 'Off'], ['line', 'One line'], ['lines', 'Per account'], ['open', 'Open']], def: 'line' },
+	{ id: 'usageNote', group: 'place', title: 'Permanent notification', sub: 'What its line says about usage', options: [['off', 'Off'], ['text', 'Text'], ['bars', 'Bars'], ['chips', 'Chips']], def: 'chips' },
+	{ id: 'usageBar', group: 'place', title: 'Top bar', sub: 'Held back: a phone’s bar has no room yet (design 10, the top bar)', options: [['off', 'Off'], ['bars', 'Bars'], ['ring', 'Ring'], ['pct', '%'], ['context', 'Context']], def: 'off' },
+	{ id: 'usageLook', group: 'style', title: 'Style', sub: 'The page, the dock and the widget', options: [['standard', 'Standard'], ['bold', 'Bold'], ['compact', 'Compact']], def: 'standard' },
+	{ id: 'meter', group: 'style', title: 'Meter', sub: 'A window as a bar or a ring', options: [['bar', 'Bar'], ['ring', 'Ring']], def: 'bar' },
+	{ id: 'usageDensity', group: 'density', title: 'Density', sub: 'Spacing and sizes', options: [['roomy', 'Roomy'], ['tight', 'Tight']], def: 'roomy' },
+	{ id: 'usageWhich', group: 'density', title: 'Accounts', sub: 'In use: running agents or the default login. The page always lists every one', options: [['use', 'In use'], ['all', 'All']], def: 'use' },
+];
+
+/** Every usage choice now, from a reader of remembered choices (lib.js pick). */
+export const usagePrefs = (pick) => Object.fromEntries(USAGE_PREFS.map((p) => [p.id, pick(p.id, p.def)]));

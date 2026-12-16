@@ -261,7 +261,7 @@ function panelFoot(dockLook) {
 		'<div class="gj-use-frame gj-use-foot">' +
 		'<div class="gj-use-fake-list"></div>' +
 		(dockLook === 'off' ? '' : usageDock(dockLook)) +
-		`<footer class="gj-panel-foot"><button class="gj-cta" data-new-agent>${icon('plus', 's')}New agent</button>${usageButton()}` +
+		`<footer class="gj-panel-foot"><button class="gj-cta" data-new-agent>${icon('plus', 's')}New agent</button>${usageButton(dockLook === 'off')}` +
 		`<button class="gj-iconbtn gj-bell" role="switch" aria-checked="true" aria-label="Notifications">${icon('bell')}</button>` +
 		`<a class="gj-iconbtn" href="settings.html" aria-label="Settings">${icon('settings')}</a></footer>` +
 		'</div>'
@@ -273,7 +273,7 @@ function framesSection() {
 	return (
 		'<h2 class="gal-h">In the frame</h2>' +
 		note('Usage has its own way in, not only through Settings: a gauge at the foot of the workspace panel, beside the bell and Settings (New agent is wide enough to give up the room). It has a dot when an account in use is at 75 % or more. Over it, a dock that can stay: folded to one line, one thin line per account, or open. Which panel it sits in, and how much it shows, is Settings → Usage. On a tablet or a desktop window this is the default place: see <a href="tablet.html?usage=line">the tablet</a>, Usage.') +
-		cap('the foot', 'New agent, the gauge, the bell, Settings') +
+		cap('the foot, no dock', 'New agent, the gauge, the bell, Settings: with the dock off, the gauge is the meter of the tightest window') +
 		panelFoot('off') +
 		cap('dock · one line', 'the default: each account in use as its mark and the percent of its tightest window; a tap folds it out') +
 		panelFoot('line') +

@@ -166,9 +166,20 @@ export function usagePop({ context = true } = {}) {
 	return `<div class="gj-upop">${ctx}<div class="gj-upop-sec"><h4>Accounts in use</h4>${rows}<small class="gj-upop-sub">read ${READ} · 2 more accounts</small></div><a class="gj-upop-go" href="usage.html">Open usage ${icon('chevron-right', 'xs')}</a></div>`;
 }
 
-/** The button at the foot of the workspace panel, beside the bell and Settings; a dot when an account in use is at 75 % or more. */
-export function usageButton() {
-	const lv = level(headline(false, 1)[0].w.percent);
+/**
+ * The gauge at the foot of the workspace panel, beside the bell and Settings; it opens the usage page. With a
+ * dock it is an icon with a dot when an account in use is at 75 % or more. Without one (`meter`) it is the
+ * meter itself: an open ring filled to the tightest window of the accounts in use, its number inside.
+ */
+export function usageButton(asMeter = false) {
+	const { a, w } = headline(false, 1)[0];
+	const lv = level(w.percent);
 	const hot = lv === 'warn' || lv === 'critical' || lv === 'full';
+	if (asMeter)
+		return (
+			`<a class="gj-iconbtn gj-usebtn" data-meter data-level="${lv}" href="usage.html" data-go="usage" aria-label="Usage: ${esc(who(a))} ${w.code} ${pct(w)}" style="--p:${(w.percent ?? 0) / 100}">` +
+			'<svg viewBox="0 0 36 36" aria-hidden="true"><circle class="gj-usebtn-track" cx="18" cy="18" r="14" pathLength="100"/><circle class="gj-usebtn-arc" cx="18" cy="18" r="14" pathLength="100"/></svg>' +
+			`<b>${w.percent ?? '–'}</b></a>`
+		);
 	return `<a class="gj-iconbtn gj-usebtn" href="usage.html" data-go="usage" aria-label="Usage">${icon('gauge')}${hot ? `<i class="gj-chip-alert" data-level="${lv}"></i>` : ''}</a>`;
 }

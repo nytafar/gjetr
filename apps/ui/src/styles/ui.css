@@ -3881,3 +3881,41 @@ html[data-loading] .herdr-native-prompt-hint {
 .gj-bold[data-relogin] .gj-bold-sub {
 	color: var(--gj-blocked);
 }
+
+/* The gauge as a meter: an open ring (three quarters, the gap at the foot) filled to the tightest window. */
+.gj-usebtn[data-meter] {
+	position: relative;
+	text-decoration: none;
+}
+.gj-usebtn[data-meter] > svg {
+	fill: none;
+	height: 34px;
+	inset: 0;
+	margin: auto;
+	position: absolute;
+	stroke-linecap: round;
+	stroke-width: 3.2;
+	transform: rotate(135deg);
+	width: 34px;
+}
+.gj-usebtn-track {
+	stroke: var(--gj-surface-high);
+	stroke-dasharray: 75 100;
+}
+.gj-usebtn-arc {
+	stroke: var(--lv);
+	stroke-dasharray: calc(var(--p) * 75) 100;
+}
+.gj-usebtn[data-level='ok'] .gj-usebtn-arc {
+	stroke: var(--gj-text-muted);
+}
+.gj-usebtn[data-meter] > b {
+	color: var(--lv);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	font-weight: var(--gj-weight-bold);
+	position: relative;
+}
+.gj-usebtn[data-meter][data-level='ok'] > b {
+	color: var(--gj-text);
+}
