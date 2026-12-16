@@ -26,6 +26,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import no.nyta.gjetrlive.core.Decision
@@ -293,7 +294,8 @@ class DecideWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val request = inputData.getString(DecideReceiver.REQUEST) ?: return Result.failure()
         val decision = inputData.getString(DecideReceiver.DECISION)?.let { d -> Decision.entries.firstOrNull { it.name == d } } ?: return Result.failure()
         val context = applicationContext
-        val client = context.graph.client.value ?: return Result.failure()
+        // In a process started for this tap the graph is built here, and its client a moment after: wait for it.
+        val client = withTimeoutOrNull(5_000) { context.graph.client.filterNotNull().first() } ?: return Result.failure()
         val ws = client.state.value.workspace
         val term = ws?.term(addr)
         val lock = context.graph.settings.notify.value.lock

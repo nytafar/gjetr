@@ -562,7 +562,7 @@ has been drawn offscreen on an S22+ at every step (`:usage-widget`'s RenderTest,
 the picker, the setup screen and the notification have not run on a phone.
 
 - [ ] **Picker**: the app's widgets list "Usage" with its description and preview (Android 15 draws the widget
-      itself); it is placed at 4 × 2. Not offered on Android 11.
+      itself); it is placed at 4 × 3. Not offered on Android 11.
 - [ ] **Resize** from 2 × 1 to 4 × 4: each size steps to its layout (minimal, side by side, stacked) without a
       clipped row; note any size between the steps that looks wrong, and the cells on another launcher or grid.
 - [ ] **Setup**: a long press → the widget's settings opens its setup; Done redraws that widget only.
