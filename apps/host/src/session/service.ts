@@ -39,6 +39,8 @@ export const READY_MS = 8_000;
 /** The most pages of a transcript one `session.earlier` reads to fill its answer. */
 export const MORE_PAGES = 4;
 const SNAPSHOT_BYTES = 192 * 1024;
+/** The turns of a snapshot nobody asked a number for (a rotation, a transcript read whole after its tail). */
+const SNAPSHOT_TURNS = 20;
 
 export const WHY = {
 	plainCodex: 'Codex was started outside Gjetr. Start it as Codex (managed) for the session view.',
@@ -509,9 +511,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		return s.conv?.problem ?? null;
 	}
 
-	function snapshot(s: Sess, reqId?: string, want = 20, replaces?: string): HostBody {
-		const all = projected(s);
-		// Newest first until the turns asked for or 192 KiB.
+	/** Where a snapshot of `want` turns starts: newest first until the turns asked for or 192 KiB. */
+	function snapshotFrom(all: readonly Turn[], want: number): number {
 		let bytes = 0;
 		let from = all.length;
 		while (from > 0 && all.length - from < want) {
@@ -520,6 +521,12 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			bytes += b;
 			from--;
 		}
+		return from;
+	}
+
+	function snapshot(s: Sess, reqId?: string, want = SNAPSHOT_TURNS, replaces?: string): HostBody {
+		const all = projected(s);
+		const from = snapshotFrom(all, want);
 		const turns = all.slice(from);
 		for (const t of all) {
 			s.sent.set(t.id, JSON.stringify(t));
@@ -954,15 +961,18 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		// turns fill): one more is read, and another while that brought too few, a handful at the most.
 		for (let n = 0; n < MORE_PAGES && i >= 0 && i < m.turns && s.conv instanceof TranscriptConversation && stateOf(s).earlierIds.length; n++) {
 			const held = all.length;
+			const oldest = all[0]?.id;
 			await s.conv.more().catch(() => {});
 			if (sessions.get(s.key) !== s) return;
 			all = projected(s);
-			// The turns it brought are paged to, never patched; and how many the host holds is not the phone's count.
-			for (const t of all) if (!s.sent.has(t.id)) {
+			// The turns it brought in front are paged to, never patched; and how many the host holds is not the
+			// phone's count. A turn the read brought at the end (the file grew meanwhile) is a change like any other.
+			for (const t of all.slice(0, Math.max(0, all.findIndex((x) => x.id === oldest)))) if (!s.sent.has(t.id)) {
 				s.sent.set(t.id, JSON.stringify(t));
 				s.sentTurns.set(t.id, t);
 			}
 			s.sentEarlier = JSON.stringify(earlierOf(s, 0));
+			schedule(s);
 			if (!ls.open.has(s.key)) return;
 			i = all.findIndex((t) => t.id === m.before);
 			if (all.length <= held) break;
@@ -977,7 +987,11 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			}
 			i = all.findIndex((t) => t.id === m.before);
 		}
-		if (i < 0) i = 0;
+		if (i < 0) {
+			// `before` names no turn any more: the turn a tail began in the middle of, which the whole read gave
+			// its own id. The client has that read's snapshot by now; the answer is no turns and that snapshot's count.
+			return void ls.link.send({ t: 'session.page', reqId: m.reqId, sessionKey: s.key, turns: [], earlier: earlierOf(s, snapshotFrom(all, SNAPSHOT_TURNS)) });
+		}
 		const from = Math.max(0, i - Math.min(50, m.turns));
 		ls.link.send({ t: 'session.page', reqId: m.reqId, sessionKey: s.key, turns: all.slice(from, i), earlier: earlierOf(s, from) });
 	}

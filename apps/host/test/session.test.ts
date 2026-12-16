@@ -12,6 +12,7 @@ import { HerdrState, parseTerminal } from '@gjetr-live/herdr';
 import { applyTurnPatch, type Turn } from '@gjetr-live/conversation';
 import { readBindings } from '../src/session/managed.ts';
 import type { ManagedCodex } from '../src/session/managed.ts';
+import type { TranscriptSource } from '@gjetr-live/plugin/transcripts';
 import { createSessionService, LINGER_MS, resolveTarget, WHY, type SessionAccounts } from '../src/session/service.ts';
 import { shellLine } from '../src/session/view.ts';
 
@@ -90,7 +91,7 @@ function fakeServer(version = '0.174.0') {
 	};
 }
 
-async function setup(terms: unknown[], o: { file?: string[]; version?: string; readMs?: number; documents?: Record<string, string>; accounts?: SessionAccounts; queueDir?: string; holdResume?: boolean; log?: (level: 'info' | 'warn', msg: string) => void; managed?: (w: { herdr: HerdrState; server: ReturnType<typeof fakeServer> }) => Partial<ManagedCodex> } = {}) {
+async function setup(terms: unknown[], o: { file?: string[]; version?: string; readMs?: number; documents?: Record<string, string>; accounts?: SessionAccounts; queueDir?: string; holdResume?: boolean; localTranscripts?: TranscriptSource; log?: (level: 'info' | 'warn', msg: string) => void; managed?: (w: { herdr: HerdrState; server: ReturnType<typeof fakeServer> }) => Partial<ManagedCodex> } = {}) {
 	const clock = fakeClock(Date.parse('2026-12-12T12:00:00Z'));
 	const herdr = new HerdrState();
 	herdr.apply({ kind: 'snapshot', seq: 1, terminals: terms });
@@ -127,6 +128,7 @@ async function setup(terms: unknown[], o: { file?: string[]; version?: string; r
 		settings: { get: () => ({ requireTap, parkAfterSec: 15 }), set: (v) => void (requireTap = v.requireTap ?? requireTap) },
 		...(o.accounts ? { accounts: o.accounts } : {}),
 		...(o.queueDir ? { queueDir: o.queueDir } : {}),
+		...(o.localTranscripts ? { localTranscripts: o.localTranscripts } : {}),
 		...(o.log ? { log: o.log, trace: true } : {}),
 	});
 	const step = async (ms = 200) => {
@@ -734,6 +736,68 @@ describe('SessionService: Claude transcript', () => {
 		await p.send({ t: 'session.close', sessionKey: 'claude:cs1' });
 		for (let i = 0; i < 20; i++) await u.step();
 		expect(p.of('session.snapshot')).toEqual([]);
+	});
+
+	// The tail of a long answer begins in the middle of its turn: that turn has a temporary id until the whole
+	// file is read. Asked for the turns before it meanwhile, the host has no turn of that name afterwards.
+	it('answers earlier for a turn the whole read renamed with no turns and the count its snapshot gave', async () => {
+		const file: string[] = [];
+		for (let i = 1; i <= 30; i++) file.push(userLine(`u${i}`, i > 1 ? `a${i - 1}` : null, `question ${i}`), replyLine(`a${i}`, `u${i}`, `m${i}`, `answer ${i}`));
+		file.push(userLine('u31', 'a30', 'question 31'));
+		const pad = 'x'.repeat(1500);
+		for (let j = 1; j <= 400; j++) file.push(replyLine(`b${j}`, j > 1 ? `b${j - 1}` : 'u31', `long${j}`, `part ${j} ${pad}`));
+		const t = await setup([claudeTerm(42, 42)], { file, readMs: 300 });
+		const phone = t.link('phone');
+		phone.fs.message({ v: 1, t: 'session.open', reqId: 'o1', addr: 't3' } as FeatureMessage);
+		for (let i = 0; i < 100 && phone.of('session.snapshot').length < 1; i++) await t.step(50);
+		const [tail] = phone.of('session.snapshot');
+		expect(tail!.earlier).toBe('unknown');
+		expect(tail!.turns).toHaveLength(1);
+		expect(tail!.turns[0]!.id).not.toBe('u31');
+		phone.fs.message({ v: 1, t: 'session.earlier', reqId: 'e1', sessionKey: tail!.sessionKey, before: tail!.turns[0]!.id, turns: 20 } as FeatureMessage);
+		for (let i = 0; i < 30; i++) await t.step();
+		const whole = phone.of('session.snapshot')[1]!;
+		expect(whole.turns.at(-1)!.id).toBe('u31');
+		expect(whole.earlier).toBe(31 - whole.turns.length);
+		expect(whole.earlier).toBeGreaterThan(0);
+		const page = phone.of('session.page')[0]!;
+		expect(page).toMatchObject({ reqId: 'e1', turns: [], earlier: whole.earlier });
+		// The next page comes from the snapshot's ids.
+		phone.fs.message({ v: 1, t: 'session.earlier', reqId: 'e2', sessionKey: whole.sessionKey, before: whole.turns[0]!.id, turns: 20 } as FeatureMessage);
+		for (let i = 0; i < 10; i++) await t.step();
+		expect(phone.of('session.page')[1]!.turns.at(-1)!.n).toBe(whole.turns[0]!.n - 1);
+	});
+
+	// Paging past the held page reads the file again from its start. A turn written since the tail last looked
+	// comes with that read and no other: it is not one of the page's turns, so it still has to go out.
+	it('sends a turn that the read for an earlier page was the first to see', async () => {
+		const file: string[] = [];
+		for (let i = 1; i <= 300; i++) file.push(userLine(`u${i}`, i > 1 ? `a${i - 1}` : null, `question ${i}`), replyLine(`a${i}`, `u${i}`, `m${i}`, `answer ${i}`));
+		// A file on the host's disk that nothing watches: each read gives what the file holds then, and no more.
+		const disk: TranscriptSource = {
+			read: async () => file.join('\n'),
+			open: (_path, onLines) => {
+				let open = true;
+				queueMicrotask(() => open && onLines([...file], false, '', 0));
+				return { close: () => void (open = false) };
+			},
+		};
+		const t = await setup([claudeTerm(42, 42)], { file, localTranscripts: disk });
+		const phone = t.link('phone');
+		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
+		for (let i = 0; i < 5; i++) await t.step();
+		const opened = phone.of('session.snapshot').at(-1)!;
+		expect(opened.earlier).toBe(280);
+		await phone.send({ t: 'session.earlier', reqId: 'e1', sessionKey: opened.sessionKey, before: opened.turns[0]!.id, turns: 50 });
+		const first = phone.of('session.page')[0]!.turns[0]!;
+		expect(first.n).toBe(231);
+		file.push(userLine('u301', 'a300', 'question 301'), replyLine('a301', 'u301', 'm301', 'answer 301'));
+		const snapshots = phone.of('session.snapshot').length;
+		await phone.send({ t: 'session.earlier', reqId: 'e2', sessionKey: opened.sessionKey, before: first.id, turns: 50 });
+		for (let i = 0; i < 5; i++) await t.step();
+		expect(phone.of('session.page')[1]!.turns.map((x) => x.n)).toEqual(Array.from({ length: 50 }, (_, i) => 181 + i));
+		expect(phone.of('session.snapshot')).toHaveLength(snapshots);
+		expect(phone.held().turns.at(-1)!.prompt?.text).toBe('question 301');
 	});
 
 	// Tail first (plan samling 1.5): a long transcript opens on its newest turns in one read near the end,
