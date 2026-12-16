@@ -119,6 +119,9 @@ export interface HcTargetsOptions {
 	log?: (level: 'info' | 'warn', msg: string) => void;
 }
 
+/** Set by the host on a Chief of Staff's managed Codex terminals: its harness folder. */
+export const COS_LABEL = 'gjetr.codex.cos';
+
 export function hcSessionTargets(opts: HcTargetsOptions): Targets & { owns(lineId: string): boolean } {
 	const { hc, state } = opts;
 	const waitS = opts.waitS ?? 300;
@@ -204,7 +207,8 @@ export function hcSessionTargets(opts: HcTargetsOptions): Targets & { owns(lineI
 		async list(): Promise<LineInfo[]> {
 			return state.terminals().flatMap((t): LineInfo[] => {
 				const id = lineIdOf(t);
-				if (!id) return [];
+				// A Chief of Staff's own terminals (design 09, ADR-0002) are the CoS line, not a session line.
+				if (!id || t.labels[COS_LABEL]) return [];
 				const remote = machineOf(t.address);
 				const base = t.cwd.split('/').filter(Boolean).at(-1) ?? t.address;
 				const where = t.labels.where || null;
