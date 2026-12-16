@@ -9,9 +9,13 @@
 //   server delivers what is still pending again, U70).
 // - A call a request is open on is `pending` in the draft until the request resolves.
 import type { ConversationState, DraftTurn, Facts } from '@gjetr-live/conversation';
-import { eventThreadId, parseNotification, parseThread, parseTurnsPageResult, type WireTurn } from '@gjetr-live/plugin/codex-wire';
+import { codexWire } from '@gjetr-live/plugin/turns';
+
 import { codex, type codex as CodexTypes } from '@gjetr-live/plugin/turns';
 import { Drafts } from './fromPlugin.ts';
+
+const { eventThreadId, parseNotification, parseThread, parseTurnsPageResult } = codexWire;
+type WireTurn = codexWire.WireTurn;
 
 type Json = Record<string, unknown>;
 type ThreadState = ReturnType<typeof CodexTypes.emptyThread>;

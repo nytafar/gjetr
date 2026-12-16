@@ -16,5 +16,5 @@
 		"outDir": "dist/types",
 		"paths": { "obsidian": ["../../apps/ui/types/obsidian.d.ts"] }
 	},
-	"include": ["../../vendor/obsidian-herdr/src/packages/*.ts", "../../vendor/obsidian-herdr/src/codex/wire.ts", "../../vendor/obsidian-herdr/src/agents/codex/vocabulary.ts"]
+	"include": ["../../vendor/obsidian-herdr/src/packages/*.ts"]
 }

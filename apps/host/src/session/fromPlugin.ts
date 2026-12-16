@@ -11,7 +11,9 @@
 // - Keys follow this repo's conventions where the plugin has an id; where it has none (steer, notice,
 //   compaction, shell) the key is the entry's position among the turn's entries.
 import { emptyBase, WIRE_LIMITS, type ConversationState, type DraftCall, type DraftTurn, type Entry, type Facts, type ToolKind, type ToolStatus } from '@gjetr-live/conversation';
-import { CODEX_VOCABULARY } from '@gjetr-live/plugin/codex-vocabulary';
+import { codexVocabulary } from '@gjetr-live/plugin/turns';
+
+const { CODEX_VOCABULARY } = codexVocabulary;
 import { agentFormat } from '@gjetr-live/plugin/session';
 import type { ConversationState as PluginState, SessionInfo as PluginInfo, ToolEntry, ToolKind as PluginKind, Turn as PluginTurn, TurnEntry } from '@gjetr-live/plugin/turns';
 

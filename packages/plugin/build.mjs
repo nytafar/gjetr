@@ -22,15 +22,6 @@ const entries = join(plugin, 'src/packages');
 const dist = join(here, 'dist');
 const stampFile = join(dist, '.stamp');
 
-/**
- * Modules of the plugin the host needs that no package entry of its own exports yet, built as entries of
- * their own in the same run: the Codex App Server wire parsers (what turns a raw message into what the
- * thread reducer folds) and Codex's vocabulary (its tool kinds). Both are free of Obsidian and Node; the
- * build fails if one stops being so. They belong in the plugin's `src/packages/turns.ts`; until they are
- * exported there, these two names stand in.
- */
-const EXTRA = { 'codex-wire': 'codex/wire.ts', 'codex-vocabulary': 'agents/codex/vocabulary.ts' };
-
 /** What dist/ is built from: the plugin's commit, and this build's own version. */
 function stamp() {
 	let commit = 'unknown';
@@ -40,7 +31,7 @@ function stamp() {
 		// Not a git checkout (a source archive): build every time.
 		return null;
 	}
-	return `${commit} build-2`;
+	return `${commit} build-3`;
 }
 
 export function pluginIsBuilt() {
@@ -60,10 +51,7 @@ export async function buildPlugin({ force = false } = {}) {
 	rmSync(dist, { recursive: true, force: true });
 	await esbuild.build({
 		absWorkingDir: plugin,
-		entryPoints: {
-			...Object.fromEntries(readdirSync(entries).filter((f) => f.endsWith('.ts')).map((f) => [f.replace(/\.ts$/, ''), join(entries, f)])),
-			...Object.fromEntries(Object.entries(EXTRA).map(([name, file]) => [name, join(plugin, 'src', file)])),
-		},
+		entryPoints: readdirSync(entries).filter((f) => f.endsWith('.ts')).map((f) => join(entries, f)),
 		outdir: dist,
 		bundle: true,
 		splitting: true,
@@ -84,10 +72,6 @@ export async function buildPlugin({ force = false } = {}) {
 	for (const f of readdirSync(entries).filter((n) => n.endsWith('.ts'))) {
 		const d = join(dist, 'types/packages', f.replace(/\.ts$/, '.d.ts'));
 		if (!existsSync(d)) throw new Error(`no declarations were emitted for ${f} (${d})`);
-	}
-	for (const file of Object.values(EXTRA)) {
-		const d = join(dist, 'types', file.replace(/\.ts$/, '.d.ts'));
-		if (!existsSync(d)) throw new Error(`no declarations were emitted for ${file} (${d})`);
 	}
 	// The declarations import each other without file extensions, which TypeScript follows under NodeNext
 	// only in a CommonJS scope. It concerns how they are read, not what they describe.
