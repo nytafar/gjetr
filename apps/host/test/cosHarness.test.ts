@@ -8,7 +8,7 @@ import { connectAppServer } from '@gjetr-live/codex';
 import { fakeAppServer } from '@gjetr-live/codex/testing';
 import { DEFAULT_CONFIG } from '../src/config.ts';
 import { renderTemplate, trustFolder, trustLine, writeHarness } from '../src/cosInit.ts';
-import { cosSession, COS_FIRST_MESSAGE, readCosState, writeCosState } from '../src/session/cosSession.ts';
+import { cosSession, terminalName, COS_FIRST_MESSAGE, readCosState, writeCosState } from '../src/session/cosSession.ts';
 import type { ManagedBinding, ManagedCodex } from '../src/session/managed.ts';
 
 const realClock = { now: () => Date.now(), after: (ms: number, fn: () => void) => { const t = setTimeout(fn, ms); return () => clearTimeout(t); } };
@@ -141,5 +141,15 @@ describe('the CoS session', () => {
 		writeFileSync(t.file, '{}');
 		await expect(t.cs.ensure()).rejects.toThrow(/cos init/);
 		expect(existsSync(t.file)).toBe(true);
+	});
+});
+
+describe('terminalName', () => {
+	it('makes a name hc accepts from the voice name', () => {
+		expect(terminalName('Pernille')).toBe('pernille');
+		expect(terminalName('Ærlige Åse Ødegård')).toBe('aerlige-ase-odegard');
+		expect(terminalName('  ')).toBe('cos');
+		expect(terminalName(undefined)).toBe('cos');
+		expect(terminalName('x'.repeat(40))).toHaveLength(32);
 	});
 });
