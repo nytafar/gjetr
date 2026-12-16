@@ -2,7 +2,7 @@ import { NotATerminal, type DelegationEvent } from '@gjetr-live/engine';
 import { HerdrState } from '@gjetr-live/herdr';
 import { fakeClock } from '@gjetr-live/protocol';
 import { describe, expect, it } from 'vitest';
-import { hcSessionTargets, lastAssistantText, lineIdOf, type HcCli, type HcSendResult } from '../src/index.ts';
+import { COS_LABEL, hcSessionTargets, lastAssistantText, lineIdOf, type HcCli, type HcSendResult } from '../src/index.ts';
 
 const claudeTranscript = [
 	JSON.stringify({ type: 'user', message: { role: 'user', content: 'question' } }),
@@ -75,6 +75,13 @@ describe('lastAssistantText', () => {
 });
 
 describe('hcSessionTargets', () => {
+	it("leaves out a Chief of Staff's own terminals: they are the CoS line", async () => {
+		const s = state0();
+		s.apply({ kind: 'event', event: { seq: 2, type: 'labels', terminal: 't1', data: { labels: { ...SESSION, [COS_LABEL]: '/home/x/cos' } } } });
+		const ids = (await hcSessionTargets({ hc: fakeHc().hc, state: s, clock: fakeClock(0), machine: 'desktop' }).list()).map((l) => l.id);
+		expect(ids).not.toContain('hc:t1');
+		expect(ids).toContain('hc:server/t3');
+	});
 	it('lists live agent terminals from HerdrState as session lines', async () => {
 		const { hc } = fakeHc();
 		const clock = fakeClock(Date.parse('2026-12-12T10:00:00Z'));
