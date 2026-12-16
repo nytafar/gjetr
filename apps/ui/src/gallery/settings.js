@@ -98,6 +98,27 @@ function liveTail(notify) {
 	];
 }
 
+const DOCK = { off: 'Off', line: 'One line', lines: 'Per account', open: 'Open' };
+const SIDE = { workspace: 'workspace panel', agents: 'agents panel' };
+/** Where usage shows besides its own page and the widget, and how much (design 10). */
+function usageTier() {
+	const dock = pick('usageDock', 'line');
+	const side = pick('usageSide', 'workspace');
+	const bar = pick('usageBar', 'off');
+	return tier(
+		'usage',
+		'Usage',
+		'gauge',
+		`${dock === 'off' ? 'Not in a panel' : `${DOCK[dock]} in the ${SIDE[side]}`}${bar === 'off' ? '' : ' · top bar'}`,
+		item('In a panel', 'At the foot of the panel, under the list', seg('usageSide', [['workspace', 'Workspace'], ['agents', 'Agents']], side), ' data-stack') +
+			item('Shows', 'One line folds out on a tap', seg('usageDock', [['off', 'Off'], ['line', 'One line'], ['lines', 'Per account'], ['open', 'Open']], dock), ' data-stack') +
+			item('In the top bar', 'Beside the terminal and the call; a tap shows this session’s context and the accounts', seg('usageBar', [['off', 'Off'], ['bars', 'Bars'], ['ring', 'Ring'], ['pct', '%'], ['context', 'Context']], bar), ' data-stack') +
+			item('Style', 'The usage page and the widget', seg('usageLook', [['standard', 'Standard'], ['bold', 'Bold'], ['compact', 'Compact']], pick('usageLook', 'standard')), ' data-stack') +
+			link('Every account', '', '5 accounts', 'usage.html'),
+		'The gauge at the foot of the workspace panel opens the usage page. The widget is added from the home screen.',
+	);
+}
+
 /** The main page's sections, in order. */
 function mainSections() {
 	const ind = pick('ind', 'ring');
@@ -148,6 +169,8 @@ function mainSections() {
 				),
 			'The view an agent opens in the first time. After that it opens in the view you left it in. A shell is always a terminal.',
 		),
+		// Usage (design 10): not in the app until it has usage to show.
+		...(isLive ? [] : [usageTier()]),
 		...(isLive
 			? liveTail(notify)
 			: [

@@ -138,7 +138,7 @@ export function topbarPage(stage) {
 				.map(
 					({ f, i }) =>
 						cap(f.title, f.note) +
-						`<div class="gj-frame" data-frame="${i}">${topBar({ agent: f.agent ?? FOCUSED, lines, view: f.view, voice: f.voice, waiting })}` +
+						`<div class="gj-frame" data-frame="${i}">${topBar({ agent: f.agent ?? FOCUSED, lines, view: f.view, voice: f.voice, waiting, usage: pick('usageBar', 'off'), files: pick('files', '0') === '1' ? 3 : 0 })}` +
 						(f.agent ? MOCK_COS : f.view === 'native' ? MOCK_NATIVE : MOCK_TERM) +
 						'</div>',
 				)
@@ -154,7 +154,15 @@ export function topbarPage(stage) {
 		else f.voice.state = f.voice.state === 'hold' ? 'listening' : 'hold';
 		draw();
 	});
-	galleryBar('Top bar and voice strip', [{ name: 'lines', label: 'top bar', options: [['two', 'two lines'], ['one', 'one line']], value: () => pick('lines', 'two') }], draw);
+	galleryBar(
+		'Top bar and voice strip',
+		[
+			{ name: 'lines', label: 'top bar', options: [['two', 'two lines'], ['one', 'one line']], value: () => pick('lines', 'two') },
+			{ name: 'usageBar', label: 'usage', options: [['off', 'off'], ['bars', 'bars'], ['ring', 'ring'], ['pct', '%'], ['context', 'context']], value: () => pick('usageBar', 'off') },
+			{ name: 'files', label: 'files', options: [['0', 'none'], ['1', '3 files']], value: () => pick('files', '0') },
+		],
+		draw,
+	);
 	draw();
 }
 

@@ -14,6 +14,17 @@ import { icon, AGENT_KINDS } from './icons.js';
 import { applyTheme, counts, esc, galleryBar, pick, row, setPick, useLive, voiceStrip } from './lib.js';
 import { NO_SPACE, PRESETS, groupsOf, machineNote, orderRows, presetFor } from '../shell/model.ts';
 import { startLive } from '../shell/live.ts';
+import { usageButton, usageDock } from './usageKit.js';
+
+/**
+ * Usage (design 10) at the foot of the panel it was put in (Settings → Usage: which panel, and how much it
+ * shows). Not in the app yet: a live page has no usage to draw.
+ */
+const usageFoot = (side, isLive) => {
+	if (isLive) return '';
+	const look = pick('usageDock', 'line');
+	return look === 'off' || pick('usageSide', 'workspace') !== side ? '' : usageDock(look);
+};
 
 const query = new URLSearchParams(location.search);
 const isLive = query.get('live') === '1';
@@ -272,6 +283,7 @@ export function agentsPage(stage) {
 			cos +
 			(groups || '<div class="gj-empty">No agents here.</div>') +
 			'</div>' +
+			usageFoot('agents', Boolean(live)) +
 			'</section>';
 		stage.querySelector('.gj-panel-list').scrollTop = scroll;
 		const chipsNow = stage.querySelector('.gj-chips');
@@ -302,6 +314,8 @@ export function agentsPage(stage) {
 		[
 			{ name: 'machines', label: 'machines', options: [['3', 'three'], ['1', 'one']], value: () => pick('machines', '3') },
 			{ name: 'notify', label: 'notifications', options: [['on', 'on'], ['off', 'off']], value: () => pick('notify', 'on') },
+			{ name: 'usageDock', label: 'usage', options: [['off', 'off'], ['line', 'one line'], ['lines', 'per account'], ['open', 'open']], value: () => pick('usageDock', 'line') },
+			{ name: 'usageSide', label: 'usage in', options: [['workspace', 'workspace'], ['agents', 'agents']], value: () => pick('usageSide', 'workspace') },
 		],
 		draw,
 	);
@@ -379,7 +393,9 @@ export function workspacePage(stage) {
 			`<div class="gj-panel-list">${body || (live ? '<div class="gj-empty">No terminals here.</div>' : '')}</div>` +
 			// The foot: the one thing you come here to start, then the two things you set. The bell is a switch
 			// for every notification at once; what is sent when it is on lives in Settings.
+			usageFoot('workspace', Boolean(live)) +
 			`<footer class="gj-panel-foot"><button class="gj-cta" data-new-agent>${icon('plus', 's')}New agent</button>` +
+			(live ? '' : usageButton()) +
 			`<button class="gj-iconbtn gj-bell" data-notify role="switch" aria-checked="${String(on)}" aria-label="Notifications">${icon(on ? 'bell' : 'bell-off')}</button>` +
 			`<a class="gj-iconbtn" href="settings.html" data-go="settings" aria-label="Settings">${icon('settings')}</a></footer>` +
 			'</section>';
@@ -405,6 +421,8 @@ export function workspacePage(stage) {
 		[
 			{ name: 'machines', label: 'machines', options: [['3', 'three'], ['1', 'one']], value: () => pick('machines', '3') },
 			{ name: 'notify', label: 'notifications', options: [['on', 'on'], ['off', 'off']], value: () => pick('notify', 'on') },
+			{ name: 'usageDock', label: 'usage', options: [['off', 'off'], ['line', 'one line'], ['lines', 'per account'], ['open', 'open']], value: () => pick('usageDock', 'line') },
+			{ name: 'usageSide', label: 'usage in', options: [['workspace', 'workspace'], ['agents', 'agents']], value: () => pick('usageSide', 'workspace') },
 		],
 		draw,
 	);
