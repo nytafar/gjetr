@@ -360,7 +360,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			s.conv = new TranscriptConversation({
 				source: transcripts.for(machine), empty: () => transcripts.empty(machine, path), trouble: transcripts.trouble(machine, path), path, clock: d.clock, changed,
 				// One line per cold open, for the trace of how long a session takes to show.
-				...(d.trace ? { opened: (t: OpenTiming) => log('info', `session.open ${key} on ${machine ?? 'this machine'}: tail ${t.tailMs} ms, ${t.settleMs === null ? 'whole in the tail' : `settle ${t.settleMs} ms`}, ${t.bytes} bytes, ${t.turns} turns`) } : {}),
+				...(d.trace ? { opened: (t: OpenTiming) => log('info', `session.open ${key} on ${machine ?? 'this machine'}: tail ${t.tailMs} ms, ${t.settleMs === null ? 'whole in the tail' : `settle ${t.settleMs} ms`}, ${t.bytes} bytes, ${t.turns} turns (${t.held} held)`) } : {}),
 			});
 		} else if (tg.via === 'thread') {
 			s.conv = new ThreadConversation({ sock: tg.binding.sock, threadId: tg.binding.thread!, gen: tg.binding.gen, clock: d.clock, connect: d.connectCodex, changed, log });
@@ -903,6 +903,20 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		}
 		let all = projected(s);
 		let i = all.findIndex((t) => t.id === m.before);
+		if (i >= 0 && i < m.turns && s.conv instanceof TranscriptConversation && stateOf(s).earlierIds.length) {
+			// The page reaches past the turns held (a page of the transcript): one more is read.
+			await s.conv.more().catch(() => {});
+			if (sessions.get(s.key) !== s) return;
+			all = projected(s);
+			// The turns it brought are paged to, never patched; and how many the host holds is not the phone's count.
+			for (const t of all) if (!s.sent.has(t.id)) {
+				s.sent.set(t.id, JSON.stringify(t));
+				s.sentTurns.set(t.id, t);
+			}
+			s.sentEarlier = JSON.stringify(earlierOf(s, 0));
+			if (!ls.open.has(s.key)) return;
+			i = all.findIndex((t) => t.id === m.before);
+		}
 		if (i >= 0 && i < m.turns && s.conv instanceof ThreadConversation && s.conv.thread.moreBefore) {
 			await s.conv.loadEarlier(Math.min(50, m.turns)).catch(() => {});
 			all = projected(s);

@@ -39,7 +39,9 @@ export interface OpenTiming {
 	/** Null when the tail was the whole file. */
 	settleMs: number | null;
 	bytes: number;
+	/** Every turn of the session, and how many of them are held (a page: 100 turns or 16 MiB of transcript). */
 	turns: number;
+	held: number;
 }
 
 type PluginChange = Parameters<ConstructorParameters<typeof PluginConversation>[1]>[0];
@@ -56,6 +58,8 @@ export class TranscriptConversation {
 	/** The read of the whole file, while it runs; one per file. */
 	#settle: { done: Promise<void>; resolve: () => void; from: number } | null = null;
 	#settleTried = false;
+	/** A read that holds one more page of earlier turns, while it runs. */
+	#more: { done: Promise<void>; resolve: () => void } | null = null;
 	#unwatch: (() => void) | undefined;
 	#started: number;
 	#tailMs: number | null = null;
@@ -133,6 +137,30 @@ export class TranscriptConversation {
 		return this.#settle?.done ?? Promise.resolve();
 	}
 
+	/**
+	 * Holds one more page of the turns before the held ones (the plugin's load of earlier turns: the file read
+	 * again from its start into a wider window). Resolves when they are held, or when there are none or the
+	 * read failed. The held turns stay as they were, so nothing is said: the caller pages into what is new.
+	 */
+	async more(): Promise<void> {
+		await this.settled();
+		if (this.#closed || this.earlierUnknown || !this.#conv.state.window?.earlier.length) return;
+		if (!this.#more) {
+			let resolve = (): void => {};
+			const done = new Promise<void>((r) => (resolve = r));
+			this.#more = { done, resolve };
+			this.#conv.loadEarlier();
+			if (!this.#conv.loadingEarlier) this.#moreDone();
+		}
+		return this.#more?.done;
+	}
+
+	#moreDone(): void {
+		const m = this.#more;
+		this.#more = null;
+		m?.resolve();
+	}
+
 	/** Somebody is looking. */
 	setLive(live: boolean): void {
 		if (live) this.#conv.look();
@@ -172,6 +200,7 @@ export class TranscriptConversation {
 		if (c.type === 'facts') {
 			// A read of the whole that ended without taking over (it could not be read) is over.
 			if (this.#settle && !this.#conv.loadingEarlier) this.#settled(false);
+			if (this.#more && !this.#conv.loadingEarlier) this.#moreDone();
 			this.#o.changed({ type: 'facts' });
 			return;
 		}
@@ -186,10 +215,16 @@ export class TranscriptConversation {
 			this.#tailMs = this.#o.clock.now() - this.#started;
 			if (!this.earlierUnknown) this.#timed(null);
 		}
+		if (c.type === 'replaced' && c.earlier && this.#more) {
+			// More of the same session is held; what was held is as it was. Nothing to say.
+			this.#moreDone();
+			return;
+		}
 		if (c.type === 'replaced' && c.earlier) this.#settled(true);
 		else if (c.type === 'replaced' && !first) {
 			// Another file under the same path: it is read from its tail again, and then whole.
 			this.#settled(false);
+			this.#moreDone();
 			this.#settleTried = false;
 		}
 		if (first || c.type === 'replaced') this.#o.changed({ type: 'replaced' });
@@ -223,7 +258,7 @@ export class TranscriptConversation {
 	#timed(settleMs: number | null): void {
 		if (this.#tailMs === null) return;
 		const st = this.#conv.state;
-		this.#o.opened?.({ tailMs: this.#tailMs, settleMs, bytes: this.#bytes, turns: st.turns.length + (st.window?.earlier.length ?? 0) });
+		this.#o.opened?.({ tailMs: this.#tailMs, settleMs, bytes: this.#bytes, turns: st.turns.length + (st.window?.earlier.length ?? 0), held: st.turns.length });
 		this.#tailMs = null;
 	}
 
@@ -231,6 +266,7 @@ export class TranscriptConversation {
 		this.#closed = true;
 		this.#unwatch?.();
 		this.#settled(false);
+		this.#moreDone();
 		this.#conv.close();
 	}
 }

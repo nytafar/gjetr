@@ -232,7 +232,7 @@
     },
     "effort": {
       "value": "high",
-      "asOf": "command"
+      "asOf": "reply"
     },
     "mode": {
       "value": "acceptEdits",

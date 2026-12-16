@@ -55,7 +55,7 @@
     },
     "effort": {
       "value": "medium",
-      "asOf": "command"
+      "asOf": "reply"
     },
     "mode": {
       "value": "default",

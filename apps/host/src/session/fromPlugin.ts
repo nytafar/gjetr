@@ -317,8 +317,8 @@ export class Drafts {
 /**
  * What the plugin's reading of a Claude transcript says of the session, as this host's facts. The plugin
  * keeps the newest value of each and not which record said it, so `asOf` is the record that usually does:
- * the model from a reply (from a `/model` command while only its name is known, no id), the mode from a
- * prompt, the effort from a command.
+ * the model and the effort from a reply (the model from a `/model` command while only its name is known,
+ * no id), the mode from a prompt.
  */
 export function claudeFacts(info: PluginInfo, title: string | null): Facts {
 	return {
@@ -329,7 +329,7 @@ export function claudeFacts(info: PluginInfo, title: string | null): Facts {
 		...(info.model && (info.model.id || info.model.label)
 			? { model: { value: info.model.id || info.model.label, ...(info.model.id && info.model.label && info.model.label !== info.model.id ? { label: info.model.label } : {}), asOf: info.model.id ? ('reply' as const) : ('command' as const) } }
 			: {}),
-		...(info.effort ? { effort: { value: info.effort, asOf: 'command' as const } } : {}),
+		...(info.effort ? { effort: { value: info.effort, asOf: 'reply' as const } } : {}),
 		...(info.permissionMode ? { mode: { value: info.permissionMode, asOf: 'prompt' as const } } : {}),
 		...(info.contextUsed !== undefined && info.contextUsed > 0
 			? { context: { used: info.contextUsed, ...(info.contextWindow ? { window: info.contextWindow.tokens, windowSource: info.contextWindow.source } : {}) } }

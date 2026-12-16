@@ -18,6 +18,8 @@ type Request = <T = unknown>(method: string, params?: Record<string, unknown>, o
 type HcTerminal = ReturnType<ConstructorParameters<typeof HcTranscriptSource>[1]['terminals']>[number];
 
 export const FILE_READ_TIMEOUT_MS = 30_000;
+/** How often a working agent's file is looked at, at the least (each look is a `file.read` on its machine; the plugin slows it for a long file). */
+export const WORKING_POLL_MS = 1000;
 /** The look of a file whose agent is at rest: status changes kick a read at once, this is only the net under them. */
 export const IDLE_POLL_MS = 60_000;
 
@@ -118,7 +120,7 @@ export function createTranscriptSources(o: TranscriptSourcesOptions): Transcript
 				return () => void set.delete(listener);
 			},
 		};
-		s = new HcTranscriptSource(reader, scope, { timers: timers as never, now: () => o.clock.now(), idlePollMs: IDLE_POLL_MS, cache, cacheKey: key });
+		s = new HcTranscriptSource(reader, scope, { timers: timers as never, now: () => o.clock.now(), workingPollMs: WORKING_POLL_MS, idlePollMs: IDLE_POLL_MS, cache, cacheKey: key });
 		sources.set(key, s);
 		return s;
 	}

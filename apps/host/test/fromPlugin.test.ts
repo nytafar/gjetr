@@ -65,7 +65,7 @@ describe('claudeFacts', () => {
 	it('maps the plugin\'s session info, with the model by id and its name beside it', () => {
 		expect(claudeFacts({ model: { id: 'claude-x', label: 'X 1' }, effort: 'high', permissionMode: 'plan', contextUsed: 1200, contextWindow: { tokens: 200_000, source: 'agent' }, agentVersion: '2.1.0', cwd: '/w', gitBranch: 'main' }, 'A title')).toEqual({
 			title: 'A title', cwd: '/w', branch: 'main', version: '2.1.0',
-			model: { value: 'claude-x', label: 'X 1', asOf: 'reply' }, effort: { value: 'high', asOf: 'command' }, mode: { value: 'plan', asOf: 'prompt' },
+			model: { value: 'claude-x', label: 'X 1', asOf: 'reply' }, effort: { value: 'high', asOf: 'reply' }, mode: { value: 'plan', asOf: 'prompt' },
 			context: { used: 1200, window: 200_000, windowSource: 'agent' },
 		});
 		// A `/model` answer gives the name only, until a reply says the id.

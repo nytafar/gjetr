@@ -651,8 +651,26 @@ describe('SessionService: Claude transcript', () => {
 		expect(page.turns.at(-1)!.n).toBeLessThan(300);
 		expect(page.turns.every((x) => /^u\d+$/.test(x.id))).toBe(true);
 		// One line says how long the cold open took.
-		expect(logs.filter((l) => /^session\.open claude:cs1 .*tail \d+ ms, settle \d+ ms, \d+ bytes, 300 turns$/.test(l))).toHaveLength(1);
+		expect(logs.filter((l) => /^session\.open claude:cs1 .*tail \d+ ms, settle \d+ ms, \d+ bytes, 300 turns \(100 held\)$/.test(l))).toHaveLength(1);
+		// Paging back past the 100 turns the host holds reads one more page of the file; the view keeps its place
+		// (no snapshot), and the pages go on to the first turn.
+		let first = page.turns[0]!;
+		let pages = 0;
+		while (first.n > 1 && pages < 40) {
+			phone.fs.message({ v: 1, t: 'session.earlier', reqId: `m${++pages}`, sessionKey: whole.sessionKey, before: first.id, turns: 50 } as FeatureMessage);
+			for (let i = 0; i < 20; i++) await t.step();
+			const got = phone.of('session.page').at(-1)!;
+			expect(got.reqId).toBe(`m${pages}`);
+			expect(got.turns.length).toBeGreaterThan(0);
+			expect(got.turns.at(-1)!.n).toBe(first.n - 1);
+			expect(got.earlier).toBe(got.turns[0]!.n - 1);
+			first = got.turns[0]!;
+		}
+		expect(first.id).toBe('u1');
+		expect(phone.of('session.snapshot')).toHaveLength(2);
+		expect(phone.of('session.patch').filter((p) => p.turns?.length || p.earlier !== undefined)).toEqual([]);
 		// The file grows: a patch on the new rev, no third snapshot.
+
 		file.push(userLine('u301', 'a300', 'question 301'));
 		t.herdr.apply({ kind: 'event', event: { type: 'status', terminal: 't3', data: { status: { app: 'claude-code', state: 'working' } } } as never });
 		for (let i = 0; i < 10; i++) await t.step();
