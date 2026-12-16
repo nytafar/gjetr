@@ -8,7 +8,7 @@ import { accountId, createUsage, type UsageBody, type UsageSource, type UsageSto
 import { systemClock } from '../clock.ts';
 import { stateDir } from '../platform.ts';
 import { claudeSource } from './claudeSource.ts';
-import { codexSource, probeWith, realCodex } from './codexSource.ts';
+import { codexSource, probeWith, realCodex, type CodexSourceDeps } from './codexSource.ts';
 import { cswapSource } from './cswapSource.ts';
 import { createLogins, type Login, type Logins } from './logins.ts';
 import { platformProcessTable } from './processTable.ts';
@@ -48,7 +48,8 @@ export async function runUsageCommand(args: string[], deps: UsageCommandDeps = {
 	return 0;
 }
 
-async function realSetup(): Promise<{ sources: UsageSource[]; logins: Logins; notes: string[] }> {
+/** The real sources on this machine. `own`: the host's own Codex app-server and its home, when a host runs one. */
+export async function realSetup(own?: CodexSourceDeps['own']): Promise<{ sources: UsageSource[]; logins: Logins; notes: string[] }> {
 	const notes: string[] = [];
 	const procs = platformProcessTable();
 	if (!procs) notes.push(`no process table on ${process.platform}: only the default homes are listed`);
@@ -60,7 +61,7 @@ async function realSetup(): Promise<{ sources: UsageSource[]; logins: Logins; no
 			cswapSource(),
 			// Its direct read is on when there is no cswap on this machine (claudeSource's default).
 			claudeSource({ logins, clock: systemClock, spoolDir: join(stateDir(), 'statusline') }),
-			codexSource({ logins, clock: systemClock, probe: bin ? probeWith(bin, systemClock) : null }),
+			codexSource({ logins, clock: systemClock, ...(own ? { own } : {}), probe: bin ? probeWith(bin, systemClock) : null }),
 		],
 		logins,
 		notes,

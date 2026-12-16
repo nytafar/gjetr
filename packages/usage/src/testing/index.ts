@@ -1,6 +1,6 @@
 // Fakes for the ledger's ports (design 10, 3.2). Core: no host APIs; time comes from a Clock.
 import type { Clock, FakeClock } from '@gjetr-live/protocol';
-import { ReadError, type Discovery, type Provider, type ReadOffer, type Sighting, type UsageSource, type UsageStore } from '../types.ts';
+import { ReadError, type Discovery, type Identity, type Provider, type ReadOffer, type Sighting, type UsageSource, type UsageStore } from '../types.ts';
 
 type Answer = Sighting[] | Error | ((offer: ReadOffer, signal: AbortSignal) => Sighting[] | Promise<Sighting[]>);
 
@@ -121,6 +121,9 @@ export async function settle(): Promise<void> {
 	for (let i = 0; i < 20; i++) await Promise.resolve();
 }
 
+/** The identity of a demo account (`work`, `private`, `spare`), for a fake host that wants its id. */
+export const demoIdentity = (provider: 'claude' | 'codex', name: string): Identity => ({ provider, user: `demo-${provider}-${name}` });
+
 /**
  * For `serve --fake`, the gallery's accounts (apps/ui/src/gallery/usageKit.js): three in use (Claude `work` and
  * `private`, Codex `private`, whose 5h figure climbs a point every three minutes), Claude `spare` at its 5h limit,
@@ -135,7 +138,7 @@ export function demoSource(clock: Clock): UsageSource {
 	const D7 = 7 * 24 * HOUR;
 	/** The first reset at `start + first`, then every `every`: the next one after now. */
 	const next = (now: number, first: number, every: number) => start + first + Math.max(0, Math.ceil((now - start - first) / every)) * every;
-	const id = (provider: 'claude' | 'codex', name: string) => ({ provider, user: `demo-${provider}-${name}` }) as const;
+	const id = demoIdentity;
 	const work = id('claude', 'work');
 	const priv = id('claude', 'private');
 	const spare = id('claude', 'spare');

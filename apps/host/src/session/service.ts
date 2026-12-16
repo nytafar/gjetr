@@ -11,7 +11,7 @@ import type { Clock, HostBody } from '@gjetr-live/protocol';
 import { MAX_MESSAGE_BYTES } from '@gjetr-live/protocol';
 import {
 	diffTurn, emptyBase, markdownFileReferences, project, utf8Length, WIRE_LIMITS,
-	type CodexDecision, type CodexRequest, type ConversationState, type PendingRequest, type PromptRow, type Turn, type TurnPatch, type WaitingAnswer,
+	type CodexDecision, type CodexRequest, type ConversationState, type PendingRequest, type PromptRow, type SessionInfo, type Turn, type TurnPatch, type WaitingAnswer,
 } from '@gjetr-live/conversation';
 import type { SessionFeature } from '../herdr/front.ts';
 import type { TermExtras } from '../herdr/workspaceFeed.ts';
@@ -113,6 +113,16 @@ export interface SessionDeps {
 	allow?: (t: HerdrTerminal) => boolean;
 	/** CoS's thread, for the session view on the CoS line (`session.open{addr: <its lineId>}`). */
 	cos?: CosThreadSource;
+	/**
+	 * Design 10: the account a session runs on (`SessionInfo.account`): of its terminal, or of CoS's thread
+	 * (`cos`, no terminal). `bind` is called once with a function to call when any answer may have changed.
+	 */
+	accounts?: SessionAccounts;
+}
+
+export interface SessionAccounts {
+	of(t: HerdrTerminal | undefined, cos: boolean): string | undefined;
+	bind(touch: () => void): void;
 }
 
 type Conv = TranscriptConversation | ThreadConversation;
@@ -189,6 +199,16 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	const agentOf = (s: Sess): 'claude-code' | 'codex' => (s.target.via === 'transcript' ? 'claude-code' : 'codex');
 	const stateOf = (s: Sess): ConversationState => s.conv?.state ?? emptyBase();
 	const terminalOf = (s: Sess) => d.herdr.terminal(s.target.addr);
+	/** SessionInfo, with the account the session runs on when the host knows it (design 10). */
+	const infoOf = (s: Sess): SessionInfo => {
+		const info = sessionInfo(agentOf(s), stateOf(s), terminalOf(s), s.models, s.target.via === 'cos');
+		const account = d.accounts?.of(s.target.via === 'cos' ? undefined : terminalOf(s), s.target.via === 'cos');
+		return account ? { ...info, account } : info;
+	};
+	// A session's account appeared or changed: its info goes out with the next patch.
+	d.accounts?.bind(() => {
+		for (const s of sessions.values()) if (s.links.size) schedule(s);
+	});
 	const working = (s: Sess): boolean => {
 		const t = terminalOf(s);
 		if (s.conv instanceof ThreadConversation) return s.conv.state.turns.at(-1)?.live ?? false;
@@ -355,7 +375,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			s.sent.set(t.id, JSON.stringify(t));
 			s.sentTurns.set(t.id, t);
 		}
-		const info = sessionInfo(agentOf(s), stateOf(s), terminalOf(s), s.models, s.target.via === 'cos');
+		const info = infoOf(s);
 		const pending = pendingOf(s)?.card ?? null;
 		const rows = rowsOf(s);
 		s.sentInfo = JSON.stringify(info);
@@ -413,7 +433,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			s.sent.delete(id);
 			s.sentTurns.delete(id);
 		}
-		const info = sessionInfo(agentOf(s), stateOf(s), terminalOf(s), s.models, s.target.via === 'cos');
+		const info = infoOf(s);
 		const infoJson = JSON.stringify(info);
 		const pending = pendingOf(s)?.card ?? null;
 		const pendingJson = JSON.stringify(pending);

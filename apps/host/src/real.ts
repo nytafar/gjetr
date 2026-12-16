@@ -2,7 +2,7 @@
 // The child is restarted when it dies; calls fail with provider-unavailable in between.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { combineTargets, promptVars, VoiceOpenError, type Features, type Targets, type VoiceProvider } from '@gjetr-live/engine';
+import { combineFeatures, combineTargets, promptVars, VoiceOpenError, type Features, type Targets, type VoiceProvider } from '@gjetr-live/engine';
 import { spawnHc } from '@gjetr-live/hc/node';
 import { codexRealtimeProvider, connectAppServer, cosTargets, type AppServer } from '@gjetr-live/codex';
 import { stdioChannel } from '@gjetr-live/codex/appserver/node';
@@ -20,14 +20,16 @@ import { claudeHook } from './session/hook.ts';
 import { ManagedCodex } from './session/managed.ts';
 import { createSessionService } from './session/service.ts';
 import { cosHcWrapper, fileSettings } from './session/settings.ts';
+import { usageFeatures } from '@gjetr-live/usage';
+import { hostUsage } from './usage/hostUsage.ts';
 
 type Log = (level: 'info' | 'warn' | 'error', msg: string) => void;
 
 export interface Composition {
 	voice: VoiceProvider;
 	targets: Targets;
-	/** The herdr client (design 04), when hc is installed. */
-	features?: Features;
+	/** The herdr client (design 04) when hc is installed, and usage (design 10) always. */
+	features: Features;
 	/** parkAfterSec as stored now (design 06), in ms; 0 = never. */
 	parkAfterMs(): number;
 	close(): Promise<void>;
@@ -102,11 +104,13 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 		},
 		log,
 	});
+	// Usage (design 10): outside the hc branch, since it needs none of it.
+	const usage = await hostUsage({ state, clock: systemClock, server: () => current, log });
 	// herdr, when hc is installed: one `hc connect` for the terminals' state (lines `hc:<terminal>`,
 	// the workspace, terminal streams, seen and pinned).
 	let targets: Targets = cos;
 	let hub: HerdrHub | null = null;
-	let features: (Features & { close(): void }) | null = null;
+	let herdr: (Features & { close(): void }) | null = null;
 	let session: ReturnType<typeof createSessionService> | null = null;
 	if (withHc) {
 		const h = startHerdr({ spawn: spawnHc, clock: systemClock, log });
@@ -117,6 +121,7 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 			connectAppServer(() => unixSocketChannel(sock), { client: { name: 'gjetr-live', title: 'Gjetr', version: '0.1.0' }, clock: systemClock, unhandled: 'leave' });
 		// GJETR_LIVE_SESSION_ONLY: folders the session view may open (a check against a live core keeps to its own).
 		const only = (process.env.GJETR_LIVE_SESSION_ONLY ?? '').split(':').filter(Boolean);
+		const accounts = usage.accounts();
 		session = createSessionService({
 			herdr: h.state, request, clock: systemClock, hostId: hostName(), connectCodex, settings, log,
 			managed: new ManagedCodex({ request, connect: connectCodex, newId: () => randomUUID(), now: () => Date.now() }),
@@ -124,22 +129,24 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 			focus: (device, m) => log('info', `ui.focus ${device.name}: ${m.view} ${m.addr ?? ''} ${m.turnId ?? ''}`),
 			// The session view on the CoS line: CoS's own Codex thread, read on its App Server.
 			cos,
+			accounts: accounts.session,
 			...(only.length ? { allow: (t) => only.some((dir) => t.cwd === dir || t.cwd.startsWith(`${dir}/`)) } : {}),
 		});
-		features = herdrFeatures({ hub: h, clock: systemClock, hostName: hostName(), lineIdOf, log, session });
+		herdr = herdrFeatures({ hub: h, clock: systemClock, hostName: hostName(), lineIdOf, log, session, accounts: accounts.term });
 	}
 	return {
 		voice,
 		targets,
-		...(features ? { features } : {}),
+		features: combineFeatures([herdr, usageFeatures(usage.usage)], log),
 		parkAfterMs: () => settings.get().parkAfterSec * 1000,
 		appServer: () => current,
 		async close() {
 			stopped = true;
 			current?.close();
-			features?.close();
+			herdr?.close();
 			session?.close();
 			hub?.close();
+			await usage.close();
 		},
 	};
 }

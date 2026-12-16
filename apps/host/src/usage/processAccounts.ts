@@ -7,7 +7,7 @@ import type { Logins } from './logins.ts';
 export interface ProcessAccounts {
 	/** The account of the agent with this pid, or undefined while not known. Synchronous. */
 	of(pid: number | null): string | undefined;
-	/** Called once with a function to call when any answer of `of` appears or changes (as `SessionFeature.bind`). */
+	/** Adds a function to call when any answer of `of` appears or changes (as `SessionFeature.bind`; the workspace and the session view each bind one). */
 	bind(touch: () => void): void;
 }
 
@@ -16,7 +16,7 @@ const RECHECK_MS = 30_000;
 
 export function processAccounts(usage: Pick<Usage, 'watch' | 'accountAt'>, logins: Pick<Logins, 'ofProcess'>, clock?: Clock): ProcessAccounts {
 	const known = new Map<number, { ref: LoginRef | null; account: string | undefined; at: number; looking: boolean }>();
-	let touch: (() => void) | null = null;
+	const touches: Array<() => void> = [];
 	let pending = false;
 
 	const fire = () => {
@@ -24,7 +24,7 @@ export function processAccounts(usage: Pick<Usage, 'watch' | 'accountAt'>, login
 		pending = true;
 		queueMicrotask(() => {
 			pending = false;
-			touch?.();
+			for (const t of touches) t();
 		});
 	};
 	const accountOf = (ref: LoginRef | null) => (ref ? (usage.accountAt(ref) ?? undefined) : undefined);
@@ -77,7 +77,7 @@ export function processAccounts(usage: Pick<Usage, 'watch' | 'accountAt'>, login
 			return e.account;
 		},
 		bind(t) {
-			touch = t;
+			touches.push(t);
 		},
 	};
 }
