@@ -17,6 +17,8 @@ export interface VoiceCapabilities {
 
 export interface VoiceOpenRequest {
 	callId: string;
+	/** The line the call is on. */
+	lineId: string;
 	/** System instructions for the voice model. */
 	instructions: string;
 	seed: SeedItem[];
@@ -70,7 +72,12 @@ export type DelegationEvent =
 	| { type: 'progress'; text: string }
 	/** `outcome`: what the target says it did (CoS: its opening status word); final results only. */
 	| { type: 'result'; text: string; status: 'ok' | 'question'; final: boolean; outcome?: DelegationOutcome }
-	| { type: 'failed'; message: string };
+	| { type: 'failed'; message: string }
+	/**
+	 * The request was folded into a later one (a Codex session steers it into the turn that runs):
+	 * its answer comes as the result of `into`. Ends the stream like a result does.
+	 */
+	| { type: 'merged'; into: string };
 
 /**
  * Who receives delegations on a line.
@@ -98,6 +105,35 @@ export class NotATerminal extends Error {
 		super(`${lineId} is not a terminal`);
 		this.name = 'NotATerminal';
 	}
+}
+
+// ---------- LiveProvider (design 09, ADR-0001) ----------
+
+/**
+ * A live provider owns a line's call and its work: the voice that talks on the line, and the work a
+ * handoff on it (or a typed request) becomes. Two adapters: the mediated provider (a separate
+ * voice whose handoffs go to the line's target, through the engine) and the fused provider (the
+ * voice on a Codex session's own thread, where Codex turns the handoff into work itself).
+ *
+ * The engine keeps everything else for both: the speech queue, parking, unheard results, the
+ * line log and the phone protocol. Lines are still listed by `Targets`. `VoiceProvider` and
+ * `Targets` remain the mediated provider's two parts.
+ */
+export interface LiveProvider extends VoiceProvider {
+	/** As `Targets.delegate`, for this provider's lines. */
+	delegate(lineId: string, req: DelegationRequest): AsyncIterable<DelegationEvent>;
+	cancel(lineId: string, delegationId: string): Promise<void>;
+}
+
+/** The mediated provider: `voice` talks, `targets` work. */
+export function mediatedProvider(voice: VoiceProvider, targets: Targets): LiveProvider {
+	return {
+		id: voice.id,
+		capabilities: () => voice.capabilities(),
+		open: (req, signal) => voice.open(req, signal),
+		delegate: (lineId, req) => targets.delegate(lineId, req),
+		cancel: (lineId, delegationId) => targets.cancel(lineId, delegationId),
+	};
 }
 
 // ---------- Features (design 04, 4.1) ----------
@@ -141,6 +177,7 @@ export interface Features {
 
 /**
  * `joined`: a handoff that repeated a running or just finished request; no work was started for it.
+ * Also a request a provider folded into a later one (`merged`): its answer is that one's.
  * Timing trace, by id only and never with text: `handoff` when the voice provider hands one off
  * (every arrival, repeats included), `speak` when a chunk is sent to be spoken (say()), `park` when
  * the voice session was stopped on a call that goes on, `resume` when it was asked back (status: why).

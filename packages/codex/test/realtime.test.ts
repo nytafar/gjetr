@@ -8,7 +8,7 @@ import { fakeAppServer, type FakeCodexOptions } from '../src/testing/fakeCodex.t
 
 const realClock = { now: () => Date.now(), after: (ms: number, fn: () => void) => { const t = setTimeout(fn, ms); return () => clearTimeout(t); } };
 const wait = (ms = 10) => new Promise((r) => setTimeout(r, ms));
-const REQ = { callId: 'call-1', instructions: 'VOICE', seed: [{ role: 'user' as const, text: 'hei' }], media: { kind: 'webrtc' as const, sdp: 'v=0 offer' } };
+const REQ = { callId: 'call-1', lineId: 'cos', instructions: 'VOICE', seed: [{ role: 'user' as const, text: 'hei' }], media: { kind: 'webrtc' as const, sdp: 'v=0 offer' } };
 
 async function setup(opts: FakeCodexOptions = {}) {
 	const fake = fakeAppServer(opts);
