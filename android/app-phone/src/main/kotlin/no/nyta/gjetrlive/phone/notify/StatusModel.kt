@@ -6,6 +6,7 @@
 // usage and what waits is said in the header.
 package no.nyta.gjetrlive.phone.notify
 
+import no.nyta.gjetrlive.phone.UsageNoteMode
 import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.MachineState
 import no.nyta.gjetrlive.core.TermAttention
@@ -44,7 +45,7 @@ data class StatusInput(
     val lastUp: Long?,
     /** The usage shelf's view (design 10), and when the notification shows it. */
     val usage: UsageView = UsageView.EMPTY,
-    val usageChoice: UsageNoteChoice = UsageNoteChoice.DEFAULT,
+    val usageChoice: UsageNoteMode = UsageNoteMode.ALWAYS,
 )
 
 object StatusModel {

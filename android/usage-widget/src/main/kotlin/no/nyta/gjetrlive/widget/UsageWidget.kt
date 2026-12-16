@@ -5,6 +5,7 @@
 package no.nyta.gjetrlive.widget
 
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
@@ -74,6 +75,9 @@ private fun follow(shelf: UsageShelf, first: UsageView): UsageView {
     return view
 }
 
+/** The action a tap sends to the app's launcher activity: open the usage page (the app's `ACTION_OPEN_USAGE`). */
+const val OPEN_USAGE = "no.nyta.gjetrlive.OPEN_USAGE"
+
 /** The widget's picture of [view] with [setup], at the size Glance draws it at. */
 @RequiresApi(Build.VERSION_CODES.S)
 @Composable
@@ -83,8 +87,8 @@ fun UsageWidgetContent(view: UsageView, setup: WidgetSetup) {
     val scale = context.resources.configuration.fontScale
     val fit = fit(setup, size.width.value, size.height.value, scale, view)
     val d = Draw(context, fit, scale, old = view.age == UsageAge.OLD)
-    // A tap opens the app. It has no usage page yet to open on.
-    val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
+    // A tap opens the app on its usage page: the launcher activity, asked by action (OPEN_USAGE).
+    val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { Intent(it).setAction(OPEN_USAGE) }
     val frame = GlanceModifier.fillMaxSize().appWidgetBackground()
         .cornerRadius(android.R.dimen.system_app_widget_background_radius)
         .background(ink(R.color.usage_surface))

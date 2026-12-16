@@ -32,6 +32,8 @@ sealed interface UiRequest {
     data class OpenCall(override val n: Long) : UiRequest
     data class OpenTerm(val addr: String, val lineId: String?, override val n: Long) : UiRequest
     data class DialLine(val lineId: String, override val n: Long) : UiRequest
+    /** The usage widget's tap (design 10): the usage page. */
+    data class OpenUsage(override val n: Long) : UiRequest
 }
 
 class MainActivity : ComponentActivity() {
@@ -41,6 +43,8 @@ class MainActivity : ComponentActivity() {
         private const val ACTION_ASSIST = "no.nyta.gjetrlive.ASSIST"
         private const val ACTION_OPEN_TERM = "no.nyta.gjetrlive.OPEN_TERM"
         private const val ACTION_DIAL_LINE = "no.nyta.gjetrlive.DIAL_LINE"
+        /** What the usage widget's tap sends (the widget module's `OPEN_USAGE`, the same string). */
+        private const val ACTION_OPEN_USAGE = "no.nyta.gjetrlive.OPEN_USAGE"
         private const val EXTRA_LINE = "line"
         private const val EXTRA_ADDR = "addr"
 
@@ -114,6 +118,7 @@ class MainActivity : ComponentActivity() {
             ACTION_OPEN_LINE -> intent.getStringExtra(EXTRA_LINE)?.let { UiRequest.OpenLine(it, n) }
             ACTION_OPEN_TERM -> intent.getStringExtra(EXTRA_ADDR)?.let { UiRequest.OpenTerm(it, intent.getStringExtra(EXTRA_LINE), n) }
             ACTION_DIAL_LINE -> intent.getStringExtra(EXTRA_LINE)?.let { UiRequest.DialLine(it, n) }
+            ACTION_OPEN_USAGE -> UiRequest.OpenUsage(n)
             else -> null
         } ?: return
     }

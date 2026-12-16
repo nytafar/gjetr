@@ -43,7 +43,6 @@ import no.nyta.gjetrlive.phone.notify.StatusInput
 import no.nyta.gjetrlive.phone.notify.StatusModel
 import no.nyta.gjetrlive.phone.notify.StatusState
 import no.nyta.gjetrlive.phone.notify.StatusView
-import no.nyta.gjetrlive.phone.notify.usageNoteChoice
 
 class ConnectionService : LifecycleService() {
     companion object {
@@ -186,7 +185,7 @@ class ConnectionService : LifecycleService() {
                 now = System.currentTimeMillis(),
                 lastUp = g.lastUp.value,
                 usage = usageShelf(this).view.value,
-                usageChoice = usageNoteChoice(this),
+                usageChoice = g.settings.ui.value.usageNote,
             ),
         ) { DateFormat.getTimeFormat(this).format(java.util.Date(it)) }
     }

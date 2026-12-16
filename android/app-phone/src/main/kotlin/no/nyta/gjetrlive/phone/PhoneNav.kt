@@ -165,6 +165,15 @@ private fun Main(client: CallClient, requests: StateFlow<UiRequest?>, consumed: 
     fun openSettings() = nav.navigate(Screens.SETTINGS) { launchSingleTop = true }
     fun openHost() = nav.navigate(Screens.HOST) { launchSingleTop = true }
     fun openUsage() = nav.navigate(Screens.USAGE) { launchSingleTop = true }
+    // The usage widget's tap: the usage page, whatever screen is up.
+    LaunchedEffect(requests) {
+        requests.collect { r ->
+            if (r is UiRequest.OpenUsage) {
+                consumed(r)
+                openUsage()
+            }
+        }
+    }
 
     NavHost(nav, startDestination = Screens.MAIN, modifier = Modifier.fillMaxSize()) {
         composable(Screens.MAIN) {
