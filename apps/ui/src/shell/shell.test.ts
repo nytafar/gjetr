@@ -78,7 +78,6 @@ describe('shell bridge', () => {
 		expect(setMessage('machine', 'all')).toEqual(fixture('page.set.machine'));
 		expect(setMessage('notify', 'off')).toEqual(fixture('page.set.notify'));
 		expect(setMessage('scale', '115')).toEqual(fixture('page.set.scale'));
-		expect(setMessage('viewEngine', 'web')).toEqual(fixture('page.set.view-engine'));
 		expect(setMessage('background', 'on')).toEqual(fixture('page.set.background'));
 		expect(setMessage('lock', 'hide')).toEqual(fixture('page.set.lock'));
 		expect(setMessage('lock', 'some')).toBeNull();

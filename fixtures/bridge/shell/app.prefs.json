@@ -23,7 +23,6 @@
   "usageDetail": "auto",
   "usageWhich": "use",
   "notify": false,
-  "viewEngine": "web",
   "version": "0.3.0-alpha.8",
   "permission": true,
   "question": true,

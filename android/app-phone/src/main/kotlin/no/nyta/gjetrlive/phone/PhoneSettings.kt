@@ -153,8 +153,6 @@ class PhoneSettings(context: Context) {
             setMachine(value)
             true
         }
-        // The native view is the plugin's in a WebView and nothing else; a page that still sends the old choice is told so.
-        "viewEngine" -> value == "web"
         "notify" -> value?.toBooleanStrictOrNull()?.let { setBell(it); true } ?: false
         in NotifyPrefs.NAMES -> value != null && setNotify(name, value)
         else -> value != null && setUi(name, value)

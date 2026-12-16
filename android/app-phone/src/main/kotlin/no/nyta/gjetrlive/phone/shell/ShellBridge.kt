@@ -221,7 +221,6 @@ object ShellCodec {
         val muted = muteUntil?.takeIf { it > now }
         put("notify", !AlertGate.silenced(ui.notifications, muted, now))
         // The pages' settings still read this; the native view is the plugin's in a WebView and nothing else.
-        put("viewEngine", "web")
         put("version", version)
         for ((name, value) in notify.wires()) {
             if (name == "lock") put(name, value) else put(name, value.toBooleanStrict())

@@ -93,9 +93,8 @@ function liveTail(notify) {
 			'preview',
 			'Preview',
 			'flask-conical',
-			'Interface, native view engine',
-			item('Interface', 'The new frame, panels and settings, or the released one', seg('interface', [['new', 'New (preview)'], ['classic', 'Classic']], prefs.interface), ' data-stack') +
-				item('Native view engine', 'An agent’s native view: the plugin’s in a web view, or the app’s own', seg('viewEngine', [['web', 'Web (preview)'], ['classic', 'Classic']], prefs.viewEngine), ' data-stack'),
+			'Interface',
+			item('Interface', 'The new frame, panels and settings, or the released one', seg('interface', [['new', 'New (preview)'], ['classic', 'Classic']], prefs.interface), ' data-stack'),
 		),
 		tier('connection', 'Connection', 'link', host, goRow('Host', 'Pairing, approvals, parking, the Claude hook, the watch, the assistant gesture, the terminal engine', host) + goRow('Voice', '', cos ? cos.name : 'No Chief of Staff') + link('About', '', esc(prefs.version))),
 	];

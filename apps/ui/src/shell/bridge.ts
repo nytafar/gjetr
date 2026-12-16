@@ -190,7 +190,6 @@ export interface PrefsMessage {
 	usageWhich: 'use' | 'all';
 	/** Whether notifications are sent now: the bell is on and no mute runs. Setting it on also ends a mute. */
 	notify: boolean;
-	viewEngine: 'web' | 'classic';
 	version: string;
 	// What is sent (F3b), by the names of the gallery's notification settings.
 	permission: boolean;

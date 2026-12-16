@@ -160,7 +160,6 @@ class ShellBridgeTest {
         assertEquals(ShellMessage.Set("machine", null), ShellCodec.decode(fixture("page.set.machine")))
         assertEquals(ShellMessage.Set("notify", "false"), ShellCodec.decode(fixture("page.set.notify")))
         assertEquals(ShellMessage.Set("scale", "115"), ShellCodec.decode(fixture("page.set.scale")))
-        assertEquals(ShellMessage.Set("viewEngine", "web"), ShellCodec.decode(fixture("page.set.view-engine")))
         assertEquals(ShellMessage.Go(ShellGo.SETTINGS), ShellCodec.decode(fixture("page.go")))
         assertEquals(ShellMessage.Go(ShellGo.ANDROID_NOTIFICATIONS), ShellCodec.decode(fixture("page.go.android-notifications")))
         assertEquals(ShellMessage.Go(ShellGo.BATTERY), ShellCodec.decode(fixture("page.go.battery")))
