@@ -22,7 +22,7 @@ describe('cos init', () => {
 		const r = writeHarness({ folder, name: 'Robin', language: 'nb', cos: { ...DEFAULT_CONFIG.cos, serviceTier: 'priority' }, stateFile });
 		expect(r.written).toEqual(['.agents/skills/hc/SKILL.md', '.codex/config.toml', 'AGENTS.md', 'voice.md']);
 		const voice = readFileSync(join(folder, 'voice.md'), 'utf8');
-		expect(voice).toContain('Your name is Robin.');
+		expect(voice).toContain('You are Robin, not ChatGPT.');
 		expect(voice).toContain('Speak Norwegian Bokmål');
 		expect(voice).not.toContain('{{');
 		const config = readFileSync(join(folder, '.codex/config.toml'), 'utf8');
@@ -54,7 +54,7 @@ describe('cos init', () => {
 		expect(renderTemplate('model = "{{model}}"\neffort = "x"\n{{service_tier}}\n', { model: '', service_tier: '' })).toBe('effort = "x"\n');
 		const dir = tmp();
 		writeHarness({ folder: join(dir, 'c'), language: 'en', cos: DEFAULT_CONFIG.cos, stateFile: join(dir, 's.json') });
-		expect(readFileSync(join(dir, 'c', 'voice.md'), 'utf8')).toMatch(/^Your name is Gjetr\./);
+		expect(readFileSync(join(dir, 'c', 'voice.md'), 'utf8')).toMatch(/^You are Gjetr, not ChatGPT\./);
 	});
 
 	it('trusts the folder through Codex\'s own config write', async () => {
