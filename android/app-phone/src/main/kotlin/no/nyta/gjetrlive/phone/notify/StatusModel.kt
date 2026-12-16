@@ -57,7 +57,9 @@ object StatusModel {
         val usage = NoteUsageModel.of(i.usage, i.usageChoice, linkUp = i.link == LinkState.UP) ?: return v
         // Usage takes the folded row, so what waits moves up into the head (connected says it already).
         val needs = counts(i.workspace)
-        val header = if (needs.needs > 0 && (v.state == StatusState.MUTED || v.state == StatusState.OFF)) "${v.header} · ${needs.needsText()}" else v.header
+        val waits = if (needs.needs > 0 && (v.state == StatusState.MUTED || v.state == StatusState.OFF)) "${v.header} · ${needs.needsText()}" else v.header
+        // An old picture, or no link: when it was read.
+        val header = if (usage.old && usage.readAt != null) "$waits · read ${usage.readAt}" else waits
         return v.copy(usage = usage, header = header)
     }
 

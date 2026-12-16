@@ -134,6 +134,28 @@ class UsageFitTest {
     }
 
     @Test
+    fun `accounts side by side are not dropped when that gains no height`() {
+        // One row high at a large font: three across do not fit, but neither would two; all three stay.
+        val f = fitAt(Cells(4, 1), scale = 1.3f)
+        assertEquals(3, f.accounts.size)
+        assertEquals(false, f.fits)
+        // Five in two lines: the second line goes as a whole, so three across are left.
+        val all = fitAt(Cells(4, 1), WidgetSetup(which = Which.ALL))
+        assertEquals(3, all.accounts.size)
+        assertTrue(all.fits)
+    }
+
+    @Test
+    fun `no layout is given more accounts than it can draw`() {
+        val many = UsageSamples.LIVE.copy(accounts = (UsageSamples.LIVE.accounts + UsageSamples.TROUBLE.accounts).mapIndexed { i, a -> a.copy(id = "x$i") })
+        for (layout in WidgetLayout.entries) for (s in STEPS) {
+            val f = fit(WidgetSetup(layout = layout, which = Which.ALL, detail = Detail.SPARSE, density = Density.TIGHT), s.widthDp, s.heightDp * 3, 0.5f, many)
+            assertTrue("$layout ${s.cells}: ${f.accounts.size}", f.accounts.size <= most(f.layout, f.cells))
+            assertEquals(10, f.of)
+        }
+    }
+
+    @Test
     fun `nothing to show is drawn as a line and fits`() {
         val f = fitAt(Cells(4, 2), view = UsageView.EMPTY)
         assertTrue(f.fits)

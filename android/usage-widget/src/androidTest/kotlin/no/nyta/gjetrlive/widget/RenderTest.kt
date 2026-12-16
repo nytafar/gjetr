@@ -39,9 +39,9 @@ class RenderTest {
         Cells(4, 2) to (331 to 157), Cells(4, 3) to (331 to 252), Cells(4, 4) to (331 to 348),
     )
 
-    private fun themed(base: Context, scale: Float): Context {
+    private fun themed(base: Context, scale: Float, night: Boolean): Context {
         val c = Configuration(base.resources.configuration)
-        c.uiMode = (c.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES
+        c.uiMode = (c.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or (if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO)
         c.fontScale = scale
         return base.createConfigurationContext(c)
     }
@@ -54,7 +54,7 @@ class RenderTest {
         val out = File(base.getExternalFilesDir(null), "shots").apply { deleteRecursively(); mkdirs() }
         val log = StringBuilder()
         val problems = StringBuilder()
-        data class Job(val name: String, val scene: String, val setup: WidgetSetup, val step: Step, val scale: Float = 1f)
+        data class Job(val name: String, val scene: String, val setup: WidgetSetup, val step: Step, val scale: Float = 1f, val night: Boolean = true)
         val jobs = buildList {
             for (s in STEPS) for (l in WidgetLayout.entries) for (m in Meter.entries) {
                 add(Job("live-${l.id}-${m.id}", "live", WidgetSetup(layout = l, meter = m), s))
@@ -67,13 +67,14 @@ class RenderTest {
                 add(Job("live-auto-bar-all", "live", WidgetSetup(which = Which.ALL), s))
                 add(Job("live-auto-pips-sparse", "live", WidgetSetup(meter = Meter.PIPS, detail = Detail.SPARSE), s))
                 add(Job("live-auto-bar-font130", "live", WidgetSetup(), s, 1.3f))
+                add(Job("trouble-auto-bar-day", "trouble", WidgetSetup(), s, night = false))
             }
         }
         for (j in jobs) {
             val c = j.step.cells
             val name = "${c.cols}x${c.rows}-${j.name}"
             try {
-                val ctx = themed(base, j.scale)
+                val ctx = themed(base, j.scale, j.night)
                 val state = mutablePreferencesOf().also { writeSetup(it, j.setup) }
                 val view = UsageSamples.ALL.getValue(j.scene)
                 val rv = UsageWidget(view).compose(ctx, size = DpSize(j.step.widthDp.dp, j.step.heightDp.dp), state = state)
@@ -105,6 +106,23 @@ class RenderTest {
         File(out, "log.txt").writeText(log.toString())
         File(out, "problems.txt").writeText(problems.toString())
         File(out, "calib.txt").writeText(calib.entries.joinToString("\n") { "${it.key}: ${it.value.joinToString(" ")}" })
+    }
+
+    /** What the launcher is sent for every step at once (segments, every account), against the binder's 1 MB. */
+    @OptIn(ExperimentalGlanceApi::class)
+    @Test
+    fun payload() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val out = File(ctx.getExternalFilesDir(null), "payload").apply { mkdirs() }
+        val state = mutablePreferencesOf().also { writeSetup(it, WidgetSetup(meter = Meter.PIPS, which = Which.ALL)) }
+        val rv = UsageWidget(UsageSamples.TROUBLE).compose(ctx, state = state)
+        val p = android.os.Parcel.obtain()
+        try {
+            rv.writeToParcel(p, 0)
+            File(out, "payload.txt").writeText("every step, segments, all accounts: ${p.dataSize()} bytes\n")
+        } finally {
+            p.recycle()
+        }
     }
 
     /** A view outside its parent (clipped), or a text cut short. */

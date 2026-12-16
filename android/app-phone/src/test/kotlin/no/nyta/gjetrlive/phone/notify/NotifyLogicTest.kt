@@ -296,6 +296,9 @@ class NotifyLogicTest {
         assertEquals("Notifications off · 4 need you", withUsage(false, null).header)
         assertEquals("Connected · 4 need you", withUsage(true, null).header)
         assertEquals("Muted until 14:20", status(muteUntil = 5_000).header)
+        // The last picture with no link says when it was read.
+        val down = StatusModel.of(StatusInput(LinkState.DOWN, "xl", busy, true, false, true, null, now = 1_000, lastUp = 500, usage = usage)) { "14:20" }
+        assertEquals("Reconnecting… · read 13:01", down.header)
     }
 
     @Test

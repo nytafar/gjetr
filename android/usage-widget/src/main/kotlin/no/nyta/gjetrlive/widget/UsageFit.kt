@@ -50,6 +50,13 @@ fun headHeight(c: Cells, t: Tokens, type: Type): Float = if (c.rows == 1) 0f els
 /** How many accounts a row of the across layouts (minimal wide, columns) holds. */
 const val ACROSS = 3
 
+/** The most accounts [layout] draws at all: a Glance Row or Column holds ten children. */
+fun most(layout: WidgetLayout, c: Cells): Int = when (layout) {
+    WidgetLayout.MINIMAL -> if (c.narrow) 5 else ACROSS * 3
+    WidgetLayout.COLUMNS -> ACROSS * 2
+    else -> 5
+}
+
 /** The largest ring in minimal across: a third of the width leaves the label no room beside a larger one. */
 const val MINIMAL_RING = 40f
 
@@ -162,10 +169,22 @@ fun fit(setup: WidgetSetup, widthDp: Float, heightDp: Float, fontScale: Float, v
     var left = ordered(layout, all)
     val tries = tries(setup)
     fun settle(accounts: List<AccountView>) = tries.firstOrNull { (d, detail) -> fits(layout, c, heightDp, d, detail, setup.meter, type, accounts) }
+    fun dropOne(accounts: List<AccountView>): List<AccountView> {
+        val drop = accounts.lastOrNull(::calm) ?: accounts.last()
+        return accounts.filter { it !== drop }
+    }
+    // More than the layout can draw at all go first, the same way.
+    while (left.size > most(layout, c)) left = dropOne(left)
     var got = settle(left)
+    val (lastDensity, lastDetail) = tries.last()
+    fun least(accounts: List<AccountView>) = bodyHeight(layout, c, Tokens.of(c, lastDensity), lastDetail, setup.meter, type, accounts)
     while (got == null && left.size > 1) {
-        val drop = left.lastOrNull(::calm) ?: left.last()
-        left = left.filter { it !== drop }
+        // Accounts side by side only take less height when a whole line goes: drop as many as that takes, and
+        // none when even one left would gain nothing.
+        var fewer = dropOne(left)
+        while (fewer.size > 1 && least(fewer) >= least(left)) fewer = dropOne(fewer)
+        if (least(fewer) >= least(left)) break
+        left = fewer
         got = settle(left)
     }
     val (density, detail) = got ?: tries.last()
