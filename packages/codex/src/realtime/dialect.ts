@@ -6,8 +6,16 @@
 // adapter reads only `transcript/*` and ignores `item/*`. Otherwise every line would be doubled.
 import type { VoiceEvent, VoiceOpenRequest } from '@gjetr-live/engine';
 
-/** Params for thread/realtime/start in the mediated topology. */
+/**
+ * Params for thread/realtime/start in the mediated topology.
+ *
+ * The voice instructions go first in `initialItems`, as a developer entry: Codex 0.178 ignores
+ * `prompt` (and `experimental_realtime_ws_backend_prompt`), and a voice started with only `prompt`
+ * answers as ChatGPT in whatever language it last heard (research/codex-session-voice-probe.md §6, §8).
+ * `prompt` still carries the same text, so a Codex that honours it again gets the same instructions.
+ */
 export function encodeStart(threadId: string, req: VoiceOpenRequest): Record<string, unknown> {
+	const items = [...(req.instructions ? [{ role: 'developer', text: req.instructions }] : []), ...req.seed.map((s) => ({ role: s.role, text: s.text }))];
 	return {
 		threadId,
 		version: 'v3',
@@ -15,7 +23,7 @@ export function encodeStart(threadId: string, req: VoiceOpenRequest): Record<str
 		transport: { type: 'webrtc', sdp: req.media.sdp },
 		prompt: req.instructions,
 		includeStartupContext: false,
-		...(req.seed.length > 0 ? { initialItems: req.seed.map((s) => ({ role: s.role, text: s.text })) } : {}),
+		...(items.length > 0 ? { initialItems: items } : {}),
 		clientManagedHandoffs: true,
 		delegationAckFiller: false,
 		realtimeStartInstructions: 'Do no work. Reply only: [FINAL]',
