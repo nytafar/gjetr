@@ -10,6 +10,12 @@ import type { Cut3, Entry3, Turn3 } from '@gjetr-live/protocol/v3';
 
 /** What one turn may hold before its long strings are cut harder (bytes of JSON). */
 export const TURN_SOFT_BYTES = 384 * 1024;
+/** What one turn may hold at all: past it, its oldest entries go (bytes of JSON). */
+export const TURN_HARD_BYTES = 1024 * 1024;
+/** The most entries a turn carries: the newest; the count of the rest is the turn's cut at `entries`. */
+export const MAX_ENTRIES = 400;
+/** A value of a call's input that is not a string, past this as JSON, goes as its JSON cut. */
+const INPUT_VALUE_BYTES = 8 * 1024;
 const HARD = { text: 2000, bytes: 2048 };
 
 type Limits = { text: number; bytes: number; report: number };
@@ -59,7 +65,13 @@ function entry3(e: TurnEntry, key: string, l: Limits): Entry3 {
 			break;
 		case 'tool': {
 			const input: Record<string, unknown> = {};
-			for (const [k, v] of Object.entries(e.input)) input[k] = typeof v === 'string' ? c.text(v, l.text, ['input', k]) : v;
+			for (const [k, v] of Object.entries(e.input)) {
+				if (typeof v === 'string') input[k] = c.text(v, l.text, ['input', k]);
+				else {
+					const json = JSON.stringify(v) ?? '';
+					input[k] = json.length > INPUT_VALUE_BYTES ? c.text(json, INPUT_VALUE_BYTES, ['input', k]) : v;
+				}
+			}
 			out = {
 				...e,
 				input,
@@ -103,7 +115,7 @@ export interface Turn3Options {
 
 export function turn3(t: PluginTurn, o: Turn3Options, limits: Limits = NORMAL): Turn3 {
 	const seen = new Map<string, number>();
-	const entries = t.entries.map((e, i) => {
+	const all = t.entries.map((e, i) => {
 		let key = baseKey(e, i);
 		const n = seen.get(key) ?? 0;
 		seen.set(key, n + 1);
@@ -111,6 +123,8 @@ export function turn3(t: PluginTurn, o: Turn3Options, limits: Limits = NORMAL): 
 		return entry3(e, key, limits);
 	});
 	const c = new Cutter();
+	// Keys are made over every entry first, so an entry keeps its key when older ones stop being carried.
+	let entries = all.length > MAX_ENTRIES ? all.slice(all.length - MAX_ENTRIES) : all;
 	const { entries: _e, prompt, diff, ...head } = t;
 	const out: Turn3 = {
 		...head,
@@ -123,6 +137,13 @@ export function turn3(t: PluginTurn, o: Turn3Options, limits: Limits = NORMAL): 
 		entries,
 	};
 	if (limits === NORMAL && JSON.stringify(out).length > TURN_SOFT_BYTES) return turn3(t, o, TIGHT);
+	// Cut hard and still too big: the oldest entries go, a quarter at a time.
+	while (JSON.stringify(out).length > TURN_HARD_BYTES && entries.length > 1) {
+		entries = entries.slice(Math.ceil(entries.length / 4));
+		out.entries = entries;
+	}
+	const dropped = all.length - entries.length;
+	if (dropped > 0) out.cuts = [...(out.cuts ?? []), { path: ['entries'], omitted: dropped }];
 	return out;
 }
 

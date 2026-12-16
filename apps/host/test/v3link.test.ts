@@ -200,7 +200,10 @@ describe('protocol 3 on the host', () => {
 		expect([echoed.streamId, echoed.termKind]).toEqual([1, 0]);
 		c.send({ t: 'term.watch' }, { addr: 't3', on: true });
 		const info = await c.find((g) => g.header.t === 'term.info');
-		expect(info.body).toMatchObject({ addr: 't3', live: true });
+		expect(info.body).toMatchObject({ addr: 't3', live: true, cols: expect.any(Number), rows: expect.any(Number) });
+		// A shell's reqId in the pages' namespace is refused, not taken for a page's request.
+		c.send({ t: 'term.attach' }, { reqId: '~p:x', addr: 't3', cols: 52, rows: 30, observe: false });
+		expect((await c.find((g) => g.header.t === 'error')).body).toMatchObject({ code: 'bad-message' });
 		c.send({ t: 'ping' }, { n: 1 });
 		expect((await c.find((g) => g.header.t === 'pong')).body).toEqual({ n: 1 });
 		c.ws.close();

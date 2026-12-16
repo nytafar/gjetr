@@ -58,6 +58,12 @@ interface WorkspaceCopy {
 	content: { machines: Machine[]; spaces: Space[]; terms: Term[] } & Record<string, unknown>;
 }
 
+/**
+ * A page's `rid` as the reqId v1's handlers answer: its own namespace, so a shell's reqId (a terminal
+ * attach) can never be taken for a page's request. A shell reqId that starts with it is refused.
+ */
+const RID = '~p:';
+
 const CLOSE_FOR: Record<string, number> = { replaced: CLOSE.replaced, 'shutting-down': CLOSE.shuttingDown, 'no-common-protocol': CLOSE.protocolError };
 
 export function serveLink3(link: ServerLink3, d: Link3Deps): void {
@@ -95,10 +101,11 @@ export function serveLink3(link: ServerLink3, d: Link3Deps): void {
 		if (t === 'welcome') return welcome(rest);
 		if (t === 'workspace' || t === 'workspace.patch') return workspace(t, rest);
 		const reqId = rest.reqId;
-		if (typeof reqId === 'string' && pageRids.delete(reqId)) {
+		if (typeof reqId === 'string' && reqId.startsWith(RID) && pageRids.delete(reqId.slice(RID.length))) {
+			const rid = reqId.slice(RID.length);
 			const { reqId: _r, ...answer } = rest;
-			if (t === 'error') return send({ t: 'rep', rid: reqId, code: String(rest.code ?? 'error').slice(0, 60) }, { message: String(rest.message ?? '') });
-			return send({ t: 'rep', rid: reqId }, t === 'ack' ? {} : answer);
+			if (t === 'error') return send({ t: 'rep', rid, code: String(rest.code ?? 'error').slice(0, 60) }, { message: String(rest.message ?? '') });
+			return send({ t: 'rep', rid }, t === 'ack' ? {} : answer);
 		}
 		send({ t }, Object.keys(rest).length ? rest : undefined);
 	}
@@ -121,7 +128,8 @@ export function serveLink3(link: ServerLink3, d: Link3Deps): void {
 						if (!subs.delete(sub)) return;
 						send({ t: 'sub.end', sub, code }, message ? { message } : undefined);
 					},
-					rep(rid, body, code) {
+					rep(reqId, body, code) {
+						const rid = reqId.startsWith(RID) ? reqId.slice(RID.length) : reqId;
 						pageRids.delete(rid);
 						send({ t: 'rep', rid, ...(code ? { code } : {}) }, body);
 					},
@@ -187,6 +195,7 @@ export function serveLink3(link: ServerLink3, d: Link3Deps): void {
 				...(k?.where ? { where: k.where.slice(0, 300) } : {}),
 				...(k?.agent ? { agent: k.agent } : {}),
 				attention: t?.attention ?? 'idle',
+				...(k?.size && k.size.cols > 0 && k.size.rows > 0 ? { cols: k.size.cols, rows: k.size.rows } : {}),
 			};
 			const json = JSON.stringify(info);
 			if (json === w.json) continue;
@@ -235,7 +244,7 @@ export function serveLink3(link: ServerLink3, d: Link3Deps): void {
 		if (FEATURE_MESSAGES.has(m.t)) {
 			if (fs) return fs.message(m as FeatureMessage);
 			const reqId = 'reqId' in m ? (m.reqId as string) : undefined;
-			if (reqId && pageRids.delete(reqId)) return send({ t: 'rep', rid: reqId, code: 'feature-off' }, { message: `${m.t} is not served here` });
+			if (reqId?.startsWith(RID) && pageRids.delete(reqId.slice(RID.length))) return send({ t: 'rep', rid: reqId.slice(RID.length), code: 'feature-off' }, { message: `${m.t} is not served here` });
 			return error('feature-off', `${m.t} is not served here`);
 		}
 		core.deliver(m);
@@ -269,7 +278,7 @@ export function serveLink3(link: ServerLink3, d: Link3Deps): void {
 					if (typeof rid !== 'string' || !rid) return error('bad-message', 'a req without its rid');
 					const p = PageRequest.safeParse(bodyJson(raw));
 					if (!p.success) return send({ t: 'rep', rid, code: 'bad-message' }, { message: 'Not a request this host knows.' });
-					const m = v1(p.data.t, { ...p.data, reqId: rid });
+					const m = v1(p.data.t, { ...p.data, reqId: `${RID}${rid}` });
 					if (!m) return send({ t: 'rep', rid, code: 'bad-message' }, { message: 'Not a request this host knows.' });
 					pageRids.add(rid);
 					return route(m);
@@ -283,7 +292,9 @@ export function serveLink3(link: ServerLink3, d: Link3Deps): void {
 				}
 			}
 			if (!(t in SHELL_FROM_CLIENT)) return error('bad-message', `${t} is not a message a shell sends`);
-			const m = v1(t, bodyJson(raw));
+			const body = bodyJson(raw) as { reqId?: unknown } | undefined;
+			if (typeof body?.reqId === 'string' && body.reqId.startsWith(RID)) return error('bad-message', `a shell's reqId may not start with ${RID}`);
+			const m = v1(t, body);
 			if (m) route(m);
 		} catch (e) {
 			error('bad-message', e instanceof ProtocolError ? e.message : `${t}: ${String(e)}`);

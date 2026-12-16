@@ -43,3 +43,22 @@ describe('turns3', () => {
 		expect(turns3(ts, { agent: 'codex', before: 0, promptImages: (id) => (id === 'u2' ? 2 : undefined) })[1]!.promptImages).toBe(2);
 	});
 });
+
+describe('turns3 caps', () => {
+	it('carries the newest entries of a turn with too many, keeping their keys, and says how many went', () => {
+		const entries = Array.from({ length: 450 }, (_, i) => tool(`c${i}`, 'ok') as never);
+		const t = turn3(turn('u1', entries), { n: 1, live: false });
+		expect(t.entries.length).toBe(400);
+		expect(t.entries[0]!.key).toBe('c:c50');
+		expect(t.cuts).toEqual([{ path: ['entries'], omitted: 50 }]);
+		Turn3.parse(t);
+	});
+
+	it('cuts a large value of a call\'s input that is not a string, as its JSON', () => {
+		const big = { kind: 'tool' as const, id: 'c1', name: 'Write', input: { edits: Array.from({ length: 2000 }, (_, i) => ({ old: `a${i}`, new: `b${i}` })) }, result: 'ok', status: 'done' as const, notification: null, report: null };
+		const t = turn3(turn('u1', [big as never]), { n: 1, live: false });
+		const e = t.entries[0]!;
+		expect(e.kind === 'tool' && typeof e.input.edits).toBe('string');
+		expect(e.cuts?.[0]?.path).toEqual(['input', 'edits']);
+	});
+});
