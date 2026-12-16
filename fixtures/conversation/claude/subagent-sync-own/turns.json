@@ -1,12 +1,26 @@
 {
-  "turns": [],
+  "turns": [
+    {
+      "id": "4bf10459-38f6-48c8-ba50-baa9b799a082",
+      "n": 1,
+      "prompt": {
+        "text": "Read the snapshots and sort them."
+      },
+      "items": [
+        {
+          "key": "text:msg_011CfQZhUtqfcb6M6oLhUYss",
+          "t": "text",
+          "md": "Scrubbed text 1."
+        }
+      ],
+      "live": true,
+      "startedAt": "2026-09-25T17:37:52.523Z"
+    }
+  ],
   "earlier": 0,
-  "removed": [],
   "facts": {},
   "raw": {
-    "sidechain:user": 1,
-    "sidechain:attachment": 10,
-    "sidechain:assistant": 1
+    "attachment": 10
   },
   "pending": null,
   "inAgent": []

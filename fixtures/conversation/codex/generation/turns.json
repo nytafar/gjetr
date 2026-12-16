@@ -352,7 +352,7 @@
       "asOf": "live"
     },
     "codexMode": {
-      "approvalPolicy": "on-request",
+      "approvalPolicy": "untrusted",
       "sandbox": "dangerFullAccess",
       "reviewer": "user"
     },

@@ -9,7 +9,7 @@
       },
       "items": [
         {
-          "key": "notice:235fd77b-61ea-40a5-99b4-a1517f4e23fc",
+          "key": "notice:notice0",
           "t": "notice",
           "text": "Invalid API key · Fix external API key",
           "tone": "warn",
@@ -24,28 +24,29 @@
     }
   ],
   "earlier": 0,
-  "removed": [
-    "6bd0ae1b-8e17-42fa-8e3a-5a21c6f48a82",
-    "586f872f-ea3b-469f-8fe2-f647b00fdedc"
-  ],
   "facts": {
-    "version": "2.1.304",
     "cwd": "/tmp/t32rec.aQb4cG/proj",
+    "version": "2.1.304",
     "model": {
       "value": "claude-sonnet-4-5",
       "asOf": "reply"
     },
-    "context": {
-      "used": 3
-    },
-    "branch": "HEAD",
     "mode": {
       "value": "default",
-      "asOf": "live"
+      "asOf": "prompt"
+    },
+    "context": {
+      "used": 3
     }
   },
   "raw": {
-    "atis-latch": 2
+    "atis-latch": 2,
+    "file-history-snapshot": 1,
+    "attachment": 10,
+    "last-prompt": 2,
+    "mode": 1,
+    "permission-mode": 1,
+    "system": 1
   },
   "pending": null,
   "inAgent": []

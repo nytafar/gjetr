@@ -60,7 +60,8 @@ export interface Facts {
 	cwd?: string;
 	branch?: string;
 	version?: string;
-	model?: { value: string; asOf: 'live' | 'reply' | 'prompt' | 'command' };
+	/** `label`: the source's own name for the model, when it has one beside the id. */
+	model?: { value: string; label?: string; asOf: 'live' | 'reply' | 'prompt' | 'command' };
 	effort?: { value: string; asOf: 'live' | 'reply' | 'prompt' | 'command' };
 	mode?: { value: string; asOf: 'live' | 'reply' | 'prompt' | 'command' };
 	/** Codex: the thread settings as the server said (approvalPolicy, sandbox, reviewer). */

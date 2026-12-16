@@ -85,13 +85,15 @@ function fakeServer(version = '0.174.0') {
 	};
 }
 
-async function setup(terms: unknown[], o: { file?: string[]; version?: string; readMs?: number; documents?: Record<string, string>; accounts?: SessionAccounts; queueDir?: string } = {}) {
+async function setup(terms: unknown[], o: { file?: string[]; version?: string; readMs?: number; documents?: Record<string, string>; accounts?: SessionAccounts; queueDir?: string; log?: (level: 'info' | 'warn', msg: string) => void } = {}) {
 	const clock = fakeClock(Date.parse('2026-12-12T12:00:00Z'));
 	const herdr = new HerdrState();
 	herdr.apply({ kind: 'snapshot', seq: 1, terminals: terms });
 	const server = fakeServer(o.version);
 	const sent: Array<Record<string, unknown>> = [];
 	const file = o.file ?? [];
+	/** Each transcript read: where it started and how many lines it answered. */
+	const reads: Array<{ offset: number; lines: number }> = [];
 	const request = async <T>(method: string, params?: Record<string, unknown>): Promise<T> => {
 		if (method === 'file.read') {
 			if (String(params?.path).endsWith('.md')) {
@@ -105,6 +107,7 @@ async function setup(terms: unknown[], o: { file?: string[]; version?: string; r
 			// As hc answers (herdr-core files.rs): an offset past the end is refused, not an empty read.
 			if (offset === 0 || (offset > file.length && offset > 1)) throw Object.assign(new Error(`offset ${offset}: the file has ${file.length} lines`), { kind: 'invalid_params' });
 			const lines = file.slice(offset - 1, offset - 1 + Number(params?.limit ?? 1e9));
+			reads.push({ offset, lines: lines.length });
 			return { text: lines.map((l) => `${l}\n`).join(''), first: offset, last: offset + lines.length - 1, lines: file.length } as T;
 		}
 		sent.push({ method, ...params });
@@ -118,6 +121,7 @@ async function setup(terms: unknown[], o: { file?: string[]; version?: string; r
 		settings: { get: () => ({ requireTap, parkAfterSec: 15 }), set: (v) => void (requireTap = v.requireTap ?? requireTap) },
 		...(o.accounts ? { accounts: o.accounts } : {}),
 		...(o.queueDir ? { queueDir: o.queueDir } : {}),
+		...(o.log ? { log: o.log, trace: true } : {}),
 	});
 	const step = async (ms = 200) => {
 		await micro();
@@ -159,9 +163,9 @@ async function setup(terms: unknown[], o: { file?: string[]; version?: string; r
 			}
 			return { rev, turns: [...turns.values()], pending: pending as { id: string; kind: string; decisions?: string[]; state?: string } | null, rows: rows as Array<{ promptId: string; state: string }> };
 		};
-		return { inbox, send, of, held, close: () => fs.close() };
+		return { inbox, send, of, held, fs, close: () => fs.close() };
 	};
-	return { clock, herdr, svc, server, sent, file, step, link, setTap: (v: boolean) => (requireTap = v) };
+	return { clock, herdr, svc, server, sent, file, reads, step, link, setTap: (v: boolean) => (requireTap = v) };
 }
 
 describe('SessionService: the account a session runs on (design 10)', () => {
@@ -591,7 +595,7 @@ describe('SessionService: Claude transcript', () => {
 		const phone = t.link('phone');
 		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
 		expect(phone.of('session.snapshot')).toEqual([]);
-		for (let i = 0; i < 20; i++) await t.step();
+		for (let i = 0; i < 35; i++) await t.step();
 		const snaps = phone.of('session.snapshot');
 		expect(snaps).toHaveLength(1);
 		expect(snaps[0]!.reqId).toBe('o1');
@@ -603,6 +607,57 @@ describe('SessionService: Claude transcript', () => {
 		await p.send({ t: 'session.close', sessionKey: 'claude:cs1' });
 		for (let i = 0; i < 20; i++) await u.step();
 		expect(p.of('session.snapshot')).toEqual([]);
+	});
+
+	// Tail first (plan samling 1.5): a long transcript opens on its newest turns in one read near the end,
+	// the turns before them not counted yet; the file is then read whole once, and the session is sent
+	// again with every turn counted and each turn under the id the whole file gives it.
+	it('opens a long transcript on its tail, then sends the whole session once', async () => {
+		const file: string[] = [];
+		const pad = 'x'.repeat(1500);
+		for (let i = 1; i <= 300; i++) file.push(userLine(`u${i}`, i > 1 ? `a${i - 1}` : null, `question ${i}`), replyLine(`a${i}`, `u${i}`, `m${i}`, `answer ${i} ${pad}`));
+		const logs: string[] = [];
+		// Every read takes a while, as over a connection: the tail is there long before the whole.
+		const t = await setup([claudeTerm(42, 42)], { file, readMs: 300, log: (_l, m) => logs.push(m) });
+		const phone = t.link('phone');
+		phone.fs.message({ v: 1, t: 'session.open', reqId: 'o1', addr: 't3' } as FeatureMessage);
+		for (let i = 0; i < 100 && phone.of('session.snapshot').length < 1; i++) await t.step(50);
+		const [tail] = phone.of('session.snapshot');
+		expect(tail!.reqId).toBe('o1');
+		expect(tail!.earlier).toBe('unknown');
+		expect(tail!.turns.at(-1)!.prompt?.text).toBe('question 300');
+		expect(tail!.turns.length).toBeLessThanOrEqual(20);
+		// Far fewer lines were asked for than the file has.
+		const asked = t.reads.reduce((n, r) => n + r.lines, 0);
+		expect(asked).toBeLessThan(400);
+
+		// Asking for earlier turns meanwhile waits for the whole read, and is answered from its ids.
+		const before = tail!.turns[0]!.id;
+		phone.fs.message({ v: 1, t: 'session.earlier', reqId: 'e1', sessionKey: tail!.sessionKey, before, turns: 5 } as FeatureMessage);
+		for (let i = 0; i < 20; i++) await t.step();
+		const snaps = phone.of('session.snapshot');
+		expect(snaps).toHaveLength(2);
+		const whole = snaps[1]!;
+		expect(whole.reqId).toBeUndefined();
+		expect(whole.sessionKey).toBe(tail!.sessionKey);
+		expect(whole.rev).toBe(tail!.rev + 1);
+		expect(whole.turns).toHaveLength(20);
+		expect(whole.turns.map((x) => x.n)).toEqual(Array.from({ length: 20 }, (_, i) => 281 + i));
+		expect(whole.turns.at(-1)!.id).toBe('u300');
+		expect(whole.earlier).toBe(280);
+		const page = phone.of('session.page')[0]!;
+		expect(phone.inbox.indexOf(page)).toBeGreaterThan(phone.inbox.indexOf(whole));
+		expect(page.reqId).toBe('e1');
+		expect(page.turns.at(-1)!.n).toBeLessThan(300);
+		expect(page.turns.every((x) => /^u\d+$/.test(x.id))).toBe(true);
+		// One line says how long the cold open took.
+		expect(logs.filter((l) => /^session\.open claude:cs1 .*tail \d+ ms, settle \d+ ms, \d+ bytes, 300 turns$/.test(l))).toHaveLength(1);
+		// The file grows: a patch on the new rev, no third snapshot.
+		file.push(userLine('u301', 'a300', 'question 301'));
+		t.herdr.apply({ kind: 'event', event: { type: 'status', terminal: 't3', data: { status: { app: 'claude-code', state: 'working' } } } as never });
+		for (let i = 0; i < 10; i++) await t.step();
+		expect(phone.of('session.snapshot')).toHaveLength(2);
+		expect(phone.held().turns.at(-1)!.prompt?.text).toBe('question 301');
 	});
 
 	it('refuses the session view on a stale label and a prompt now while Claude works', async () => {

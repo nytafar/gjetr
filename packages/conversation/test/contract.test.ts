@@ -11,8 +11,7 @@ import { Turn as TurnSchema, type Turn } from '../src/model.ts';
 import { applyTurnPatch, diffTurn } from '../src/patch.ts';
 import { project } from '../src/project.ts';
 import type { ConversationState } from '../src/state.ts';
-import { claudeLines, codexEvents, golden } from './golden.ts';
-import { readFileSync } from 'node:fs';
+import { claudeLines, codexEvents } from './golden.ts';
 
 const root = join(import.meta.dirname, '../../../fixtures/conversation');
 const cases = (agent: string) => (existsSync(join(root, agent)) ? readdirSync(join(root, agent)).filter((c) => existsSync(join(root, agent, c, 'turns.json'))) : []);
@@ -62,8 +61,8 @@ for (const subject of SUBJECTS) {
 				reducer.reduce(cold, input);
 				const coldTurns = project(cold, 'all');
 
-				it('matches its golden, and every turn is valid wire', () => {
-					expect(golden(subject.agent, dir)).toEqual(JSON.parse(readFileSync(join(dir, 'turns.json'), 'utf8')));
+				// The golden is the host's now (apps/host/test/conversation.test.ts): the plugin's reducers made it.
+				it('makes valid wire of every turn', () => {
 					for (const t of coldTurns) expect(() => TurnSchema.parse(t)).not.toThrow();
 				});
 

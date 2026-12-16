@@ -1,9 +1,10 @@
-// Writes fixtures/conversation/<agent>/<case>/turns.json: what our reducers make of each source,
+// Writes fixtures/conversation/<agent>/<case>/turns.json: what the host makes of each source (the plugin's
+// reducers, then the host's projection),
 // read once by a person, then held by the contract tests (packages/conversation/test).
 // Run: node scripts/write-conversation-goldens.ts
 import { readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { golden } from '../packages/conversation/test/golden.ts';
+import { golden } from '../apps/host/test/golden.ts';
 
 const root = join(import.meta.dirname, '../fixtures/conversation');
 let n = 0;

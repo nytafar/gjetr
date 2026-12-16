@@ -74,6 +74,35 @@ describe('items', () => {
 		expect(t).toMatchObject({ ts: '2026-12-14T00:00:00Z', endTs: '2026-12-14T00:00:02Z' });
 	});
 
+	it('carries how the turn ended, how long it worked and waited, and what the prompt was', () => {
+		const t = pluginTurn(
+			{
+				id: 't', n: 1, prompt: { text: 'Go', mode: 'plan', spoken: true }, live: false, outcome: 'completed',
+				startedAt: '2026-12-14T00:00:00Z', endedAt: '2026-12-14T00:01:00Z', workedMs: 40_000, waitedMs: 20_000,
+				items: [
+					{ key: 'n1', t: 'notice', text: 'Usage limit reached', tone: 'warn', at: '2026-12-14T00:00:30Z' },
+					{ key: 'n2', t: 'notice', text: 'Resumed', tone: 'info', at: '2026-12-14T00:00:31Z' },
+					{ key: 's1', t: 'steer', text: 'faster', spoken: true },
+					{ key: 'k1', t: 'compaction', md: null, trigger: 'auto', preTokens: 150_000, postTokens: 9000 },
+					{ key: 'g1', t: 'tools', state: 'settled', counts: { command: 1 }, failed: 0, calls: [call({ durationMs: 1234 })] },
+				],
+			},
+			'claude-code',
+		);
+		expect(t).toMatchObject({ endedTs: '2026-12-14T00:01:00Z', endTs: '2026-12-14T00:01:00Z', workedMs: 40_000, waitedMs: 20_000, promptFacts: { mode: 'plan', spoken: true } });
+		expect(t.entries).toMatchObject([
+			{ kind: 'notice', tone: 'warn' },
+			{ kind: 'notice', text: 'Resumed' },
+			{ kind: 'steer', spoken: true },
+			{ kind: 'compaction', trigger: 'auto', preTokens: 150_000, postTokens: 9000 },
+			{ kind: 'tool', durationMs: 1234 },
+		]);
+		expect(t.entries[1]).not.toHaveProperty('tone');
+		// A turn with none of it says none of it.
+		const plain = turn([]);
+		for (const k of ['workedMs', 'waitedMs', 'promptFacts']) expect(plain).not.toHaveProperty(k);
+	});
+
 	it('makes a change a write or an edit of its path, or a Codex fileChange', () => {
 		const [edit] = turn([{ key: 'c', t: 'change', path: '/w/a.ts', op: 'edited', status: 'done' }]).entries as ToolEntry[];
 		expect(edit).toMatchObject({ name: 'Edit', input: { file_path: '/w/a.ts' }, result: '' });

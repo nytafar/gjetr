@@ -90,7 +90,7 @@ function host(o: { state?: string; dir?: string; sendFails?: () => Error | null 
 		return { inbox, send, open, queue, act, rows, reply, close: () => fs.close() };
 	};
 	const onDisk = () => JSON.parse(readFileSync(join(dir, QUEUE_FILE), 'utf8')) as { queues: Record<string, Array<{ promptId: string; text: string; sending: boolean }>> };
-	return { dir, clock, svc, typed, step, status, link, onDisk };
+	return { dir, clock, svc, typed, step, status, link, onDisk, file };
 }
 
 describe('the prompt queue on the host', () => {
@@ -195,6 +195,44 @@ describe('the prompt queue on the host', () => {
 		await phone.act('p1', 'retry');
 		expect(phone.reply('retry-p1')?.t).toBe('ack');
 		expect(h.typed.map((t) => t.text)).toEqual(['one']);
+	});
+
+	// The turn's prompt is the plugin's reading of it: without the image marker (finding reducer-comparison,
+	// C11), and Claude's own queue is matched on its exact words (C19). The row is matched on its words with
+	// markers and spacing aside, so it goes when the turn is there: once, and it does not come back.
+	it('takes a sent prompt\'s row away exactly once, when its turn appears', async () => {
+		const h = host();
+		const phone = h.link('phone');
+		await phone.open();
+		await phone.queue('p1', 'look at  [Image #1] this');
+		await h.status('idle');
+		expect(h.typed.map((t) => t.text)).toEqual(['look at  [Image #1] this']);
+		expect(phone.rows()).toMatchObject([{ promptId: 'p1', state: 'sent' }]);
+		// Claude takes it into its own queue, then starts the turn with it.
+		const op = (operation: string, content?: string) => JSON.stringify({ type: 'queue-operation', operation, ...(content ? { content } : {}), timestamp: '2026-12-12T12:00:01Z', sessionId: 'cs1' });
+		h.file.push(op('enqueue', 'look at [Image #1] this'));
+		await h.status('working');
+		await h.step();
+		expect(phone.rows().some((r) => r.promptId === 'p1')).toBe(true);
+		h.file.push(op('dequeue'), JSON.stringify({ type: 'user', uuid: 'u2', parentUuid: 'u1', origin: { kind: 'human' }, message: { role: 'user', content: [{ type: 'text', text: 'look at [Image #1] this' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } }] }, timestamp: '2026-12-12T12:00:02Z', sessionId: 'cs1' }));
+		await h.status('working');
+		await h.step();
+		h.file.push(JSON.stringify({ type: 'assistant', uuid: 'a2', parentUuid: 'u2', message: { id: 'm2', role: 'assistant', content: [{ type: 'text', text: 'seen' }] }, timestamp: '2026-12-12T12:00:03Z', sessionId: 'cs1' }));
+		await h.status('idle');
+		await h.step();
+		// Every frame's rows, in order: p1 is there, then it is not, and that is the only change.
+		const there: boolean[] = [];
+		let turns: string[] = [];
+		for (const m of phone.inbox) {
+			if (m.t === 'session.snapshot' || (m.t === 'session.patch' && m.rows)) there.push((m.rows ?? []).some((r) => r.promptId === 'p1'));
+			if (m.t === 'session.snapshot') turns = m.turns.map((t) => t.prompt?.text ?? '');
+			else if (m.t === 'session.patch') for (const t of m.turns ?? []) if ('full' in t && !turns.includes(t.full.prompt?.text ?? '')) turns.push(t.full.prompt?.text ?? '');
+		}
+		const changes = there.filter((v, i) => i > 0 && v !== there[i - 1]);
+		expect(there.at(-1)).toBe(false);
+		expect(changes).toEqual([true, false]);
+		expect(phone.rows()).toEqual([]);
+		expect(turns.at(-1)).toBe('look at  this');
 	});
 
 	it('brings queued prompts back after a restart, and sends them with no link', async () => {

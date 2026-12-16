@@ -10,6 +10,8 @@
     "./hc": { "types": "./dist/types/packages/hc.d.ts", "default": "./dist/hc.js" },
     "./queue": { "types": "./dist/types/packages/queue.d.ts", "default": "./dist/queue.js" },
     "./session": { "types": "./dist/types/packages/session.d.ts", "default": "./dist/session.js" },
+    "./codex-wire": { "types": "./dist/types/codex/wire.d.ts", "default": "./dist/codex-wire.js" },
+    "./codex-vocabulary": { "types": "./dist/types/agents/codex/vocabulary.d.ts", "default": "./dist/codex-vocabulary.js" },
     "./build": "./build.mjs"
   },
   "scripts": { "build": "node build.mjs" },

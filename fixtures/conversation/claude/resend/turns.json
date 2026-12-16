@@ -1,7 +1,7 @@
 {
   "turns": [
     {
-      "id": "nop:59a80205-5f6f-461b-8738-1c2e3f62ca7f",
+      "id": "msg_011CgmiNdScoYX5CgmKcnYWH",
       "n": 1,
       "prompt": null,
       "items": [
@@ -11,7 +11,7 @@
           "md": "The other session built the list."
         },
         {
-          "key": "notice:f0941b36-2a43-4b0d-ba3f-e9c32efc2194",
+          "key": "notice:notice2",
           "t": "notice",
           "text": "The issues are being filed.",
           "tone": "recap",
@@ -32,7 +32,7 @@
       },
       "items": [
         {
-          "key": "shell:3203531b-51ee-400e-b1d8-e4dc66840907",
+          "key": "shell:shell0",
           "t": "shell",
           "command": "./issues.sh",
           "stdout": "A #126 (exists)\nB #127 (exists)\n./issues.sh: line 461: native: command not found\nPARENT #153",
@@ -108,7 +108,7 @@
           "md": "All the issues now exist."
         },
         {
-          "key": "notice:82c3b48f-ac80-4f28-ae98-4cf8fce10cf4",
+          "key": "notice:notice10",
           "t": "notice",
           "text": "The issues exist; the native view work is next.",
           "tone": "recap",
@@ -153,12 +153,9 @@
     }
   ],
   "earlier": 0,
-  "removed": [
-    "57ad87a6-8036-4e8a-a145-99d1ac523a15"
-  ],
   "facts": {
-    "version": "2.1.318",
     "cwd": "/home/user/project",
+    "version": "2.1.318",
     "model": {
       "value": "claude-opus-5-5",
       "asOf": "reply"
@@ -168,7 +165,11 @@
       "asOf": "prompt"
     }
   },
-  "raw": {},
+  "raw": {
+    "system": 2,
+    "last-prompt": 2,
+    "attachment": 2
+  },
   "pending": {
     "callId": "toolu_01AN4gN1MqbZAZkgi7Q1EgDg",
     "name": "Bash",

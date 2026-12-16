@@ -1,11 +1,15 @@
 // The session modules' edges: the Claude hook installer (the plugin's exact script and entry), a
 // transcript that is replaced under the same path, and CoS's hc guard under "Require a tap".
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fakeClock } from '@gjetr-live/protocol';
+import { systemClock } from '../src/clock.ts';
+import { HerdrState } from '@gjetr-live/herdr';
+import { LocalTranscriptSource } from '@gjetr-live/plugin/transcripts-node';
+import { createTranscriptSources } from '../src/session/sources.ts';
 import { claudeHook, HOOK_SCRIPT, hookEntry, hookStatus, withHook } from '../src/session/hook.ts';
 import { cosHcWrapper, fileSettings } from '../src/session/settings.ts';
 import { TranscriptConversation } from '../src/session/transcript.ts';
@@ -84,65 +88,147 @@ describe('Claude session hook', () => {
 
 describe('TranscriptConversation', () => {
 	const line = (uuid: string, parent: string | null, text: string) => JSON.stringify({ type: 'user', uuid, parentUuid: parent, origin: { kind: 'human' }, message: { role: 'user', content: text } });
-	it('reads complete lines only, and starts over when the file is replaced', async () => {
+	const prompts = (c: TranscriptConversation) => c.state.turns.map((t) => t.prompt?.text);
+
+	/** A conversation on the plugin's hc source, over a fake `file.read` that answers as hc does. */
+	const overHc = (text: () => string, asked: number[] = []) => {
 		const clock = fakeClock(0);
-		let text = `${line('u1', null, 'one')}\n${line('u2', 'u1', 'two').slice(0, 20)}`;
-		const changes: string[] = [];
-		const request = async <T>(_m: string, p: Record<string, unknown>): Promise<T> => {
-			const all = text.split(/(?<=\n)/);
-			const from = Number(p.offset);
-			const got = all.slice(from - 1, from - 1 + Number(p.limit));
+		const request = async <T>(_m: string, p?: Record<string, unknown>): Promise<T> => {
+			const all = text().split(/(?<=\n)/);
+			const from = Number(p?.offset);
+			asked.push(from);
+			// As hc answers (herdr-core files.rs): an offset past the end is refused, not an empty read.
+			if (from === 0 || (from > all.length && from > 1)) throw Object.assign(new Error(`offset ${from}: the file has ${all.length} lines`), { kind: 'invalid_params' });
+			const got = all.slice(from - 1, from - 1 + Number(p?.limit ?? 1e9));
 			return { text: got.join(''), first: from, last: from + got.length - 1, lines: all.length } as T;
 		};
-		const c = new TranscriptConversation({ request: request as never, path: '/t.jsonl', machine: null, clock, changed: (x) => changes.push(x.type), working: () => false });
-		await micro();
-		expect(c.state.turns.map((t) => t.prompt?.text)).toEqual(['one']);
+		const sources = createTranscriptSources({ request, herdr: new HerdrState(), clock });
+		const changes: string[] = [];
+		const c = new TranscriptConversation({ source: sources.for(null), empty: () => sources.empty(null, '/t.jsonl'), path: '/t.jsonl', clock, changed: (x) => changes.push(x.type) });
+		const look = async () => {
+			c.poke();
+			await micro(60);
+			clock.advance(2000);
+			await micro(60);
+		};
+		return { c, changes, look, clock };
+	};
+
+	it('reads complete lines only, and starts over when the file is replaced', async () => {
+		let text = `${line('u1', null, 'one')}\n${line('u2', 'u1', 'two').slice(0, 20)}`;
+		const { c, changes, look } = overHc(() => text);
+		await look();
+		expect(prompts(c)).toEqual(['one']);
 		text = `${line('u1', null, 'one')}\n${line('u2', 'u1', 'two')}\n`;
-		c.read();
-		await micro();
-		expect(c.state.turns.map((t) => t.prompt?.text)).toEqual(['one', 'two']);
+		await look();
+		expect(prompts(c)).toEqual(['one', 'two']);
 		// Another file under the same path (fewer lines): the state starts over.
 		text = `${line('x1', null, 'fresh')}\n`;
-		c.read();
-		await micro(60);
-		expect(c.state.turns.map((t) => t.prompt?.text)).toEqual(['fresh']);
+		await look();
+		expect(prompts(c)).toEqual(['fresh']);
 		expect(changes.filter((x) => x === 'replaced')).toHaveLength(2);
 		c.close();
 	});
 
-	// hc's file.read refuses an offset past the end ("offset N: the file has N-1 lines"), so a read with
-	// nothing new must not ask for the line after the last one.
+	// hc's file.read refuses an offset past the end ("offset N: the file has N-1 lines"): a look at a file
+	// that has not grown is not a problem, and the file is not taken for another one.
 	it('reads a file that has not grown without a problem, and still sees a replaced one', async () => {
-		const clock = fakeClock(0);
 		let text = `${line('u1', null, 'one')}\n${line('u2', 'u1', 'two')}\n`;
 		const asked: number[] = [];
-		const request = async <T>(_m: string, p: Record<string, unknown>): Promise<T> => {
-			const all = text.split(/(?<=\n)/);
-			const from = Number(p.offset);
-			asked.push(from);
-			if (from === 0 || (from > all.length && from > 1)) throw Object.assign(new Error(`offset ${from}: the file has ${all.length} lines`), { kind: 'invalid_params' });
-			const got = all.slice(from - 1, from - 1 + Number(p.limit));
-			return { text: got.join(''), first: from, last: from + got.length - 1, lines: all.length } as T;
-		};
-		const changes: string[] = [];
-		const c = new TranscriptConversation({ request: request as never, path: '/t.jsonl', machine: null, clock, changed: (x) => changes.push(x.type), working: () => false });
-		await micro();
-		c.read();
-		await micro();
+		const { c, changes, look } = overHc(() => text, asked);
+		await look();
+		await look();
+		await look();
 		expect(c.problem).toBeNull();
-		expect(asked.every((n) => n <= 2)).toBe(true);
+		expect(prompts(c)).toEqual(['one', 'two']);
+		expect(changes.filter((x) => x === 'replaced')).toHaveLength(1);
 		text += `${line('u3', 'u2', 'three')}\n`;
-		c.read();
-		await micro();
+		await look();
 		expect(c.problem).toBeNull();
-		expect(c.state.turns.map((t) => t.prompt?.text)).toEqual(['one', 'two', 'three']);
+		expect(prompts(c)).toEqual(['one', 'two', 'three']);
+		// Grown, not replaced: it continued.
+		expect(changes.filter((x) => x === 'replaced')).toHaveLength(1);
 		// Same length, other lines: another file.
 		text = `${line('x1', null, 'a')}\n${line('x2', 'x1', 'b')}\n${line('x3', 'x2', 'c')}\n`;
-		c.read();
-		await micro(60);
-		expect(c.state.turns.map((t) => t.prompt?.text)).toEqual(['a', 'b', 'c']);
+		await look();
+		expect(prompts(c)).toEqual(['a', 'b', 'c']);
 		expect(c.problem).toBeNull();
 		c.close();
+	});
+
+	it('is loaded and empty before Claude has written its file', async () => {
+		const clock = fakeClock(0);
+		const request = async <T>(): Promise<T> => {
+			throw Object.assign(new Error('no such file'), { kind: 'not_found' });
+		};
+		const sources = createTranscriptSources({ request, herdr: new HerdrState(), clock });
+		const changes: string[] = [];
+		const c = new TranscriptConversation({ source: sources.for(null), empty: () => sources.empty(null, '/t.jsonl'), path: '/t.jsonl', clock, changed: (x) => changes.push(x.type) });
+		await micro(60);
+		expect(c.loaded).toBe(true);
+		expect(c.state.turns).toEqual([]);
+		expect(c.problem).toBeNull();
+		expect(changes).toEqual(['replaced']);
+		c.close();
+	});
+
+	it('says why while its machine gives no answer, and reads on when it does', async () => {
+		const clock = fakeClock(0);
+		let down = true;
+		const request = async <T>(_m: string, p?: Record<string, unknown>): Promise<T> => {
+			if (down) throw new Error('cannot reach box');
+			expect(p?.on).toBe('box');
+			const all = [`${line('u1', null, 'one')}\n`];
+			const from = Number(p?.offset);
+			if (from > all.length && from > 1) throw Object.assign(new Error('past the end'), { kind: 'invalid_params' });
+			return { text: all.slice(from - 1).join(''), first: from, last: all.length, lines: all.length } as T;
+		};
+		const sources = createTranscriptSources({ request, herdr: new HerdrState(), clock });
+		const changes: string[] = [];
+		const c = new TranscriptConversation({ source: sources.for('box'), empty: () => sources.empty('box', '/t.jsonl'), trouble: sources.trouble('box', '/t.jsonl'), path: '/t.jsonl', clock, changed: (x) => changes.push(x.type) });
+		await micro(60);
+		expect(c.loaded).toBe(false);
+		expect(c.problem).toBe('Cannot read the transcript: cannot reach box');
+		expect(changes).toContain('facts');
+		down = false;
+		c.poke();
+		await micro(60);
+		clock.advance(2000);
+		await micro(60);
+		expect(c.problem).toBeNull();
+		expect(prompts(c)).toEqual(['one']);
+		c.close();
+	});
+
+	// The host's own disk is read by the plugin's local source: the same rules, on a real file.
+	it('follows a file on disk: grown continues, replaced starts over', async () => {
+		const dir = mkdtempSync(join(tmpdir(), 'gjetr-transcript-'));
+		const path = join(dir, 't.jsonl');
+		writeFileSync(path, `${line('u1', null, 'one')}\n`);
+		const sources = createTranscriptSources({ request: async () => { throw new Error('not through hc'); }, herdr: new HerdrState(), clock: systemClock, local: new LocalTranscriptSource() });
+		const changes: string[] = [];
+		const c = new TranscriptConversation({ source: sources.for(null), empty: () => sources.empty(null, path), path, clock: systemClock, changed: (x) => changes.push(x.type) });
+		const until = async (want: string[]) => {
+			for (let i = 0; i < 100 && JSON.stringify(prompts(c)) !== JSON.stringify(want); i++) {
+				c.poke();
+				await new Promise((r) => setTimeout(r, 20));
+			}
+			expect(prompts(c)).toEqual(want);
+		};
+		try {
+			await until(['one']);
+			appendFileSync(path, `${line('u2', 'u1', 'two')}\n`);
+			await until(['one', 'two']);
+			expect(changes.filter((x) => x === 'replaced')).toHaveLength(1);
+			// Another file under the same path.
+			writeFileSync(join(dir, 'next'), `${line('x1', null, 'fresh')}\n`);
+			renameSync(join(dir, 'next'), path);
+			await until(['fresh']);
+			expect(changes.filter((x) => x === 'replaced')).toHaveLength(2);
+			expect(c.problem).toBeNull();
+		} finally {
+			c.close();
+		}
 	});
 });
 

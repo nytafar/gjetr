@@ -66,16 +66,16 @@
       "id": "d19a1ed3-34b4-4edf-8422-90a8069b701f",
       "n": 3,
       "prompt": {
-        "text": "[Image #3]",
+        "text": "",
         "mode": "auto",
         "images": 1
       },
       "items": [
         {
-          "key": "image:d19a1ed3-34b4-4edf-8422-90a8069b701f:1",
+          "key": "image:d19a1ed3-34b4-4edf-8422-90a8069b701f#0",
           "t": "image",
           "mediaType": "image/png",
-          "ref": "d19a1ed3-34b4-4edf-8422-90a8069b701f:1"
+          "ref": "d19a1ed3-34b4-4edf-8422-90a8069b701f#0"
         },
         {
           "key": "text:msg_011CfZVwWRKVtctK5Tn4saux",
@@ -144,20 +144,24 @@
     }
   ],
   "earlier": 0,
-  "removed": [],
   "facts": {
-    "version": "2.1.283",
     "cwd": "/home/user/project",
-    "mode": {
-      "value": "auto",
-      "asOf": "prompt"
-    },
+    "version": "2.1.283",
     "model": {
       "value": "claude-opus-5-5",
       "asOf": "reply"
+    },
+    "mode": {
+      "value": "auto",
+      "asOf": "prompt"
     }
   },
-  "raw": {},
+  "raw": {
+    "attachment": 6,
+    "system": 3,
+    "last-prompt": 2,
+    "user": 1
+  },
   "pending": null,
   "inAgent": []
 }

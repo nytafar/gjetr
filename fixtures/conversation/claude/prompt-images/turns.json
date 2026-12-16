@@ -41,16 +41,16 @@
       "id": "30056f89-170d-450f-85d0-62aa64e64722",
       "n": 2,
       "prompt": {
-        "text": "[Image #1]One word: what colour is it?",
+        "text": "One word: what colour is it?",
         "mode": "auto",
         "images": 1
       },
       "items": [
         {
-          "key": "image:30056f89-170d-450f-85d0-62aa64e64722:1",
+          "key": "image:30056f89-170d-450f-85d0-62aa64e64722#0",
           "t": "image",
           "mediaType": "image/png",
-          "ref": "30056f89-170d-450f-85d0-62aa64e64722:1"
+          "ref": "30056f89-170d-450f-85d0-62aa64e64722#0"
         },
         {
           "key": "text:msg_011CgmxjwMbZvWMfGrqTJjMJ",
@@ -104,16 +104,16 @@
       "id": "58e8b56a-a834-443c-aaa9-97a032f89ee4",
       "n": 4,
       "prompt": {
-        "text": "[Image #4]Also: colour of this image, one word.",
+        "text": "Also: colour of this image, one word.",
         "mode": "auto",
         "images": 1
       },
       "items": [
         {
-          "key": "image:58e8b56a-a834-443c-aaa9-97a032f89ee4:1",
+          "key": "image:58e8b56a-a834-443c-aaa9-97a032f89ee4#0",
           "t": "image",
           "mediaType": "image/png",
-          "ref": "58e8b56a-a834-443c-aaa9-97a032f89ee4:1"
+          "ref": "58e8b56a-a834-443c-aaa9-97a032f89ee4#0"
         },
         {
           "key": "text:msg_011CgmxozC7RVwnq8DW89kKP",
@@ -160,9 +160,15 @@
           ]
         },
         {
-          "key": "steer:8564865f-ec5c-47d9-851f-16e508f72806",
+          "key": "steer:steer1",
           "t": "steer",
-          "text": "[Image #5]Queued: colour of this one, one word.\n"
+          "text": "Queued: colour of this one, one word."
+        },
+        {
+          "key": "image:8564865f-ec5c-47d9-851f-16e508f72806#0",
+          "t": "image",
+          "mediaType": "image/png",
+          "ref": "8564865f-ec5c-47d9-851f-16e508f72806#0"
         },
         {
           "key": "text:msg_011CgmxsGQmJwUjxfyBMkkV2",
@@ -177,22 +183,22 @@
       "id": "60578b23-ae84-4d3c-bedd-493754a01454",
       "n": 6,
       "prompt": {
-        "text": "[Image #6] [Image #7]Two words: the colours, in order.",
+        "text": "Two words: the colours, in order.",
         "mode": "auto",
         "images": 2
       },
       "items": [
         {
-          "key": "image:60578b23-ae84-4d3c-bedd-493754a01454:1",
+          "key": "image:60578b23-ae84-4d3c-bedd-493754a01454#0",
           "t": "image",
           "mediaType": "image/png",
-          "ref": "60578b23-ae84-4d3c-bedd-493754a01454:1"
+          "ref": "60578b23-ae84-4d3c-bedd-493754a01454#0"
         },
         {
-          "key": "image:60578b23-ae84-4d3c-bedd-493754a01454:2",
+          "key": "image:60578b23-ae84-4d3c-bedd-493754a01454#1",
           "t": "image",
           "mediaType": "image/png",
-          "ref": "60578b23-ae84-4d3c-bedd-493754a01454:2"
+          "ref": "60578b23-ae84-4d3c-bedd-493754a01454#1"
         },
         {
           "key": "text:msg_011CgmyBYJjuy1cVLrp4uvfc",
@@ -207,16 +213,16 @@
       "id": "a19e5160-1592-46e3-89f8-a43cc99758cc",
       "n": 7,
       "prompt": {
-        "text": "[Image #8]One word: colour?",
+        "text": "One word: colour?",
         "mode": "auto",
         "images": 1
       },
       "items": [
         {
-          "key": "image:a19e5160-1592-46e3-89f8-a43cc99758cc:1",
+          "key": "image:a19e5160-1592-46e3-89f8-a43cc99758cc#0",
           "t": "image",
           "mediaType": "image/png",
-          "ref": "a19e5160-1592-46e3-89f8-a43cc99758cc:1"
+          "ref": "a19e5160-1592-46e3-89f8-a43cc99758cc#0"
         },
         {
           "key": "text:msg_011CgmyDEpKZw3LiPfHd9YSk",
@@ -229,14 +235,16 @@
     }
   ],
   "earlier": 0,
-  "removed": [],
   "facts": {
     "mode": {
       "value": "auto",
       "asOf": "prompt"
     }
   },
-  "raw": {},
+  "raw": {
+    "user": 4,
+    "queue-operation": 3
+  },
   "pending": null,
   "inAgent": []
 }

@@ -123,20 +123,22 @@
     }
   ],
   "earlier": 0,
-  "removed": [],
   "facts": {
-    "version": "2.1.318",
     "cwd": "/home/user/project",
-    "mode": {
-      "value": "auto",
-      "asOf": "prompt"
-    },
+    "version": "2.1.318",
     "model": {
       "value": "claude-haiku-5-5",
       "asOf": "reply"
+    },
+    "mode": {
+      "value": "auto",
+      "asOf": "prompt"
     }
   },
-  "raw": {},
+  "raw": {
+    "queue-operation": 8,
+    "user": 2
+  },
   "pending": null,
   "inAgent": []
 }

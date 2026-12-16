@@ -1,7 +1,7 @@
 {
   "turns": [
     {
-      "id": "nop:2d674711-dd8c-48f2-bc5b-a390c47a2ffb",
+      "id": "msg_011CfzkmRB89bXe24CayGHuh",
       "n": 1,
       "prompt": null,
       "items": [
@@ -11,19 +11,19 @@
           "md": "The specimen is finished."
         },
         {
-          "key": "notice:6b9ccd27-b406-45b4-be4b-e987db8bd9a7",
+          "key": "notice:notice2",
           "t": "notice",
           "text": "The catalog browser is live; next is font matching.",
           "tone": "recap",
           "at": "2026-10-13T19:06:25.088Z"
         },
         {
-          "key": "compaction:c8aaad3b-475a-4e3f-b68e-740e768b26de",
+          "key": "compaction:compaction3",
           "t": "compaction",
           "md": "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\nSummary:\n1. **Primary Request and Intent**\n   - Build a font catalog browser.\n2. **Pending Tasks**\n   - None."
         },
         {
-          "key": "notice:23ae9a5c-6301-436b-b598-d01704c78936",
+          "key": "notice:notice4",
           "t": "notice",
           "text": "Compacted while idle, before the prompt cache expired",
           "tone": "info",
@@ -72,10 +72,9 @@
     }
   ],
   "earlier": 0,
-  "removed": [],
   "facts": {
-    "version": "2.1.286",
     "cwd": "/home/user/project",
+    "version": "2.1.286",
     "model": {
       "value": "claude-opus-5-5",
       "asOf": "reply"
@@ -85,7 +84,11 @@
       "asOf": "prompt"
     }
   },
-  "raw": {},
+  "raw": {
+    "system": 1,
+    "last-prompt": 2,
+    "attachment": 14
+  },
   "pending": null,
   "inAgent": []
 }

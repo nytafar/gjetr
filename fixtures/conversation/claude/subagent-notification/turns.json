@@ -1,7 +1,7 @@
 {
   "turns": [
     {
-      "id": "nop:6a58b33d-7d38-4917-aaf2-59c9f53cddb9",
+      "id": "msg_011CgmaD45yGgueveeTbdurn",
       "n": 1,
       "prompt": null,
       "items": [
@@ -100,16 +100,25 @@
     }
   ],
   "earlier": 0,
-  "removed": [],
   "facts": {
-    "version": "2.1.318",
     "cwd": "/home/user/project",
+    "version": "2.1.318",
     "model": {
       "value": "claude-opus-5-5",
       "asOf": "reply"
+    },
+    "mode": {
+      "value": "auto",
+      "asOf": "prompt"
     }
   },
-  "raw": {},
+  "raw": {
+    "system": 2,
+    "queue-operation": 4,
+    "last-prompt": 2,
+    "user": 2,
+    "attachment": 1
+  },
   "pending": null,
   "inAgent": []
 }

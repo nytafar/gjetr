@@ -1,7 +1,7 @@
 {
   "turns": [
     {
-      "id": "nop:c0f78a6f-d88c-4be0-bf6f-5129566ce3fa",
+      "id": "msg_011CfuQYprSnE3BtJLdd8BJk",
       "n": 1,
       "prompt": null,
       "items": [
@@ -32,21 +32,21 @@
           ]
         },
         {
-          "key": "notice:f5b5d2ec-c9b6-4c2b-8ca3-961f1bcac7a3",
+          "key": "notice:notice2",
           "t": "notice",
           "text": "You've hit your session limit · resets 3:10am (UTC)",
           "tone": "warn",
           "at": "2026-10-10T23:19:17.055Z"
         },
         {
-          "key": "notice:20397692-e7ae-400b-8726-897c1aa718bb",
+          "key": "notice:notice3",
           "t": "notice",
           "text": "Usage limit reached · continuing automatically at 3:10am · esc to cancel",
           "tone": "info",
           "at": "2026-10-10T23:19:17.060Z"
         },
         {
-          "key": "notice:a8df9bd3-c719-47d1-9b0b-9543d1eff5a3",
+          "key": "notice:notice4",
           "t": "notice",
           "text": "Usage limit reset · continuing automatically",
           "tone": "info",
@@ -66,16 +66,24 @@
     }
   ],
   "earlier": 0,
-  "removed": [],
   "facts": {
-    "version": "2.1.286",
     "cwd": "/home/user/project",
+    "version": "2.1.286",
     "model": {
       "value": "claude-fable-5",
       "asOf": "reply"
+    },
+    "mode": {
+      "value": "auto",
+      "asOf": "prompt"
     }
   },
-  "raw": {},
+  "raw": {
+    "attachment": 2,
+    "system": 2,
+    "queue-operation": 4,
+    "user": 3
+  },
   "pending": null,
   "inAgent": []
 }

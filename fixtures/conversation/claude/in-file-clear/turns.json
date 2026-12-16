@@ -19,22 +19,22 @@
     }
   ],
   "earlier": 0,
-  "removed": [
-    "u1"
-  ],
   "facts": {
-    "version": "2.1.286",
     "cwd": "/home/user/project",
-    "mode": {
-      "value": "auto",
-      "asOf": "prompt"
-    },
+    "version": "2.1.286",
     "model": {
       "value": "claude-opus-5-5",
       "asOf": "reply"
+    },
+    "mode": {
+      "value": "auto",
+      "asOf": "prompt"
     }
   },
-  "raw": {},
+  "raw": {
+    "user": 3,
+    "system": 1
+  },
   "pending": null,
   "inAgent": []
 }

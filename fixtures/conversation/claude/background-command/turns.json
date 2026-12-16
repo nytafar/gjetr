@@ -55,7 +55,7 @@
           "md": "I'll check back in 30 minutes."
         },
         {
-          "key": "notice:019004ef-bdf6-44b8-b6c7-2a727acae3fd",
+          "key": "notice:notice7",
           "t": "notice",
           "text": "Waiting on the other session.",
           "tone": "recap",
@@ -92,20 +92,24 @@
     }
   ],
   "earlier": 0,
-  "removed": [],
   "facts": {
-    "version": "2.1.318",
     "cwd": "/home/user/project",
-    "mode": {
-      "value": "auto",
-      "asOf": "prompt"
-    },
+    "version": "2.1.318",
     "model": {
       "value": "claude-opus-5-5",
       "asOf": "reply"
+    },
+    "mode": {
+      "value": "auto",
+      "asOf": "prompt"
     }
   },
-  "raw": {},
+  "raw": {
+    "last-prompt": 1,
+    "system": 1,
+    "queue-operation": 2,
+    "user": 1
+  },
   "pending": null,
   "inAgent": []
 }

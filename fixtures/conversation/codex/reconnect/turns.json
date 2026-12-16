@@ -474,7 +474,7 @@
           "md": "w0 "
         },
         {
-          "key": "steer:01a24cb7-f4cf-7330-a167-a8709ea59014",
+          "key": "steer:steer1",
           "t": "steer",
           "text": "steered text"
         },
@@ -503,7 +503,7 @@
           "md": "w0 "
         },
         {
-          "key": "steer:01a24cb7-f5b7-72d3-a79d-29836197d780",
+          "key": "steer:steer1",
           "t": "steer",
           "text": "second while running"
         },
@@ -536,17 +536,17 @@
           "status": "done"
         },
         {
+          "key": "text:msg-32",
+          "t": "text",
+          "md": "done call-pf-31"
+        },
+        {
           "key": "diff:diff:01a24cb7-f5c5-7550-a3ae-52857779e0f7",
           "t": "diff",
           "unified": "diff --git a/pf.txt b/pf.txt\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..4672befce84a24b2b482efce4d8dcec66fcbe035\n--- /dev/null\n+++ b/pf.txt\n@@ -0,0 +1 @@\n+hello pf\n",
           "files": [
             "pf.txt"
           ]
-        },
-        {
-          "key": "text:msg-32",
-          "t": "text",
-          "md": "done call-pf-31"
         }
       ],
       "live": false,
