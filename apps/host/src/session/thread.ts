@@ -116,9 +116,10 @@ export class ThreadConversation {
 			if (this.#closed || epoch !== this.#epoch) return;
 			const first = !this.#loaded;
 			const folds = [() => this.thread.snapshot(epoch, gen, snap), ...queued.splice(0)].map((f) => this.#fold(f));
-			this.#say({ changed: folds.flatMap((c) => c.changed), removed: folds.flatMap((c) => c.removed) }, first);
+			// Loaded before it is said: who hears it (the prompt queue) asks at once whether the thread is at rest.
 			snapshotIn = true;
 			this.#loaded = true;
+			this.#say({ changed: folds.flatMap((c) => c.changed), removed: folds.flatMap((c) => c.removed) }, first);
 			this.#attempt = 0;
 			if (this.#problem) {
 				this.#problem = null;

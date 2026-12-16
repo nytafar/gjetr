@@ -49,6 +49,8 @@ function fakeServer(version = '0.174.0') {
 	let ended: ((e: { reason: string }) => void) | null = null;
 	/** A closing socket: sends are refused, though the end has not come yet. */
 	const link = { refuse: false, opens: 0, closes: 0 };
+	/** With `on`, thread/resume's answer waits for `release()`: everything else the host asks is answered first. */
+	const resume = { on: false, release: (): void => {} };
 	const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
 	/** What thread/resume answers, newest first (`initialTurnsPage.data`); a test may change it. */
 	const turns: unknown[] = [{ id: 'tu1', status: 'completed', startedAt: 1_700_000_000, items: [{ type: 'userMessage', id: 'u1', content: [{ type: 'text', text: 'hello' }] }, { type: 'agentMessage', id: 'a1', text: 'hi there', phase: 'final' }] }];
@@ -63,7 +65,9 @@ function fakeServer(version = '0.174.0') {
 			if (m.method === 'initialize') result = { userAgent: `codex/${version}` };
 			if (m.method === 'thread/resume') result = { thread: { id: 'th', turns: [], cwd: '/w', cliVersion: version, status: { type: 'idle' } }, initialTurnsPage: { data: [...turns], nextCursor: null }, approvalPolicy: 'on-request', sandbox: { type: 'workspaceWrite' }, approvalsReviewer: 'user', model: 'gpt-x', reasoningEffort: 'medium' };
 			if (m.method === 'model/list') result = { data: [{ model: 'gpt-x', displayName: 'GPT X', supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'medium' }] }] };
-			queueMicrotask(() => toClient?.(JSON.stringify({ id: m.id, result })));
+			const answer = (): void => toClient?.(JSON.stringify({ id: m.id, result }));
+			if (m.method === 'thread/resume' && resume.on) resume.release = answer;
+			else queueMicrotask(answer);
 		},
 		onMessage(h) {
 			toClient = h;
@@ -76,7 +80,7 @@ function fakeServer(version = '0.174.0') {
 		},
 	});
 	return {
-		open, replies, calls, link, turns,
+		open, replies, calls, link, turns, resume,
 		push: (msg: unknown) => toClient?.(JSON.stringify(msg)),
 		/** The App Server link falls; the thread reconnects after RECONNECT_MS[0]. */
 		drop: () => {
@@ -86,11 +90,12 @@ function fakeServer(version = '0.174.0') {
 	};
 }
 
-async function setup(terms: unknown[], o: { file?: string[]; version?: string; readMs?: number; documents?: Record<string, string>; accounts?: SessionAccounts; queueDir?: string; log?: (level: 'info' | 'warn', msg: string) => void; managed?: (w: { herdr: HerdrState; server: ReturnType<typeof fakeServer> }) => Partial<ManagedCodex> } = {}) {
+async function setup(terms: unknown[], o: { file?: string[]; version?: string; readMs?: number; documents?: Record<string, string>; accounts?: SessionAccounts; queueDir?: string; holdResume?: boolean; log?: (level: 'info' | 'warn', msg: string) => void; managed?: (w: { herdr: HerdrState; server: ReturnType<typeof fakeServer> }) => Partial<ManagedCodex> } = {}) {
 	const clock = fakeClock(Date.parse('2026-12-12T12:00:00Z'));
 	const herdr = new HerdrState();
 	herdr.apply({ kind: 'snapshot', seq: 1, terminals: terms });
 	const server = fakeServer(o.version);
+	server.resume.on = o.holdResume ?? false;
 	const sent: Array<Record<string, unknown>> = [];
 	const file = o.file ?? [];
 	/** Each transcript read: where it started and how many lines it answered. */
@@ -358,6 +363,29 @@ describe('SessionService: managed Codex', () => {
 		await t.step();
 		await t.step();
 		expect(t.server.calls.find((c) => c.method === 'turn/start')?.params).toMatchObject({ threadId: 'th', clientUserMessageId: 'gjetr:h:pq1', input: [{ type: 'text', text: 'then this' }] });
+	});
+
+	it('sends a prompt the queue file brought back once the thread is read and at rest, with nobody connected', async () => {
+		const queueDir = mkdtempSync(join(tmpdir(), 'gjetr-queue-'));
+		const before = await setup(codexTerms, { queueDir });
+		const phone = before.link('phone');
+		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
+		await before.step();
+		const key = phone.of('session.snapshot').at(-1)!.sessionKey;
+		before.server.push({ method: 'turn/started', params: { threadId: 'th', turn: { id: 'tu2', status: 'inProgress', items: [], startedAt: 1_700_000_100 } } });
+		await before.step();
+		await phone.send({ t: 'session.prompt', reqId: 'q1', sessionKey: key, promptId: 'pq1', text: 'then this', when: 'queue' });
+		expect(phone.held().rows).toMatchObject([{ promptId: 'pq1', state: 'queued' }]);
+		// The host stops there and starts again. The thread it resumes is at rest and is the last thing to
+		// answer (the model list came first), so nothing after it wakes the queue.
+		const after = await setup(codexTerms, { queueDir, holdResume: true });
+		await after.step(600);
+		await after.step();
+		expect(after.server.calls.some((c) => c.method === 'model/list')).toBe(true);
+		after.server.resume.release();
+		await after.step();
+		await after.step();
+		expect(after.server.calls.find((c) => c.method === 'turn/start')?.params).toMatchObject({ threadId: 'th', clientUserMessageId: 'gjetr:h:pq1', input: [{ type: 'text', text: 'then this' }] });
 	});
 
 	// A Codex started from the phone's New agent: its server terminal (t1) is the line until the first
