@@ -697,7 +697,9 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 			});
 		};
 		try {
-			const provider = providerOf(lines.find((l) => l.id === lineId));
+			// A request on the line of the call that runs goes to that call's provider (it holds the voice
+			// that handed it off), even if the line's provider has changed since the call started.
+			const provider = active && !active.ended && active.lineId === lineId ? active.provider : providerOf(lines.find((l) => l.id === lineId));
 			for await (const ev of provider.delegate(lineId, req)) {
 				if (final || closed) continue;
 				if (ev.type === 'merged') {
