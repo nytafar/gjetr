@@ -16,7 +16,7 @@ import { startLive } from '../shell/live.ts';
 import { fitWidgets, usageDockFrom, usageHome, usagePageBody, usageWidget } from './usageLayouts.js';
 import { usageChoice, usagePref, usagePrefs } from './usagePrefs.js';
 import {
-	CONTEXT, EMOJI, SHORT, dot, failText, faded, hasUsage, headline, hot, mainOf, mark, meter, num, pct, readText, resetText, stateText, usageButton, usagePop, usageScene,
+	CONTEXT, EMOJI, SHORT, dot, failText, faded, hasUsage, headline, hot, mainOf, mark, meter, num, pct, readText, resetText, stateText, usageBadge, usageButton, usagePop, usageScene,
 	usageView, who,
 } from './usageKit.js';
 
@@ -97,14 +97,6 @@ function sessionSheet() {
 		acc.windows.map(windowRow).join('') +
 		'</div>'
 	);
-}
-
-/** The badge on an agent's row: only from 75 % (the account's tightest window), or until when it is blocked. */
-export function usageBadge(a) {
-	if (!a) return '';
-	if (a.state === 'blocked') return `<span class="gj-use-badge" data-level="full">until ${esc(a.usableAt ?? '–')}</span>`;
-	const w = a.tight;
-	return w && hot(w.level) ? `<span class="gj-use-badge" data-level="${w.level}">${esc(w.code)} ${pct(w)}</span>` : '';
 }
 
 const BADGED = [
@@ -282,11 +274,11 @@ export function usagePageGallery(stage) {
 			`<div class="gj-use-frame">${usagePage({ ...allOf(), readAt: null, age: 'none', total: 0, accounts: [], problems: [] }, 'up')}</div>` +
 
 			'<h2 class="gal-h">Session context sheet</h2>' +
-			note('Today the sheet lists Codex’s limits as name and percent. It becomes the windows of the account this agent runs on, Claude or Codex, under the context it already shows. Not in the app yet: the pages are not told which account an agent runs on.') +
+			note('Today the sheet lists Codex’s limits as name and percent. It becomes the windows of the account this agent runs on, Claude or Codex, under the context it already shows. Not in the app yet: the session’s native sheet does not read the account the host names.') +
 			`<div class="gj-use-frame">${sessionSheet()}</div>` +
 
 			'<h2 class="gal-h">Agent list</h2>' +
-			note('A badge only from 75 %, on agents whose account is near or at its limit. Nothing below that: the list is about the agents. Not in the app yet, for the same reason as the sheet.') +
+			note('A badge only from 75 %, on agents whose account is near or at its limit. Nothing below that: the list is about the agents. In the app the host names each agent’s account, and the row finds it in the usage the world carries.') +
 			`<div class="gj-use-frame gj-use-list" data-ind="${pick('ind', 'ring')}" data-density="${pick('density', 'roomy')}">${listRows()}</div>` +
 
 			'<h2 class="gal-h">Levels</h2>' +

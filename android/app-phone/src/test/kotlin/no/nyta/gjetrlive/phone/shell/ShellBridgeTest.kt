@@ -89,7 +89,11 @@ class ShellBridgeTest {
         advanceTimeBy(30_000)
         runCurrent()
         assertEquals(now, clock.now())
-        assertEquals(json(fixture("app.world.usage")), json(ShellCodec.world(state(true), now, "term:t7", shelf.current())))
+        // t7 runs on the work account, which is near its limit: the list page badges the row from this id.
+        val base = state(true)
+        val ws = base.workspace!!
+        val state = base.copy(workspace = ws.copy(terms = ws.terms.map { if (it.addr == "t7") it.copy(account = "1d7be0c35a9f2264") else it }))
+        assertEquals(json(fixture("app.world.usage")), json(ShellCodec.world(state, now, "term:t7", shelf.current())))
         assertNull((json(ShellCodec.world(state(true), now, "term:t7")) as kotlinx.serialization.json.JsonObject)["usage"])
     }
 

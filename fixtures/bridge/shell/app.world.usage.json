@@ -78,7 +78,8 @@
       "at": 1797080283120,
       "pinned": true,
       "cwd": "/home/user/vault",
-      "where": "vault / 1"
+      "where": "vault / 1",
+      "account": "1d7be0c35a9f2264"
     },
     {
       "key": "term:studio/t3",

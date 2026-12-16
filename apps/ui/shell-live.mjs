@@ -113,6 +113,7 @@ const CASES = [
 			// The prefs: the dock is one line at the workspace panel's foot, the open dock side by side with rings.
 			await t.until('the folded dock: the three accounts in use, tightest first', 'document.querySelectorAll(".gj-dock[data-look=line] .gj-dock-part").length === 3 && document.querySelector(".gj-dock-part b").textContent === "91"');
 			await t.until('the gauge has the dot (work is at 91 %)', '!!document.querySelector(".gj-usebtn:not([data-meter]) .gj-chip-alert[data-level=critical]")');
+			await t.until('the agent on the work account is badged', 'document.querySelector("[data-key=\\"term:t7\\"] .gj-use-badge[data-level=critical]")?.textContent === "5h 91 %"');
 			await t.shot('13-shell-workspace-usage');
 			await t.click('[data-dock-open]');
 			await t.until('a tap opens it in the chosen layout and meter', '!!document.querySelector(".gj-u[data-surface=dock][data-layout=side][data-meter=ring]")');

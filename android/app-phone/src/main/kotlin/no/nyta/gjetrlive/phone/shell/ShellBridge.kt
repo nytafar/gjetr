@@ -281,6 +281,8 @@ object ShellCodec {
         if (offline) put("offline", true)
         put("cwd", t.cwd)
         t.where?.takeIf { it.isNotBlank() }?.let { put("where", it) }
+        // Design 10: the usage account this agent spends from, by the id the world's usage view lists it under.
+        t.account?.let { put("account", it) }
     }
 
     /** A line as a row: the Chief of Staff, or a session when the host sends no workspace. */

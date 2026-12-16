@@ -199,3 +199,14 @@ export function usageButton(asMeter, view) {
 		);
 	return plain(hot(a.level) ? `<i class="gj-chip-alert" data-level="${a.level}"></i>` : '');
 }
+
+/** The badge on an agent's row: only from 75 % (the account's tightest window), or until when it is blocked. */
+export function usageBadge(a) {
+	if (!a) return '';
+	if (a.state === 'blocked') return `<span class="gj-use-badge" data-level="full">until ${esc(a.usableAt ?? '–')}</span>`;
+	const w = a.tight;
+	return w && hot(w.level) ? `<span class="gj-use-badge" data-level="${w.level}">${esc(w.code)} ${pct(w)}</span>` : '';
+}
+
+/** The badge of the account an agent's row names (`entry.account`), from the usage the world carries. */
+export const badgeFor = (usage) => (entry) => usageBadge(entry.account ? usage?.accounts.find((a) => a.id === entry.account) : null);

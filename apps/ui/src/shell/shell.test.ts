@@ -31,9 +31,12 @@ describe('shell bridge', () => {
 		expect(relogin.windows[0]).toMatchObject({ percent: null, rolled: '08:30', reset: null });
 		expect(relogin.notes).toEqual([{ kind: 'state', level: 'warn', detail: 1, text: 'Needs login on desktop' }]);
 		expect(u.accounts[1]!.notes[0]).toEqual({ kind: 'reset', level: 'critical', detail: 1, only: 1, text: '5h resets 14:10' });
-		// The rest of the world is the plain one.
+		// The rest of the world is the plain one, but for the agent the host says runs on the work account.
 		const { usage: _u, ...rest } = w;
-		expect(rest).toEqual(world());
+		const work = u.accounts.find((a) => a.label === 'work')!.id;
+		expect(w.agents.filter((a) => a.account).map((a) => [a.key, a.account])).toEqual([['term:t7', work]]);
+		expect({ ...rest, agents: rest.agents.map(({ account: _a, ...a }) => a) }).toEqual(world());
+		expect(fromWorld(w).agents.find((a) => a.key === 'term:t7')?.account).toBe(work);
 		expect(fromWorld(w).usage).toBe(u);
 	});
 

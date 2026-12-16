@@ -14,7 +14,7 @@ import { icon, AGENT_KINDS } from './icons.js';
 import { applyTheme, counts, esc, galleryBar, pick, row, setPick, useLive, voiceStrip } from './lib.js';
 import { NO_SPACE, PRESETS, groupsOf, machineNote, orderRows, presetFor } from '../shell/model.ts';
 import { startLive } from '../shell/live.ts';
-import { usageButton, usageScene } from './usageKit.js';
+import { badgeFor, usageButton, usageScene } from './usageKit.js';
 import { dockAfter, usageDockFrom } from './usageLayouts.js';
 import { usageChoice, usagePref, usagePrefs } from './usagePrefs.js';
 
@@ -273,6 +273,7 @@ export function agentsPage(stage) {
 		const preset = presetFor(pick('preset', 'needs'), w.multi);
 		const { group, sort } = PRESETS[preset];
 		const rowOpts = { machine: w.multi && group !== 'machine' };
+		const badge = badgeFor(d.usage);
 
 		const keys = Object.keys(PRESETS).filter((k) => k !== 'machine' || w.multi);
 		const controls = `<div class="gj-seg" role="group" aria-label="Arrange by">${keys.map((k) => `<button data-preset="${k}" aria-pressed="${String(preset === k)}">${PRESETS[k].label}</button>`).join('')}</div>`;
@@ -280,7 +281,7 @@ export function agentsPage(stage) {
 		const groups = groupsOf(list, group, d)
 			.map((g) => {
 				const isCollapsed = collapsed.has(g.key);
-				const rows = isCollapsed ? '' : orderRows(g.items, sort, all).map((p) => row(p.entry, { ...rowOpts, child: p.child, parentName: p.parentName, selected: p.entry.key === d.current })).join('');
+				const rows = isCollapsed ? '' : orderRows(g.items, sort, all).map((p) => row(p.entry, { ...rowOpts, badge: badge(p.entry), child: p.child, parentName: p.parentName, selected: p.entry.key === d.current })).join('');
 				return (g.title === null ? '' : groupHead(g, isCollapsed, group !== 'state')) + rows;
 			})
 			.join('');
@@ -359,7 +360,8 @@ export function workspacePage(stage) {
 	const draw = () => {
 		const d = data();
 		const terminals = [...d.agents, ...d.shells];
-		const termRow = (x, indent) => row(x, { where: false, fallback: kindLabel(x), selected: x.key === d.current }).replace('class="gj-row"', `class="gj-row"${indent ? ' data-indent' : ''}`);
+		const badge = badgeFor(d.usage);
+		const termRow = (x, indent) => row(x, { where: false, badge: badge(x), fallback: kindLabel(x), selected: x.key === d.current }).replace('class="gj-row"', `class="gj-row"${indent ? ' data-indent' : ''}`);
 		const w = world(d);
 		const shown = w.machines.filter((m) => w.chosen === 'all' || m.name === w.chosen);
 		const body = shown
@@ -398,7 +400,7 @@ export function workspacePage(stage) {
 				const looseKey = `u:${m.name}`;
 				const looseHtml = loose.length
 					? `<button class="gj-group-head" data-group="${esc(looseKey)}" aria-expanded="${String(!collapsed.has(looseKey))}">${icon('chevron-down', 's', 'gj-chev')}<span class="gj-group-name">${NO_SPACE}</span><span class="gj-group-sub"></span>${counts(loose)}</button>` +
-						(collapsed.has(looseKey) ? '' : loose.map((x) => row(x, { where: false, fallback: x.cwd, selected: x.key === d.current })).join(''))
+						(collapsed.has(looseKey) ? '' : loose.map((x) => row(x, { where: false, badge: badge(x), fallback: x.cwd, selected: x.key === d.current })).join(''))
 					: '';
 				return mHead + spaces + looseHtml;
 			})

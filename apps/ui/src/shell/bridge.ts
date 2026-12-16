@@ -67,6 +67,8 @@ export interface WorldEntry {
 	cwd?: string;
 	/** Where the host says it is ("vault / 1"). */
 	where?: string;
+	/** Design 10: the usage account this agent spends from, an id of `WorldMessage.usage.accounts`. */
+	account?: string;
 	/** A Chief of Staff's second line. */
 	note?: string;
 }
