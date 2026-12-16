@@ -41,7 +41,8 @@ function git(args: string[]): string {
 /** Words that must not appear: the commit authors' names, this computer's user name and host name. */
 function personalWords(): string[] {
 	const names = git(['log', '--format=%an%n%cn']).split(/\s+/);
-	const self = [userInfo().username, hostname().split('.')[0] ?? ''];
+	// A CI machine's user and host ("runner", "fv-az…") are a service's, not a person's.
+	const self = process.env.CI ? [] : [userInfo().username, hostname().split('.')[0] ?? ''];
 	return [...new Set([...names, ...self].filter((w) => /^[\p{L}][\p{L}\d-]{2,}$/u.test(w) && !NOT_NAMES.test(w) && !MACHINES.has(w.toLowerCase()) && !HOMES.has(w.toLowerCase())))];
 }
 
