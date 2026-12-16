@@ -4220,7 +4220,14 @@ html[data-loading] .herdr-native-prompt-hint {
 /* Table: accounts down, windows across. */
 .gj-u-body[data-layout='table'] {
 	column-gap: var(--u-col-gap);
-	grid-template-columns: fit-content(42%) repeat(2, minmax(0, 1fr));
+	/* The label column is held to its width, so the windows get the room; a long label ends in an ellipsis. */
+	grid-template-columns: minmax(0, var(--u-label)) repeat(2, minmax(0, 1fr));
+}
+.gj-u {
+	--u-label: 6.5em; /* the table's label column */
+}
+.gj-u[data-udensity='tight'] {
+	--u-label: 5.25em;
 }
 .gj-ut-head,
 .gj-ut-row {
