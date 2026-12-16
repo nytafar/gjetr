@@ -13,7 +13,7 @@ async function setup() {
 	herdr.apply({ kind: 'snapshot', seq: 1, terminals: [] });
 	const started: string[] = [];
 	const svc = createSessionService({
-		herdr, request: (async () => ({})) as never, clock, hostId: 'oma',
+		herdr, request: (async () => ({})) as never, clock, hostId: 'desktop',
 		connectCodex: () => Promise.reject(new Error('none')),
 		managed: { start: async (o: { cwd: string }) => (started.push(o.cwd), { addr: 't9', bindingId: 'b' }) } as unknown as ManagedCodex,
 		settings: { get: () => ({ requireTap: false, parkAfterSec: 15 }), set: () => {} },
@@ -30,14 +30,14 @@ async function setup() {
 describe('term.start: managed Codex', () => {
 	it("starts on the host's own machine when the phone names it", async () => {
 		const t = await setup();
-		await t.send({ t: 'term.start', reqId: 's1', machine: 'oma', cwd: '/home/user/code/demo', agent: 'codex' });
+		await t.send({ t: 'term.start', reqId: 's1', machine: 'desktop', cwd: '/home/user/code/demo', agent: 'codex' });
 		expect(t.started).toEqual(['/home/user/code/demo']);
 		expect(t.inbox.find((m) => m.t === 'term.started')).toMatchObject({ addr: 't9', lineId: 'hc:t9' });
 	});
 
 	it('still refuses another machine', async () => {
 		const t = await setup();
-		await t.send({ t: 'term.start', reqId: 's2', machine: 'asher', cwd: '/home/user/code/demo', agent: 'codex' });
+		await t.send({ t: 'term.start', reqId: 's2', machine: 'laptop', cwd: '/home/user/code/demo', agent: 'codex' });
 		expect(t.started).toEqual([]);
 		expect(JSON.stringify(t.inbox)).toContain(WHY.remoteCodex);
 	});
