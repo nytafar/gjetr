@@ -27,7 +27,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,7 +37,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -72,7 +70,6 @@ import no.nyta.gjetrlive.core.LineKind
 import no.nyta.gjetrlive.core.LineState
 import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.RequestException
-import no.nyta.gjetrlive.phone.session.SessionPane
 
 private const val POLL_MS = 2_000L
 private const val SCREEN_LINES = 200
@@ -203,7 +200,7 @@ fun SendField(client: CallClient, line: LineInfo, enabled: Boolean, onSent: () -
  * (`line.send`, into CoS's queue), so a request becomes CoS's next turn there.
  *
  * The new frame passes [shown] (its one view icon in the top bar picks it) and draws no buttons here;
- * with the web engine the native view is the plugin's native view, whose prompt box writes to CoS's queue the same way.
+ * the native view is the plugin's, whose prompt box writes to CoS's queue the same way.
  */
 @Composable
 fun CosPane(client: CallClient, state: ClientState, lineId: String, shown: CosTab? = null) {
@@ -211,20 +208,9 @@ fun CosPane(client: CallClient, state: ClientState, lineId: String, shown: CosTa
     val sessionFeature = Feature.SESSION.wire in state.hostFeatures
     var picked by rememberSaveable(lineId) { mutableStateOf<CosTab?>(null) }
     val tab = cosTab(sessionFeature, shown ?: picked)
-    val viewEngine by LocalContext.current.graph.settings.viewEngine.collectAsState()
     if (shown != null) {
-        if (tab == CosTab.SESSION && viewEngine == NativeViewEngine.WEB) {
+        if (tab == CosTab.SESSION) {
             WebSessionPane(client, state, lineId, onOpenTerminal = {}, sendPrompt = { client.sendText(lineId, it) })
-        } else if (tab == CosTab.SESSION) {
-            Column(Modifier.fillMaxSize()) {
-                Column(Modifier.weight(1f)) {
-                    SessionPane(
-                        client, state, addr = lineId, lineId = lineId, memory = LocalContext.current.graph.okt,
-                        tocOpen = false, onTocClose = {}, onOpenTerminal = {}, readOnly = true,
-                    )
-                }
-                SendField(client, line, enabled = state.link == LinkState.UP)
-            }
         } else {
             CosMessages(client, state, line, lineId)
         }
@@ -257,12 +243,8 @@ fun CosPane(client: CallClient, state: ClientState, lineId: String, shown: CosTa
         }
         if (tab == CosTab.SESSION) {
             Column(Modifier.weight(1f)) {
-                SessionPane(
-                    client, state, addr = lineId, lineId = lineId, memory = LocalContext.current.graph.okt,
-                    tocOpen = false, onTocClose = {}, onOpenTerminal = {}, readOnly = true,
-                )
+                WebSessionPane(client, state, lineId, onOpenTerminal = {}, sendPrompt = { client.sendText(lineId, it) })
             }
-            SendField(client, line, enabled = state.link == LinkState.UP)
         } else {
             CosMessages(client, state, line, lineId)
         }

@@ -20,7 +20,7 @@ import no.nyta.gjetrlive.phone.ViewPick
 import no.nyta.gjetrlive.phone.agentTab
 import no.nyta.gjetrlive.phone.backStep
 import no.nyta.gjetrlive.phone.hybrid.DragOwner
-import no.nyta.gjetrlive.phone.session.AgentTab
+import no.nyta.gjetrlive.phone.AgentTab
 import no.nyta.gjetrlive.phone.shell.ZoneRect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

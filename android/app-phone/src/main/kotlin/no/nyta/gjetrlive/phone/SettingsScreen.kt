@@ -78,14 +78,13 @@ private fun openAssistantSettings(context: Context) {
 }
 
 @Composable
-fun SettingsScreen(state: ClientState, onBack: () -> Unit, onHybridPreview: () -> Unit) {
+fun SettingsScreen(state: ClientState, onBack: () -> Unit) {
     val context = LocalContext.current
     val graph = context.graph
     val pairing by graph.pairing.pairing.collectAsState()
     val assist by graph.settings.assist.collectAsState()
     val machine by graph.settings.machine.collectAsState()
     val engine by graph.settings.engine.collectAsState()
-    val viewEngine by graph.settings.viewEngine.collectAsState()
     val ui by graph.settings.ui.collectAsState()
     var resumed by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumed++ }
@@ -147,20 +146,11 @@ fun SettingsScreen(state: ClientState, onBack: () -> Unit, onHybridPreview: () -
                 for (e in TerminalEngine.entries) Choice(e.label, engine == e) { graph.settings.setEngine(e) }
                 Text(stringResource(R.string.settings_terminal_engine_help), style = MaterialTheme.typography.bodySmall)
             }
-            Section(stringResource(R.string.settings_view_engine)) {
-                Choice(stringResource(R.string.view_engine_web), viewEngine == NativeViewEngine.WEB) { graph.settings.setViewEngine(NativeViewEngine.WEB) }
-                Choice(stringResource(R.string.view_engine_classic), viewEngine == NativeViewEngine.CLASSIC) { graph.settings.setViewEngine(NativeViewEngine.CLASSIC) }
-                Text(stringResource(R.string.settings_view_engine_help), style = MaterialTheme.typography.bodySmall)
-            }
             Section(stringResource(R.string.settings_lists)) {
                 Text(stringResource(R.string.settings_default_machine), style = MaterialTheme.typography.titleSmall)
                 val machines = (state.workspace?.let(WorkspaceTrees::machineNames).orEmpty() + LineOrder.machines(state.lines) + listOfNotNull(machine)).distinct()
                 Choice(stringResource(R.string.filter_all), machine == null) { graph.settings.setMachine(null) }
                 for (m in machines) Choice(m, machine == m) { graph.settings.setMachine(m) }
-            }
-            Section(stringResource(R.string.hybrid_title)) {
-                Text(stringResource(R.string.hybrid_help), style = MaterialTheme.typography.bodySmall)
-                OutlinedButton(onClick = onHybridPreview) { Text(stringResource(R.string.hybrid_open)) }
             }
             Section(stringResource(R.string.settings_about)) {
                 Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE))

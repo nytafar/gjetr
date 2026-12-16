@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
@@ -68,7 +67,6 @@ import no.nyta.gjetrlive.core.Feature
 import no.nyta.gjetrlive.core.Focus
 import no.nyta.gjetrlive.core.FocusView
 import no.nyta.gjetrlive.core.LinkState
-import no.nyta.gjetrlive.phone.session.AgentTab
 
 @Composable
 fun AppScaffold(
@@ -118,7 +116,6 @@ fun AppScaffold(
         }
     }
 
-    var toc by remember { mutableStateOf(false) }
     var newAgent by remember { mutableStateOf<NewAgentAsk?>(null) }
     newAgent?.let { ask ->
         val preferred by graph.settings.machine.collectAsState()
@@ -135,7 +132,7 @@ fun AppScaffold(
     // A terminal keeps its own drags; the native view is a list, so the edge swipes open the drawers there.
     val centerTab = (center as? Center.Terminal)?.addr?.let { a ->
         val t = state.workspace?.term(a)
-        agentTab(t, graph.okt.tab(a), Feature.SESSION.wire in state.hostFeatures, ui.defaultTab(t?.session))
+        agentTab(t, graph.tabs.tab(a), Feature.SESSION.wire in state.hostFeatures, ui.defaultTab(t?.session))
     }
     val swipeOpens = center !is Center.Terminal || centerTab == AgentTab.SESSION
     val centerTerm = (center as? Center.Terminal)?.addr?.let { state.workspace?.term(it) }
@@ -145,7 +142,7 @@ fun AppScaffold(
     )
     fun goBack(step: BackStep) {
         when (step) {
-            is BackStep.ToSession -> graph.okt.setTab(step.addr, AgentTab.SESSION)
+            is BackStep.ToSession -> graph.tabs.setTab(step.addr, AgentTab.SESSION)
             is BackStep.Reopen -> {
                 nav.forgetPanel()
                 scope.launch { drawer(step.side).open() }
@@ -207,7 +204,6 @@ fun AppScaffold(
                         state, center, waiting,
                         onWorkspace = { scope.launch { left.open() } },
                         onAgents = { scope.launch { right.open() } },
-                        onContents = if (centerTab == AgentTab.SESSION) ({ toc = true }) else null,
                         onBack = if (center is Center.Terminal) back?.let { step -> { goBack(step) } } else null,
                         onCall = callTarget?.let { line -> { dialer.dial(line) } },
                     )
@@ -218,7 +214,7 @@ fun AppScaffold(
                     Column(Modifier.weight(1f).fillMaxWidth()) {
                         when (center) {
                             is Center.Cos -> CosPane(client, state, center.lineId)
-                            is Center.Terminal -> AgentPane(client, state, center.addr, center.lineId, tocOpen = toc, onTocClose = { toc = false })
+                            is Center.Terminal -> AgentPane(client, state, center.addr, center.lineId)
                             null -> Text(linkLabel(state, graph.pairing.pairing.value?.address ?: ""), modifier = Modifier.padding(16.dp))
                         }
                     }
@@ -253,7 +249,6 @@ private fun TopField(
     waiting: Int,
     onWorkspace: () -> Unit,
     onAgents: () -> Unit,
-    onContents: (() -> Unit)?,
     onBack: (() -> Unit)? = null,
     onCall: (() -> Unit)? = null,
 ) {
@@ -277,9 +272,6 @@ private fun TopField(
             Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle.isNotEmpty()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (onContents != null) {
-            IconButton(onClick = onContents) { Icon(Icons.AutoMirrored.Filled.List, contentDescription = stringResource(R.string.okt_contents)) }
-        }
         if (onCall != null && state.link == LinkState.UP) {
             IconButton(onClick = onCall) { Icon(Icons.Filled.Call, contentDescription = stringResource(R.string.call), tint = MaterialTheme.colorScheme.primary) }
         }
@@ -292,18 +284,16 @@ private fun TopField(
 }
 
 /**
- * `ui.focus` (spec 04, 4.7; spec 05, 7): what is in the middle, with the native view's detail (top turn, the request
- * on screen, following). CallClient bumps the rev on each change and sends after 300 ms of quiet.
+ * `ui.focus` (spec 04, 4.7; spec 05, 7): what is in the middle. CallClient bumps the rev on each change and
+ * sends after 300 ms of quiet.
  */
 @Composable
 internal fun FocusReporter(client: CallClient, center: Center?, tab: AgentTab?, leftOpen: Boolean, rightOpen: Boolean) {
-    val detail by LocalContext.current.graph.okt.focus.collectAsState()
     val focus = when {
         leftOpen -> Focus(FocusView.WORKSPACE)
         rightOpen -> Focus(FocusView.AGENTS)
         center is Center.Cos -> Focus(FocusView.COS, lineId = center.lineId)
-        center is Center.Terminal && tab == AgentTab.SESSION ->
-            center.addr?.let { detail[it] } ?: Focus(FocusView.SESSION, addr = center.addr, lineId = center.lineId)
+        center is Center.Terminal && tab == AgentTab.SESSION -> Focus(FocusView.SESSION, addr = center.addr, lineId = center.lineId)
         center is Center.Terminal -> Focus(FocusView.TERMINAL, addr = center.addr, lineId = center.lineId)
         else -> null
     }

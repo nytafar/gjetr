@@ -45,14 +45,11 @@ import no.nyta.gjetrlive.core.LineInfo
 import no.nyta.gjetrlive.phone.frame.NewScaffold
 import no.nyta.gjetrlive.phone.frame.WebSettingsScreen
 import no.nyta.gjetrlive.phone.frame.WebUsageScreen
-import no.nyta.gjetrlive.phone.hybrid.HybridPreviewScreen
 
 object Screens {
     const val MAIN = "main"
     const val CALL = "call"
     const val SETTINGS = "settings"
-    /** The hybrid preview (design 07, F0), from settings. */
-    const val HYBRID = "hybrid"
     /** The Classic settings screen, reached from the new interface's settings page (F3a). */
     const val HOST = "host"
     /** The usage page (design 10), from the new interface's gauge, dock and settings. */
@@ -212,23 +209,21 @@ private fun Main(client: CallClient, requests: StateFlow<UiRequest?>, consumed: 
             if (newUi) {
                 WebSettingsScreen(state, onBack = { nav.popBackStack() }, onHost = ::openHost, onUsage = ::openUsage)
             } else {
-                ClassicSettings(state, nav::popBackStack, ::toDrawer) { nav.navigate(Screens.HYBRID) { launchSingleTop = true } }
+                ClassicSettings(state, nav::popBackStack, ::toDrawer)
             }
         }
         composable(Screens.USAGE) {
             WebUsageScreen(state, onBack = { nav.popBackStack() })
         }
         composable(Screens.HOST) {
-            ClassicSettings(state, nav::popBackStack, ::toDrawer) { nav.navigate(Screens.HYBRID) { launchSingleTop = true } }
+            ClassicSettings(state, nav::popBackStack, ::toDrawer)
         }
-        // Design 07, F0: no edge swipes to the app's drawers here, the preview has its own; back leaves.
-        composable(Screens.HYBRID) { HybridPreviewScreen() }
     }
 }
 
 @Composable
-private fun ClassicSettings(state: ClientState, onBack: () -> Boolean, toDrawer: (DrawerSide) -> Unit, onHybridPreview: () -> Unit) {
+private fun ClassicSettings(state: ClientState, onBack: () -> Boolean, toDrawer: (DrawerSide) -> Unit) {
     Column(Modifier.fillMaxSize().edgeSwipes(anywhere = true, onOpen = toDrawer).safeDrawingPadding()) {
-        SettingsScreen(state, onBack = { onBack() }, onHybridPreview = onHybridPreview)
+        SettingsScreen(state, onBack = { onBack() })
     }
 }

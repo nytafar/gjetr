@@ -20,7 +20,6 @@ import no.nyta.gjetrlive.core.WorkspaceView
 import no.nyta.gjetrlive.phone.BarLines
 import no.nyta.gjetrlive.phone.Center
 import no.nyta.gjetrlive.phone.ListPreset
-import no.nyta.gjetrlive.phone.NativeViewEngine
 import no.nyta.gjetrlive.phone.ThemeChoice
 import no.nyta.gjetrlive.phone.UiInterface
 import no.nyta.gjetrlive.phone.UiPrefs
@@ -136,13 +135,13 @@ class ShellBridgeTest {
         val device = DeviceNotify(canNotify = true, batteryUnrestricted = false)
         assertEquals(
             json(fixture("app.prefs")),
-            json(ShellCodec.prefs(ui, "desktop", NativeViewEngine.WEB, dark = false, version = "0.3.0-alpha.8", notify = notify, muteUntil = 500, device = device, now = 1_000)),
+            json(ShellCodec.prefs(ui, "desktop", dark = false, version = "0.3.0-alpha.8", notify = notify, muteUntil = 500, device = device, now = 1_000)),
         )
     }
 
     @Test
     fun `notify is off while a mute runs, and the mute is sent until it is over`() {
-        val p = { muteUntil: Long? -> json(ShellCodec.prefs(UiPrefs(), null, NativeViewEngine.CLASSIC, true, "v", muteUntil = muteUntil, now = 1_000)) as kotlinx.serialization.json.JsonObject }
+        val p = { muteUntil: Long? -> json(ShellCodec.prefs(UiPrefs(), null, true, "v", muteUntil = muteUntil, now = 1_000)) as kotlinx.serialization.json.JsonObject }
         assertEquals("false", p(2_000)["notify"].toString())
         assertEquals("2000", p(2_000)["muteUntil"].toString())
         assertEquals("true", p(999)["notify"].toString())

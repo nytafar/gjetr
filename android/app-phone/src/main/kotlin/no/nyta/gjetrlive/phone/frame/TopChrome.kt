@@ -255,7 +255,6 @@ fun TopBar(
     pillVoice: VoiceUi?,
     onWaiting: () -> Unit,
     onToggleView: () -> Unit,
-    onContents: (() -> Unit)?,
     onCall: (() -> Unit)?,
     onPickLine: (() -> Unit)?,
     onMute: () -> Unit,
@@ -277,7 +276,6 @@ fun TopBar(
             }
         }
         if (bar.counts.any) WaitingPill(bar.counts, onWaiting)
-        if (onContents != null) BarIcon(GjIcons.List, stringResource(R.string.okt_contents), onContents)
         bar.nativeShowing?.let { native ->
             BarIcon(
                 when {

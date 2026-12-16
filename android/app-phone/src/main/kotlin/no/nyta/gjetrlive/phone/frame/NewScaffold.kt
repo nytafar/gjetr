@@ -66,7 +66,6 @@ import no.nyta.gjetrlive.phone.Dialer
 import no.nyta.gjetrlive.phone.DrawerSide
 import no.nyta.gjetrlive.phone.FocusReporter
 import no.nyta.gjetrlive.phone.HandleUiRequests
-import no.nyta.gjetrlive.phone.NativeViewEngine
 import no.nyta.gjetrlive.phone.NewAgentAsk
 import no.nyta.gjetrlive.phone.NewAgentDialog
 import no.nyta.gjetrlive.phone.R
@@ -81,7 +80,7 @@ import no.nyta.gjetrlive.phone.linkLabel
 import no.nyta.gjetrlive.phone.parked
 import no.nyta.gjetrlive.phone.rememberElapsed
 import no.nyta.gjetrlive.phone.rememberMainNav
-import no.nyta.gjetrlive.phone.session.AgentTab
+import no.nyta.gjetrlive.phone.AgentTab
 import no.nyta.gjetrlive.phone.shell.ShellCodec
 import no.nyta.gjetrlive.phone.shell.ShellGo
 import no.nyta.gjetrlive.phone.shell.ShellMessage
@@ -112,7 +111,6 @@ fun NewScaffold(
     val gj = LocalGj.current
     val scope = rememberCoroutineScope()
     val ui by graph.settings.ui.collectAsState()
-    val viewEngine by graph.settings.viewEngine.collectAsState()
     val panels = rememberPanelState()
     // Where the panels go in this window, for the reader's picks (#10).
     val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp().value.toInt() }
@@ -141,7 +139,7 @@ fun NewScaffold(
     val addr = (center as? Center.Terminal)?.addr
     val term = addr?.let { state.workspace?.term(it) }
     val defaultTab = ui.defaultTab(term?.session)
-    val centerTab = addr?.let { agentTab(term, graph.okt.tab(it), sessionFeature, defaultTab) }
+    val centerTab = addr?.let { agentTab(term, graph.tabs.tab(it), sessionFeature, defaultTab) }
     // CoS opens on the shared native view (its own Codex thread), as an agent does. CoS has no terminal (its
     // Codex runs on the host's App Server, not in hc), so until the voice strip's conversation view comes, the
     // top bar's one view icon leads to the old Messages list instead: a temporary entry, not a second toggle.
@@ -150,7 +148,7 @@ fun NewScaffold(
     val back = backStep(center, centerTab, sessionOffered = sessionFeature && term?.session != null, nav.from, nav.history, home, defaultTab)
     fun goBack(step: BackStep) {
         when (step) {
-            is BackStep.ToSession -> graph.okt.setTab(step.addr, AgentTab.SESSION)
+            is BackStep.ToSession -> graph.tabs.setTab(step.addr, AgentTab.SESSION)
             is BackStep.Reopen -> {
                 nav.forgetPanel()
                 openPanel(step.side)
@@ -162,7 +160,6 @@ fun NewScaffold(
     BackHandler(enabled = back != null && panels.open == null) { back?.let(::goBack) }
     FocusReporter(client, center, centerTab, panels.open == DrawerSide.WORKSPACE, panels.open == DrawerSide.AGENTS)
 
-    var toc by remember { mutableStateOf(false) }
     var newAgent by remember { mutableStateOf<NewAgentAsk?>(null) }
     var actionsFor by remember { mutableStateOf<String?>(null) }
     newAgent?.let { ask ->
@@ -315,9 +312,8 @@ fun NewScaffold(
                     onWaiting = { openPanel(DrawerSide.AGENTS) },
                     onToggleView = {
                         if (cosShown != null) cosPicked = if (cosShown == CosTab.SESSION) CosTab.MESSAGES else CosTab.SESSION
-                        addr?.let { a -> graph.okt.setTab(a, if (centerTab == AgentTab.SESSION) AgentTab.TERMINAL else AgentTab.SESSION) }
+                        addr?.let { a -> graph.tabs.setTab(a, if (centerTab == AgentTab.SESSION) AgentTab.TERMINAL else AgentTab.SESSION) }
                     },
-                    onContents = if (centerTab == AgentTab.SESSION && viewEngine == NativeViewEngine.CLASSIC) ({ toc = true }) else null,
                     onCall = if (call == null && state.link == LinkState.UP && callTarget != null) ({ dialer.dial(callTarget) }) else null,
                     onPickLine = { picking = true },
                     onMute = { call?.let { client.setMuted(!it.muted) } },
@@ -336,7 +332,7 @@ fun NewScaffold(
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (center) {
                         is Center.Cos -> CosPane(client, state, center.lineId, shown = cosShown ?: CosTab.MESSAGES)
-                        is Center.Terminal -> AgentPane(client, state, center.addr, center.lineId, tocOpen = toc, onTocClose = { toc = false }, tabButtons = false)
+                        is Center.Terminal -> AgentPane(client, state, center.addr, center.lineId, tabButtons = false)
                         null -> Text(linkLabel(state, graph.pairing.pairing.value?.address ?: ""), color = gj.textMuted, modifier = Modifier.padding(GjTokens.space5))
                     }
                 }

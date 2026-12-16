@@ -1,5 +1,5 @@
-// The hybrid preview's rules without Android in them (design 07, F0): who takes a drag between the
-// Compose drawer frame and the WebView under it, where a released drawer settles, and the pages' URLs.
+// The hybrid frame's rules without Android in them (design 07): who takes a drag between the
+// Compose panel frame and the WebView under it, where a released panel settles, and the pages' URLs.
 package no.nyta.gjetrlive.phone.hybrid
 
 import java.net.URI
@@ -37,18 +37,12 @@ object HybridPages {
 
     private fun theme(dark: Boolean) = if (dark) "natt" else "dag"
 
-    /** The plugin's native view on the fixture session, twelve rounds long so there is something to scroll. */
-    fun native(dark: Boolean): String = "${BASE}native.html?embed=1&theme=${theme(dark)}&rounds=12"
-
     /** The plugin's native view on one agent's session from the host, through the app's bridge (F2). */
     fun session(dark: Boolean, addr: String): String =
         "${BASE}native.html?embed=1&live=1&theme=${theme(dark)}&addr=${URLEncoder.encode(addr, "UTF-8")}"
 
     fun document(dark: Boolean): String =
         "${BASE}native.html?embed=1&document=1&theme=${theme(dark)}"
-
-    /** The agents panel, variant A (one choice of ready views), every group open. */
-    fun agents(dark: Boolean): String = "${BASE}agents.html?embed=1&theme=${theme(dark)}&v=A&preset=needs&open=all"
 
     /** A shell page of the new interface (F3a): `agents`, `workspace` or `settings`, drawn from the app's bridge. */
     fun shell(page: String): String = "${BASE}$page.html?embed=1&live=1"

@@ -11,9 +11,6 @@ import no.nyta.gjetrlive.phone.notify.NotifyPrefs
 /** What the assistant gesture (and ACTION_ASSIST) does. */
 enum class AssistAction { CALL_COS, OPEN_APP }
 
-/** What draws an agent's session view (design 07): the app's own Compose view, or the plugin's in a WebView (F2). */
-enum class NativeViewEngine { CLASSIC, WEB }
-
 /**
  * The phone's own choices, in app-private SharedPreferences. The machine filter is one value: the
  * chips in the workspace drawer change it, and they are remembered between sessions;
@@ -25,7 +22,6 @@ class PhoneSettings(context: Context) {
         const val KEY_MACHINE = "machine"
         const val KEY_ASSIST = "assist"
         const val KEY_ENGINE = "terminal_engine"
-        const val KEY_VIEW_ENGINE = "native_view_engine"
         const val KEY_MUTE_UNTIL = "notify_mute_until"
         const val KEY_RAIL_SYMBOL = "rail_symbol"
         const val KEY_HOLD_MUSIC = "hold_music"
@@ -49,15 +45,6 @@ class PhoneSettings(context: Context) {
     fun setEngine(engine: TerminalEngine) {
         prefs.edit { putString(KEY_ENGINE, engine.name) }
         mutableEngine.value = engine
-    }
-
-    private val mutableViewEngine = MutableStateFlow(enumOr(prefs.getString(KEY_VIEW_ENGINE, null), NativeViewEngine.WEB))
-    /** Which view draws an agent's session (Settings → Native view engine); Classic until the web one has proved itself. */
-    val viewEngine: StateFlow<NativeViewEngine> = mutableViewEngine.asStateFlow()
-
-    fun setViewEngine(engine: NativeViewEngine) {
-        prefs.edit { putString(KEY_VIEW_ENGINE, engine.name) }
-        mutableViewEngine.value = engine
     }
 
     private val mutableRailSymbol = MutableStateFlow(prefs.getString(KEY_RAIL_SYMBOL, null)?.takeIf { it.isNotEmpty() } ?: Rail.DEFAULT_SYMBOL)
@@ -158,7 +145,7 @@ class PhoneSettings(context: Context) {
     }
 
     /**
-     * A shell page's `set` (design 07, F3a, F3b): the machine chips, the native view engine, the bell, what is
+     * A shell page's `set` (design 07, F3a, F3b): the machine chips, the bell, what is
      * sent (F3b), or one of [ui]. False for a name or value it does not know.
      */
     fun applyShellSet(name: String, value: String?): Boolean = when (name) {
@@ -166,11 +153,8 @@ class PhoneSettings(context: Context) {
             setMachine(value)
             true
         }
-        "viewEngine" -> when (value) {
-            "web" -> true.also { setViewEngine(NativeViewEngine.WEB) }
-            "classic" -> true.also { setViewEngine(NativeViewEngine.CLASSIC) }
-            else -> false
-        }
+        // The native view is the plugin's in a WebView and nothing else; a page that still sends the old choice is told so.
+        "viewEngine" -> value == "web"
         "notify" -> value?.toBooleanStrictOrNull()?.let { setBell(it); true } ?: false
         in NotifyPrefs.NAMES -> value != null && setNotify(name, value)
         else -> value != null && setUi(name, value)
