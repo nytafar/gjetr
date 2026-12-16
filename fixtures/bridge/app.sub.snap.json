@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "t": "sub",
+  "m": {
+    "t": "sub.snap",
+    "epoch": "s-1c9e",
+    "rev": 41,
+    "body": {
+      "sessionKey": "k",
+      "addr": "t7",
+      "agent": "claude-code",
+      "info": {},
+      "turns": [],
+      "earlier": 0,
+      "pending": null,
+      "rows": []
+    }
+  }
+}

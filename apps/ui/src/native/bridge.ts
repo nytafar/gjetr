@@ -12,6 +12,7 @@
 // `fixtures/bridge` (apps/ui/src/native/bridge.test.ts and SessionBridgeTest.kt).
 import type { HostMessage } from '@gjetr-live/protocol';
 import type { WaitingAnswer } from '@gjetr-live/conversation';
+import type { SubMessage } from './hostSession3';
 
 export type SessionSnapshot = Extract<HostMessage, { t: 'session.snapshot' }>;
 export type SessionPatch = Extract<HostMessage, { t: 'session.patch' }>;
@@ -31,7 +32,10 @@ export type AppMessage =
 	/** The terminal as the workspace has it: attention null while it is not in the workspace. link: the host link is up. */
 	| { v: 1; t: 'term'; attention: Attention | null; link: boolean; name?: string }
 	| { v: 1; t: 'markdown.closed' }
-	| { v: 1; t: 'reply'; id: string; ok: true; answered?: SessionAnswered }
+	/** Protocol 3: the session subscription's messages, as the host sent them (hostSession3.ts reads them). */
+	| { v: 1; t: 'sub'; m: SubMessage }
+	/** `body`: protocol 3's answer to a `req`, as the host sent it. */
+	| { v: 1; t: 'reply'; id: string; ok: true; answered?: SessionAnswered; body?: unknown }
 	| { v: 1; t: 'reply'; id: string; ok: false; code: string; message: string };
 
 /** What `session.queue` takes (protocol v1). */
@@ -52,10 +56,19 @@ export type PageMessage =
 	| { v: 1; t: 'earlier'; id: string }
 	/** "Open in terminal": the app switches this agent to its terminal. */
 	| { v: 1; t: 'terminal' }
-	| { v: 1; t: 'markdown'; sessionKey: string; reference: string };
+	| { v: 1; t: 'markdown'; sessionKey: string; reference: string }
+	/** Protocol 3: a page's request (design 11, section 5: v1's request without `v` and `reqId`), sent as it is. */
+	| { v: 1; t: 'req'; id: string; body: { t: string } & Record<string, unknown> };
 
 type Request = Extract<PageMessage, { id: string }>;
-type RequestBody = Request extends infer R ? (R extends Request ? Omit<R, 'v' | 'id'> : never) : never;
+export type RequestBody = Request extends infer R ? (R extends Request ? Omit<R, 'v' | 'id'> : never) : never;
+
+export type Reply = AppMessage & { t: 'reply'; ok: true };
+
+/** What sends the page's requests: the bridge itself, or `SessionRequests` over it. */
+export interface Requester {
+	request(body: RequestBody): Promise<Reply>;
+}
 
 /** What a page sees of the injected object (the app's `addWebMessageListener`, or a test's fake). */
 export interface BridgePort {
@@ -75,7 +88,7 @@ export class BridgeError extends Error {
 }
 
 const TIMEOUT_MS = 20_000;
-const KNOWN_APP = new Set(['state', 'frame', 'term', 'reply', 'markdown.closed']);
+const KNOWN_APP = new Set(['state', 'frame', 'term', 'reply', 'markdown.closed', 'sub']);
 
 /** Reads one message from the app; null for anything that is not a v1 message this page knows. */
 export function parseAppMessage(data: unknown): AppMessage | null {
@@ -116,7 +129,7 @@ export class BridgeClient {
 	}
 
 	/** Sends a request and waits for its reply; rejects with a {@link BridgeError}. */
-	request(body: RequestBody): Promise<AppMessage & { t: 'reply'; ok: true }> {
+	request(body: RequestBody): Promise<Reply> {
 		const id = `w${++this.next}`;
 		return new Promise((resolve, reject) => {
 			const timer = setTimeout(() => {

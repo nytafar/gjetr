@@ -1,8 +1,8 @@
 // An agent's session in the Gjetr plugin's native view, in a WebView (design 07, F2): Settings → Native view
 // engine → Web. The page is the bundled native.html in live mode; it reaches the host only through
-// SessionBridge, over a web message listener that answers the app's own origin and nothing else. The
-// session is opened and released as SessionPane does, and the terminal counts as looked at while the
-// app is in front (spec 05, 6.1).
+// SessionBridge3, over a web message listener that answers the app's own origin and nothing else. The
+// session is a protocol 3 subscription in the shell's store (Subs3), followed while the page is up and let
+// go 30 s after; the terminal counts as looked at while the app is in front (spec 05, 6.1).
 package no.nyta.gjetrlive.phone.hybrid
 
 import android.annotation.SuppressLint
@@ -16,7 +16,6 @@ import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -42,13 +41,7 @@ import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.awaitCancellation
 import no.nyta.gjetrlive.core.CallClient
 import no.nyta.gjetrlive.core.ClientState
-import no.nyta.gjetrlive.core.HostMessage
 import no.nyta.gjetrlive.core.LinkState
-import no.nyta.gjetrlive.core.PromptWhen
-import no.nyta.gjetrlive.core.QueueAction
-import no.nyta.gjetrlive.core.Sessions
-import no.nyta.gjetrlive.core.SettingName
-import no.nyta.gjetrlive.core.WaitingAnswer
 import no.nyta.gjetrlive.phone.R
 
 /** The page's end of the listener: the name the page finds on `window`, and the one origin it answers. */
@@ -70,17 +63,6 @@ fun WebSessionPane(
         return
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var session by remember(addr) { mutableStateOf<Sessions.Session?>(null) }
-    LaunchedEffect(client, addr) {
-        val s = client.sessions.open(addr)
-        session = s
-        try {
-            awaitCancellation()
-        } finally {
-            s.release()
-            session = null
-        }
-    }
     LaunchedEffect(client, addr) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             client.setLooking(addr, true)
@@ -91,11 +73,7 @@ fun WebSessionPane(
             }
         }
     }
-    val s = session
-    if (s == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        return
-    }
+    val subs = LocalContext.current.graph.subs
 
     // The new interface (F3a) has its own night and day, and its own text size on top of the system's.
     val ui = LocalContext.current.graph.settings.ui.collectAsState().value
@@ -105,15 +83,14 @@ fun WebSessionPane(
     val scope = rememberCoroutineScope()
     val current by rememberUpdatedState(state)
     val openTerminal by rememberUpdatedState(onOpenTerminal)
-    val link = remember(s) { ReplyLink() }
-    var markdown by remember(s) { mutableStateOf<PageMessage.Markdown?>(null) }
-    val bridge = remember(s) {
-        SessionBridge(
+    val link = remember(client, addr) { ReplyLink() }
+    var markdown by remember(client, addr) { mutableStateOf<PageMessage.Markdown?>(null) }
+    val bridge = remember(client, addr) {
+        SessionBridge3(
             scope = scope,
-            session = s.asBridgeSession(sendPrompt),
-            state = s.state,
-            current = { s.state.value },
-            applied = s.applied,
+            subs = subs,
+            addr = addr,
+            sendPrompt = sendPrompt,
             term = snapshotFlow {
                 val t = current.workspace?.term(addr)
                 TermFacts(t?.attention, current.link == LinkState.UP, t?.name)
@@ -143,7 +120,7 @@ fun WebSessionPane(
         onRelease = { it.destroy() },
     ) }
     markdown?.let { file ->
-        MarkdownDocument(s, file, dark, textScale, onClose = {
+        MarkdownDocument(client::readMarkdown, file, dark, textScale, onClose = {
             markdown = null
             link.post(BridgeCodec.markdownClosed())
         })
@@ -158,16 +135,4 @@ private class ReplyLink {
     fun post(text: String) {
         proxy?.postMessage(text)
     }
-}
-
-private fun Sessions.Session.asBridgeSession(sendPrompt: (suspend (String) -> Unit)?): BridgeSession = object : BridgeSession {
-    val s = this@asBridgeSession
-    override suspend fun prompt(text: String, whenTo: PromptWhen, promptId: String) =
-        if (sendPrompt != null) sendPrompt(text) else s.prompt(text, whenTo, promptId)
-    override suspend fun answer(requestId: String, answer: WaitingAnswer): HostMessage.SessionAnswered = s.answer(requestId, answer)
-    override suspend fun interrupt() = s.interrupt()
-    override suspend fun rowAction(promptId: String, action: QueueAction) = s.rowAction(promptId, action)
-    override suspend fun setting(setting: SettingName, value: String) = s.setting(setting, value)
-    override suspend fun earlier() = s.earlier()
-    override fun retry() = s.retry()
 }

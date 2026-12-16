@@ -61,8 +61,9 @@ class AgentAlerter(private val app: Application, private val settings: PhoneSett
             is Alert.Done -> {
                 if (!allowed) return
                 scope.launch {
-                    // The answer's first line, read through the native view when the agent has one (one turn).
-                    val line = if (alert.term.session != null) runCatching { AgentNotifications.answerLine(client.sessions.peek(alert.term.addr)) }.getOrNull() else null
+                    // The answer's first line comes with the alert set's done alert (`last`, samling stage 2); over
+                    // protocol 3 the shell does not read sessions itself, so until then the entry goes without it.
+                    val line: String? = null
                     digest.add(NoteTexts.doneEntry(alert.term, ws.spaces, line, now))
                     AgentNotifications.showDone(app, NoteTexts.done(digest.entries), settings.notify.value.lock)
                 }

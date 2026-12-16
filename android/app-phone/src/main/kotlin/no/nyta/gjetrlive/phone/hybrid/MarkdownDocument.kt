@@ -31,7 +31,6 @@ import androidx.webkit.WebViewCompat
 import kotlinx.coroutines.CancellationException
 import no.nyta.gjetrlive.core.HostMessage
 import no.nyta.gjetrlive.core.RequestException
-import no.nyta.gjetrlive.core.Sessions
 import no.nyta.gjetrlive.phone.R
 import kotlin.math.roundToInt
 
@@ -39,18 +38,18 @@ import kotlin.math.roundToInt
 @SuppressLint("RequiresFeature") // The session pane checks WEB_MESSAGE_LISTENER before offering the reader.
 @Composable
 internal fun MarkdownDocument(
-    session: Sessions.Session,
+    read: suspend (sessionKey: String, reference: String) -> HostMessage.SessionMarkdown,
     file: PageMessage.Markdown,
     dark: Boolean,
     textScale: Int,
     onClose: () -> Unit,
 ) {
-    var document by remember(session, file) { mutableStateOf<HostMessage.SessionMarkdown?>(null) }
-    var problem by remember(session, file) { mutableStateOf<String?>(null) }
+    var document by remember(file) { mutableStateOf<HostMessage.SessionMarkdown?>(null) }
+    var problem by remember(file) { mutableStateOf<String?>(null) }
     val fallback = stringResource(R.string.markdown_unavailable)
-    LaunchedEffect(session, file) {
+    LaunchedEffect(file) {
         try {
-            document = session.readMarkdown(file.sessionKey, file.reference)
+            document = read(file.sessionKey, file.reference)
         } catch (e: CancellationException) {
             throw e
         } catch (e: RequestException) {

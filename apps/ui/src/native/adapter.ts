@@ -231,7 +231,7 @@ export function pluginInfo(info: HostInfo): SessionInfo {
 }
 
 /** What the plugin's status is, from the session, the terminal and the link. */
-export function agentStatus(input: { view: HostView | null; phase: SessionPhase; attention: Attention | null; link: boolean }): AgentStatus {
+export function agentStatus(input: { view: (Pick<HostView, 'pending'> & { turns: readonly { live: boolean }[] }) | null; phase: SessionPhase; attention: Attention | null; link: boolean }): AgentStatus {
 	const { view, phase, attention, link } = input;
 	if (!link || phase !== 'live' || !view) return 'unknown';
 	if (view.pending || attention === 'blocked') return 'blocked';

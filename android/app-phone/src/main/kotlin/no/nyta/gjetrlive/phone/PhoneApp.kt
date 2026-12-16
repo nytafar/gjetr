@@ -33,7 +33,8 @@ import no.nyta.gjetrlive.core.DeviceKind
 import no.nyta.gjetrlive.core.Feature
 import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.LocalDevice
-import no.nyta.gjetrlive.core.OkHttpConnector
+import no.nyta.gjetrlive.core.OkHttp3Connector
+import no.nyta.gjetrlive.core.Subs3
 import no.nyta.gjetrlive.phone.notify.AlertGate
 import no.nyta.gjetrlive.widget.UsageWidgets
 
@@ -63,7 +64,9 @@ val Context.graph: PhoneGraph get() = (applicationContext as PhoneApp).graph
 class PhoneGraph(private val app: Application) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val pairing = PairingStore.get(app)
-    private val connector = OkHttpConnector()
+    /** The shell's store of protocol 3 subscriptions: it outlives each link, so a new one resumes them. */
+    val subs = Subs3(scope)
+    private val connector = OkHttp3Connector(subs)
 
     private val mutableClient = MutableStateFlow<CallClient?>(null)
     val client: StateFlow<CallClient?> = mutableClient.asStateFlow()

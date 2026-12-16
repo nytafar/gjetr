@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "t": "req",
+  "id": "w9",
+  "body": {
+    "t": "session.interrupt",
+    "sessionKey": "k"
+  }
+}

@@ -633,6 +633,13 @@ class CallClient(
     val looking: StateFlow<String?> = mutableLooking.asStateFlow()
 
     /** Marks [addr] unread and/or (un)pins it (`term.mark`, answered by `ack`). Throws [RequestException]. */
+    /** A Markdown file the session's turns link to (`session.readMarkdown`; feature `session-markdown`). */
+    suspend fun readMarkdown(sessionKey: String, reference: String, timeoutMs: Long = REQUEST_TIMEOUT_MS): HostMessage.SessionMarkdown {
+        if (Feature.SESSION_MARKDOWN.wire !in state.value.hostFeatures) throw RequestException("unsupported", "This host does not support Markdown previews.")
+        return request(timeoutMs) { ClientMessage.SessionReadMarkdown(it, sessionKey, reference) } as? HostMessage.SessionMarkdown
+            ?: throw RequestException("unsupported", "This host does not support Markdown previews.")
+    }
+
     suspend fun markTerm(addr: String, unread: Boolean = false, pinned: Boolean? = null, timeoutMs: Long = REQUEST_TIMEOUT_MS) {
         request(timeoutMs) { ClientMessage.TermMark(it, addr, unread.takeIf { u -> u }, pinned) }
     }

@@ -278,7 +278,7 @@ describe('fixtures/bridge (shared with SessionBridgeTest.kt)', () => {
 		it(f, () => {
 			expect(json.v).toBe(1);
 			if (f.startsWith('app.')) expect(parseAppMessage(JSON.stringify(json))).toEqual(json);
-			else expect(['ready', 'resync', 'prompt', 'answer', 'interrupt', 'queue', 'setting', 'earlier', 'terminal']).toContain(json.t);
+			else expect(['ready', 'resync', 'prompt', 'answer', 'interrupt', 'queue', 'setting', 'earlier', 'terminal', 'req']).toContain(json.t);
 		});
 	}
 	it('is what the page sends', async () => {
