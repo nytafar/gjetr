@@ -839,13 +839,15 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		try {
 			let addr = '';
 			const labels = m.spaceId ? { 'herdr.space': m.spaceId } : undefined;
-			const on = m.machine ? { on: m.machine } : {};
+			// The phone names the host's own machine too: that is this machine, not another one.
+			const machine = m.machine && m.machine !== d.hostId ? m.machine : undefined;
+			const on = machine ? { on: machine } : {};
 			const run = async (argv: string[]) => {
 				const r = await d.request<Record<string, unknown>>('terminal.run', { argv, cwd: m.cwd, ...(m.name ? { name: m.name } : {}), ...(labels ? { labels } : {}), ...on });
 				return typeof r?.address === 'string' ? r.address : '';
 			};
 			if (m.agent === 'codex') {
-				if (m.machine) return err(ls, m.reqId, 'unavailable', WHY.remoteCodex);
+				if (machine) return err(ls, m.reqId, 'unavailable', WHY.remoteCodex);
 				addr = (await d.managed.start({ cwd: m.cwd, ...(m.spaceId ? { spaceId: m.spaceId } : {}), ...(m.name ? { name: m.name } : {}) })).addr;
 			} else if (m.agent === 'claude') addr = await run(['claude', ...(m.prompt ? [m.prompt] : [])]);
 			else if (m.agent === 'codex-plain') addr = await run(['codex', ...(m.prompt ? [m.prompt] : [])]);
