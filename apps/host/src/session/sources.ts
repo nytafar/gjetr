@@ -101,11 +101,10 @@ export function createTranscriptSources(o: TranscriptSourcesOptions): Transcript
 					return answer;
 				} catch (e) {
 					// The file answered in its way (not there yet, nothing past its end): no trouble with the reading.
-					const refused = (e as { kind?: unknown } | null)?.kind;
-					troubled(where, refused === 'not_found' || refused === 'invalid_params' ? null : e instanceof Error ? e.message : String(e));
+					const kind = (e as { kind?: unknown } | null)?.kind;
+					troubled(where, kind === 'not_found' || kind === 'invalid_params' ? null : e instanceof Error ? e.message : String(e));
 					// hc's own refusal (it carries a kind) is the plugin's HcError; a timeout or a lost connection is
 					// not an answer, and stays what it was so the tail looks again later.
-					const kind = (e as { kind?: unknown } | null)?.kind;
 					if (typeof kind !== 'string') throw e;
 					throw new HcError(method, { message: e instanceof Error ? e.message : String(e), data: { kind } });
 				}

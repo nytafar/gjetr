@@ -9,13 +9,12 @@
 //   server delivers what is still pending again, U70).
 // - A call a request is open on is `pending` in the draft until the request resolves.
 import type { ConversationState, DraftTurn, Facts } from '@gjetr-live/conversation';
-import { codexWire } from '@gjetr-live/plugin/turns';
-
-import { codex, type codex as CodexTypes } from '@gjetr-live/plugin/turns';
+import { codex, codexWire, type codex as CodexTypes } from '@gjetr-live/plugin/turns';
 import { Drafts } from './fromPlugin.ts';
 
 const { eventThreadId, parseNotification, parseThread, parseTurnsPageResult } = codexWire;
 type WireTurn = codexWire.WireTurn;
+type WireItem = codexWire.WireItem;
 
 type Json = Record<string, unknown>;
 type ThreadState = ReturnType<typeof CodexTypes.emptyThread>;
@@ -64,6 +63,8 @@ export class CodexThread {
 	gen = 0;
 	/** Notifications nothing reads, by method (U29). */
 	#raw: Record<string, number> = {};
+	/** How many images each user message came with, by item id: the plugin's turn has a prompt's words only. */
+	#images = new Map<string, number>();
 	#drafts = new Drafts('codex', (t) => this.#overlay(t));
 
 	/** The draft the projection and the view read. */
@@ -75,10 +76,22 @@ export class CodexThread {
 	}
 
 	#overlay(t: DraftTurn): void {
+		// A prompt of images alone is a prompt, as Claude's is.
+		const images = this.#images.get(this.thread.prompts.get(t.id) ?? '');
+		if (images) t.prompt = { ...(t.prompt ?? { text: '' }), images };
 		for (const r of this.requests.values()) {
 			if (r.turnId !== t.id || !r.itemId) continue;
 			const e = t.byId.get(r.itemId);
 			if (e && e.t === 'call' && !TERMINAL.has(e.call.status)) e.call.status = 'pending';
+		}
+	}
+
+	/** Counts the images of the user messages among `items`, before the plugin folds them to their words. */
+	#seen(items: readonly WireItem[]): void {
+		for (const item of items) {
+			if (item.type !== 'userMessage') continue;
+			const images = item.content.filter((input) => input.type === 'image' || input.type === 'localImage').length;
+			if (images) this.#images.set(item.id, images);
 		}
 	}
 
@@ -114,6 +127,7 @@ export class CodexThread {
 		}
 		// Every turn may have changed place or lost a pending request.
 		this.#drafts.touch();
+		for (const t of turns) this.#seen(t.items);
 		return this.#folded(codex.reduceSnapshot(this.thread, epoch, turns));
 	}
 
@@ -127,6 +141,7 @@ export class CodexThread {
 			this.moreBefore = page.nextCursor;
 			turns = [...page.turns].reverse();
 		}
+		for (const t of turns) this.#seen(t.items);
 		return this.#folded(codex.reduceEarlier(this.thread, turns));
 	}
 
@@ -200,6 +215,8 @@ export class CodexThread {
 		if (ev.type !== 'threadStarted' && this.threadId && eventThreadId(ev) !== this.threadId) return NONE;
 		// Before any snapshot (a recording that opens on events) the events' own connection is the current one.
 		if (this.thread.epoch !== epoch && this.epoch === 0) this.thread.epoch = epoch;
+		if (ev.type === 'itemStarted' || ev.type === 'itemCompleted') this.#seen([ev.item]);
+		else if (ev.type === 'turnStarted' || ev.type === 'turnCompleted') this.#seen(ev.turn.items);
 		return this.#folded(codex.reduceEvent(this.thread, epoch, ev));
 	}
 

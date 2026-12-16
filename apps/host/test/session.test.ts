@@ -347,6 +347,25 @@ describe('SessionService: managed Codex', () => {
 		expect(t.server.calls.find((c) => c.method === 'turn/steer')?.params).toMatchObject({ expectedTurnId: 'tu3', clientUserMessageId: 'gjetr:h:pr2' });
 	});
 
+	// The plugin's turn has a prompt's words; the images it came with are counted from the thread's own items.
+	it('shows a prompt of images alone as a prompt, read or as it arrives', async () => {
+		const t = await setup(codexTerms);
+		const image = { type: 'image', url: 'data:image/png;base64,AAAA' };
+		// The page is newest first.
+		t.server.turns.unshift(
+			{ id: 'tu3', status: 'completed', startedAt: 1_700_000_200, items: [{ type: 'userMessage', id: 'u3', content: [{ type: 'text', text: 'and this' }, image] }] },
+			{ id: 'tu2', status: 'completed', startedAt: 1_700_000_100, items: [{ type: 'userMessage', id: 'u2', content: [image, { type: 'localImage', path: '/tmp/shot.png' }] }, { type: 'agentMessage', id: 'a2', text: 'Two images.', phase: 'final' }] },
+		);
+		const phone = t.link('phone');
+		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
+		await t.step();
+		expect(phone.held().turns.map((x) => x.prompt)).toEqual([{ text: 'hello' }, { text: '', images: 2 }, { text: 'and this', images: 1 }]);
+		t.server.push({ method: 'turn/started', params: { threadId: 'th', turn: { id: 'tu4', status: 'inProgress', items: [], startedAt: 1_700_000_300 } } });
+		t.server.push({ method: 'item/started', params: { threadId: 'th', turnId: 'tu4', item: { type: 'userMessage', id: 'u4', content: [image] } } });
+		await t.step();
+		expect(phone.held().turns.at(-1)!.prompt).toEqual({ text: '', images: 1 });
+	});
+
 	it('queues a prompt while a turn runs and starts a turn with it when that one ends, with nobody connected', async () => {
 		const t = await setup(codexTerms, { queueDir: mkdtempSync(join(tmpdir(), 'gjetr-queue-')) });
 		const phone = t.link('phone');
