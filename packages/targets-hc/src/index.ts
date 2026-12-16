@@ -28,10 +28,25 @@ const PREFIX = 'hc:';
 /** Gjetr Obsidian's label with the session's transcript path (its ADR-0006). */
 export const LABEL_SESSION = 'obsidian-herdr.session';
 
-/** The line of a terminal, or null: live Claude Code and Codex terminals can be called. */
-export function lineIdOf(t: Pick<HerdrTerminal, 'address' | 'state' | 'status' | 'argv'>): string | null {
+/**
+ * Labels the host sets on a managed Codex (apps/host/src/session/managed.ts): a server terminal
+ * runs its app-server, a TUI terminal shows its thread once it has a turn.
+ */
+export const MANAGED = { id: 'gjetr.codex', role: 'gjetr.codex.role', server: 'gjetr.codex.server', name: 'gjetr.codex.name' } as const;
+
+/**
+ * The line of a terminal, or null: live Claude Code and Codex terminals can be called. A managed
+ * Codex is one line for its whole life, its server's (design 09, ADR-0003): callable while it is
+ * still empty, and the same line once its TUI exists. A TUI from before the server label keeps
+ * its own line.
+ */
+export function lineIdOf(t: Pick<HerdrTerminal, 'address' | 'state' | 'status' | 'argv'> & { labels?: HerdrTerminal['labels'] }): string | null {
+	if (t.state !== 'live') return null;
+	const role = t.labels?.[MANAGED.role];
+	if (role === 'server' && t.labels?.[MANAGED.id]) return `${PREFIX}${t.address}`;
+	if (role === 'tui' && t.labels?.[MANAGED.server]) return `${PREFIX}${t.labels[MANAGED.server]}`;
 	const agent = agentOf(t);
-	return t.state === 'live' && agent && AGENTS.has(agent) ? `${PREFIX}${t.address}` : null;
+	return agent && AGENTS.has(agent) ? `${PREFIX}${t.address}` : null;
 }
 export const addrOf = (lineId: string) => lineId.slice(PREFIX.length);
 
@@ -202,17 +217,37 @@ export function hcSessionTargets(opts: HcTargetsOptions): Targets & { owns(lineI
 		else yield { type: 'result', text: a.lowFidelity ? `From the screen:\n---\n${a.text}` : a.text, status: 'ok', final: true };
 	}
 
+	/** The terminal a line's text goes to: a managed Codex's TUI rather than its server. */
+	function termOf(lineId: string): string {
+		const addr = addrOf(lineId);
+		const t = state.terminal(addr);
+		if (t?.labels[MANAGED.role] !== 'server') return addr;
+		const tui = state.terminals().find((x) => x.state === 'live' && x.labels[MANAGED.role] === 'tui' && x.labels[MANAGED.id] === t.labels[MANAGED.id]);
+		if (!tui) throw new Error('This Codex session has no terminal yet. Call it, or write to it in the app.');
+		return tui.address;
+	}
+
 	return {
 		owns: (lineId) => lineId.startsWith(PREFIX),
 		async list(): Promise<LineInfo[]> {
-			return state.terminals().flatMap((t): LineInfo[] => {
-				const id = lineIdOf(t);
+			const all = state.terminals();
+			const tuis = new Map<string, HerdrTerminal>();
+			for (const t of all) if (t.state === 'live' && t.labels[MANAGED.role] === 'tui' && t.labels[MANAGED.id]) tuis.set(t.labels[MANAGED.id]!, t);
+			return all.flatMap((s): LineInfo[] => {
+				const id = lineIdOf(s);
 				// A Chief of Staff's own terminals (design 09, ADR-0002) are the CoS line, not a session line.
-				if (!id || t.labels[COS_LABEL]) return [];
+				if (!id || s.labels[COS_LABEL]) return [];
+				const role = s.labels[MANAGED.role];
+				// A managed Codex is listed once, from its server; a TUI from before the server label is its own line.
+				if (role === 'tui' && s.labels[MANAGED.server]) return [];
+				const tui = role === 'server' ? tuis.get(s.labels[MANAGED.id] ?? '') : undefined;
+				if (tui && !tui.labels[MANAGED.server]) return [];
+				// What the line shows comes from the agent's own terminal: the TUI, else the server alone.
+				const t = tui ?? s;
 				const remote = machineOf(t.address);
 				const base = t.cwd.split('/').filter(Boolean).at(-1) ?? t.address;
 				const where = t.labels.where || null;
-				const title = t.name ?? base;
+				const title = (tui ? t.name : null) ?? (role === 'server' ? s.labels[MANAGED.name] : t.name) ?? base;
 				const subtitle = [remote, where ?? (t.name ? base : null)].filter(Boolean).join(' · ');
 				const machine = remote ?? opts.machine;
 				const activity = activityFor(id, t);
@@ -221,7 +256,7 @@ export function hcSessionTargets(opts: HcTargetsOptions): Targets & { owns(lineI
 				const hcMs = blocked.has(id) ? null : t.statusMs;
 				const changedAt = hcMs !== null ? new Date(hcMs).toISOString() : prev && prev.activity === activity ? prev.at : nowIso();
 				seen.set(id, { activity, at: changedAt });
-				const agent = agentOf(t);
+				const agent = role === 'server' ? 'codex' : agentOf(t);
 				return [{
 					id, kind: 'session', title, ...(subtitle ? { subtitle } : {}),
 					state: t.status?.state === 'working' ? 'working' : 'idle', unheard: 0,
@@ -231,10 +266,9 @@ export function hcSessionTargets(opts: HcTargetsOptions): Targets & { owns(lineI
 			});
 		},
 		delegate(lineId, req) {
-			const addr = addrOf(lineId);
 			return (async function* () {
 				try {
-					yield* run(addr, req);
+					yield* run(termOf(lineId), req);
 				} catch (e) {
 					yield { type: 'failed', message: e instanceof Error ? e.message : String(e) } as DelegationEvent;
 				}
@@ -245,10 +279,10 @@ export function hcSessionTargets(opts: HcTargetsOptions): Targets & { owns(lineI
 		},
 		async read(lineId, lines) {
 			if (!lineId.startsWith(PREFIX)) throw new NotATerminal(lineId);
-			return stripAnsi(await hc.screen(addrOf(lineId), lines));
+			return stripAnsi(await hc.screen(termOf(lineId), lines));
 		},
 		async cancel(lineId) {
-			await hc.interrupt(addrOf(lineId)).catch(() => {});
+			await Promise.resolve().then(() => hc.interrupt(termOf(lineId))).catch(() => {});
 		},
 	};
 }

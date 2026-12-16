@@ -160,8 +160,10 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 		});
 		const sessionProvider = (b: ManagedBinding, title: string) => fusedFor(b.bindingId, async () => {
 			const now = bindings().get(b.bindingId);
-			if (!now?.thread) throw new Error('the managed Codex session is gone');
-			return { sock: now.sock, threadId: now.thread, instructions: folderVoice(now.cwd, title) ?? renderPrompt(fusedPrompt, { ...vars(), line: title }) };
+			if (!now) throw new Error('the managed Codex session is gone');
+			// An empty session: the call starts its thread (design 09, ADR-0003).
+			const threadId = now.thread ?? (await managed.threadForCall(now));
+			return { sock: now.sock, threadId, instructions: folderVoice(now.cwd, title) ?? renderPrompt(fusedPrompt, { ...vars(), line: title }) };
 		});
 		provider = (line) => {
 			if (line.kind === 'cos') return fusedCos && cosSess.state() ? cosProvider() : undefined;

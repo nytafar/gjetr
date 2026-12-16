@@ -2,7 +2,7 @@ import { NotATerminal, type DelegationEvent } from '@gjetr-live/engine';
 import { HerdrState } from '@gjetr-live/herdr';
 import { fakeClock } from '@gjetr-live/protocol';
 import { describe, expect, it } from 'vitest';
-import { COS_LABEL, hcSessionTargets, lastAssistantText, lineIdOf, type HcCli, type HcSendResult } from '../src/index.ts';
+import { COS_LABEL, MANAGED, hcSessionTargets, lastAssistantText, lineIdOf, type HcCli, type HcSendResult } from '../src/index.ts';
 
 const claudeTranscript = [
 	JSON.stringify({ type: 'user', message: { role: 'user', content: 'question' } }),
@@ -75,6 +75,40 @@ describe('lastAssistantText', () => {
 });
 
 describe('hcSessionTargets', () => {
+	describe('a managed Codex is one line, its server\'s', () => {
+		const srv = (extra: Record<string, string> = {}) => rec('t5', null, { name: 'gjetr-codex-b1', cwd: '/home/x/app', labels: { [MANAGED.id]: 'b1', [MANAGED.role]: 'server', [MANAGED.name]: 'app-voice', ...extra } });
+		const tui = (labels: Record<string, string>) => rec('t6', 'codex', { name: 'app', cwd: '/home/x/app', labels: { [MANAGED.id]: 'b1', [MANAGED.role]: 'tui', ...labels }, status: { state: 'working', app: 'codex' } });
+		const world = (...terms: unknown[]) => {
+			const s = new HerdrState();
+			s.apply({ kind: 'snapshot', seq: 1, terminals: terms as never });
+			return s;
+		};
+		const lines = async (s: HerdrState) => (await hcSessionTargets({ hc: fakeHc().hc, state: s, clock: fakeClock(0), machine: 'desktop' }).list()).map((l) => `${l.id} ${l.title} ${l.agent} ${l.state}`);
+
+		it('while it is empty, its server is a Codex line you can call', async () => {
+			expect(await lines(world(srv()))).toEqual(['hc:t5 app-voice codex idle']);
+		});
+
+		it('once its TUI exists, the same line shows the TUI', async () => {
+			const s = world(srv(), tui({ [MANAGED.server]: 't5' }));
+			expect(await lines(s)).toEqual(['hc:t5 app codex working']);
+			expect(lineIdOf(s.terminal('t6')!)).toBe('hc:t5');
+		});
+
+		it('a TUI from before the server label keeps its own line', async () => {
+			expect(await lines(world(srv(), tui({})))).toEqual(['hc:t6 app codex working']);
+		});
+
+		it("text for the line goes to the TUI; with no TUI yet, it fails and says why", async () => {
+			const { hc, calls } = fakeHc();
+			const s = world(srv(), tui({ [MANAGED.server]: 't5' }));
+			await collect(hcSessionTargets({ hc, state: s }).delegate('hc:t5', { id: 'd1', text: 'hi' }));
+			expect(calls[0]).toMatch(/^send t6 /);
+			const empty = await collect(hcSessionTargets({ hc: fakeHc().hc, state: world(srv()) }).delegate('hc:t5', { id: 'd2', text: 'hi' }));
+			expect(empty).toEqual([{ type: 'failed', message: expect.stringContaining('no terminal yet') }]);
+		});
+	});
+
 	it("leaves out a Chief of Staff's own terminals: they are the CoS line", async () => {
 		const s = state0();
 		s.apply({ kind: 'event', event: { seq: 2, type: 'labels', terminal: 't1', data: { labels: { ...SESSION, [COS_LABEL]: '/home/x/cos' } } } });
