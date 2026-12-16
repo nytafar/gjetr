@@ -96,7 +96,7 @@ export const LAYOUTS = [
 	{
 		id: 'table', name: 'Table', draw: table, surfaces: ['dock', 'widget'],
 		why: 'Accounts down, 5h and 7d across. The same window lines up between accounts, so the eye compares 5h with 5h.',
-		build: 'A Column of Rows: the name in a fixed width, each window with defaultWeight. No bitmap.',
+		build: 'A Column of Rows: the name in a fixed width, each window with defaultWeight. The line under a row (a model’s window, notes) is a Row of Texts cut at one line. No bitmap.',
 	},
 	{
 		id: 'bands', name: 'Bands', draw: bands, surfaces: ['dock', 'widget'],
@@ -106,7 +106,7 @@ export const LAYOUTS = [
 	{
 		id: 'lead', name: 'Lead', draw: lead, surfaces: ['dock', 'widget'],
 		why: 'Tightest first, one large number per account. Answers “what is near its limit” before anything else; the other windows are words under it.',
-		build: 'Text and one bar per account; the order comes from the view. No bitmap.',
+		build: 'Text and one bar per account; the order comes from the view. The other windows are a Row of Texts on one line, cut where it ends, so the view puts what is near its limit first. No bitmap.',
 	},
 	{
 		id: 'columns', name: 'Columns', draw: columns, surfaces: ['dock', 'widget'],
@@ -118,6 +118,15 @@ export const LAYOUTS = [
 		why: 'Columns with a ring per window, the number inside: reads as gauges from across the room, at the cost of the reset times’ room.',
 		build: 'Needs a bitmap: Glance has no determinate ring, so each ring (arc, track, pace tick) is drawn on a Canvas and shown as an Image; the texts stay text.',
 	},
+];
+
+/** What Glance cannot do that the drawings here do, and what each becomes. Checked against the Glance reference. */
+export const GLANCE_LIMITS = [
+	'Text is one string in one style, and a Row lines up by top, centre or bottom, not by baseline: a figure with its small % is two Texts aligned to the bottom (the % a dp or two off the baseline), or one Text with the % at full size.',
+	'Nothing wraps: a line of notes is a Row of Texts with maxLines 1, so the view orders them by what matters and the last is cut.',
+	'No opacity on a view: the old picture and a window that has rolled are a second set of colours (the faint ink), not a dimmed widget.',
+	'The hatched bar of an unknown window is a drawable; a plain track with – beside it says the same without one.',
+	'Row and Column weights are equal shares only (defaultWeight), so unequal columns have fixed dp widths.',
 ];
 
 export const layoutsFor = (surface) => LAYOUTS.filter((l) => l.surfaces.includes(surface));
@@ -166,10 +175,12 @@ export function usageWidget(layout, view, { density = 'roomy', detail = 'auto', 
 /**
  * A widget cannot scroll and Glance cannot measure, so what a size holds has to be known beforehand. Here the
  * browser measures it, giving up the least important first:
- *   1. detail (when it is auto): everything, then with resets, then the essentials;
- *   2. room: a roomy widget that still does not fit is drawn tight, and its details tried again;
- *   3. accounts: one at a time, the calm ones first (nothing at 75 % or more, no state to fix), from the end;
- *      the head then says "3 of 5", and the detail is tried again for those that are left.
+ *   1. the small print (when detail is auto): everything, then with resets;
+ *   2. room: a roomy widget whose reset times do not fit is drawn tight, and gets its small print back if
+ *      that fits;
+ *   3. the reset times: the essentials, roomy if that fits;
+ *   4. accounts: one at a time, the calm ones first (nothing at 75 % or more, no state to fix), from the end;
+ *      the head then says "3 of 5", and the steps above are tried again for those that are left.
  * Returns what each widget ended with, which is the table the app needs (layout, size, density and the number
  * of accounts → detail, density and accounts shown). A widget whose one account does not fit is an error.
  */
@@ -178,23 +189,25 @@ export function fitWidgets(root) {
 		const box = el.querySelector('.gj-u-body');
 		const over = () => box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1;
 		const auto = el.dataset.detailAuto !== undefined;
-		/** The fullest detail that fits; false when none does. A chosen detail is kept. */
+		const chosen = { density: el.dataset.udensity, detail: el.dataset.detail };
+		const roomy = chosen.density === 'roomy';
+		/**
+		 * What to try, in order. A widget keeps its room as long as the reset times fit; when they do not it
+		 * is drawn tight before it loses them, and essentials are the last resort. A chosen detail is kept.
+		 */
+		const tries = auto
+			? [['roomy', 3], ['roomy', 2], ['tight', 3], ['tight', 2], ['roomy', 1], ['tight', 1]].filter(([d]) => roomy || d === 'tight')
+			: [[chosen.density, chosen.detail], ...(roomy ? [['tight', chosen.detail]] : [])];
 		const settle = () => {
-			if (!auto) return !over();
-			for (let d = 3; d >= 1; d--) {
-				el.dataset.detail = String(d);
+			for (const [density, detail] of tries) {
+				el.dataset.udensity = density;
+				el.dataset.detail = String(detail);
 				if (!over()) return true;
 			}
 			return false;
 		};
 		const total = box.querySelectorAll('[data-acc]').length;
 		let fits = settle();
-		let tightened = false;
-		if (!fits && el.dataset.udensity === 'roomy') {
-			el.dataset.udensity = 'tight';
-			tightened = true;
-			fits = settle();
-		}
 		while (!fits) {
 			const left = [...box.querySelectorAll('[data-acc]')];
 			if (left.length < 2) break;
@@ -211,6 +224,6 @@ export function fitWidgets(root) {
 			cut.textContent = `${shown} of ${total}`;
 		}
 		if (!fits) console.error(`usage widget ${el.dataset.layout} ${el.dataset.rows} rows ${el.dataset.udensity}: does not fit (${box.scrollWidth}×${box.scrollHeight} in ${box.clientWidth}×${box.clientHeight})`);
-		return { el, layout: el.dataset.layout, detail: Number(el.dataset.detail), shown, of: total, tightened, fits };
+		return { el, layout: el.dataset.layout, detail: Number(el.dataset.detail), shown, of: total, tightened: el.dataset.udensity !== chosen.density, fits };
 	});
 }

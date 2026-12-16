@@ -4423,9 +4423,20 @@ html[data-loading] .herdr-native-prompt-hint {
 .gj-u[data-surface='widget'] > .gj-u-body:is([data-layout='columns'], [data-layout='dials'])[data-wrap] {
 	grid-template-rows: repeat(2, auto repeat(2, minmax(min-content, 1fr)) auto);
 }
-/* In a widget a column has the room for a larger figure. */
+/* In a widget a column has the room for a larger figure, and at four rows (one row of accounts) a larger one still. */
 .gj-u[data-surface='widget'] .gj-uc-win > .gj-u-num {
-	font-size: calc(var(--u-num) * 1.35);
+	font-size: var(--u-col-num, calc(var(--u-num) * 1.35));
+}
+.gj-u[data-surface='widget'][data-rows='4'] > .gj-u-body:not([data-wrap]) {
+	--u-col-num: 2.5rem;
+	--u-ring: 84px;
+}
+.gj-u[data-surface='widget'][data-rows='4'][data-udensity='tight'] > .gj-u-body:not([data-wrap]) {
+	--u-col-num: 2.25rem;
+	--u-ring: 76px;
+}
+.gj-u[data-surface='widget'][data-rows='4'] > .gj-u-body:not([data-wrap]) .gj-uc-win {
+	align-content: center;
 }
 /* A dock is narrower: the short reset, and the count alone. Beside the plan the count is alone everywhere. */
 .gj-u[data-surface='dock'] .gj-uc-acc .gj-u-reset > [data-long],

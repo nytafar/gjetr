@@ -8,7 +8,7 @@ import { icon } from './icons.js';
 import { galleryBar, pick } from './lib.js';
 import { cap, note } from './pages.js';
 import { usageButton, usageView } from './usageKit.js';
-import { METER_BUILD, fitWidgets, layoutsFor, usageDockOpen, usageWidget } from './usageLayouts.js';
+import { GLANCE_LIMITS, METER_BUILD, fitWidgets, layoutsFor, usageDockOpen, usageWidget } from './usageLayouts.js';
 import { usagePref } from './usagePrefs.js';
 
 const DETAIL = { 1: 'essentials', 2: 'with resets', 3: 'everything' };
@@ -102,7 +102,8 @@ export function usageLabPage(stage) {
 				: '<h2 class="gal-h">The widget</h2>' +
 					note(`4 × ${rows} cells of a Galaxy S22+ home screen (384 × 832 dp, cells 90 × 110): ${rows === 3 ? 'half the height above the launcher’s dock row' : 'two thirds of the height above the launcher’s dock row'}. The box is that size and no more; with detail on auto each option shows as much as fits, and the line under it says what that came to. Under it too: how Glance would draw it, and whether it needs a bitmap. A tap opens the usage page.`) +
 					`<div class="gj-ulab-grid" data-subject="widget" style="--opt-w:384px">${widgets}</div>` +
-					note(`<b>The meter in Glance.</b> ${METER_BUILD[opts.meter]} ${METER_BUILD.ring}`));
+					note(`<b>The meter in Glance.</b> ${METER_BUILD[opts.meter]} ${METER_BUILD.ring}`) +
+					note(`<b>The rest in Glance.</b> ${GLANCE_LIMITS.join(' ')} What fits is measured here in a browser at normal text size: it shows the order things are given up in, not the table the app ships.`));
 
 		// What fitted: the table the app needs, since a widget cannot measure.
 		for (const f of fitWidgets(stage)) {

@@ -92,7 +92,7 @@ export function meter(w, style = 'bar') {
 	}
 	if (style === 'pips') {
 		// Ten segments, the way a widget can draw a meter from boxes alone. The pace mark sits on the segment even use has reached.
-		const on = w.percent ? Math.max(1, Math.round(w.percent / 10)) : 0;
+		const on = w.percent ? Math.max(1, Math.floor(w.percent / 10)) : 0; // floored: only a full window lights all ten
 		const at = w.elapsed !== undefined && w.percent !== null && w.percent !== undefined ? Math.min(9, Math.floor(w.elapsed * 10)) : -1;
 		return `<span class="gj-use-pips" data-level="${l}">${Array.from({ length: 10 }, (_, i) => `<i${i < on ? ' data-on' : ''}${i === at ? ' data-pace' : ''}></i>`).join('')}</span>`;
 	}
