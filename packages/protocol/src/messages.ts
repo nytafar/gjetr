@@ -50,8 +50,8 @@ export const Snapshot = z.object({ lines: z.array(LineInfo), calls: z.array(Call
 
 export const DelegationState = z.enum(['sent', 'working', 'done', 'question', 'failed', 'cancelled']);
 /**
- * What the target says it did, from the status word CoS opens its answer with (Sendt, Startet,
- * Ferdig, Sjekket, Venter, Feilet). Only on final results, and only when the target reports one:
+ * What the target says it did, from the tag CoS opens its answer with ([sent], [started], [done],
+ * [checked], [waiting], [failed]; the host strips it from the text). Only on final results, and only when the target reports one:
  * `sent` is a prompt delivered to a session, not work done; `checked` looked without acting;
  * `waiting` waits on the user. Clients treat a value they do not know as absent.
  */

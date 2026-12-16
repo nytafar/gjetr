@@ -29,8 +29,8 @@ export interface HostConfig {
 	 *
 	 * PROVISIONAL: where voice settings live (this config, the host's settings from the app, per-call
 	 * overrides, or a Codex project folder per Chief of Staff) is not decided. This one field is the
-	 * minimum the prompts need; it is read in one place (real.ts) so it can move. The voice itself
-	 * (which GPT-Live voice speaks) is not set by Gjetr yet.
+	 * minimum the prompts need; it is read where the host is wired (real.ts, serve.ts) so it can move.
+	 * Which GPT-Live voice speaks stays in the ChatGPT account: Gjetr does not pick voices.
 	 */
 	voice: { language: string };
 }

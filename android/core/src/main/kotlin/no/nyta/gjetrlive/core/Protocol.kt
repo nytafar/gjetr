@@ -234,8 +234,8 @@ enum class DelegationState {
 }
 
 /**
- * What the target says it did, from the status word CoS opens its answer with (Sendt, Startet,
- * Ferdig, Sjekket, Venter, Feilet). Lenient: a word a newer host adds decodes as [UNKNOWN].
+ * What the target says it did, from the tag CoS opens its answer with ([sent], [started], [done],
+ * [checked], [waiting], [failed]; the host strips it). Lenient: a word a newer host adds decodes as [UNKNOWN].
  */
 @Serializable(with = DelegationOutcomeSerializer::class)
 enum class DelegationOutcome(val wire: String) {
