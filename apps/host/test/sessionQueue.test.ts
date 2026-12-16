@@ -197,6 +197,38 @@ describe('the prompt queue on the host', () => {
 		expect(h.typed.map((t) => t.text)).toEqual(['one']);
 	});
 
+	// hc refuses a send with `if: idle` when the agent started working since its status was read: nothing
+	// was typed, so the row waits for the next turn's end like any held row.
+	it('holds a row back when the agent started working just as it was sent', async () => {
+		let fail: Error | null = Object.assign(new Error('terminal t3 is working, not idle'), { kind: 'status_mismatch' });
+		const h = host({ sendFails: () => fail });
+		const phone = h.link('phone');
+		await phone.open();
+		await phone.queue('p1', 'one');
+		await h.status('idle');
+		expect(h.typed).toEqual([]);
+		expect(phone.rows()).toMatchObject([{ promptId: 'p1', state: 'queued' }]);
+		fail = null;
+		await h.status('working');
+		await h.status('idle');
+		expect(h.typed.map((t) => t.text)).toEqual(['one']);
+	});
+
+	// A send whose answer never came may have been typed: the row says so and is never typed again by itself.
+	it('marks a row unconfirmed when hc took the send and did not answer', async () => {
+		let fail: Error | null = Object.assign(new Error('herdr-core did not answer terminal.send within 30 s'), { kind: 'timeout' });
+		const h = host({ sendFails: () => fail });
+		const phone = h.link('phone');
+		await phone.open();
+		await phone.queue('p1', 'one');
+		await h.status('idle');
+		expect(phone.rows()).toMatchObject([{ promptId: 'p1', state: 'unconfirmed' }]);
+		fail = null;
+		await h.status('working');
+		await h.status('idle');
+		expect(h.typed).toEqual([]);
+	});
+
 	// The turn's prompt is the plugin's reading of it: without the image marker (finding reducer-comparison,
 	// C11), and Claude's own queue is matched on its exact words (C19). The row is matched on its words with
 	// markers and spacing aside, so it goes when the turn is there: once, and it does not come back.

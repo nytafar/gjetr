@@ -316,7 +316,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 				now.rows = now.rows.filter((x) => x.promptId !== row.promptId);
 				schedule(now);
 				if (r.state === 'unconfirmed') throw new PromptUnconfirmed('The agent has not confirmed it got this prompt.', row.promptId);
-				if (options.held && (r.code === 'busy' || r.code === 'blocked' || /status[_ ]mismatch/i.test(r.error ?? ''))) throw new PromptHeldBack(r.error ?? 'The agent is not ready.');
+				if (options.held && (r.code === 'busy' || r.code === 'blocked')) throw new PromptHeldBack(r.error ?? 'The agent is not ready.');
 				throw new Error(r.error ?? 'Not sent.');
 			} finally {
 				giveBack(current(s));
@@ -717,7 +717,13 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			await d.request('terminal.send', { terminal: s.target.addr, text, ...(when === 'now' && st === 'idle' ? { if: 'idle' } : {}) });
 			return { state: 'sent' };
 		} catch (e) {
-			return { state: 'refused', error: e instanceof Error ? e.message : String(e) };
+			const error = e instanceof Error ? e.message : String(e);
+			const kind = (e as { kind?: unknown } | null)?.kind;
+			// hc took the request and its answer never came: the terminal may have the words.
+			if (kind === 'timeout' || kind === 'disconnected') return { state: 'unconfirmed', error };
+			// The agent started working between the look at its status and the send (`if: idle`): nothing was typed.
+			if (kind === 'status_mismatch') return { state: 'refused', code: 'busy', error };
+			return { state: 'refused', error };
 		}
 	}
 
