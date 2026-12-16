@@ -34,6 +34,8 @@ export const ROW_LAND_MS = 20_000;
 export const MAX_OPEN_PER_LINK = 4;
 /** How long engine.* waits for a cold session's source to load. */
 export const READY_MS = 8_000;
+/** The most pages of a transcript one `session.earlier` reads to fill its answer. */
+export const MORE_PAGES = 4;
 const SNAPSHOT_BYTES = 192 * 1024;
 
 export const WHY = {
@@ -903,8 +905,10 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		}
 		let all = projected(s);
 		let i = all.findIndex((t) => t.id === m.before);
-		if (i >= 0 && i < m.turns && s.conv instanceof TranscriptConversation && stateOf(s).earlierIds.length) {
-			// The page reaches past the turns held (a page of the transcript): one more is read.
+		// The page reaches past the turns held (a page of the transcript: 100 turns, or 16 MiB, which a few long
+		// turns fill): one more is read, and another while that brought too few, a handful at the most.
+		for (let n = 0; n < MORE_PAGES && i >= 0 && i < m.turns && s.conv instanceof TranscriptConversation && stateOf(s).earlierIds.length; n++) {
+			const held = all.length;
 			await s.conv.more().catch(() => {});
 			if (sessions.get(s.key) !== s) return;
 			all = projected(s);
@@ -916,6 +920,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			s.sentEarlier = JSON.stringify(earlierOf(s, 0));
 			if (!ls.open.has(s.key)) return;
 			i = all.findIndex((t) => t.id === m.before);
+			if (all.length <= held) break;
 		}
 		if (i >= 0 && i < m.turns && s.conv instanceof ThreadConversation && s.conv.thread.moreBefore) {
 			await s.conv.loadEarlier(Math.min(50, m.turns)).catch(() => {});
