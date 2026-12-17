@@ -7,7 +7,7 @@
 //   requests (section 5). The shell routes those by `sub` and `rid` and never parses their bodies.
 import { z } from 'zod';
 import * as v1 from '../messages.ts';
-import { SessionAnswered, SessionMarkdown, TermStarted } from '../messages.ts';
+import { SessionAnswered, SessionMarkdown, TermStarted, TermWaiting } from '../messages.ts';
 import { SessionPage3, SessionPatch3, SessionSnap3 } from './session.ts';
 
 export const PROTOCOL_3 = 3;
@@ -166,6 +166,9 @@ export const PageRequest = z.discriminatedUnion('t', [
 	v1.TermMark.omit({ v: true, reqId: true }),
 	v1.TermStart.omit({ v: true, reqId: true }),
 	v1.TermStop.omit({ v: true, reqId: true }),
+	// The CLI's `pending` and `answer` (the Chief of Staff reads and answers through them).
+	v1.TermPending.omit({ v: true, reqId: true }),
+	v1.TermAnswer.omit({ v: true, reqId: true }),
 ]);
 export type PageRequest = z.infer<typeof PageRequest>;
 
@@ -175,6 +178,8 @@ export const RepBodies = {
 	'session.earlier': SessionPage3,
 	'session.readMarkdown': SessionMarkdown.omit({ v: true, t: true, reqId: true }),
 	'term.start': TermStarted.omit({ v: true, t: true, reqId: true }),
+	'term.pending': TermWaiting.omit({ v: true, t: true, reqId: true }),
+	'term.answer': SessionAnswered.omit({ v: true, t: true, reqId: true }),
 } as const;
 export const RepOk = z.object({});
 export const RepError = z.object({ message: z.string().max(4000) });

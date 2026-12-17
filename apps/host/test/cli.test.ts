@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runClientCommand } from '../src/clientCommands.ts';
 import { DEFAULT_CONFIG } from '../src/config.ts';
 import { serve, type RunningHost } from '../src/serve.ts';
+import { DeviceRegistry } from '../src/devices.ts';
+import { formatEndpoint, wsConnect3 } from '@gjetr-live/transport';
 
 let host: RunningHost | null = null;
 beforeEach(() => {
@@ -65,6 +67,19 @@ describe('gjetr-live cli', () => {
 		expect(await runClientCommand('answer', ['t2', 'other', 'approve'])).toBe(1);
 		expect(await runClientCommand('answer', ['t2', id, 'maybe'])).toBe(2);
 		expect(out.slice(0, 4)).toEqual(['sent: Allow (accept)', 'sent: Allow (accept)', 'sent: Deny (decline)', 'ERR Already answered']);
+	});
+
+	it('answer exits 3 when requireTap is on: only a paired phone or watch answers then', async () => {
+		const { token } = new DeviceRegistry(join(process.env.GJETR_LIVE_STATE_DIR!, 'devices.json')).add('Test phone', 'phone');
+		host = await serve({ fake: true, hosts: ['127.0.0.1'], port: 0, config: DEFAULT_CONFIG, log: () => {} });
+		const phone = await wsConnect3(formatEndpoint(host.endpoints[0]!, token), { device: { kind: 'phone', name: 'p' }, app: { name: 't', version: '0' }, caps: ['calls'] });
+		const set = phone.next((m) => m.header.t === 'ack', 5000);
+		phone.send('host.setting', { reqId: 'tap', requireTap: true });
+		await set;
+		phone.close();
+		const out = capture();
+		expect(await runClientCommand('answer', ['t2', '6f1c2d3e-0000-4000-8000-00000000c0de:1:0', 'approve'])).toBe(3);
+		expect(out[0]).toMatch(/^ERR /);
 	});
 
 	it('local commands say when local mode is not running', async () => {

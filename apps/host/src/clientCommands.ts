@@ -5,8 +5,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { localControl, type LocalCommand, type LocalReply } from '@gjetr-live/client/local-control';
-import { clientMessage, PROTOCOL, type ClientLink, type HostMessage, type LineInfo } from '@gjetr-live/protocol';
-import { wsConnect } from '@gjetr-live/transport';
+import type { HostMessage, LineInfo } from '@gjetr-live/protocol';
+import { wsConnect3, type Client3 } from '@gjetr-live/transport';
 import { systemClock } from './clock.ts';
 import { loadConfig } from './config.ts';
 import { configDir, runtimeDir } from './platform.ts';
@@ -20,24 +20,18 @@ function localEndpoint(): string {
 	return readFileSync(f, 'utf8').trim();
 }
 
-/** Connects with the local token and completes hello/welcome. */
-async function connectHost(features?: string[]): Promise<{ link: ClientLink; welcome: Extract<HostMessage, { t: 'welcome' }>; next(pred: (m: HostMessage) => boolean, timeoutMs: number): Promise<HostMessage> }> {
-	const link = await wsConnect({ after: systemClock.after, timeoutMs: 5000 })(localEndpoint(), { kind: 'cli', name: 'gjetr-live cli' });
-	const waiters: Array<{ pred: (m: HostMessage) => boolean; resolve(m: HostMessage): void }> = [];
-	link.onMessage((m) => {
-		const i = waiters.findIndex((w) => w.pred(m));
-		if (i >= 0) waiters.splice(i, 1)[0]!.resolve(m);
+/** Connects over protocol 3 with the local token; resolves once welcomed. */
+function connectHost(): Promise<Client3> {
+	return wsConnect3(localEndpoint(), {
+		device: { kind: 'cli', name: 'gjetr-live cli' },
+		app: { name: 'gjetr-live-cli', version: VERSION },
+		caps: ['calls'],
+		after: systemClock.after,
+		timeoutMs: 5000,
 	});
-	const next = (pred: (m: HostMessage) => boolean, timeoutMs: number) =>
-		new Promise<HostMessage>((resolve, reject) => {
-			const cancel = systemClock.after(timeoutMs, () => reject(new Error('no answer in time')));
-			waiters.push({ pred, resolve: (m) => { cancel(); resolve(m); } });
-		});
-	const w = next((m) => m.t === 'welcome', 5000);
-	link.send(clientMessage({ t: 'hello', protocols: [PROTOCOL], app: { name: 'gjetr-live-cli', version: VERSION }, ...(features ? { features } : {}) }));
-	const welcome = (await w) as Extract<HostMessage, { t: 'welcome' }>;
-	return { link, welcome, next };
 }
+
+type LineEvent = Extract<HostMessage, { t: 'event' }>['event'];
 
 async function ask(args: string[]): Promise<number> {
 	const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { line: { type: 'string', default: 'cos' }, timeout: { type: 'string', default: '300' } } });
@@ -46,20 +40,25 @@ async function ask(args: string[]): Promise<number> {
 		console.error('usage: gjetr-live ask [--line cos] <text>');
 		return 2;
 	}
-	const { link, next } = await connectHost();
+	const link = await connectHost();
 	const delegationId = `cli-${Date.now().toString(36)}`;
-	const done = next((m) => m.t === 'event' && m.event.type === 'delegation' && m.event.delegationId === delegationId && ['done', 'question', 'failed', 'cancelled'].includes(m.event.state), Number(values.timeout) * 1000);
-	const refused = next((m) => m.t === 'error', 5000).catch(() => null);
-	link.send(clientMessage({ t: 'line.send', lineId: values.line!, delegationId, text }));
+	const eventOf = (b: unknown) => (b as { event?: LineEvent } | undefined)?.event;
+	const done = link.next((m) => {
+		const e = m.header.t === 'event' ? eventOf(m.body) : undefined;
+		return e?.type === 'delegation' && e.delegationId === delegationId && ['done', 'question', 'failed', 'cancelled'].includes(e.state);
+	}, Number(values.timeout) * 1000);
+	const refused = link.next((m) => m.header.t === 'error', 5000).catch(() => null);
+	link.send('line.send', { lineId: values.line!, delegationId, text });
 	const m = await Promise.race([done, refused.then((r) => r ?? new Promise<never>(() => {}))]);
 	link.close('bye');
-	if (m.t === 'error') {
-		console.error(m.message);
+	if (m.header.t === 'error') {
+		console.error(String((m.body as { message?: unknown } | undefined)?.message ?? 'refused'));
 		return 1;
 	}
-	if (m.t === 'event' && m.event.type === 'delegation') {
-		console.log(m.event.text ?? '');
-		return m.event.state === 'failed' || m.event.state === 'cancelled' ? 1 : 0;
+	const e = eventOf(m.body);
+	if (e?.type === 'delegation') {
+		console.log(e.text ?? '');
+		return e.state === 'failed' || e.state === 'cancelled' ? 1 : 0;
 	}
 	return 1;
 }
@@ -79,23 +78,22 @@ function printWaiting(w: Waiting): void {
 	else console.log(`  answer in the terminal${r.answerable.why ? ` (${r.answerable.why})` : ''}`);
 }
 
+const messageOf = (body: unknown) => String((body as { message?: unknown } | undefined)?.message ?? 'refused');
+
 /** `pending [addr]`: what waits on an answer, through the host's engine (the same card the phone shows). */
 async function pending(args: string[]): Promise<number> {
 	const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { json: { type: 'boolean' } } });
-	const { link, next } = await connectHost(['session']);
-	const reqId = `cli-${Date.now().toString(36)}`;
-	const got = next((m) => (m.t === 'term.waiting' || m.t === 'error') && 'reqId' in m && m.reqId === reqId, 20_000);
-	link.send(clientMessage({ t: 'term.pending', reqId, ...(positionals[0] ? { addr: positionals[0] } : {}) }));
-	const m = await got;
-	link.close('bye');
-	if (m.t === 'error') {
-		console.error(m.message);
+	const link = await connectHost();
+	const rep = await link.request({ t: 'term.pending', ...(positionals[0] ? { addr: positionals[0] } : {}) }, 20_000).finally(() => link.close('bye'));
+	if (rep.code) {
+		console.error(messageOf(rep.body));
 		return 1;
 	}
-	if (m.t !== 'term.waiting') return 1;
-	if (values.json) console.log(JSON.stringify(m.waiting, null, 2));
-	else if (!m.waiting.length) console.log(positionals[0] ? `${positionals[0]} waits on nothing the session view can see` : 'nothing waits');
-	else for (const w of m.waiting) printWaiting(w);
+	const waiting = (rep.body as { waiting?: Waiting[] } | undefined)?.waiting;
+	if (!waiting) return 1;
+	if (values.json) console.log(JSON.stringify(waiting, null, 2));
+	else if (!waiting.length) console.log(positionals[0] ? `${positionals[0]} waits on nothing the session view can see` : 'nothing waits');
+	else for (const w of waiting) printWaiting(w);
 	return 0;
 }
 
@@ -111,17 +109,14 @@ async function answer(args: string[]): Promise<number> {
 		console.error('usage: gjetr-live answer <addr> <requestId> approve|deny [--once]');
 		return 2;
 	}
-	const { link, next } = await connectHost(['session']);
-	const reqId = `cli-${Date.now().toString(36)}`;
-	const got = next((m) => (m.t === 'session.answered' || m.t === 'error') && 'reqId' in m && m.reqId === reqId, 30_000);
-	link.send(clientMessage({ t: 'term.answer', reqId, addr, requestId, answer: what, ...(values.once ? { once: true } : {}) }));
-	const m = await got;
-	link.close('bye');
-	if (m.t === 'error') {
-		console.error(m.message);
-		return m.code === 'tap-required' ? 3 : 1;
+	const link = await connectHost();
+	const rep = await link.request({ t: 'term.answer', addr, requestId, answer: what, ...(values.once ? { once: true } : {}) }, 30_000).finally(() => link.close('bye'));
+	if (rep.code) {
+		console.error(messageOf(rep.body));
+		return rep.code === 'tap-required' ? 3 : 1;
 	}
-	if (m.t !== 'session.answered') return 1;
+	const m = rep.body as { ok?: boolean; sent?: string; error?: string; outcome?: string } | undefined;
+	if (!m || typeof m.ok !== 'boolean') return 1;
 	if (m.ok) {
 		console.log(`sent: ${m.sent ?? what}`);
 		return 0;
@@ -138,7 +133,8 @@ async function status(args: string[]): Promise<number> {
 	const { values } = parseArgs({ args, options: { json: { type: 'boolean' } } });
 	const out: Record<string, unknown> = {};
 	try {
-		const { link, welcome } = await connectHost();
+		const link = await connectHost();
+		const welcome = link.welcome;
 		link.close('bye');
 		out.host = welcome.host;
 		out.lines = welcome.snapshot.lines;
