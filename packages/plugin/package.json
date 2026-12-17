@@ -4,40 +4,15 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./turns": {
-      "types": "./dist/types/packages/turns.d.ts",
-      "default": "./dist/turns.js"
-    },
-    "./transcripts": {
-      "types": "./dist/types/packages/transcripts.d.ts",
-      "default": "./dist/transcripts.js"
-    },
-    "./transcripts-node": {
-      "types": "./dist/types/packages/transcripts-node.d.ts",
-      "default": "./dist/transcripts-node.js"
-    },
-    "./hc": {
-      "types": "./dist/types/packages/hc.d.ts",
-      "default": "./dist/hc.js"
-    },
-    "./queue": {
-      "types": "./dist/types/packages/queue.d.ts",
-      "default": "./dist/queue.js"
-    },
-    "./session": {
-      "types": "./dist/types/packages/session.d.ts",
-      "default": "./dist/session.js"
-    },
-    "./voice": {
-      "types": "./dist/types/packages/voice.d.ts",
-      "default": "./dist/voice.js"
-    },
+    "./turns": { "types": "./dist/types/packages/turns.d.ts", "default": "./dist/turns.js" },
+    "./transcripts": { "types": "./dist/types/packages/transcripts.d.ts", "default": "./dist/transcripts.js" },
+    "./transcripts-node": { "types": "./dist/types/packages/transcripts-node.d.ts", "default": "./dist/transcripts-node.js" },
+    "./hc": { "types": "./dist/types/packages/hc.d.ts", "default": "./dist/hc.js" },
+    "./queue": { "types": "./dist/types/packages/queue.d.ts", "default": "./dist/queue.js" },
+    "./session": { "types": "./dist/types/packages/session.d.ts", "default": "./dist/session.js" },
+    "./voice": { "types": "./dist/types/packages/voice.d.ts", "default": "./dist/voice.js" },
     "./build": "./build.mjs"
   },
-  "scripts": {
-    "build": "node build.mjs"
-  },
-  "devDependencies": {
-    "esbuild": "^0.28.2"
-  }
+  "scripts": { "build": "node build.mjs" },
+  "devDependencies": { "esbuild": "^0.28.2" }
 }
