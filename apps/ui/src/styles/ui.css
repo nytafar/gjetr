@@ -4566,7 +4566,11 @@ html[data-loading] .herdr-native-prompt-hint {
 }
 
 .gj-sheet-full .gj-sheet-foot {
+	/* Start and Cancel stay in reach when the form is taller than the panel. */
+	background: var(--gj-surface-raised);
+	bottom: 0;
 	margin-top: auto;
+	position: sticky;
 }
 
 .gj-sheet-head {
