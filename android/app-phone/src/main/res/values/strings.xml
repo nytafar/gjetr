@@ -28,11 +28,6 @@
         <item quantity="one">%1$d unheard</item>
         <item quantity="other">%1$d unheard</item>
     </plurals>
-    <string name="activity_waiting">Needs you</string>
-    <string name="activity_working">Working</string>
-    <string name="activity_done">Done</string>
-    <string name="activity_idle">Idle</string>
-    <string name="activity_offline">Offline</string>
     <string name="switch_call_title">Switch call?</string>
     <string name="switch_call_text">Hang up on %1$s and call %2$s?</string>
     <string name="switch_call_yes">Hang up and call</string>
@@ -210,7 +205,6 @@
 
     <!-- Native view (spec 05) -->
     <string name="okt_tab">Native</string>
-    <string name="cos_messages_tab">Messages</string>
     <string name="fold">Collapse</string>
     <string name="unfold">Expand</string>
     <string name="terminal_tab">Terminal</string>

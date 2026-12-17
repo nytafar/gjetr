@@ -67,9 +67,8 @@ const sentSummary = () => {
 };
 
 /**
- * The page's end in the app: the notifications as the gallery draws them (F3b), the two preview switches
- * that decide which interface and which native view the app uses, and the connection rows, which open the
- * app's host page.
+ * The page's end in the app: the notifications as the gallery draws them (F3b), and the connection rows,
+ * which open the app's host page.
  */
 function liveTail(notify) {
 	const { data, prefs } = live;
@@ -88,12 +87,6 @@ function liveTail(notify) {
 				link('What is sent', '', esc(sentSummary())).replace('role="button"', `role="button" data-subpage="notifications"${notify ? '' : ' data-off'}`) +
 				item('Stay connected in the background', 'Keeps the link to the host when the app is closed, so notifications still arrive', sw('background', 'Stay connected in the background')),
 			'The bell at the foot of the workspace panel is the first switch.',
-		),
-		tier(
-			'preview',
-			'Preview',
-			'flask-conical',
-			'Interface',
 		),
 		tier('connection', 'Connection', 'link', host, goRow('Host', 'Pairing, approvals, parking, the Claude hook, the watch, the assistant gesture, the terminal engine', host) + goRow('Voice', '', cos ? cos.name : 'No Chief of Staff') + link('About', '', esc(prefs.version))),
 	];
