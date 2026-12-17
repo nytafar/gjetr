@@ -16,7 +16,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /**
- * Level 4 (design 02, ch. 7): Kotlin CallClient + OkHttpConnector over a real WebSocket against
+ * Level 4 (design 02, ch. 7): Kotlin CallClient + OkHttp3Connector (protocol 3) over a real WebSocket against
  * `gjetr-live serve --fake`. Run by `npm run test:cross` (scripts/test-cross.mjs), which sets
  * GJETR_LIVE_ENDPOINT. The fake host plays: user transcript, delegation, answer, assistant transcript.
  */
@@ -33,7 +33,7 @@ class CrossTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val peers = mutableListOf<FakeMediaPeer>()
         val client = CallClient(
-            connector = OkHttpConnector(), endpoint = endpoint, device = LocalDevice(DeviceKind.PHONE, "cross"),
+            connector = OkHttp3Connector(Subs3(scope)), endpoint = endpoint, device = LocalDevice(DeviceKind.PHONE, "cross"),
             mediaFactory = { FakeMediaPeer().also { synchronized(peers) { peers.add(it) } } }, scope = scope,
             app = AppInfo("gjetr-live-cross", "0"),
         )
@@ -82,7 +82,7 @@ class CrossTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val peers = mutableListOf<FakeMediaPeer>()
         val client = CallClient(
-            connector = OkHttpConnector(), endpoint = endpoint, device = LocalDevice(DeviceKind.PHONE, "cross-park"),
+            connector = OkHttp3Connector(Subs3(scope)), endpoint = endpoint, device = LocalDevice(DeviceKind.PHONE, "cross-park"),
             mediaFactory = { FakeMediaPeer().also { synchronized(peers) { peers.add(it) } } }, scope = scope,
             app = AppInfo("gjetr-live-cross", "0"), features = listOf(Feature.SESSION, Feature.PARK), // the settings come with session
         )
@@ -133,7 +133,7 @@ class CrossTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val shelf = UsageShelf(java.nio.file.Files.createTempDirectory("cross-usage").toFile(), SystemClock, scope)
         val client = CallClient(
-            connector = OkHttpConnector(), endpoint = endpoint, device = LocalDevice(DeviceKind.PHONE, "cross"),
+            connector = OkHttp3Connector(Subs3(scope)), endpoint = endpoint, device = LocalDevice(DeviceKind.PHONE, "cross"),
             mediaFactory = { FakeMediaPeer() }, scope = scope,
             app = AppInfo("gjetr-live-cross", "0"), features = listOf(Feature.WORKSPACE, Feature.USAGE), usage = shelf,
         )
@@ -162,7 +162,7 @@ class CrossTest {
         assumeTrue("GJETR_LIVE_ENDPOINT is not set", endpoint.isNotEmpty())
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val client = CallClient(
-            connector = OkHttpConnector(), endpoint = endpoint, device = LocalDevice(DeviceKind.PHONE, "cross"),
+            connector = OkHttp3Connector(Subs3(scope)), endpoint = endpoint, device = LocalDevice(DeviceKind.PHONE, "cross"),
             mediaFactory = { FakeMediaPeer() }, scope = scope,
             app = AppInfo("gjetr-live-cross", "0"), features = listOf(Feature.WORKSPACE, Feature.TERM),
         )

@@ -1,4 +1,4 @@
-// The client's seams (design 02, 4.8). Adapters: OkHttpConnector / FakeConnector for HostConnector,
+// The client's seams (design 02, 4.8). Adapters: OkHttp3Connector / FakeConnector for HostConnector,
 // WebRtcMediaPeer (:android-call) / FakeMediaPeer for MediaPeer, TelecomCallSurface (:app-phone) /
 // NotificationCallSurface (:android-call) / FakeCallSurface for CallSurface.
 package no.nyta.gjetrlive.core

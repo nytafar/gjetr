@@ -30,7 +30,7 @@ class LinkRetryTest {
         )
     }
 
-    /** Hangs until its own timeout, as OkHttpConnector does when the host does not answer. */
+    /** Hangs until its own timeout, as OkHttp3Connector does when the host does not answer. */
     private class HangingConnector(val inner: FakeConnector) : HostConnector {
         @Volatile var hang = true
         @Volatile var attempts = 0
