@@ -182,12 +182,19 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
         fitGrid(view, session, observedGrid.first, observedGrid.second)
     }
 
-    LaunchedEffect(state.view, props.showKeyboard, props.keyboard, props.observe, props.tapShowsKeyboard) {
+    LaunchedEffect(state.view, props.keyboard, props.observe, props.tapShowsKeyboard) {
         val view = state.view ?: return@LaunchedEffect
         view.showImeOnTap = props.keyboard && !props.observe && props.tapShowsKeyboard
         view.isFocusableInTouchMode = !props.observe
-        if (props.showKeyboard && props.keyboard && !props.observe) view.showIme()
-        else (view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(view.windowToken, 0)
+    }
+    // Once per ask (KeyboardAsk): the keyboard's state coming back is not an ask.
+    LaunchedEffect(state.view, props.keyboardAsk) {
+        val view = state.view ?: return@LaunchedEffect
+        if (props.keyboardAsk.up) {
+            if (props.keyboard && !props.observe) view.showIme()
+        } else {
+            (view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(view.windowToken, 0)
+        }
     }
 
     LibGhosttyTerminal(

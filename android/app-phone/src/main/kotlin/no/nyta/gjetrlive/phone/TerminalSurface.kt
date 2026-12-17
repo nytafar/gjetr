@@ -19,8 +19,8 @@ enum class TerminalEngine(val label: String) { GHOSTTY("Ghostty"), TERMLIB("term
 /**
  * What a renderer gets. [stream] is null until the caller attaches (it attaches with the grid from
  * [onGrid]). While [observe] the renderer fits the terminal's own grid (the host's RESIZE, else
- * [remoteSize]) to the screen and sends nothing. [keyboard]: the terminal takes keys; [showKeyboard]
- * raises the IME; [tapShowsKeyboard]: a touch on the terminal may raise it (off while the rail's keyboard
+ * [remoteSize]) to the screen and sends nothing. [keyboard]: the terminal takes keys; [keyboardAsk]
+ * raises or lowers the IME, once per ask; [tapShowsKeyboard]: a touch on the terminal may raise it (off while the rail's keyboard
  * key keeps it down). [onKeys] gets the way to type rail keys.
  */
 class TerminalProps(
@@ -28,13 +28,20 @@ class TerminalProps(
     val observe: Boolean,
     val remoteSize: TermSize?,
     val keyboard: Boolean,
-    val showKeyboard: Boolean,
+    val keyboardAsk: KeyboardAsk,
     val tapShowsKeyboard: Boolean = true,
     val latches: KeyLatches,
     val onGrid: (cols: Int, rows: Int) -> Unit,
     val onKeys: (TerminalKeys?) -> Unit,
     val onTap: () -> Unit,
 )
+
+/**
+ * A request to raise ([up]) or lower the keyboard. Only a new ask moves it (a new [n] asks the same way
+ * again), never the keyboard's own state: that lags the requests, and a renderer that followed it kept
+ * asking against itself (show, hide, show, ~30 times a second, the keyboard stuck mid-slide and unseen).
+ */
+data class KeyboardAsk(val up: Boolean, val n: Int = 0)
 
 @Composable
 fun TerminalSurface(engine: TerminalEngine, props: TerminalProps, modifier: Modifier = Modifier) = when (engine) {
