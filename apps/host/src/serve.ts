@@ -97,10 +97,9 @@ export async function serve(opts: ServeOptions = {}): Promise<RunningHost> {
 		log: (level, msg) => log(level, msg),
 	});
 	const answerLine = (composition as { answerLine?: (addr: string) => Promise<string | null> }).answerLine;
-	const { endpoints } = await transport.listen(
-		(link, device) => engine.attach(link, device),
-		// Protocol 3 (design 11) next to v1, on the same port: chosen by the socket's subprotocol.
-		(link) => serveLink3(link, { engine, ...(composition.features ? { features: composition.features } : {}), ...(answerLine ? { answerLine } : {}), clock: systemClock, log }),
+	// Protocol 3 (design 11): every device link, the engine behind it.
+	const { endpoints } = await transport.listen((link) =>
+		serveLink3(link, { engine, ...(composition.features ? { features: composition.features } : {}), ...(answerLine ? { answerLine } : {}), clock: systemClock, log }),
 	);
 	log('info', `listening on ${endpoints.join(', ')}${opts.fake ? ' (fake voice + echo targets)' : ''}`);
 	// Local clients (local mode, CLI, herdr mod) find the host here.

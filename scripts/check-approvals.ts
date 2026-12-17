@@ -15,8 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { connectAppServer, type AppServer } from '@gjetr-live/codex';
-import { clientMessage, type HostMessage } from '@gjetr-live/protocol';
-import { formatEndpoint, wsConnect } from '@gjetr-live/transport';
+import { formatEndpoint, wsConnect3 } from '@gjetr-live/transport';
 import { systemClock } from '../apps/host/src/clock.ts';
 import { unixSocketChannel } from '../apps/host/src/session/codexSocket.ts';
 import { startStub, stubConfig } from './lib/responsesStub.ts';
@@ -123,19 +122,16 @@ try {
 	const again = gl('pending', addr, '--json');
 	check(runs('amend') > before && (JSON.parse(again.stdout) as Waiting).length === 0, 'the same command ran again without a request');
 	const stale = gl('answer', addr, p1.request.id, 'approve');
-	check(stale.status === 1 && /Allerede besvart/.test(stale.stderr), `a second answer to the same request is refused (${stale.stderr.trim()})`);
+	check(stale.status === 1 && /Already answered/.test(stale.stderr), `a second answer to the same request is refused (${stale.stderr.trim()})`);
 
 	// 2. "Require a tap" on (set from the paired phone): the CLI is refused.
 	const t2 = await turn('deny');
 	const p2 = await pending('deny');
-	const phone = await wsConnect()(formatEndpoint(`ws://127.0.0.1:${port}/v1`, token), { kind: 'phone', name: 'approvals-check' });
-	const inbox: HostMessage[] = [];
-	phone.onMessage((m) => inbox.push(m));
-	phone.send(clientMessage({ t: 'hello', protocols: [1], app: { name: 'approvals-check', version: '0' }, features: ['session'] }));
-	await until(() => inbox.find((m) => m.t === 'welcome'), 20_000, 'welcome');
+	const phone = await wsConnect3(formatEndpoint(`ws://127.0.0.1:${port}/v1`, token), { device: { kind: 'phone', name: 'approvals-check' }, app: { name: 'approvals-check', version: '0' }, caps: ['calls'], timeoutMs: 20_000 });
 	const setTap = async (requireTap: boolean, reqId: string) => {
-		phone.send(clientMessage({ t: 'host.setting', reqId, requireTap }));
-		await until(() => inbox.find((m) => m.t === 'ack' && m.reqId === reqId), 10_000, `host.setting ${requireTap}`);
+		const acked = phone.next((m) => m.header.t === 'ack' && (m.body as { reqId?: string } | undefined)?.reqId === reqId, 10_000);
+		phone.send('host.setting', { reqId, requireTap });
+		await acked;
 	};
 	await setTap(true, 's1');
 	const refused = gl('answer', addr, p2.request.id, 'deny');

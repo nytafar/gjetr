@@ -10,8 +10,8 @@ import { mkdtempSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { clientMessage, creditPayload, decodeTermFrame, encodeTermFrame, TermFrameKind, type HostMessage } from '@gjetr-live/protocol';
-import { formatEndpoint, wsConnect } from '@gjetr-live/transport';
+import { creditPayload, TermFrameKind, type HostMessage } from '@gjetr-live/protocol';
+import { formatEndpoint, wsConnect3 } from '@gjetr-live/transport';
 
 const root = join(import.meta.dirname, '..');
 const say = (s: string) => console.log(s);
@@ -53,14 +53,20 @@ const check = (ok: boolean, what: string) => {
 };
 
 try {
-	const link = await wsConnect()(formatEndpoint(`ws://127.0.0.1:${port}/v1`, token), { kind: 'phone', name: 'herdr-check' });
+	const link = await wsConnect3(formatEndpoint(`ws://127.0.0.1:${port}/v1`, token), { device: { kind: 'phone', name: 'herdr-check' }, app: { name: 'herdr-check', version: '0' }, caps: ['calls', 'subs', 'term'], timeoutMs: 20_000 });
+	// Protocol 3: the shell's messages as v1's bodies, and the workspace subscription (1) as v1's workspace
+	// and workspace.patch, so the checks below read one shape.
 	const inbox: HostMessage[] = [];
-	const frames: Uint8Array[] = [];
-	link.onMessage((m) => inbox.push(m));
-	link.onBinary((d) => frames.push(d));
-	link.send(clientMessage({ t: 'hello', protocols: [1], app: { name: 'herdr-check', version: '0' }, features: ['workspace', 'term'] }));
-	const welcome = await until(() => inbox.find((m): m is Extract<HostMessage, { t: 'welcome' }> => m.t === 'welcome'), 20_000, 'welcome');
-	check(JSON.stringify(welcome.features) === '["workspace","term"]', `welcome.features ${JSON.stringify(welcome.features)}`);
+	const frames: Array<{ streamId: number; kind: number; payload: Uint8Array }> = [];
+	link.on(({ header, body }) => {
+		const b = (body ?? {}) as Record<string, unknown>;
+		if (header.sub === 1 && (header.t === 'sub.snap' || header.t === 'sub.patch')) inbox.push({ ...b, t: header.t === 'sub.snap' ? 'workspace' : 'workspace.patch', rev: header.rev } as unknown as HostMessage);
+		else if (!header.t.startsWith('sub.') && header.t !== 'rep') inbox.push({ ...b, t: header.t } as unknown as HostMessage);
+	});
+	link.onTerm((streamId, kind, payload) => frames.push({ streamId, kind, payload }));
+	link.sub(1, { kind: 'workspace' });
+	const welcome = link.welcome;
+	check(JSON.stringify(welcome.caps) === '["calls","subs","term"]', `welcome.caps ${JSON.stringify(welcome.caps)}`);
 	const ws = await until(() => inbox.find((m): m is Extract<HostMessage, { t: 'workspace' }> => m.t === 'workspace' && m.terms.length > 0 && m.spaces.length > 0), 20_000, 'workspace with spaces');
 	const bytes = new TextEncoder().encode(JSON.stringify(ws)).length;
 	const att: Record<string, number> = {};
@@ -83,20 +89,21 @@ try {
 	check(welcome.snapshot.lines.length > 0, `lines in welcome: ${welcome.snapshot.lines.length}`);
 
 	// Seen: looking writes herdr.seen=<turn>.
-	link.send(clientMessage({ t: 'term.looking', addr, looking: true }));
+	link.send('term.looking', { addr, looking: true });
 	const seen = await until(() => {
 		const labels = (JSON.parse(execFileSync('hc', ['get', addr, '--json'], { encoding: 'utf8' })) as { labels?: Record<string, string> }).labels ?? {};
 		return labels['herdr.seen'] !== undefined ? labels['herdr.seen'] : undefined;
 	}, 10_000, 'herdr.seen label');
 	say(`hc get ${addr}: herdr.seen=${seen}`);
 	check(seen === String(mine.turn), `herdr.seen written from term.looking (turn ${mine.turn})`);
-	link.send(clientMessage({ t: 'term.mark', reqId: 'pin', addr, pinned: true }));
-	await until(() => inbox.find((m) => m.t === 'ack' && m.reqId === 'pin'), 10_000, 'ack for term.mark');
+	// A page's request: answered by its rep.
+	const rep = await link.request({ t: 'term.mark', addr, pinned: true }, 10_000);
+	check(!rep.code, `term.mark answered ${rep.code ?? 'ok'}`);
 	const pinned = (JSON.parse(execFileSync('hc', ['get', addr, '--json'], { encoding: 'utf8' })) as { labels?: Record<string, string> }).labels?.['herdr.pinned'];
 	check(pinned === '1', `term.mark pinned → ack, hc get shows herdr.pinned=${pinned}`);
 
 	// Attach as the active viewer at phone size; type; credit back what was written.
-	link.send(clientMessage({ t: 'term.attach', reqId: 'a1', addr, cols: 52, rows: 30, observe: false, history: 2000 }));
+	link.send('term.attach', { reqId: 'a1', addr, cols: 52, rows: 30, observe: false, history: 2000 });
 	const attached = await until(() => inbox.find((m): m is Extract<HostMessage, { t: 'term.attached' }> => m.t === 'term.attached'), 10_000, 'term.attached');
 	say(`term.attached streamId ${attached.streamId}, automaticInput ${attached.automaticInput}, resizeNotifications ${attached.resizeNotifications}`);
 	let got = 0;
@@ -105,12 +112,12 @@ try {
 	const dec = new TextDecoder();
 	const pump = setInterval(() => {
 		while (frames.length) {
-			const f = decodeTermFrame(frames.shift()!);
-			if (!f || f.streamId !== attached.streamId || f.kind !== TermFrameKind.Data) continue;
+			const f = frames.shift()!;
+			if (f.streamId !== attached.streamId || f.kind !== TermFrameKind.Data) continue;
 			got += f.payload.length;
 			text += dec.decode(f.payload, { stream: true });
 			// A client credits what it has written into its emulator.
-			link.sendBinary(encodeTermFrame(f.streamId, TermFrameKind.Credit, creditPayload(f.payload.length)));
+			link.sendTerm(f.streamId, TermFrameKind.Credit, creditPayload(f.payload.length));
 			credited += f.payload.length;
 		}
 	}, 20);
@@ -119,16 +126,16 @@ try {
 	say(`first paint: ${paint} bytes`);
 	const plain = () => text.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/\s+/g, '');
 	const word = 'gjetrcheck';
-	link.sendBinary(encodeTermFrame(attached.streamId, TermFrameKind.Data, new TextEncoder().encode(word)));
+	link.sendTerm(attached.streamId, TermFrameKind.Data, new TextEncoder().encode(word));
 	await until(() => plain().includes(word), 15_000, 'typed text drawn back');
 	check(true, `typed "${word}" as DATA, drawn back by Claude Code (${got} bytes so far)`);
 	// Clear the prompt again: Ctrl+U.
-	link.sendBinary(encodeTermFrame(attached.streamId, TermFrameKind.Data, new Uint8Array([0x15])));
+	link.sendTerm(attached.streamId, TermFrameKind.Data, new Uint8Array([0x15]));
 	await wait(1500);
 	clearInterval(pump);
 	say(`stream: ${got} bytes received, ${credited} bytes credited back`);
 	check(got > paint && credited === got, 'bytes flowed both ways and every byte was credited');
-	link.send(clientMessage({ t: 'term.detach', streamId: attached.streamId }));
+	link.send('term.detach', { streamId: attached.streamId });
 	const closed = await until(() => inbox.find((m) => m.t === 'term.closed'), 10_000, 'term.closed');
 	check(closed.t === 'term.closed' && closed.reason === 'detached', `term.closed ${JSON.stringify(closed)}`);
 	link.close();

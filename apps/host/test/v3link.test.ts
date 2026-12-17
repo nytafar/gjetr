@@ -1,4 +1,4 @@
-// Protocol 3 next to v1 on the fake host (design 11): the hello with the token, the welcome with caps,
+// Protocol 3 on the fake host (design 11): the hello with the token, the welcome with caps,
 // subscriptions to the workspace and the alert set (and a resume that holds them getting nothing), a page's
 // request answered as `rep`, terminal frames behind type 0x01, and what ends a link. Over a real socket.
 import { mkdtempSync } from 'node:fs';
@@ -6,8 +6,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
-import { clientMessage, type HostMessage } from '@gjetr-live/protocol';
-import { formatEndpoint, wsConnect } from '@gjetr-live/transport';
 import {
 	AlertsBody,
 	bodyJson,
@@ -211,7 +209,7 @@ describe('protocol 3 on the host', () => {
 		c.ws.close();
 	});
 
-	it('ends a link that does not speak it, and keeps v1 next to it', async () => {
+	it('ends a link that does not speak it, and refuses v1', async () => {
 		const { token, url } = await start();
 		const unknown = await client(url);
 		unknown.send({ t: 'hello' }, hello('not-a-token'));
@@ -233,14 +231,13 @@ describe('protocol 3 on the host', () => {
 		await until(() => split.closed());
 		expect(split.closed()!.code).toBe(4400);
 
-		// A client that asks for another subprotocol is v1's (the socket's own handshake refuses it).
+		// A client that asks only for another subprotocol is refused in the handshake.
 		await expect(client(url, ['gjetr-live.9'])).rejects.toThrow();
 
-		const v1 = await wsConnect()(formatEndpoint(url, token), { kind: 'phone', name: 'x' });
-		const inbox: HostMessage[] = [];
-		v1.onMessage((m) => inbox.push(m));
-		v1.send(clientMessage({ t: 'hello', protocols: [1], app: { name: 'test', version: '0' }, features: ['workspace'] }));
-		await until(() => inbox.find((m) => m.t === 'workspace'));
-		v1.close();
+		// v1 is gone (#37): a socket that asks for no subprotocol, as an app from before protocol 3, is closed at once.
+		const old = await client(url, []);
+		old.raw(JSON.stringify({ auth: token, device: { kind: 'phone', name: 'old' } }));
+		await until(() => old.closed());
+		expect(old.closed()).toEqual({ code: 4400, reason: 'protocol 3 only: update the app' });
 	});
 });
