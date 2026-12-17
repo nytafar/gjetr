@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
 import no.nyta.gjetrlive.core.TermOutput
+import no.nyta.gjetrlive.phone.theme.LocalGjFonts
 import no.nyta.gjetrlive.phone.theme.LocalGjTheme
 import org.connectbot.terminal.ModifierManager
 import org.connectbot.terminal.Terminal
@@ -142,6 +143,9 @@ fun TermlibTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
         Terminal(
             terminalEmulator = emulator,
             modifier = Modifier.fillMaxSize(),
+            // Settings → Mono font (GjTypefaces, one instance per font): termlib measures its cells with it, and a
+            // change of cell size resizes the emulator, which reports the new grid (onResize).
+            typeface = LocalGjFonts.current.terminal,
             initialFontSize = LocalContext.current.graph.settings.ui.collectAsState().value.termFont.sp,
             backgroundColor = palette.termBg,
             foregroundColor = palette.termFg,

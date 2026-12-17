@@ -140,6 +140,7 @@ class ShellBridgeTest {
             appearance = Appearance.AUTO, textScale = 115, barLines = BarLines.TWO,
             preset = ListPreset.SPACE, viewCodex = ViewPick.TERMINAL, termFont = 12, notifications = false,
             usageNote = UsageNoteMode.NEAR, usageDockLayout = UsageLayout.SIDE, usageMeter = UsageMeter.RING,
+            fontUi = "plex", fontRead = "literata", fontMono = "iosevka",
         )
         val notify = NotifyPrefs(done = false, quiet = true, lock = LockMode.HIDE, background = true)
         val device = DeviceNotify(canNotify = true, batteryUnrestricted = false)

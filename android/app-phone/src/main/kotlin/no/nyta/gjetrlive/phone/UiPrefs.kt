@@ -7,6 +7,7 @@ package no.nyta.gjetrlive.phone
 
 import no.nyta.gjetrlive.core.SessionAgent
 import no.nyta.gjetrlive.phone.frame.FramePrefs
+import no.nyta.gjetrlive.phone.theme.GjFonts
 import no.nyta.gjetrlive.phone.theme.GjThemes
 
 // The theme's axes (ADR-0016): appearance, a light theme and a dark theme, OLED black, density, shape and the
@@ -97,6 +98,14 @@ data class UiPrefs(
     val shapeAxis: ShapePick = ShapePick.AUTO,
     val readingSize: ReadingPick = ReadingPick.FOLLOW,
     val termColors: TermColors = TermColors.THEME,
+    /**
+     * The fonts (packages/theme/src/fonts.ts), apart from the theme: the UI font (pages and Compose), the reading
+     * font (the native view's answer prose; [GjFonts.READ_SAME] is the UI font's) and the mono font (code, both
+     * terminals). Ids of [GjFonts.UI], [GjFonts.READ] and [GjFonts.MONO].
+     */
+    val fontUi: String = GjFonts.DEFAULT_UI,
+    val fontRead: String = GjFonts.DEFAULT_READ,
+    val fontMono: String = GjFonts.DEFAULT_MONO,
     /** Text size in percent: one of [SCALES]. */
     val textScale: Int = 100,
     val barLines: BarLines = BarLines.TWO,
@@ -130,7 +139,7 @@ data class UiPrefs(
 
         /** The names a page may `set` that live here (machine and the view engine live beside them in PhoneSettings). */
         val NAMES = setOf(
-            "appearance", "lightTheme", "darkTheme", "oledBlack", "densityAxis", "shapeAxis", "readingSize", "termColors", "scale", "lines", "ind", "density", "preset", "viewClaude", "viewCodex", "termFont", "railKeys", "notify",
+            "appearance", "lightTheme", "darkTheme", "oledBlack", "densityAxis", "shapeAxis", "readingSize", "termColors", "fontUi", "fontRead", "fontMono", "scale", "lines", "ind", "density", "preset", "viewClaude", "viewCodex", "termFont", "railKeys", "notify",
             "usageSide", "usageDock", "usageNote", "usageDockLayout", "meter", "usageDensity", "usageDetail", "usageWhich",
         )
 
@@ -152,6 +161,9 @@ data class UiPrefs(
         "shapeAxis" -> wire<ShapePick>(value) { it.wire }?.let { copy(shapeAxis = it) }
         "readingSize" -> wire<ReadingPick>(value) { it.wire }?.let { copy(readingSize = it) }
         "termColors" -> wire<TermColors>(value) { it.wire }?.let { copy(termColors = it) }
+        "fontUi" -> value.takeIf { it in GjFonts.UI }?.let { copy(fontUi = it) }
+        "fontRead" -> value.takeIf { it in GjFonts.READ }?.let { copy(fontRead = it) }
+        "fontMono" -> value.takeIf { it in GjFonts.MONO }?.let { copy(fontMono = it) }
         "scale" -> value.toIntOrNull()?.takeIf { it in SCALES }?.let { copy(textScale = it) }
         "lines" -> wire<BarLines>(value) { it.wire }?.let { copy(barLines = it) }
         "ind" -> wire<RowIndicator>(value) { it.wire }?.let { copy(indicator = it) }
@@ -183,6 +195,9 @@ data class UiPrefs(
         "shapeAxis" to shapeAxis.wire,
         "readingSize" to readingSize.wire,
         "termColors" to termColors.wire,
+        "fontUi" to fontUi,
+        "fontRead" to fontRead,
+        "fontMono" to fontMono,
         "scale" to textScale.toString(),
         "lines" to barLines.wire,
         "ind" to indicator.wire,

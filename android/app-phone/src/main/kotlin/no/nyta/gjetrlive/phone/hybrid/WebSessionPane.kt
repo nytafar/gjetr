@@ -112,8 +112,9 @@ fun WebSessionPane(
         bridge.start()
         onDispose { bridge.stop() }
     }
-    // The page takes its theme and its agent from the URL: a new theme, new host values or another agent is a new page.
-    key(theme.theme, theme.mode, theme.oled, theme.density, theme.shape, theme.reading, sheet, addr) { AndroidView(
+    // The page takes its theme, its fonts and its agent from the URL: a change to any of them, new host values or
+    // another agent is a new page.
+    key(HybridPages.themeQuery(theme), sheet, addr) { AndroidView(
         factory = { context ->
             hybridWebView(context, HybridPages.session(theme, addr), theme.palette.surface, null, "session", sheet = sheet) {
                 WebViewCompat.addWebMessageListener(this, BRIDGE_NAME, BRIDGE_ORIGINS) { _, message, _, isMainFrame, proxy ->

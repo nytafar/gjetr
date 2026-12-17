@@ -55,16 +55,16 @@ class HybridLogicTest {
     fun `pages load from the app's own origin, in the theme that applies`() {
         val night = ThemeResolver.resolve(UiPrefs(), systemDark = false, tablet = false, host = null)
         assertEquals(
-            "https://appassets.androidplatform.net/assets/ui/native.html?embed=1&live=1&theme=default&mode=dark&oled=0&dens=standard&shape=soft&read=follow&addr=t7",
+            "https://appassets.androidplatform.net/assets/ui/native.html?embed=1&live=1&theme=default&mode=dark&oled=0&dens=standard&shape=soft&read=follow&fontUi=geist&fontRead=ui&fontMono=adwaita&addr=t7",
             HybridPages.session(night, addr = "t7"),
         )
-        val tablet = ThemeResolver.resolve(UiPrefs(appearance = Appearance.LIGHT, lightTheme = "claude", readingSize = ReadingPick.L), systemDark = true, tablet = true, host = null)
+        val tablet = ThemeResolver.resolve(UiPrefs(appearance = Appearance.LIGHT, lightTheme = "claude", readingSize = ReadingPick.L, fontUi = "space", fontRead = "newsreader", fontMono = "iosevka"), systemDark = true, tablet = true, host = null)
         assertEquals(
-            "https://appassets.androidplatform.net/assets/ui/native.html?embed=1&live=1&theme=claude&mode=light&oled=0&dens=airy&shape=round&read=l&addr=a%26b",
+            "https://appassets.androidplatform.net/assets/ui/native.html?embed=1&live=1&theme=claude&mode=light&oled=0&dens=airy&shape=round&read=l&fontUi=space&fontRead=newsreader&fontMono=iosevka&addr=a%26b",
             HybridPages.session(tablet, addr = "a&b"),
         )
         assertEquals(
-            "https://appassets.androidplatform.net/assets/ui/native.html?embed=1&document=1&theme=default&mode=dark&oled=0&dens=standard&shape=soft&read=follow",
+            "https://appassets.androidplatform.net/assets/ui/native.html?embed=1&document=1&theme=default&mode=dark&oled=0&dens=standard&shape=soft&read=follow&fontUi=geist&fontRead=ui&fontMono=adwaita",
             HybridPages.document(night),
         )
         assertTrue(HybridPages.isOwn("https://appassets.androidplatform.net/assets/ui/app.js"))

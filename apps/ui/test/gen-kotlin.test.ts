@@ -39,6 +39,18 @@ describe('gen-kotlin', () => {
 		expect(skipped.some((s: string) => s.startsWith('font-ui'))).toBe(true);
 	});
 
+	it('writes the fonts the settings offer, their assets, and the defaults', () => {
+		const kt = tokensKotlin(css, theme);
+		expect(kt).toContain('const val DEFAULT_UI: String = "geist"');
+		expect(kt).toContain('const val DEFAULT_READ: String = "ui"');
+		expect(kt).toContain('const val DEFAULT_MONO: String = "adwaita"');
+		expect(kt).toContain('val READ: List<String> = listOf("ui", "literata", "newsreader")');
+		expect(kt).toContain('GjFontInfo("space", "ui", "Space Grotesk", listOf(GjFontFace("ui/typefaces/SpaceGrotesk-Variable.ttf", weightMin = 300, weightMax = 700, italic = false))),');
+		expect(kt).toContain('GjFontFace("ui/typefaces/Iosevka-Bold.ttf", weightMin = 700, weightMax = 700, italic = false)');
+		expect(kt).toContain('sizeFactor = 1.2f');
+		expect(kt).toContain('val COMPOSE_WEIGHTS: List<Int> = listOf(400, 500, 600, 650, 700)');
+	});
+
 	it('writes every theme, mode and OLED switch as a palette, with every field the sheet had', () => {
 		const kt = tokensKotlin(css, theme);
 		const { palettes } = parseTokens(css);

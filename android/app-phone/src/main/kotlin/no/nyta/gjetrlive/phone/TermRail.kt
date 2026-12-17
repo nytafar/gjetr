@@ -77,7 +77,7 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontFamily
+import no.nyta.gjetrlive.phone.theme.LocalGjFonts
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -231,12 +231,12 @@ private fun px(v: Int): TextUnit = with(LocalDensity.current) { v.dp.toSp() }
 
 @Composable
 private fun WordFace(text: String, color: Color) {
-    Text(text, color = color, fontFamily = FontFamily.Monospace, fontSize = px(11), maxLines = 1, softWrap = false)
+    Text(text, color = color, fontFamily = LocalGjFonts.current.mono, fontSize = px(11), maxLines = 1, softWrap = false)
 }
 
 @Composable
 private fun CharFace(text: String, gj: GjPalette, color: Color) {
-    Text(text, color = color, fontFamily = FontFamily.Monospace, fontSize = px(15), maxLines = 1, softWrap = false)
+    Text(text, color = color, fontFamily = LocalGjFonts.current.mono, fontSize = px(15), maxLines = 1, softWrap = false)
 }
 
 /** Three dots in the corner: hold this key for more. */

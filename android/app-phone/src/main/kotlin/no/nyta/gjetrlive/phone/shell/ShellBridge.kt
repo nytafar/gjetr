@@ -286,6 +286,10 @@ object ShellCodec {
         put("shapeAxis", ui.shapeAxis.wire)
         put("readingSize", ui.readingSize.wire)
         put("termColors", ui.termColors.wire)
+        // The fonts: settings apart from the theme, with nothing to resolve; each is what applies (data-font-ui …).
+        put("fontUi", theme.fonts.ui)
+        put("fontRead", theme.fonts.read)
+        put("fontMono", theme.fonts.mono)
         // The host's theme: offered in the pickers for the modes it has, and its values for the pages' sheet.
         if (host == null) {
             put("hostTheme", JsonNull)

@@ -1,5 +1,5 @@
 // What applies now (ADR-0016): the settings' choices (appearance, a light and a dark theme, OLED black, density,
-// shape, reading size, the terminal's colours) resolved against what only the phone knows (its dark mode, whether
+// shape, reading size, the terminal's colours, and the fonts, which are not part of a theme) resolved against what only the phone knows (its dark mode, whether
 // it is a tablet) and what the host sent (its theme). The one place `auto` is decided, so Compose, the pages and
 // the terminals cannot disagree; the pages get the result (ShellCodec.prefs, HybridPages.session).
 package no.nyta.gjetrlive.phone.theme
@@ -40,6 +40,8 @@ data class ResolvedTheme(
     /** The terminal's colours: [palette], or the fixed one the setting picks. */
     val terminal: GjPalette,
     val scale: GjScale,
+    /** The fonts that apply: ids of [GjFonts], each the settings' choice or its default (not part of the theme). */
+    val fonts: GjFontPick = GjFontPick(),
 ) {
     /** The old theme attribute's value (`natt`, `dag`), for pages that read only that. */
     val legacy: String get() = if (dark) "natt" else "dag"
@@ -47,6 +49,19 @@ data class ResolvedTheme(
 
     companion object {
         val Default: ResolvedTheme = ThemeResolver.resolve(UiPrefs(), systemDark = true, tablet = false, host = null)
+    }
+}
+
+/** The three font settings' ids, as the pages' attributes name them (`data-font-ui` …). */
+@Immutable
+data class GjFontPick(val ui: String = GjFonts.DEFAULT_UI, val read: String = GjFonts.DEFAULT_READ, val mono: String = GjFonts.DEFAULT_MONO) {
+    companion object {
+        /** The settings' choices, each one of its role's or else the default. */
+        fun of(ui: UiPrefs): GjFontPick = GjFontPick(
+            ui = ui.fontUi.takeIf { it in GjFonts.UI } ?: GjFonts.DEFAULT_UI,
+            read = ui.fontRead.takeIf { it in GjFonts.READ } ?: GjFonts.DEFAULT_READ,
+            mono = ui.fontMono.takeIf { it in GjFonts.MONO } ?: GjFonts.DEFAULT_MONO,
+        )
     }
 }
 
@@ -104,6 +119,7 @@ object ThemeResolver {
                 GjScales.shape(shape) ?: GjScale.Standard.shape,
                 if (ui.readingSize == ReadingPick.FOLLOW) null else GjScales.reading(reading),
             ),
+            fonts = GjFontPick.of(ui),
         )
     }
 

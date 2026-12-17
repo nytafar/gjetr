@@ -96,6 +96,45 @@ class ThemeResolverTest {
     }
 
     @Test
+    fun `the fonts are the settings' choices, apart from the theme, and the default for one that is not offered`() {
+        assertEquals(GjFontPick("geist", "ui", "adwaita"), ThemeResolver.resolve(UiPrefs(), false, false, null).fonts)
+        val picked = UiPrefs(fontUi = "plex", fontRead = "literata", fontMono = "iosevka")
+        assertEquals(GjFontPick("plex", "literata", "iosevka"), ThemeResolver.resolve(picked, true, true, null).fonts)
+        // Another theme or mode leaves them as they are.
+        assertEquals(GjFontPick("plex", "literata", "iosevka"), ThemeResolver.resolve(picked.copy(appearance = Appearance.LIGHT, lightTheme = "claude"), false, false, null).fonts)
+        assertEquals(GjFontPick("geist", "ui", "adwaita"), ThemeResolver.resolve(UiPrefs(fontUi = "iosevka", fontRead = "geist", fontMono = "literata"), false, false, null).fonts)
+    }
+
+    @Test
+    fun `settings take a font only of its own role, and keep it`() {
+        val ui = UiPrefs()
+        assertEquals("space", ui.with("fontUi", "space")?.fontUi)
+        assertEquals("ui", ui.with("fontRead", "ui")?.fontRead)
+        assertEquals("iosevka", ui.with("fontMono", "iosevka")?.fontMono)
+        assertNull(ui.with("fontUi", "iosevka"))
+        assertNull(ui.with("fontMono", "geist"))
+        assertNull(ui.with("fontRead", "plex"))
+        val picked = ui.with("fontUi", "work")!!.with("fontRead", "newsreader")!!
+        assertEquals(picked, picked.wires().entries.fold(UiPrefs()) { acc, (k, v) -> acc.with(k, v)!! })
+        assertTrue(listOf("fontUi", "fontRead", "fontMono").all { it in UiPrefs.NAMES })
+    }
+
+    @Test
+    fun `a variable face gives each weight its own wght, a static face its one weight`() {
+        val geist = GjFonts.font("ui", "geist")!!.faces.first { !it.italic }
+        assertEquals(listOf(400, 500, 600, 650, 700), faceWeights(geist))
+        assertEquals(listOf(400f, 500f, 600f, 650f, 700f), faceWeights(geist).map { wghtFor(geist, it) })
+        val space = GjFonts.font("ui", "space")!!.faces.single()
+        assertEquals(300, space.weightMin)
+        // Its default instance is 300: without a wght of its own, 400 would draw as Light.
+        assertEquals(400f, wghtFor(space, 400))
+        val adwaita = GjFonts.font("mono", "adwaita")!!.faces
+        assertEquals(listOf(listOf(400), listOf(700)), adwaita.map(::faceWeights))
+        assertNull(wghtFor(adwaita[0], 400))
+        for (f in GjFonts.all) for (face in f.faces) assertTrue(face.asset, face.asset.startsWith("ui/typefaces/") && face.asset.endsWith(".ttf"))
+    }
+
+    @Test
     fun `the terminal follows the theme, or is always the dark or always the light theme that is picked`() {
         val ui = UiPrefs(appearance = Appearance.LIGHT, lightTheme = "claude", darkTheme = "melange")
         assertSame(GjThemes.palette("claude", false), ThemeResolver.resolve(ui, false, false, null).terminal)

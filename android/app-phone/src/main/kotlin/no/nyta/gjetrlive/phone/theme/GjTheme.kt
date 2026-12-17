@@ -8,6 +8,7 @@ package no.nyta.gjetrlive.phone.theme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -19,6 +20,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
 import no.nyta.gjetrlive.phone.graph
 
@@ -45,15 +48,37 @@ fun rememberResolvedTheme(): ResolvedTheme {
 @Composable
 fun GjTheme(theme: ResolvedTheme, textScale: Int, content: @Composable () -> Unit) {
     val density = LocalDensity.current
+    val assets = LocalContext.current.assets
+    // The font settings (GjTypefaces): the UI font for every Text through Material's type scale, the mono font
+    // for the chrome's code and the terminals.
+    val fonts = remember(theme.fonts) { GjTypefaces.set(assets, theme.fonts) }
+    val typography = remember(fonts.ui) { typographyIn(fonts.ui) }
     CompositionLocalProvider(
         LocalGj provides theme.palette,
         LocalGjScale provides theme.scale,
         LocalGjTheme provides theme,
+        LocalGjFonts provides fonts,
         // Text size: every sp in the app scales with it, on top of the system's font size.
         LocalDensity provides Density(density.density, density.fontScale * textScale / 100f),
     ) {
-        MaterialTheme(colorScheme = theme.palette.materialScheme()) { content() }
+        MaterialTheme(colorScheme = theme.palette.materialScheme(), typography = typography) { content() }
     }
+}
+
+/**
+ * Material's type scale in [family]. Figures are tabular (`tnum`), as the system font's were: Geist, Work Sans and
+ * Space Grotesk have proportional figures by default, and a clock or a count would shift as it changes.
+ */
+fun typographyIn(family: FontFamily): Typography {
+    val t = Typography()
+    fun TextStyle.inFamily() = copy(fontFamily = family, fontFeatureSettings = "tnum")
+    return t.copy(
+        displayLarge = t.displayLarge.inFamily(), displayMedium = t.displayMedium.inFamily(), displaySmall = t.displaySmall.inFamily(),
+        headlineLarge = t.headlineLarge.inFamily(), headlineMedium = t.headlineMedium.inFamily(), headlineSmall = t.headlineSmall.inFamily(),
+        titleLarge = t.titleLarge.inFamily(), titleMedium = t.titleMedium.inFamily(), titleSmall = t.titleSmall.inFamily(),
+        bodyLarge = t.bodyLarge.inFamily(), bodyMedium = t.bodyMedium.inFamily(), bodySmall = t.bodySmall.inFamily(),
+        labelLarge = t.labelLarge.inFamily(), labelMedium = t.labelMedium.inFamily(), labelSmall = t.labelSmall.inFamily(),
+    )
 }
 
 /** Material's roles from the palette: the accent is the action colour, surfaces go back to front. */

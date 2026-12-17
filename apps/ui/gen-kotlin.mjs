@@ -4,7 +4,7 @@
 //   GjTokens.kt  every theme's palettes (each mode, and OLED black over a dark mode) from packages/theme's
 //                `deriveAll`, the list of themes and the modes each has, the density, shape and reading tables
 //                and what `auto` means on a phone and on a tablet (`AXIS_DEFAULTS`), and the theme-independent
-//                type, sizes and motion from src/styles/tokens.css. A derived colour in tokens.css
+//                type, sizes and motion from src/styles/tokens.css, and the fonts the settings offer (GjFonts). A derived colour in tokens.css
 //                (`color-mix(... var(--gj-x) N%, transparent)`, the `*-soft` ones) becomes that colour at N %
 //                alpha in each palette, and `GjPalette.of` does the same for a palette that arrives at runtime.
 //   GjIcons.kt   the Lucide line icons the chrome draws and the agent marks (src/gallery/icons.js), as
@@ -178,6 +178,7 @@ const kstr = (s) => JSON.stringify(s).replace(/\$/g, '\\$');
 export function tokensKotlin(css, theme) {
 	const { values, softs, skipped } = parseTokens(css);
 	const { THEMES, deriveAll, COLOR_ROLES, DENSITY, RADIUS, RADIUS_STEPS, READING, AXIS_DEFAULTS, DEFAULT_THEME, HOST_THEME } = theme;
+	const fonts = fontsKotlin(theme);
 	const roles = [...COLOR_ROLES];
 	for (const s of softs) if (!roles.includes(s.of)) throw new Error(`tokens.css: ${s.name} mixes --gj-${s.of}, which is not a colour role`);
 
@@ -293,6 +294,7 @@ export function tokensKotlin(css, theme) {
 		'    fun shape(id: String): GjShape? = shapes.firstOrNull { it.id == id }\n' +
 		'    fun reading(id: String): GjReading? = readings.firstOrNull { it.id == id }\n' +
 		'}\n\n' +
+		fonts +
 		'object GjTokens {\n' +
 		"    /** The default theme's dark mode (`natt`): what applies outside a GjTheme. */\n" +
 		`    val Night: GjPalette get() = GjThemes.palette(GjThemes.DEFAULT, dark = true)!!\n\n` +
@@ -300,6 +302,42 @@ export function tokensKotlin(css, theme) {
 		`    val Day: GjPalette get() = GjThemes.palette(GjThemes.DEFAULT, dark = false)!!\n\n` +
 		[...shared].sort(([a], [b]) => a.localeCompare(b)).map(member).join('\n') +
 		'\n}\n'
+	);
+}
+
+/**
+ * The fonts (packages/theme/src/fonts.ts): each family's faces as assets of the app (the pages' build puts them
+ * in ui/typefaces/), the settings' options per role with the default first, and the weights Compose asks for.
+ */
+export function fontsKotlin(theme) {
+	const { FONTS, FONT_CHOICES, FONT_DEFAULTS, READ_SAME, COMPOSE_WEIGHTS } = theme;
+	const face = (f) => {
+		const [lo, hi] = Array.isArray(f.weight) ? f.weight : [f.weight, f.weight];
+		return `GjFontFace(${kstr(`ui/typefaces/${f.file}`)}, weightMin = ${lo}, weightMax = ${hi}, italic = ${!!f.italic})`;
+	};
+	const family = (f) => `        GjFontInfo(${kstr(f.id)}, ${kstr(f.role)}, ${kstr(f.family)}, listOf(${f.faces.map(face).join(', ')})${f.sizeFactor ? `, sizeFactor = ${fmt(f.sizeFactor)}f` : ''}),`;
+	const ids = (role) => `listOf(${FONT_CHOICES[role].map((c) => kstr(c.id)).join(', ')})`;
+	return (
+		"/** A font file in the app's assets: a static face's one weight, or a variable face's `wght` range. */\n" +
+		'data class GjFontFace(val asset: String, val weightMin: Int, val weightMax: Int, val italic: Boolean) {\n' +
+		'    val variable: Boolean get() = weightMin != weightMax\n' +
+		'}\n\n' +
+		"/** A family the font settings offer: `ui`, `read` or `mono`; a reading font's size against the default UI font's. */\n" +
+		'data class GjFontInfo(val id: String, val role: String, val family: String, val faces: List<GjFontFace>, val sizeFactor: Float = 1f)\n\n' +
+		'object GjFonts {\n' +
+		`    const val DEFAULT_UI: String = ${kstr(FONT_DEFAULTS.ui)}\n` +
+		`    const val DEFAULT_READ: String = ${kstr(FONT_DEFAULTS.read)}\n` +
+		`    const val DEFAULT_MONO: String = ${kstr(FONT_DEFAULTS.mono)}\n` +
+		`    /** The reading font's "same as UI". */\n    const val READ_SAME: String = ${kstr(READ_SAME)}\n\n` +
+		`    val all: List<GjFontInfo> = listOf(\n${FONTS.map(family).join('\n')}\n    )\n\n` +
+		'    /** The settings\' options per role, the default first. */\n' +
+		`    val UI: List<String> = ${ids('ui')}\n` +
+		`    val READ: List<String> = ${ids('read')}\n` +
+		`    val MONO: List<String> = ${ids('mono')}\n\n` +
+		'    /** The weights the chrome asks for: a variable face gives one Font per weight, each with its own variation. */\n' +
+		`    val COMPOSE_WEIGHTS: List<Int> = listOf(${COMPOSE_WEIGHTS.join(', ')})\n\n` +
+		'    fun font(role: String, id: String): GjFontInfo? = all.firstOrNull { it.role == role && it.id == id }\n' +
+		'}\n\n'
 	);
 }
 

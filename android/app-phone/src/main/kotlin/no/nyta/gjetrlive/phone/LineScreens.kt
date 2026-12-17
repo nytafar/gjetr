@@ -45,7 +45,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
+import no.nyta.gjetrlive.phone.theme.LocalGjFonts
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -137,7 +137,7 @@ private fun Terminal(text: String?, wrap: Boolean, modifier: Modifier) {
             SelectionContainer(inner) {
                 Text(
                     text,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = LocalGjFonts.current.mono,
                     fontSize = 12.sp,
                     lineHeight = 15.sp,
                     softWrap = wrap,

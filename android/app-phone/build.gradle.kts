@@ -197,6 +197,7 @@ androidComponents {
                 hybridRepoRoot.resolve("packages/conversation/src/index.ts"),
                 hybridRepoRoot.resolve("packages/conversation/src/markdownFiles.ts"),
                 fileTree(hybridRepoRoot.resolve("packages/theme/src")),
+                fileTree(hybridRepoRoot.resolve("packages/theme/fonts")),
                 fileTree(hybridPluginDir.resolve("src")),
                 hybridPluginDir.resolve("styles.css"),
             )
