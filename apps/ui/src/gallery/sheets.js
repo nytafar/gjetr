@@ -8,11 +8,14 @@ import { START_KINDS, folderLabel, menuFor, menuRequest, startFolders, startMach
 
 let open = null;
 
-/** Opens a sheet with [html]; returns it, with `close`. One at a time: a new one closes the last. */
-function sheet(live, label, html) {
+/**
+ * Opens a sheet with [html]; returns it, with `close`. One at a time: a new one closes the last. A [full]
+ * sheet takes the whole page (New agent: a form, as tall as the panel); else it is a card at the foot.
+ */
+function sheet(live, label, html, full = false) {
 	open?.close();
 	const scrim = document.createElement('div');
-	scrim.className = 'gj-sheet-scrim';
+	scrim.className = full ? 'gj-sheet-scrim gj-sheet-full' : 'gj-sheet-scrim';
 	scrim.innerHTML = `<div class="gj-sheet" role="dialog" aria-modal="true" aria-label="${esc(label)}">${html}</div>`;
 	const el = scrim.firstElementChild;
 	const before = live.onBack;
@@ -117,6 +120,7 @@ export function newAgentSheet(live, spaceId) {
 			'<input class="gj-sheet-input" id="gj-na-name" maxlength="32" autocomplete="off">' +
 			'<p class="gj-sheet-error" data-error hidden></p>' +
 			'<footer class="gj-sheet-foot"><button class="gj-sheet-btn" data-cancel>Cancel</button><button class="gj-cta" data-start>Start</button></footer>',
+		true,
 	);
 	const $ = (q) => s.el.querySelector(q);
 	const folderIn = $('#gj-na-folder');

@@ -4553,6 +4553,22 @@ html[data-loading] .herdr-native-prompt-hint {
 	width: 100%;
 }
 
+/* A full sheet (New agent) is the whole page: in the app, the whole panel. */
+.gj-sheet-full {
+	align-items: stretch;
+}
+
+.gj-sheet-full > .gj-sheet {
+	border-radius: 0;
+	max-height: none;
+	max-width: none;
+	padding-top: calc(var(--gj-space-5) + env(safe-area-inset-top, 0px));
+}
+
+.gj-sheet-full .gj-sheet-foot {
+	margin-top: auto;
+}
+
 .gj-sheet-head {
 	align-items: baseline;
 	display: flex;
