@@ -71,8 +71,8 @@ object GjTypefaces {
 
     /**
      * A Typeface for the terminals: the family's upright faces at regular and bold, so the engines' bold
-     * (`Typeface.create(typeface, BOLD)`) finds the real Bold, with the system's monospace behind it for a glyph the
-     * font lacks. Falls back to the system's monospace if the assets cannot be read.
+     * (`Typeface.create(typeface, BOLD)`) finds the real Bold, with Nerd Fonts' symbols and then the system's monospace
+     * behind it for a glyph the font lacks. Falls back to the system's monospace if the assets cannot be read.
      */
     private fun terminal(assets: AssetManager, info: GjFontInfo): Typeface = typefaces.getOrPut(info.id) {
         runCatching {
@@ -86,7 +86,12 @@ object GjTypefaces {
                 }
             }
             val family = AndroidFontFamily.Builder(fonts.first()).apply { fonts.drop(1).forEach { addFont(it) } }.build()
+            // The icons terminal programs draw (Nerd Fonts' symbols), behind the font and before the system's.
+            val symbols = GjFonts.font("symbols", "nerd-symbols")?.faces?.firstOrNull()?.let { face ->
+                runCatching { AndroidFontFamily.Builder(AndroidFont.Builder(assets, face.asset).build()).build() }.getOrNull()
+            }
             Typeface.CustomFallbackBuilder(family)
+                .apply { symbols?.let { addCustomFallback(it) } }
                 .setStyle(AndroidFontStyle(AndroidFontStyle.FONT_WEIGHT_NORMAL, AndroidFontStyle.FONT_SLANT_UPRIGHT))
                 .setSystemFallback("monospace")
                 .build()

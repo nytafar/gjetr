@@ -23,7 +23,8 @@ export interface FontFace {
 export interface FontFamilyDef {
 	/** The setting's value. */
 	id: string;
-	role: FontRole;
+	/** `symbols` is not a setting: the icon glyphs behind every mono font. */
+	role: FontRole | 'symbols';
 	/** The CSS family name, and what Android is told it is. */
 	family: string;
 	/** What the pages fall back to while the file loads or for a glyph it lacks. */
@@ -49,7 +50,10 @@ const GNOME = (path: string): string => `https://gitlab.gnome.org/GNOME/adwaita-
 const IOSEVKA = 'https://github.com/be5invis/Iosevka/releases/download/v34.9.2/PkgTTF-Unhinted-Iosevka-34.9.2.zip';
 const SANS = 'system-ui, sans-serif';
 const SERIF = 'Georgia, serif';
-const MONO = 'ui-monospace, monospace';
+const NERD = 'https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/NerdFontsSymbolsOnly.zip';
+/** The symbols' family: behind every mono font, in the pages' code and in the terminals. */
+export const SYMBOLS_FAMILY = 'Symbols Nerd Font Mono';
+const MONO = `'${SYMBOLS_FAMILY}', ui-monospace, monospace`;
 
 /** Every family the settings offer, in the settings' order per role; the first of a role is its default. */
 export const FONTS: readonly FontFamilyDef[] = [
@@ -159,6 +163,18 @@ export const FONTS: readonly FontFamilyDef[] = [
 			{ file: 'Iosevka-Regular.ttf', weight: 400, from: `${IOSEVKA}!Iosevka-Regular.ttf`, sha256: 'a1c6847bcde8bb8e64e9182f3f2786cd69f154df47d5100428b09e5c7d5516ba' },
 			{ file: 'Iosevka-Bold.ttf', weight: 700, from: `${IOSEVKA}!Iosevka-Bold.ttf`, sha256: '6418d2a1ab15c70e12b1fd633b56570f9ddb172a9fc089af01a7e54602019d65' },
 		],
+	},
+	{
+		// The icons terminal programs draw (powerline, devicons, the prompt's): one file behind every mono font,
+		// each glyph one cell wide. Not a choice in the settings.
+		id: 'nerd-symbols',
+		role: 'symbols',
+		family: SYMBOLS_FAMILY,
+		fallback: 'monospace',
+		version: '3.5.1 (Nerd Fonts, symbols only)',
+		home: 'https://github.com/ryanoasis/nerd-fonts',
+		licence: { file: 'Symbols-Nerd-Font-MIT.txt', from: `${NERD}!LICENSE`, sha256: '84a7a98c82140fb12c37fe42b93805baa16024cb3e5acc599b7ffe612c55d847' },
+		faces: [{ file: 'SymbolsNerdFontMono-Regular.ttf', weight: 400, from: `${NERD}!SymbolsNerdFontMono-Regular.ttf`, sha256: 'fe471e538392f51910faab985fa8e192a39dd3426125edd15b71b3680df0e749' }],
 	},
 ];
 

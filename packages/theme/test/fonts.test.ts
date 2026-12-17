@@ -30,6 +30,13 @@ describe('the font table', () => {
 		expect(readdirSync(dir).sort()).toEqual([...new Set(named.map((x) => x.file))].sort());
 	});
 
+	it('has the terminal symbols as a family of their own, not a choice in any setting', () => {
+		const symbols = FONTS.filter((f) => f.role === 'symbols');
+		expect(symbols.map((f) => f.family)).toEqual(['Symbols Nerd Font Mono']);
+		expect(Object.values(FONT_CHOICES).flat().some((c) => c.id === 'nerd-symbols')).toBe(false);
+		expect(emitFontsCss()).not.toContain('nerd-symbols');
+	});
+
 	it('gives every family ttf faces and a licence, and a reading font its size factor', () => {
 		for (const f of FONTS) {
 			expect(f.faces.length, f.id).toBeGreaterThan(0);
@@ -45,12 +52,12 @@ describe('the fonts sheet', () => {
 	it('has a face per file and the defaults on the bare :root', () => {
 		expect(css.match(/@font-face/g)).toHaveLength(FONTS.flatMap((f) => f.faces).length);
 		expect(css).toContain("src: url('typefaces/Geist-Variable.ttf') format('truetype');\n\tfont-weight: 100 900;\n\tfont-style: normal;");
-		expect(css).toContain(":root {\n\t--gj-font-ui: 'Geist', system-ui, sans-serif;\n\t--gj-font-mono: 'Adwaita Mono', ui-monospace, monospace;\n\t--gj-font-read: var(--gj-font-ui);\n\t--gj-read-scale: 1;\n}");
+		expect(css).toContain(":root {\n\t--gj-font-ui: 'Geist', system-ui, sans-serif;\n\t--gj-font-mono: 'Adwaita Mono', 'Symbols Nerd Font Mono', ui-monospace, monospace;\n\t--gj-font-read: var(--gj-font-ui);\n\t--gj-read-scale: 1;\n}");
 	});
 	it('sets the others by attribute, a reading font with its size factor', () => {
 		expect(css).toContain(":root[data-font-ui='space'] {\n\t--gj-font-ui: 'Space Grotesk', system-ui, sans-serif;\n}");
 		expect(css).toContain(":root[data-font-read='newsreader'] {\n\t--gj-font-read: 'Newsreader', Georgia, serif;\n\t--gj-read-scale: 1.2;\n}");
-		expect(css).toContain(":root[data-font-mono='iosevka'] {\n\t--gj-font-mono: 'Iosevka', ui-monospace, monospace;\n}");
+		expect(css).toContain(":root[data-font-mono='iosevka'] {\n\t--gj-font-mono: 'Iosevka', 'Symbols Nerd Font Mono', ui-monospace, monospace;\n}");
 		expect(css).not.toContain("data-font-ui='geist'");
 		expect(css).not.toContain("data-font-mono='adwaita'");
 	});

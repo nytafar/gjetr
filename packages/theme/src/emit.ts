@@ -106,7 +106,7 @@ export function emitFontsCss(dir = 'typefaces'): string {
 	const def = (role: FontRole): FontFamilyDef => FONTS.find((f) => f.role === role && f.id === FONT_DEFAULTS[role])!;
 	out.push(block(':root', [`--gj-font-ui: ${fontStack(def('ui'))};`, `--gj-font-mono: ${fontStack(def('mono'))};`, '--gj-font-read: var(--gj-font-ui);', '--gj-read-scale: 1;']));
 	for (const f of FONTS) {
-		if (f.id === FONT_DEFAULTS[f.role]) continue;
+		if (f.role === 'symbols' || f.id === FONT_DEFAULTS[f.role]) continue;
 		const lines = [`--gj-font-${f.role}: ${fontStack(f)};`];
 		if (f.role === 'read') lines.push(`--gj-read-scale: ${f.sizeFactor ?? 1};`);
 		out.push(block(`:root[${dataAttr(FONT_ATTRS[f.role].attr)}='${f.id}']`, lines));
