@@ -1,4 +1,4 @@
-// SessionService (design 05, 5.5) through join() with a fake link, a real HerdrState, a fake hc
+// SessionService (design 05, 5.5) through join() with a fake protocol 3 link (pageLink.ts), a real HerdrState, a fake hc
 // (file.read, terminal.send) and a fake managed App Server: snapshots and patches by rev, prompt
 // rows landing, the approval rule, one claim per request, and the targets.
 import { mkdtempSync, readFileSync } from 'node:fs';
@@ -6,19 +6,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { connectAppServer, type MessageChannel } from '@gjetr-live/codex';
-import { fakeClock, hostMessage, parseHostMessage, type HostBody, type HostMessage } from '@gjetr-live/protocol';
+import { fakeClock } from '@gjetr-live/protocol';
 import type { FeatureMessage } from '@gjetr-live/engine';
 import { HerdrState, parseTerminal } from '@gjetr-live/herdr';
-import { applyTurnPatch, type Turn } from '@gjetr-live/conversation';
 import { readBindings } from '../src/session/managed.ts';
 import type { ManagedCodex } from '../src/session/managed.ts';
 import type { TranscriptSource } from '@gjetr-live/plugin/transcripts';
 import { createSessionService, LINGER_MS, resolveTarget, WHY, type SessionAccounts } from '../src/session/service.ts';
 import { shellLine } from '../src/session/view.ts';
 import { pageLink, type DeviceKind } from './pageLink.ts';
-import { applyTurnPatch3, SessionPage3, SessionPatch3, SessionSnap3, type Turn3 } from '@gjetr-live/protocol/v3';
+import { SessionPage3, SessionSnap3 } from '@gjetr-live/protocol/v3';
 
-type FeatureBody = FeatureMessage extends infer M ? (M extends unknown ? Omit<M, 'v'> : never) : never;
 const micro = async (n = 30) => {
 	for (let i = 0; i < n; i++) await Promise.resolve();
 };

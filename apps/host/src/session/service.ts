@@ -199,7 +199,7 @@ const SUB_END: Record<string, SubEndCode> = { 'unknown-terminal': 'unknown-termi
 
 /**
  * Links whose tap counts as the user's own for `requireTap` (04 §6): paired phones and
- * watches. Links on the host-local token (local mode, the herdr mod, the CLI) count as `cli` here
+ * watches. Links on the host-local token (the CLI) count as `cli` here
  * whatever kind they claim: the token is readable by anything running as the same user, CoS too.
  */
 const TAP_KINDS = new Set(['phone', 'watch']);

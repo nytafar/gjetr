@@ -102,7 +102,7 @@ export async function serve(opts: ServeOptions = {}): Promise<RunningHost> {
 		serveLink3(link, { engine, ...(composition.features ? { features: composition.features } : {}), ...(answerLine ? { answerLine } : {}), clock: systemClock, log }),
 	);
 	log('info', `listening on ${endpoints.join(', ')}${opts.fake ? ' (fake voice + echo targets)' : ''}`);
-	// Local clients (local mode, CLI, herdr mod) find the host here.
+	// Local clients (the CLI, the checks in scripts/) find the host here.
 	const loopback = endpoints.find((e) => e.includes('//127.0.0.1:')) ?? endpoints[0];
 	const localEndpointFile = join(runtimeDir(), 'local.endpoint');
 	if (loopback) writeFileSync(localEndpointFile, formatEndpoint(loopback, localToken) + '\n', { mode: 0o600 });

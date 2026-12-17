@@ -1,5 +1,6 @@
-// One protocol 3 link on the host (design 11), next to v1's: the same engine and the same features behind
-// it, so calls, lines, terminals and the pages' requests are served by the handlers v1 has.
+// One protocol 3 link on the host (design 11), the only kind since v1 was retired (#37): the engine and the
+// features behind it still speak v1's vocabulary, so calls, lines, terminals and the pages' requests are
+// served by v1's handlers.
 //
 // - The engine gets an ordinary v1 link: the shell's messages are v1's with `v` and `t` put back, and its
 //   answers go out as v1's bodies without them. It is told of no feature but `park`: the features are

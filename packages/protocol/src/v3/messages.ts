@@ -11,7 +11,7 @@ import { SessionAnswered, SessionMarkdown, TermStarted, TermWaiting } from '../m
 import { SessionPage3, SessionPatch3, SessionSnap3 } from './session.ts';
 
 export const PROTOCOL_3 = 3;
-/** The WebSocket subprotocol that selects protocol 3; a socket without it speaks v1. */
+/** The WebSocket subprotocol that selects protocol 3; the host refuses a socket without it (v1 is retired, #37). */
 export const SUBPROTOCOL_3 = 'gjetr-live.3';
 
 export const CAPS = ['calls', 'alerts', 'subs', 'term', 'usage', 'park', 'session-markdown', 'hc-pipe', 'z.deflate-raw'] as const;

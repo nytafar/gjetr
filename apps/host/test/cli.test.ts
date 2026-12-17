@@ -69,6 +69,17 @@ describe('gjetr-live cli', () => {
 		expect(out).toEqual(['ERR Already answered', 'ERR usage: gjetr-live answer <addr> <requestId> approve|deny [--once]', 'sent: Allow always (acceptWithExecpolicyAmendment)', 'ERR Already answered']);
 	});
 
+	// A fresh fake host replays the same request: --once and deny each get their own.
+	it.each([
+		[['approve', '--once'], 'sent: Allow (accept)'],
+		[['deny'], 'sent: Deny (decline)'],
+	])('answer %j sends %s', async (how, sent) => {
+		host = await serve({ fake: true, hosts: ['127.0.0.1'], port: 0, config: DEFAULT_CONFIG, log: () => {} });
+		const out = capture();
+		expect(await runClientCommand('answer', ['t2', '6f1c2d3e-0000-4000-8000-00000000c0de:1:0', ...how])).toBe(0);
+		expect(out).toEqual([sent]);
+	});
+
 	it('answer exits 3 when requireTap is on: only a paired phone or watch answers then', async () => {
 		const { token } = new DeviceRegistry(join(process.env.GJETR_LIVE_STATE_DIR!, 'devices.json')).add('Test phone', 'phone');
 		host = await serve({ fake: true, hosts: ['127.0.0.1'], port: 0, config: DEFAULT_CONFIG, log: () => {} });
