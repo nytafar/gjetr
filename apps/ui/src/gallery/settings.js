@@ -125,6 +125,25 @@ const hooks = new Map();
 const failed = (e) => (e && typeof e.message === 'string' && e.message ? e.message : String(e));
 
 const PARK = [0, 10, 15, 30, 60];
+
+/**
+ * Dictation's language (design 12): the session page's voice input reads it from this key (the plugin's
+ * `CLAUDE_LANGUAGE_KEY`; both pages share the app's origin). Auto: Claude finds it, and languages can be mixed.
+ * The codes are the plugin's `CLAUDE_LANGUAGES`, the ones Claude Code's dictation knows.
+ */
+const DICTATION_LANGUAGE_KEY = 'gjetr-voice-claude-language';
+const DICTATION_LANGUAGES = [
+	['auto', 'Auto (finds it, and you can mix)'],
+	['no', 'Norwegian'], ['en', 'English'], ['sv', 'Swedish'], ['da', 'Danish'], ['de', 'German'], ['nl', 'Dutch'], ['fr', 'French'],
+	['es', 'Spanish'], ['it', 'Italian'], ['pt', 'Portuguese'], ['pl', 'Polish'], ['cs', 'Czech'], ['uk', 'Ukrainian'], ['ru', 'Russian'],
+	['el', 'Greek'], ['tr', 'Turkish'], ['hi', 'Hindi'], ['id', 'Indonesian'], ['ja', 'Japanese'], ['ko', 'Korean'],
+];
+const dictationLanguage = () => {
+	const v = localStorage.getItem(DICTATION_LANGUAGE_KEY);
+	return DICTATION_LANGUAGES.some(([code]) => code === v) ? v : 'auto';
+};
+const dictationSelect = () =>
+	`<select class="gj-set-input gj-set-select" data-dictation-language aria-label="Dictation language">${DICTATION_LANGUAGES.map(([code, name]) => `<option value="${code}"${code === dictationLanguage() ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select>`;
 const REQUIRE_TAP_HELP =
 	'When on, only a tap on the phone or the watch can approve. CoS, the voice and the local clients on the machine cannot. It stops mistakes, not a CoS that wants around it: CoS runs with full access as the same user. A real boundary needs a sandboxed CoS.';
 const PARK_HELP =
@@ -313,7 +332,8 @@ function mainSections() {
 					`<span class="gj-set-mono" style="font-size:${get('termFont')}px">~/code/gjetr-live $ npm run check</span>`,
 					`<div class="gj-stepper"><button data-step="-1" aria-label="Smaller">${icon('minus', 's')}</button><b>${get('termFont')}</b><button data-step="1" aria-label="Larger">${icon('plus', 's')}</button></div>`,
 				) +
-				item('Terminal engine', 'Ghostty handles Claude Code’s synchronized redraws. termlib is kept for comparison', seg('terminalEngine', [['ghostty', 'Ghostty'], ['termlib', 'termlib']], app().terminalEngine)),
+				item('Terminal engine', 'Ghostty handles Claude Code’s synchronized redraws. termlib is kept for comparison', seg('terminalEngine', [['ghostty', 'Ghostty'], ['termlib', 'termlib']], app().terminalEngine)) +
+				item('Dictation language', 'What you speak to the mic in the prompt box. Claude on the host writes it', dictationSelect(), ' data-stack'),
 			'The view an agent opens in the first time. After that it opens in the view you left it in. A shell is always a terminal.',
 		),
 		// Usage (design 10).
@@ -527,6 +547,11 @@ export function settingsPage(stage) {
 		else SAMPLE.holdStream = v;
 		draw();
 	};
+	stage.addEventListener('change', (e) => {
+		if (!e.target.matches?.('[data-dictation-language]')) return;
+		if (e.target.value === 'auto') localStorage.removeItem(DICTATION_LANGUAGE_KEY);
+		else localStorage.setItem(DICTATION_LANGUAGE_KEY, e.target.value);
+	});
 	stage.addEventListener('keydown', (e) => {
 		if (e.key === 'Enter' && e.target.matches?.('[data-keep=stream]')) useStream();
 	});
