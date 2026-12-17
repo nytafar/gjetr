@@ -29,7 +29,9 @@
 	--color-blue: var(--gj-working);
 
 	--font-interface: var(--gj-font-ui);
-	--font-text: var(--gj-font-read);
+	/* The UI font, not the reading font: the plugin draws its prompt box, tables and the rest in --font-text.
+	   The reading font is the answer prose only (native-base.css, `.herdr-native-block`). */
+	--font-text: var(--gj-font-ui);
 	--font-monospace: var(--gj-font-mono);
 	--font-ui-smaller: var(--gj-text-xs);
 	--font-ui-small: var(--gj-text-sm);

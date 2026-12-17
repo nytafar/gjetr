@@ -216,6 +216,62 @@ const CASES = [
 			if (got !== 'melange light compact square l #f1f1f1 2px true') throw new Error(`the page did not follow its address: ${got}`);
 		},
 	},
+	{
+		// The fonts reach the session view only through its address (HybridPages.themeQuery), set before the first
+		// paint, and the files load from the bundle (a wrong url() would fall back to the system's without a word).
+		// The reading font is the answer's prose only: its table, its code and the prompt box keep theirs.
+		name: 'fonts-in-address',
+		attention: 'idle',
+		query: 'theme=natt&fontUi=space&fontRead=newsreader&fontMono=iosevka',
+		make() {
+			const f = p3snap();
+			const last = f.snap.turns.at(-1);
+			const body = ['## The fonts', 'A paragraph with `inline code` in it.', '- a list item', '> a quote', '| a | b |\n|---|---|\n| 1 | 2 |', '```\nnpm run check\n```'].join('\n\n');
+			f.snap.turns = [...f.snap.turns.slice(0, -1), { ...last, live: false, entries: [...last.entries, text('x:fonts', body)] }];
+			return f;
+		},
+		async run(t) {
+			await t.until('the answer', '[...document.querySelectorAll(".herdr-native-block")].some((b) => b.querySelector("table"))');
+			await t.until('the fonts', 'document.fonts.status === "loaded"');
+			const got = JSON.parse(
+				await t.eval(`(() => {
+				const d = document.documentElement;
+				const block = [...document.querySelectorAll('.herdr-native-block')].find((b) => b.querySelector('table'));
+				const fam = (el) => (el ? getComputedStyle(el).fontFamily.split(',')[0].replace(/["']/g, '').trim() : null);
+				const px = (el) => parseFloat(getComputedStyle(el).fontSize);
+				const view = document.querySelector('.herdr-native-view');
+				const loaded = (family) => [...document.fonts].some((f) => f.family.replace(/["']/g, '') === family && f.status === 'loaded');
+				return JSON.stringify({
+					attrs: [d.dataset.fontUi, d.dataset.fontRead, d.dataset.fontMono],
+					prose: [fam(block.querySelector('p')), fam(block.querySelector('li')), fam(block.querySelector('h2')), fam(block.querySelector('blockquote p'))],
+					table: fam(block.querySelector('td')),
+					code: [fam(block.querySelector('p code')), fam(block.querySelector('pre code'))],
+					prompt: fam(document.querySelector('.herdr-native-prompt-input')),
+					meta: fam(document.querySelector('.herdr-native-turn-meta')),
+					user: fam(document.querySelector('.herdr-native-prompt')),
+					scale: +(px(block.querySelector('p')) / px(view)).toFixed(3),
+					tableScale: +(px(block.querySelector('table')) / px(view)).toFixed(3),
+					loaded: ['Space Grotesk', 'Newsreader', 'Iosevka'].filter(loaded),
+				});
+			})()`),
+			);
+			const want = {
+				attrs: ['space', 'newsreader', 'iosevka'],
+				prose: ['Newsreader', 'Newsreader', 'Newsreader', 'Newsreader'],
+				table: 'Space Grotesk',
+				code: ['Iosevka', 'Iosevka'],
+				prompt: 'Space Grotesk',
+				meta: 'Space Grotesk',
+				user: 'Space Grotesk',
+				scale: 1.2,
+				tableScale: 0.875,
+				loaded: ['Space Grotesk', 'Newsreader', 'Iosevka'],
+			};
+			if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`the fonts did not follow the address:\n  got  ${JSON.stringify(got)}\n  want ${JSON.stringify(want)}`);
+			await t.eval('[...document.querySelectorAll(".herdr-native-block")].find((b) => b.querySelector("table")).scrollIntoView({ block: "center" })');
+			await t.shot('12-live-fonts-in-address');
+		},
+	},
 ];
 
 await mkdir(shots, { recursive: true });

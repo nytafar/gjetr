@@ -130,6 +130,13 @@ describe('shell bridge', () => {
 		expect(prefValue(p, 'oledBlack')).toBe('off');
 		expect(prefValue(p, 'densityAxis')).toBe('auto');
 		expect(prefValue(p, 'termColors')).toBe('theme');
+		// The fonts: settings apart from the theme, each the choice and what applies.
+		expect([prefValue(p, 'fontUi'), prefValue(p, 'fontRead'), prefValue(p, 'fontMono')]).toEqual(['plex', 'literata', 'iosevka']);
+		expect(applySet(p, { v: 1, t: 'set', name: 'fontRead', value: 'ui' }).fontRead).toBe('ui');
+		expect(setMessage('fontUi', 'space')).toEqual({ v: 1, t: 'set', name: 'fontUi', value: 'space' });
+		expect(setMessage('fontRead', 'ui')).toEqual({ v: 1, t: 'set', name: 'fontRead', value: 'ui' });
+		expect(setMessage('fontMono', 'geist')).toBeNull();
+		expect(setMessage('fontUi', 'iosevka')).toBeNull();
 		expect(p.resolved).toBe('dag');
 		expect(p.hostTheme).toBeNull();
 		expect(prefValue(p, 'machines')).toBeUndefined();

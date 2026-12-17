@@ -5,6 +5,10 @@
 import { fromWorld, type ListData } from './model.ts';
 import { NOTIFY_FLAGS, ShellClient, type PanelMessage, type PrefsMessage, type SetName, type ShellAppMessage, type ShellPageMessage, type ShellPort, type ShellRequest, type WorldMessage } from './bridge.ts';
 import { WorkspaceCopy, worldWith } from './workspace.ts';
+import { FONT_ATTRS, FONT_CHOICES, type FontRole } from '../../../../packages/theme/src/fonts.ts';
+
+/** The font settings by their pref names (`fontUi` …) and the role each is. */
+const FONT_PREFS = new Map(Object.entries(FONT_ATTRS).map(([role, a]) => [a.pref, role as FontRole]));
 
 export interface Live {
 	data: ListData | null;
@@ -47,6 +51,9 @@ export function prefValue(prefs: PrefsMessage, name: string): string | undefined
 		case 'shapeAxis':
 		case 'readingSize':
 		case 'termColors':
+		case 'fontUi':
+		case 'fontRead':
+		case 'fontMono':
 		case 'scale':
 		case 'lines':
 		case 'ind':
@@ -101,6 +108,10 @@ export function setMessage(name: string, value: string): Extract<ShellPageMessag
 			return ['follow', 's', 'm', 'l'].includes(value) ? { v: 1, t: 'set', name, value } : null;
 		case 'termColors':
 			return ['theme', 'dark', 'light'].includes(value) ? { v: 1, t: 'set', name, value } : null;
+		case 'fontUi':
+		case 'fontRead':
+		case 'fontMono':
+			return FONT_CHOICES[FONT_PREFS.get(name)!].some((c) => c.id === value) ? { v: 1, t: 'set', name, value } : null;
 		case 'lightTheme':
 		case 'darkTheme':
 			return /^[a-z][a-z0-9-]{0,39}$/.test(value) ? { v: 1, t: 'set', name, value } : null;

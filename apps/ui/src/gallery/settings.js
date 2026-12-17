@@ -14,6 +14,7 @@ import { agentMark, icon } from './icons.js';
 import { applyTheme, esc, galleryBar, pick, ringAvatar, row, setPick, toggleSwitch, useLive } from './lib.js';
 import { THEMES } from '../../../../packages/theme/src/themes.ts';
 import { AXIS_DEFAULTS } from '../../../../packages/theme/src/scales.ts';
+import { FONT_CHOICES, FONT_DEFAULTS, fontFamily } from '../../../../packages/theme/src/fonts.ts';
 import { confirmSheet } from './sheets.js';
 import { startLive } from '../shell/live.ts';
 import { hasUsage, usageButton, usageScene } from './usageKit.js';
@@ -342,6 +343,10 @@ function toGallery(name, value) {
 		densityAxis: ['dens', value === 'auto' ? AXIS_DEFAULTS.phone.density : value],
 		shapeAxis: ['shape', value === 'auto' ? AXIS_DEFAULTS.phone.shape : value],
 		readingSize: ['read', value],
+		// The fonts have one name for the choice and the attribute: the gallery only has to redraw.
+		fontUi: ['fontUi', value],
+		fontRead: ['fontRead', value],
+		fontMono: ['fontMono', value],
 	}[name];
 	if (!to?.[1]) return;
 	setPick(to[0], to[1]);
@@ -378,6 +383,16 @@ function mainSections() {
 	const credits = themes.filter((t) => t.credit && (t.id === lightTheme || t.id === darkTheme)).map((t) => esc(t.credit));
 	const device = (axis, names) => `Auto: ${names[AXIS_DEFAULTS.phone[axis]]} on a phone, ${names[AXIS_DEFAULTS.tablet[axis]]} on a tablet`;
 	const DENS = { compact: 'Compact', standard: 'Standard', airy: 'Airy' };
+	// The fonts (packages/theme/src/fonts.ts), each option's name drawn in its own font.
+	const fontSeg = (name, role) =>
+		seg(
+			name,
+			FONT_CHOICES[role].map((c) => {
+				const f = fontFamily(role, c.id);
+				return [c.id, f ? `<span style="font-family:'${esc(f.family)}'">${esc(c.name)}</span>` : esc(c.name)];
+			}),
+			pick(name, FONT_DEFAULTS[role]),
+		);
 	const SHAPE = { square: 'Square', soft: 'Soft', round: 'Round' };
 	return [
 		tier(
@@ -392,6 +407,9 @@ function mainSections() {
 				item('Density', device('density', DENS), seg('densityAxis', [['auto', 'Auto'], ...Object.entries(DENS)], pick('densityAxis', 'auto')), ' data-stack') +
 				item('Shape', device('shape', SHAPE), seg('shapeAxis', [['auto', 'Auto'], ...Object.entries(SHAPE)], pick('shapeAxis', 'auto')), ' data-stack') +
 				item('Reading size', 'The native view’s text', seg('readingSize', [['follow', 'Density’s'], ['s', 'S'], ['m', 'M'], ['l', 'L']], pick('readingSize', 'follow')), ' data-stack') +
+				item('UI font', 'The pages and the app’s own text', fontSeg('fontUi', 'ui'), ' data-stack') +
+				item('Reading font', 'The agent’s answers in the native view', fontSeg('fontRead', 'read'), ' data-stack') +
+				item('Mono font', 'Code and the terminal', fontSeg('fontMono', 'mono'), ' data-stack') +
 				item(
 					'Text size',
 					`${scale} %`,

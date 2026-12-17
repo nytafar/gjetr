@@ -199,6 +199,13 @@ export interface PrefsMessage {
 	/** The terminal's colours: the theme's, or always the default theme's dark or light ones. */
 	termColors: 'theme' | 'dark' | 'light';
 	/**
+	 * The three font settings (packages/theme/src/fonts.ts `FONT_CHOICES`), apart from the theme: nothing to
+	 * resolve, so each is both the choice and what applies (`data-font-ui` …). `fontRead` `ui` is the UI font.
+	 */
+	fontUi: string;
+	fontRead: string;
+	fontMono: string;
+	/**
 	 * The host's theme ("current Omarchy theme"), once a host with one has sent it: its id and name, the modes it
 	 * has (the pickers offer it for those), and its values as a sheet (`:root[data-theme='omarchy'][data-mode=…]`).
 	 * Read only.

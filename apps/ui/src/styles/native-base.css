@@ -135,6 +135,27 @@ a {
 	padding: 0 16px;
 }
 
+/*
+ * The reading font (Settings → Reading font) is the agent's answer prose and nothing else: the paragraphs,
+ * lists, headings and blockquotes of an answer (`.herdr-native-block`) and of a subagent's report, which the
+ * plugin draws to read the same way. Not the prompt, its box, the Worked and Thought lines, tables or code.
+ * Its size factor (--gj-read-scale, 1 for the UI font) evens out a serif's smaller x-height; the block is never
+ * nested, so 1em is the view's prose size, and what inside it goes back to the UI font takes the factor off.
+ */
+.herdr-native-view :is(.herdr-native-block, .herdr-native-report) {
+	font-family: var(--gj-font-read);
+	font-size: calc(1em * var(--gj-read-scale, 1));
+}
+
+.herdr-native-view :is(.herdr-native-block, .herdr-native-report) table {
+	font-family: var(--font-interface);
+	font-size: calc(var(--font-smaller) / var(--gj-read-scale, 1));
+}
+
+.herdr-native-view :is(.herdr-native-block, .herdr-native-report) :not(table *) > code {
+	font-size: calc(var(--font-smaller) / var(--gj-read-scale, 1));
+}
+
 .markdown-preview-view.is-readable-line-width .markdown-preview-sizer {
 	margin-inline: auto;
 	max-width: var(--file-line-width);

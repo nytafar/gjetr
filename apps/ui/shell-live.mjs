@@ -253,6 +253,18 @@ const CASES = [
 			await t.click('[data-set=appearance][data-value=light]');
 			await t.posted('Light', (m) => m.t === 'set' && m.name === 'appearance' && m.value === 'light');
 			await t.until('day applies', 'document.documentElement.dataset.mode === "light"');
+			// The fonts: the app's prefs set them on the page (the fixture's Plex, Literata, Iosevka), and a pick
+			// applies at once; the default clears its attribute.
+			await t.until('the fonts from the prefs', '["plex", "literata", "iosevka"].join() === [document.documentElement.dataset.fontUi, document.documentElement.dataset.fontRead, document.documentElement.dataset.fontMono].join()');
+			await t.click('[data-set=fontUi][data-value=space]');
+			await t.posted('Space Grotesk', (m) => m.t === 'set' && m.name === 'fontUi' && m.value === 'space');
+			await t.until('Space Grotesk applies', 'document.documentElement.dataset.fontUi === "space" && /^["\']?Space Grotesk/.test(getComputedStyle(document.querySelector(".gj-set-name")).fontFamily)');
+			await t.click('[data-set=fontRead][data-value=ui]');
+			await t.posted('the reading font is the UI font', (m) => m.t === 'set' && m.name === 'fontRead' && m.value === 'ui');
+			await t.until('no reading font attribute', 'document.documentElement.dataset.fontRead === undefined');
+			await t.click('[data-set=fontMono][data-value=adwaita]');
+			await t.posted('Adwaita Mono', (m) => m.t === 'set' && m.name === 'fontMono' && m.value === 'adwaita');
+			await t.until('no mono font attribute', 'document.documentElement.dataset.fontMono === undefined');
 			await t.click('[data-step="1"]');
 			await t.posted('terminal font 13', (m) => m.t === 'set' && m.name === 'termFont' && m.value === 13);
 			await t.click('[data-set=railKeys][data-value="10"]');
