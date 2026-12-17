@@ -10,6 +10,7 @@
     "./hc": { "types": "./dist/types/packages/hc.d.ts", "default": "./dist/hc.js" },
     "./queue": { "types": "./dist/types/packages/queue.d.ts", "default": "./dist/queue.js" },
     "./session": { "types": "./dist/types/packages/session.d.ts", "default": "./dist/session.js" },
+    "./voice": { "types": "./dist/types/packages/voice.d.ts", "default": "./dist/voice.js" },
     "./build": "./build.mjs"
   },
   "scripts": { "build": "node build.mjs" },

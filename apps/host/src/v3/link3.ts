@@ -29,6 +29,7 @@ import {
 	PageRequest,
 	SHELL_FROM_CLIENT,
 	TermWatch,
+	VoiceRequest,
 	What,
 	type AlertsBody,
 	type Header,
@@ -36,6 +37,7 @@ import {
 } from '@gjetr-live/protocol/v3';
 import { FEATURE_MESSAGES, type FeatureMessage, type Features, type FeatureSession } from '@gjetr-live/engine';
 import type { ServerLink3 } from '@gjetr-live/transport/ws-host';
+import type { Dictations } from '../voice/dictation.ts';
 import { alertSet } from './alerts.ts';
 
 /** The caps the host serves; the welcome names those the client asked for too. */
@@ -53,6 +55,14 @@ export interface Link3Deps {
 	log: (level: 'info' | 'warn' | 'error', msg: string) => void;
 	/** The first line of the last answer in a terminal's session: a done alert's `last`. */
 	answerLine?: (addr: string) => Promise<string | null>;
+	/** Dictation through the host (design 12); served as the `voice` cap when set. */
+	dictation?: Dictations;
+}
+
+/** A page request for dictation (`voice.*`), told apart before the v1 vocabulary is tried. */
+function isVoice(body: unknown): boolean {
+	const t = (body as { t?: unknown } | null)?.t;
+	return typeof t === 'string' && t.startsWith('voice.');
 }
 
 /** Done alerts' `last`, by alert id, shared by the links: each answer is read once. */
@@ -148,6 +158,8 @@ export function serveLink3(link: ServerLink3, d: Link3Deps): void {
 	let opened = false;
 	let ended = false;
 	const early: Array<[Header, Uint8Array]> = [];
+	/** This link, as the owner of its dictation takes. */
+	const owner = {};
 
 	const send = (header: Header, body?: unknown) => {
 		if (!ended) link.send(header, body);
@@ -178,7 +190,7 @@ export function serveLink3(link: ServerLink3, d: Link3Deps): void {
 
 	function welcome(rest: Record<string, unknown>): void {
 		const { features: _f, protocol: _p, ...body } = rest;
-		send({ t: 'welcome' }, { ...body, caps: HOST_CAPS.filter((c) => caps.has(c)) });
+		send({ t: 'welcome' }, { ...body, caps: [...HOST_CAPS, ...(d.dictation ? ['voice'] : [])].filter((c) => caps.has(c)) });
 		if (d.features) {
 			const offered = d.features.offered();
 			fs = d.features.open({
@@ -361,7 +373,9 @@ export function serveLink3(link: ServerLink3, d: Link3Deps): void {
 				case 'req': {
 					const rid = header.rid;
 					if (typeof rid !== 'string' || !rid) return error('bad-message', 'a req without its rid');
-					const p = PageRequest.safeParse(bodyJson(raw));
+					const reqBody = bodyJson(raw);
+					if (isVoice(reqBody)) return voice(rid, reqBody);
+					const p = PageRequest.safeParse(reqBody);
 					if (!p.success) return send({ t: 'rep', rid, code: 'bad-message' }, { message: 'Not a request this host knows.' });
 					const m = v1(p.data.t, { ...p.data, reqId: `${RID}${rid}` });
 					if (!m) return send({ t: 'rep', rid, code: 'bad-message' }, { message: 'Not a request this host knows.' });
@@ -400,6 +414,17 @@ export function serveLink3(link: ServerLink3, d: Link3Deps): void {
 		}
 	}
 
+	/** A dictation request: outside the v1 vocabulary, answered by the host's dictation. */
+	function voice(rid: string, body: unknown): void {
+		const v = VoiceRequest.safeParse(body);
+		if (!v.success) return send({ t: 'rep', rid, code: 'bad-message' }, { message: 'Not a voice request this host knows.' });
+		if (!d.dictation || !caps.has('voice')) return send({ t: 'rep', rid, code: 'feature-off' }, { message: 'Dictation is not served here.' });
+		d.dictation.answer(owner, v.data).then(
+			(a) => send({ t: 'rep', rid, ...(a.code ? { code: a.code } : {}) }, a.body),
+			(e: unknown) => send({ t: 'rep', rid, code: 'internal' }, { message: String(e).slice(0, 400) }),
+		);
+	}
+
 	link.on({
 		control,
 		term: (frame) => fs?.binary(frame),
@@ -408,6 +433,7 @@ export function serveLink3(link: ServerLink3, d: Link3Deps): void {
 			alertTimer?.();
 			fs?.close();
 			fs = null;
+			d.dictation?.drop(owner);
 			core.ended({ reason });
 		},
 	});

@@ -12,7 +12,10 @@ import java.time.LocalTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -40,6 +43,11 @@ class AgentAlerter(private val app: Application, private val settings: PhoneSett
         /** After the host ends the subscription (an alert set not ready yet after its start, say), the wait before asking again. */
         private const val RESUBSCRIBE_MS = 5_000L
     }
+
+    private val mutableFinished = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 16)
+
+    /** An agent's turn that just ended (address, name), whether or not it is notified: read aloud (design 12) follows it. */
+    val finished: SharedFlow<Pair<String, String>> = mutableFinished.asSharedFlow()
 
     /** The agents in the done notification; emptied when it is swiped away (DoneDismissReceiver). */
     val digest = DoneDigest()
@@ -125,6 +133,7 @@ class AgentAlerter(private val app: Application, private val settings: PhoneSett
                 AgentNotifications.show(app, NoteTexts.agent(alert.term, alert.kind, spaces, prefs.actions, now), prefs.lock)
             }
             is Alert.Done -> {
+                mutableFinished.tryEmit(alert.term.addr to no.nyta.gjetrlive.core.AgentList.displayName(alert.term))
                 if (!allowed) return
                 // The answer's first line comes with the done alert (`last`, as the term's status message).
                 digest.add(NoteTexts.doneEntry(alert.term, spaces, null, now))

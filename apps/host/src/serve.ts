@@ -1,4 +1,5 @@
 // Composition root: config → provider, targets, store, transport → engine.
+import type { Dictations } from './voice/dictation.ts';
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createLiveEngine, promptVars, type Features, type LiveEngine, type LiveProvider, type Targets, type VoiceProvider } from '@gjetr-live/engine';
@@ -97,9 +98,10 @@ export async function serve(opts: ServeOptions = {}): Promise<RunningHost> {
 		log: (level, msg) => log(level, msg),
 	});
 	const answerLine = (composition as { answerLine?: (addr: string) => Promise<string | null> }).answerLine;
+	const dictation = (composition as { dictation?: Dictations }).dictation;
 	// Protocol 3 (design 11): every device link, the engine behind it.
 	const { endpoints } = await transport.listen((link) =>
-		serveLink3(link, { engine, ...(composition.features ? { features: composition.features } : {}), ...(answerLine ? { answerLine } : {}), clock: systemClock, log }),
+		serveLink3(link, { engine, ...(composition.features ? { features: composition.features } : {}), ...(answerLine ? { answerLine } : {}), ...(dictation ? { dictation } : {}), clock: systemClock, log }),
 	);
 	log('info', `listening on ${endpoints.join(', ')}${opts.fake ? ' (fake voice + echo targets)' : ''}`);
 	// Local clients (the CLI, the checks in scripts/) find the host here.

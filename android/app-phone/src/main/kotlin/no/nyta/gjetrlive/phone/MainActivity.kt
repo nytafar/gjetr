@@ -2,10 +2,13 @@
 // the call and settings (PhoneNav.kt). Intents from notifications and the assistant come in here.
 package no.nyta.gjetrlive.phone
 
+import android.annotation.SuppressLint
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -22,6 +25,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.flow.MutableStateFlow
+import no.nyta.gjetrlive.phone.hybrid.PageMicrophone
 
 /** What an intent asked the UI to do; [n] makes two equal requests distinct. */
 sealed interface UiRequest {
@@ -72,9 +76,26 @@ class MainActivity : ComponentActivity() {
     private val requests = MutableStateFlow<UiRequest?>(null)
     private var counter = 0L
 
+    /** Android's microphone permission for a page that records (PageMicrophone), one answer at a time. */
+    private var micAnswer: ((Boolean) -> Unit)? = null
+    // Lint reads the Fragment versions libraries ask for (1.0.0); the one resolved is 1.5.4, past the 1.3.0 it needs.
+    @SuppressLint("InvalidFragmentVersionForActivityResult")
+    private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        micAnswer?.invoke(ok)
+        micAnswer = null
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        PageMicrophone.inCall = { graph.client.value?.state?.value?.call != null }
+        PageMicrophone.asker = { answer ->
+            runOnUiThread {
+                micAnswer?.invoke(false)
+                micAnswer = answer
+                micPermission.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
         if (savedInstanceState == null) handle(intent)
         setContent {
             val ui = graph.settings.ui.collectAsState().value
@@ -98,6 +119,14 @@ class MainActivity : ComponentActivity() {
         // Opening the app undoes Disconnect, and (re)starts the background connection when it is on (F3b).
         graph.reconnect()
         ConnectionService.sync(this)
+    }
+
+    override fun onDestroy() {
+        // A page's question for the microphone dies with the activity that would have asked Android.
+        micAnswer?.invoke(false)
+        micAnswer = null
+        PageMicrophone.asker = null
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {

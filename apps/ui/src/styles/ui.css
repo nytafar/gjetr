@@ -2224,6 +2224,11 @@ html:has(.gj-page) {
 	padding: 0 var(--gj-space-4);
 }
 
+/* Dictation's language (Settings → Views): the input's look, as wide as the row. */
+.gj-set-select {
+	width: 100%;
+}
+
 .gj-set-input:focus {
 	border-color: var(--gj-border-strong);
 	outline: none;

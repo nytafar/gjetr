@@ -183,6 +183,8 @@ class Link3 internal constructor(
             if ("usage" in features) add("usage")
             if ("park" in features) add("park")
             if ("session-markdown" in features) add("session-markdown")
+            // Dictation through the host (design 12) is the session page's.
+            if ("session" in features) add("voice")
         }
         val body = buildJsonObject {
             put("token", token)

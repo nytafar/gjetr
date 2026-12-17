@@ -125,6 +125,67 @@ const hooks = new Map();
 const failed = (e) => (e && typeof e.message === 'string' && e.message ? e.message : String(e));
 
 const PARK = [0, 10, 15, 30, 60];
+
+/**
+ * Dictation's language (design 12): the session page's voice input reads it from this key (the plugin's
+ * `CLAUDE_LANGUAGE_KEY`; both pages share the app's origin). Auto: Claude finds it, and languages can be mixed.
+ * The codes are the plugin's `CLAUDE_LANGUAGES`, the ones Claude Code's dictation knows.
+ */
+const DICTATION_LANGUAGE_KEY = 'gjetr-voice-claude-language';
+const DICTATION_LANGUAGES = [
+	['auto', 'Auto (finds it, and you can mix)'],
+	['no', 'Norwegian'], ['en', 'English'], ['sv', 'Swedish'], ['da', 'Danish'], ['de', 'German'], ['nl', 'Dutch'], ['fr', 'French'],
+	['es', 'Spanish'], ['it', 'Italian'], ['pt', 'Portuguese'], ['pl', 'Polish'], ['cs', 'Czech'], ['uk', 'Ukrainian'], ['ru', 'Russian'],
+	['el', 'Greek'], ['tr', 'Turkish'], ['hi', 'Hindi'], ['id', 'Indonesian'], ['ja', 'Japanese'], ['ko', 'Korean'],
+];
+const dictationLanguage = () => {
+	const v = localStorage.getItem(DICTATION_LANGUAGE_KEY);
+	return DICTATION_LANGUAGES.some(([code]) => code === v) ? v : 'auto';
+};
+/** Read aloud: the voice (the host's read-aloud profiles, as the session page last saw them) and when it reads by itself. */
+const AUTO_READ_KEY = 'gj-auto-read';
+const ACTIVE_TTS_KEY = 'gjetr-speech-active-tts';
+const autoReadMode = () => (['open', 'all'].includes(localStorage.getItem(AUTO_READ_KEY)) ? localStorage.getItem(AUTO_READ_KEY) : 'off');
+const profilesIn = (key) => {
+	try {
+		const v = JSON.parse(localStorage.getItem(key) ?? '[]');
+		return Array.isArray(v) ? v.filter((p) => p && typeof p.id === 'string') : [];
+	} catch {
+		return [];
+	}
+};
+const speakers = () => profilesIn('gj-tts-profiles');
+/** The mic's profile (the plugin's `gjetr-voice-active`): none set is Claude on the host; `off` hides the mic. */
+const ACTIVE_STT_KEY = 'gjetr-voice-active';
+const dictationSelect2 = () => {
+	const on = localStorage.getItem(ACTIVE_STT_KEY) ?? '';
+	const rows = [['', 'Claude on the host'], ...profilesIn('gj-stt-profiles').map((p) => [p.id, p.label ?? p.id]), ['off', 'Off (no mic)']];
+	return `<select class="gj-set-input gj-set-select" data-stt-profile aria-label="Dictation with">${rows.map(([id, label]) => `<option value="${esc(id)}"${id === on || (id === '' && on === 'gjetr-claude') ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
+};
+const speakerSelect = () => {
+	const list = speakers();
+	const on = localStorage.getItem(ACTIVE_TTS_KEY) ?? '';
+	return `<select class="gj-set-input gj-set-select" data-tts-voice aria-label="Read-aloud voice">${list.map((p) => `<option value="${esc(p.id)}"${p.id === on ? ' selected' : ''}>${esc(p.label ?? p.id)}</option>`).join('')}</select>`;
+};
+const AUTO_READ_WORDS = { off: 'Off', open: 'The agent on screen', all: 'All agents' };
+function voiceTier() {
+	const list = speakers();
+	return tier(
+		'voice',
+		'Voice',
+		'mic',
+		`Dictation ${dictationLanguage() === 'auto' ? 'auto' : DICTATION_LANGUAGES.find(([c]) => c === dictationLanguage())?.[1] ?? ''} · read aloud ${AUTO_READ_WORDS[autoReadMode()].toLowerCase()}`,
+		item('Dictation with', 'What writes what you say to the mic in the prompt box. A long press on the mic chooses too', dictationSelect2(), ' data-stack') +
+			item('Dictation language', 'For Claude on the host', dictationSelect(), ' data-stack') +
+			(list.length
+				? item('Read-aloud voice', 'The play button under each answer reads with it', speakerSelect(), ' data-stack')
+				: item('Read-aloud voice', 'None yet: the host has no read-aloud service set up, or no session has been opened since', '')) +
+			item('Read answers aloud', 'When an answer is finished', seg('autoRead', [['off', 'Off'], ['open', 'Agent on screen'], ['all', 'All agents']], autoReadMode()), ' data-stack'),
+		'The voices and their keys are set up on the host.',
+	);
+}
+const dictationSelect = () =>
+	`<select class="gj-set-input gj-set-select" data-dictation-language aria-label="Dictation language">${DICTATION_LANGUAGES.map(([code, name]) => `<option value="${code}"${code === dictationLanguage() ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select>`;
 const REQUIRE_TAP_HELP =
 	'When on, only a tap on the phone or the watch can approve. CoS, the voice and the local clients on the machine cannot. It stops mistakes, not a CoS that wants around it: CoS runs with full access as the same user. A real boundary needs a sandboxed CoS.';
 const PARK_HELP =
@@ -316,6 +377,7 @@ function mainSections() {
 				item('Terminal engine', 'Ghostty handles Claude Code’s synchronized redraws. termlib is kept for comparison', seg('terminalEngine', [['ghostty', 'Ghostty'], ['termlib', 'termlib']], app().terminalEngine)),
 			'The view an agent opens in the first time. After that it opens in the view you left it in. A shell is always a terminal.',
 		),
+		voiceTier(),
 		// Usage (design 10).
 		usageTier(),
 		...(isLive
@@ -527,6 +589,17 @@ export function settingsPage(stage) {
 		else SAMPLE.holdStream = v;
 		draw();
 	};
+	stage.addEventListener('change', (e) => {
+		if (e.target.matches?.('[data-tts-voice]')) return void localStorage.setItem(ACTIVE_TTS_KEY, e.target.value);
+		if (e.target.matches?.('[data-stt-profile]')) {
+			if (e.target.value) localStorage.setItem(ACTIVE_STT_KEY, e.target.value);
+			else localStorage.removeItem(ACTIVE_STT_KEY);
+			return;
+		}
+		if (!e.target.matches?.('[data-dictation-language]')) return;
+		// Auto is stored as such: no key falls back to an older profile's language.
+		localStorage.setItem(DICTATION_LANGUAGE_KEY, e.target.value);
+	});
 	stage.addEventListener('keydown', (e) => {
 		if (e.key === 'Enter' && e.target.matches?.('[data-keep=stream]')) useStream();
 	});
@@ -536,6 +609,10 @@ export function settingsPage(stage) {
 		if (!t || t.disabled) return;
 		if (t.dataset.streamUse !== undefined) return useStream();
 		if (t.dataset.hook) return void installHook(t.dataset.hook);
+		if (t.dataset.set === 'autoRead') {
+			localStorage.setItem(AUTO_READ_KEY, t.dataset.value);
+			return draw();
+		}
 		if (t.dataset.switch === 'requireTap') return setHost({ requireTap: app().requireTap !== true });
 		if (t.dataset.set === 'parkAfter') return Number(t.dataset.value) === app().parkAfter ? undefined : setHost({ parkAfterSec: Number(t.dataset.value) });
 		if (APP_SWITCH.has(t.dataset.switch)) {
