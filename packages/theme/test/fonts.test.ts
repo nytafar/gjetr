@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { emitFontsCss } from '../src/emit.ts';
@@ -22,6 +22,12 @@ describe('the font table', () => {
 		expect(fontPick('read', 'ui')).toBe('ui');
 		expect(fontPick('mono', undefined)).toBe('adwaita');
 		expect(fontFamily('read', READ_SAME)).toBeNull();
+	});
+
+	it('pins the original of every face it cut down, and no settings font is committed whole', () => {
+		for (const f of FONTS.filter((x) => x.role !== 'symbols')) for (const face of f.faces) expect(face.original, face.file).toMatch(/^[0-9a-f]{64}$/);
+		// Iosevka whole is 8.5 MB a face.
+		for (const f of FONTS.filter((x) => x.role === 'mono')) for (const face of f.faces) expect(statSync(join(dir, face.file)).size, face.file).toBeLessThan(600_000);
 	});
 
 	it('pins every file it names, and the folder holds nothing else', () => {
