@@ -1050,12 +1050,13 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	async function earlier(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.earlier' }>): Promise<void> {
 		const s = sessionFor(ls, m.reqId, m.sessionKey);
 		if (!s) return;
+		if (!ls.subs3) return err(ls, m.reqId, 'unsupported', 'Earlier turns are paged over protocol 3.');
 		// A transcript opened on its tail is being read whole: `before` is found among the ids that read gives.
 		if (s.conv instanceof TranscriptConversation && s.conv.earlierUnknown) {
 			await s.conv.settled();
 			if (sessions.get(s.key) !== s || !ls.open.has(s.key)) return;
 		}
-		let all = projected(s);
+		let all = projected3(s);
 		let i = all.findIndex((t) => t.id === m.before);
 		// The page reaches past the turns held (a page of the transcript: 100 turns, or 16 MiB, which a few long
 		// turns fill): one more is read, and another while that brought too few, a handful at the most.
@@ -1064,46 +1065,28 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			const oldest = all[0]?.id;
 			await s.conv.more().catch(() => {});
 			if (sessions.get(s.key) !== s) return;
-			all = projected(s);
-			// The turns it brought in front are paged to, never patched; and how many the host holds is not the
-			// phone's count. A turn the read brought at the end (the file grew meanwhile) is a change like any other.
-			for (const t of all.slice(0, Math.max(0, all.findIndex((x) => x.id === oldest)))) if (!s.sent.has(t.id)) {
-				s.sent.set(t.id, JSON.stringify(t));
-				s.sentTurns.set(t.id, t);
-			}
-			s.sentEarlier = JSON.stringify(earlierOf(s, 0));
+			// The turns it brought in front are paged to, never patched. A turn the read brought at the end (the
+			// file grew meanwhile) is a change like any other.
 			sentInFront3(s, oldest);
 			schedule(s);
 			if (!ls.open.has(s.key)) return;
+			all = projected3(s);
 			i = all.findIndex((t) => t.id === m.before);
 			if (all.length <= held) break;
 		}
 		if (i >= 0 && i < m.turns && s.conv instanceof ThreadConversation && s.conv.thread.moreBefore) {
 			const oldest = all[0]?.id;
 			await s.conv.loadEarlier(Math.min(50, m.turns)).catch(() => {});
-			all = projected(s);
 			// The turns in front are paged to; no patch carries them. One that started meanwhile is a change.
-			for (const t of all.slice(0, Math.max(0, all.findIndex((x) => x.id === oldest)))) if (!s.sent.has(t.id)) {
-				s.sent.set(t.id, JSON.stringify(t));
-				s.sentTurns.set(t.id, t);
-			}
 			sentInFront3(s, oldest);
+			all = projected3(s);
 			i = all.findIndex((t) => t.id === m.before);
 		}
-		if (ls.subs3) {
-			// The same turns as protocol 3 carries them (the same ids, in the same order).
-			const all3 = projected3(s);
-			if (i < 0) return ls.link.v3!.rep(m.reqId, { sessionKey: s.key, turns: [], earlier: earlierOf(s, Track3.from(all3, SNAPSHOT_TURNS, SNAPSHOT_BYTES)) });
-			const from = Math.max(0, i - Math.min(50, m.turns));
-			return ls.link.v3!.rep(m.reqId, { sessionKey: s.key, turns: all3.slice(from, i), earlier: earlierOf(s, from) });
-		}
-		if (i < 0) {
-			// `before` names no turn any more: the turn a tail began in the middle of, which the whole read gave
-			// its own id. The client has that read's snapshot by now; the answer is no turns and that snapshot's count.
-			return void ls.link.send({ t: 'session.page', reqId: m.reqId, sessionKey: s.key, turns: [], earlier: earlierOf(s, snapshotFrom(all, SNAPSHOT_TURNS)) });
-		}
+		// `before` names no turn any more: the turn a tail began in the middle of, which the whole read gave its
+		// own id. The page has that read's snapshot by now; the answer is no turns and that snapshot's count.
+		if (i < 0) return ls.link.v3!.rep(m.reqId, { sessionKey: s.key, turns: [], earlier: earlierOf(s, Track3.from(all, SNAPSHOT_TURNS, SNAPSHOT_BYTES)) });
 		const from = Math.max(0, i - Math.min(50, m.turns));
-		ls.link.send({ t: 'session.page', reqId: m.reqId, sessionKey: s.key, turns: all.slice(from, i), earlier: earlierOf(s, from) });
+		ls.link.v3!.rep(m.reqId, { sessionKey: s.key, turns: all.slice(from, i), earlier: earlierOf(s, from) });
 	}
 
 	async function onPrompt(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.prompt' }>, by: string): Promise<void> {
@@ -1167,10 +1150,13 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	async function readMarkdown(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.readMarkdown' }>): Promise<void> {
 		const s = sessionFor(ls, m.reqId, m.sessionKey);
 		if (!s) return;
-		const linked = projected(s).some((turn) => turn.items.some((item) =>
-			(item.t === 'text' || item.t === 'plan') && /\.md/i.test(item.md) &&
-			markdownFileReferences(item.md).some((file) => file.path === m.reference),
-		));
+		// Its words and its plans (Claude's ExitPlanMode), as the page shows them.
+		const md = (e: Turn3['entries'][number]): string | null =>
+			e.kind === 'text' ? e.text : e.kind === 'tool' && e.name.toLowerCase() === 'exitplanmode' && typeof e.input.plan === 'string' ? e.input.plan : null;
+		const linked = projected3(s).some((turn) => turn.entries.some((e) => {
+			const text = md(e);
+			return text !== null && /\.md/i.test(text) && markdownFileReferences(text).some((file) => file.path === m.reference);
+		}));
 		if (!linked) return err(ls, m.reqId, 'unlinked-file', 'This file is no longer linked from the session.');
 		const cwd = stateOf(s).facts.cwd || terminalOf(s)?.cwd || '';
 		if (!posix.isAbsolute(m.reference) && !posix.isAbsolute(cwd)) return err(ls, m.reqId, 'file-unavailable', 'The session’s working directory is unavailable.');

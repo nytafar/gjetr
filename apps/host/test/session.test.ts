@@ -197,6 +197,16 @@ describe('SessionService: linked Markdown', () => {
 		}
 	});
 
+	it('reads a file linked from a plan (ExitPlanMode), as the page shows it', async () => {
+		const plan = JSON.stringify({ type: 'assistant', uuid: 'a1', parentUuid: 'u1', message: { id: 'm1', role: 'assistant', content: [{ type: 'tool_use', id: 'tp1', name: 'ExitPlanMode', input: { plan: 'Follow [the plan](docs/plan.md).' } }] }, timestamp: '2026-12-12T10:00:01Z', sessionId: 'cs1' });
+		const host = await setup([claudeTerm(42, 42)], { file: [userLine('u1', null, 'plan it'), plan], documents: { 'local:/w/docs/plan.md': '# Plan' } });
+		const phone = host.link();
+		await phone.send({ t: 'session.open', reqId: 'open', addr: 't3' });
+		await host.step();
+		await phone.send({ t: 'session.readMarkdown', reqId: 'r', sessionKey: 'claude:cs1', reference: 'docs/plan.md' });
+		expect(phone.of('session.markdown').at(-1)).toMatchObject({ reqId: 'r', name: 'plan.md', text: '# Plan' });
+	});
+
 	it('opens a Codex file citation with a line range and reports a document that cannot fit the wire', async () => {
 		const host = await setup(codexTerms, { documents: { 'local:/tmp/Feature spec.md': '# Spec', 'local:/tmp/large.md': 'æ'.repeat(150_000) } });
 		const phone = host.link();
