@@ -1,7 +1,7 @@
-// Turns the host's workspace into agent notifications while the client lives (design 07 §3c, F3b): the rules
-// say what happened (notify/AlertRules), the gate says whether it is sent (notify/AlertGate), and
-// AgentNotifications draws it. Runs in PhoneGraph for each client, so it works in both interfaces and, with
-// the background connection on, while the app is closed.
+// Agent notifications from the host's alert set (protocol 3, design 11 section 6) while the client lives
+// (design 07 §3c, F3b): the rules say what changed (notify/AlertSetRules), the gate says whether it is sent
+// (notify/AlertGate), and AgentNotifications draws it. Runs in PhoneGraph for each client, so it works in
+// both interfaces and, with the background connection on, while the app is closed.
 package no.nyta.gjetrlive.phone
 
 import android.app.Application
@@ -10,45 +10,81 @@ import android.content.Context
 import android.content.Intent
 import java.time.LocalTime
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import no.nyta.gjetrlive.core.AlertsBody
 import no.nyta.gjetrlive.core.CallClient
-import no.nyta.gjetrlive.core.WorkspaceView
+import no.nyta.gjetrlive.core.Protocol
+import no.nyta.gjetrlive.core.Protocol3
+import no.nyta.gjetrlive.core.Space
+import no.nyta.gjetrlive.core.Subs3
+import no.nyta.gjetrlive.core.Term
 import no.nyta.gjetrlive.phone.notify.Alert
 import no.nyta.gjetrlive.phone.notify.AlertGate
-import no.nyta.gjetrlive.phone.notify.AlertRules
+import no.nyta.gjetrlive.phone.notify.AlertSetRules
 import no.nyta.gjetrlive.phone.notify.DoneDigest
 import no.nyta.gjetrlive.phone.notify.GateInput
 import no.nyta.gjetrlive.phone.notify.NoteTexts
 
 class AgentAlerter(private val app: Application, private val settings: PhoneSettings, private val scope: CoroutineScope) {
+    companion object {
+        private const val PREFS = "alerts3"
+        private const val HANDLED = "handled"
+        /** Ids kept on disk: alerts are about one request or turn each, so old ones do not come back. */
+        private const val HANDLED_KEPT = 500
+    }
+
     /** The agents in the done notification; emptied when it is swiped away (DoneDismissReceiver). */
     val digest = DoneDigest()
 
+    /** The last alert set; it outlives each link, so what went meanwhile is taken away when it is back. */
+    @Volatile private var last: AlertsBody? = null
+
+    private val prefs by lazy { app.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
+    private val handled: LinkedHashSet<String> by lazy {
+        LinkedHashSet(prefs.getString(HANDLED, null)?.split('\n')?.filter { it.isNotEmpty() }.orEmpty())
+    }
+
+    /** The agent an alert of the last set is about (for the notification's own update after Allow/Deny). */
+    fun termOf(addr: String): Term? = last?.alerts?.firstOrNull { it.usable && it.addr == addr && it.kind != "done" }?.let(AlertSetRules::termOf)
+
     /** Suspends while [client] lives. */
-    suspend fun run(client: CallClient) {
-        var before: AlertRules.Snapshot? = null
-        combine(client.state, client.looking) { s, looking -> Triple(s.workspace, s.call != null, looking) }
-            .distinctUntilChanged()
-            .collect { (ws, inCall, looking) ->
-                if (ws == null) return@collect // a reconnect: compare with what was there before the link went
-                val snap = AlertRules.Snapshot(ws.terms, ws.machines)
+    suspend fun run(client: CallClient, subs: Subs3) {
+        val sets = Channel<AlertsBody>(Channel.CONFLATED)
+        val release = subs.subscribe(Protocol3.WHAT_ALERTS) { m ->
+            if (m.t == "sub.snap") runCatching { Protocol.json.decodeFromString(AlertsBody.serializer(), m.body) }.onSuccess { sets.trySend(it) }
+        }
+        try {
+            for (set in sets) {
+                val s = client.state.value
+                val now = System.currentTimeMillis()
                 val gate = GateInput(
                     prefs = settings.notify.value,
                     bell = settings.ui.value.notifications,
                     muteUntil = settings.muteUntil.value,
-                    now = System.currentTimeMillis(),
+                    now = now,
                     minuteOfDay = LocalTime.now().let { it.hour * 60 + it.minute },
-                    inCall = inCall,
-                    looking = looking,
+                    inCall = s.call != null,
+                    looking = client.looking.value,
                 )
-                for (a in AlertRules.changes(before, snap)) handle(client, ws, a, AlertGate.allows(a, gate))
-                before = snap
+                val step = AlertSetRules.changes(last, set, handled, now)
+                last = set
+                val spaces = s.workspace?.spaces.orEmpty()
+                for (a in step.alerts) handle(spaces, a, AlertGate.allows(a, gate))
+                if (step.handled.isNotEmpty()) remember(step.handled)
             }
+        } finally {
+            release()
+        }
     }
 
-    private fun handle(client: CallClient, ws: WorkspaceView, alert: Alert, allowed: Boolean) {
+    private fun remember(ids: List<String>) {
+        handled += ids
+        while (handled.size > HANDLED_KEPT) handled.remove(handled.first())
+        prefs.edit().putString(HANDLED, handled.joinToString("\n")).apply()
+    }
+
+    private fun handle(spaces: List<Space>, alert: Alert, allowed: Boolean) {
         val prefs = settings.notify.value
         val now = System.currentTimeMillis()
         when (alert) {
@@ -56,17 +92,13 @@ class AgentAlerter(private val app: Application, private val settings: PhoneSett
                 val tag = NoteTexts.agentTag(alert.term.addr)
                 // Not sent: take away an older one for this agent, which no longer says what it waits for.
                 if (!allowed) return AgentNotifications.cancel(app, tag)
-                AgentNotifications.show(app, NoteTexts.agent(alert.term, alert.kind, ws.spaces, prefs.actions, now), prefs.lock)
+                AgentNotifications.show(app, NoteTexts.agent(alert.term, alert.kind, spaces, prefs.actions, now), prefs.lock)
             }
             is Alert.Done -> {
                 if (!allowed) return
-                scope.launch {
-                    // The answer's first line comes with the alert set's done alert (`last`, samling stage 2); over
-                    // protocol 3 the shell does not read sessions itself, so until then the entry goes without it.
-                    val line: String? = null
-                    digest.add(NoteTexts.doneEntry(alert.term, ws.spaces, line, now))
-                    AgentNotifications.showDone(app, NoteTexts.done(digest.entries), settings.notify.value.lock)
-                }
+                // The answer's first line comes with the done alert (`last`, as the term's status message).
+                digest.add(NoteTexts.doneEntry(alert.term, spaces, null, now))
+                AgentNotifications.showDone(app, NoteTexts.done(digest.entries), settings.notify.value.lock)
             }
             is Alert.MachineDown -> if (allowed) AgentNotifications.show(app, NoteTexts.machine(alert.machine, now), prefs.lock)
             is Alert.Clear -> AgentNotifications.cancel(app, NoteTexts.agentTag(alert.addr))

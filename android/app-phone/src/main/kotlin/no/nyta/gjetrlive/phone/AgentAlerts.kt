@@ -297,13 +297,13 @@ class DecideWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         // In a process started for this tap the graph is built here, and its client a moment after: wait for it.
         val client = withTimeoutOrNull(5_000) { context.graph.client.filterNotNull().first() } ?: return Result.failure()
         val ws = client.state.value.workspace
-        val term = ws?.term(addr)
+        val term = context.graph.alerter.termOf(addr) ?: ws?.term(addr)
         val lock = context.graph.settings.notify.value.lock
         val up = withTimeoutOrNull(10_000) { client.state.first { it.link == LinkState.UP } }
         fun show(said: String) {
             val t = term ?: return
             // The same notification with what happened, Open only, and without sounding again.
-            val note = NoteTexts.agent(t, AlertRules.kindOf(t), ws.spaces, answerFromNotification = false, at = System.currentTimeMillis())
+            val note = NoteTexts.agent(t, AlertRules.kindOf(t), ws?.spaces.orEmpty(), answerFromNotification = false, at = System.currentTimeMillis())
             AgentNotifications.show(context, note.copy(text = said), lock, silent = true)
         }
         if (up == null) {

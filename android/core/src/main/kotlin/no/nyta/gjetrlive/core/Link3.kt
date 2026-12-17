@@ -170,6 +170,7 @@ class Link3 internal constructor(
         features = h.features ?: emptyList()
         val caps = buildList {
             add("calls")
+            add("alerts")
             if ("term" in features) add("term")
             if (features.any { it == "workspace" || it == "session" || it == "ui" }) add("subs")
             if ("usage" in features) add("usage")

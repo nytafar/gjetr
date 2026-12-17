@@ -147,7 +147,7 @@ class PhoneGraph(private val app: Application) {
                         coroutineScope {
                             launch { watchAttention(c) }
                             launch { watchCallClock(c) }
-                            launch { alerter.run(c) }
+                            launch { alerter.run(c, subs) }
                             launch { c.state.collect { if (it.link == LinkState.UP) lastUp.value = System.currentTimeMillis() } }
                             // In logcat, so a link that will not come back can be told from one that never went.
                             launch { c.state.map { it.link }.distinctUntilChanged().collect { Log.i("GjetrLink", "link $it") } }
