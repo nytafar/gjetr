@@ -71,7 +71,7 @@ const THEME =
 	// The lab's choices, before the first paint too: which alternative, and the OLED switch.
 	(app
 		? ''
-		: "<script>try{var d=document.documentElement,q=new URLSearchParams(location.search),g=function(k){return q.get(k)||localStorage.getItem('gj.'+k)};var a=g('alt');if(a&&a!=='none')d.dataset.alt=a;if(g('oled')==='1')d.dataset.oled='1';d.dataset.mode=d.dataset.theme==='dag'?'light':'dark'}catch(e){}</script>");
+		: "<script>try{var d=document.documentElement,q=new URLSearchParams(location.search),g=function(k){return q.get(k)||localStorage.getItem('gj.'+k)};var a=g('alt');if(a&&a!=='none')d.dataset.alt=a;if(g('oled')==='1')d.dataset.oled='1';var l=g('dial');if(a==='d'&&l&&l!=='default')d.dataset.dial=l;d.dataset.mode=d.dataset.theme==='dag'?'light':'dark'}catch(e){}</script>");
 const head = (title, sheets) =>
 	`<!doctype html>
 <html lang="en" data-theme="natt">

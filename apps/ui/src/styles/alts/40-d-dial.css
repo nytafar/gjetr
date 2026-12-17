@@ -1,0 +1,220 @@
+/*
+ * D · Dial. A few seeds and three dials; every other value is computed from them.
+ *
+ *   Names     the pairs shadcn uses, with our prefix, so the React renderer's mapping is one to one:
+ *             background / foreground, card, popover, muted / muted-foreground, primary / primary-foreground,
+ *             secondary, destructive, border, input, ring; and ours beside them: warning, success, info,
+ *             selection, surface-1…3.
+ *   Seeds     a mode of a theme is: background, foreground, primary, and four hues (red, amber, green, blue).
+ *             Surfaces, lines and the quieter inks are mixes of background and foreground.
+ *   Space     one unit: space-N is N × unit. The unit is 4 px; a density is another unit (3.5 tight, 4.5 airy).
+ *   Radius    one radius (10 px): 0.4 · 0.6 · 1 · 1.4 · 2 of it.
+ *   Type      one base (15) and one ratio (1.125): two steps down, two up; 11 is the floor.
+ *   Shadow    one, for what floats. Surfaces are a faint fill and a line.
+ *   Density   the unit. Everything that is a multiple of it follows; a touch target stays 44.
+ *   Surfaces  a mix of foreground into background, with a line. OLED sets the background seed to black
+ *             and the fill mixes to zero: the lines, which are mixes too, remain.
+ */
+
+:root[data-alt='d'] {
+	/* The three dials. */
+	--gj-unit: 4px;
+	--gj-radius: 10px;
+	--gj-type-base: 0.9375rem;
+	--gj-type-ratio: 1.125;
+
+	/* How much foreground a step mixes into the background. A mode may turn these (OLED does). */
+	--gj-mix-1: 4%;
+	--gj-mix-2: 8%;
+	--gj-mix-3: 13%;
+	--gj-mix-border: 15%;
+	--gj-mix-border-strong: 30%;
+	--gj-mix-muted: 64%;
+	--gj-mix-faint: 46%;
+}
+
+:root[data-alt='d'][data-dial='tight'] {
+	--gj-unit: 3.5px;
+	--gj-type-base: 0.875rem;
+}
+
+:root[data-alt='d'][data-dial='airy'] {
+	--gj-unit: 4.5px;
+	--gj-radius: 14px;
+	--gj-type-base: 1rem;
+}
+
+:root[data-alt='d'][data-dial='square'] {
+	--gj-radius: 3px;
+}
+
+/* Computed. Declared wherever a dial may be turned, so the values follow it. */
+:root[data-alt='d'] {
+	--gj-space-1: calc(var(--gj-unit) * 0.5);
+	--gj-space-2: var(--gj-unit);
+	--gj-space-3: calc(var(--gj-unit) * 2);
+	--gj-space-4: calc(var(--gj-unit) * 3);
+	--gj-space-5: calc(var(--gj-unit) * 4);
+	--gj-space-6: calc(var(--gj-unit) * 5);
+	--gj-space-7: calc(var(--gj-unit) * 6);
+	--gj-space-8: calc(var(--gj-unit) * 8);
+
+	--gj-radius-xs: calc(var(--gj-radius) * 0.4);
+	--gj-radius-s: calc(var(--gj-radius) * 0.6);
+	--gj-radius-m: var(--gj-radius);
+	--gj-radius-l: calc(var(--gj-radius) * 1.4);
+	--gj-radius-xl: calc(var(--gj-radius) * 2);
+
+	--gj-text-2xs: max(0.6875rem, calc(var(--gj-type-base) / var(--gj-type-ratio) / var(--gj-type-ratio) / var(--gj-type-ratio)));
+	--gj-text-xs: max(0.6875rem, calc(var(--gj-type-base) / var(--gj-type-ratio) / var(--gj-type-ratio)));
+	--gj-text-sm: calc(var(--gj-type-base) / var(--gj-type-ratio));
+	--gj-text-base: var(--gj-type-base);
+	--gj-text-lg: calc(var(--gj-type-base) * var(--gj-type-ratio));
+	--gj-text-xl: calc(var(--gj-type-base) * var(--gj-type-ratio) * var(--gj-type-ratio));
+
+	--gj-row-roomy: calc(var(--gj-unit) * 15);
+	--gj-row-tight: calc(var(--gj-unit) * 11);
+	--gj-bar: calc(var(--gj-unit) * 13);
+	--gj-strip: calc(var(--gj-unit) * 11);
+	--gj-avatar: calc(var(--gj-unit) * 8.5);
+	--gj-avatar-s: calc(var(--gj-unit) * 6);
+
+	/* Colour, from the seeds. */
+	--gj-surface-1: color-mix(in oklab, var(--gj-foreground) var(--gj-mix-1), var(--gj-background));
+	--gj-surface-2: color-mix(in oklab, var(--gj-foreground) var(--gj-mix-2), var(--gj-background));
+	--gj-surface-3: color-mix(in oklab, var(--gj-foreground) var(--gj-mix-3), var(--gj-background));
+	--gj-card: var(--gj-surface-1);
+	--gj-popover: var(--gj-surface-2);
+	--gj-muted: var(--gj-surface-2);
+	--gj-secondary: var(--gj-surface-3);
+	--gj-input: color-mix(in oklab, var(--gj-foreground) var(--gj-mix-border), var(--gj-background));
+	--gj-border: color-mix(in oklab, var(--gj-foreground) var(--gj-mix-border), var(--gj-background));
+	--gj-border-strong: color-mix(in oklab, var(--gj-foreground) var(--gj-mix-border-strong), var(--gj-background));
+	--gj-muted-foreground: color-mix(in oklab, var(--gj-foreground) var(--gj-mix-muted), var(--gj-background));
+	--gj-faint-foreground: color-mix(in oklab, var(--gj-foreground) var(--gj-mix-faint), var(--gj-background));
+	--gj-destructive: var(--gj-red);
+	--gj-warning: var(--gj-amber);
+	--gj-success: var(--gj-green);
+	--gj-info: var(--gj-blue);
+	--gj-ring: var(--gj-blue);
+	--gj-selection: color-mix(in oklab, var(--gj-blue) 30%, transparent);
+
+	--gj-blocked: var(--gj-warning);
+	--gj-done: var(--gj-success);
+	--gj-working: var(--gj-info);
+	--gj-error: var(--gj-destructive);
+	--gj-idle: var(--gj-faint-foreground);
+	--gj-call: var(--gj-success);
+	--gj-hangup: var(--gj-destructive);
+	--gj-link: var(--gj-blue);
+	--gj-focus: var(--gj-ring);
+
+	/* The bridge. */
+	--gj-canvas: color-mix(in oklab, #000000 var(--gj-mix-canvas, 0%), var(--gj-background));
+	--gj-surface: var(--gj-background);
+	--gj-surface-raised: var(--gj-card);
+	--gj-surface-high: var(--gj-secondary);
+	--gj-text: var(--gj-foreground);
+	--gj-text-muted: var(--gj-muted-foreground);
+	--gj-text-faint: var(--gj-faint-foreground);
+	--gj-accent: var(--gj-primary);
+	--gj-on-accent: var(--gj-primary-foreground);
+	--gj-term-bg: var(--gj-background);
+
+	--k-gutter: calc(var(--gj-unit) * 4);
+	--k-control: calc(var(--gj-unit) * 9);
+	--k-chip: calc(var(--gj-unit) * 8);
+	--k-turn-gap: calc(var(--gj-unit) * 7);
+	--k-block-gap: calc(var(--gj-unit) * 3);
+	--k-prose: var(--gj-type-base);
+	--k-prose-leading: 1.55;
+	--k-code-pad: calc(var(--gj-unit) * 3);
+}
+
+/* The default theme's seeds. */
+:root[data-alt='d'][data-mode='dark'] {
+	--gj-background: #17181b;
+	--gj-foreground: #e7e7ea;
+	--gj-primary: #ecebe5;
+	--gj-primary-foreground: #17181a;
+	--gj-red: #ff6b63;
+	--gj-amber: #f5a623;
+	--gj-green: #4ccb8c;
+	--gj-blue: #7fb2ff;
+	--gj-mix-canvas: 28%;
+	--gj-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+}
+
+:root[data-alt='d'][data-mode='light'] {
+	--gj-background: #f8f7f3;
+	--gj-foreground: #1c1c1f;
+	--gj-primary: #1c1c1f;
+	--gj-primary-foreground: #f8f7f3;
+	--gj-red: #c42f28;
+	--gj-amber: #a35c00;
+	--gj-green: #117a45;
+	--gj-blue: #1d5fd3;
+	--gj-mix-1: 0%;
+	--gj-mix-2: 5%;
+	--gj-mix-3: 9%;
+	--gj-mix-border: 14%;
+	--gj-mix-border-strong: 34%;
+	--gj-mix-muted: 72%;
+	--gj-mix-faint: 58%;
+	--gj-mix-canvas: 5%;
+	--gj-shadow: 0 8px 28px rgba(28, 28, 31, 0.16);
+}
+
+/* OLED: one seed and the mixes. The fills go to nothing; the lines are a little stronger, since they now
+   do all the telling apart. What is chosen is a wash of the theme's blue. */
+:root[data-alt='d'][data-mode='dark'][data-oled] {
+	--gj-background: #000000;
+	--gj-foreground: #e2e3e8;
+	--gj-mix-1: 0%;
+	--gj-mix-2: 0%;
+	--gj-mix-3: 0%;
+	--gj-mix-border: 24%;
+	--gj-mix-border-strong: 42%;
+	--gj-mix-muted: 68%;
+	--gj-mix-faint: 52%;
+	--gj-mix-canvas: 0%;
+	--gj-secondary: color-mix(in oklab, var(--gj-blue) 17%, #000000);
+	--gj-border: color-mix(in oklab, color-mix(in oklab, var(--gj-blue) 35%, var(--gj-foreground)) var(--gj-mix-border), #000000);
+	--gj-border-strong: color-mix(in oklab, color-mix(in oklab, var(--gj-blue) 35%, var(--gj-foreground)) var(--gj-mix-border-strong), #000000);
+}
+
+/* The native view in the shape the React renderer's patterns have: a step is a bordered line (a trace), the
+   prompt a soft block. */
+:root[data-alt='d'] .herdr-native-prompt {
+	background: var(--gj-muted);
+	border: var(--k-hair) solid var(--gj-border);
+	border-radius: var(--gj-radius-m);
+	margin-bottom: var(--gj-space-5);
+	padding: var(--gj-space-4) var(--gj-touch) var(--gj-space-4) var(--gj-space-5);
+}
+
+:root[data-alt='d'] :is(.herdr-native-tools, .herdr-native-thinking) {
+	border: var(--k-hair) solid var(--gj-border);
+	border-radius: var(--gj-radius-s);
+	margin-block: var(--gj-space-3);
+	padding-inline: var(--gj-space-4);
+}
+
+:root[data-alt='d'] :is(.herdr-native-tools, .herdr-native-thinking)[open] {
+	padding-bottom: var(--gj-space-3);
+}
+
+:root[data-alt='d'] .markdown-rendered pre:not(.herdr-native-session-header-mascot) {
+	background: var(--gj-card);
+	border: var(--k-hair) solid var(--gj-border);
+	border-radius: var(--gj-radius-s);
+}
+
+:root[data-alt='d'] .herdr-prompt-style-rounded .herdr-native-prompt-card {
+	background: var(--gj-card);
+	border-color: var(--gj-input);
+}
+
+:root[data-alt='d'] .gj-seg {
+	padding: calc(var(--gj-unit) * 0.75);
+}

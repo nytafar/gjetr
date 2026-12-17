@@ -7,7 +7,7 @@ import { USAGE_PREFS } from './usagePrefs.js';
 
 const query = new URLSearchParams(location.search);
 // What the app keeps as settings; the gallery remembers them so every page follows the settings page.
-const KEEP = ['theme', 'alt', 'oled', 'ui', 'mono', 'ind', 'density', 'lines', 'notify', 'scale', 'preset', 'machine', ...USAGE_PREFS.map((p) => p.id)];
+const KEEP = ['theme', 'alt', 'oled', 'dial', 'ui', 'mono', 'ind', 'density', 'lines', 'notify', 'scale', 'preset', 'machine', ...USAGE_PREFS.map((p) => p.id)];
 
 /**
  * Inside the phone app (`?live=1`) the choices are the app's: `pick` reads its prefs and `setPick` posts a
@@ -81,7 +81,7 @@ export function applyTheme() {
 }
 
 /** The design lab's alternatives (issue #44): ids and names. `none` is the gallery as it is. */
-export const ALTS = [['none', 'today'], ['a', 'A · Grid'], ['b', 'B · Ledger'], ['c', 'C · Paper'], ['d', 'D · Dial']];
+export const ALTS = [['none', 'today'], ['a', 'A · Grid'], ['b', 'B · Rule'], ['c', 'C · Paper'], ['d', 'D · Dial']];
 /** The font candidates (ADR-0014): id → CSS family. Loaded from fonts/fonts.css when the fonts were fetched. */
 export const UI_FONTS = [['geist', 'Geist'], ['adwaita', 'Adwaita Sans'], ['inter', 'Inter'], ['plex', 'IBM Plex Sans'], ['atkinson', 'Atkinson Hyperlegible Next']];
 export const MONO_FONTS = [['geist', 'Geist Mono'], ['jetbrains', 'JetBrains Mono'], ['adwaita', 'Adwaita Mono'], ['plex', 'IBM Plex Mono'], ['atkinson', 'Atkinson Hyperlegible Mono'], ['iosevka', 'Iosevka'], ['commit', 'Commit Mono']];
@@ -102,6 +102,9 @@ function applyLab(theme) {
 	else root.dataset.alt = alt;
 	if (pick('oled', '0') === '1') root.dataset.oled = '1';
 	else delete root.dataset.oled;
+	// D's dials: a named setting of its unit, radius and type base.
+	if (alt === 'd' && pick('dial', 'default') !== 'default') root.dataset.dial = pick('dial', 'default');
+	else delete root.dataset.dial;
 	const font = (list, id) => list.find(([k]) => k === id)?.[1];
 	const ui = font(UI_FONTS, pick('ui', ''));
 	const mono = font(MONO_FONTS, pick('mono', ''));
@@ -117,6 +120,7 @@ const labChoices = () =>
 		? [
 				{ name: 'alt', label: 'design', options: ALTS.map(([v, t]) => [v, t]), value: () => pick('alt', 'none') },
 				{ name: 'oled', label: 'oled black', options: [['0', 'off'], ['1', 'on (dark only)']], value: () => pick('oled', '0') },
+				...(pick('alt', 'none') === 'd' ? [{ name: 'dial', label: 'dials', options: [['default', 'default'], ['tight', 'tight'], ['airy', 'airy'], ['square', 'square']], value: () => pick('dial', 'default') }] : []),
 			]
 		: [];
 
