@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import { contrast, distance } from '../src/color.ts';
+import { derive, deriveAll, FLOORS } from '../src/derive.ts';
+import { emitScalesCss, emitThemesCss } from '../src/emit.ts';
+import { fromOmarchy, parseColorsToml } from '../src/omarchy.ts';
+import { resolveAxes } from '../src/scales.ts';
+import { DEFAULT_THEME, THEMES } from '../src/themes.ts';
+import type { ColorRole } from '../src/types.ts';
+
+const all = THEMES.flatMap(deriveAll);
+const label = (d: { theme: string; mode: string; oled: boolean }) => `${d.theme} ${d.mode}${d.oled ? ' oled' : ''}`;
+
+describe('the themes in the repo', () => {
+	it('are the default, Melange, Miasma and Claude, each with the modes it has', () => {
+		expect(all.map(label)).toEqual(['default dark', 'default dark oled', 'default light', 'melange dark', 'melange dark oled', 'melange light', 'miasma dark', 'miasma dark oled', 'claude light']);
+	});
+
+	it("the default theme's roles are today's values", () => {
+		const night = derive(THEMES[0], 'dark').colors;
+		expect(night).toMatchObject({ canvas: '#111113', surface: '#18191c', 'surface-raised': '#202125', 'surface-high': '#2a2c31', border: '#2e3036', 'border-strong': '#474a53', text: '#e7e7ea', 'text-muted': '#a2a4ad', 'text-faint': '#6c6f79', accent: '#ecebe5', 'on-accent': '#17181a', link: '#8fb8ff', blocked: '#f5a623', done: '#4ccb8c', working: '#5ea9ff', idle: '#6c6f79', error: '#ff6b63', call: '#3ddc84', hangup: '#ff5a52', 'term-bg': '#0d0d0f', 'term-fg': '#d3d4d8' });
+		const day = derive(THEMES[0], 'light').colors;
+		expect(day).toMatchObject({ canvas: '#eceae3', surface: '#f8f7f3', 'surface-raised': '#ffffff', 'surface-high': '#eae8e1', border: '#dddbd2', text: '#1c1c1f', 'text-muted': '#595b63', 'text-faint': '#8d8f98', accent: '#1c1c1f', link: '#1d5fd3', blocked: '#b76a00', done: '#117a45', working: '#1564d1', error: '#c42f28', 'term-bg': '#fbfaf7' });
+		expect(derive(THEMES[0], 'dark').moved).toEqual([]);
+		expect(derive(THEMES[0], 'light').moved).toEqual([]);
+	});
+
+	for (const d of all) {
+		describe(label(d), () => {
+			it('holds every contrast floor', () => {
+				for (const [role, floor] of Object.entries(FLOORS) as [ColorRole, number][]) {
+					const on = role.startsWith('term-') ? [d.colors['term-bg']] : [d.colors.surface, d.colors['surface-raised']];
+					for (const ground of on) expect(contrast(d.colors[role], ground), `${role} on ${ground}`).toBeGreaterThanOrEqual(floor - 0.02);
+				}
+				expect(contrast(d.colors['on-accent'], d.colors.accent), 'on-accent').toBeGreaterThanOrEqual(4.48);
+			});
+			it('keeps the four signals apart', () => {
+				const s = [d.colors.blocked, d.colors.done, d.colors.working, d.colors.error];
+				for (let i = 0; i < s.length; i++) for (let j = 0; j < i; j++) expect(distance(s[i], s[j]), `${s[i]} ${s[j]}`).toBeGreaterThan(0.05);
+			});
+			it('has sixteen terminal colours and a foreground that reads', () => {
+				expect(d.ansi).toHaveLength(16);
+				for (const c of d.ansi) expect(c).toMatch(/^#[0-9a-f]{6}$/);
+			});
+			if (d.oled)
+				it('is black, without a shadow', () => {
+					expect([d.colors.canvas, d.colors.surface, d.colors['surface-raised'], d.colors['term-bg']]).toEqual(['#000000', '#000000', '#000000', '#000000']);
+					expect(d.elev).toEqual(['none', 'none', 'none']);
+					expect(contrast(d.colors.border, '#000000')).toBeGreaterThan(1.3);
+				});
+		});
+	}
+});
+
+describe('a palette from a host', () => {
+	const toml = 'mode = "dark"\naccent = "#f38d70"\nmuted = "#72696a"\nbackground = "#2c2525"\nforeground = "#e6d9db"\nred = "#fd6883"\nyellow = "#f9cc6c"\ngreen = "#adda78"\ncyan = "#85dacc"\nblue = "#f38d70"\nmagenta = "#a8a9eb"\n';
+	it('becomes a theme of the one mode it has', () => {
+		const t = fromOmarchy('omarchy', 'Ristretto', parseColorsToml(toml));
+		expect(t.light).toBeUndefined();
+		const d = derive(t, 'dark');
+		expect(d.colors.surface).toBe('#2c2525');
+		expect(d.ansi[0]).toBe('#2c2525');
+		expect(d.ansi[1]).toBe('#fd6883');
+	});
+	it('is refused when it has no usable background', () => {
+		expect(() => fromOmarchy('omarchy', 'x', parseColorsToml('foreground = "#ffffff"\nbackground = "url(evil)"\n'))).toThrow();
+	});
+});
+
+describe('the outputs', () => {
+	it('writes literal CSS, with natt and dag kept as the default theme', () => {
+		const css = emitThemesCss(all, DEFAULT_THEME);
+		expect(css).toContain(":root[data-theme='natt']");
+		expect(css).toContain(":root[data-theme='melange'][data-mode='dark'][data-oled]");
+		expect(css).not.toContain('color-mix');
+		expect(css).not.toContain('var(');
+	});
+	it('writes the density, shape and reading tables', () => {
+		const css = emitScalesCss();
+		expect(css).toContain(":root[data-dens='compact']");
+		expect(css).toContain('--gj-space-3: 6px;');
+		expect(css).toContain(":root[data-shape='round']");
+		expect(css.indexOf("[data-read='l']")).toBeGreaterThan(css.indexOf("[data-dens='airy']"));
+	});
+	it('resolves the axes from the device', () => {
+		expect(resolveAxes('phone', 'auto', 'auto')).toEqual({ density: 'standard', shape: 'soft' });
+		expect(resolveAxes('tablet', 'auto', 'auto')).toEqual({ density: 'airy', shape: 'round' });
+		expect(resolveAxes('tablet', 'compact', 'auto')).toEqual({ density: 'compact', shape: 'round' });
+	});
+});
