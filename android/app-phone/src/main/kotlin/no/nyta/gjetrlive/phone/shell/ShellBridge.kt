@@ -134,7 +134,7 @@ object ShellCodec {
     fun center(key: String, state: ClientState): Center? = when {
         key.startsWith("term:") -> {
             val addr = key.removePrefix("term:")
-            Center.Terminal(addr, state.workspace?.term(addr)?.lineId)
+            Center.Terminal(addr, null)
         }
         key.startsWith("line:") -> {
             val id = key.removePrefix("line:")

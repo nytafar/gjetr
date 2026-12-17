@@ -62,7 +62,7 @@ private fun LiveTerminal(client: CallClient, state: ClientState, addr: String, l
     val graph = LocalContext.current.graph
     val engine by graph.settings.engine.collectAsState()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val term = state.workspace?.term(addr)
+    val term = rememberTermInfo(addr)
 
     // The terminal is a terminal you type into (F4): no watch-only, no write field. The keyboard follows
     // the IME as it is, so the rail's key and a Back that put it away agree. The rail's key is a switch:
@@ -130,7 +130,7 @@ private fun LiveTerminal(client: CallClient, state: ClientState, addr: String, l
                 TerminalProps(
                     stream = stream,
                     observe = false,
-                    remoteSize = term?.size,
+                    remoteSize = term?.let { i -> if (i.cols != null && i.rows != null) no.nyta.gjetrlive.core.TermSize(i.cols!!, i.rows!!) else null },
                     keyboard = true,
                     showKeyboard = showKeyboard,
                     tapShowsKeyboard = !keptDown,

@@ -53,8 +53,7 @@ sealed interface Center {
         fun ofLine(lineId: String, state: ClientState): Center {
             val line = state.lines.firstOrNull { it.id == lineId }
             if (line?.kind == LineKind.COS) return Cos(lineId)
-            val term = state.workspace?.terms?.firstOrNull { it.lineId == lineId }
-            return Terminal(term?.addr, lineId)
+            return Terminal(addrOfLine(lineId), lineId)
         }
     }
 }
@@ -63,25 +62,26 @@ sealed interface Center {
 fun focusedLine(center: Center?, state: ClientState): LineInfo? {
     val id = when (center) {
         is Center.Cos -> center.lineId
-        is Center.Terminal -> center.lineId ?: center.addr?.let { a -> state.workspace?.term(a)?.lineId }
+        is Center.Terminal -> center.lineId ?: center.addr?.let { a -> "hc:$a" }
         null -> null
     } ?: return null
     return state.lines.firstOrNull { it.id == id }
 }
 
+/** The terminal of an hc line (`hc:<terminal>`, apps/host real.ts); null for another kind of line. */
+fun addrOfLine(lineId: String): String? = lineId.removePrefix("hc:").takeIf { lineId.startsWith("hc:") && it.isNotEmpty() }
+
 /**
- * Where the middle goes when its terminal left the workspace but its line lives on in another
- * terminal: a Codex Gjetr started opens on its app-server terminal, and once its first turn starts
- * the host shows the agent's TUI on the same line and hides the server. Null: stay.
+ * Where the middle goes when its terminal ended but its line lives on in another terminal (`term.info`'s
+ * movedTo): a Codex Gjetr started opens on its app-server terminal, and once its first turn starts the host
+ * shows the agent's TUI on the same line and hides the server. Null: stay.
  */
-fun movedTerminal(center: Center?, state: ClientState): Center.Terminal? {
+fun movedTerminal(center: Center?, info: no.nyta.gjetrlive.core.TermInfo3?): Center.Terminal? {
     val c = center as? Center.Terminal ?: return null
-    val addr = c.addr ?: return null
-    val lineId = c.lineId ?: return null
-    val ws = state.workspace ?: return null
-    if (ws.term(addr) != null) return null
-    val next = ws.terms.firstOrNull { it.lineId == lineId && it.addr != addr } ?: return null
-    return Center.Terminal(next.addr, lineId)
+    val i = info ?: return null
+    if (c.addr != i.addr || i.live) return null
+    val next = i.movedTo ?: return null
+    return Center.Terminal(next, c.lineId ?: i.lineId)
 }
 
 /** Whether the line opens the message log (CoS) rather than a terminal. */

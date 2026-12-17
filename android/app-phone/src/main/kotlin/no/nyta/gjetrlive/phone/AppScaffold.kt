@@ -95,7 +95,7 @@ fun AppScaffold(
     }
     val center = nav.center
     // A Codex Gjetr started moves from its server terminal to its TUI at the first turn: follow it.
-    val moved = movedTerminal(center, state)
+    val moved = movedTerminal(center, rememberTermInfo((center as? Center.Terminal)?.addr))
     LaunchedEffect(moved) { moved?.let(nav::replace) }
     fun show(c: Center?, side: DrawerSide? = null) = nav.show(c, side)
     fun drawer(side: DrawerSide) = if (side == DrawerSide.WORKSPACE) left else right

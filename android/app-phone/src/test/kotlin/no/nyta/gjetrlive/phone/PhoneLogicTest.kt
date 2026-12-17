@@ -27,17 +27,29 @@ class PhoneLogicTest {
         Term(addr = addr, machine = "m", isAgent = true, cwd = "/", attention = TermAttention.IDLE, turn = 0, pinned = false, lineId = lineId)
     private fun ws(vararg t: Term) = ClientState(workspace = WorkspaceView(1, emptyList(), emptyList(), t.toList()))
 
+    private fun info(addr: String, live: Boolean, movedTo: String? = null) =
+        no.nyta.gjetrlive.core.TermInfo3(addr, live, addr, "m", attention = TermAttention.IDLE, lineId = "hc:t5", movedTo = movedTo)
+
     @Test
     fun `the middle follows its line to the terminal that carries it now`() {
         val opened = Center.Terminal("t5", "hc:t5")
         // The server is still there: stay.
-        assertNull(movedTerminal(opened, ws(term("t5", "hc:t5"))))
-        // The server is hidden and the TUI carries the line: go there.
-        assertEquals(Center.Terminal("t6", "hc:t5"), movedTerminal(opened, ws(term("t6", "hc:t5"))))
-        // Gone with no successor, no line, or not a terminal: stay.
-        assertNull(movedTerminal(opened, ws(term("t7", "hc:t7"))))
-        assertNull(movedTerminal(Center.Terminal("t5", null), ws(term("t6", "hc:t5"))))
-        assertNull(movedTerminal(Center.Cos("cos"), ws(term("t6", "hc:t5"))))
+        assertNull(movedTerminal(opened, info("t5", live = true)))
+        // The server ended and the TUI carries the line: go there.
+        assertEquals(Center.Terminal("t6", "hc:t5"), movedTerminal(opened, info("t5", live = false, movedTo = "t6")))
+        assertEquals(Center.Terminal("t6", "hc:t5"), movedTerminal(Center.Terminal("t5", null), info("t5", live = false, movedTo = "t6")))
+        // Ended with no successor, facts of another terminal, or not a terminal: stay.
+        assertNull(movedTerminal(opened, info("t5", live = false)))
+        assertNull(movedTerminal(opened, info("t9", live = false, movedTo = "t6")))
+        assertNull(movedTerminal(Center.Cos("cos"), info("t5", live = false, movedTo = "t6")))
+    }
+
+    @Test
+    fun `an hc line names its terminal, other lines do not`() {
+        assertEquals("t8v", addrOfLine("hc:t8v"))
+        assertEquals("mac/t4", addrOfLine("hc:mac/t4"))
+        assertNull(addrOfLine("cos"))
+        assertNull(addrOfLine("hc:"))
     }
 
     @Test

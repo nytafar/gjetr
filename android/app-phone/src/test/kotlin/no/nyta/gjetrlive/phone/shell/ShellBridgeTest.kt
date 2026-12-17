@@ -242,7 +242,8 @@ class ShellBridgeTest {
     @Test
     fun `a row's key and the middle go both ways`() {
         val s = state(true)
-        assertEquals(Center.Terminal("t7", "hc:t7"), ShellCodec.center("term:t7", s))
+        // The line comes with the terminal's facts (term.info) once it is in the middle.
+        assertEquals(Center.Terminal("t7", null), ShellCodec.center("term:t7", s))
         assertEquals(Center.Cos("cos"), ShellCodec.center("line:cos", s))
         assertNull(ShellCodec.center("line:nope", s))
         assertNull(ShellCodec.center("other", s))

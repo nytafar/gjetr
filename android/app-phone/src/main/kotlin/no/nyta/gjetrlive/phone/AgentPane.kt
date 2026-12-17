@@ -30,8 +30,12 @@ import no.nyta.gjetrlive.phone.hybrid.WebSessionPane
  * Which view [term] shows: the reader's pick, else [default] (Settings → Views, per agent type; the native view unless
  * set) when the host offers the native view and has the feature, else the terminal.
  */
-fun agentTab(term: Term?, picked: AgentTab?, sessionFeature: Boolean, default: AgentTab = AgentTab.SESSION): AgentTab {
-    val offered = sessionFeature && term?.session != null
+fun agentTab(term: Term?, picked: AgentTab?, sessionFeature: Boolean, default: AgentTab = AgentTab.SESSION): AgentTab =
+    agentTab(term?.session, picked, sessionFeature, default)
+
+/** The same from `term.info`'s [session]: the session view is offered when the host says it is. */
+fun agentTab(session: no.nyta.gjetrlive.core.SessionAgent?, picked: AgentTab?, sessionFeature: Boolean, default: AgentTab = AgentTab.SESSION): AgentTab {
+    val offered = sessionFeature && session != null
     return when {
         !offered -> AgentTab.TERMINAL
         picked != null -> picked
@@ -50,9 +54,9 @@ fun AgentPane(
 ) {
     val memory = LocalContext.current.graph.tabs
     val ui by LocalContext.current.graph.settings.ui.collectAsState()
-    val term = addr?.let { state.workspace?.term(it) }
+    val term = rememberTermInfo(addr)
     val sessionFeature = Feature.SESSION.wire in state.hostFeatures
-    val tab = agentTab(term, addr?.let { memory.tab(it) }, sessionFeature, ui.defaultTab(term?.session))
+    val tab = agentTab(term?.session, addr?.let { memory.tab(it) }, sessionFeature, ui.defaultTab(term?.session))
     val showTabs = tabButtons && addr != null && term?.isAgent == true && sessionFeature
     Column(Modifier.fillMaxSize()) {
         if (showTabs) {

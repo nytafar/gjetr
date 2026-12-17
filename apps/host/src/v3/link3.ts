@@ -242,6 +242,16 @@ export function serveLink3(link: ServerLink3, d: Link3Deps): void {
 		if (next.length) alertTimer = d.clock.after(Math.max(0, Math.min(...next)) + 1, refreshAlerts);
 	}
 
+	/**
+	 * A terminal gone whose line lives on in another (a Codex started from the phone: its server terminal,
+	 * then its TUI on the same line once the first turn starts): where the line went.
+	 */
+	function movedTo(t: Term | null, k: Term | null): { movedTo: string } | null {
+		if (t || !k?.lineId) return null;
+		const next = ws?.content.terms.find((x) => x.lineId === k.lineId && x.addr !== k.addr);
+		return next ? { movedTo: next.addr } : null;
+	}
+
 	/** `term.info` for each watched terminal whose facts changed. */
 	function refreshWatches(): void {
 		for (const [addr, w] of watched) {
@@ -263,6 +273,7 @@ export function serveLink3(link: ServerLink3, d: Link3Deps): void {
 				...(k?.lineId ? { lineId: k.lineId } : {}),
 				...(k?.cwd ? { cwd: k.cwd.slice(0, 1000) } : {}),
 				...(t?.status?.state === 'error' ? { error: true as const } : {}),
+				...(movedTo(t, k) ?? {}),
 			};
 			const json = JSON.stringify(info);
 			if (json === w.json) continue;

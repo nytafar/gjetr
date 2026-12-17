@@ -75,6 +75,7 @@ import no.nyta.gjetrlive.phone.assistTarget
 import no.nyta.gjetrlive.phone.backStep
 import no.nyta.gjetrlive.phone.edgeSwipes
 import no.nyta.gjetrlive.phone.focusedLine
+import no.nyta.gjetrlive.phone.rememberTermInfo
 import no.nyta.gjetrlive.phone.movedTerminal
 import no.nyta.gjetrlive.phone.graph
 import no.nyta.gjetrlive.phone.linkLabel
@@ -129,7 +130,8 @@ fun NewScaffold(
     val nav = rememberMainNav(home) { panels.close() }
     val center = nav.center
     // A Codex Gjetr started moves from its server terminal to its TUI at the first turn: follow it.
-    val moved = movedTerminal(center, state)
+    val centerInfo = rememberTermInfo((center as? Center.Terminal)?.addr)
+    val moved = movedTerminal(center, centerInfo)
     LaunchedEffect(moved) { moved?.let(nav::replace) }
     LaunchedEffect(drawerAsk) {
         val side = drawerAsk ?: return@LaunchedEffect
@@ -141,9 +143,9 @@ fun NewScaffold(
 
     val sessionFeature = Feature.SESSION.wire in state.hostFeatures
     val addr = (center as? Center.Terminal)?.addr
-    val term = addr?.let { state.workspace?.term(it) }
+    val term = centerInfo
     val defaultTab = ui.defaultTab(term?.session)
-    val centerTab = addr?.let { agentTab(term, graph.tabs.tab(it), sessionFeature, defaultTab) }
+    val centerTab = addr?.let { agentTab(term?.session, graph.tabs.tab(it), sessionFeature, defaultTab) }
     // CoS opens on the shared native view (its own Codex thread), as an agent does. CoS has no terminal (its
     // Codex runs on the host's App Server, not in hc), so until the voice strip's conversation view comes, the
     // top bar's one view icon leads to the old Messages list instead: a temporary entry, not a second toggle.
@@ -194,9 +196,9 @@ fun NewScaffold(
         }
     }
 
-    val rows = AgentList.rows(state)
+    val summary by graph.alerter.summary.collectAsState()
     val focused = focusedLine(center, state)
-    val bar = barOf(state, center, term, centerTab, sessionFeature, waitCounts(rows), cosShown)
+    val bar = barOf(state, center, term, centerTab, sessionFeature, WaitCounts(summary?.needs ?: 0, summary?.done ?: 0), cosShown)
     val call = state.call
     val connectedAt by graph.connectedAt.collectAsState()
     val elapsed = rememberElapsed(connectedAt)
@@ -350,7 +352,7 @@ fun NewScaffold(
 private fun barOf(
     state: ClientState,
     center: Center?,
-    term: no.nyta.gjetrlive.core.Term?,
+    term: no.nyta.gjetrlive.core.TermInfo3?,
     tab: AgentTab?,
     sessionFeature: Boolean,
     counts: WaitCounts,
@@ -361,7 +363,7 @@ private fun barOf(
     val line = focusedLine(center, state)
     return when {
         term != null -> BarUi(
-            title = AgentList.displayName(term),
+            title = term.name,
             sub = listOfNotNull(link, term.machine, term.where ?: term.cwd).filter { it.isNotBlank() }.joinToString(" · "),
             agent = term.agent,
             look = rowLook(term),

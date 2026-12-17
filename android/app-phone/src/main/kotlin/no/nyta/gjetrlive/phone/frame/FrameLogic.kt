@@ -62,6 +62,16 @@ fun rowLook(t: Term): RowLook = when {
     }
 }
 
+fun rowLook(i: no.nyta.gjetrlive.core.TermInfo3): RowLook = when {
+    i.error -> RowLook.ERROR
+    else -> when (i.attention) {
+        TermAttention.BLOCKED -> RowLook.BLOCKED
+        TermAttention.DONE -> RowLook.DONE
+        TermAttention.WORKING -> RowLook.WORKING
+        TermAttention.IDLE -> RowLook.IDLE
+    }
+}
+
 fun rowLook(line: LineInfo): RowLook = when (LineOrder.effectiveActivity(line)) {
     LineActivity.WAITING -> RowLook.BLOCKED
     LineActivity.WORKING -> RowLook.WORKING

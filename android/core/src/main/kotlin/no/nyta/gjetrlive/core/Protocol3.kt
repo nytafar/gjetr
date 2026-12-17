@@ -207,6 +207,8 @@ data class TermInfo3(
     val lineId: String? = null,
     val cwd: String? = null,
     val error: Boolean = false,
+    /** It ended, and its line lives on in this terminal (a Codex's server terminal, then its TUI). */
+    val movedTo: String? = null,
 )
 
 @Serializable

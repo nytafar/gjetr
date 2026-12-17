@@ -82,6 +82,7 @@ fun WebSessionPane(
     val textScale = if (ui.ui == UiInterface.NEW) ui.textScale else 100
     val scope = rememberCoroutineScope()
     val current by rememberUpdatedState(state)
+    val info by rememberUpdatedState(no.nyta.gjetrlive.phone.rememberTermInfo(addr))
     val openTerminal by rememberUpdatedState(onOpenTerminal)
     val link = remember(client, addr) { ReplyLink() }
     var markdown by remember(client, addr) { mutableStateOf<PageMessage.Markdown?>(null) }
@@ -92,7 +93,7 @@ fun WebSessionPane(
             addr = addr,
             sendPrompt = sendPrompt,
             term = snapshotFlow {
-                val t = current.workspace?.term(addr)
+                val t = info
                 TermFacts(t?.attention, current.link == LinkState.UP, t?.name)
             },
             onTerminal = { openTerminal() },

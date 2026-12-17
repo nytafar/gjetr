@@ -146,6 +146,8 @@ export const TermInfo = z.object({
 	cwd: z.string().max(1000).optional(),
 	/** The agent reported an error (its attention is then blocked). */
 	error: z.literal(true).optional(),
+	/** It ended, and its line lives on in this terminal (a Codex's server terminal, then its TUI). */
+	movedTo: z.string().min(1).max(200).optional(),
 });
 export const TermWatch = z.object({ addr: z.string().min(1).max(200), on: z.boolean() });
 
