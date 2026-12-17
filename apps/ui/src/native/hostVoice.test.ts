@@ -97,3 +97,18 @@ describe('dictation through the host, on the page', () => {
 		await expect(hostClaudeLacks(fakeHost(() => new BridgeError('timeout', 'The app did not answer.')).request)).rejects.toThrow();
 	});
 });
+
+describe("the speech services' requests, made by the app", () => {
+	it('sends the body as base64 and gives audio back as bytes', async () => {
+		const { pageHttp } = await import('./hostVoice');
+		const sent: Array<{ body: unknown; timeoutMs?: number }> = [];
+		const http = pageHttp(async (body, timeoutMs) => {
+			sent.push({ body, ...(timeoutMs ? { timeoutMs } : {}) });
+			return { v: 1, t: 'reply', id: 'x', ok: true, body: { status: 200, text: '', bytes: btoa('ID3') } } as unknown as Reply;
+		});
+		const r = await http({ url: 'https://api.example/v1/audio/speech', method: 'POST', headers: { Authorization: 'Bearer k' }, body: new TextEncoder().encode('hi').buffer, contentType: 'application/json', binary: true });
+		expect(sent[0]).toEqual({ body: { t: 'http', body: { url: 'https://api.example/v1/audio/speech', method: 'POST', headers: { Authorization: 'Bearer k' }, body: btoa('hi'), contentType: 'application/json', binary: true } }, timeoutMs: 180_000 });
+		expect(r.status).toBe(200);
+		expect(new TextDecoder().decode(r.arrayBuffer)).toBe('ID3');
+	});
+});

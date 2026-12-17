@@ -137,6 +137,12 @@ class SessionBridge3(
                 val body = o["body"] as? JsonObject ?: return post(BridgeCodec.error(id, "bad-message", "A request without a body."))
                 scope.launch { post(request(id, body)) }
             }
+            "http" -> {
+                // The page's speech services, called from the phone (PageHttp).
+                val id = (o["id"] as? JsonPrimitive)?.contentOrNull ?: return
+                val body = o["body"] as? JsonObject ?: return post(BridgeCodec.error(id, "bad-message", "A request without a body."))
+                scope.launch { post(http(id, body)) }
+            }
             else -> when (val m = BridgeCodec.decode(text)) {
                 PageMessage.Terminal -> onTerminal()
                 is PageMessage.Markdown -> onMarkdown(m)
@@ -144,6 +150,17 @@ class SessionBridge3(
                 else -> Unit
             }
         }
+    }
+
+    private suspend fun http(id: String, body: JsonObject): String = try {
+        val answer = PageHttp.call(PageHttp.parse(body))
+        """{"v":$BRIDGE_VERSION,"t":"reply","id":${JsonPrimitive(id)},"ok":true,"body":$answer}"""
+    } catch (e: PageHttp.Refused) {
+        BridgeCodec.error(id, "refused", e.message ?: "refused")
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        BridgeCodec.error(id, "unreachable", e.message ?: e.javaClass.simpleName)
     }
 
     private suspend fun request(id: String, body: JsonObject): String {

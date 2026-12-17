@@ -4,6 +4,7 @@
 import { voiceBackends } from '@plugin/voice/backends';
 import type { DictationHost } from '@plugin/voice/claudeVoice';
 import { floatToInt16, int16Base64, joinInt16, PCM_RATE, Resampler } from '@plugin/voice/pcm';
+import type { VoiceHttp } from '@plugin/voice/openai';
 import { VoiceService, type DeviceStore } from '@plugin/voice/service';
 import { VoiceError, type BackendTake, type TakeContext, type VoiceBackend, type VoiceResult } from '@plugin/voice/types';
 import { BridgeError, type Reply, type RequestBody } from './bridge';
@@ -129,6 +130,49 @@ export function hostVoiceBackend(request: VoiceRequester): VoiceBackend {
 	};
 }
 
+const toBase64 = (buffer: ArrayBuffer): string => {
+	const bytes = new Uint8Array(buffer);
+	let s = '';
+	for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+	return btoa(s);
+};
+const fromBase64 = (b64: string): ArrayBuffer => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
+
+/** A long reading's audio, or a slow transcription. */
+const HTTP_MS = 180_000;
+
+/** The speech services' requests, made by the app from the phone: straight to the service, with no CORS in the way. */
+export function pageHttp(request: VoiceRequester): VoiceHttp {
+	return async (r) => {
+		const reply = await request(
+			{
+				t: 'http',
+				body: {
+					url: r.url,
+					method: r.method,
+					headers: r.headers,
+					...(r.body ? { body: toBase64(r.body) } : {}),
+					...(r.contentType ? { contentType: r.contentType } : {}),
+					...(r.binary ? { binary: true } : {}),
+				},
+			} as RequestBody,
+			HTTP_MS,
+		);
+		const b = bodyOf(reply) as { status?: unknown; text?: unknown; bytes?: unknown };
+		return {
+			status: typeof b.status === 'number' ? b.status : 0,
+			text: typeof b.text === 'string' ? b.text : '',
+			...(typeof b.bytes === 'string' ? { arrayBuffer: fromBase64(b.bytes) } : {}),
+		};
+	};
+}
+
+/** The speech services set up on the host and their keys (`voice.config`); null until asked. */
+export interface HostSpeech {
+	speech: unknown;
+	secrets: Record<string, string>;
+}
+
 /** Why the host cannot dictate; null when it can. Rejects when it did not answer, so the service asks again. */
 export async function hostClaudeLacks(request: VoiceRequester): Promise<string | null> {
 	try {
@@ -144,7 +188,7 @@ export async function hostClaudeLacks(request: VoiceRequester): Promise<string |
  * The page's voice input: Claude through the host, nothing else set up yet (other services come with the host's
  * voice settings). `connected` says whether the host is there now, which is when Claude is looked for.
  */
-export function hostVoiceService(o: { store: DeviceStore; request: VoiceRequester; connected: () => boolean }): VoiceService {
+export function hostVoiceService(o: { store: DeviceStore; request: VoiceRequester; connected: () => boolean; speech: () => HostSpeech | null }): VoiceService {
 	const host: DictationHost = {
 		id: 'gjetr-live-host',
 		cwd: '',
@@ -152,10 +196,24 @@ export function hostVoiceService(o: { store: DeviceStore; request: VoiceRequeste
 	};
 	return new VoiceService({
 		store: o.store,
-		secrets: null,
+		secrets: { getSecret: (id) => o.speech()?.secrets[id] ?? null },
+		shared: () => o.speech()?.speech ?? undefined,
+		http: pageHttp(o.request),
 		stopWhenHidden: true,
 		dictationHost: () => (o.connected() ? host : null),
 		claudeLacks: () => hostClaudeLacks(o.request),
-		backends: { ...voiceBackends(), 'claude-voice': hostVoiceBackend(o.request) },
+		backends: { ...voiceBackends({ http: pageHttp(o.request) }), 'claude-voice': hostVoiceBackend(o.request) },
 	});
+}
+
+/** Asks the host for its speech services (`voice.config`); null when it has none or does not know the request. */
+export async function loadHostSpeech(request: VoiceRequester): Promise<HostSpeech | null> {
+	try {
+		const b = bodyOf(await request(req({ t: 'voice.config' }))) as { speech?: unknown; secrets?: unknown };
+		const secrets = b.secrets && typeof b.secrets === 'object' ? (b.secrets as Record<string, string>) : {};
+		return b.speech ? { speech: b.speech, secrets } : null;
+	} catch (error) {
+		if (error instanceof BridgeError && (error.code === 'feature-off' || error.code === 'bad-message')) return null;
+		throw error;
+	}
 }

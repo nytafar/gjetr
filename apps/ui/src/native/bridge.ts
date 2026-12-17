@@ -59,7 +59,9 @@ export type PageMessage =
 	| { v: 1; t: 'terminal' }
 	| { v: 1; t: 'markdown'; sessionKey: string; reference: string }
 	/** Protocol 3: a page's request (design 11, section 5: v1's request without `v` and `reqId`), sent as it is. */
-	| { v: 1; t: 'req'; id: string; body: { t: string } & Record<string, unknown> };
+	| { v: 1; t: 'req'; id: string; body: { t: string } & Record<string, unknown> }
+	/** A speech service's HTTP request, made by the app from the phone (design 12: no CORS in the way). */
+	| { v: 1; t: 'http'; id: string; body: { url: string; method: string; headers: Record<string, string>; body?: string; contentType?: string; binary?: boolean } };
 
 type Request = Extract<PageMessage, { id: string }>;
 export type RequestBody = Request extends infer R ? (R extends Request ? Omit<R, 'v' | 'id'> : never) : never;

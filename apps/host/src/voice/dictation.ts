@@ -4,6 +4,7 @@
 import { claudeVoiceBackend, claudeVoiceLacks, VoiceError, type BackendTake, type DictationHost, type VoiceBackend } from '@gjetr-live/plugin/voice';
 import { agentOf, type HerdrTerminal } from '@gjetr-live/herdr';
 import type { VoiceProgress, VoiceRequest } from '@gjetr-live/protocol/v3';
+import type { SpeechConfig } from './speech.ts';
 
 /** What a voice request comes to: a `rep`'s code (none when it went well) and body. */
 export interface VoiceAnswer {
@@ -23,6 +24,8 @@ export interface DictationDeps {
 	now?: () => number;
 	/** Claude Code's dictation unless a test gives another. */
 	backend?: VoiceBackend;
+	/** The speech services and keys set up here (`voice.config`); none when left out. */
+	speech?: () => SpeechConfig;
 	/** Why this host cannot dictate (Claude Code's check unless a test gives another). */
 	lacks?: (host: DictationHost) => Promise<string | null>;
 	log?: (level: 'info' | 'warn' | 'error', msg: string) => void;
@@ -118,6 +121,13 @@ export function hostDictation(deps: DictationDeps): Dictations {
 
 	return {
 		async answer(owner, req) {
+			if (req.t === 'voice.config') {
+				try {
+					return { body: deps.speech?.() ?? { speech: null, secrets: {} } };
+				} catch (e) {
+					return { code: 'voice-failed', body: { message: e instanceof Error ? e.message : String(e), retryable: false } };
+				}
+			}
 			if (req.t === 'voice.state') {
 				try {
 					return { body: { lacks: await state() } };

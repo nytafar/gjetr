@@ -142,6 +142,39 @@ const dictationLanguage = () => {
 	const v = localStorage.getItem(DICTATION_LANGUAGE_KEY);
 	return DICTATION_LANGUAGES.some(([code]) => code === v) ? v : 'auto';
 };
+/** Read aloud: the voice (the host's read-aloud profiles, as the session page last saw them) and when it reads by itself. */
+const AUTO_READ_KEY = 'gj-auto-read';
+const ACTIVE_TTS_KEY = 'gjetr-speech-active-tts';
+const autoReadMode = () => (['open', 'all'].includes(localStorage.getItem(AUTO_READ_KEY)) ? localStorage.getItem(AUTO_READ_KEY) : 'off');
+const speakers = () => {
+	try {
+		const v = JSON.parse(localStorage.getItem('gj-tts-profiles') ?? '[]');
+		return Array.isArray(v) ? v.filter((p) => p && typeof p.id === 'string') : [];
+	} catch {
+		return [];
+	}
+};
+const speakerSelect = () => {
+	const list = speakers();
+	const on = localStorage.getItem(ACTIVE_TTS_KEY) ?? '';
+	return `<select class="gj-set-input gj-set-select" data-tts-voice aria-label="Read-aloud voice">${list.map((p) => `<option value="${esc(p.id)}"${p.id === on ? ' selected' : ''}>${esc(p.label ?? p.id)}</option>`).join('')}</select>`;
+};
+const AUTO_READ_WORDS = { off: 'Off', open: 'The agent on screen', all: 'All agents' };
+function voiceTier() {
+	const list = speakers();
+	return tier(
+		'voice',
+		'Voice',
+		'mic',
+		`Dictation ${dictationLanguage() === 'auto' ? 'auto' : DICTATION_LANGUAGES.find(([c]) => c === dictationLanguage())?.[1] ?? ''} · read aloud ${AUTO_READ_WORDS[autoReadMode()].toLowerCase()}`,
+		item('Dictation language', 'What you speak to the mic in the prompt box. Claude on the host writes it', dictationSelect(), ' data-stack') +
+			(list.length
+				? item('Read-aloud voice', 'The play button under each answer reads with it', speakerSelect(), ' data-stack')
+				: item('Read-aloud voice', 'None yet: the host has no read-aloud service set up, or no session has been opened since', '')) +
+			item('Read answers aloud', 'When an answer is finished', seg('autoRead', [['off', 'Off'], ['open', 'Agent on screen'], ['all', 'All agents']], autoReadMode()), ' data-stack'),
+		'The voices and their keys are set up on the host.',
+	);
+}
 const dictationSelect = () =>
 	`<select class="gj-set-input gj-set-select" data-dictation-language aria-label="Dictation language">${DICTATION_LANGUAGES.map(([code, name]) => `<option value="${code}"${code === dictationLanguage() ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select>`;
 const REQUIRE_TAP_HELP =
@@ -332,10 +365,10 @@ function mainSections() {
 					`<span class="gj-set-mono" style="font-size:${get('termFont')}px">~/code/gjetr-live $ npm run check</span>`,
 					`<div class="gj-stepper"><button data-step="-1" aria-label="Smaller">${icon('minus', 's')}</button><b>${get('termFont')}</b><button data-step="1" aria-label="Larger">${icon('plus', 's')}</button></div>`,
 				) +
-				item('Terminal engine', 'Ghostty handles Claude Code’s synchronized redraws. termlib is kept for comparison', seg('terminalEngine', [['ghostty', 'Ghostty'], ['termlib', 'termlib']], app().terminalEngine)) +
-				item('Dictation language', 'What you speak to the mic in the prompt box. Claude on the host writes it', dictationSelect(), ' data-stack'),
+				item('Terminal engine', 'Ghostty handles Claude Code’s synchronized redraws. termlib is kept for comparison', seg('terminalEngine', [['ghostty', 'Ghostty'], ['termlib', 'termlib']], app().terminalEngine)),
 			'The view an agent opens in the first time. After that it opens in the view you left it in. A shell is always a terminal.',
 		),
+		voiceTier(),
 		// Usage (design 10).
 		usageTier(),
 		...(isLive
@@ -548,6 +581,7 @@ export function settingsPage(stage) {
 		draw();
 	};
 	stage.addEventListener('change', (e) => {
+		if (e.target.matches?.('[data-tts-voice]')) return void localStorage.setItem(ACTIVE_TTS_KEY, e.target.value);
 		if (!e.target.matches?.('[data-dictation-language]')) return;
 		if (e.target.value === 'auto') localStorage.removeItem(DICTATION_LANGUAGE_KEY);
 		else localStorage.setItem(DICTATION_LANGUAGE_KEY, e.target.value);
@@ -561,6 +595,10 @@ export function settingsPage(stage) {
 		if (!t || t.disabled) return;
 		if (t.dataset.streamUse !== undefined) return useStream();
 		if (t.dataset.hook) return void installHook(t.dataset.hook);
+		if (t.dataset.set === 'autoRead') {
+			localStorage.setItem(AUTO_READ_KEY, t.dataset.value);
+			return draw();
+		}
 		if (t.dataset.switch === 'requireTap') return setHost({ requireTap: app().requireTap !== true });
 		if (t.dataset.set === 'parkAfter') return Number(t.dataset.value) === app().parkAfter ? undefined : setHost({ parkAfterSec: Number(t.dataset.value) });
 		if (APP_SWITCH.has(t.dataset.switch)) {

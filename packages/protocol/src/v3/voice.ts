@@ -13,6 +13,8 @@ export const MAX_VOICE_PIECE_CHARS = 64_000;
 export const VoiceRequest = z.discriminatedUnion('t', [
 	/** Whether dictation can run on this host, and if not why (Claude Code, PipeWire). */
 	z.object({ t: z.literal('voice.state') }),
+	/** The speech services set up on the host (providers, profiles) and their keys: one user's, kept there. */
+	z.object({ t: z.literal('voice.config') }),
 	/** Start a take: Claude starts listening (or a warm one is used). `language`: ISO 639-1, or empty. */
 	z.object({ t: z.literal('voice.take.start'), take: Take, language: z.string().max(16).default('') }),
 	/** The next piece of the take's audio; `seq` counts from 0 with no gaps. */
@@ -36,6 +38,8 @@ export type VoiceProgress = z.infer<typeof VoiceProgress>;
 
 export const VoiceRepBodies = {
 	'voice.state': z.object({ lacks: z.string().max(400).nullable() }),
+	/** `speech`: the plugin's `SpeechStore` (providers, profiles), or null when none is set up; `secrets`: key by id. */
+	'voice.config': z.object({ speech: z.unknown(), secrets: z.record(z.string(), z.string()) }),
 	'voice.take.start': VoiceProgress,
 	'voice.take.audio': VoiceProgress,
 	'voice.take.finish': z.object({ text: z.string().max(20_000) }),

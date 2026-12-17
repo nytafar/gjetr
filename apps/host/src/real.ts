@@ -14,7 +14,7 @@ import { systemClock } from './clock.ts';
 import { loadPrompt, type HostConfig } from './config.ts';
 import { herdrFeatures } from './herdr/front.ts';
 import { startHerdr, type HerdrHub } from './herdr/hub.ts';
-import { hostName, stateDir } from './platform.ts';
+import { configDir, hostName, stateDir } from './platform.ts';
 import { randomUUID } from 'node:crypto';
 import { unixSocketChannel } from './session/codexSocket.ts';
 import { claudeHook } from './session/hook.ts';
@@ -28,6 +28,7 @@ import { cosHcWrapper, fileSettings } from './session/settings.ts';
 import { usageFeatures } from '@gjetr-live/usage';
 import { hostUsage } from './usage/hostUsage.ts';
 import { dictationFolder, hostDictation, type Dictations } from './voice/dictation.ts';
+import { speechConfig } from './voice/speech.ts';
 
 type Log = (level: 'info' | 'warn' | 'error', msg: string) => void;
 
@@ -135,6 +136,7 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 		dictation = hostDictation({
 			// Claude dictates in a folder it trusts already: where a Claude agent runs now, the newest first.
 			host: () => ({ id: hostName(), cwd: dictationFolder(h.state.terminals()), request: (method, params) => h.hc.request(method, (params ?? {}) as Record<string, unknown>) }),
+			speech: () => speechConfig(configDir()),
 			log,
 		});
 		const connectCodex = (sock: string) =>
