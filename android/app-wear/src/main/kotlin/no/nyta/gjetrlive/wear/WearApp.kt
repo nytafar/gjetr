@@ -24,7 +24,8 @@ import no.nyta.gjetrlive.core.AppInfo
 import no.nyta.gjetrlive.core.CallClient
 import no.nyta.gjetrlive.core.DeviceKind
 import no.nyta.gjetrlive.core.LocalDevice
-import no.nyta.gjetrlive.core.OkHttpConnector
+import no.nyta.gjetrlive.core.OkHttp3Connector
+import no.nyta.gjetrlive.core.Subs3
 
 class WearApp : Application() {
     lateinit var graph: WearGraph
@@ -49,7 +50,9 @@ class WearGraph(private val app: Application) {
 
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val pairing = PairingStore.get(app)
-    private val connector = OkHttpConnector()
+    // Protocol 3, as the phone (#37). The watch follows nothing: its store stays empty, and the link carries
+    // only calls and lines.
+    private val connector = OkHttp3Connector(Subs3(scope))
     private val mutableClient = MutableStateFlow<CallClient?>(null)
     val client: StateFlow<CallClient?> = mutableClient.asStateFlow()
 
