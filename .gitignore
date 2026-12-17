@@ -12,3 +12,6 @@ runs/
 .idea/
 .kotlin/
 .claude/
+
+# Build artifacts left by the retired local Rust app
+/apps/local-rs/target/

@@ -75,6 +75,8 @@ internal fun hybridWebView(
         setBackgroundColor(background.toArgb())
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
+        // Reading an answer aloud when its turn ends (design 12) starts audio without a tap.
+        settings.mediaPlaybackRequiresUserGesture = false
         settings.allowFileAccess = false
         settings.allowContentAccess = false
         // The system's font size, as the rest of the app follows it.
@@ -111,6 +113,8 @@ internal fun hybridWebView(
                 }
             }
         }
+        // Dictation records in the page: the microphone, for the app's own pages only (PageMicrophone).
+        webChromeClient = PageMicrophone.client(context)
         before()
         loadUrl(url)
     }

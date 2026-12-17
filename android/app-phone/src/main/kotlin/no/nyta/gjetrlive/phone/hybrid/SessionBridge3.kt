@@ -26,13 +26,17 @@ import no.nyta.gjetrlive.core.Subs3
 class SessionBridge3(
     private val scope: CoroutineScope,
     private val subs: Subs3,
-    addr: String,
+    private val addr: String,
     private val term: Flow<TermFacts>,
     private val onTerminal: () -> Unit,
     private val onMarkdown: (PageMessage.Markdown) -> Unit = {},
     /** Where a prompt's text goes instead of the session (CoS: its line's queue); null for the session. */
     private val sendPrompt: (suspend (String) -> Unit)? = null,
     private val post: (String) -> Unit,
+    /** Agents' turns that just ended (address, name): the page reads them aloud when told to (design 12). */
+    private val finished: Flow<Pair<String, String>>? = null,
+    /** Where the cancels of a page's open dictations go when it closes: a scope that outlives the page. */
+    private val outlive: CoroutineScope = scope,
 ) {
     companion object {
         fun what(addr: String): String = buildJsonObject {
@@ -89,8 +93,18 @@ class SessionBridge3(
     private var lastState: String = state("opening")
     private var release: (() -> Unit)? = null
     private val jobs = mutableListOf<Job>()
+    /** The dictations this page started on the host and has not finished or cancelled. */
+    private val takes = mutableSetOf<String>()
 
     fun start() {
+        finished?.let { flow ->
+            jobs += scope.launch {
+                flow.collect { (a, name) ->
+                    // This page's own agent reads its answer from its own turns (the play button).
+                    if (ready && a != addr) post("""{"v":$BRIDGE_VERSION,"t":"finished","addr":${JsonPrimitive(a)},"name":${JsonPrimitive(name)}}""")
+                }
+            }
+        }
         jobs += scope.launch {
             term.distinctUntilChanged().collect {
                 lastTerm = it
@@ -100,6 +114,11 @@ class SessionBridge3(
     }
 
     fun stop() {
+        // A page that closes mid-dictation cannot say so itself: its takes are cancelled on the host from here.
+        val open = synchronized(takes) { takes.toList().also { takes.clear() } }
+        if (open.isNotEmpty()) outlive.launch {
+            for (take in open) runCatching { subs.request(buildJsonObject { put("t", "voice.take.cancel"); put("take", take) }.toString(), 5_000) }
+        }
         jobs.forEach { it.cancel() }
         jobs.clear()
         release?.invoke()
@@ -137,6 +156,12 @@ class SessionBridge3(
                 val body = o["body"] as? JsonObject ?: return post(BridgeCodec.error(id, "bad-message", "A request without a body."))
                 scope.launch { post(request(id, body)) }
             }
+            "http" -> {
+                // The page's speech services, called from the phone (PageHttp).
+                val id = (o["id"] as? JsonPrimitive)?.contentOrNull ?: return
+                val body = o["body"] as? JsonObject ?: return post(BridgeCodec.error(id, "bad-message", "A request without a body."))
+                scope.launch { post(http(id, body)) }
+            }
             else -> when (val m = BridgeCodec.decode(text)) {
                 PageMessage.Terminal -> onTerminal()
                 is PageMessage.Markdown -> onMarkdown(m)
@@ -146,9 +171,27 @@ class SessionBridge3(
         }
     }
 
+    private suspend fun http(id: String, body: JsonObject): String = try {
+        val answer = PageHttp.call(PageHttp.parse(body))
+        """{"v":$BRIDGE_VERSION,"t":"reply","id":${JsonPrimitive(id)},"ok":true,"body":$answer}"""
+    } catch (e: PageHttp.Refused) {
+        BridgeCodec.error(id, "refused", e.message ?: "refused")
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        BridgeCodec.error(id, "unreachable", e.message ?: e.javaClass.simpleName)
+    }
+
     private suspend fun request(id: String, body: JsonObject): String {
         val line = sendPrompt
         val t = (body["t"] as? JsonPrimitive)?.contentOrNull
+        val take = (body["take"] as? JsonPrimitive)?.contentOrNull
+        if (take != null) synchronized(takes) {
+            when (t) {
+                "voice.take.start" -> takes += take
+                "voice.take.finish", "voice.take.cancel" -> takes -= take
+            }
+        }
         if (line != null && t == "session.prompt") {
             return try {
                 line((body["text"] as? JsonPrimitive)?.contentOrNull.orEmpty())
@@ -161,6 +204,8 @@ class SessionBridge3(
                 BridgeCodec.error(id, "internal", e.message ?: e.javaClass.simpleName)
             }
         }
-        return reply(id, subs.request(body.toString()))
+        // A dictation's finish waits for Claude to write the take out, and may run it once more at speaking speed:
+        // the page sets the wait by the take's length, so this is only the ceiling (a ten-minute take, run twice).
+        return reply(id, subs.request(body.toString(), if (t == "voice.take.finish") 25 * 60_000L else 20_000))
     }
 }

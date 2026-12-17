@@ -19,6 +19,9 @@ import type { PromptBoxStyle } from '@plugin/native/composerLook';
 import { transcript } from './fixture';
 import { BridgeClient, type BridgePort } from './bridge';
 import { DraftKeeper } from './draft';
+import { hostAnswer, hostVoiceService, loadHostSpeech, type HostSpeech } from './hostVoice';
+import { autoRead, readingQueue, readOthers, rememberSpeakers, watchAutoRead } from './autoRead';
+import { provideReadAloud, ReadAloud } from '@plugin/readAloud/controller';
 import { HostQueue, LiveSenders, LiveSession, liveModels, SessionRequests } from './live';
 import { renderMarkdownFragment } from './obsidian-shim';
 
@@ -129,8 +132,10 @@ async function startFixture(): Promise<void> {
 async function startLive(port: BridgePort): Promise<void> {
 	const model = new LiveSession({ claude: format!, codex: CODEX_VOCABULARY });
 	let restorePosition: (() => void) | undefined;
+	let othersDone: ((addr: string, name: string) => void) | undefined;
 	const bridge = new BridgeClient(port, (m) => {
-		if (m.t === 'markdown.closed') {
+		if (m.t === 'finished') othersDone?.(m.addr, m.name);
+		else if (m.t === 'markdown.closed') {
 			restorePosition?.();
 			restorePosition = undefined;
 		} else model.receive(m);
@@ -163,10 +168,47 @@ async function startLive(port: BridgePort): Promise<void> {
 		};
 		bridge.post({ v: 1, t: 'markdown', sessionKey, reference });
 	};
+	// Voice (design 12): dictation through Claude Code on the host, and the speech services set up there (read
+	// aloud, other transcription), called from the phone. Both are asked for again when the link comes back.
+	let speech: HostSpeech | null = null;
+	const request = (body: Parameters<typeof bridge.request>[0], timeoutMs?: number) => bridge.request(body, timeoutMs);
+	const voice = hostVoiceService({ store: app, request, connected: () => model.connected, speech: () => speech });
+	const reader = new ReadAloud(voice, { notify: phone.notify });
+	// One queue for this agent's answers and the others': one reading does not cut another off.
+	const readings = readingQueue(reader);
+	othersDone = readOthers({ mode: () => autoRead(localStorage), answer: (addr) => hostAnswer(request, addr), reader, queue: readings });
+	const loadSpeech = () =>
+		loadHostSpeech(request).then(
+			(s) => {
+				speech = s;
+				if (s) rememberSpeakers(localStorage, s.speech);
+				voice.changed();
+			},
+			() => undefined,
+		);
+	// The settings page sets the profiles and the language in the storage this page shares: seen when back.
+	document.addEventListener('visibilitychange', () => {
+		if (document.visibilityState === 'visible') voice.changed();
+	});
+	window.addEventListener('storage', (e) => {
+		if (e.key?.startsWith('gjetr-voice') || e.key?.startsWith('gjetr-speech')) voice.changed();
+	});
+	let wasConnected = model.connected;
+	if (wasConnected) void loadSpeech();
+	model.on(() => {
+		if (model.connected === wasConnected) return;
+		wasConnected = model.connected;
+		voice.changed();
+		if (wasConnected) void loadSpeech();
+	});
+	// The surface finds the reader by its app (`readAloudOf`): this exact object.
+	const liveApp = { ...app, openMarkdownFile } as App;
+	provideReadAloud(liveApp, reader);
 	const surface = new NativePaneSurface({
 		...phone,
+		voice: () => voice,
 		identity: { paneId: addr, mode: 'control', endpointId: 'host' },
-		app: { ...app, openMarkdownFile } as App,
+		app: liveApp,
 		models,
 		queues,
 		sender: senders,
@@ -177,6 +219,7 @@ async function startLive(port: BridgePort): Promise<void> {
 		vaultPath: () => model.view?.info.cwd ?? '',
 	});
 	await surface.attach(host);
+	watchAutoRead({ status: () => model.agentStatus, on: (l) => model.on(l), root: host, mode: () => autoRead(localStorage), queue: readings });
 	// The prompt box's draft outlives the page (draft.ts): put back now, saved as it changes, and once more
 	// right after a send has taken the sent text out of the box.
 	const drafts = new DraftKeeper(window.localStorage, addr, surface);

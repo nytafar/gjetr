@@ -37,6 +37,16 @@ describe('HerdrState', () => {
 		s.apply({ kind: 'event', event: { seq: 7, type: 'keep', terminal: 't1', data: { keep: true } } });
 		expect(got.map((c) => (c.reset ? 'reset' : c.terms.join()))).toEqual(['reset', 't1']);
 	});
+
+	it('leaves out the hidden dictation terminal, from the snapshot and from events', () => {
+		const s = new HerdrState();
+		const dictation = { 'gjetr.dictation': 'auto' };
+		s.apply({ kind: 'snapshot', seq: 1, terminals: [{ address: 't1', state: 'live', argv: ['claude'] }, { address: 't2', state: 'live', argv: ['claude'], labels: dictation }] });
+		expect(s.terminals().map((t) => t.address)).toEqual(['t1']);
+		s.apply({ kind: 'event', event: { seq: 2, type: 'created', terminal: 't3', data: { address: 't3', state: 'live', argv: ['claude'], labels: dictation } } });
+		s.apply({ kind: 'event', event: { seq: 3, type: 'status', terminal: 't3', data: { status: { state: 'working' } } } });
+		expect(s.terminals().map((t) => t.address)).toEqual(['t1']);
+	});
 });
 
 describe('SeenTracker', () => {
