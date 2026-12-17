@@ -6,8 +6,10 @@ import { settingsPage } from './settings.js';
 import { terminalPage } from './terminal.js';
 import { usagePageGallery } from './usage.js';
 import { usageLabPage } from './usageLab.js';
+import { designsPage } from './designs.js';
+import { fontsPage } from './fonts.js';
 
-const PAGES = { index: indexPage, tokens: tokensPage, row: rowPage, agents: agentsPage, workspace: workspacePage, topbar: topbarPage, terminal: terminalPage, notifications: notificationsPage, settings: settingsPage, usage: usagePageGallery, 'usage-lab': usageLabPage, native: nativePage };
+const PAGES = { index: indexPage, tokens: tokensPage, row: rowPage, agents: agentsPage, workspace: workspacePage, topbar: topbarPage, terminal: terminalPage, notifications: notificationsPage, settings: settingsPage, usage: usagePageGallery, 'usage-lab': usageLabPage, designs: designsPage, fonts: fontsPage, native: nativePage };
 const page = document.body.dataset.page;
 PAGES[page](document.getElementById('stage'));
 // The native page is ready when the plugin's view has drawn (its own script says so).

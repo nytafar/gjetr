@@ -7,7 +7,7 @@ import { USAGE_PREFS } from './usagePrefs.js';
 
 const query = new URLSearchParams(location.search);
 // What the app keeps as settings; the gallery remembers them so every page follows the settings page.
-const KEEP = ['theme', 'ind', 'density', 'lines', 'notify', 'scale', 'preset', 'machine', ...USAGE_PREFS.map((p) => p.id)];
+const KEEP = ['theme', 'alt', 'oled', 'ui', 'mono', 'ind', 'density', 'lines', 'notify', 'scale', 'preset', 'machine', ...USAGE_PREFS.map((p) => p.id)];
 
 /**
  * Inside the phone app (`?live=1`) the choices are the app's: `pick` reads its prefs and `setPick` posts a
@@ -74,10 +74,51 @@ export function applyTheme() {
 	// Text scale: every size is rem, so one number on the root carries (the app sets the WebView's text zoom).
 	document.documentElement.style.fontSize = pick('scale', '100') === '100' ? '' : `${pick('scale', '100')}%`;
 	// The plugin's sheet keys a few rules on Obsidian's body classes.
+	applyLab(theme);
 	document.body.classList.toggle('theme-dark', theme !== 'dag');
 	document.body.classList.toggle('theme-light', theme === 'dag');
 	return theme;
 }
+
+/** The design lab's alternatives (issue #44): ids and names. `none` is the gallery as it is. */
+export const ALTS = [['none', 'today'], ['a', 'A · Grid'], ['b', 'B · Ledger'], ['c', 'C · Paper'], ['d', 'D · Dial']];
+/** The font candidates (ADR-0014): id → CSS family. Loaded from fonts/fonts.css when the fonts were fetched. */
+export const UI_FONTS = [['geist', 'Geist'], ['adwaita', 'Adwaita Sans'], ['inter', 'Inter'], ['plex', 'IBM Plex Sans'], ['atkinson', 'Atkinson Hyperlegible Next']];
+export const MONO_FONTS = [['geist', 'Geist Mono'], ['jetbrains', 'JetBrains Mono'], ['adwaita', 'Adwaita Mono'], ['plex', 'IBM Plex Mono'], ['atkinson', 'Atkinson Hyperlegible Mono'], ['iosevka', 'Iosevka'], ['commit', 'Commit Mono']];
+/** Is the lab's sheet on this page (not in the app's bundle)? */
+const hasLab = () => !!document.querySelector('link[href="alts.css"]');
+
+/**
+ * The lab's choices on <html>: the alternative (`data-alt`), the mode in the contract's words (`data-mode`,
+ * light or dark: the gallery's `dag` and `natt`), the OLED switch (`data-oled`, which only a dark mode reads),
+ * and a font picked over the alternative's own (`?ui=`, `?mono=`).
+ */
+function applyLab(theme) {
+	const root = document.documentElement;
+	root.dataset.mode = theme === 'dag' ? 'light' : 'dark';
+	if (!hasLab()) return;
+	const alt = pick('alt', 'none');
+	if (alt === 'none') delete root.dataset.alt;
+	else root.dataset.alt = alt;
+	if (pick('oled', '0') === '1') root.dataset.oled = '1';
+	else delete root.dataset.oled;
+	const font = (list, id) => list.find(([k]) => k === id)?.[1];
+	const ui = font(UI_FONTS, pick('ui', ''));
+	const mono = font(MONO_FONTS, pick('mono', ''));
+	if (ui) root.style.setProperty('--gj-font-ui', `'${ui}', system-ui, sans-serif`);
+	else root.style.removeProperty('--gj-font-ui');
+	if (mono) root.style.setProperty('--gj-font-mono', `'${mono}', ui-monospace, monospace`);
+	else root.style.removeProperty('--gj-font-mono');
+}
+
+/** The lab's rows in the gallery's bar: the alternative, the OLED switch, and the fonts. */
+const labChoices = () =>
+	hasLab()
+		? [
+				{ name: 'alt', label: 'design', options: ALTS.map(([v, t]) => [v, t]), value: () => pick('alt', 'none') },
+				{ name: 'oled', label: 'oled black', options: [['0', 'off'], ['1', 'on (dark only)']], value: () => pick('oled', '0') },
+			]
+		: [];
 
 /**
  * The gallery's bar: back, the page's name, the theme, and one row of tabs per choice the page offers.
@@ -96,7 +137,7 @@ export function galleryBar(title, choices, onChange) {
 		el.innerHTML =
 			`<div class="gal-row"><a href="index.html">← gallery</a><span class="gal-title">${esc(title)}</span>` +
 			`<button class="gal-tab" data-theme-toggle>${theme === 'dag' ? 'day ☀' : 'night ☾'}</button></div>` +
-			choices
+			[...labChoices(), ...choices]
 				.map(
 					(c) =>
 						`<div class="gal-row"><span class="gal-label">${esc(c.label)}</span>` +

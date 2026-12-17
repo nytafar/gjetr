@@ -96,7 +96,9 @@ const usageQuery = () =>
 	S.usage === 'top' || S.usage === 'off' ? '&usageDock=off' : S.usage === 'agents' ? '&usageDock=line&usageSide=agents' : `&usageDock=${S.usage}&usageSide=workspace`;
 
 // ---- Pieces ------------------------------------------------------------------------------------------------
-const frame = (src, cls = '') => `<iframe class="tb-if ${cls}" src="${src}${src.includes('?') ? '&' : '?'}embed=1&theme=${S.theme}"></iframe>`;
+// The design lab's choices (issue #44) go to every page in a frame.
+const LAB = ['alt', 'oled', 'ui', 'mono'].map((k) => (query.get(k) ? `&${k}=${encodeURIComponent(query.get(k))}` : '')).join('');
+const frame = (src, cls = '') => `<iframe class="tb-if ${cls}" src="${src}${src.includes('?') ? '&' : '?'}embed=1&theme=${S.theme}${LAB}"></iframe>`;
 const WAITING = counts(AGENTS);
 const SECOND = AGENTS.find((a) => a.state === 'blocked') ?? AGENTS[1];
 const AGENT_CALL = { state: 'listening', line: FOCUSED.name, time: '0:41', caption: '<b>You</b> and keep the key rail on one row', elsewhere: false };
@@ -234,6 +236,7 @@ function measure() {
 
 function draw() {
 	document.documentElement.dataset.theme = S.theme;
+	document.documentElement.dataset.mode = S.theme === 'dag' ? 'light' : 'dark';
 	screen = measure();
 	layout = S.later === 'none' ? frameLayout(screen, prefs()) : null;
 	app.className = 'tb-stage';

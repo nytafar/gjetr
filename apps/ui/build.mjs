@@ -44,10 +44,34 @@ const common = { absWorkingDir: here, bundle: true, format: 'iife', platform: 'b
 await build({ ...common, entryPoints: ['src/gallery/main.js'], outfile: join(dist, 'ui.js'), nodePaths: [join(root, 'node_modules')] });
 for (const sheet of ['tokens.css', 'ui.css', 'obsidian-vars.css', 'native-base.css']) await copyFile(join(here, 'src/styles', sheet), join(dist, sheet));
 
+// The design lab (issue #44, design pass): the design-system alternatives as one sheet, each scoped to
+// `<html data-alt>`, and the font candidates. Neither is in the app's bundle, and a page without `?alt=` is
+// drawn as before. The fonts are fetched, not checked in (`node fonts/fetch.mjs`); without them the pages
+// fall back to the system's.
+const LAB = [];
+if (!app) {
+	const altDir = join(here, 'src/styles/alts');
+	const alts = existsSync(altDir) ? (await readdir(altDir)).filter((f) => f.endsWith('.css')).sort() : [];
+	if (alts.length) {
+		await writeFile(join(dist, 'alts.css'), (await Promise.all(alts.map((f) => readFile(join(altDir, f), 'utf8')))).join('\n'));
+		LAB.push('alts.css');
+	}
+	const fontDir = join(here, 'fonts/files');
+	if (existsSync(join(fontDir, 'fonts.css'))) {
+		await mkdir(join(dist, 'fonts'), { recursive: true });
+		for (const f of await readdir(fontDir)) await copyFile(join(fontDir, f), join(dist, 'fonts', f));
+		LAB.unshift('fonts/fonts.css');
+	}
+}
+
 // The theme is set before the first paint, from the query string or the last pick. `?embed=1` is the page
 // inside the phone app: no gallery chrome, and the app draws the frame around it (ui.css, html[data-embed]).
 const THEME =
-	"<script>try{var q=new URLSearchParams(location.search);if(q.get('embed'))document.documentElement.dataset.embed='1';var t=q.get('theme')||localStorage.getItem('gj.theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>";
+	"<script>try{var q=new URLSearchParams(location.search);if(q.get('embed'))document.documentElement.dataset.embed='1';var t=q.get('theme')||localStorage.getItem('gj.theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>" +
+	// The lab's choices, before the first paint too: which alternative, and the OLED switch.
+	(app
+		? ''
+		: "<script>try{var d=document.documentElement,q=new URLSearchParams(location.search),g=function(k){return q.get(k)||localStorage.getItem('gj.'+k)};var a=g('alt');if(a&&a!=='none')d.dataset.alt=a;if(g('oled')==='1')d.dataset.oled='1';d.dataset.mode=d.dataset.theme==='dag'?'light':'dark'}catch(e){}</script>");
 const head = (title, sheets) =>
 	`<!doctype html>
 <html lang="en" data-theme="natt">
@@ -56,7 +80,7 @@ const head = (title, sheets) =>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>${title} · gjetr-live</title>
 ${THEME}
-${sheets.map((s) => `<link rel="stylesheet" href="${s}">`).join('\n')}
+${[...sheets, ...LAB].map((s) => `<link rel="stylesheet" href="${s}">`).join('\n')}
 </head>`;
 
 // `panel`: the page is one screen (a panel over the middle); the others are spec pages that scroll.
@@ -73,6 +97,8 @@ const PAGES = [
 	['settings', 'Settings', false],
 	['usage', 'Usage', false],
 	['usage-lab', 'Usage lab', false, true],
+	['designs', 'Design system alternatives', false, true],
+	['fonts', 'Font candidates', false, true],
 ];
 for (const [page, title, panel, lab] of PAGES) {
 	if (app && lab) continue;
