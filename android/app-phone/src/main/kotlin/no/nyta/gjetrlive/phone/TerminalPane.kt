@@ -70,8 +70,13 @@ private fun LiveTerminal(client: CallClient, state: ClientState, addr: String, l
     // bring it back; down, it brings it back and touches raise it again. Back puts it away for now only.
     val imeUp = WindowInsets.isImeVisible
     val keptDown by graph.settings.keyboardKeptDown.collectAsState()
+    // A terminal opens with the keyboard down, even when it was up before (a prompt box, the sidebar): the
+    // stream attaches at the full height, and the keyboard's slide does not resize a busy terminal while it
+    // draws (the renderer sizes its grid for a predicted height mid-slide, and a keyboard app's stalled
+    // slide could leave it there). From then on the keyboard follows the IME.
     var showKeyboard by remember(addr) { mutableStateOf(false) }
-    LaunchedEffect(imeUp) { showKeyboard = imeUp }
+    var opened by remember(addr) { mutableStateOf(false) }
+    LaunchedEffect(addr, imeUp) { if (opened) showKeyboard = imeUp else opened = true }
     var grid by remember(addr, engine) { mutableStateOf<Pair<Int, Int>?>(null) }
     var stream by remember(addr, engine) { mutableStateOf<TermStreams.TermStream?>(null) }
     var keys by remember(addr, engine) { mutableStateOf<TerminalKeys?>(null) }
