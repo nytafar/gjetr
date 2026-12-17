@@ -197,7 +197,28 @@ class ShellBridgeTest {
     fun `every page fixture is one the app reads`() {
         val pages = dir.listFiles { f -> f.name.startsWith("page.") }!!
         assertTrue(pages.size > 8)
-        for (f in pages) assertNotNull(f.name, ShellCodec.decode(f.readText()))
+        for (f in pages) assertNotNull(f.name, ShellCodec.decode(f.readText()) ?: ShellCodec.request(f.readText()))
+    }
+
+    @Test
+    fun `a page's request goes to the host unread, and the host's answer back as the fixtures hold it`() = runTest {
+        val start = ShellCodec.request(fixture("page.req.term-start"))!!
+        assertEquals("term.start", start.t)
+        assertNull(ShellCodec.decode(fixture("page.req.term-start")))
+        var sent: Pair<String, Long>? = null
+        val started = ShellCodec.answer(start) { body, timeout -> sent = body to timeout; no.nyta.gjetrlive.core.Subs3.Rep(null, """{"addr":"studio/t4","lineId":"hc:studio/t4"}""") }
+        assertEquals(json(fixture("page.req.term-start")).let { (it as kotlinx.serialization.json.JsonObject)["body"] }, json(sent!!.first))
+        assertEquals(35_000L, sent!!.second)
+        assertEquals(json(fixture("app.reply.started")), json(started))
+        val mark = ShellCodec.request(fixture("page.req.term-mark"))!!
+        assertEquals(json(fixture("app.reply.ack")), json(ShellCodec.answer(mark) { _, _ -> no.nyta.gjetrlive.core.Subs3.Rep(null, "{}") }))
+        val stop = ShellCodec.request(fixture("page.req.term-stop"))!!
+        val gone = ShellCodec.answer(stop) { _, _ -> no.nyta.gjetrlive.core.Subs3.Rep("unknown-terminal", """{"message":"No terminal t7."}""") }
+        assertEquals(json(fixture("app.reply.error")), json(gone))
+        // Only what the pages may ask goes to the host.
+        val other = ShellRequest("sk3x9q-4", json("""{"t":"session.prompt","text":"hi"}""") as kotlinx.serialization.json.JsonObject)
+        assertEquals(json(fixture("app.reply.unsupported")), json(ShellCodec.answer(other) { _, _ -> error("not asked") }))
+        assertNull(ShellCodec.request(fixture("page.ready")))
     }
 
     @Test

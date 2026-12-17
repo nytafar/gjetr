@@ -82,6 +82,11 @@ fun ShellPage(
             hybridWebView(context, HybridPages.shell(page), background, null, page, offscreen) {
                 WebViewCompat.addWebMessageListener(this, BRIDGE_NAME, BRIDGE_ORIGINS) { _, message, _, isMainFrame, proxy ->
                     if (!isMainFrame) return@addWebMessageListener
+                    // A request to the host goes on unread, and its answer comes back to the page that asked.
+                    message.data?.let(ShellCodec::request)?.let { r ->
+                        scope.launch { link.event(ShellCodec.answer(r) { body, timeout -> subs.request(body, timeout) }) }
+                        return@addWebMessageListener
+                    }
                     val m = message.data?.let(ShellCodec::decode) ?: return@addWebMessageListener
                     if (m == ShellMessage.Ready) {
                         // A reload says ready again: everything once more, to the page that asked.

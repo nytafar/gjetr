@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "t": "req",
+  "id": "sk3x9q-1",
+  "body": {
+    "t": "term.start",
+    "machine": "studio",
+    "cwd": "/home/user/vault",
+    "agent": "codex",
+    "spaceId": "sp-vault",
+    "name": "review"
+  }
+}

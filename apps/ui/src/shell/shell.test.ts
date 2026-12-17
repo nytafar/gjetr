@@ -2,7 +2,7 @@
 // (ShellBridgeTest.kt) read too; and how the panels arrange what the app sends.
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parseShellMessage, type PanelMessage, type PrefsMessage, type ShellPageMessage, type WorldMessage } from './bridge.ts';
+import { parseShellMessage, ShellClient, ShellRequestError, type PanelMessage, type PrefsMessage, type ShellPageMessage, type WorldMessage } from './bridge.ts';
 import { applySet, prefValue, setMessage } from './live.ts';
 import { fromWorld, groupsOf, orderRows, PRESETS, presetFor, type ListEntry } from './model.ts';
 import { USAGE_PREFS } from '../gallery/usagePrefs.js';
@@ -94,7 +94,7 @@ describe('shell bridge', () => {
 	});
 
 	it('has a page message for every fixture, each with a type the app knows', () => {
-		const known = new Set<ShellPageMessage['t']>(['ready', 'resync', 'open', 'menu', 'call', 'newAgent', 'set', 'go', 'zones', 'pin', 'voice', 'depth']);
+		const known = new Set<ShellPageMessage['t']>(['ready', 'resync', 'req', 'open', 'menu', 'call', 'newAgent', 'set', 'go', 'zones', 'pin', 'voice', 'depth']);
 		const pages = readdirSync(dir).filter((f) => f.startsWith('page.'));
 		expect(pages.length).toBeGreaterThan(8);
 		for (const f of pages) {
@@ -230,5 +230,39 @@ describe('the page’s own workspace (protocol 3)', () => {
 		expect(ws.apply({ t: 'sub.patch', epoch: 'other', rev: head.rev! + 1 }, {})).toBe('resync');
 		expect(ws.apply({ t: 'sub.end', code: 'host' }, null)).toBe('ok');
 		expect(ws.view).toBeNull();
+	});
+});
+
+describe('a page’s requests to the host', () => {
+	const fake = () => {
+		const sent: string[] = [];
+		const port = { postMessage: (m: string) => sent.push(m), onmessage: null as ((e: { data: unknown }) => void) | null };
+		const client = new ShellClient(port, () => {});
+		return { sent, port, client };
+	};
+	const reply = (name: string, id: string) => ({ data: JSON.stringify({ ...(fixture(name) as object), id }) });
+
+	it('reads every reply the app sends', () => {
+		for (const name of ['app.reply.started', 'app.reply.ack', 'app.reply.error', 'app.reply.unsupported']) expect(parseShellMessage(fixture(name))?.t).toBe('reply');
+	});
+
+	it('sends a request as the fixture holds it and resolves with the host’s answer', async () => {
+		const { sent, port, client } = fake();
+		const want = fixture('page.req.term-start') as { body: unknown };
+		const answer = client.request(want.body as never);
+		const posted = JSON.parse(sent[0]!);
+		expect({ ...posted, id: 'x' }).toEqual({ ...(want as object), id: 'x' });
+		port.onmessage!(reply('app.reply.started', posted.id));
+		expect(await answer).toEqual({ addr: 'studio/t4', lineId: 'hc:studio/t4' });
+	});
+
+	it('rejects with the host’s code, and ignores a reply that is not its own', async () => {
+		const { sent, port, client } = fake();
+		const answer = client.request({ t: 'term.stop', addr: 't7', how: 'kill' });
+		const id = JSON.parse(sent[0]!).id;
+		port.onmessage!(reply('app.reply.ack', 'someone-else'));
+		port.onmessage!(reply('app.reply.error', id));
+		await expect(answer).rejects.toEqual(new ShellRequestError('unknown-terminal', 'No terminal t7.'));
+		await expect(answer).rejects.toHaveProperty('code', 'unknown-terminal');
 	});
 });
