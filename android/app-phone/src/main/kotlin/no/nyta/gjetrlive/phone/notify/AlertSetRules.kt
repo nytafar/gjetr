@@ -62,6 +62,13 @@ object AlertSetRules {
         return Step(out, newly)
     }
 
+    /** The kind of a waiting agent's notification, from its request and status. */
+    fun kindOf(t: Term): AlertKind = when {
+        t.status?.state == "error" -> AlertKind.ERROR
+        t.request?.kind == RequestKind.QUESTION -> AlertKind.QUESTION
+        else -> AlertKind.PERMISSION
+    }
+
     fun agedOut(a: Alert3, now: Long): Boolean {
         val at = runCatching { Instant.parse(a.at).toEpochMilli() }.getOrNull() ?: return true
         return now - at >= DONE_KEEP_MS - AGE_MARGIN_MS

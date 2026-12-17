@@ -94,7 +94,7 @@ describe('shell bridge', () => {
 	});
 
 	it('has a page message for every fixture, each with a type the app knows', () => {
-		const known = new Set<ShellPageMessage['t']>(['ready', 'resync', 'req', 'open', 'menu', 'call', 'newAgent', 'set', 'go', 'zones', 'pin', 'voice', 'depth']);
+		const known = new Set<ShellPageMessage['t']>(['ready', 'resync', 'req', 'open', 'call', 'set', 'go', 'zones', 'pin', 'voice', 'depth']);
 		const pages = readdirSync(dir).filter((f) => f.startsWith('page.'));
 		expect(pages.length).toBeGreaterThan(8);
 		for (const f of pages) {

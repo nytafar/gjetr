@@ -44,7 +44,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import no.nyta.gjetrlive.core.AgentList
 import no.nyta.gjetrlive.core.CallClient
 import no.nyta.gjetrlive.core.CallPhase
 import no.nyta.gjetrlive.core.ClientState
@@ -67,8 +66,6 @@ import no.nyta.gjetrlive.phone.DrawerSide
 import no.nyta.gjetrlive.core.Focus
 import no.nyta.gjetrlive.core.FocusView
 import no.nyta.gjetrlive.phone.HandleUiRequests
-import no.nyta.gjetrlive.phone.NewAgentAsk
-import no.nyta.gjetrlive.phone.NewAgentDialog
 import no.nyta.gjetrlive.phone.R
 import no.nyta.gjetrlive.phone.UiRequest
 import no.nyta.gjetrlive.phone.agentTab
@@ -172,34 +169,8 @@ fun NewScaffold(
     BackHandler(enabled = sheetSide != null) { sheetSide?.let { backs[it] = (backs[it] ?: 0) + 1 } }
     FocusReporter(client, center, centerTab, panels.open == DrawerSide.WORKSPACE, panels.open == DrawerSide.AGENTS)
 
-    var newAgent by remember { mutableStateOf<NewAgentAsk?>(null) }
-    var actionsFor by remember { mutableStateOf<String?>(null) }
-    newAgent?.let { ask ->
-        val preferred by graph.settings.machine.collectAsState()
-        NewAgentDialog(
-            client, state.workspace, ask.space, preferred,
-            onStarted = { started ->
-                newAgent = null
-                nav.show(Center.Terminal(started.addr, started.lineId))
-            },
-            onDismiss = { newAgent = null },
-        )
-    }
     fun dialLine(lineId: String?) {
         lineId?.let { id -> state.lines.firstOrNull { it.id == id } }?.let(dialer.dial)
-    }
-    actionsFor?.let { key ->
-        val row = rowOf(key, state)
-        if (row == null) {
-            actionsFor = null
-        } else {
-            AgentActions(
-                client, state, row,
-                onOpen = { ShellCodec.center(key, state)?.let { nav.show(it) } },
-                onDial = { dialLine(row.lineId) },
-                onDismiss = { actionsFor = null },
-            )
-        }
     }
 
     val summary by graph.alerter.summary.collectAsState()
@@ -247,9 +218,7 @@ fun NewScaffold(
             ShellMessage.Ready, ShellMessage.Resync -> Unit
             // Picked from a docked panel, the middle does not count as picked from a panel Back would reopen.
             is ShellMessage.Open -> ShellCodec.center(m.key, state)?.let { nav.show(it, side.takeIf { s -> s in overlaid }) }
-            is ShellMessage.Menu -> actionsFor = m.key
             is ShellMessage.Call -> dialLine(m.lineId)
-            is ShellMessage.NewAgent -> newAgent = NewAgentAsk(m.space?.let { id -> state.workspace?.spaces?.firstOrNull { it.id == id } })
             is ShellMessage.Set -> graph.settings.applyShellSet(m.name, m.value)
             is ShellMessage.Go -> {
                 panels.close()

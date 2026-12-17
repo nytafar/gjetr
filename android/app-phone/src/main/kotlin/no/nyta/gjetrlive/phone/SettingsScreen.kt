@@ -142,7 +142,8 @@ fun SettingsScreen(state: ClientState, onBack: () -> Unit) {
             }
             Section(stringResource(R.string.settings_lists)) {
                 Text(stringResource(R.string.settings_default_machine), style = MaterialTheme.typography.titleSmall)
-                val machines = (state.workspace?.let(WorkspaceTrees::machineNames).orEmpty() + LineOrder.machines(state.lines) + listOfNotNull(machine)).distinct()
+                val summary by graph.alerter.summary.collectAsState()
+                val machines = (summary?.machines.orEmpty().map { it.name } + LineOrder.machines(state.lines) + listOfNotNull(machine)).distinct()
                 Choice(stringResource(R.string.filter_all), machine == null) { graph.settings.setMachine(null) }
                 for (m in machines) Choice(m, machine == m) { graph.settings.setMachine(m) }
             }
@@ -280,7 +281,8 @@ private fun HookSection(state: ClientState) {
     val states = remember { mutableStateMapOf<String, HostMessage.ClaudeHookState>() }
     val errors = remember { mutableStateMapOf<String, String>() }
     var busy by remember { mutableStateOf<String?>(null) }
-    val machines = state.workspace?.let(WorkspaceTrees::machineNames).orEmpty()
+    val summary by LocalContext.current.graph.alerter.summary.collectAsState()
+    val machines = summary?.machines.orEmpty().map { it.name }
     val up = state.link == LinkState.UP && client != null
     suspend fun run(c: CallClient, m: String, action: HookAction) {
         try {

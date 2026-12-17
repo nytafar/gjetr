@@ -42,66 +42,6 @@ class NotifyLogicTest {
     private val claude = TermRequest("r3", RequestKind.PERMISSION, "Bash: adb install -r app.apk", decidable = false)
     private val error = TermStatus("error", msg = "API error 529: overloaded")
 
-    private fun snap(vararg terms: Term, machines: List<Machine> = emptyList()) = AlertRules.Snapshot(terms.toList(), machines)
-
-    // ---------- rules ----------
-
-    @Test
-    fun `the first workspace is a baseline`() {
-        assertEquals(emptyList<Alert>(), AlertRules.changes(null, snap(t("a", BLOCKED))))
-    }
-
-    @Test
-    fun `blocked notifies once, as a permission, a question or an error`() {
-        val p = t("a", BLOCKED, command)
-        assertEquals(listOf(Alert.Agent(p, AlertKind.PERMISSION)), AlertRules.changes(snap(t("a", WORKING)), snap(p)))
-        assertEquals(emptyList<Alert>(), AlertRules.changes(snap(p), snap(p)))
-        val q = t("a", BLOCKED, question)
-        assertEquals(listOf(Alert.Agent(q, AlertKind.QUESTION)), AlertRules.changes(snap(t("a", WORKING)), snap(q)))
-        val e = t("a", BLOCKED, status = error)
-        assertEquals(listOf(Alert.Agent(e, AlertKind.ERROR)), AlertRules.changes(snap(t("a", WORKING)), snap(e)))
-    }
-
-    @Test
-    fun `a new request, or a block that becomes an error, replaces the notification`() {
-        val q = t("a", BLOCKED, question)
-        assertEquals(listOf(Alert.Agent(q, AlertKind.QUESTION)), AlertRules.changes(snap(t("a", BLOCKED, command)), snap(q)))
-        val e = t("a", BLOCKED, status = error)
-        assertEquals(listOf(Alert.Agent(e, AlertKind.ERROR)), AlertRules.changes(snap(t("a", BLOCKED)), snap(e)))
-    }
-
-    @Test
-    fun `done notifies after a turn, not after mark unread, and leaving done takes it out`() {
-        val d = t("a", DONE)
-        assertEquals(listOf(Alert.Done(d)), AlertRules.changes(snap(t("a", WORKING)), snap(d)))
-        assertEquals(listOf(Alert.Clear("a"), Alert.Done(d)), AlertRules.changes(snap(t("a", BLOCKED)), snap(d)))
-        assertEquals(emptyList<Alert>(), AlertRules.changes(snap(t("a", IDLE)), snap(d)))
-        assertEquals(listOf(Alert.ClearDone("a")), AlertRules.changes(snap(d), snap(t("a", IDLE))))
-        assertEquals(listOf(Alert.ClearDone("a")), AlertRules.changes(snap(d), snap(t("a", WORKING))))
-    }
-
-    @Test
-    fun `leaving blocked or going away clears`() {
-        assertEquals(listOf(Alert.Clear("a")), AlertRules.changes(snap(t("a", BLOCKED)), snap(t("a", WORKING))))
-        assertEquals(listOf(Alert.Clear("a")), AlertRules.changes(snap(t("a", BLOCKED)), snap()))
-        assertEquals(listOf(Alert.ClearDone("a")), AlertRules.changes(snap(t("a", DONE)), snap()))
-    }
-
-    @Test
-    fun `shells never notify`() {
-        assertEquals(emptyList<Alert>(), AlertRules.changes(snap(t("s", WORKING, agent = false)), snap(t("s", BLOCKED, agent = false))))
-    }
-
-    @Test
-    fun `a machine notifies when it becomes unreachable, and goes when it is back`() {
-        val up = Machine("vps", MachineState.CONNECTED)
-        val down = Machine("vps", MachineState.UNREACHABLE, "ssh: timeout")
-        assertEquals(listOf(Alert.MachineDown(down)), AlertRules.changes(snap(machines = listOf(up)), snap(machines = listOf(down))))
-        assertEquals(listOf(Alert.MachineBack("vps")), AlertRules.changes(snap(machines = listOf(down)), snap(machines = listOf(up))))
-        // A machine that appears unreachable was never reachable here: not news.
-        assertEquals(emptyList<Alert>(), AlertRules.changes(snap(), snap(machines = listOf(down))))
-    }
-
     // ---------- gate ----------
 
     private val noon = 12 * 60

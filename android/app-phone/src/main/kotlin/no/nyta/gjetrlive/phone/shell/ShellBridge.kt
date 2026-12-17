@@ -68,9 +68,7 @@ sealed interface ShellMessage {
     /** The page's copy of the workspace lost its place: subscribe again. */
     data object Resync : ShellMessage
     data class Open(val key: String) : ShellMessage
-    data class Menu(val key: String) : ShellMessage
     data class Call(val lineId: String) : ShellMessage
-    data class NewAgent(val space: String?) : ShellMessage
     /** [value] as the page's text (a number or boolean as its JSON text); null clears (machine: All). */
     data class Set(val name: String, val value: String?) : ShellMessage
     data class Go(val to: ShellGo) : ShellMessage
@@ -131,9 +129,7 @@ object ShellCodec {
                 "ready" -> ShellMessage.Ready
                 "resync" -> ShellMessage.Resync
                 "open" -> ShellMessage.Open(o.req("key"))
-                "menu" -> ShellMessage.Menu(o.req("key"))
                 "call" -> ShellMessage.Call(o.req("lineId"))
-                "newAgent" -> ShellMessage.NewAgent(o.str("space"))
                 "set" -> {
                     val v = o["value"] ?: return null
                     ShellMessage.Set(o.req("name"), if (v is JsonNull) null else (v as? JsonPrimitive)?.contentOrNull ?: return null)

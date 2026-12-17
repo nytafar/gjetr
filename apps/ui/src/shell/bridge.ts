@@ -308,11 +308,8 @@ export type ShellPageMessage =
 	| { v: 1; t: 'resync' }
 	/** Open this row in the middle. */
 	| { v: 1; t: 'open'; key: string }
-	/** A long press on a row: the app shows its actions (pin, mark unread, call, interrupt, stop). */
-	| { v: 1; t: 'menu'; key: string }
+	/** Call this agent's line. */
 	| { v: 1; t: 'call'; lineId: string }
-	/** New agent, in a space or (no space) wherever the app's dialog starts. */
-	| { v: 1; t: 'newAgent'; space?: string }
 	| { v: 1; t: 'set'; name: SetName; value: string | number | boolean | null }
 	/**
 	 * Settings, the host and connection page, or back out of this page; Android's notification settings for
