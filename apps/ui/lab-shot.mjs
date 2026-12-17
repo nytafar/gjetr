@@ -2,7 +2,8 @@
 // the gallery's pages at a phone's width (412 px each: native view with a long session, agents, workspace,
 // top bar, settings) and as the tablet frame (1280 × 800). Writes <out>/<alt>-<mode>-412.png and
 // <alt>-<mode>-tablet.png, and <out>/facts.json: what fits on a screen, the WCAG contrast of each
-// alternative's text and signals, and the OLED checks. Fails when a page logs an error, when OLED black
+// alternative's text and signals, the smallest control drawn, E's terminal palette, and the OLED checks. E is
+// shot per density (e-compact, e-standard, e-airy) and in three single looks. Fails when a page logs an error, when OLED black
 // still draws a shadow or a ground that is not black, or when light mode reads the OLED switch.
 //   node build.mjs && node lab-shot.mjs [--out <dir>] [alt …]
 import { createServer } from 'node:http';
@@ -16,7 +17,11 @@ const args = process.argv.slice(2);
 const outAt = args.indexOf('--out');
 const out = outAt >= 0 ? resolve(args[outAt + 1]) : join(here, 'shots/lab');
 const pickAlts = args.filter((a, i) => !a.startsWith('--') && (outAt < 0 || i !== outAt + 1));
-const ALTS = pickAlts.length ? pickAlts : ['none', 'a', 'b', 'c', 'd'];
+// A name is an alternative, or E with its axes set: `e-compact`, `e-airy`, and three single looks.
+const E = { 'e-compact': 'dens=compact', 'e-standard': 'dens=standard', 'e-airy': 'dens=airy', 'e-square': 'dens=standard&shape=square', 'e-round': 'dens=airy&shape=round', 'e-compact-read18': 'dens=compact&read=l' };
+// The single looks are shot in dark only.
+const DARK_ONLY = ['e-square', 'e-round', 'e-compact-read18'];
+const ALTS = pickAlts.length ? pickAlts : ['none', 'a', 'b', 'c', 'd', ...Object.keys(E)];
 const MODES = [['dark', 'theme=natt&oled=0'], ['light', 'theme=dag&oled=0'], ['oled', 'theme=natt&oled=1']];
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.map': 'application/json', '.json': 'application/json', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
 
@@ -66,7 +71,11 @@ const FACTS = `(() => {
 	// OLED black draws no shadow: every element of the five pages is checked. A spread with no blur is a ring
 	// (the dot's edge against its ground), not a shadow.
 	for (const d of [ag, na, doc('settings'), doc('workspace'), doc('topbar')]) for (const e of d.body.querySelectorAll('*')) { const s = d.defaultView.getComputedStyle(e).boxShadow; const blurred = s.replace(/rgba?[(][^)]*[)]/g, 'c').split(',').some((one) => !/inset/.test(one) && parseFloat(one.trim().split(/[ ]+/)[3]) > 0); if (s !== 'none' && blurred && e.getClientRects().length) shadows.push((e.className || e.tagName) + ': ' + s); }
+	// The smallest thing drawn to be pressed, by its shorter side: what a hit area has to make up for.
+	let small = null;
+	for (const d of [ag, na, doc('settings'), doc('workspace'), doc('topbar')]) for (const e of d.body.querySelectorAll('button, summary, [role=button]')) { const b = e.getBoundingClientRect(); const m = Math.round(Math.min(b.width, b.height) * 10) / 10; if (m > 4 && (!small || m < small.size)) small = { size: m, what: String(e.className || e.tagName).split(' ')[0] }; }
 	return {
+		smallestControl: small,
 		rowsOnScreen: rows,
 		proseWidth: Math.round(p.getBoundingClientRect().width),
 		proseSize: parseFloat(cs.fontSize),
@@ -90,12 +99,16 @@ const fail = (msg) => {
 	console.log(`FAIL  ${msg}`);
 };
 try {
-	for (const alt of ALTS) {
-		facts[alt] = {};
-		for (const [mode, mq] of MODES) {
+	for (const name of ALTS) {
+		facts[name] = {};
+		const alt = E[name] ? 'e' : name;
+		for (const [mode, mq0] of MODES) {
+			if (DARK_ONLY.includes(name) && mode !== 'dark') continue;
+			// E's axes are named in every address, so a choice left in storage by an earlier look cannot leak in.
+			const mq = E[name] ? `${mq0}&${['shape=soft', 'read=follow', 'fx=0'].filter((d) => !E[name].includes(d.split('=')[0] + '=')).join('&')}&${E[name]}` : mq0;
 			// The board: the five pages, each 412 wide.
 			await size(2200, 1100);
-			await c.page('Page.navigate', { url: `${base}/designs.html?only=${alt === 'none' ? 'x' : alt}&alt=${alt}&${mq}&board=1&lab=${alt}` });
+			await c.page('Page.navigate', { url: `${base}/designs.html?only=${alt === 'none' ? 'x' : alt}&alt=${alt}&${mq}&board=1&lab=${name}` });
 			await sleep(300);
 			// `only=x` draws no alternative: the board for today's gallery is put in by hand, with the same pages.
 			if (alt === 'none') {
@@ -104,32 +117,33 @@ try {
 			await waitFor(`document.querySelectorAll('.lab-board iframe').length === 5 && ${framesReady('.lab-board iframe')}`, `${alt} ${mode} board`);
 			await sleep(700);
 			const clip = await c.evaluate(`(() => { const b = document.querySelector('.lab-board'); b.scrollIntoView({ block: 'start' }); const r = b.getBoundingClientRect(); return { x: Math.max(0, r.x), y: r.y + scrollY, width: Math.min(r.width, b.scrollWidth), height: r.height }; })()`);
-			await shoot(`${alt}-${mode}-412.png`, clip);
+			await shoot(`${name}-${mode}-412.png`, clip);
 			const f = await c.evaluate(FACTS);
-			facts[alt][mode] = f;
+			if (alt === 'e') f.terminal = await c.evaluate(`(() => { const lum = (c) => { const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const rgb = (v) => { const e = document.createElement('i'); e.style.cssText = 'position:absolute;color:' + v; document.body.append(e); const cv = document.createElement('canvas'); cv.width = cv.height = 1; const x = cv.getContext('2d'); x.fillStyle = getComputedStyle(e).color; x.fillRect(0, 0, 1, 1); e.remove(); return [...x.getImageData(0, 0, 1, 1).data].slice(0, 3); }; const bg = lum(rgb('var(--gj-term-bg)')); return Object.fromEntries(['term-bg', 'term-fg', 'term-cursor', ...Array.from({ length: 16 }, (_, i) => 'ansi-' + i)].map((n) => { const c = rgb('var(--gj-' + n + ')'); const l = lum(c); return [n, { hex: '#' + c.map((v) => v.toString(16).padStart(2, '0')).join(''), contrast: Math.round(((Math.max(l, bg) + 0.05) / (Math.min(l, bg) + 0.05)) * 100) / 100 }]; })); })()`);
+			facts[name][mode] = f;
 			if (mode === 'oled' && alt !== 'none') {
-				if (f.shadows.length) fail(`${alt} oled draws a shadow: ${f.shadows.slice(0, 3).join(' | ')}`);
-				for (const g of ['canvas', 'surface', 'raised']) if (f.grounds[g] !== '#000000') fail(`${alt} oled: ${g} is ${f.grounds[g]}, not black`);
+				if (f.shadows.length) fail(`${name} oled draws a shadow: ${f.shadows.slice(0, 3).join(' | ')}`);
+				for (const g of ['canvas', 'surface', 'raised']) if (f.grounds[g] !== '#000000') fail(`${name} oled: ${g} is ${f.grounds[g]}, not black`);
 			}
 			// The tablet frame.
 			await size(1280, 800);
 			await c.page('Page.navigate', { url: `${base}/tablet.html?device=tablet&dockWs=1&dockAg=1&wWs=320&wAg=340&center=native&call=none&settings=closed&later=none&ui=closed&usage=off&alt=${alt}&${mq}` });
 			await waitFor(`document.querySelectorAll('iframe').length > 0 && ${framesReady('iframe')}`, `${alt} ${mode} tablet`);
 			await sleep(600);
-			await shoot(`${alt}-${mode}-tablet.png`);
+			await shoot(`${name}-${mode}-tablet.png`);
 			const errors = c.errors();
-			if (errors.length) fail(`${alt} ${mode}: ${errors.join(' | ')}`);
-			console.log(`wrote ${alt}-${mode}-412.png, ${alt}-${mode}-tablet.png  (${f.rowsOnScreen} rows, ${f.proseLinesOnScreen} lines of prose at ${f.proseSize}px)`);
+			if (errors.length) fail(`${name} ${mode}: ${errors.join(' | ')}`);
+			console.log(`wrote ${name}-${mode}-412.png, ${name}-${mode}-tablet.png  (${f.rowsOnScreen} rows, ${f.proseLinesOnScreen} lines of prose at ${f.proseSize}px, smallest control ${f.smallestControl?.size}px ${f.smallestControl?.what})`);
 		}
 		// Light mode does not read the OLED switch.
-		if (alt !== 'none') {
+		if (alt !== 'none' && !DARK_ONLY.includes(name)) {
 			await size(412, 915);
 			const ground = async (oled) => {
-				await c.page('Page.navigate', { url: `${base}/agents.html?embed=1&alt=${alt}&theme=dag&oled=${oled}&preset=needs` });
+				await c.page('Page.navigate', { url: `${base}/agents.html?embed=1&alt=${alt}&theme=dag&oled=${oled}&preset=needs${E[name] ? `&${E[name]}` : ''}` });
 				await waitFor(`document.documentElement.dataset.ready === '1'`, `${alt} light`);
 				return c.evaluate(`(() => { const s = getComputedStyle(document.documentElement); return ['--gj-surface', '--gj-border', '--gj-shadow', '--gj-surface-high'].map((n) => s.getPropertyValue(n)).join('|'); })()`);
 			};
-			if ((await ground('0')) !== (await ground('1'))) fail(`${alt}: light mode changes with the OLED switch`);
+			if ((await ground('0')) !== (await ground('1'))) fail(`${name}: light mode changes with the OLED switch`);
 		}
 	}
 } finally {

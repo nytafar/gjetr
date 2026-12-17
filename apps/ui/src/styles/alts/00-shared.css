@@ -202,7 +202,7 @@
 	color: var(--gj-text-faint);
 	font-family: var(--gj-font-mono);
 	font-size: var(--gj-text-xs);
-	min-width: 44px;
+	min-width: 72px;
 }
 
 .lab-board {
