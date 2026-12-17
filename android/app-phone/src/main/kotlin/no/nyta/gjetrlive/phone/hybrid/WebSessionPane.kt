@@ -9,7 +9,6 @@ import android.annotation.SuppressLint
 import androidx.compose.foundation.isSystemInDarkTheme
 import kotlin.math.roundToInt
 import no.nyta.gjetrlive.phone.graph
-import no.nyta.gjetrlive.phone.UiInterface
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.key
@@ -78,8 +77,8 @@ fun WebSessionPane(
     // The new interface (F3a) has its own night and day, and its own text size on top of the system's.
     val ui = LocalContext.current.graph.settings.ui.collectAsState().value
     val systemDark = isSystemInDarkTheme()
-    val dark = if (ui.ui == UiInterface.NEW) ui.dark(systemDark) else systemDark
-    val textScale = if (ui.ui == UiInterface.NEW) ui.textScale else 100
+    val dark = ui.dark(systemDark)
+    val textScale = ui.textScale
     val scope = rememberCoroutineScope()
     val current by rememberUpdatedState(state)
     val info by rememberUpdatedState(no.nyta.gjetrlive.phone.rememberTermInfo(addr))

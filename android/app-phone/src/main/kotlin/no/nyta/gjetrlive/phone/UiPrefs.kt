@@ -8,9 +8,6 @@ package no.nyta.gjetrlive.phone
 import no.nyta.gjetrlive.core.SessionAgent
 import no.nyta.gjetrlive.phone.frame.FramePrefs
 
-/** Which frame the main screen is: the released Compose one, or the new one (F3a). Classic until a device has confirmed the new one. */
-enum class UiInterface(val wire: String) { CLASSIC("classic"), NEW("new") }
-
 /** The theme's ids are the gallery's: `natt` (night) and `dag` (day); system follows the device. */
 enum class ThemeChoice(val wire: String) { NIGHT("natt"), DAY("dag"), SYSTEM("system") }
 
@@ -57,7 +54,6 @@ enum class UsageDetail(val wire: String) { AUTO("auto"), SPARSE("sparse"), FULL(
 enum class UsageWhich(val wire: String) { USE("use"), ALL("all") }
 
 data class UiPrefs(
-    val ui: UiInterface = UiInterface.NEW,
     val theme: ThemeChoice = ThemeChoice.NIGHT,
     /** Text size in percent: one of [SCALES]. */
     val textScale: Int = 100,
@@ -92,7 +88,7 @@ data class UiPrefs(
 
         /** The names a page may `set` that live here (machine and the view engine live beside them in PhoneSettings). */
         val NAMES = setOf(
-            "interface", "theme", "scale", "lines", "ind", "density", "preset", "viewClaude", "viewCodex", "termFont", "railKeys", "notify",
+            "theme", "scale", "lines", "ind", "density", "preset", "viewClaude", "viewCodex", "termFont", "railKeys", "notify",
             "usageSide", "usageDock", "usageNote", "usageDockLayout", "meter", "usageDensity", "usageDetail", "usageWhich",
         )
 
@@ -101,7 +97,6 @@ data class UiPrefs(
 
     /** These prefs with [name] set to [value] (the page's spelling), or null for a name or value that is not one. */
     fun with(name: String, value: String): UiPrefs? = when (name) {
-        "interface" -> wire<UiInterface>(value) { it.wire }?.let { copy(ui = it) }
         "theme" -> wire<ThemeChoice>(value) { it.wire }?.let { copy(theme = it) }
         "scale" -> value.toIntOrNull()?.takeIf { it in SCALES }?.let { copy(textScale = it) }
         "lines" -> wire<BarLines>(value) { it.wire }?.let { copy(barLines = it) }
@@ -126,7 +121,6 @@ data class UiPrefs(
 
     /** Each value by its page name, as [with] reads it back. */
     fun wires(): Map<String, String> = mapOf(
-        "interface" to ui.wire,
         "theme" to theme.wire,
         "scale" to textScale.toString(),
         "lines" to barLines.wire,

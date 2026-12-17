@@ -50,7 +50,7 @@ object Screens {
     const val MAIN = "main"
     const val CALL = "call"
     const val SETTINGS = "settings"
-    /** The Classic settings screen, reached from the new interface's settings page (F3a). */
+    /** The host and connection screen (SettingsScreen), from the settings page (F3a). */
     const val HOST = "host"
     /** The usage page (design 10), from the new interface's gauge, dock and settings. */
     const val USAGE = "usage"
@@ -157,8 +157,6 @@ private fun Main(client: CallClient, requests: StateFlow<UiRequest?>, consumed: 
         if (!nav.popBackStack(Screens.MAIN, inclusive = false)) nav.navigate(Screens.MAIN)
     }
 
-    val ui by LocalContext.current.graph.settings.ui.collectAsState()
-    val newUi = ui.ui == UiInterface.NEW
     fun openSettings() = nav.navigate(Screens.SETTINGS) { launchSingleTop = true }
     fun openHost() = nav.navigate(Screens.HOST) { launchSingleTop = true }
     fun openUsage() = nav.navigate(Screens.USAGE) { launchSingleTop = true }
@@ -174,21 +172,7 @@ private fun Main(client: CallClient, requests: StateFlow<UiRequest?>, consumed: 
 
     NavHost(nav, startDestination = Screens.MAIN, modifier = Modifier.fillMaxSize()) {
         composable(Screens.MAIN) {
-            if (newUi) {
-                NewScaffold(
-                    client = client,
-                    state = state,
-                    dialer = dialer,
-                    requests = requests,
-                    consumed = consumed,
-                    onOpenCall = ::openCall,
-                    onSettings = ::openSettings,
-                    onHost = ::openHost,
-                    onUsage = ::openUsage,
-                    drawerAsk = drawerAsk,
-                    onDrawerAsked = { drawerAsk = null },
-                )
-            } else AppScaffold(
+            NewScaffold(
                 client = client,
                 state = state,
                 dialer = dialer,
@@ -196,6 +180,8 @@ private fun Main(client: CallClient, requests: StateFlow<UiRequest?>, consumed: 
                 consumed = consumed,
                 onOpenCall = ::openCall,
                 onSettings = ::openSettings,
+                onHost = ::openHost,
+                onUsage = ::openUsage,
                 drawerAsk = drawerAsk,
                 onDrawerAsked = { drawerAsk = null },
             )
@@ -206,23 +192,19 @@ private fun Main(client: CallClient, requests: StateFlow<UiRequest?>, consumed: 
             }
         }
         composable(Screens.SETTINGS) {
-            if (newUi) {
-                WebSettingsScreen(state, onBack = { nav.popBackStack() }, onHost = ::openHost, onUsage = ::openUsage)
-            } else {
-                ClassicSettings(state, nav::popBackStack, ::toDrawer)
-            }
+            WebSettingsScreen(state, onBack = { nav.popBackStack() }, onHost = ::openHost, onUsage = ::openUsage)
         }
         composable(Screens.USAGE) {
             WebUsageScreen(state, onBack = { nav.popBackStack() })
         }
         composable(Screens.HOST) {
-            ClassicSettings(state, nav::popBackStack, ::toDrawer)
+            HostSettings(state, nav::popBackStack, ::toDrawer)
         }
     }
 }
 
 @Composable
-private fun ClassicSettings(state: ClientState, onBack: () -> Boolean, toDrawer: (DrawerSide) -> Unit) {
+private fun HostSettings(state: ClientState, onBack: () -> Boolean, toDrawer: (DrawerSide) -> Unit) {
     Column(Modifier.fillMaxSize().edgeSwipes(anywhere = true, onOpen = toDrawer).safeDrawingPadding()) {
         SettingsScreen(state, onBack = { onBack() })
     }

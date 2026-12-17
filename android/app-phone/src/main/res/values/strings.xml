@@ -222,10 +222,6 @@
     <string name="web_view_unavailable">This phone\'s WebView is too old for this view. Update Android System WebView.</string>
 
     <!-- New interface (design 07, F3a) -->
-    <string name="settings_interface">Interface</string>
-    <string name="interface_new">New</string>
-    <string name="interface_classic">Classic</string>
-    <string name="settings_interface_help">New is the approved frame: a voice strip and one bar on top, the workspace and agents panels from the edges, and the settings page that goes with it. Classic is the app as it was.</string>
     <string name="voice_ringing">Ringing…</string>
     <string name="voice_listening">Listening</string>
     <string name="voice_speaking">Speaking</string>

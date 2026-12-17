@@ -21,7 +21,6 @@ import no.nyta.gjetrlive.phone.BarLines
 import no.nyta.gjetrlive.phone.Center
 import no.nyta.gjetrlive.phone.ListPreset
 import no.nyta.gjetrlive.phone.ThemeChoice
-import no.nyta.gjetrlive.phone.UiInterface
 import no.nyta.gjetrlive.phone.UiPrefs
 import no.nyta.gjetrlive.phone.UsageDock
 import no.nyta.gjetrlive.phone.UsageLayout
@@ -136,7 +135,7 @@ class ShellBridgeTest {
     @Test
     fun `the prefs are what the fixture holds`() {
         val ui = UiPrefs(
-            ui = UiInterface.NEW, theme = ThemeChoice.SYSTEM, textScale = 115, barLines = BarLines.TWO,
+            theme = ThemeChoice.SYSTEM, textScale = 115, barLines = BarLines.TWO,
             preset = ListPreset.SPACE, viewCodex = ViewPick.TERMINAL, termFont = 12, notifications = false,
             usageNote = UsageNoteMode.NEAR, usageDockLayout = UsageLayout.SIDE, usageMeter = UsageMeter.RING,
         )
@@ -227,7 +226,6 @@ class ShellBridgeTest {
         assertEquals(ListPreset.SPACE, prefs.with("preset", "space")?.preset)
         assertEquals(115, prefs.with("scale", "115")?.textScale)
         assertEquals(false, prefs.with("notify", "false")?.notifications)
-        assertEquals(UiInterface.NEW, prefs.with("interface", "new")?.ui)
         assertNull(prefs.with("scale", "116"))
         assertNull(prefs.with("termFont", "40"))
         assertNull(prefs.with("theme", "sepia"))
@@ -241,7 +239,7 @@ class ShellBridgeTest {
         assertNull(prefs.with("usageWidgetLayout", "side"))
         // Every value reads back as itself.
         val all = UiPrefs(
-            ui = UiInterface.NEW, theme = ThemeChoice.DAY, viewClaude = ViewPick.TERMINAL, railKeys = 10,
+            theme = ThemeChoice.DAY, viewClaude = ViewPick.TERMINAL, railKeys = 10,
             usageDock = UsageDock.LINES, usageWhich = UsageWhich.ALL, usageNote = UsageNoteMode.OFF,
         )
         assertEquals(all, all.wires().entries.fold(UiPrefs()) { acc, (k, v) -> acc.with(k, v)!! })

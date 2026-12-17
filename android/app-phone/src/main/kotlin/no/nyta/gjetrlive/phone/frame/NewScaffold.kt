@@ -64,7 +64,8 @@ import no.nyta.gjetrlive.phone.CosTab
 import no.nyta.gjetrlive.phone.cosTab
 import no.nyta.gjetrlive.phone.Dialer
 import no.nyta.gjetrlive.phone.DrawerSide
-import no.nyta.gjetrlive.phone.FocusReporter
+import no.nyta.gjetrlive.core.Focus
+import no.nyta.gjetrlive.core.FocusView
 import no.nyta.gjetrlive.phone.HandleUiRequests
 import no.nyta.gjetrlive.phone.NewAgentAsk
 import no.nyta.gjetrlive.phone.NewAgentDialog
@@ -397,4 +398,21 @@ private fun barOf(
             nativeShowing = null,
         )
     }
+}
+
+/**
+ * `ui.focus` (spec 04, 4.7; spec 05, 7): what is in the middle. CallClient bumps the rev on each change and
+ * sends after 300 ms of quiet.
+ */
+@Composable
+private fun FocusReporter(client: CallClient, center: Center?, tab: AgentTab?, leftOpen: Boolean, rightOpen: Boolean) {
+    val focus = when {
+        leftOpen -> Focus(FocusView.WORKSPACE)
+        rightOpen -> Focus(FocusView.AGENTS)
+        center is Center.Cos -> Focus(FocusView.COS, lineId = center.lineId)
+        center is Center.Terminal && tab == AgentTab.SESSION -> Focus(FocusView.SESSION, addr = center.addr, lineId = center.lineId)
+        center is Center.Terminal -> Focus(FocusView.TERMINAL, addr = center.addr, lineId = center.lineId)
+        else -> null
+    }
+    LaunchedEffect(client, focus) { client.setFocus(focus) }
 }

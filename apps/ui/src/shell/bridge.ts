@@ -163,7 +163,6 @@ export interface UsageView {
 export interface PrefsMessage {
 	v: 1;
 	t: 'prefs';
-	interface: 'classic' | 'new';
 	/** The choice: night, day or system. */
 	theme: 'natt' | 'dag' | 'system';
 	/** The theme that applies now (system resolved by the app). */

@@ -208,7 +208,6 @@ object ShellCodec {
         device: DeviceNotify = DeviceNotify(canNotify = true, batteryUnrestricted = false),
         now: Long = 0,
     ): String = message("prefs") {
-        put("interface", ui.ui.wire)
         put("theme", ui.theme.wire)
         put("resolved", if (dark) "natt" else "dag")
         put("scale", ui.textScale)
