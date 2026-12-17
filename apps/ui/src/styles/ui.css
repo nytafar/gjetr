@@ -4527,3 +4527,191 @@ html[data-loading] .herdr-native-prompt-hint {
 		position: static;
 	}
 }
+
+/* Sheets (#34): a row's menu and New agent, the panel pages' own, over the page -------------------- */
+.gj-sheet-scrim {
+	align-items: flex-end;
+	background: var(--gj-scrim);
+	display: flex;
+	inset: 0;
+	justify-content: center;
+	position: fixed;
+	z-index: 20;
+}
+
+.gj-sheet {
+	background: var(--gj-surface-raised);
+	border-radius: var(--gj-radius-xl) var(--gj-radius-xl) 0 0;
+	box-shadow: var(--gj-shadow);
+	color: var(--gj-text);
+	display: flex;
+	flex-direction: column;
+	max-height: 88vh;
+	max-width: 560px;
+	overflow-y: auto;
+	padding: var(--gj-space-5) 0 calc(var(--gj-space-3) + env(safe-area-inset-bottom, 0px));
+	width: 100%;
+}
+
+.gj-sheet-head {
+	align-items: baseline;
+	display: flex;
+	gap: var(--gj-space-3);
+	padding: 0 var(--gj-space-6) var(--gj-space-4);
+}
+
+.gj-sheet-head > b {
+	font-size: var(--gj-text-lg);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gj-sheet-head > small,
+.gj-sheet-opt small {
+	color: var(--gj-text-muted);
+	font-size: var(--gj-text-sm);
+}
+
+.gj-sheet-act,
+.gj-sheet-opt,
+.gj-sheet-btn {
+	appearance: none;
+	background: none;
+	border: 0;
+	color: inherit;
+	cursor: pointer;
+	font: inherit;
+	margin: 0;
+}
+
+.gj-sheet-act {
+	min-height: var(--gj-touch);
+	padding: 0 var(--gj-space-6);
+	text-align: start;
+}
+
+.gj-sheet-act:active,
+.gj-sheet-opt:active,
+.gj-sheet-btn:active {
+	background: var(--gj-press);
+}
+
+.gj-sheet-act:disabled,
+.gj-sheet-btn:disabled {
+	color: var(--gj-text-faint);
+	cursor: default;
+}
+
+.gj-sheet [data-danger]:not(:disabled) {
+	color: var(--gj-error);
+}
+
+.gj-sheet-text {
+	color: var(--gj-text-muted);
+	margin: 0;
+	padding: 0 var(--gj-space-6) var(--gj-space-4);
+}
+
+.gj-sheet-label {
+	color: var(--gj-text-muted);
+	display: block;
+	font-size: var(--gj-text-xs);
+	padding: var(--gj-space-4) var(--gj-space-6) var(--gj-space-2);
+	text-transform: uppercase;
+}
+
+.gj-sheet-chips {
+	padding-inline: var(--gj-space-6);
+}
+
+.gj-sheet-chips:empty {
+	display: none;
+}
+
+.gj-sheet-input {
+	background: var(--gj-surface);
+	border: 1px solid var(--gj-border);
+	border-radius: var(--gj-radius-s);
+	color: var(--gj-text);
+	font: inherit;
+	margin: 0 var(--gj-space-6);
+	min-height: var(--gj-touch);
+	padding: 0 var(--gj-space-4);
+}
+
+.gj-sheet-input:focus {
+	border-color: var(--gj-border-strong);
+	outline: none;
+}
+
+.gj-sheet-opt {
+	align-items: center;
+	display: flex;
+	gap: var(--gj-space-4);
+	min-height: var(--gj-touch);
+	padding: var(--gj-space-2) var(--gj-space-6);
+	text-align: start;
+	width: 100%;
+}
+
+.gj-sheet-opt > span {
+	display: flex;
+	flex-direction: column;
+}
+
+/* The radio's mark: a ring, filled when chosen. */
+.gj-sheet-opt > i {
+	border: 2px solid var(--gj-border-strong);
+	border-radius: 50%;
+	flex: none;
+	height: 18px;
+	width: 18px;
+}
+
+.gj-sheet-opt[aria-checked='true'] > i {
+	background: radial-gradient(var(--gj-accent) 0 4px, transparent 5px);
+	border-color: var(--gj-accent);
+}
+
+.gj-sheet-error {
+	color: var(--gj-error);
+	font-size: var(--gj-text-sm);
+	margin: var(--gj-space-3) var(--gj-space-6) 0;
+}
+
+.gj-sheet-foot {
+	display: flex;
+	gap: var(--gj-space-3);
+	justify-content: flex-end;
+	padding: var(--gj-space-4) var(--gj-space-5) 0;
+}
+
+.gj-sheet-btn {
+	border-radius: var(--gj-radius-pill);
+	min-height: var(--gj-touch);
+	padding: 0 var(--gj-space-6);
+}
+
+.gj-sheet-foot > .gj-cta {
+	flex: none;
+	padding: 0 var(--gj-space-7);
+}
+
+.gj-sheet-foot > .gj-cta:disabled {
+	opacity: 0.45;
+}
+
+.gj-toast {
+	background: var(--gj-surface-high);
+	border-radius: var(--gj-radius-m);
+	bottom: calc(var(--gj-space-6) + env(safe-area-inset-bottom, 0px));
+	box-shadow: var(--gj-shadow);
+	color: var(--gj-text);
+	font-size: var(--gj-text-sm);
+	left: var(--gj-space-5);
+	padding: var(--gj-space-4) var(--gj-space-5);
+	position: fixed;
+	right: var(--gj-space-5);
+	z-index: 30;
+}

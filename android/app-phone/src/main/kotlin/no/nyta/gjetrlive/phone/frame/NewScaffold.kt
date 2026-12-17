@@ -162,6 +162,11 @@ fun NewScaffold(
     }
     // Declared after the panels' handler, so it wins only while both are out.
     BackHandler(enabled = back != null && panels.open == null) { back?.let(::goBack) }
+    // A panel page with a sheet open (its menu, New agent) says so as `depth`; Back closes the sheet first.
+    val depths = remember { mutableStateMapOf<DrawerSide, Int>() }
+    val backs = remember { mutableStateMapOf<DrawerSide, Int>() }
+    val sheetSide = depths.entries.firstOrNull { it.value > 0 }?.key
+    BackHandler(enabled = sheetSide != null) { sheetSide?.let { backs[it] = (backs[it] ?: 0) + 1 } }
     FocusReporter(client, center, centerTab, panels.open == DrawerSide.WORKSPACE, panels.open == DrawerSide.AGENTS)
 
     var newAgent by remember { mutableStateOf<NewAgentAsk?>(null) }
@@ -265,7 +270,7 @@ fun NewScaffold(
                     VoiceAct.HANG_UP -> scope.launch { client.hangUp("user") }
                 }
             }
-            is ShellMessage.Depth -> Unit // only the settings page has pages of its own
+            is ShellMessage.Depth -> depths[side] = m.depth
         }
     }
     fun panelMessage(side: DrawerSide): String = ShellCodec.panel(pinOffer(layout, side)?.wire, rowVoice.takeIf { side == DrawerSide.AGENTS })
@@ -276,10 +281,10 @@ fun NewScaffold(
 
     // One page per panel, moved between docked and overlaid as the layout says.
     val workspacePage = rememberPanelPage {
-        ShellPage("workspace", feed.world, feed.prefs, gj.surface, { onShell(DrawerSide.WORKSPACE, it) }, offscreen = true, panel = panelMessage(DrawerSide.WORKSPACE))
+        ShellPage("workspace", feed.world, feed.prefs, gj.surface, { onShell(DrawerSide.WORKSPACE, it) }, offscreen = true, panel = panelMessage(DrawerSide.WORKSPACE), back = backs[DrawerSide.WORKSPACE] ?: 0)
     }
     val agentsPage = rememberPanelPage {
-        ShellPage("agents", feed.world, feed.prefs, gj.surface, { onShell(DrawerSide.AGENTS, it) }, offscreen = true, panel = panelMessage(DrawerSide.AGENTS))
+        ShellPage("agents", feed.world, feed.prefs, gj.surface, { onShell(DrawerSide.AGENTS, it) }, offscreen = true, panel = panelMessage(DrawerSide.AGENTS), back = backs[DrawerSide.AGENTS] ?: 0)
     }
     val page = { side: DrawerSide -> if (side == DrawerSide.WORKSPACE) workspacePage else agentsPage }
     // The middle keeps clear of the system bars, but not on a side a docked panel already covers.
