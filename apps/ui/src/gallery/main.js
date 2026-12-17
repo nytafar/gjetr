@@ -14,4 +14,4 @@ const page = document.body.dataset.page;
 PAGES[page](document.getElementById('stage'));
 // The native page is ready when the plugin's view has drawn (its own script says so).
 // A page in the phone app (`?live=1`) is ready once the app has sent it something to draw.
-if (page !== 'native' && new URLSearchParams(location.search).get('live') !== '1') document.documentElement.dataset.ready = '1';
+if (page !== 'native' && page !== 'fonts' && new URLSearchParams(location.search).get('live') !== '1') document.documentElement.dataset.ready = '1';

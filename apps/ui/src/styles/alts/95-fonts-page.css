@@ -1,0 +1,279 @@
+/* The design lab's font page (src/gallery/fonts.js): the candidates side by side. Only this page. */
+body[data-page='fonts'] .fl-page {
+	box-sizing: border-box;
+	padding: var(--gj-space-3) var(--gj-space-3) var(--gj-space-8);
+}
+
+body[data-page='fonts'] .fl-page *,
+body[data-page='fonts'] .fl-page *::before,
+body[data-page='fonts'] .fl-page *::after {
+	box-sizing: border-box;
+}
+
+body[data-page='fonts'] .fl-note,
+body[data-page='fonts'] .fl-none {
+	color: var(--gj-text-muted);
+	font-size: var(--gj-text-sm);
+	margin: var(--gj-space-2) var(--gj-space-2) var(--gj-space-4);
+	max-width: 72ch;
+}
+
+body[data-page='fonts'] .fl-none {
+	padding: var(--gj-space-5);
+}
+
+body[data-page='fonts'] .fl-h {
+	font-size: var(--gj-text-lg);
+	font-weight: var(--gj-weight-bold);
+	margin: var(--gj-space-7) var(--gj-space-2) var(--gj-space-3);
+}
+
+body[data-page='fonts'] .fl-grid {
+	display: grid;
+	gap: var(--gj-space-4);
+	grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 900px) {
+	body[data-page='fonts'] .fl-grid {
+		grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+	}
+}
+
+body[data-page='fonts'] .fl-card {
+	background: var(--gj-surface);
+	border: 1px solid var(--gj-border);
+	border-radius: var(--gj-radius-l);
+	min-width: 0;
+	overflow: hidden;
+}
+
+body[data-page='fonts'] .fl-head {
+	align-items: baseline;
+	border-bottom: 1px solid var(--gj-border);
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--gj-space-1) var(--gj-space-3);
+	padding: var(--gj-space-4) var(--gj-space-4) var(--gj-space-3);
+}
+
+body[data-page='fonts'] .fl-head h3 {
+	font-size: var(--gj-text-lg);
+	font-weight: var(--gj-weight-bold);
+	margin: 0;
+}
+
+body[data-page='fonts'] .fl-head a {
+	color: var(--gj-text-faint);
+	flex-basis: 100%;
+	font-family: var(--gj-font-mono);
+	font-size: var(--gj-text-2xs);
+	overflow-wrap: anywhere;
+	text-decoration: none;
+}
+
+body[data-page='fonts'] .fl-app {
+	background: var(--gj-accent-soft);
+	border-radius: var(--gj-radius-pill);
+	color: var(--gj-text);
+	font-size: var(--gj-text-2xs);
+	padding: 1px var(--gj-space-3);
+}
+
+/* The sample: everything inside is drawn in the candidate. The page's own font was resolved on <body>, so the
+   variable set on this element has to be read here again for the samples to follow it. */
+body[data-page='fonts'] .fl-face {
+	font-family: var(--gj-font-ui);
+	font-synthesis: none;
+}
+
+body[data-page='fonts'] .fl-face .gal-list {
+	border-inline: 0;
+}
+
+body[data-page='fonts'] .fl-block {
+	padding: 0 var(--gj-space-3) var(--gj-space-2);
+}
+
+body[data-page='fonts'] .fl-block .gj-set-h {
+	margin-top: var(--gj-space-4);
+}
+
+body[data-page='fonts'] .fl-num,
+body[data-page='fonts'] .fl-tab {
+	font-variant-numeric: tabular-nums;
+}
+
+body[data-page='fonts'] .fl-prose {
+	line-height: var(--gj-leading);
+	padding: 0 var(--gj-space-4);
+}
+
+body[data-page='fonts'] .fl-prose p {
+	margin: var(--gj-space-4) 0 0;
+}
+
+body[data-page='fonts'] .fl-ramp,
+body[data-page='fonts'] .fl-weights {
+	list-style: none;
+	margin: var(--gj-space-4) 0 0;
+	padding: 0 var(--gj-space-4);
+}
+
+body[data-page='fonts'] .fl-ramp li,
+body[data-page='fonts'] .fl-weights li {
+	line-height: var(--gj-leading-tight);
+	padding: var(--gj-space-1) 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+body[data-page='fonts'] .fl-weights li {
+	font-size: var(--gj-text-base);
+}
+
+body[data-page='fonts'] .fl-tok {
+	color: var(--gj-text-faint);
+	display: inline-block;
+	font-family: var(--gj-font-mono);
+	font-size: var(--gj-text-2xs);
+	font-weight: var(--gj-weight-normal);
+	width: 8ch;
+}
+
+body[data-page='fonts'] .fl-tab {
+	border-collapse: collapse;
+	font-size: var(--gj-text-base);
+	margin: var(--gj-space-4) var(--gj-space-4) var(--gj-space-4);
+}
+
+body[data-page='fonts'] .fl-tab td {
+	border-bottom: 1px solid var(--gj-border);
+	padding: var(--gj-space-1) var(--gj-space-5) var(--gj-space-1) 0;
+	text-align: end;
+}
+
+/* Mono. */
+body[data-page='fonts'] .fl-code,
+body[data-page='fonts'] .fl-term,
+body[data-page='fonts'] .fl-inline code {
+	font-family: var(--gj-font-mono);
+	font-synthesis: none;
+}
+
+body[data-page='fonts'] .fl-code {
+	background: var(--gj-surface-raised);
+	border-bottom: 1px solid var(--gj-border);
+	color: var(--gj-text);
+	line-height: 1.45;
+	margin: 0;
+	overflow-x: auto;
+	padding: var(--gj-space-4);
+}
+
+body[data-page='fonts'] .fl-inline {
+	color: var(--gj-text);
+	font-size: var(--gj-text-base);
+	margin: 0;
+	padding: var(--gj-space-4);
+}
+
+body[data-page='fonts'] .fl-inline code {
+	background: var(--gj-surface-high);
+	border-radius: var(--gj-radius-xs);
+	font-size: 0.875em;
+	padding: 1px 4px;
+}
+
+body[data-page='fonts'] .fl-termcap {
+	color: var(--gj-text-faint);
+	font-family: var(--gj-font-mono);
+	font-size: var(--gj-text-2xs);
+	padding: var(--gj-space-3) var(--gj-space-4) var(--gj-space-2);
+}
+
+body[data-page='fonts'] .fl-term {
+	background: var(--gj-term-bg);
+	color: var(--gj-term-fg);
+	line-height: 1.2;
+	margin: 0 var(--gj-space-3);
+	overflow-x: auto;
+	padding: var(--gj-space-3);
+	border-radius: var(--gj-radius-s);
+}
+
+/* Facts. */
+body[data-page='fonts'] .fl-facts {
+	border-collapse: collapse;
+	border-top: 1px solid var(--gj-border);
+	font-size: var(--gj-text-xs);
+	margin-top: var(--gj-space-4);
+	width: 100%;
+}
+
+body[data-page='fonts'] .fl-facts th,
+body[data-page='fonts'] .fl-facts td {
+	border-bottom: 1px solid var(--gj-border);
+	padding: var(--gj-space-2) var(--gj-space-4);
+	text-align: start;
+	vertical-align: top;
+}
+
+body[data-page='fonts'] .fl-facts th {
+	color: var(--gj-text-muted);
+	font-weight: var(--gj-weight-normal);
+	white-space: nowrap;
+	width: 1%;
+}
+
+body[data-page='fonts'] .fl-facts td {
+	font-variant-numeric: tabular-nums;
+	overflow-wrap: anywhere;
+}
+
+body[data-page='fonts'] .fl-miss {
+	color: var(--gj-text-faint);
+}
+
+body[data-page='fonts'] td[data-full='false'] {
+	color: var(--gj-blocked);
+}
+
+body[data-page='fonts'] .fl-scroll {
+	border: 1px solid var(--gj-border);
+	border-radius: var(--gj-radius-m);
+	margin-bottom: var(--gj-space-3);
+	overflow-x: auto;
+}
+
+body[data-page='fonts'] .fl-compare {
+	border-collapse: collapse;
+	font-size: var(--gj-text-xs);
+	font-variant-numeric: tabular-nums;
+	min-width: 100%;
+}
+
+body[data-page='fonts'] .fl-compare th,
+body[data-page='fonts'] .fl-compare td {
+	border-bottom: 1px solid var(--gj-border);
+	padding: var(--gj-space-2) var(--gj-space-3);
+	text-align: start;
+	white-space: nowrap;
+}
+
+body[data-page='fonts'] .fl-compare thead th {
+	color: var(--gj-text-muted);
+	font-weight: var(--gj-weight-medium);
+}
+
+body[data-page='fonts'] .fl-compare tbody th {
+	background: var(--gj-surface);
+	font-weight: var(--gj-weight-medium);
+	left: 0;
+	position: sticky;
+}
+
+body[data-page='fonts'] .fl-compare tbody tr:last-child > * {
+	border-bottom: 0;
+}
