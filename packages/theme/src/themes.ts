@@ -71,14 +71,14 @@ bright_cyan = "#c9a554"
 bright_blue = "#78824b"
 bright_magenta = "#bb7744"
 `;
-const miasma = fromOmarchy('miasma', 'Miasma', parseColorsToml(MIASMA), 'Miasma by xero (xero/miasma.nvim), as shipped with Omarchy');
+const miasma = fromOmarchy('miasma', 'Miasma', parseColorsToml(MIASMA), 'Miasma by xero (xero/miasma.nvim, CC0), as shipped with Omarchy');
 
-// Claude's light look: the cream ground, near-black ink and clay accent of Anthropic's published brand
-// colours. The name says where the palette comes from; it is not an Anthropic theme.
+// A light look after Claude's apps: a cream ground, near-black ink and a clay accent, picked by eye. The
+// name says what it resembles; it is not an Anthropic theme.
 const claude: ThemeSource = {
 	id: 'claude',
 	name: 'Claude',
-	credit: "After Anthropic's published brand colours; not affiliated",
+	credit: "After the look of Anthropic's Claude apps, picked by eye; not affiliated",
 	light: {
 		seeds: { ground: '#faf9f5', ink: '#141413', accent: '#d97757', tint: '#b0aea5', red: '#b3402e', amber: '#b7791f', green: '#788c5d', blue: '#6a9bcc', magenta: '#a8689a', cyan: '#4f8f8b' },
 		roles: { canvas: '#f0eee6', 'surface-raised': '#ffffff', 'surface-high': '#e8e6dc', 'surface-top': '#dedcd1' },
