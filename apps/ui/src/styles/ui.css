@@ -4622,6 +4622,9 @@ html[data-loading] .herdr-native-prompt-hint {
 }
 
 .gj-sheet-chips {
+	/* In a panel the sheet is as narrow as the panel, and a sideways drag may close it: wrap, never scroll. */
+	flex-wrap: wrap;
+	overflow-x: visible;
 	padding-inline: var(--gj-space-6);
 }
 
