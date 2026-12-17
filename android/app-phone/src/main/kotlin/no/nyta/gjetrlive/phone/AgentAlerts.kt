@@ -31,11 +31,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import no.nyta.gjetrlive.core.Decision
 import no.nyta.gjetrlive.core.HostMessage
-import no.nyta.gjetrlive.core.Item
 import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.RequestException
-import no.nyta.gjetrlive.core.SessionView
-import no.nyta.gjetrlive.core.TextPhase
 import no.nyta.gjetrlive.phone.notify.AgentMark
 import no.nyta.gjetrlive.phone.notify.AlertKind
 import no.nyta.gjetrlive.phone.notify.AlertSetRules
@@ -251,14 +248,6 @@ object AgentNotifications {
             .addAction(0, context.getString(R.string.notify_open), tap)
             .build()
         b.setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(public)
-    }
-
-    /** The first line of the last answer in [view]: Codex's `final` text, or Claude's last text. */
-    fun answerLine(view: SessionView?): String? {
-        val turn = view?.turns?.lastOrNull() ?: return null
-        val texts = turn.items.filterIsInstance<Item.Text>()
-        val answer = texts.lastOrNull { it.phase == TextPhase.FINAL } ?: texts.lastOrNull() ?: return null
-        return Words.firstLine(Words.plain(answer.md)).takeIf { it.isNotBlank() }
     }
 }
 

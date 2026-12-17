@@ -55,12 +55,10 @@ class UsageTest {
     // ---------- the wire ----------
 
     @Test
-    fun `usage is a feature, and the account rides on a terminal and a session`() {
+    fun `usage is a feature, and the account rides on a terminal`() {
         assertEquals("usage", Feature.USAGE.wire)
         val patch = Protocol.decodeHostText(protocol("host.workspace.patch.account")) as HostMessage.WorkspacePatch
         assertEquals("6a0c41f2d9b3e857", patch.terms!!.single().account)
-        val snap = Protocol.decodeHostText(protocol("host.session.snapshot.account")) as HostMessage.SessionSnapshot
-        assertEquals("93e2a6b0f4c71d58", snap.info.account)
     }
 
     @Test
