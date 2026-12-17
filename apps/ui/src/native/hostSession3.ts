@@ -26,6 +26,8 @@ export type Applied3 = ViewChange | 'resync' | { ended: string } | null;
 export class HostSession3 {
 	view: HostView3 | null = null;
 	private resyncing = false;
+	/** The turns `page` brought: the only ones a snapshot that starts after them keeps. */
+	private readonly paged = new Set<string>();
 
 	apply(m: SubMessage): Applied3 {
 		switch (m.t) {
@@ -54,7 +56,10 @@ export class HostSession3 {
 			rows: m.rows,
 			problem: m.problem ?? null,
 		};
-		if (!before || before.sessionKey !== m.sessionKey) return { reset: true, changed: [], removed: [] };
+		if (!before || before.sessionKey !== m.sessionKey) {
+			this.paged.clear();
+			return { reset: true, changed: [], removed: [] };
+		}
 		// The same session again (a resubscribe, a new link): only what differs is drawn again, so the reader
 		// keeps their place.
 		const old = new Map(before.turns.map((t) => [t.id, t] as const));
@@ -65,10 +70,14 @@ export class HostSession3 {
 			changed.push(t.id);
 			return t;
 		});
-		// Older turns the reader loaded are kept while the snapshot starts after them.
+		// Older turns the reader loaded ("Load earlier") are kept while the snapshot starts after them, within the
+		// same epoch (the same numbering). Nothing else is: a transcript first opened on its tail gets a snapshot
+		// again once it is read whole, renumbered, and the tail's first turn (cut, with an id of its own) is gone.
 		const first = this.view.turns[0]?.n ?? Infinity;
-		const older = before.turns.filter((t) => t.n < first && !this.view!.turns.some((x) => x.id === t.id));
+		const older = epoch === before.epoch ? before.turns.filter((t) => this.paged.has(t.id) && t.n < first && !this.view!.turns.some((x) => x.id === t.id)) : [];
 		if (older.length) this.view.turns = [...older, ...this.view.turns];
+		const kept = new Set(this.view.turns.map((t) => t.id));
+		for (const id of this.paged) if (!kept.has(id)) this.paged.delete(id);
 		const now = new Set(this.view.turns.map((t) => t.id));
 		return { reset: false, changed, removed: before.turns.filter((t) => !now.has(t.id)).map((t) => t.id) };
 	}
@@ -113,6 +122,7 @@ export class HostSession3 {
 		const view = this.view;
 		if (!view || m.sessionKey !== view.sessionKey) return null;
 		const held = new Set(view.turns.map((t) => t.id));
+		for (const t of m.turns) if (!held.has(t.id)) this.paged.add(t.id);
 		this.view = { ...view, turns: [...m.turns.filter((t) => !held.has(t.id)), ...view.turns].sort((a, b) => a.n - b.n), earlier: m.earlier };
 		return { reset: true, earlier: true, changed: [], removed: [] };
 	}

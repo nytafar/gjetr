@@ -48,6 +48,25 @@ describe('HostSession3 over fixtures/protocol3', () => {
 		expect(s.apply(sub('host.sub.patch.session'))).toBeNull();
 	});
 
+	it('a transcript read whole after its tail: the second snapshot replaces the tail, cut turn and all', () => {
+		// As the real host did on a cold open (17.12): the tail numbered from 1, then the whole read renumbered.
+		const t = (id: string, n: number): Turn3 => ({ id, n, live: false, prompt: id, headings: [], entries: [] });
+		const snap = (rev: number, turns: Turn3[], earlier: number | 'unknown'): SubMessage => ({
+			t: 'sub.snap', epoch: 'e1', rev, body: { sessionKey: 'k', addr: 't1', agent: 'claude-code', info: { agent: 'claude-code', cwd: '/', model: { asOf: 'live', options: [], scopes: [], enabled: false }, mode: { asOf: 'live', options: [], scopes: [], enabled: false } }, turns, earlier, pending: null, rows: [] },
+		});
+		const s = new HostSession3();
+		s.apply(snap(2, [t('msg_cut', 1), t('a', 2), t('b', 3)], 'unknown'));
+		const change = s.apply(snap(3, [t('a', 21), t('b', 22)], 20));
+		expect(s.view!.turns.map((x) => x.id)).toEqual(['a', 'b']);
+		expect(change).toMatchObject({ removed: ['msg_cut'] });
+		// Turns "Load earlier" brought stay through the next snapshot of the same epoch, and only those.
+		s.page({ sessionKey: 'k', turns: [t('y', 19), t('z', 20)], earlier: 18 });
+		s.apply(snap(4, [t('a', 21), t('b', 22)], 20));
+		expect(s.view!.turns.map((x) => x.id)).toEqual(['y', 'z', 'a', 'b']);
+		s.apply({ ...snap(1, [t('a', 3), t('b', 4)], 2), epoch: 'e2' });
+		expect(s.view!.turns.map((x) => x.id)).toEqual(['a', 'b']);
+	});
+
 	it('says when the subscription ended', () => {
 		expect(new HostSession3().apply({ t: 'sub.end', code: 'exited', body: {} })).toEqual({ ended: 'exited' });
 	});
