@@ -329,6 +329,26 @@ function usageTier() {
 }
 
 /**
+ * In the gallery the theme is the bar's choices (lib.js `applyTheme`: `theme` as day and night, `skin`, `oled`,
+ * `dens`, `shape`, `read`): a choice here sets those too, so the page shows it. In the app the app resolves them.
+ */
+function toGallery(name, value) {
+	if (isLive) return;
+	const to = {
+		appearance: ['theme', { auto: 'system', light: 'dag', dark: 'natt' }[value]],
+		lightTheme: ['skin', value],
+		darkTheme: ['skin', value],
+		oledBlack: ['oled', value === 'on' ? '1' : '0'],
+		densityAxis: ['dens', value === 'auto' ? AXIS_DEFAULTS.phone.density : value],
+		shapeAxis: ['shape', value === 'auto' ? AXIS_DEFAULTS.phone.shape : value],
+		readingSize: ['read', value],
+	}[name];
+	if (!to?.[1]) return;
+	setPick(to[0], to[1]);
+	applyTheme();
+}
+
+/**
  * The themes the pickers offer (ADR-0016): those in packages/theme, and the host's once it has sent one (in the
  * app). Each with the modes it has: a picker lists only the themes with its mode.
  */
@@ -661,11 +681,17 @@ export function settingsPage(stage) {
 		} else if (t.dataset.step && isLive) setPick('termFont', String(Math.max(9, Math.min(18, get('termFont') + Number(t.dataset.step)))));
 		else if (t.dataset.step) local.termFont = Math.max(9, Math.min(18, local.termFont + Number(t.dataset.step)));
 		else if (t.dataset.switch === 'notify') setPick('notify', pick('notify', 'on') === 'off' ? 'on' : 'off');
-		else if (t.dataset.switch === 'oledBlack') setPick('oledBlack', pick('oledBlack', 'off') === 'on' ? 'off' : 'on');
+		else if (t.dataset.switch === 'oledBlack') {
+			setPick('oledBlack', pick('oledBlack', 'off') === 'on' ? 'off' : 'on');
+			toGallery('oledBlack', pick('oledBlack', 'off'));
+		}
 		else if (t.dataset.switch && isLive && FLAGS.has(t.dataset.switch)) setPick(t.dataset.switch, get(t.dataset.switch) ? 'off' : 'on');
 		else if (t.dataset.switch) local[t.dataset.switch] = !local[t.dataset.switch];
 		else if (t.dataset.set in local && !(isLive && APP_KEPT.has(t.dataset.set))) local[t.dataset.set] = t.dataset.value;
-		else setPick(t.dataset.set, t.dataset.value);
+		else {
+			setPick(t.dataset.set, t.dataset.value);
+			toGallery(t.dataset.set, t.dataset.value);
+		}
 		redraw?.();
 		draw();
 	});

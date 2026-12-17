@@ -133,7 +133,7 @@ class PhoneGraph(private val app: Application) {
         watchNetwork()
         // Usage belongs to the paired host: no pairing, no usage (Disconnect keeps it; it only stops the link).
         // The sessions kept on disk (#35) too.
-        scope.launch { pairing.pairing.collect { if (it == null) { usageShelf(app).forget(); subs.clear() } } }
+        scope.launch { pairing.pairing.collect { if (it == null) { usageShelf(app).forget(); subs.clear(); settings.forgetHostTheme() } } }
         scope.launch {
             combine(pairing.pairing.map { it?.endpoint }, disconnected) { endpoint, off -> endpoint.takeUnless { off } }
                 .distinctUntilChanged()
@@ -141,7 +141,11 @@ class PhoneGraph(private val app: Application) {
                     mutableClient.value?.close()
                     // Another host: the sessions held were the old one's (Disconnect and back keeps them).
                     if (endpoint != null && endpoint != lastEndpoint) {
-                        if (lastEndpoint != null) subs.clear()
+                        if (lastEndpoint != null) {
+                            subs.clear()
+                            // Its theme too: the next host sends its own, or has none.
+                            settings.forgetHostTheme()
+                        }
                         lastEndpoint = endpoint
                     }
                     lastUp.value = null

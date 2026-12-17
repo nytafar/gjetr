@@ -71,6 +71,7 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
             palette = colors.palette256,
         )
     }
+    val currentTheme by rememberUpdatedState(theme)
     val state = rememberGhosttyTerminalState()
     var announced by remember(stream) { mutableStateOf<Pair<Int, Int>?>(null) }
 
@@ -190,6 +191,8 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
                 is TermOutput.Start -> {
                     paste.reset()
                     session.feedOutput(TERMINAL_RESET)
+                    // Should the reset take the colours back to the library's own, the theme's again.
+                    session.setTheme(currentTheme)
                 }
                 is TermOutput.Resize -> announced = out.cols to out.rows
                 is TermOutput.Data -> {

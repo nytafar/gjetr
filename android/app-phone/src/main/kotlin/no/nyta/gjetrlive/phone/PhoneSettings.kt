@@ -201,6 +201,12 @@ class PhoneSettings(context: Context) {
         mutableHostTheme.value = palettes
     }
 
+    /** Forgets the host's theme: it was the host's that is no longer paired. A theme picked from it falls back to the default. */
+    fun forgetHostTheme() {
+        prefs.edit { remove(KEY_HOST_THEME) }
+        mutableHostTheme.value = null
+    }
+
     /** The frame's picks (#10): a pin tapped, or a panel's width let go. */
     fun setFrame(frame: FramePrefs) {
         prefs.edit { frame.wires().forEach { (name, value) -> putString(FRAME_PREFIX + name, value) } }
