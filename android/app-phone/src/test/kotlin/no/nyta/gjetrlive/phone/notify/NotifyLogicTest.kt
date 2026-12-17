@@ -1,5 +1,7 @@
 package no.nyta.gjetrlive.phone.notify
 
+import no.nyta.gjetrlive.core.AlertMachine
+import no.nyta.gjetrlive.core.AlertSummary
 import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.Machine
 import no.nyta.gjetrlive.core.MachineState
@@ -225,15 +227,12 @@ class NotifyLogicTest {
 
     // ---------- the permanent notification ----------
 
-    private val machines = listOf(Machine("xl", MachineState.LOCAL), Machine("mac", MachineState.CONNECTED), Machine("vps", MachineState.UNREACHABLE))
-    private fun ws(vararg terms: Term) = WorkspaceView(1, machines, spaces, terms.toList())
-    private val busy = ws(
-        t("a", BLOCKED), t("b", BLOCKED), t("c", BLOCKED), t("d", BLOCKED, status = error),
-        t("e", DONE), t("f", DONE), t("g", WORKING), t("s", BLOCKED, agent = false),
-    )
+    private val machines = listOf(AlertMachine("xl", "local"), AlertMachine("mac", "connected"), AlertMachine("vps", "unreachable"))
+    private fun sum(needs: Int = 0, done: Int = 0, working: Int = 0) = AlertSummary(needs, done, working, machines)
+    private val busy = sum(4, 2, 1)
     private fun status(
         link: LinkState = LinkState.UP,
-        workspace: WorkspaceView? = busy,
+        workspace: AlertSummary? = busy,
         bell: Boolean = true,
         muteUntil: Long? = null,
         onCall: Boolean = false,
@@ -255,11 +254,11 @@ class NotifyLogicTest {
 
     @Test
     fun `nothing waits`() {
-        val s = status(workspace = ws(t("g", WORKING), t("h", WORKING), t("i", IDLE)))
+        val s = status(workspace = sum(working = 2))
         assertEquals("Connected", s.header)
         assertEquals("All quiet · 2 working", s.title)
-        assertEquals("All quiet", status(workspace = ws()).title)
-        assertEquals("1 needs you", status(workspace = ws(t("a", BLOCKED))).title)
+        assertEquals("All quiet", status(workspace = sum()).title)
+        assertEquals("1 needs you", status(workspace = sum(needs = 1)).title)
         assertEquals("xl connected", status(workspace = null).text)
     }
 
@@ -303,8 +302,8 @@ class NotifyLogicTest {
 
     @Test
     fun `many machines are counted`() {
-        val many = (1..5).map { Machine("m$it", MachineState.CONNECTED) }
-        assertEquals("5 machines connected", StatusModel.machines(WorkspaceView(1, many, emptyList(), emptyList()), "xl"))
+        val many = (1..5).map { AlertMachine("m$it", "connected") }
+        assertEquals("5 machines connected", StatusModel.machines(AlertSummary(0, 0, 0, many), "xl"))
     }
 
     // ---------- prefs ----------

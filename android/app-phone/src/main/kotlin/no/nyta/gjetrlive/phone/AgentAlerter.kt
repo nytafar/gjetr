@@ -11,7 +11,11 @@ import android.content.Intent
 import java.time.LocalTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import no.nyta.gjetrlive.core.AlertSummary
 import no.nyta.gjetrlive.core.AlertsBody
 import no.nyta.gjetrlive.core.CallClient
 import no.nyta.gjetrlive.core.Protocol
@@ -36,6 +40,11 @@ class AgentAlerter(private val app: Application, private val settings: PhoneSett
 
     /** The agents in the done notification; emptied when it is swiped away (DoneDismissReceiver). */
     val digest = DoneDigest()
+
+    private val mutableSummary = MutableStateFlow<AlertSummary?>(null)
+
+    /** The last set's summary while a link is up (the status notification's counts and machines). */
+    val summary: StateFlow<AlertSummary?> = mutableSummary.asStateFlow()
 
     /** The last alert set; it outlives each link, so what went meanwhile is taken away when it is back. */
     @Volatile private var last: AlertsBody? = null
@@ -69,11 +78,13 @@ class AgentAlerter(private val app: Application, private val settings: PhoneSett
                 )
                 val step = AlertSetRules.changes(last, set, handled, now)
                 last = set
-                val spaces = s.workspace?.spaces.orEmpty()
-                for (a in step.alerts) handle(spaces, a, AlertGate.allows(a, gate))
+                mutableSummary.value = set.summary
+                // The alert says where already (machine · space), so the spaces are not needed.
+                for (a in step.alerts) handle(emptyList(), a, AlertGate.allows(a, gate))
                 if (step.handled.isNotEmpty()) remember(step.handled)
             }
         } finally {
+            mutableSummary.value = null
             release()
         }
     }

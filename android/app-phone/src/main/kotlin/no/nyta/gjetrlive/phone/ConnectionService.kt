@@ -145,6 +145,7 @@ class ConnectionService : LifecycleService() {
             .combine(minute) { _, _ -> Unit }
             // Usage (design 10): a redraw when the shelf's view changes; one that changes nothing drawn is skipped.
             .combine(usageShelf(this).view) { _, _ -> Unit }
+            .combine(g.alerter.summary) { _, _ -> Unit }
             .collect { redraw() }
     }
 
@@ -176,7 +177,7 @@ class ConnectionService : LifecycleService() {
             StatusInput(
                 link = s.link,
                 host = s.host?.name ?: g.pairing.pairing.value?.endpoint?.let(::hostOf),
-                workspace = s.workspace,
+                summary = g.alerter.summary.value,
                 hasCos = s.lines.any { it.kind == LineKind.COS },
                 onCall = g.serviceRunning.value,
                 bell = g.settings.ui.value.notifications,

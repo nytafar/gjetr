@@ -7,11 +7,9 @@
 package no.nyta.gjetrlive.phone.notify
 
 import no.nyta.gjetrlive.phone.UsageNoteMode
+import no.nyta.gjetrlive.core.AlertSummary
 import no.nyta.gjetrlive.core.LinkState
-import no.nyta.gjetrlive.core.MachineState
-import no.nyta.gjetrlive.core.TermAttention
 import no.nyta.gjetrlive.core.UsageView
-import no.nyta.gjetrlive.core.WorkspaceView
 
 enum class StatusState { CONNECTING, CONNECTED, LINK_DOWN, MUTED, OFF, CALL }
 
@@ -35,7 +33,8 @@ data class StatusView(
 data class StatusInput(
     val link: LinkState,
     val host: String?,
-    val workspace: WorkspaceView?,
+    /** The alert set's summary (protocol 3), or null before the first set of a link. */
+    val summary: AlertSummary?,
     val hasCos: Boolean,
     val onCall: Boolean,
     val bell: Boolean,
@@ -57,7 +56,7 @@ object StatusModel {
         if (v.state == StatusState.CALL) return v
         val usage = NoteUsageModel.of(i.usage, i.usageChoice, linkUp = i.link == LinkState.UP) ?: return v
         // Usage takes the folded row, so what waits moves up into the head (connected says it already).
-        val needs = counts(i.workspace)
+        val needs = counts(i.summary)
         val waits = if (needs.needs > 0 && (v.state == StatusState.MUTED || v.state == StatusState.OFF)) "${v.header} · ${needs.needsText()}" else v.header
         // An old picture, or no link: when it was read.
         val header = if (usage.old && usage.readAt != null) "$waits · read ${usage.readAt}" else waits
@@ -77,9 +76,9 @@ object StatusModel {
                 listOf(StatusAction.RETRY, StatusAction.DISCONNECT), call = false, downSince = i.lastUp,
             )
         }
-        val c = counts(i.workspace)
+        val c = counts(i.summary)
         val title = c.title()
-        val machines = machines(i.workspace, host)
+        val machines = machines(i.summary, host)
         val muted = i.muteUntil != null && i.muteUntil > i.now
         return when {
             !i.bell -> StatusView(StatusState.OFF, "Notifications off", title, "Nothing is sent. The bell turns them on.", listOf(StatusAction.TURN_ON, StatusAction.DISCONNECT), i.hasCos)
@@ -102,21 +101,14 @@ object StatusModel {
         }
     }
 
-    fun counts(ws: WorkspaceView?): Counts {
-        val agents = ws?.terms.orEmpty().filter { it.isAgent }
-        return Counts(
-            needs = agents.count { it.attention == TermAttention.BLOCKED },
-            done = agents.count { it.attention == TermAttention.DONE },
-            working = agents.count { it.attention == TermAttention.WORKING },
-        )
-    }
+    fun counts(summary: AlertSummary?): Counts = Counts(summary?.needs ?: 0, summary?.done ?: 0, summary?.working ?: 0)
 
-    /** "xl and mac connected · vps unreachable"; without a workspace, the host. */
-    fun machines(ws: WorkspaceView?, host: String): String {
-        val all = ws?.machines.orEmpty()
+    /** "xl and mac connected · vps unreachable"; without a summary, the host. */
+    fun machines(summary: AlertSummary?, host: String): String {
+        val all = summary?.machines.orEmpty()
         if (all.isEmpty()) return "$host connected"
-        val up = all.filter { it.state != MachineState.UNREACHABLE }.map { it.name }
-        val down = all.filter { it.state == MachineState.UNREACHABLE }.map { it.name }
+        val up = all.filter { it.state != "unreachable" }.map { it.name }
+        val down = all.filter { it.state == "unreachable" }.map { it.name }
         fun names(n: List<String>) = if (n.size > 3) "${n.size} machines" else NoteTexts.join(n)
         return listOfNotNull(
             up.takeIf { it.isNotEmpty() }?.let { "${names(it)} connected" },
