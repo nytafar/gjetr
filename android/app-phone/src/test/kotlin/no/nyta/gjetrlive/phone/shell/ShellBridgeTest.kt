@@ -16,7 +16,6 @@ import no.nyta.gjetrlive.core.HostMessage
 import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.Protocol
 import no.nyta.gjetrlive.core.UsageShelf
-import no.nyta.gjetrlive.core.WorkspaceView
 import no.nyta.gjetrlive.phone.BarLines
 import no.nyta.gjetrlive.phone.Center
 import no.nyta.gjetrlive.phone.ListPreset
@@ -50,12 +49,10 @@ class ShellBridgeTest {
 
     private fun state(withWorkspace: Boolean): ClientState {
         val lines = (host("host.lines.rich") as HostMessage.Lines).lines
-        val ws = host("host.workspace") as HostMessage.Workspace
         return ClientState(
             link = if (withWorkspace) LinkState.UP else LinkState.CONNECTING,
             host = HostInfo("h-desktop", "desktop", "0.1.0"),
             lines = lines,
-            workspace = if (withWorkspace) WorkspaceView(ws.rev, ws.machines, ws.spaces, ws.terms) else null,
         )
     }
 

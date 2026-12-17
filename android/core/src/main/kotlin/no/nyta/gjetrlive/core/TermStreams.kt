@@ -75,6 +75,9 @@ class TermStreams(
         val termEnabled: Boolean
         suspend fun send(message: ClientMessage)
         suspend fun sendBinary(frame: ByteArray)
+
+        /** Calls [there] whenever the host says [addr] is there (term.info); returns the stop. */
+        fun watch(addr: String, there: () -> Unit): () -> Unit = {}
     }
 
     companion object {
@@ -101,6 +104,7 @@ class TermStreams(
             open.add(s)
             attach(s)
         }
+        s.unwatch = port.watch(addr) { scope.launch { termLive(addr) } }
         return s
     }
 
@@ -127,7 +131,7 @@ class TermStreams(
         }
     }
 
-    /** The workspace says [addr] is there: streams the host closed or refused attach again. */
+    /** The host says [addr] is there (term.info): streams the host closed or refused attach again. */
     suspend fun termLive(addr: String) {
         val now = clock.now()
         for (s in open.toList()) {
@@ -243,6 +247,7 @@ class TermStreams(
         internal val history: Int?,
     ) {
         internal val mutableState = MutableStateFlow<TermStreamState>(TermStreamState.Waiting)
+        @Volatile internal var unwatch: (() -> Unit)? = null
         val state: StateFlow<TermStreamState> = mutableState.asStateFlow()
 
         internal val out = Channel<TermOutput>(Channel.UNLIMITED)
@@ -320,6 +325,8 @@ class TermStreams(
             scope.launch {
                 if (closed) return@launch
                 closed = true
+                unwatch?.invoke()
+                unwatch = null
                 open.remove(this@TermStream)
                 reqId?.let { byReq.remove(it) }
                 reqId = null

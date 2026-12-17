@@ -1,6 +1,5 @@
 package no.nyta.gjetrlive.phone
 
-import no.nyta.gjetrlive.core.AgentRow
 import no.nyta.gjetrlive.core.TermAttention
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -148,16 +147,5 @@ class CenterTest {
         assertNull(Center.decode(null))
         assertNull(Center.decode("junk"))
         assertNull(Center.decode("term\u0000\u0000"))
-    }
-
-    @Test
-    fun `an agent row leads to cos or its terminal`() {
-        fun row(isCos: Boolean, addr: String?, lineId: String?) = AgentRow(
-            key = addr ?: lineId ?: "x", title = "x", isCos = isCos, addr = addr, lineId = lineId,
-            machine = null, where = null, attention = TermAttention.IDLE, msg = null, pinned = false, agent = null, changedAtMs = null,
-        )
-        assertEquals(Center.Cos("cos"), Center.of(row(true, null, "cos")))
-        assertEquals(Center.Terminal("t1", "hc:t1"), Center.of(row(false, "t1", "hc:t1")))
-        assertNull(Center.of(row(false, null, null)))
     }
 }

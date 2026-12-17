@@ -19,8 +19,8 @@ import org.junit.Test
 
 /**
  * Protocol 3 (design 11) from :core against `gjetr-live serve --fake` over a real WebSocket, run by
- * `npm run test:cross`: CallClient on Link3 (a call, the workspace from its subscription, a terminal
- * stream, a request that goes as `req`), and the shell's store (the alert set, a page's request).
+ * `npm run test:cross`: CallClient on Link3 (a call, a terminal
+ * stream, a request that goes as `req`), and the shell's store (the workspace, the alert set, a page's request).
  */
 class Protocol3CrossTest {
     private val endpoint = System.getenv("GJETR_LIVE_ENDPOINT").orEmpty()
@@ -34,17 +34,26 @@ class Protocol3CrossTest {
         val client = CallClient(
             connector = OkHttp3Connector(subs), endpoint = endpoint, device = LocalDevice(DeviceKind.PHONE, "cross3"),
             mediaFactory = { FakeMediaPeer().also { synchronized(peers) { peers.add(it) } } }, scope = scope,
-            app = AppInfo("gjetr-live-cross", "0"), features = listOf(Feature.WORKSPACE, Feature.TERM, Feature.SESSION, Feature.USAGE),
+            app = AppInfo("gjetr-live-cross", "0"), features = listOf(Feature.TERM, Feature.SESSION, Feature.USAGE),
         )
         try {
-            val up = withTimeout(10_000) { client.state.first { it.link == LinkState.UP && it.workspace != null } }
-            println("cross3: host ${up.host}, features ${up.hostFeatures}, ${up.workspace!!.terms.size} terms")
-            assertTrue(up.hostFeatures.containsAll(listOf("workspace", "term", "session", "usage")))
-            assertTrue(up.workspace.terms.any { it.addr == "t3" })
+            val up = withTimeout(10_000) { client.state.first { it.link == LinkState.UP } }
+            println("cross3: host ${up.host}, features ${up.hostFeatures}")
+            assertTrue(up.hostFeatures.containsAll(listOf("term", "session", "usage")))
 
-            // A request CallClient makes goes as req and comes back as v1's ack; the workspace patch follows.
+            // The workspace is the store's subscription: a snapshot with the terminals, then a patch after a
+            // request CallClient makes (it goes as req and comes back as v1's ack).
+            val ws = mutableListOf<Subs3.Message>()
+            val wsSnap = CompletableDeferred<Subs3.Message>()
+            val releaseWs = subs.subscribe(Protocol3.WHAT_WORKSPACE) { m ->
+                synchronized(ws) { ws += m }
+                if (m.t == "sub.snap") wsSnap.complete(m)
+            }
+            val snapBody = Protocol.json.parseToJsonElement(withTimeout(10_000) { wsSnap.await() }.body).toString()
+            assertTrue("t3 in the workspace", "\"addr\":\"t3\"" in snapBody)
             client.markTerm("t5", unread = true)
-            withTimeout(5_000) { client.state.first { s -> s.workspace?.terms?.firstOrNull { it.addr == "t5" }?.attention == TermAttention.DONE } }
+            withTimeout(5_000) { while (synchronized(ws) { ws.none { it.t == "sub.patch" && "t5" in it.body } }) kotlinx.coroutines.delay(50) }
+            releaseWs()
 
             // A terminal stream: frames go and come behind type 0x01, as v1's frames to TermStreams.
             val stream = client.terms.open("t3", 52, 30, observe = false)
@@ -107,10 +116,10 @@ class Protocol3CrossTest {
             val client2 = CallClient(
                 connector = OkHttp3Connector(subs), endpoint = endpoint, device = LocalDevice(DeviceKind.PHONE, "cross3"),
                 mediaFactory = { FakeMediaPeer() }, scope = scope,
-                app = AppInfo("gjetr-live-cross", "0"), features = listOf(Feature.WORKSPACE, Feature.SESSION),
+                app = AppInfo("gjetr-live-cross", "0"), features = listOf(Feature.SESSION),
             )
             try {
-                withTimeout(10_000) { client2.state.first { it.link == LinkState.UP && it.workspace != null } }
+                withTimeout(10_000) { client2.state.first { it.link == LinkState.UP } }
                 kotlinx.coroutines.delay(500)
                 println("cross3: alerts after resume ${synchronized(got) { got.toList() }}")
                 assertEquals(listOf("sub.snap", "sub.snap"), synchronized(got) { got.filter { it == "sub.snap" || it == "sub.end" } })

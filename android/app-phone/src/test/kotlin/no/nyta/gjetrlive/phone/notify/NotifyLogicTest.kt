@@ -15,7 +15,6 @@ import no.nyta.gjetrlive.core.TermAttention.IDLE
 import no.nyta.gjetrlive.core.TermAttention.WORKING
 import no.nyta.gjetrlive.core.TermRequest
 import no.nyta.gjetrlive.core.TermStatus
-import no.nyta.gjetrlive.core.WorkspaceView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

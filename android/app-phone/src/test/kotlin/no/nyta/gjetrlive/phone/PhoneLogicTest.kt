@@ -1,6 +1,5 @@
 package no.nyta.gjetrlive.phone
 
-import no.nyta.gjetrlive.core.AgentRow
 import no.nyta.gjetrlive.core.CallPhase
 import no.nyta.gjetrlive.core.CallView
 import no.nyta.gjetrlive.core.ClientState
@@ -12,7 +11,6 @@ import no.nyta.gjetrlive.core.LineSort
 import no.nyta.gjetrlive.core.LineState
 import no.nyta.gjetrlive.core.Term
 import no.nyta.gjetrlive.core.TermAttention
-import no.nyta.gjetrlive.core.WorkspaceView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -25,7 +23,6 @@ class PhoneLogicTest {
 
     private fun term(addr: String, lineId: String?) =
         Term(addr = addr, machine = "m", isAgent = true, cwd = "/", attention = TermAttention.IDLE, turn = 0, pinned = false, lineId = lineId)
-    private fun ws(vararg t: Term) = ClientState(workspace = WorkspaceView(1, emptyList(), emptyList(), t.toList()))
 
     private fun info(addr: String, live: Boolean, movedTo: String? = null) =
         no.nyta.gjetrlive.core.TermInfo3(addr, live, addr, "m", attention = TermAttention.IDLE, lineId = "hc:t5", movedTo = movedTo)
@@ -172,16 +169,6 @@ class PhoneLogicTest {
     @Test fun `a drag from the middle opens the panel it moves toward`() {
         assertEquals(DrawerSide.WORKSPACE, swipeSide(30f))
         assertEquals(DrawerSide.AGENTS, swipeSide(-30f))
-    }
-
-    private fun row(key: String, machine: String?, cos: Boolean = false) =
-        AgentRow(key, key, null, machine, null, null, pinned = false, isCos = cos, addr = null, lineId = null, agent = null, changedAtMs = null)
-
-    @Test fun `the machine filter keeps CoS and that machine's agents`() {
-        val rows = listOf(row("cos", null, cos = true), row("a", "desktop"), row("b", "server"), row("c", null))
-        assertEquals(rows, agentsOn(rows, null))
-        assertEquals(listOf("cos", "a"), agentsOn(rows, "desktop").map { it.key })
-        assertEquals(listOf("cos"), agentsOn(rows, "mac").map { it.key })
     }
 
     @Test fun `only a tab with more than one terminal gets a heading`() {

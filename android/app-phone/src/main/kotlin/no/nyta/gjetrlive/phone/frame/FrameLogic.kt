@@ -3,7 +3,6 @@
 // a panel. Where the panels go and how wide is the layout policy's (FrameLayout.kt).
 package no.nyta.gjetrlive.phone.frame
 
-import no.nyta.gjetrlive.core.AgentRow
 import no.nyta.gjetrlive.core.CallPhase
 import no.nyta.gjetrlive.core.CallView
 import no.nyta.gjetrlive.core.Caption
@@ -42,11 +41,6 @@ fun voiceElsewhere(call: CallView, focused: LineInfo?): Boolean = focused?.id !=
 /** The bar's pill: how many need the user (blocked, errors among them) and how many finished unseen. */
 data class WaitCounts(val blocked: Int, val done: Int) {
     val any: Boolean get() = blocked > 0 || done > 0
-}
-
-fun waitCounts(rows: List<AgentRow>): WaitCounts {
-    val agents = rows.filter { !it.isCos && it.attention != null }
-    return WaitCounts(agents.count { it.attention == TermAttention.BLOCKED }, agents.count { it.attention == TermAttention.DONE })
 }
 
 /** A row's state as the chrome draws it (the pages' `state`): error when the agent reported one. */

@@ -4,8 +4,8 @@
 // them off. What is new:
 //
 // - hello carries the token (no auth frame) and the subscriptions the shell's store holds (Subs3).
-// - The workspace is a subscription (sub 1). Until the pages read it themselves (samling step 2, #34) the
-//   link turns its snapshots and patches back into v1's `workspace` and `workspace.patch` for CallClient.
+// - The workspace, the sessions and the alert set are subscriptions the store holds (Subs3) for the pages and
+//   the notifications; CallClient gets none of them.
 // - A request a page would make (term.mark, term.start, term.stop) goes as `req`; its `rep` comes back as
 //   v1's answer to that reqId. Everything else of the store's (sessions, the pages' own requests) goes to
 //   Subs3 and never through CallClient.
@@ -93,7 +93,6 @@ class Link3 internal constructor(
     private val subs: Subs3,
 ) : HostLink {
     companion object {
-        const val WORKSPACE_SUB = 1
         /**
          * Requests a page makes that CallClient still makes (#34 moves them), and the v1 answer each waits
          * for: they go as `req`, and the `rep` comes back as that answer (`ack` when none is named).
@@ -147,7 +146,6 @@ class Link3 internal constructor(
         val reqId = (obj["reqId"] as? JsonPrimitive)?.contentOrNull
         val ok = when {
             message is ClientMessage.Hello -> hello(message)
-            message is ClientMessage.WorkspaceSync -> put(head("sub", "sub" to JsonPrimitive(WORKSPACE_SUB)), """{"kind":"workspace"}""")
             t in PAGE_REQUESTS && reqId != null -> {
                 asked[reqId] = t
                 put(head("req", "rid" to JsonPrimitive(reqId)), JsonObject(obj - "v" - "reqId").toString())
@@ -266,16 +264,8 @@ class Link3 internal constructor(
                 welcomed = true
                 v1("welcome", JsonObject(body - "caps"), "protocol" to JsonPrimitive(PROTOCOL), "features" to JsonArray(granted.map(::JsonPrimitive)))
                     ?.let { channel.trySend(it) }
-                if ("workspace" in granted) put(head("sub", "sub" to JsonPrimitive(WORKSPACE_SUB)), """{"kind":"workspace"}""")
             }
-            "sub.snap", "sub.patch" -> {
-                if (m.sub == WORKSPACE_SUB) {
-                    val rev = m.rev ?: return
-                    val t = if (m.t == "sub.snap") "workspace" else "workspace.patch"
-                    v1(t, bodyOf(m), "rev" to JsonPrimitive(rev))?.let { channel.trySend(it) }
-                } else subs.onControl(m, port)
-            }
-            "sub.end" -> if (m.sub != WORKSPACE_SUB) subs.onControl(m, port)
+            "sub.snap", "sub.patch", "sub.end" -> subs.onControl(m, port)
             "rep" -> {
                 val rid = m.rid ?: return
                 val t = asked.remove(rid) ?: return void(subs.onControl(m, port))

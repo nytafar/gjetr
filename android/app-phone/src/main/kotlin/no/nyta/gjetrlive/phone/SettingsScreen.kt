@@ -60,7 +60,6 @@ import no.nyta.gjetrlive.core.HostMessage
 import no.nyta.gjetrlive.core.LineOrder
 import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.RequestException
-import no.nyta.gjetrlive.core.WorkspaceTrees
 
 private fun isAssistant(context: Context): Boolean =
     context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true

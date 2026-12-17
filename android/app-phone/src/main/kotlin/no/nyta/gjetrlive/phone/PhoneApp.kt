@@ -176,8 +176,9 @@ class PhoneGraph(private val app: Application) {
         mediaFactory = { WebRtcMediaPeer(app, ownsAudio = false) }, // Telecom owns audio on the phone
         scope = scope,
         app = AppInfo("gjetr-live-android", BuildConfig.VERSION_NAME),
-        features = listOf(Feature.WORKSPACE, Feature.TERM, Feature.SESSION, Feature.UI, Feature.PARK, Feature.SESSION_MARKDOWN, Feature.USAGE),
+        features = listOf(Feature.TERM, Feature.SESSION, Feature.UI, Feature.PARK, Feature.SESSION_MARKDOWN, Feature.USAGE),
         usage = usageShelf(app),
+        watchTerm = subs::watchTerm,
     )
 
     /** Shows a notification for every new `attention` (suspends while the client lives); the bell and a mute hold it. */

@@ -1,7 +1,6 @@
 // Small pure pieces of the phone UI, kept out of Compose so they have unit tests.
 package no.nyta.gjetrlive.phone
 
-import no.nyta.gjetrlive.core.AgentRow
 import no.nyta.gjetrlive.core.ClientState
 import no.nyta.gjetrlive.core.HistoryItem
 import no.nyta.gjetrlive.core.HistoryKind
@@ -40,13 +39,6 @@ sealed interface Center {
                 p.size == 3 && p[0] == "term" && (p[1].isNotEmpty() || p[2].isNotEmpty()) -> Terminal(p[1].ifEmpty { null }, p[2].ifEmpty { null })
                 else -> null
             }
-        }
-
-        /** Where a row of the agent drawer leads. */
-        fun of(row: AgentRow): Center? = when {
-            row.isCos && row.lineId != null -> Cos(row.lineId!!)
-            row.addr != null || row.lineId != null -> Terminal(row.addr, row.lineId)
-            else -> null
         }
 
         /** Where a line leads (a notification, the assistant): CoS's log, else its terminal if the workspace knows it. */
@@ -184,10 +176,6 @@ fun edgeSideAt(x: Float, width: Float, zone: Float): DrawerSide? = when {
 
 /** The panel a sideways drag from the middle opens: rightward the workspace, leftward the agents. */
 fun swipeSide(dx: Float): DrawerSide = if (dx > 0) DrawerSide.WORKSPACE else DrawerSide.AGENTS
-
-/** The agent panel under the machine filter: CoS always, the rest only on [machine] when one is picked. */
-fun agentsOn(rows: List<AgentRow>, machine: String?): List<AgentRow> =
-    if (machine == null) rows else rows.filter { it.isCos || it.machine == machine }
 
 /** A tab gets its own heading only when it holds more than one terminal; a lone one sits under the space. */
 fun tabHeading(terms: Int): Boolean = terms > 1
