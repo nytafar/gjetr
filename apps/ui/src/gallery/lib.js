@@ -126,7 +126,7 @@ function applyLab() {
 }
 
 /** The themes the bar offers: id, name, and the modes each has. From packages/theme, at build time. */
-export const SKINS = THEMES.map((t) => [t.id, t.name, [t.dark ? 'dark' : '', t.light ? 'light' : ''].filter(Boolean)]);
+export const SKINS = [...THEMES.map((t) => [t.id, t.name, [t.dark ? 'dark' : '', t.light ? 'light' : ''].filter(Boolean)]), ...(globalThis.__gjHostTheme ? [[globalThis.__gjHostTheme.id, globalThis.__gjHostTheme.name, globalThis.__gjHostTheme.modes]] : [])];
 
 /** The theme's choices in one line, for the folded bar. */
 const themeSummary = () =>
