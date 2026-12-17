@@ -145,10 +145,12 @@ export function derive(theme: ThemeSource, mode: Mode, oledSwitch = false): Deri
 	by('term-selection', colors.selection);
 
 	// The floors. A role is lifted by lightness alone, on the surfaces it is drawn on; the terminal's own
-	// colours on the terminal's ground.
+	// colours on the terminal's ground, unless the theme set them by hand.
 	const moved: Moved[] = [];
 	const page = [colors.surface, colors['surface-raised']];
 	for (const [role, floor] of Object.entries(FLOORS) as [ColorRole, number][]) {
+		// A terminal colour the theme set itself is the theme's: a known scheme draws as its author made it.
+		if (role.startsWith('term-') && src.roles?.[role]) continue;
 		const on = role.startsWith('term-') ? [colors['term-bg']] : page;
 		const to = lift(colors[role], on, floor);
 		if (to !== colors[role].toLowerCase()) moved.push({ role, from: colors[role], to, floor });
