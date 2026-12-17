@@ -64,6 +64,16 @@ class Protocol3FixturesTest {
             if (f["opens"]!!.jsonPrimitive.content != "shell") continue
             val c = whole(m.jsonObject["parts"]!!.jsonArray)
             when {
+                c.t == "term.info" -> {
+                    val info = Protocol3.termInfo(c)
+                    assertEquals(name, "t7", info.addr)
+                    if (name == "host.term.info.agent") {
+                        assertEquals(SessionAgent.CLAUDE_CODE, info.session)
+                        assertEquals("hc:t7", info.lineId)
+                        assertTrue(info.isAgent && info.error)
+                    }
+                    opened++
+                }
                 c.t == "sub.snap" -> {
                     val a = Protocol3.alerts(c)
                     assertTrue(name, a.alerts.all { it.usable })

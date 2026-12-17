@@ -290,7 +290,8 @@ class Link3 internal constructor(
                 answer?.let { channel.trySend(it) }
             }
             "ping" -> put(head("pong"), m.body.takeIf { it.isNotEmpty() }?.decodeToString())
-            "pong", "term.info" -> Unit
+            "term.info" -> subs.onControl(m, port)
+            "pong" -> Unit
             else -> v1(m.t, bodyOf(m))?.let { channel.trySend(it) }
         }
     }

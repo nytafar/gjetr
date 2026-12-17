@@ -134,4 +134,26 @@ class Subs3Test {
         subs.clear()
         assertTrue(subs.held.isEmpty())
     }
+
+    @Test
+    fun `a watched terminal's facts go to its listeners, last first, and the watch is sent again on a new link`() {
+        val subs = Subs3(TestScope())
+        subs.up()
+        val got = mutableListOf<String>()
+        val release = subs.watchTerm("t7") { got += "${it.name}:${it.attention}" }
+        assertEquals("term.watch" to """{"addr":"t7","on":true}""", sent.single().let { (it.first["t"] as JsonPrimitive).content to it.second })
+        val info = """{"addr":"t7","live":true,"name":"fix","machine":"box","attention":"working","isAgent":true,"session":"codex"}"""
+        subs.onControl(Transport3.Control(0, JsonObject(mapOf("t" to JsonPrimitive("term.info"))), info.encodeToByteArray()), port)
+        val later = mutableListOf<String>()
+        subs.watchTerm("t7") { later += it.name }
+        assertEquals(listOf("fix:WORKING"), got)
+        assertEquals(listOf("fix"), later)
+        assertEquals("one watch for both", 1, sent.size)
+        sent.clear()
+        subs.detach(port)
+        subs.up()
+        assertEquals("again on the new link", listOf("""{"addr":"t7","on":true}"""), sent.map { it.second })
+        release()
+        assertEquals("still one listener: no off", 1, sent.size)
+    }
 }

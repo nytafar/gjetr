@@ -117,6 +117,12 @@ interface WorkspaceCopy {
  */
 const RID = '~p:';
 
+/** A folder's last part, as the phone names a terminal without a name or title. */
+function folderName(cwd: string | undefined): string {
+	const f = (cwd ?? '').replace(/\/+$/, '');
+	return f.slice(f.lastIndexOf('/') + 1).trim();
+}
+
 const CLOSE_FOR: Record<string, number> = { replaced: CLOSE.replaced, 'shutting-down': CLOSE.shuttingDown, 'no-common-protocol': CLOSE.protocolError };
 
 export function serveLink3(link: ServerLink3, d: Link3Deps): void {
@@ -245,12 +251,18 @@ export function serveLink3(link: ServerLink3, d: Link3Deps): void {
 			const info = {
 				addr,
 				live: t !== null,
-				name: (k?.name || k?.title || addr).slice(0, 300),
+				name: (k?.name || k?.title || folderName(k?.cwd) || addr).slice(0, 300),
 				machine: k?.machine ?? '',
 				...(k?.where ? { where: k.where.slice(0, 300) } : {}),
 				...(k?.agent ? { agent: k.agent } : {}),
 				attention: t?.attention ?? 'idle',
 				...(k?.size && k.size.cols > 0 && k.size.rows > 0 ? { cols: k.size.cols, rows: k.size.rows } : {}),
+				...(k ? { isAgent: k.isAgent } : {}),
+				...(k?.session ? { session: k.session } : {}),
+				...(k?.sessionWhy ? { sessionWhy: k.sessionWhy.slice(0, 300) } : {}),
+				...(k?.lineId ? { lineId: k.lineId } : {}),
+				...(k?.cwd ? { cwd: k.cwd.slice(0, 1000) } : {}),
+				...(t?.status?.state === 'error' ? { error: true as const } : {}),
 			};
 			const json = JSON.stringify(info);
 			if (json === w.json) continue;

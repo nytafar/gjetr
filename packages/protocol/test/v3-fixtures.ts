@@ -270,6 +270,15 @@ export function buildV3Fixtures(v1: (name: string) => Record<string, unknown>) {
 		valid[`client.${n}`] = { dir: 'client', opens: 'shell', header: { t: String(m.t) }, body: strip(m) };
 	}
 	valid['host.term.info'] = { dir: 'host', opens: 'shell', header: { t: 'term.info' }, body: { addr: 't7', live: true, name: 'parser fix', machine: 'box', where: 'demo / work', agent: 'claude', attention: 'working', cols: 120, rows: 40 } };
+	valid['host.term.info.agent'] = {
+		dir: 'host',
+		opens: 'shell',
+		header: { t: 'term.info' },
+		body: {
+			addr: 't7', live: true, name: 'parser fix', machine: 'box', where: 'demo / work', agent: 'claude-code', attention: 'blocked', cols: 120, rows: 40,
+			isAgent: true, session: 'claude-code', lineId: 'hc:t7', cwd: '/home/user/demo', error: true,
+		},
+	};
 	valid['client.term.watch'] = { dir: 'client', opens: 'shell', header: { t: 'term.watch' }, body: { addr: 't7', on: true } };
 
 	// ---- invalid ----

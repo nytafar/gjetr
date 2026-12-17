@@ -185,6 +185,30 @@ data class AlertMachine(val name: String, val state: String)
 @Serializable
 data class AlertSummary(val needs: Int, val done: Int, val working: Int, val machines: List<AlertMachine> = emptyList())
 
+/**
+ * The native frame's facts about one terminal (`term.info`, design 11 section 8): the top bar's name and
+ * place, its look, whether the session view is offered, the line, and the remote grid. Sent for each
+ * terminal the client watches (`term.watch`), and again when one changes.
+ */
+@Serializable
+data class TermInfo3(
+    val addr: String,
+    val live: Boolean,
+    val name: String,
+    val machine: String,
+    val where: String? = null,
+    val agent: String? = null,
+    val attention: TermAttention,
+    val cols: Int? = null,
+    val rows: Int? = null,
+    val isAgent: Boolean = false,
+    val session: SessionAgent? = null,
+    val sessionWhy: String? = null,
+    val lineId: String? = null,
+    val cwd: String? = null,
+    val error: Boolean = false,
+)
+
 @Serializable
 data class AlertsBody(val alerts: List<Alert3>, val summary: AlertSummary)
 
@@ -196,6 +220,8 @@ object Protocol3 {
     const val WHAT_WORKSPACE = """{"kind":"workspace"}"""
 
     fun body(m: Transport3.Control): JsonElement? = if (m.body.isEmpty()) null else Protocol.json.parseToJsonElement(m.body.decodeToString())
+
+    fun termInfo(m: Transport3.Control): TermInfo3 = Protocol.json.decodeFromString(TermInfo3.serializer(), m.body.decodeToString())
 
     fun alerts(m: Transport3.Control): AlertsBody = Protocol.json.decodeFromString(AlertsBody.serializer(), m.body.decodeToString())
 

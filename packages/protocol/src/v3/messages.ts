@@ -136,6 +136,16 @@ export const TermInfo = z.object({
 	attention: v1.Attention,
 	cols: z.number().int().positive().optional(),
 	rows: z.number().int().positive().optional(),
+	/** An agent (hc reported a status or knows it), not a plain shell. */
+	isAgent: z.boolean().optional(),
+	/** The session view is offered for it (design 05, 4.5), and why not when the agent is known. */
+	session: z.enum(['claude-code', 'codex']).optional(),
+	sessionWhy: z.string().max(300).optional(),
+	/** The line it can be called on. */
+	lineId: z.string().min(1).max(200).optional(),
+	cwd: z.string().max(1000).optional(),
+	/** The agent reported an error (its attention is then blocked). */
+	error: z.literal(true).optional(),
 });
 export const TermWatch = z.object({ addr: z.string().min(1).max(200), on: z.boolean() });
 

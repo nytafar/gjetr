@@ -17,6 +17,7 @@ import {
 	encodeTerm,
 	Parts,
 	SUBPROTOCOL_3,
+	TermInfo,
 	WelcomeBody,
 	WorkspacePatchBody,
 	WorkspaceSnap,
@@ -200,7 +201,8 @@ describe('protocol 3 on the host', () => {
 		expect([echoed.streamId, echoed.termKind]).toEqual([1, 0]);
 		c.send({ t: 'term.watch' }, { addr: 't3', on: true });
 		const info = await c.find((g) => g.header.t === 'term.info');
-		expect(info.body).toMatchObject({ addr: 't3', live: true, cols: expect.any(Number), rows: expect.any(Number) });
+		expect(info.body).toMatchObject({ addr: 't3', live: true, cols: expect.any(Number), rows: expect.any(Number), isAgent: expect.any(Boolean), cwd: expect.any(String) });
+		expect(TermInfo.safeParse(info.body).success).toBe(true);
 		// A shell's reqId in the pages' namespace is refused, not taken for a page's request.
 		c.send({ t: 'term.attach' }, { reqId: '~p:x', addr: 't3', cols: 52, rows: 30, observe: false });
 		expect((await c.find((g) => g.header.t === 'error')).body).toMatchObject({ code: 'bad-message' });

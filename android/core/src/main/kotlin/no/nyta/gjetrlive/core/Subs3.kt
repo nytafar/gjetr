@@ -68,6 +68,12 @@ class Subs3(private val scope: CoroutineScope) {
     private val bySub = HashMap<Int, Entry>()
     private val pending = HashMap<String, CompletableDeferred<Rep>>()
     private var nextSub = FIRST_SUB
+    /** The terminals watched (`term.watch`): their listeners and the last facts. */
+    private class Watch {
+        val listeners = LinkedHashSet<(TermInfo3) -> Unit>()
+        var last: TermInfo3? = null
+    }
+    private val watches = HashMap<String, Watch>()
     private var nextRid = 0
     private var port: Port? = null
 
@@ -109,6 +115,30 @@ class Subs3(private val scope: CoroutineScope) {
 
     private var idleCount = 0L
 
+    /**
+     * Follows the facts of the terminal at [addr] (`term.watch`): the last ones held go to [l] first. Returns
+     * the release; the watch ends with its last listener. Watches are sent again on each new link.
+     */
+    fun watchTerm(addr: String, l: (TermInfo3) -> Unit): () -> Unit {
+        synchronized(lock) {
+            val w = watches.getOrPut(addr) { Watch().also { port?.send(watchHeader(), watchBody(addr, true)) } }
+            w.listeners += l
+            w.last?.let(l)
+        }
+        return {
+            synchronized(lock) {
+                val w = watches[addr]
+                if (w != null && w.listeners.remove(l) && w.listeners.isEmpty()) {
+                    watches.remove(addr)
+                    port?.send(watchHeader(), watchBody(addr, false))
+                }
+            }
+        }
+    }
+
+    private fun watchHeader() = JsonObject(mapOf("t" to JsonPrimitive("term.watch")))
+    private fun watchBody(addr: String, on: Boolean) = JsonObject(mapOf("addr" to JsonPrimitive(addr), "on" to JsonPrimitive(on))).toString()
+
     /** Ends [e] here and on the host. Under [lock]. */
     private fun drop(e: Entry) {
         e.release?.cancel()
@@ -122,6 +152,7 @@ class Subs3(private val scope: CoroutineScope) {
         byWhat.values.forEach { it.release?.cancel() }
         byWhat.clear()
         bySub.clear()
+        watches.values.forEach { it.last = null }
     }
 
     /** The subscriptions held now, by what (for tests and the app's diagnostics). */
@@ -168,7 +199,11 @@ class Subs3(private val scope: CoroutineScope) {
             }
             JsonObject(m)
         }
-        hello(held).also { if (it) port = p }
+        hello(held).also {
+            if (!it) return@also
+            port = p
+            for (addr in watches.keys) p.send(watchHeader(), watchBody(addr, true))
+        }
     }
 
     /** [p]'s link is gone: the store stays; requests in flight fail. A later link's port is left alone. */
@@ -190,6 +225,15 @@ class Subs3(private val scope: CoroutineScope) {
     fun onControl(m: Transport3.Control, from: Port? = null): Boolean {
         if (from != null && synchronized(lock) { port !== from }) return true
         when (m.t) {
+            "term.info" -> {
+                val info = runCatching { Protocol3.termInfo(m) }.getOrNull() ?: return true
+                synchronized(lock) {
+                    val w = watches[info.addr] ?: return true
+                    w.last = info
+                    w.listeners.toList().forEach { it(info) }
+                }
+                return true
+            }
             "rep" -> {
                 val rid = m.rid ?: return false
                 val answer = synchronized(lock) { pending.remove(rid) } ?: return false
