@@ -19,6 +19,7 @@ import type { PromptBoxStyle } from '@plugin/native/composerLook';
 import { transcript } from './fixture';
 import { BridgeClient, type BridgePort } from './bridge';
 import { DraftKeeper } from './draft';
+import { hostVoiceService } from './hostVoice';
 import { HostQueue, LiveSenders, LiveSession, liveModels, SessionRequests } from './live';
 import { renderMarkdownFragment } from './obsidian-shim';
 
@@ -163,8 +164,17 @@ async function startLive(port: BridgePort): Promise<void> {
 		};
 		bridge.post({ v: 1, t: 'markdown', sessionKey, reference });
 	};
+	// Dictation (design 12): Claude Code through the host, looked for again when the link comes back.
+	const voice = hostVoiceService({ store: app, request: (body, timeoutMs) => bridge.request(body, timeoutMs), connected: () => model.connected });
+	let wasConnected = model.connected;
+	model.on(() => {
+		if (model.connected === wasConnected) return;
+		wasConnected = model.connected;
+		voice.changed();
+	});
 	const surface = new NativePaneSurface({
 		...phone,
+		voice: () => voice,
 		identity: { paneId: addr, mode: 'control', endpointId: 'host' },
 		app: { ...app, openMarkdownFile } as App,
 		models,

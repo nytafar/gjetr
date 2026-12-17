@@ -131,14 +131,14 @@ export class BridgeClient {
 		this.port.postMessage(JSON.stringify(message));
 	}
 
-	/** Sends a request and waits for its reply; rejects with a {@link BridgeError}. */
-	request(body: RequestBody): Promise<Reply> {
+	/** Sends a request and waits for its reply (`timeoutMs`, for one that takes long); rejects with a {@link BridgeError}. */
+	request(body: RequestBody, timeoutMs = this.timeoutMs): Promise<Reply> {
 		const id = `w${this.page}-${++this.next}`;
 		return new Promise((resolve, reject) => {
 			const timer = setTimeout(() => {
 				this.pending.delete(id);
 				reject(new BridgeError('timeout', 'The app did not answer.'));
-			}, this.timeoutMs);
+			}, timeoutMs);
 			this.pending.set(id, {
 				resolve: (reply) => (reply.ok ? resolve(reply) : reject(new BridgeError(reply.code, reply.message))),
 				reject,
