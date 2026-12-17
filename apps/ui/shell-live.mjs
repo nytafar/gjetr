@@ -245,7 +245,7 @@ const CASES = [
 		page: 'settings',
 		prefs: () => ({ ...fixture('app.prefs'), resolved: 'natt', theme: 'natt', scale: 100 }),
 		async run(t) {
-			await t.until('the page', '/Appearance/.test(document.body.textContent) && /Preview/.test(document.body.textContent)');
+			await t.until('the page', '/Appearance/.test(document.body.textContent) && /Calls/.test(document.body.textContent)');
 			await t.until('the notifications (F3b)', '/What is sent/.test(document.body.textContent) && /Stay connected in the background/.test(document.body.textContent)');
 			await t.until('the version', '/0\\.3\\.0-alpha\\.8/.test(document.body.textContent)');
 			await t.until('Codex opens in the terminal', 'document.querySelector("[data-set=viewCodex][data-value=terminal]").getAttribute("aria-pressed") === "true"');
@@ -293,6 +293,18 @@ const CASES = [
 			await t.posted('the gesture calls CoS', (m) => m.t === 'set' && m.name === 'assist' && m.value === 'callCos');
 			await t.click('[data-go=assistant]');
 			await t.posted('Android’s choice of assistant', (m) => m.t === 'go' && m.to === 'assistant');
+		},
+	},
+	{
+		name: 'settings-calls-unknown',
+		page: 'settings',
+		prefs: () => ({ ...fixture('app.prefs'), resolved: 'natt', theme: 'natt', scale: 100, requireTap: null, parkAfter: null }),
+		async run(t) {
+			await t.click('[data-section=calls]');
+			await t.until('the host has not said: the switch is off and disabled, and no park choice', 'document.querySelector("[data-switch=requireTap]").disabled && /has not said/.test(document.body.textContent) && !document.querySelector("[data-set=parkAfter]")');
+			await t.eval('document.querySelector("[data-switch=requireTap] i").click()');
+			await sleep(300);
+			if ((await t.eval('window.__posted')).some((m) => m.t === 'req')) throw new Error('a disabled switch asked the host');
 		},
 	},
 	{

@@ -532,7 +532,8 @@ export function settingsPage(stage) {
 	});
 	stage.addEventListener('click', (e) => {
 		const t = e.target.closest('[data-set], [data-switch], [data-step], [data-stream-use], [data-hook]');
-		if (!t) return;
+		// A tap on a disabled control's inside still bubbles here (the host's settings while it has not said).
+		if (!t || t.disabled) return;
 		if (t.dataset.streamUse !== undefined) return useStream();
 		if (t.dataset.hook) return void installHook(t.dataset.hook);
 		if (t.dataset.switch === 'requireTap') return setHost({ requireTap: app().requireTap !== true });
