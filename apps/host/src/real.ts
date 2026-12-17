@@ -27,6 +27,7 @@ import { LocalTranscriptSource } from '@gjetr-live/plugin/transcripts-node';
 import { cosHcWrapper, fileSettings } from './session/settings.ts';
 import { usageFeatures } from '@gjetr-live/usage';
 import { hostUsage } from './usage/hostUsage.ts';
+import { dictationFolder, hostDictation, type Dictations } from './voice/dictation.ts';
 
 type Log = (level: 'info' | 'warn' | 'error', msg: string) => void;
 
@@ -44,6 +45,8 @@ export interface Composition {
 	appServer(): AppServer | null;
 	/** The first line of the last answer in a terminal's session (protocol 3's done alerts, `last`). */
 	answerLine?(addr: string): Promise<string | null>;
+	/** Dictation through Claude Code in hc (design 12), when hc runs here. */
+	dictation?: Dictations;
 }
 
 export async function realComposition(cfg: HostConfig, log: Log = (l, m) => console.error(`[${l}] ${m}`)): Promise<Composition> {
@@ -122,12 +125,18 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 	let herdr: (Features & { close(): void }) | null = null;
 	let session: ReturnType<typeof createSessionService> | null = null;
 	let provider: ((line: LineInfo) => LiveProvider | undefined) | undefined;
+	let dictation: Dictations | undefined;
 	const fused = new Map<string, CodexFusedProvider>();
 	if (withHc) {
 		const h = startHerdr({ spawn: spawnHc, clock: systemClock, log });
 		hub = h;
 		targets = combineTargets(cos, hcSessionTargets({ hc: realHcCli(), state: h.state, clock: systemClock, machine: hostName(), log, handoff: loadPrompt('session-handoff.md'), vars }));
 		const request = <T>(method: string, params?: Record<string, unknown>, opts?: { timeoutMs?: number }) => h.hc.request<T>(method, params, opts);
+		dictation = hostDictation({
+			// Claude dictates in a folder it trusts already: where a Claude agent runs now, the newest first.
+			host: () => ({ id: hostName(), cwd: dictationFolder(h.state.terminals()), request: (method, params) => h.hc.request(method, (params ?? {}) as Record<string, unknown>) }),
+			log,
+		});
 		const connectCodex = (sock: string) =>
 			connectAppServer(() => unixSocketChannel(sock), { client: { name: 'gjetr-live', title: 'Gjetr', version: '0.1.0' }, clock: systemClock, unhandled: 'leave' });
 		const managed = new ManagedCodex({ request, connect: connectCodex, newId: () => randomUUID(), now: () => Date.now() });
@@ -205,6 +214,7 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 		parkAfterMs: () => settings.get().parkAfterSec * 1000,
 		appServer: () => current,
 		...(session ? { answerLine: (addr: string) => session!.engine.answerLine(addr) } : {}),
+		...(dictation ? { dictation } : {}),
 		async close() {
 			stopped = true;
 			for (const p of fused.values()) p.close();

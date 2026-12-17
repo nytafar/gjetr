@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest';
+import { VoiceError, type BackendTake, type TakeContext, type VoiceBackend, type DictationHost } from '@gjetr-live/plugin/voice';
+import { dictationFolder, hostDictation, pcmSamples } from '../src/voice/dictation.ts';
+
+/** A backend that records what it is fed, and answers a finish with what it was told. */
+function fakeBackend(finish: () => Promise<string> = async () => 'hello') {
+	const takes: Array<{ context: TakeContext; fed: number[]; cancelled: boolean }> = [];
+	const backend: VoiceBackend = {
+		id: 'claude-voice',
+		label: 'fake',
+		audio: 'pcm-stream',
+		delivers: 'composer',
+		livePcm: true,
+		unavailable: () => null,
+		start(context): BackendTake {
+			const t = { context, fed: [] as number[], cancelled: false };
+			takes.push(t);
+			context.report.readiness('warming');
+			return {
+				pcm: (samples, rate) => {
+					expect(rate).toBe(16_000);
+					t.fed.push(...samples);
+				},
+				finish: async () => ({ kind: 'text', text: await finish() }),
+				cancel: () => (t.cancelled = true),
+			};
+		},
+	};
+	return { backend, takes };
+}
+
+const host: DictationHost = { id: 'rig', cwd: '/work', request: async () => ({}) as never };
+const s16 = (...v: number[]) => {
+	const b = Buffer.alloc(v.length * 2);
+	v.forEach((x, i) => b.writeInt16LE(x, i * 2));
+	return b.toString('base64');
+};
+
+describe('host dictation', () => {
+	it('turns s16le into samples that come back to the same integers', () => {
+		const f = pcmSamples(s16(0, 1, -1, 32767, -32768, 1234));
+		const back = Array.from(f, (v) => (v < 0 ? Math.round(v * 0x8000) : Math.round(v * 0x7fff)));
+		expect(back).toEqual([0, 1, -1, 32767, -32768, 1234]);
+	});
+
+	it('runs a take: start, audio in order (a late piece waits for the one before), finish', async () => {
+		const { backend, takes } = fakeBackend();
+		const d = hostDictation({ host: () => host, backend, lacks: async () => null });
+		const link = {};
+		expect(await d.answer(link, { t: 'voice.take.start', take: 'a', language: 'nb' })).toEqual({ body: { readiness: 'warming' } });
+		expect(takes[0]!.context.profile.language).toBe('nb');
+		await d.answer(link, { t: 'voice.take.audio', take: 'a', seq: 1, pcm: s16(200) });
+		expect(takes[0]!.fed).toHaveLength(0);
+		await d.answer(link, { t: 'voice.take.audio', take: 'a', seq: 0, pcm: s16(100) });
+		await d.answer(link, { t: 'voice.take.audio', take: 'a', seq: 0, pcm: s16(999) });
+		expect(takes[0]!.fed.map((v) => Math.round(v * 0x7fff))).toEqual([100, 200]);
+		expect(await d.answer(link, { t: 'voice.take.finish', take: 'a' })).toEqual({ body: { text: 'hello' } });
+		expect((await d.answer(link, { t: 'voice.take.finish', take: 'a' })).code).toBe('no-take');
+	});
+
+	it("keeps each link's takes to itself, and cancels them when the link ends", async () => {
+		const { backend, takes } = fakeBackend();
+		const d = hostDictation({ host: () => host, backend, lacks: async () => null });
+		const one = {};
+		const two = {};
+		await d.answer(one, { t: 'voice.take.start', take: 'a', language: '' });
+		expect((await d.answer(two, { t: 'voice.take.audio', take: 'a', seq: 0, pcm: s16(1) })).code).toBe('no-take');
+		d.drop(one);
+		expect(takes[0]!.cancelled).toBe(true);
+		expect((await d.answer(one, { t: 'voice.take.finish', take: 'a' })).code).toBe('no-take');
+	});
+
+	it("says a failed take's message, and whether a retry can help", async () => {
+		const { backend } = fakeBackend(async () => {
+			throw new VoiceError('Claude gave no text back.', true);
+		});
+		const d = hostDictation({ host: () => host, backend, lacks: async () => null });
+		await d.answer({}, { t: 'voice.take.start', take: 'a', language: '' });
+		const link = {};
+		await d.answer(link, { t: 'voice.take.start', take: 'b', language: '' });
+		expect(await d.answer(link, { t: 'voice.take.finish', take: 'b' })).toEqual({ code: 'voice-failed', body: { message: 'Claude gave no text back.', retryable: true } });
+	});
+
+	it('answers whether it can dictate, asking the machine once a minute', async () => {
+		let asked = 0;
+		let now = 0;
+		const d = hostDictation({ host: () => host, backend: fakeBackend().backend, now: () => now, lacks: async () => (asked++, 'no PipeWire') });
+		expect(await d.answer({}, { t: 'voice.state' })).toEqual({ body: { lacks: 'no PipeWire' } });
+		await d.answer({}, { t: 'voice.state' });
+		now = 61_000;
+		await d.answer({}, { t: 'voice.state' });
+		expect(asked).toBe(2);
+		const off = hostDictation({ host: () => null, backend: fakeBackend().backend });
+		expect(await off.answer({}, { t: 'voice.state' })).toEqual({ body: { lacks: 'hc is not running on the host.' } });
+	});
+
+	it("dictates in a live Claude agent's folder here, the one whose status changed last", () => {
+		const t = (address: string, cwd: string, statusMs: number, argv = ['claude'], state = 'live') => ({ address, cwd, statusMs, argv, state, status: null });
+		// hc names Claude `claude-code` once it reports.
+		const reported = { address: 't6', cwd: '/f', statusMs: 7, argv: ['/usr/bin/bash'], state: 'live', status: { state: 'idle', app: 'claude-code' } };
+		expect(dictationFolder([t('t1', '/a', 5), reported])).toBe('/f');
+		expect(dictationFolder([t('t1', '/a', 5), t('t2', '/b', 9), t('t3', '/c', 20, ['bash']), t('t4', '/d', 30, ['claude'], 'finished'), t('mac/t5', '/e', 40)])).toBe('/b');
+		expect(dictationFolder([])).toBe('');
+	});
+});

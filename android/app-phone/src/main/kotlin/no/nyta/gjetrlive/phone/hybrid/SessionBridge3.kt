@@ -161,6 +161,7 @@ class SessionBridge3(
                 BridgeCodec.error(id, "internal", e.message ?: e.javaClass.simpleName)
             }
         }
-        return reply(id, subs.request(body.toString()))
+        // A dictation's finish waits for Claude to write the take out, and may run it once more.
+        return reply(id, subs.request(body.toString(), if (t == "voice.take.finish") 60_000 else 20_000))
     }
 }

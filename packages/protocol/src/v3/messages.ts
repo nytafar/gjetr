@@ -14,7 +14,7 @@ export const PROTOCOL_3 = 3;
 /** The WebSocket subprotocol that selects protocol 3; the host refuses a socket without it (v1 is retired, #37). */
 export const SUBPROTOCOL_3 = 'gjetr-live.3';
 
-export const CAPS = ['calls', 'alerts', 'subs', 'term', 'usage', 'park', 'session-markdown', 'hc-pipe', 'z.deflate-raw'] as const;
+export const CAPS = ['calls', 'alerts', 'subs', 'term', 'usage', 'park', 'session-markdown', 'hc-pipe', 'z.deflate-raw', 'voice'] as const;
 export type Cap = (typeof CAPS)[number];
 
 /** Close codes (the relay's where they mean the same). */
