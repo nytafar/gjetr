@@ -966,9 +966,11 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	}
 
 	/** Turns a load brought in front of `oldest`: paged to, never patched, in protocol 3's base too. */
+	/** The turns a page read brought in front of `oldest` count as sent, and so does the count before them. */
 	function sentInFront3(s: Sess, oldest: string | undefined): void {
 		const all = projected3(s);
 		s.track3.sentAlready(all.slice(0, Math.max(0, all.findIndex((x) => x.id === oldest))));
+		s.track3.earlierAlready(earlierOf(s, 0));
 	}
 
 	function sessionFor(ls: LinkState, reqId: string, key: string): Sess | null {

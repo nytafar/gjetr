@@ -851,8 +851,7 @@ describe('SessionService: Claude transcript', () => {
 		}
 		expect(first.id).toBe('u1');
 		expect(phone.snaps()).toHaveLength(2);
-		// No turn is patched for it; the count of turns before what the host holds goes down as it reads.
-		expect(phone.patches().filter((p) => p.turns?.length)).toEqual([]);
+		expect(phone.patches().filter((p) => p.turns?.length || p.earlier !== undefined)).toEqual([]);
 		// The file grows: a patch on the new rev, no third snapshot.
 
 		file.push(userLine('u301', 'a300', 'question 301'));
