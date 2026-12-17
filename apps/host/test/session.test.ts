@@ -15,6 +15,7 @@ import type { ManagedCodex } from '../src/session/managed.ts';
 import type { TranscriptSource } from '@gjetr-live/plugin/transcripts';
 import { createSessionService, LINGER_MS, resolveTarget, WHY, type SessionAccounts } from '../src/session/service.ts';
 import { shellLine } from '../src/session/view.ts';
+import { pageLink, type DeviceKind } from './pageLink.ts';
 import { applyTurnPatch3, SessionPage3, SessionPatch3, SessionSnap3, type Turn3 } from '@gjetr-live/protocol/v3';
 
 type FeatureBody = FeatureMessage extends infer M ? (M extends unknown ? Omit<M, 'v'> : never) : never;
@@ -137,43 +138,7 @@ async function setup(terms: unknown[], o: { file?: string[]; version?: string; r
 		clock.advance(ms);
 		await micro();
 	};
-	const link = (kind: 'phone' | 'watch' | 'local' | 'mod' | 'cli' = 'phone') => {
-		const inbox: HostMessage[] = [];
-		const fs = svc.join({ device: { id: kind, kind, name: kind }, features: new Set(['workspace', 'term', 'session', 'ui']), send: (b: HostBody) => inbox.push(parseHostMessage(JSON.parse(JSON.stringify(hostMessage(b))))!), sendBinary: () => {} });
-		const send = async (m: FeatureBody) => {
-			fs.message({ v: 1, ...m } as FeatureMessage);
-			await step();
-		};
-		const of = <T extends HostMessage['t']>(t: T) => inbox.filter((m): m is Extract<HostMessage, { t: T }> => m.t === t);
-		/** The session as the client holds it after every snapshot and patch so far; throws on a rev gap. */
-		const held = () => {
-			let rev = -1;
-			const turns = new Map<string, Turn>();
-			let pending: unknown = null;
-			let rows: unknown[] = [];
-			for (const m of inbox) {
-				if (m.t === 'session.snapshot') {
-					rev = m.rev;
-					turns.clear();
-					for (const t of m.turns) turns.set(t.id, t);
-					pending = m.pending;
-					rows = m.rows;
-				} else if (m.t === 'session.patch') {
-					if (m.rev !== rev + 1) throw new Error(`rev gap ${rev} -> ${m.rev}`);
-					rev = m.rev;
-					for (const p of m.turns ?? []) {
-						const id = 'full' in p ? p.full.id : p.id;
-						turns.set(id, applyTurnPatch(turns.get(id), p)!);
-					}
-					for (const id of m.removed ?? []) turns.delete(id);
-					if (m.pending !== undefined) pending = m.pending;
-					if (m.rows) rows = m.rows;
-				}
-			}
-			return { rev, turns: [...turns.values()], pending: pending as { id: string; kind: string; decisions?: string[]; state?: string } | null, rows: rows as Array<{ promptId: string; state: string }> };
-		};
-		return { inbox, send, of, held, fs, close: () => fs.close() };
-	};
+	const link = (kind: DeviceKind = 'phone', name?: string) => pageLink(svc, step, kind, name);
 	return { clock, herdr, svc, server, sent, file, reads, step, link, setTap: (v: boolean) => (requireTap = v) };
 }
 
@@ -189,16 +154,16 @@ describe('SessionService: the account a session runs on (design 10)', () => {
 		const phone = host.link();
 		await phone.send({ t: 'session.open', reqId: 'open', addr: 't3' });
 		await host.step();
-		expect(phone.of('session.snapshot').at(-1)!.info.account).toBe('acc-1');
+		expect(phone.snaps().at(-1)!.info.account).toBe('acc-1');
 		expect(asked.at(-1)).toEqual(['t3', false]);
 		account = 'acc-2';
 		touch();
 		await host.step();
-		expect(phone.of('session.patch').at(-1)!.info?.account).toBe('acc-2');
+		expect(phone.patches().at(-1)!.info?.account).toBe('acc-2');
 		account = undefined;
 		touch();
 		await host.step();
-		const info = phone.of('session.patch').at(-1)!.info!;
+		const info = phone.patches().at(-1)!.info!;
 		expect('account' in info).toBe(false);
 	});
 });
@@ -237,7 +202,7 @@ describe('SessionService: linked Markdown', () => {
 		const phone = host.link();
 		await phone.send({ t: 'session.open', reqId: 'open', addr: 't2' });
 		await host.step();
-		const sessionKey = phone.of('session.snapshot').at(-1)!.sessionKey;
+		const sessionKey = phone.snaps().at(-1)!.sessionKey;
 		host.server.push({ method: 'item/completed', params: {
 			threadId: 'th',
 			turnId: 'tu1',
@@ -278,10 +243,10 @@ describe('SessionService: managed Codex', () => {
 		await t.step();
 		await t.step();
 		let h = phone.held();
-		expect(h.turns.map((x) => x.prompt?.text)).toEqual(['hello']);
-		const key = phone.of('session.snapshot').at(-1)!.sessionKey;
+		expect(h.turns.map((x) => x.prompt)).toEqual(['hello']);
+		const key = phone.snaps().at(-1)!.sessionKey;
 		expect(key).toBe(`codex:${BINDING}:th`);
-		expect(phone.of('session.snapshot').at(-1)!.info).toMatchObject({ agent: 'codex', agentVersion: '0.174.0', mode: { current: { id: 'ask' } } });
+		expect(phone.snaps().at(-1)!.info).toMatchObject({ agent: 'codex', agentVersion: '0.174.0', mode: { current: { id: 'ask' } } });
 
 		t.server.push({ method: 'turn/started', params: { threadId: 'th', turn: { id: 'tu2', status: 'inProgress', items: [], startedAt: 1_700_000_100 } } });
 		t.server.push({ method: 'item/started', params: { threadId: 'th', turnId: 'tu2', item: { type: 'commandExecution', id: 'c1', command: 'npm test', status: 'inProgress' } } });
@@ -335,7 +300,7 @@ describe('SessionService: managed Codex', () => {
 		const phone = t.link('phone');
 		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
 		await t.step();
-		const key = phone.of('session.snapshot').at(-1)!.sessionKey;
+		const key = phone.snaps().at(-1)!.sessionKey;
 		await phone.send({ t: 'session.prompt', reqId: 'p1', sessionKey: key, promptId: 'pr1', text: 'run it', when: 'now' });
 		expect(t.server.calls.find((c) => c.method === 'turn/start')?.params).toMatchObject({ threadId: 'th', clientUserMessageId: 'gjetr:h:pr1', input: [{ type: 'text', text: 'run it' }] });
 		expect(phone.of('ack').map((a) => a.reqId)).toContain('p1');
@@ -360,11 +325,11 @@ describe('SessionService: managed Codex', () => {
 		const phone = t.link('phone');
 		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
 		await t.step();
-		expect(phone.held().turns.map((x) => x.prompt)).toEqual([{ text: 'hello' }, { text: '', images: 2 }, { text: 'and this', images: 1 }]);
+		expect(phone.held().turns.map((x) => [x.prompt, x.promptImages])).toEqual([['hello', undefined], ['', 2], ['and this', 1]]);
 		t.server.push({ method: 'turn/started', params: { threadId: 'th', turn: { id: 'tu4', status: 'inProgress', items: [], startedAt: 1_700_000_300 } } });
 		t.server.push({ method: 'item/started', params: { threadId: 'th', turnId: 'tu4', item: { type: 'userMessage', id: 'u4', content: [image] } } });
 		await t.step();
-		expect(phone.held().turns.at(-1)!.prompt).toEqual({ text: '', images: 1 });
+		expect([phone.held().turns.at(-1)!.prompt, phone.held().turns.at(-1)!.promptImages]).toEqual(['', 1]);
 	});
 
 	it('queues a prompt while a turn runs and starts a turn with it when that one ends, with nobody connected', async () => {
@@ -372,7 +337,7 @@ describe('SessionService: managed Codex', () => {
 		const phone = t.link('phone');
 		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
 		await t.step();
-		const key = phone.of('session.snapshot').at(-1)!.sessionKey;
+		const key = phone.snaps().at(-1)!.sessionKey;
 		t.server.push({ method: 'turn/started', params: { threadId: 'th', turn: { id: 'tu2', status: 'inProgress', items: [], startedAt: 1_700_000_100 } } });
 		await t.step();
 		await phone.send({ t: 'session.prompt', reqId: 'q1', sessionKey: key, promptId: 'pq1', text: 'then this', when: 'queue' });
@@ -393,7 +358,7 @@ describe('SessionService: managed Codex', () => {
 		const phone = before.link('phone');
 		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
 		await before.step();
-		const key = phone.of('session.snapshot').at(-1)!.sessionKey;
+		const key = phone.snaps().at(-1)!.sessionKey;
 		before.server.push({ method: 'turn/started', params: { threadId: 'th', turn: { id: 'tu2', status: 'inProgress', items: [], startedAt: 1_700_000_100 } } });
 		await before.step();
 		await phone.send({ t: 'session.prompt', reqId: 'q1', sessionKey: key, promptId: 'pq1', text: 'then this', when: 'queue' });
@@ -447,7 +412,7 @@ describe('SessionService: managed Codex', () => {
 			const t = await setup([term('t1', { labels: serverLabels })], { queueDir: mkdtempSync(join(tmpdir(), 'gjetr-queue-')), managed: m.make });
 			const phone = t.link('phone');
 			await phone.send({ t: 'session.open', reqId: 'o1', addr: 't1' });
-			const draft = phone.of('session.snapshot').at(-1)!;
+			const draft = phone.snaps().at(-1)!;
 			expect(draft).toMatchObject({ sessionKey: `codex:${fresh}:new`, addr: 't1', turns: [] });
 			await phone.send({ t: 'session.prompt', reqId: 'p1', sessionKey: draft.sessionKey, promptId: 'pr1', text: 'build it', when: 'now' });
 			await t.step();
@@ -464,14 +429,14 @@ describe('SessionService: managed Codex', () => {
 
 		it('the link follows it: the thread replaces the draft, the TUI carries it, and the first prompt lands', async () => {
 			const { t, phone, key } = await started();
-			const moved = phone.of('session.snapshot').find((s) => s.replaces === `codex:${fresh}:new`);
+			const moved = phone.snaps().find((s) => s.replaces === `codex:${fresh}:new`);
 			expect(moved).toMatchObject({ sessionKey: key });
 			// The phone follows the line to the TUI and opens it there: the same session.
 			await phone.send({ t: 'session.open', reqId: 'o2', addr: 't2' });
-			expect(phone.of('session.snapshot').at(-1)).toMatchObject({ reqId: 'o2', sessionKey: key, addr: 't2' });
+			expect(phone.snaps().at(-1)).toMatchObject({ sessionKey: key, addr: 't2' });
 			await t.step();
 			let h = phone.held();
-			expect(h.turns.map((x) => [x.prompt?.text, x.items.map((i) => i.t)])).toEqual([['build it', ['text']]]);
+			expect(h.turns.map((x) => [x.prompt, x.entries.map((i) => i.kind)])).toEqual([['build it', ['text']]]);
 			// The first prompt's row leaves `sending`: it landed in the turn, so it is gone.
 			expect(h.rows).toEqual([]);
 
@@ -502,7 +467,7 @@ describe('SessionService: managed Codex', () => {
 
 		it('a row already sent when hc\'s label comes moves along and lands', async () => {
 			const { t, phone, key } = await started(true);
-			expect(phone.of('session.snapshot').find((s) => s.replaces === `codex:${fresh}:new`)).toMatchObject({ sessionKey: key });
+			expect(phone.snaps().find((s) => s.replaces === `codex:${fresh}:new`)).toMatchObject({ sessionKey: key });
 			await t.step();
 			expect(phone.held().rows).toEqual([]);
 		});
@@ -515,7 +480,7 @@ describe('SessionService: Codex 0.174 decisions (recorded)', () => {
 		const phone = t.link('phone');
 		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
 		await t.step();
-		return { t, phone, key: phone.of('session.snapshot').at(-1)!.sessionKey };
+		return { t, phone, key: phone.snaps().at(-1)!.sessionKey };
 	}
 
 	it('shows Allow always with the rule it adds, and voice approves with it in Codex\'s tagged shape', async () => {
@@ -717,8 +682,8 @@ describe('SessionService: Claude transcript', () => {
 		const phone = t.link('phone');
 		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
 		await t.step();
-		expect(phone.held().turns.map((x) => x.prompt?.text)).toEqual(['first question']);
-		const key = phone.of('session.snapshot').at(-1)!.sessionKey;
+		expect(phone.held().turns.map((x) => x.prompt)).toEqual(['first question']);
+		const key = phone.snaps().at(-1)!.sessionKey;
 		expect(key).toBe('claude:cs1');
 
 		await phone.send({ t: 'session.prompt', reqId: 'p1', sessionKey: key, promptId: 'pr1', text: 'second  question', when: 'now' });
@@ -732,7 +697,7 @@ describe('SessionService: Claude transcript', () => {
 		await t.step();
 		await t.step();
 		const h = phone.held();
-		expect(h.turns.map((x) => x.prompt?.text)).toEqual(['first question', 'second question']);
+		expect(h.turns.map((x) => x.prompt)).toEqual(['first question', 'second question']);
 		expect(h.rows).toEqual([]);
 	});
 
@@ -743,19 +708,18 @@ describe('SessionService: Claude transcript', () => {
 		const t = await setup([claudeTerm(42, 42)], { file, readMs: 3000 });
 		const phone = t.link('phone');
 		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
-		expect(phone.of('session.snapshot')).toEqual([]);
+		expect(phone.snaps()).toEqual([]);
 		for (let i = 0; i < 35; i++) await t.step();
-		const snaps = phone.of('session.snapshot');
+		const snaps = phone.snaps();
 		expect(snaps).toHaveLength(1);
-		expect(snaps[0]!.reqId).toBe('o1');
-		expect(snaps[0]!.turns.map((x) => x.prompt?.text)).toEqual(['first question']);
+		expect(snaps[0]!.turns.map((x) => x.prompt)).toEqual(['first question']);
 		// Closed while it still reads: no snapshot comes after.
 		const u = await setup([claudeTerm(42, 42)], { file, readMs: 3000 });
 		const p = u.link('phone');
 		await p.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
 		await p.send({ t: 'session.close', sessionKey: 'claude:cs1' });
 		for (let i = 0; i < 20; i++) await u.step();
-		expect(p.of('session.snapshot')).toEqual([]);
+		expect(p.snaps()).toEqual([]);
 	});
 
 	// The tail of a long answer begins in the middle of its turn: that turn has a temporary id until the whole
@@ -768,24 +732,24 @@ describe('SessionService: Claude transcript', () => {
 		for (let j = 1; j <= 400; j++) file.push(replyLine(`b${j}`, j > 1 ? `b${j - 1}` : 'u31', `long${j}`, `part ${j} ${pad}`));
 		const t = await setup([claudeTerm(42, 42)], { file, readMs: 300 });
 		const phone = t.link('phone');
-		phone.fs.message({ v: 1, t: 'session.open', reqId: 'o1', addr: 't3' } as FeatureMessage);
-		for (let i = 0; i < 100 && phone.of('session.snapshot').length < 1; i++) await t.step(50);
-		const [tail] = phone.of('session.snapshot');
+		phone.deliver({ t: 'session.open', reqId: 'o1', addr: 't3' });
+		for (let i = 0; i < 100 && phone.snaps().length < 1; i++) await t.step(50);
+		const [tail] = phone.snaps();
 		expect(tail!.earlier).toBe('unknown');
 		expect(tail!.turns).toHaveLength(1);
 		expect(tail!.turns[0]!.id).not.toBe('u31');
-		phone.fs.message({ v: 1, t: 'session.earlier', reqId: 'e1', sessionKey: tail!.sessionKey, before: tail!.turns[0]!.id, turns: 20 } as FeatureMessage);
+		phone.deliver({ t: 'session.earlier', reqId: 'e1', sessionKey: tail!.sessionKey, before: tail!.turns[0]!.id, turns: 20 });
 		for (let i = 0; i < 30; i++) await t.step();
-		const whole = phone.of('session.snapshot')[1]!;
+		const whole = phone.snaps()[1]!;
 		expect(whole.turns.at(-1)!.id).toBe('u31');
 		expect(whole.earlier).toBe(31 - whole.turns.length);
 		expect(whole.earlier).toBeGreaterThan(0);
-		const page = phone.of('session.page')[0]!;
+		const page = phone.pages()[0]!;
 		expect(page).toMatchObject({ reqId: 'e1', turns: [], earlier: whole.earlier });
 		// The next page comes from the snapshot's ids.
-		phone.fs.message({ v: 1, t: 'session.earlier', reqId: 'e2', sessionKey: whole.sessionKey, before: whole.turns[0]!.id, turns: 20 } as FeatureMessage);
+		phone.deliver({ t: 'session.earlier', reqId: 'e2', sessionKey: whole.sessionKey, before: whole.turns[0]!.id, turns: 20 });
 		for (let i = 0; i < 10; i++) await t.step();
-		expect(phone.of('session.page')[1]!.turns.at(-1)!.n).toBe(whole.turns[0]!.n - 1);
+		expect(phone.pages()[1]!.turns.at(-1)!.n).toBe(whole.turns[0]!.n - 1);
 	});
 
 	// Paging past the held page reads the file again from its start. A turn written since the tail last looked
@@ -806,18 +770,18 @@ describe('SessionService: Claude transcript', () => {
 		const phone = t.link('phone');
 		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
 		for (let i = 0; i < 5; i++) await t.step();
-		const opened = phone.of('session.snapshot').at(-1)!;
+		const opened = phone.snaps().at(-1)!;
 		expect(opened.earlier).toBe(280);
 		await phone.send({ t: 'session.earlier', reqId: 'e1', sessionKey: opened.sessionKey, before: opened.turns[0]!.id, turns: 50 });
-		const first = phone.of('session.page')[0]!.turns[0]!;
+		const first = phone.pages()[0]!.turns[0]!;
 		expect(first.n).toBe(231);
 		file.push(userLine('u301', 'a300', 'question 301'), replyLine('a301', 'u301', 'm301', 'answer 301'));
-		const snapshots = phone.of('session.snapshot').length;
+		const snapshots = phone.snaps().length;
 		await phone.send({ t: 'session.earlier', reqId: 'e2', sessionKey: opened.sessionKey, before: first.id, turns: 50 });
 		for (let i = 0; i < 5; i++) await t.step();
-		expect(phone.of('session.page')[1]!.turns.map((x) => x.n)).toEqual(Array.from({ length: 50 }, (_, i) => 181 + i));
-		expect(phone.of('session.snapshot')).toHaveLength(snapshots);
-		expect(phone.held().turns.at(-1)!.prompt?.text).toBe('question 301');
+		expect(phone.pages()[1]!.turns.map((x) => x.n)).toEqual(Array.from({ length: 50 }, (_, i) => 181 + i));
+		expect(phone.snaps()).toHaveLength(snapshots);
+		expect(phone.held().turns.at(-1)!.prompt).toBe('question 301');
 	});
 
 	// Tail first (plan samling 1.5): a long transcript opens on its newest turns in one read near the end,
@@ -831,12 +795,11 @@ describe('SessionService: Claude transcript', () => {
 		// Every read takes a while, as over a connection: the tail is there long before the whole.
 		const t = await setup([claudeTerm(42, 42)], { file, readMs: 300, log: (_l, m) => logs.push(m) });
 		const phone = t.link('phone');
-		phone.fs.message({ v: 1, t: 'session.open', reqId: 'o1', addr: 't3' } as FeatureMessage);
-		for (let i = 0; i < 100 && phone.of('session.snapshot').length < 1; i++) await t.step(50);
-		const [tail] = phone.of('session.snapshot');
-		expect(tail!.reqId).toBe('o1');
+		phone.deliver({ t: 'session.open', reqId: 'o1', addr: 't3' });
+		for (let i = 0; i < 100 && phone.snaps().length < 1; i++) await t.step(50);
+		const [tail] = phone.snaps();
 		expect(tail!.earlier).toBe('unknown');
-		expect(tail!.turns.at(-1)!.prompt?.text).toBe('question 300');
+		expect(tail!.turns.at(-1)!.prompt).toBe('question 300');
 		expect(tail!.turns.length).toBeLessThanOrEqual(20);
 		// Far fewer lines were asked for than the file has.
 		const asked = t.reads.reduce((n, r) => n + r.lines, 0);
@@ -844,20 +807,19 @@ describe('SessionService: Claude transcript', () => {
 
 		// Asking for earlier turns meanwhile waits for the whole read, and is answered from its ids.
 		const before = tail!.turns[0]!.id;
-		phone.fs.message({ v: 1, t: 'session.earlier', reqId: 'e1', sessionKey: tail!.sessionKey, before, turns: 5 } as FeatureMessage);
+		phone.deliver({ t: 'session.earlier', reqId: 'e1', sessionKey: tail!.sessionKey, before, turns: 5 });
 		for (let i = 0; i < 20; i++) await t.step();
-		const snaps = phone.of('session.snapshot');
+		const snaps = phone.snaps();
 		expect(snaps).toHaveLength(2);
 		const whole = snaps[1]!;
-		expect(whole.reqId).toBeUndefined();
 		expect(whole.sessionKey).toBe(tail!.sessionKey);
 		expect(whole.rev).toBe(tail!.rev + 1);
 		expect(whole.turns).toHaveLength(20);
 		expect(whole.turns.map((x) => x.n)).toEqual(Array.from({ length: 20 }, (_, i) => 281 + i));
 		expect(whole.turns.at(-1)!.id).toBe('u300');
 		expect(whole.earlier).toBe(280);
-		const page = phone.of('session.page')[0]!;
-		expect(phone.inbox.indexOf(page)).toBeGreaterThan(phone.inbox.indexOf(whole));
+		const page = phone.pages()[0]!;
+		expect(phone.out.findIndex((m) => m.t === 'rep' && m.rid === 'e1')).toBeGreaterThan(phone.out.findIndex((m) => m.t === 'sub.snap' && m.rev === whole.rev));
 		expect(page.reqId).toBe('e1');
 		expect(page.turns.at(-1)!.n).toBeLessThan(300);
 		expect(page.turns.every((x) => /^u\d+$/.test(x.id))).toBe(true);
@@ -868,9 +830,9 @@ describe('SessionService: Claude transcript', () => {
 		let first = page.turns[0]!;
 		let pages = 0;
 		while (first.n > 1 && pages < 40) {
-			phone.fs.message({ v: 1, t: 'session.earlier', reqId: `m${++pages}`, sessionKey: whole.sessionKey, before: first.id, turns: 50 } as FeatureMessage);
+			phone.deliver({ t: 'session.earlier', reqId: `m${++pages}`, sessionKey: whole.sessionKey, before: first.id, turns: 50 });
 			for (let i = 0; i < 20; i++) await t.step();
-			const got = phone.of('session.page').at(-1)!;
+			const got = phone.pages().at(-1)!;
 			expect(got.reqId).toBe(`m${pages}`);
 			expect(got.turns.length).toBeGreaterThan(0);
 			expect(got.turns.at(-1)!.n).toBe(first.n - 1);
@@ -878,22 +840,23 @@ describe('SessionService: Claude transcript', () => {
 			first = got.turns[0]!;
 		}
 		expect(first.id).toBe('u1');
-		expect(phone.of('session.snapshot')).toHaveLength(2);
-		expect(phone.of('session.patch').filter((p) => p.turns?.length || p.earlier !== undefined)).toEqual([]);
+		expect(phone.snaps()).toHaveLength(2);
+		// No turn is patched for it; the count of turns before what the host holds goes down as it reads.
+		expect(phone.patches().filter((p) => p.turns?.length)).toEqual([]);
 		// The file grows: a patch on the new rev, no third snapshot.
 
 		file.push(userLine('u301', 'a300', 'question 301'));
 		t.herdr.apply({ kind: 'event', event: { type: 'status', terminal: 't3', data: { status: { app: 'claude-code', state: 'working' } } } as never });
 		for (let i = 0; i < 10; i++) await t.step();
-		expect(phone.of('session.snapshot')).toHaveLength(2);
-		expect(phone.held().turns.at(-1)!.prompt?.text).toBe('question 301');
+		expect(phone.snaps()).toHaveLength(2);
+		expect(phone.held().turns.at(-1)!.prompt).toBe('question 301');
 	});
 
 	it('refuses the session view on a stale label and a prompt now while Claude works', async () => {
 		const t = await setup([claudeTerm(42, 77)]);
 		const phone = t.link('phone');
 		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
-		expect(phone.of('error')[0]).toMatchObject({ code: 'no-session', message: WHY.stalePid });
+		expect(phone.ends()[0]).toMatchObject({ code: 'no-session', body: { message: WHY.stalePid } });
 		const w = await setup([claudeTerm(42, 42, 'working')], { file: [userLine('u1', null, 'q')] });
 		const p = w.link('phone');
 		await p.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
@@ -921,63 +884,18 @@ describe('SessionService: Claude transcript', () => {
 });
 
 describe('SessionService: protocol 3 (design 11, 4.2)', () => {
-	type Out = { t: string; sub?: number; epoch?: string; rev?: number; code?: string; rid?: string; body: unknown };
+	/** A page's link with the subscription numbers and request ids the test chooses. */
 	const link3 = (t: Awaited<ReturnType<typeof setup>>, name = 'p3') => {
-		const out: Out[] = [];
-		const v1: HostMessage[] = [];
-		const copy = (b: unknown) => JSON.parse(JSON.stringify(b)) as unknown;
-		const fs = t.svc.join({
-			device: { id: name, kind: 'phone', name },
-			features: new Set(['workspace', 'term', 'session', 'ui']),
-			send: (b: HostBody) => v1.push(parseHostMessage(JSON.parse(JSON.stringify(hostMessage(b))))!),
-			sendBinary: () => {},
-			v3: {
-				sub: (sub, tt, epoch, rev, body) => out.push({ t: tt, sub, epoch, rev, body: copy(body) }),
-				end: (sub, code, message) => out.push({ t: 'sub.end', sub, code, body: { message } }),
-				rep: (rid, body, code) => out.push({ t: 'rep', rid, ...(code ? { code } : {}), body: copy(body) }),
-			},
-		});
-		/** The session as a page holds it after every sub.snap and sub.patch of `sub`; throws on a rev gap. */
-		const held = (sub: number) => {
-			let rev = -1;
-			let epoch = '';
-			const turns = new Map<string, Turn3>();
-			let order: string[] = [];
-			for (const m of out) {
-				if (m.sub !== sub) continue;
-				if (m.t === 'sub.snap') {
-					const s = SessionSnap3.parse(m.body);
-					rev = m.rev!;
-					epoch = m.epoch!;
-					turns.clear();
-					for (const x of s.turns) turns.set(x.id, x);
-					order = s.turns.map((x) => x.id);
-				} else if (m.t === 'sub.patch') {
-					if (m.epoch !== epoch || m.rev !== rev + 1) throw new Error(`rev gap ${epoch}.${rev} -> ${m.epoch}.${m.rev}`);
-					rev = m.rev!;
-					const p = SessionPatch3.parse(m.body);
-					for (const tp of p.turns ?? []) {
-						const id = 'full' in tp ? tp.full.id : tp.id;
-						const next = applyTurnPatch3(turns.get(id), tp);
-						if (!next) continue; // a turn this page does not hold
-						if (!turns.has(id)) order.push(id);
-						turns.set(id, next);
-					}
-					for (const id of p.removed ?? []) turns.delete(id);
-					order = order.filter((id) => turns.has(id));
-				}
-			}
-			return { rev, epoch, turns: order.map((id) => turns.get(id)!) };
-		};
+		const l = t.link('phone', name);
 		const sub = async (n: number, addr: string, epoch?: string, rev?: number) => {
-			fs.sub!(n, addr, epoch, rev);
+			l.fs.sub!(n, addr, epoch, rev);
 			await t.step();
 		};
 		const req = async (rid: string, m: Record<string, unknown>) => {
-			fs.message({ v: 1, ...m, reqId: rid } as FeatureMessage);
+			l.fs.message({ v: 1, ...m, reqId: rid } as FeatureMessage);
 			await t.step();
 		};
-		return { out, v1, fs, held, sub, req, close: () => fs.close() };
+		return { ...l, sub, req };
 	};
 
 	it('carries the plugin\'s turns with keys, and patches that give what a new snapshot gives', async () => {
@@ -1007,9 +925,9 @@ describe('SessionService: protocol 3 (design 11, 4.2)', () => {
 		expect(h.turns).toEqual(fresh.held(7).turns);
 		expect(h.turns.map((x) => x.prompt)).toEqual(['first question', 'second question']);
 		expect(h.turns.at(-1)!.live).toBe(true);
-		// v1's viewer of the same session has its own patches, by its own rev.
-		expect(phone.held().turns.map((x) => x.prompt?.text)).toEqual(['first question', 'second question']);
-		expect(page.v1.some((m) => m.t === 'session.snapshot' || m.t === 'session.patch')).toBe(false);
+		// A viewer that opened it after the page holds the same, by the same rev.
+		expect(phone.held().turns.map((x) => x.prompt)).toEqual(['first question', 'second question']);
+		expect(phone.held().rev).toBe(h.rev);
 	});
 
 	it('a page that resumes with the epoch and rev it holds gets nothing; after a change it was away for, the whole', async () => {
