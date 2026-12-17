@@ -97,7 +97,7 @@ const usageQuery = () =>
 
 // ---- Pieces ------------------------------------------------------------------------------------------------
 // The design lab's choices (issue #44) go to every page in a frame.
-const LAB = ['alt', 'oled', 'dial', 'ui', 'mono'].map((k) => (query.get(k) ? `&${k}=${encodeURIComponent(query.get(k))}` : '')).join('');
+const LAB = ['alt', 'oled', 'dial'].map((k) => (query.get(k) ? `&${k}=${encodeURIComponent(query.get(k))}` : '')).join('');
 const frame = (src, cls = '') => `<iframe class="tb-if ${cls}" src="${src}${src.includes('?') ? '&' : '?'}embed=1&theme=${S.theme}${LAB}"></iframe>`;
 const WAITING = counts(AGENTS);
 const SECOND = AGENTS.find((a) => a.state === 'blocked') ?? AGENTS[1];

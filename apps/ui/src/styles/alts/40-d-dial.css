@@ -29,8 +29,8 @@
 	--gj-mix-3: 13%;
 	--gj-mix-border: 15%;
 	--gj-mix-border-strong: 30%;
-	--gj-mix-muted: 64%;
-	--gj-mix-faint: 46%;
+	--gj-mix-muted: 66%;
+	--gj-mix-faint: 54%;
 }
 
 :root[data-alt='d'][data-dial='tight'] {
@@ -173,12 +173,12 @@
 	--gj-mix-1: 0%;
 	--gj-mix-2: 0%;
 	--gj-mix-3: 0%;
-	--gj-mix-border: 24%;
-	--gj-mix-border-strong: 42%;
+	--gj-mix-border: 32%;
+	--gj-mix-border-strong: 52%;
 	--gj-mix-muted: 68%;
-	--gj-mix-faint: 52%;
+	--gj-mix-faint: 58%;
 	--gj-mix-canvas: 0%;
-	--gj-secondary: color-mix(in oklab, var(--gj-blue) 17%, #000000);
+	--gj-secondary: color-mix(in oklab, var(--gj-blue) 32%, #000000);
 	--gj-border: color-mix(in oklab, color-mix(in oklab, var(--gj-blue) 35%, var(--gj-foreground)) var(--gj-mix-border), #000000);
 	--gj-border-strong: color-mix(in oklab, color-mix(in oklab, var(--gj-blue) 35%, var(--gj-foreground)) var(--gj-mix-border-strong), #000000);
 }
