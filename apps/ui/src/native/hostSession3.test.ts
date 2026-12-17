@@ -26,6 +26,28 @@ describe('HostSession3 over fixtures/protocol3', () => {
 		expect(s.view!.rev).toBe(43);
 	});
 
+	it('keeps the turns a patch did not touch, and draws only what differs when the same session comes again', () => {
+		const s = new HostSession3();
+		s.apply(sub('host.sub.snap.session'));
+		const [u1, u2] = s.view!.turns;
+		s.apply(sub('host.sub.patch.session'));
+		expect(s.view!.turns[0]).toBe(u1);
+		expect(s.view!.turns[1]).not.toBe(u2);
+		// A resubscribe: the same session whole, one turn changed. No reset, and the rest keep their objects.
+		const again = structuredClone(sub('host.sub.snap.session', { rev: 50 }));
+		const body = again.body as { turns: Turn3[] };
+		body.turns[1] = { ...body.turns[1]!, live: false };
+		expect(s.apply(again)).toEqual({ reset: false, changed: ['u-2'], removed: [] });
+		expect(s.view!.turns[0]).toBe(u1);
+	});
+
+	it('resets on a rotation (another session key)', () => {
+		const s = new HostSession3();
+		s.apply(sub('host.sub.snap.session'));
+		expect(s.apply(sub('host.sub.snap.session.rotated'))).toEqual({ reset: true, changed: [], removed: [] });
+		expect(s.view!.turns).toEqual([]);
+	});
+
 	it('asks again on a hole or another epoch, and drops patches until a snapshot', () => {
 		const s = new HostSession3();
 		s.apply(sub('host.sub.snap.session'));
