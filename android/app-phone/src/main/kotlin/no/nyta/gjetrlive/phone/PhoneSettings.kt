@@ -5,7 +5,10 @@ import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import no.nyta.gjetrlive.core.HostMessage
+import no.nyta.gjetrlive.core.Protocol
 import no.nyta.gjetrlive.phone.frame.FramePrefs
+import no.nyta.gjetrlive.phone.theme.HostPalettes
 import no.nyta.gjetrlive.phone.notify.NotifyPrefs
 
 /** What the assistant gesture (and ACTION_ASSIST) does; [wire] is the settings page's name for it (bridge.ts `assist`). */
@@ -27,6 +30,10 @@ class PhoneSettings(context: Context) {
         const val KEY_HOLD_MUSIC = "hold_music"
         const val KEY_HOLD_MUSIC_WORKING = "hold_music_working"
         const val KEY_HOLD_STREAM = "hold_stream"
+        /** The host's theme (`host.theme`) as it last came, so it applies before the link is up again. */
+        const val KEY_HOST_THEME = "host_theme"
+        /** Where the appearance was kept before it had a light and a dark theme: natt, dag or system. */
+        const val KEY_LEGACY_THEME = "ui.theme"
     }
 
     private val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -104,6 +111,19 @@ class PhoneSettings(context: Context) {
         mutableAssist.value = action
     }
 
+    init {
+        migrateTheme()
+    }
+
+    /** The old theme setting (natt, dag, system) becomes the appearance, once; the key goes. */
+    private fun migrateTheme() {
+        val old = prefs.getString(KEY_LEGACY_THEME, null) ?: return
+        prefs.edit {
+            if (!prefs.contains(UI_PREFIX + "appearance")) Appearance.fromLegacy(old)?.let { putString(UI_PREFIX + "appearance", it.wire) }
+            remove(KEY_LEGACY_THEME)
+        }
+    }
+
     private val mutableUi = MutableStateFlow(
         UiPrefs().let { defaults ->
             val ui = defaults.wires().keys.fold(defaults) { acc, name -> prefs.getString(UI_PREFIX + name, null)?.let { acc.with(name, it) } ?: acc }
@@ -160,8 +180,25 @@ class PhoneSettings(context: Context) {
         "holdStream" -> value?.takeIf { it.isNotBlank() }?.let { setHoldStream(it); true } ?: false
         "assist" -> AssistAction.entries.firstOrNull { it.wire == value }?.let { setAssist(it); true } ?: false
         "terminalEngine" -> TerminalEngine.entries.firstOrNull { it.wire == value }?.let { setEngine(it); true } ?: false
+        // A page that still sets the old theme (natt, dag, system): it is the appearance now.
+        "theme" -> Appearance.fromLegacy(value)?.let { setUi("appearance", it.wire) } ?: false
         in NotifyPrefs.NAMES -> value != null && setNotify(name, value)
         else -> value != null && setUi(name, value)
+    }
+
+    private val mutableHostTheme = MutableStateFlow(
+        prefs.getString(KEY_HOST_THEME, null)?.let { text ->
+            runCatching { Protocol.decodeHostText(text) as? HostMessage.HostTheme }.getOrNull()?.let(HostPalettes::from)
+        },
+    )
+    /** The host's theme ("current Omarchy theme"), the last one it sent; null until a host with one has sent it. */
+    val hostTheme: StateFlow<HostPalettes?> = mutableHostTheme.asStateFlow()
+
+    /** Keeps the host's theme, checked again on the way in (HostPalettes.from); one that is no theme is not kept. */
+    fun setHostTheme(m: HostMessage.HostTheme) {
+        val palettes = HostPalettes.from(m) ?: return
+        prefs.edit { putString(KEY_HOST_THEME, Protocol.encodeHost(m).toString()) }
+        mutableHostTheme.value = palettes
     }
 
     /** The frame's picks (#10): a pin tapped, or a panel's width let go. */

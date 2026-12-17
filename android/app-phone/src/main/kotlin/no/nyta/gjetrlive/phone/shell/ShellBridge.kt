@@ -46,6 +46,9 @@ import no.nyta.gjetrlive.phone.HoldMusicPrefs
 import no.nyta.gjetrlive.phone.HoldStreams
 import no.nyta.gjetrlive.phone.TerminalEngine
 import no.nyta.gjetrlive.phone.UiPrefs
+import no.nyta.gjetrlive.phone.theme.GjThemes
+import no.nyta.gjetrlive.phone.theme.HostPalettes
+import no.nyta.gjetrlive.phone.theme.ResolvedTheme
 import no.nyta.gjetrlive.phone.notify.AlertGate
 import no.nyta.gjetrlive.phone.notify.NotifyPrefs
 
@@ -256,16 +259,48 @@ object ShellCodec {
     fun prefs(
         ui: UiPrefs,
         machine: String?,
-        dark: Boolean,
+        theme: ResolvedTheme,
         version: String,
         notify: NotifyPrefs = NotifyPrefs(),
         muteUntil: Long? = null,
         device: DeviceNotify = DeviceNotify(canNotify = true, batteryUnrestricted = false),
         now: Long = 0,
         app: AppPrefs = AppPrefs(),
+        host: HostPalettes? = null,
     ): String = message("prefs") {
-        put("theme", ui.theme.wire)
-        put("resolved", if (dark) "natt" else "dag")
+        // What applies (ADR-0016), resolved: the pages set these on <html> (theme-attrs.js); `resolved` is the
+        // older natt/dag for a page that reads only that.
+        put("theme", theme.theme)
+        put("mode", theme.mode)
+        put("oled", theme.oled)
+        put("dens", theme.density)
+        put("shape", theme.shape)
+        put("read", theme.reading)
+        put("resolved", theme.legacy)
+        // The choices, for the settings page.
+        put("appearance", ui.appearance.wire)
+        put("lightTheme", ui.lightTheme)
+        put("darkTheme", ui.darkTheme)
+        put("oledBlack", ui.oledBlack)
+        put("densityAxis", ui.densityAxis.wire)
+        put("shapeAxis", ui.shapeAxis.wire)
+        put("readingSize", ui.readingSize.wire)
+        put("termColors", ui.termColors.wire)
+        // The host's theme: offered in the pickers for the modes it has, and its values for the pages' sheet.
+        if (host == null) {
+            put("hostTheme", JsonNull)
+        } else {
+            put(
+                "hostTheme",
+                buildJsonObject {
+                    put("id", GjThemes.HOST)
+                    put("name", host.name)
+                    put("light", host.hasLight)
+                    put("dark", host.hasDark)
+                    put("css", host.css)
+                },
+            )
+        }
         put("scale", ui.textScale)
         put("lines", ui.barLines.wire)
         put("ind", ui.indicator.wire)

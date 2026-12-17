@@ -146,9 +146,9 @@ object AgentNotifications {
         AlertKind.DONE -> DONE_CHANNEL
     }
 
-    /** The small icon's tint: the state's colour (night; Android shows it on both its themes). */
-    private fun colorOf(state: NoteState): Int {
-        val p = no.nyta.gjetrlive.phone.theme.GjTokens.Night
+    /** The small icon's tint: the state's colour in the theme picked for the phone's own dark mode (the shade follows it). */
+    private fun colorOf(context: Context, state: NoteState): Int {
+        val p = no.nyta.gjetrlive.phone.theme.ThemeResolver.forSystem(context)
         return when (state) {
             NoteState.BLOCKED -> p.blocked
             NoteState.ERROR -> p.error
@@ -159,7 +159,7 @@ object AgentNotifications {
     private fun builder(context: Context, channel: String, state: NoteState, title: String, text: String, where: String, sortKey: String) =
         NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.gjetr_ic_note)
-            .setColor(colorOf(state))
+            .setColor(colorOf(context, state))
             .setContentTitle(title)
             .setContentText(text)
             .setSubText(where.takeIf { it.isNotBlank() })
@@ -244,7 +244,7 @@ object AgentNotifications {
         }
         val public = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.gjetr_ic_note)
-            .setColor(colorOf(state))
+            .setColor(colorOf(context, state))
             .setContentTitle(title)
             .setContentText(hidden)
             .setSubText(where.takeIf { it.isNotBlank() })

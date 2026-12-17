@@ -32,6 +32,7 @@ import kotlinx.coroutines.CancellationException
 import no.nyta.gjetrlive.core.HostMessage
 import no.nyta.gjetrlive.core.RequestException
 import no.nyta.gjetrlive.phone.R
+import no.nyta.gjetrlive.phone.theme.ResolvedTheme
 import kotlin.math.roundToInt
 
 /** A separate window so opening a document leaves the live WebView and its scroll position in place. */
@@ -40,7 +41,9 @@ import kotlin.math.roundToInt
 internal fun MarkdownDocument(
     read: suspend (sessionKey: String, reference: String) -> HostMessage.SessionMarkdown,
     file: PageMessage.Markdown,
-    dark: Boolean,
+    theme: ResolvedTheme,
+    /** The host's theme as a sheet, when the theme is the host's. */
+    sheet: String?,
     textScale: Int,
     onClose: () -> Unit,
 ) {
@@ -58,8 +61,8 @@ internal fun MarkdownDocument(
             problem = fallback
         }
     }
-    val background = if (dark) SURFACE_NATT else SURFACE_DAG
-    val foreground = if (dark) Color(0xFFF5F4F0) else Color(0xFF191A1C)
+    val background = theme.palette.surface
+    val foreground = theme.palette.text
     val loaded = document
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(background)) {
@@ -77,10 +80,10 @@ internal fun MarkdownDocument(
                 )
             }
             when {
-                loaded != null -> key(dark, loaded) {
+                loaded != null -> key(theme, sheet, loaded) {
                     AndroidView(
                         factory = { context ->
-                            hybridWebView(context, HybridPages.document(dark), background, null, "document", localResourcesOnly = true) {
+                            hybridWebView(context, HybridPages.document(theme), background, null, "document", localResourcesOnly = true, sheet = sheet) {
                                 WebViewCompat.addWebMessageListener(this, "gjetrBridge", setOf("https://${HybridPages.HOST}")) { _, message, _, mainFrame, reply ->
                                     if (mainFrame && message.data == "ready") reply.postMessage(loaded.text)
                                 }

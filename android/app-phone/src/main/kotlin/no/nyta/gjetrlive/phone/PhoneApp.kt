@@ -152,6 +152,8 @@ class PhoneGraph(private val app: Application) {
                             launch { watchCallClock(c) }
                             launch { alerter.run(c, subs) }
                             launch { c.state.collect { if (it.link == LinkState.UP) lastUp.value = System.currentTimeMillis() } }
+                            // The host's theme (ADR-0016) is kept, so it applies before the link is up next time.
+                            launch { c.state.map { it.hostTheme }.distinctUntilChanged().collect { t -> t?.let(settings::setHostTheme) } }
                             // In logcat, so a link that will not come back can be told from one that never went.
                             launch { c.state.map { it.link }.distinctUntilChanged().collect { Log.i("GjetrLink", "link $it") } }
                         }

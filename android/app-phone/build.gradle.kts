@@ -53,8 +53,9 @@ abstract class BuildHybridUi : DefaultTask() {
 
 
 /**
- * The design tokens and icons for the Compose chrome (design 07 §1, F3a): apps/ui/gen-kotlin.mjs reads
- * apps/ui/src/styles/tokens.css (and Lucide) and writes GjTokens.kt and GjIcons.kt into the generated
+ * The design tokens and icons for the Compose chrome (design 07 §1, F3a; ADR-0016): apps/ui/gen-kotlin.mjs reads
+ * packages/theme (every theme's palettes, the density and shape tables), apps/ui/src/styles/tokens.css (and
+ * Lucide) and writes GjTokens.kt and GjIcons.kt into the generated
  * sources. Needs Node and `npm ci` at the repo root, as BuildHybridUi does.
  */
 abstract class GenerateGjTokens : DefaultTask() {
@@ -195,6 +196,7 @@ androidComponents {
                 hybridRepoRoot.resolve("package-lock.json"),
                 hybridRepoRoot.resolve("packages/conversation/src/index.ts"),
                 hybridRepoRoot.resolve("packages/conversation/src/markdownFiles.ts"),
+                fileTree(hybridRepoRoot.resolve("packages/theme/src")),
                 fileTree(hybridPluginDir.resolve("src")),
                 hybridPluginDir.resolve("styles.css"),
             )
@@ -202,9 +204,10 @@ androidComponents {
         variant.sources.assets?.addGeneratedSourceDirectory(task, BuildHybridUi::outputDir)
         val tokens = tasks.register<GenerateGjTokens>("generateGjTokens" + variant.name.replaceFirstChar { it.uppercase() }) {
             group = "build"
-            description = "Generates the Compose tokens and icons for ${variant.name} from apps/ui/src/styles/tokens.css."
+            description = "Generates the Compose tokens, themes and icons for ${variant.name} from packages/theme and apps/ui/src/styles/tokens.css."
             repoRoot.set(hybridRepoRoot)
             sources.from(
+                fileTree(hybridRepoRoot.resolve("packages/theme/src")),
                 hybridRepoRoot.resolve("apps/ui/src/styles/tokens.css"),
                 hybridRepoRoot.resolve("apps/ui/src/gallery/icons.js"),
                 hybridRepoRoot.resolve("apps/ui/gen-kotlin.mjs"),

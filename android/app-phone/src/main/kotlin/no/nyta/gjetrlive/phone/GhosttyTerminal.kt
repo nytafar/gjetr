@@ -34,11 +34,13 @@ import androidx.compose.ui.platform.LocalContext
 import io.github.sagernet.libghostty.GhosttyExtraKeysState
 import io.github.sagernet.libghostty.GhosttyTerminalSession
 import io.github.sagernet.libghostty.GhosttyTerminalView
+import io.github.sagernet.libghostty.GhosttyTheme
 import io.github.sagernet.libghostty.compose.GhosttyTerminal as LibGhosttyTerminal
 import io.github.sagernet.libghostty.compose.rememberGhosttyTerminalState
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import no.nyta.gjetrlive.core.TermOutput
+import no.nyta.gjetrlive.phone.theme.LocalGjTheme
 
 /** A Ghostty sticky-modifier state at [ctrl]/[alt]; two quick toggles lock (its double-tap rule). */
 private fun stickyState(ctrl: Latch, alt: Latch): GhosttyExtraKeysState = GhosttyExtraKeysState().apply {
@@ -57,6 +59,18 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
     val latches = props.latches
     // Settings → Terminal font size (F3a; 11 sp, as before, until changed).
     val fontSp = context.graph.settings.ui.collectAsState().value.termFont.toFloat()
+    // The theme's terminal colours (Settings → Terminal colours); a change is pushed to the live session.
+    val colors = TerminalColors.of(LocalGjTheme.current.terminal)
+    val theme = remember(colors) {
+        GhosttyTheme(
+            foreground = colors.foreground,
+            background = colors.background,
+            cursorColor = colors.cursor,
+            selectionBackground = colors.selection,
+            selectionForeground = null,
+            palette = colors.palette256,
+        )
+    }
     val state = rememberGhosttyTerminalState()
     var announced by remember(stream) { mutableStateOf<Pair<Int, Int>?>(null) }
 
@@ -237,7 +251,9 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
         session = session,
         state = state,
         modifier = modifier.fillMaxSize(),
-        darkColorScheme = true,
+        theme = theme,
+        // What the library falls back to where the theme leaves a colour unset: the theme's own mode.
+        darkColorScheme = LocalGjTheme.current.terminal.isDark,
         fontSizeSp = fontSp,
         focusOnAttach = false,
         configure = { view ->

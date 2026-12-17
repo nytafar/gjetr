@@ -12,6 +12,8 @@
 import { AGENTS } from './fixture.js';
 import { agentMark, icon } from './icons.js';
 import { applyTheme, esc, galleryBar, pick, ringAvatar, row, setPick, toggleSwitch, useLive } from './lib.js';
+import { THEMES } from '../../../../packages/theme/src/themes.ts';
+import { AXIS_DEFAULTS } from '../../../../packages/theme/src/scales.ts';
 import { confirmSheet } from './sheets.js';
 import { startLive } from '../shell/live.ts';
 import { hasUsage, usageButton, usageScene } from './usageKit.js';
@@ -326,6 +328,18 @@ function usageTier() {
 	};
 }
 
+/**
+ * The themes the pickers offer (ADR-0016): those in packages/theme, and the host's once it has sent one (in the
+ * app). Each with the modes it has: a picker lists only the themes with its mode.
+ */
+function themeChoices() {
+	const host = isLive ? live?.prefs?.hostTheme : null;
+	return [
+		...THEMES.map((t) => ({ id: t.id, name: t.name, light: !!t.light, dark: !!t.dark, credit: t.credit })),
+		...(host ? [{ id: host.id, name: `Current Omarchy theme (${host.name})`, light: host.light, dark: host.dark, credit: '' }] : []),
+	];
+}
+
 /** The main page's sections, in order. */
 function mainSections() {
 	const ind = pick('ind', 'ring');
@@ -333,14 +347,31 @@ function mainSections() {
 	const scale = pick('scale', '100');
 	const notify = pick('notify', 'on') !== 'off';
 	const sample = { ...find('t12'), name: 'device proof', msg: 'Bash: adb install' };
-	const THEME = { natt: 'Night', dag: 'Day', system: 'System' };
+	const appearance = pick('appearance', 'dark');
+	const themes = themeChoices();
+	const nameOf = (id) => themes.find((t) => t.id === id)?.name ?? id;
+	const lightTheme = pick('lightTheme', 'default');
+	const darkTheme = pick('darkTheme', 'default');
+	const APPEARANCE = { auto: 'Auto', light: 'Light', dark: 'Dark' };
+	const shown = appearance === 'light' ? nameOf(lightTheme) : appearance === 'dark' ? nameOf(darkTheme) : `${nameOf(lightTheme)} and ${nameOf(darkTheme)}`;
+	const pickerOf = (name, mode, value) => seg(name, themes.filter((t) => t[mode]).map((t) => [t.id, esc(t.name)]), value);
+	const credits = themes.filter((t) => t.credit && (t.id === lightTheme || t.id === darkTheme)).map((t) => esc(t.credit));
+	const device = (axis, names) => `Auto: ${names[AXIS_DEFAULTS.phone[axis]]} on a phone, ${names[AXIS_DEFAULTS.tablet[axis]]} on a tablet`;
+	const DENS = { compact: 'Compact', standard: 'Standard', airy: 'Airy' };
+	const SHAPE = { square: 'Square', soft: 'Soft', round: 'Round' };
 	return [
 		tier(
 			'appearance',
 			'Appearance',
 			'palette',
-			`${THEME[pick('theme', 'natt')] ?? 'Night'} · ${scale} % · ${pick('lines', 'two') === 'one' ? 'one-line' : 'two-line'} top bar`,
-			item('Theme', '', seg('theme', [['natt', 'Night', 'moon'], ['dag', 'Day', 'sun'], ['system', 'System', 'monitor']], pick('theme', 'natt')), ' data-stack') +
+			`${APPEARANCE[appearance] ?? 'Dark'} · ${shown} · ${scale} % · ${pick('lines', 'two') === 'one' ? 'one-line' : 'two-line'} top bar`,
+			item('Appearance', 'Auto follows the phone', seg('appearance', [['auto', 'Auto', 'monitor'], ['light', 'Light', 'sun'], ['dark', 'Dark', 'moon']], appearance), ' data-stack') +
+				item('Light theme', '', pickerOf('lightTheme', 'light', lightTheme), ' data-stack') +
+				item('Dark theme', '', pickerOf('darkTheme', 'dark', darkTheme), ' data-stack') +
+				item('OLED black', 'Black grounds for the dark theme', toggleSwitch(pick('oledBlack', 'off') === 'on', 'OLED black', 'oledBlack')) +
+				item('Density', device('density', DENS), seg('densityAxis', [['auto', 'Auto'], ...Object.entries(DENS)], pick('densityAxis', 'auto')), ' data-stack') +
+				item('Shape', device('shape', SHAPE), seg('shapeAxis', [['auto', 'Auto'], ...Object.entries(SHAPE)], pick('shapeAxis', 'auto')), ' data-stack') +
+				item('Reading size', 'The native view’s text', seg('readingSize', [['follow', 'Density’s'], ['s', 'S'], ['m', 'M'], ['l', 'L']], pick('readingSize', 'follow')), ' data-stack') +
 				item(
 					'Text size',
 					`${scale} %`,
@@ -348,7 +379,7 @@ function mainSections() {
 					' data-stack',
 				) +
 				item('Top bar', 'Where the call sits while you are on one', seg('lines', [['two', 'Two lines'], ['one', 'One line']], pick('lines', 'two')), ' data-stack'),
-			'Motion follows the system: with animations removed, nothing here moves.',
+			['Motion follows the system: with animations removed, nothing here moves.', ...credits].join(' '),
 		),
 		tier(
 			'rows',
@@ -373,6 +404,12 @@ function mainSections() {
 					'Terminal font size',
 					`<span class="gj-set-mono" style="font-size:${get('termFont')}px">~/code/gjetr-live $ npm run check</span>`,
 					`<div class="gj-stepper"><button data-step="-1" aria-label="Smaller">${icon('minus', 's')}</button><b>${get('termFont')}</b><button data-step="1" aria-label="Larger">${icon('plus', 's')}</button></div>`,
+				) +
+				item(
+					'Terminal colours',
+					'The theme’s, or always one palette',
+					seg('termColors', [['theme', 'Theme'], ['dark', 'Always dark'], ['light', 'Always light']], pick('termColors', 'theme')),
+					' data-stack',
 				) +
 				item('Terminal engine', 'Ghostty handles Claude Code’s synchronized redraws. termlib is kept for comparison', seg('terminalEngine', [['ghostty', 'Ghostty'], ['termlib', 'termlib']], app().terminalEngine)),
 			'The view an agent opens in the first time. After that it opens in the view you left it in. A shell is always a terminal.',
@@ -624,6 +661,7 @@ export function settingsPage(stage) {
 		} else if (t.dataset.step && isLive) setPick('termFont', String(Math.max(9, Math.min(18, get('termFont') + Number(t.dataset.step)))));
 		else if (t.dataset.step) local.termFont = Math.max(9, Math.min(18, local.termFont + Number(t.dataset.step)));
 		else if (t.dataset.switch === 'notify') setPick('notify', pick('notify', 'on') === 'off' ? 'on' : 'off');
+		else if (t.dataset.switch === 'oledBlack') setPick('oledBlack', pick('oledBlack', 'off') === 'on' ? 'off' : 'on');
 		else if (t.dataset.switch && isLive && FLAGS.has(t.dataset.switch)) setPick(t.dataset.switch, get(t.dataset.switch) ? 'off' : 'on');
 		else if (t.dataset.switch) local[t.dataset.switch] = !local[t.dataset.switch];
 		else if (t.dataset.set in local && !(isLive && APP_KEPT.has(t.dataset.set))) local[t.dataset.set] = t.dataset.value;

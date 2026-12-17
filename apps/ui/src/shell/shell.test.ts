@@ -3,7 +3,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseShellMessage, ShellClient, ShellRequestError, type PanelMessage, type PrefsMessage, type ShellPageMessage, type ShellRequest, type WorldMessage } from './bridge.ts';
-import { applySet, prefValue, setMessage } from './live.ts';
+import { applyHostSheet, applySet, prefValue, setMessage } from './live.ts';
 import { fromWorld, groupsOf, orderRows, PRESETS, presetFor, type ListEntry } from './model.ts';
 import { USAGE_PREFS } from '../gallery/usagePrefs.js';
 import { WorkspaceCopy, worldWith, type Term } from './workspace.ts';
@@ -120,7 +120,18 @@ describe('shell bridge', () => {
 		expect(prefValue(p, 'machine')).toBe('desktop');
 		expect(prefValue(p, 'notify')).toBe('off');
 		expect(prefValue(p, 'scale')).toBe('115');
-		expect(prefValue(p, 'theme')).toBe('system');
+		// The theme that applies, resolved by the app, and the choices behind it (ADR-0016).
+		expect(prefValue(p, 'theme')).toBe('default');
+		expect(prefValue(p, 'mode')).toBe('light');
+		expect(prefValue(p, 'dens')).toBe('standard');
+		expect(prefValue(p, 'oled')).toBe('0');
+		expect(prefValue(p, 'appearance')).toBe('auto');
+		expect(prefValue(p, 'lightTheme')).toBe('default');
+		expect(prefValue(p, 'oledBlack')).toBe('off');
+		expect(prefValue(p, 'densityAxis')).toBe('auto');
+		expect(prefValue(p, 'termColors')).toBe('theme');
+		expect(p.resolved).toBe('dag');
+		expect(p.hostTheme).toBeNull();
 		expect(prefValue(p, 'machines')).toBeUndefined();
 		// What is sent (F3b): on and off as the gallery's switches spell them, and the lock screen.
 		expect(prefValue(p, 'done')).toBe('off');
@@ -138,9 +149,25 @@ describe('shell bridge', () => {
 			if (pref.id === 'usageBar' || pref.id === 'usageWidgetLayout') expect(v).toBeUndefined();
 			else expect(pref.options.map(([o]) => o)).toContain(v);
 		}
-		// Picking a theme applies it at once; System waits for the app to say which.
-		expect(applySet(p, { v: 1, t: 'set', name: 'theme', value: 'natt' }).resolved).toBe('natt');
-		expect(applySet(p, { v: 1, t: 'set', name: 'theme', value: 'system' }).resolved).toBe('dag');
+		// Picking applies at once as far as the page can tell; auto waits for the app to say which.
+		const dark = applySet({ ...p, darkTheme: 'melange', oledBlack: true }, { v: 1, t: 'set', name: 'appearance', value: 'dark' });
+		expect([dark.mode, dark.resolved, dark.theme, dark.oled]).toEqual(['dark', 'natt', 'melange', true]);
+		expect(applySet(p, { v: 1, t: 'set', name: 'appearance', value: 'auto' }).mode).toBe('light');
+		expect(applySet(p, { v: 1, t: 'set', name: 'lightTheme', value: 'claude' }).theme).toBe('claude');
+		expect(applySet(p, { v: 1, t: 'set', name: 'darkTheme', value: 'miasma' }).theme).toBe('default');
+		expect(applySet(p, { v: 1, t: 'set', name: 'oledBlack', value: true }).oled).toBe(false);
+		expect(applySet(p, { v: 1, t: 'set', name: 'densityAxis', value: 'airy' }).dens).toBe('airy');
+		expect(applySet(p, { v: 1, t: 'set', name: 'densityAxis', value: 'auto' }).dens).toBe('standard');
+		expect(applySet(p, { v: 1, t: 'set', name: 'readingSize', value: 'l' }).read).toBe('l');
+		// What goes to the app: only values it takes; the resolved ones are the app's, not settable.
+		expect(setMessage('appearance', 'dark')).toEqual({ v: 1, t: 'set', name: 'appearance', value: 'dark' });
+		expect(setMessage('appearance', 'system')).toBeNull();
+		expect(setMessage('oledBlack', 'on')).toEqual({ v: 1, t: 'set', name: 'oledBlack', value: true });
+		expect(setMessage('lightTheme', 'omarchy')).toEqual({ v: 1, t: 'set', name: 'lightTheme', value: 'omarchy' });
+		expect(setMessage('lightTheme', '"><x')).toBeNull();
+		expect(setMessage('termColors', 'solarized')).toBeNull();
+		expect(setMessage('dens', 'airy')).toBeNull();
+		expect(setMessage('theme', 'natt')).toBeNull();
 		// Calls and the phone, and what the host stores.
 		expect(prefValue(p, 'holdMusic')).toBe('on');
 		expect(prefValue(p, 'holdMusicWorking')).toBe('off');
@@ -294,5 +321,34 @@ describe('a page’s requests to the host', () => {
 		port.onmessage!(reply('app.reply.error', id));
 		await expect(answer).rejects.toEqual(new ShellRequestError('unknown-terminal', 'No terminal t7.'));
 		await expect(answer).rejects.toHaveProperty('code', 'unknown-terminal');
+	});
+});
+
+describe('the host’s theme on the page', () => {
+	/** Just enough of a document: one head, elements found by id. */
+	function fakeDoc() {
+		const kids: Array<{ id: string; textContent: string; remove(): void }> = [];
+		const doc = {
+			head: { appendChild: (e: (typeof kids)[number]) => kids.push(e) },
+			getElementById: (id: string) => kids.find((k) => k.id === id) ?? null,
+			createElement: () => {
+				const e = { id: '', textContent: '', remove: () => kids.splice(kids.indexOf(e), 1) };
+				return e;
+			},
+		};
+		return { doc: doc as unknown as Document, kids };
+	}
+
+	it('puts the sheet in once, replaces its text, and takes it out when the host has none', () => {
+		const { doc, kids } = fakeDoc();
+		const css = ":root[data-theme='omarchy'][data-mode='dark'] {\n\t--gj-surface: #222222;\n}\n";
+		applyHostSheet(doc, css);
+		applyHostSheet(doc, css);
+		expect(kids).toHaveLength(1);
+		expect(kids[0]).toMatchObject({ id: 'gj-host-theme', textContent: css });
+		applyHostSheet(doc, css.replace('222222', '333333'));
+		expect(kids[0]!.textContent).toContain('#333333');
+		applyHostSheet(doc, null);
+		expect(kids).toHaveLength(0);
 	});
 });

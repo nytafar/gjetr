@@ -159,14 +159,51 @@ export interface UsageView {
 	problems: Array<{ source: string; message: string }>;
 }
 
+/** The host's theme as the pages get it (PrefsMessage.hostTheme). */
+export interface HostThemeView {
+	id: string;
+	name: string;
+	light: boolean;
+	dark: boolean;
+	css: string;
+}
+
 /** App → page: the settings, by the names the pages `pick`. */
 export interface PrefsMessage {
 	v: 1;
 	t: 'prefs';
-	/** The choice: night, day or system. */
-	theme: 'natt' | 'dag' | 'system';
-	/** The theme that applies now (system resolved by the app). */
+	// What applies (ADR-0016), resolved by the app (it knows the phone's dark mode and whether it is a tablet):
+	// the attributes every sheet selects on (theme-attrs.js `applyThemeAttrs`).
+	/** The theme's id (`default`, `melange` …, `omarchy` for the host's). */
+	theme: string;
+	mode: 'light' | 'dark';
+	/** OLED black applies (a dark mode with the switch on). */
+	oled: boolean;
+	dens: 'compact' | 'standard' | 'airy';
+	shape: 'square' | 'soft' | 'round';
+	/** The native view's reading size; `follow` is the density's. */
+	read: 'follow' | 's' | 'm' | 'l';
+	/** The same mode in the older words, for a page that reads only that. */
 	resolved: 'natt' | 'dag';
+	// The choices, as the settings page shows and sets them.
+	/** Which theme shows: the light one, the dark one, or the phone's choice. */
+	appearance: 'auto' | 'light' | 'dark';
+	/** The theme shown in light, and the one shown in dark: ids of themes with that mode. */
+	lightTheme: string;
+	darkTheme: string;
+	oledBlack: boolean;
+	/** Density; auto is the device's (packages/theme AXIS_DEFAULTS). Not the rows' own `density`. */
+	densityAxis: 'auto' | 'compact' | 'standard' | 'airy';
+	shapeAxis: 'auto' | 'square' | 'soft' | 'round';
+	readingSize: 'follow' | 's' | 'm' | 'l';
+	/** The terminal's colours: the theme's, or always the default theme's dark or light ones. */
+	termColors: 'theme' | 'dark' | 'light';
+	/**
+	 * The host's theme ("current Omarchy theme"), once a host with one has sent it: its id and name, the modes it
+	 * has (the pickers offer it for those), and its values as a sheet (`:root[data-theme='omarchy'][data-mode=…]`).
+	 * Read only.
+	 */
+	hostTheme: HostThemeView | null;
 	scale: number;
 	lines: 'two' | 'one';
 	ind: 'ring' | 'dot' | 'edge' | 'tag';
@@ -328,7 +365,7 @@ export const NOTIFY_FLAGS = [
 /** A setting or panel choice the page can set, and its value's type. */
 export type SetName = keyof Omit<
 	PrefsMessage,
-	'v' | 't' | 'resolved' | 'version' | 'muteUntil' | 'canNotify' | 'battery' | 'holdStreams' | 'assistant' | 'requireTap' | 'parkAfter' | 'hostVersion'
+	'v' | 't' | 'theme' | 'mode' | 'oled' | 'dens' | 'shape' | 'read' | 'resolved' | 'hostTheme' | 'version' | 'muteUntil' | 'canNotify' | 'battery' | 'holdStreams' | 'assistant' | 'requireTap' | 'parkAfter' | 'hostVersion'
 >;
 
 export interface Rect {

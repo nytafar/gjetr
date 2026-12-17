@@ -7,9 +7,40 @@ package no.nyta.gjetrlive.phone
 
 import no.nyta.gjetrlive.core.SessionAgent
 import no.nyta.gjetrlive.phone.frame.FramePrefs
+import no.nyta.gjetrlive.phone.theme.GjThemes
 
-/** The theme's ids are the gallery's: `natt` (night) and `dag` (day); system follows the device. */
-enum class ThemeChoice(val wire: String) { NIGHT("natt"), DAY("dag"), SYSTEM("system") }
+// The theme's axes (ADR-0016): appearance, a light theme and a dark theme, OLED black, density, shape and the
+// native view's reading size are separate settings; theme/ThemeResolver.kt turns them into what applies.
+
+/** Which of the two themes shows: the light one, the dark one, or the phone's choice (auto). */
+enum class Appearance(val wire: String) {
+    AUTO("auto"), LIGHT("light"), DARK("dark");
+
+    companion object {
+        /** The old `ui.theme` values (natt, dag, system), for a phone that still has one stored. */
+        fun fromLegacy(value: String?): Appearance? = when (value) {
+            "natt" -> DARK
+            "dag" -> LIGHT
+            "system" -> AUTO
+            else -> null
+        }
+    }
+}
+
+/** Density (compact, standard, airy); auto takes it from the device (a phone, a tablet). Not the rows' own setting ([RowDensity]). */
+enum class DensityPick(val wire: String) { AUTO("auto"), COMPACT("compact"), STANDARD("standard"), AIRY("airy") }
+
+/** Shape: how round corners are; auto takes it from the device. */
+enum class ShapePick(val wire: String) { AUTO("auto"), SQUARE("square"), SOFT("soft"), ROUND("round") }
+
+/** The native view's reading size: follow the density, or its own small, medium or large. */
+enum class ReadingPick(val wire: String) { FOLLOW("follow"), S("s"), M("m"), L("l") }
+
+/**
+ * The terminal's colours: the theme's, or always one fixed palette. A palette the plugin ships (Solarized …)
+ * would be one more value here, read by ThemeResolver.terminal.
+ */
+enum class TermColors(val wire: String) { THEME("theme"), DARK("dark"), LIGHT("light") }
 
 /** The top bar: two lines (the voice strip above the bar during a call) or one (voice as a pill in the bar). */
 enum class BarLines(val wire: String) { TWO("two"), ONE("one") }
@@ -54,7 +85,18 @@ enum class UsageDetail(val wire: String) { AUTO("auto"), SPARSE("sparse"), FULL(
 enum class UsageWhich(val wire: String) { USE("use"), ALL("all") }
 
 data class UiPrefs(
-    val theme: ThemeChoice = ThemeChoice.NIGHT,
+    /** Dark, as the app was before the setting had a light and a dark theme (its default was night). */
+    val appearance: Appearance = Appearance.DARK,
+    /** The theme shown in light: a theme with a light mode ([GjThemes] id, or the host's theme). */
+    val lightTheme: String = GjThemes.DEFAULT,
+    /** The theme shown in dark: a theme with a dark mode. */
+    val darkTheme: String = GjThemes.DEFAULT,
+    /** OLED black over the dark theme. */
+    val oledBlack: Boolean = false,
+    val densityAxis: DensityPick = DensityPick.AUTO,
+    val shapeAxis: ShapePick = ShapePick.AUTO,
+    val readingSize: ReadingPick = ReadingPick.FOLLOW,
+    val termColors: TermColors = TermColors.THEME,
     /** Text size in percent: one of [SCALES]. */
     val textScale: Int = 100,
     val barLines: BarLines = BarLines.TWO,
@@ -88,16 +130,28 @@ data class UiPrefs(
 
         /** The names a page may `set` that live here (machine and the view engine live beside them in PhoneSettings). */
         val NAMES = setOf(
-            "theme", "scale", "lines", "ind", "density", "preset", "viewClaude", "viewCodex", "termFont", "railKeys", "notify",
+            "appearance", "lightTheme", "darkTheme", "oledBlack", "densityAxis", "shapeAxis", "readingSize", "termColors", "scale", "lines", "ind", "density", "preset", "viewClaude", "viewCodex", "termFont", "railKeys", "notify",
             "usageSide", "usageDock", "usageNote", "usageDockLayout", "meter", "usageDensity", "usageDetail", "usageWhich",
         )
 
         private inline fun <reified E : Enum<E>> wire(value: String, of: (E) -> String): E? = enumValues<E>().firstOrNull { of(it) == value }
+
+        /** A theme id as the settings take it: a theme in the repo with that mode, or the host's (offered once it has sent one). */
+        fun themeFor(value: String, dark: Boolean): String? = value.takeIf { id ->
+            id == GjThemes.HOST || GjThemes.all.any { it.id == id && (if (dark) it.dark else it.light) }
+        }
     }
 
     /** These prefs with [name] set to [value] (the page's spelling), or null for a name or value that is not one. */
     fun with(name: String, value: String): UiPrefs? = when (name) {
-        "theme" -> wire<ThemeChoice>(value) { it.wire }?.let { copy(theme = it) }
+        "appearance" -> wire<Appearance>(value) { it.wire }?.let { copy(appearance = it) }
+        "lightTheme" -> themeFor(value, dark = false)?.let { copy(lightTheme = it) }
+        "darkTheme" -> themeFor(value, dark = true)?.let { copy(darkTheme = it) }
+        "oledBlack" -> value.toBooleanStrictOrNull()?.let { copy(oledBlack = it) }
+        "densityAxis" -> wire<DensityPick>(value) { it.wire }?.let { copy(densityAxis = it) }
+        "shapeAxis" -> wire<ShapePick>(value) { it.wire }?.let { copy(shapeAxis = it) }
+        "readingSize" -> wire<ReadingPick>(value) { it.wire }?.let { copy(readingSize = it) }
+        "termColors" -> wire<TermColors>(value) { it.wire }?.let { copy(termColors = it) }
         "scale" -> value.toIntOrNull()?.takeIf { it in SCALES }?.let { copy(textScale = it) }
         "lines" -> wire<BarLines>(value) { it.wire }?.let { copy(barLines = it) }
         "ind" -> wire<RowIndicator>(value) { it.wire }?.let { copy(indicator = it) }
@@ -121,7 +175,14 @@ data class UiPrefs(
 
     /** Each value by its page name, as [with] reads it back. */
     fun wires(): Map<String, String> = mapOf(
-        "theme" to theme.wire,
+        "appearance" to appearance.wire,
+        "lightTheme" to lightTheme,
+        "darkTheme" to darkTheme,
+        "oledBlack" to oledBlack.toString(),
+        "densityAxis" to densityAxis.wire,
+        "shapeAxis" to shapeAxis.wire,
+        "readingSize" to readingSize.wire,
+        "termColors" to termColors.wire,
         "scale" to textScale.toString(),
         "lines" to barLines.wire,
         "ind" to indicator.wire,
@@ -151,10 +212,10 @@ data class UiPrefs(
 
     private val ViewPick.tab: AgentTab get() = if (this == ViewPick.TERMINAL) AgentTab.TERMINAL else AgentTab.SESSION
 
-    /** Whether night applies now: the choice, or the device's when it is System. */
-    fun dark(systemDark: Boolean): Boolean = when (theme) {
-        ThemeChoice.NIGHT -> true
-        ThemeChoice.DAY -> false
-        ThemeChoice.SYSTEM -> systemDark
+    /** Whether the dark theme applies now: the choice, or the device's when it is Auto. */
+    fun dark(systemDark: Boolean): Boolean = when (appearance) {
+        Appearance.DARK -> true
+        Appearance.LIGHT -> false
+        Appearance.AUTO -> systemDark
     }
 }

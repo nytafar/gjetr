@@ -1,11 +1,19 @@
-// The tokens.css → Kotlin generator (gen-kotlin.mjs): what the Compose chrome reads must be what the sheet says.
+// The Kotlin generator (gen-kotlin.mjs): what the Compose chrome and the terminals read must be what packages/theme
+// derives and what the sheet says.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error a plain ES module without types
-import { ICONS, argb, camel, elementPath, iconsKotlin, parseTokens, tokensKotlin } from '../gen-kotlin.mjs';
+import { ICONS, argb, camel, elementPath, iconsKotlin, loadTheme, parseTokens, tokensKotlin } from '../gen-kotlin.mjs';
 import { icons } from 'lucide';
+import { AXIS_DEFAULTS, DENSITY, THEMES, deriveAll } from '../../../packages/theme/src/index.ts';
 
 const css = readFileSync(new URL('../src/styles/tokens.css', import.meta.url), 'utf8');
+const theme = await loadTheme();
+/** The sheet as it will be once its palettes and the density's values live in generated sheets. */
+const bare = css
+	.replace(/:root,\s*:root\[data-theme='natt'\]\s*\{[^}]*\}/, '')
+	.replace(/:root\[data-theme='dag'\]\s*\{[^}]*\}/, '')
+	.replace(/\s--gj-(space-\d|radius-(xs|s|m|l|xl)|bar|strip|row-roomy|row-tight|text-[a-z0-9]+):[^;]*;/g, '');
 
 describe('gen-kotlin', () => {
 	it('reads both palettes with the same names, and the derived colours per theme', () => {
@@ -33,13 +41,70 @@ describe('gen-kotlin', () => {
 		expect(skipped.some((s: string) => s.startsWith('font-ui'))).toBe(true);
 	});
 
-	it('writes a Kotlin file with every palette entry in both themes', () => {
-		const kt = tokensKotlin(css);
+	it('writes every theme, mode and OLED switch as a palette, with every field the sheet had', () => {
+		const kt = tokensKotlin(css, theme);
 		const { palettes } = parseTokens(css);
-		for (const name of palettes.natt.keys()) expect(kt).toContain(`val ${camel(name)}: Color,`);
-		expect(kt.match(/= Color\(0x/g)?.length).toBe(palettes.natt.size * 2);
+		for (const name of palettes.natt.keys()) if (name !== 'shadow') expect(kt).toContain(`val ${camel(name)}: Color,`);
+		for (const name of ['surfaceTop', 'tint', 'danger', 'warning', 'success', 'info', 'focus', 'selection', 'termCursor', 'termSelection']) expect(kt).toContain(`val ${name}: Color,`);
+		expect(kt).toContain('val ansi: List<Color>,');
+		const all = THEMES.flatMap((t) => deriveAll(t));
+		for (const d of all) expect(kt).toContain(`"${d.theme}/${d.mode}${d.oled ? '/oled' : ''}" to `);
+		// Each palette: its roles and softs as fields, and its sixteen.
+		const fields = theme.COLOR_ROLES.length + parseTokens(css).softs.length;
+		expect(kt.match(/^ {4}[a-zA-Z0-9]+ = Color\(0x/gm)?.length).toBe(all.length * fields);
+		expect(kt.match(/ansi = listOf\(Color/g)?.length).toBe(all.length);
 		expect(kt).toContain('val bar: Dp = 52.dp');
 		expect(kt).toContain('const val durMs: Int = 200');
+	});
+
+	it("keeps the default theme's two palettes where the sheet had them, softs included", () => {
+		const kt = tokensKotlin(css, theme);
+		const fn = (name: string) => kt.slice(kt.indexOf(`private fun ${name}()`), kt.indexOf('\n)\n', kt.indexOf(`private fun ${name}()`)));
+		const night = fn('pDefaultDark');
+		const day = fn('pDefaultLight');
+		const { palettes } = parseTokens(css);
+		for (const [name, value] of palettes.natt) if (name !== 'shadow') expect(night).toContain(`    ${camel(name)} = Color(${value}),`);
+		for (const [name, value] of palettes.dag) if (name !== 'shadow') expect(day).toContain(`    ${camel(name)} = Color(${value}),`);
+		expect(night).toContain('scrim = Color(0x8C000000)');
+		expect(night).toContain('blockedSoft = Color(0x24F5A623)');
+		expect(day).toContain('blockedSoft = Color(0x24B76A00)');
+		expect(fn('pDefaultDarkOled')).toContain('oled = true');
+		expect(fn('pDefaultDarkOled')).toContain('canvas = Color(0xFF000000)');
+	});
+
+	it('lists the themes with the modes each has, and the lookup by theme, mode and OLED', () => {
+		const kt = tokensKotlin(css, theme);
+		for (const t of THEMES) expect(kt).toContain(`GjThemeInfo("${t.id}", "${t.name}", light = ${!!t.light}, dark = ${!!t.dark}`);
+		expect(kt).toContain('const val DEFAULT: String = "default"');
+		expect(kt).toContain('const val HOST: String = "omarchy"');
+		expect(kt).toContain('fun palette(id: String, dark: Boolean, oled: Boolean = false): GjPalette?');
+		// A palette that arrives at runtime is made with the same fields and softs.
+		expect(kt).toContain('fun of(isDark: Boolean, oled: Boolean, color: (String) -> Color?, ansi: List<Color>): GjPalette?');
+		expect(kt).toContain('blockedSoft = soft("blocked", 0.14f),');
+	});
+
+	it('writes the density, shape and reading tables, and what auto means, from packages/theme', () => {
+		const kt = tokensKotlin(css, theme);
+		for (const id of Object.keys(DENSITY)) expect(kt).toContain(`GjDensity("${id}", space1 = `);
+		expect(kt).toContain(`bar = ${DENSITY.airy.bar}.dp`);
+		expect(kt).toContain('GjShape("round", radius = 12.dp, radiusXs = 6.dp, radiusS = 12.dp, radiusM = 18.dp, radiusL = 24.dp, radiusXl = 36.dp)');
+		expect(kt).toContain('GjReading("m", prose = 16.sp, proseLeading = 1.55f, measure = 680.dp)');
+		expect(kt).toContain(`const val PHONE_DENSITY: String = "${AXIS_DEFAULTS.phone.density}"`);
+		expect(kt).toContain(`const val TABLET_SHAPE: String = "${AXIS_DEFAULTS.tablet.shape}"`);
+	});
+
+	it('works from a sheet without its palette blocks and without the values the density owns', () => {
+		expect(bare).not.toContain("data-theme='natt'");
+		expect(bare).not.toContain('--gj-space-4');
+		const parsed = parseTokens(bare);
+		expect(parsed.palettes.natt.size).toBe(0);
+		expect(parsed.softs.map((s: { name: string }) => s.name)).toContain('blocked-soft');
+		const kt = tokensKotlin(bare, theme);
+		expect(kt).toContain('val space4: Dp = 12.dp');
+		expect(kt).toContain('val radiusS: Dp = 8.dp');
+		expect(kt).toContain('val textBase: TextUnit = 15.sp');
+		expect(kt).toContain('val bar: Dp = 52.dp');
+		expect(kt).toContain('blockedSoft = Color(0x24F5A623)');
 	});
 
 	it('draws every Lucide element type as path data', () => {
@@ -48,6 +113,9 @@ describe('gen-kotlin', () => {
 		expect(elementPath(['rect', { x: '3', y: '3', width: '18', height: '18' }])).toBe('M3 3h18v18h-18Z');
 		expect(elementPath(['polyline', { points: '1 2 3 4' }])).toBe('M1 2L3 4');
 		expect(argb('#3ddc84')).toBe('0xFF3DDC84');
+		// packages/theme writes a colour with alpha as #rrggbbaa.
+		expect(argb('#5ea9ff4d')).toBe('0x4D5EA9FF');
+		expect(argb('#0000008c')).toBe('0x8C000000');
 	});
 
 	it('has every icon the chrome uses', () => {
