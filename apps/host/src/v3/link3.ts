@@ -56,34 +56,53 @@ export interface Link3Deps {
 
 /** Done alerts' `last`, by alert id, shared by the links: each answer is read once. */
 const LAST = new Map<string, string | null>();
-const ASKING = new Map<string, Promise<void>>();
+const ASKING = new Map<string, { since: number; done: Promise<void> }>();
 const LAST_KEPT = 300;
 
+/** How long a new done alert waits for its line before it goes without one. */
+export const LAST_WAIT_MS = 3000;
+
 /**
- * Fills in done alerts' `last` from what is read already, and starts reading what is not; [again] runs
- * when a read is in (the set then goes again, with it).
+ * Fills in done alerts' `last` from what is read already, and starts reading what is not. A done alert
+ * whose line is being read is held back for up to LAST_WAIT_MS (so the phone does not notify twice), then
+ * goes without it. [again] runs when a read is in; the answer is how long until a held alert goes anyway.
  */
-export function fillLast(body: AlertsBody, read: (addr: string) => Promise<string | null>, again: () => void): void {
-	body.alerts = body.alerts.map((a) => {
-		if (a.kind !== 'done') return a;
-		const known = LAST.get(a.id);
-		if (known) return { ...a, last: known };
-		if (known === undefined) {
-			let asking = ASKING.get(a.id);
-			if (!asking) {
-				asking = read(a.addr)
-					.catch(() => null)
-					.then((line) => {
-						LAST.set(a.id, line);
-						while (LAST.size > LAST_KEPT) LAST.delete(LAST.keys().next().value!);
-					})
-					.finally(() => ASKING.delete(a.id));
-				ASKING.set(a.id, asking);
-			}
-			void asking.then(again);
+export function fillLast(body: AlertsBody, read: (addr: string) => Promise<string | null>, again: () => void, now: number): number | null {
+	let wait: number | null = null;
+	const out: AlertsBody['alerts'] = [];
+	for (const a of body.alerts) {
+		if (a.kind !== 'done') {
+			out.push(a);
+			continue;
 		}
-		return a;
-	});
+		const known = LAST.get(a.id);
+		if (known) {
+			out.push({ ...a, last: known });
+			continue;
+		}
+		if (known === null) {
+			out.push(a);
+			continue;
+		}
+		let asking = ASKING.get(a.id);
+		if (!asking) {
+			const p = read(a.addr)
+				.catch(() => null)
+				.then((line) => {
+					LAST.set(a.id, line);
+					while (LAST.size > LAST_KEPT) LAST.delete(LAST.keys().next().value!);
+				})
+				.finally(() => ASKING.delete(a.id));
+			asking = { since: now, done: p };
+			ASKING.set(a.id, asking);
+		}
+		void asking.done.then(again);
+		const left = asking.since + LAST_WAIT_MS - now;
+		if (left > 0) wait = wait === null ? left : Math.min(wait, left);
+		else out.push(a);
+	}
+	body.alerts = out;
+	return wait;
 }
 
 type Body = { t: string } & Record<string, unknown>;
@@ -207,13 +226,14 @@ export function serveLink3(link: ServerLink3, d: Link3Deps): void {
 		if (!ws || ended) return;
 		const now = d.clock.now();
 		const { body, nextChange } = alertSet({ terms: ws.content.terms, machines: ws.content.machines }, now, firstSeen);
-		if (d.answerLine) fillLast(body, d.answerLine, refreshAlerts);
+		const held = d.answerLine ? fillLast(body, d.answerLine, refreshAlerts, now) : null;
 		const json = JSON.stringify(body);
 		if (json !== alerts.json) {
 			alerts = { json, rev: alerts.rev + 1, body };
 			if (alertsSub !== null) send({ t: 'sub.snap', sub: alertsSub, epoch: alertsEpoch, rev: alerts.rev }, body);
 		}
-		if (nextChange !== null) alertTimer = d.clock.after(Math.max(0, nextChange - now) + 1, refreshAlerts);
+		const next = [nextChange === null ? null : nextChange - now, held].filter((x): x is number => x !== null);
+		if (next.length) alertTimer = d.clock.after(Math.max(0, Math.min(...next)) + 1, refreshAlerts);
 	}
 
 	/** `term.info` for each watched terminal whose facts changed. */

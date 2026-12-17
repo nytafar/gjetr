@@ -91,12 +91,12 @@ describe('the alert set', () => {
 });
 
 describe('fillLast: a done alert’s answer line', () => {
-	it('is read once per alert, and the set goes again with it', async () => {
+	const body = (id = 'd:tx:7') => ({
+		alerts: [{ id, kind: 'done' as const, at: '', addr: 'tx', machine: 'box', name: 'tx', turnId: '7' }],
+		summary: { needs: 0, done: 1, working: 0, machines: [] },
+	});
+	it('holds the alert back while its line is read, then sends it with it, reading once', async () => {
 		const { fillLast } = await import('../src/v3/link3.ts');
-		const body = () => ({
-			alerts: [{ id: 'd:tx:7', kind: 'done' as const, at: '', addr: 'tx', machine: 'box', name: 'tx', turnId: '7' }],
-			summary: { needs: 0, done: 1, working: 0, machines: [] },
-		});
 		let reads = 0;
 		let again = 0;
 		const read = async (addr: string) => {
@@ -104,14 +104,25 @@ describe('fillLast: a done alert’s answer line', () => {
 			return `Answer from ${addr}`;
 		};
 		const first = body();
-		fillLast(first, read, () => again++);
-		expect(first.alerts[0]).not.toHaveProperty('last');
-		fillLast(body(), read, () => again++);
+		expect(fillLast(first, read, () => again++, 1000)).toBe(3000);
+		expect(first.alerts).toEqual([]);
+		fillLast(body(), read, () => again++, 1500);
 		await new Promise((r) => setTimeout(r, 0));
 		expect(reads).toBe(1);
 		expect(again).toBe(2);
 		const next = body();
-		fillLast(next, read, () => again++);
+		expect(fillLast(next, read, () => again++, 1600)).toBeNull();
 		expect(next.alerts[0]).toMatchObject({ last: 'Answer from tx' });
+	});
+	it('sends it without a line when the read takes too long', async () => {
+		const { fillLast, LAST_WAIT_MS } = await import('../src/v3/link3.ts');
+		const never = () => new Promise<string | null>(() => {});
+		const b = body('d:slow:1');
+		fillLast(b, never, () => {}, 0);
+		expect(b.alerts).toEqual([]);
+		const later = body('d:slow:1');
+		expect(fillLast(later, never, () => {}, LAST_WAIT_MS)).toBeNull();
+		expect(later.alerts).toHaveLength(1);
+		expect(later.alerts[0]).not.toHaveProperty('last');
 	});
 });
