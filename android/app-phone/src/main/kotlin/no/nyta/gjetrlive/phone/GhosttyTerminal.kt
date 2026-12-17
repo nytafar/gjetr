@@ -13,6 +13,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.GestureDetector
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -63,6 +64,8 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
     // Whether the program asked for bracketed paste, from the stream's output (TerminalText.kt).
     val paste = remember { BracketedPaste() }
     val gridCols = remember { intArrayOf(80) }
+    // When a hold (a selection's start) last landed on this terminal: only a copy soon after it is the reader's.
+    val heldAt = remember { longArrayOf(0L) }
     val session = remember {
         GhosttyTerminalSession(context, GhosttyTerminalSession.Options(columns = 80, rows = 24, reportedVersion = "gjetr")).also { s ->
             val main = Handler(Looper.getMainLooper())
@@ -212,14 +215,16 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
         }
     }
 
-    // A copy from this terminal (Ghostty's selection puts an unlabelled clip): the lines a TUI broke only for
-    // the width are joined again and its indent goes (TerminalText.unwrap), so a paragraph pastes as one.
+    // A copy from this terminal (Ghostty's selection puts an unlabelled clip, soon after a hold): the lines a TUI
+    // broke only for the width are joined again (TerminalText.unwrap), so a paragraph pastes as one. A program's
+    // own copy (OSC 52, also unlabelled) comes without a hold and stays exactly as it sent it.
     DisposableEffect(state.view) {
         val view = state.view ?: return@DisposableEffect onDispose {}
         val clipboard = view.context.getSystemService(ClipboardManager::class.java)
         val listener = ClipboardManager.OnPrimaryClipChangedListener {
             val clip = clipboard.primaryClip ?: return@OnPrimaryClipChangedListener
             if (!view.hasWindowFocus() || clip.description.label != null || clip.itemCount != 1) return@OnPrimaryClipChangedListener
+            if (SystemClock.uptimeMillis() - heldAt[0] > COPY_AFTER_HOLD_MS) return@OnPrimaryClipChangedListener
             val text = clip.getItemAt(0).text?.toString() ?: return@OnPrimaryClipChangedListener
             val joined = TerminalText.unwrap(text, gridCols[0])
             if (joined != text) clipboard.setPrimaryClip(ClipData.newPlainText(COPY_LABEL, joined))
@@ -242,6 +247,10 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
             // the input box of Claude Code or Codex, a shell's prompt. Only that asks for the keyboard, so
             // touching the rest to scroll or copy leaves it as it is.
             val taps = GestureDetector(view.context, object : GestureDetector.SimpleOnGestureListener() {
+                override fun onLongPress(e: MotionEvent) {
+                    heldAt[0] = SystemClock.uptimeMillis()
+                }
+
                 override fun onSingleTapUp(e: MotionEvent): Boolean {
                     if (nearCursor(view, e.y)) currentOnTap()
                     return false
@@ -275,6 +284,9 @@ private fun nearCursor(view: GhosttyTerminalView, y: Float): Boolean {
 
 /** The label of a copy this app rewrote, so the rewrite is not taken for another copy. */
 private const val COPY_LABEL = "gjetr terminal"
+
+/** How long after a hold on the terminal a copy counts as the reader's selection. */
+private const val COPY_AFTER_HOLD_MS = 120_000L
 
 /** Whether the input going out now is the rail's own (main thread). */
 private class OwnKey {

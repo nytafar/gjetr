@@ -2,52 +2,75 @@
 //
 // - Copy: a TUI such as Claude Code or Codex wraps its own text to the terminal's width with real line
 //   breaks and the block's indent on each line. Copied as it stands, a paragraph comes out as broken,
-//   indented lines. [unwrap] joins the lines that were only broken for the width and takes off the indent;
-//   blank lines, list items and lines that ended well short of the width stay their own.
+//   indented lines. [unwrap] joins the lines that were only broken for the width and takes off the indent
+//   they share; blank lines, list items, code's own indent and lines that ended short of the width stay.
 // - Paste: text a keyboard commits at once (its clipboard) goes to the program as typing, so each line
 //   break is Enter and a pasted paragraph sends a prompt. [BracketedPaste] follows whether the program asked
 //   for bracketed paste (DECSET 2004) so such text can go in its brackets, as a terminal's own paste does.
 package no.nyta.gjetrlive.phone
 
 object TerminalText {
-    /** Within this many columns of the width, a line counts as filled (a TUI's margin and padding). */
-    private const val SLACK = 6
+    /** Within this many columns of the width, a line counts as filled (a TUI's right margin). */
+    private const val SLACK = 3
 
-    private val LIST_ITEM = Regex("""^(\s*)([-*+•●⎿]|\d+[.)])\s""")
+    private val LIST_ITEM = Regex("""^(\s*)([-*+•●⎿]|\d+[.)])\s+""")
 
-    /** [text] as copied from a terminal [cols] wide, with the width's line breaks and indents taken out. */
+    /**
+     * [text] as copied from a terminal [cols] wide, with the width's line breaks taken out. A line break is the
+     * width's only when the line before filled the width (the next word would not have fit) and the next line
+     * starts where that paragraph's text does; every other break stays. The indent the lines share goes; a
+     * line's own indent beyond it (code, a nested list) stays.
+     */
     fun unwrap(text: String, cols: Int): String {
-        if (cols <= SLACK * 2) return text
+        if (cols <= SLACK * 4) return text
         val lines = text.replace("\r\n", "\n").split('\n').map { it.trimEnd() }
         if (lines.size < 2) return text.trim()
+        // The first line is often cut by the selection, so its indent only counts when it has one.
+        val shared = lines.withIndex()
+            .filter { (i, l) -> l.isNotEmpty() && (i > 0 || indentOf(l) > 0) }
+            .minOfOrNull { indentOf(it.value) } ?: 0
         val out = StringBuilder()
-        var current: String? = null
-        var currentWidth = 0
-        for (line in lines) {
+        var para: StringBuilder? = null
+        var textAt = 0 // where the paragraph's text starts, in the copy's columns
+        var lastLen = 0 // the last line's length as the terminal showed it
+        for ((i, line) in lines.withIndex()) {
             val body = line.trimStart()
-            val prev = current
-            val joins = prev != null && body.isNotEmpty() && !LIST_ITEM.containsMatchIn(line) &&
-                currentWidth + 1 + firstWord(body).length > cols - SLACK
+            val indent = indentOf(line)
+            val p = para
+            val filled = lastLen <= cols && lastLen + 1 + body.substringBefore(' ').length > cols - SLACK
+            val joins = p != null && p.isNotEmpty() && body.isNotEmpty() && filled &&
+                !LIST_ITEM.containsMatchIn(line) && (indent == textAt || (i == 1 && textAt == 0 && indent == shared))
             if (joins) {
-                current = "$prev $body"
-                currentWidth = line.length
-                continue
+                p!!.append(' ').append(body)
+                textAt = indent
+            } else {
+                if (p != null) out.append(p).append('\n')
+                para = StringBuilder(if (body.isEmpty()) "" else line.drop(minOf(shared, indent)))
+                val marker = LIST_ITEM.find(line)
+                textAt = marker?.range?.last?.plus(1) ?: indent
             }
-            if (prev != null) out.append(prev).append('\n')
-            current = body
-            currentWidth = line.length
+            lastLen = line.length
         }
-        current?.let { out.append(it) }
+        para?.let { out.append(it) }
         return out.toString().trim('\n')
     }
 
-    private fun firstWord(s: String): String = s.substringBefore(' ')
+    private fun indentOf(s: String): Int = s.length - s.trimStart().length
 
-    /** Whether keyboard input [data] is a paste: more than one character with a line break in it. */
-    fun looksPasted(data: ByteArray): Boolean = data.size > 1 && data.any { it == '\r'.code.toByte() || it == '\n'.code.toByte() }
+    /**
+     * Whether keyboard input [data] is a paste: text with a line break and something besides, and no escape
+     * (a key's sequence such as Alt+Enter, or a paste Ghostty already put in brackets).
+     */
+    fun looksPasted(data: ByteArray): Boolean =
+        data.none { it == ESC } &&
+            data.any { it == CR || it == LF } &&
+            data.any { it != CR && it != LF }
 
     fun bracketed(data: ByteArray): ByteArray = PASTE_START + data + PASTE_END
 
+    private const val ESC: Byte = 0x1b
+    private const val CR: Byte = 0x0d
+    private const val LF: Byte = 0x0a
     private val PASTE_START = "\u001b[200~".toByteArray()
     private val PASTE_END = "\u001b[201~".toByteArray()
 }

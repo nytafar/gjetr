@@ -90,7 +90,7 @@ fun ShellPage(
                     if (!isMainFrame) return@addWebMessageListener
                     // A request to the host goes on unread, and its answer comes back to the page that asked.
                     message.data?.let(ShellCodec::request)?.let { r ->
-                        scope.launch { link.event(ShellCodec.answer(r, { appRequest(client.value, it) }) { body, timeout -> subs.request(body, timeout) }) }
+                        scope.launch { link.event(ShellCodec.answer(r, if (page == "settings") ({ appRequest(client.value, it) }) else null) { body, timeout -> subs.request(body, timeout) }) }
                         return@addWebMessageListener
                     }
                     val m = message.data?.let(ShellCodec::decode) ?: return@addWebMessageListener

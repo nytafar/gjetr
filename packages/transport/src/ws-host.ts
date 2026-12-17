@@ -47,6 +47,7 @@ export function wsHostTransport(opts: WsHostOptions): HostTransport {
 			// An app from before protocol 3 (v1 retired, #37): it is told so and let go, logged once in 10 minutes.
 			const now = Date.now();
 			if (now - (v1Logged.get(from) ?? 0) > 600_000) {
+				if (v1Logged.size > 1000) v1Logged.clear();
 				v1Logged.set(from, now);
 				log('warn', `refused a connection from ${from} that does not speak protocol 3 (an app from before it?)`);
 			}

@@ -39,6 +39,23 @@ class TerminalTextTest {
     }
 
     @Test
+    fun `code keeps its own indent and is not joined`() {
+        val copied = "  def f(x):\n      if x:\n          return 1"
+        assertEquals("def f(x):\n    if x:\n        return 1", TerminalText.unwrap(copied, 60))
+    }
+
+    @Test
+    fun `a line longer than the width is not joined to the next`() {
+        val long = "x".repeat(70)
+        assertEquals("$long\nnext line", TerminalText.unwrap("$long\nnext line", 60))
+    }
+
+    @Test
+    fun `a short line is not joined, even when the next could follow`() {
+        assertEquals("$ ls\nfile-a  file-b", TerminalText.unwrap("$ ls\nfile-a  file-b", 60))
+    }
+
+    @Test
     fun `one line is only trimmed`() {
         assertEquals("ls -la", TerminalText.unwrap("  ls -la  ", 60))
     }
@@ -49,6 +66,10 @@ class TerminalTextTest {
         assertTrue(TerminalText.looksPasted("line\r".toByteArray()))
         assertFalse(TerminalText.looksPasted("\r".toByteArray()))
         assertFalse(TerminalText.looksPasted("hello".toByteArray()))
+        // Alt+Enter, and a paste Ghostty already put in brackets.
+        assertFalse(TerminalText.looksPasted("\u001b\r".toByteArray()))
+        assertFalse(TerminalText.looksPasted("\u001b[200~a\nb\u001b[201~".toByteArray()))
+        assertFalse(TerminalText.looksPasted("\r\n".toByteArray()))
         assertArrayEquals("\u001b[200~a\nb\u001b[201~".toByteArray(), TerminalText.bracketed("a\nb".toByteArray()))
     }
 

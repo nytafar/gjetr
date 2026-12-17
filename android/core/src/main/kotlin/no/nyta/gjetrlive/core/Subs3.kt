@@ -287,7 +287,8 @@ class Subs3(private val scope: CoroutineScope, private val shelf: SubsShelf? = n
                         bySub.remove(e.sub)
                         e.save?.cancel()
                         // Ended (exited, gone, another session): what was kept is not that session any more.
-                        if (shelf != null && SubsShelf.keeps(e.what)) scope.launch { shelf.forget(e.what) }
+                        // At once, under the lock: a page that follows it again must not resume from the file.
+                        if (shelf != null && SubsShelf.keeps(e.what)) shelf.forget(e.what)
                     }
                 }
                 e.listeners.forEach { it.onMessage(msg) }
@@ -311,20 +312,22 @@ class Subs3(private val scope: CoroutineScope, private val shelf: SubsShelf? = n
         port?.send(JsonObject(h), e.what)
     }
 
-    /** Writes [e] to the shelf a moment after its last message (a kept session only). Under [lock]. */
+    /**
+     * Writes [e] to the shelf a moment after its last message (a kept session only). Under [lock]. The write
+     * holds the lock too and only for an entry still held, so one cannot land after [clear] or `sub.end`.
+     */
     private fun keepSoon(e: Entry) {
         val shelf = shelf ?: return
         if (!SubsShelf.keeps(e.what) || e.save?.isActive == true) return
         e.save = scope.launch {
             delay(SAVE_MS)
-            val held = synchronized(lock) {
+            synchronized(lock) {
                 val snap = e.snap
                 val epoch = e.epoch
                 val rev = e.rev
-                if (e.asked || snap == null || epoch == null || rev == null) null
-                else SubsShelf.Held(e.what, epoch, rev, (listOf(snap) + e.patches).map { SubsShelf.Stored(it.t, it.epoch, it.rev, it.code, it.body) })
-            } ?: return@launch
-            shelf.write(held)
+                if (byWhat[e.what] !== e || e.asked || snap == null || epoch == null || rev == null) return@launch
+                shelf.write(SubsShelf.Held(e.what, epoch, rev, (listOf(snap) + e.patches).map { SubsShelf.Stored(it.t, it.epoch, it.rev, it.code, it.body) }))
+            }
         }
     }
 
