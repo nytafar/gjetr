@@ -42,7 +42,13 @@ await mkdir(dist, { recursive: true });
 const common = { absWorkingDir: here, bundle: true, format: 'iife', platform: 'browser', target: 'es2022', sourcemap: app ? false : 'linked', minify, logLevel: 'warning' };
 
 await build({ ...common, entryPoints: ['src/gallery/main.js'], outfile: join(dist, 'ui.js'), nodePaths: [join(root, 'node_modules')] });
-for (const sheet of ['tokens.css', 'ui.css', 'obsidian-vars.css', 'native-base.css']) await copyFile(join(here, 'src/styles', sheet), join(dist, sheet));
+for (const sheet of ['tokens.css', 'ui.css', 'axes.css', 'obsidian-vars.css', 'native-base.css']) await copyFile(join(here, 'src/styles', sheet), join(dist, sheet));
+// The themes (ADR-0016): every theme, mode and OLED switch as literal custom properties, and the density,
+// shape and reading tables, computed by packages/theme. Linked right after tokens.css on every page.
+{
+	const { THEMES, DEFAULT_THEME, deriveAll, emitThemesCss, emitScalesCss } = await import('../../packages/theme/src/index.ts');
+	await writeFile(join(dist, 'themes.css'), `${emitThemesCss(THEMES.flatMap(deriveAll), DEFAULT_THEME)}\n${emitScalesCss()}`);
+}
 
 // The design lab (issue #44, design pass): the design-system alternatives as one sheet, each scoped to
 // `<html data-alt>`, and the font candidates. Neither is in the app's bundle, and a page without `?alt=` is
@@ -67,20 +73,23 @@ if (!app) {
 // The theme is set before the first paint, from the query string or the last pick. `?embed=1` is the page
 // inside the phone app: no gallery chrome, and the app draws the frame around it (ui.css, html[data-embed]).
 const THEME =
-	"<script>try{var q=new URLSearchParams(location.search);if(q.get('embed'))document.documentElement.dataset.embed='1';var t=q.get('theme')||localStorage.getItem('gj.theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>" +
-	// The lab's choices, before the first paint too: which alternative, and the OLED switch.
-	(app
-		? ''
-		: "<script>try{var d=document.documentElement,q=new URLSearchParams(location.search),g=function(k){return q.get(k)||localStorage.getItem('gj.'+k)};var a=g('alt');if(a&&a!=='none')d.dataset.alt=a;if(g('oled')==='1')d.dataset.oled='1';var l=g('dial');if(a==='d'&&l&&l!=='default')d.dataset.dial=l;if(a==='e'){[['dens','standard'],['shape','soft'],['read','follow'],['fx','1']].forEach(function(x){var v=g(x[0]);if(v&&v!==x[1])d.dataset[x[0]]=v})}d.dataset.mode=d.dataset.theme==='dag'?'light':'dark'}catch(e){}</script>");
+	"<script>try{var d=document.documentElement,q=new URLSearchParams(location.search),g=function(k){return q.get(k)||localStorage.getItem('gj.'+k)};if(q.get('embed'))d.dataset.embed='1';" +
+	// `theme` is a theme's id; `natt` and `dag`, its two old values, are the default theme's modes. The gallery
+	// keeps them as its day and night switch and names the theme in `skin`.
+	"var t=g('theme'),m=q.get('mode'),s=g('skin');if(t==='natt'||t==='dag'){m=m||(t==='dag'?'light':'dark');t=s||'default'}d.dataset.theme=t||s||'default';d.dataset.mode=m==='light'?'light':'dark';" +
+	"if(g('oled')==='1')d.dataset.oled='1';var x={dens:['compact','airy'],shape:['square','round'],read:['s','m','l'],fx:['0']};for(var k in x){var v=g(k);if(x[k].indexOf(v)>=0)d.dataset[k]=v}" +
+	// The lab's alternatives (not in the app).
+	(app ? '' : "var a=g('alt');if(a&&a!=='none')d.dataset.alt=a;var l=g('dial');if(a==='d'&&l&&l!=='default')d.dataset.dial=l;") +
+	'}catch(e){}</script>';
 const head = (title, sheets) =>
 	`<!doctype html>
-<html lang="en" data-theme="natt">
+<html lang="en" data-theme="default" data-mode="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>${title} · gjetr-live</title>
 ${THEME}
-${[...sheets, ...LAB].map((s) => `<link rel="stylesheet" href="${s}">`).join('\n')}
+${[...sheets.flatMap((s) => (s === 'tokens.css' ? [s, 'themes.css'] : [s])), 'axes.css', ...LAB].map((s) => `<link rel="stylesheet" href="${s}">`).join('\n')}
 </head>`;
 
 // `panel`: the page is one screen (a panel over the middle); the others are spec pages that scroll.

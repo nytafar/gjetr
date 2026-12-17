@@ -1,5 +1,7 @@
 // Shared by the gallery pages: the page's choices (query string, remembered), the theme, the gallery's
 // own bar, and the pieces more than one page draws: an agent row, the top bar with its voice strip, a switch.
+import { THEMES } from '../../../../packages/theme/src/themes.ts';
+import { applyThemeAttrs } from '../theme-attrs.js';
 import { agentMark, icon } from './icons.js';
 import { applySet, prefValue, setMessage } from '../shell/live.ts';
 import { usageChip } from './usageKit.js';
@@ -7,7 +9,7 @@ import { USAGE_PREFS } from './usagePrefs.js';
 
 const query = new URLSearchParams(location.search);
 // What the app keeps as settings; the gallery remembers them so every page follows the settings page.
-const KEEP = ['theme', 'alt', 'oled', 'dial', 'dens', 'shape', 'read', 'fx', 'ui', 'mono', 'ind', 'density', 'lines', 'notify', 'scale', 'preset', 'machine', ...USAGE_PREFS.map((p) => p.id)];
+const KEEP = ['theme', 'skin', 'bar', 'alt', 'oled', 'dial', 'dens', 'shape', 'read', 'fx', 'ui', 'mono', 'ind', 'density', 'lines', 'notify', 'scale', 'preset', 'machine', ...USAGE_PREFS.map((p) => p.id)];
 
 /**
  * Inside the phone app (`?live=1`) the choices are the app's: `pick` reads its prefs and `setPick` posts a
@@ -65,24 +67,34 @@ export const embedded = () => document.documentElement.dataset.embed === '1';
 
 export const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-/** The theme's id is `natt` (night) or `dag` (day); `system` follows the device. */
+/**
+ * The theme on <html> (ADR-0016). In the app, the app says what applies, resolved: it knows the device's dark
+ * mode and whether it is a tablet (`prefs.theme`, `mode`, `oled`, `dens`, `shape`, `read`; `resolved` is the
+ * older natt/dag). In the gallery it is the bar's choices: `theme` is still the day and night switch, and
+ * `skin` names the theme. Returns `natt` or `dag`, the mode in the gallery's words.
+ */
 export function applyTheme() {
+	const root = document.documentElement;
+	const p = live?.prefs;
 	const chosen = pick('theme', 'natt');
-	// In the app, the app says which theme applies (it knows the device's, which a WebView may not report).
-	const theme = live?.prefs ? live.prefs.resolved : chosen === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'dag' : 'natt') : chosen;
-	document.documentElement.dataset.theme = theme;
+	const mode = p ? (p.mode ?? (p.resolved === 'dag' ? 'light' : 'dark')) : (chosen === 'system' ? matchMedia('(prefers-color-scheme: light)').matches : chosen === 'dag') ? 'light' : 'dark';
+	if (p) applyThemeAttrs(root, { theme: p.theme ?? 'default', mode, oled: !!p.oled, dens: p.dens ?? 'standard', shape: p.shape ?? 'soft', read: p.read ?? 'follow' });
+	else applyThemeAttrs(root, { theme: pick('skin', 'default'), mode, oled: pick('oled', '0'), dens: pick('dens', 'standard'), shape: pick('shape', 'soft'), read: pick('read', 'follow') });
+	if (pick('fx', '1') === '0') root.dataset.fx = '0';
+	else delete root.dataset.fx;
+	const theme = mode === 'light' ? 'dag' : 'natt';
 	// Text scale: every size is rem, so one number on the root carries (the app sets the WebView's text zoom).
-	document.documentElement.style.fontSize = pick('scale', '100') === '100' ? '' : `${pick('scale', '100')}%`;
+	root.style.fontSize = pick('scale', '100') === '100' ? '' : `${pick('scale', '100')}%`;
+	applyLab();
 	// The plugin's sheet keys a few rules on Obsidian's body classes.
-	applyLab(theme);
 	document.body.classList.toggle('theme-dark', theme !== 'dag');
 	document.body.classList.toggle('theme-light', theme === 'dag');
 	return theme;
 }
 
 /** The design lab's alternatives (issue #44): ids and names. `none` is the gallery as it is. */
-export const ALTS = [['none', 'today'], ['a', 'A · Grid'], ['b', 'B · Rule'], ['c', 'C · Paper'], ['d', 'D · Dial'], ['e', 'E · Axes']];
-/** E's axes: the query name, the attribute's default (which is left off <html>), and the steps. */
+export const ALTS = [['none', 'today'], ['a', 'A · Grid'], ['b', 'B · Rule'], ['c', 'C · Paper'], ['d', 'D · Dial']];
+/** The axes (ADR-0016): the query name, the default (which is left off <html>), and the steps. */
 export const AXES = [
 	['dens', 'standard', [['compact', 'compact'], ['standard', 'standard'], ['airy', 'airy']], 'density'],
 	['shape', 'soft', [['square', 'square'], ['soft', 'soft'], ['round', 'round']], 'shape'],
@@ -95,28 +107,15 @@ export const MONO_FONTS = [['geist', 'Geist Mono'], ['jetbrains', 'JetBrains Mon
 /** Is the lab's sheet on this page (not in the app's bundle)? */
 const hasLab = () => !!document.querySelector('link[href="alts.css"]');
 
-/**
- * The lab's choices on <html>: the alternative (`data-alt`), the mode in the contract's words (`data-mode`,
- * light or dark: the gallery's `dag` and `natt`), the OLED switch (`data-oled`, which only a dark mode reads),
- * and a font picked over the alternative's own (`?ui=`, `?mono=`).
- */
-function applyLab(theme) {
+/** The lab's own choices on <html>: an alternative (`data-alt`, with D's dials) and a font picked over the theme's. */
+function applyLab() {
 	const root = document.documentElement;
-	root.dataset.mode = theme === 'dag' ? 'light' : 'dark';
 	if (!hasLab()) return;
 	const alt = pick('alt', 'none');
 	if (alt === 'none') delete root.dataset.alt;
 	else root.dataset.alt = alt;
-	if (pick('oled', '0') === '1') root.dataset.oled = '1';
-	else delete root.dataset.oled;
-	// D's dials: a named setting of its unit, radius and type base.
 	if (alt === 'd' && pick('dial', 'default') !== 'default') root.dataset.dial = pick('dial', 'default');
 	else delete root.dataset.dial;
-	// E's axes: each its own attribute, left off at its default.
-	for (const [name, def] of AXES) {
-		if (alt === 'e' && pick(name, def) !== def) root.dataset[name] = pick(name, def);
-		else delete root.dataset[name];
-	}
 	const font = (list, id) => list.find(([k]) => k === id)?.[1];
 	const ui = font(UI_FONTS, pick('ui', ''));
 	const mono = font(MONO_FONTS, pick('mono', ''));
@@ -126,16 +125,25 @@ function applyLab(theme) {
 	else root.style.removeProperty('--gj-font-mono');
 }
 
-/** The lab's rows in the gallery's bar: the alternative, the OLED switch, and the fonts. */
-const labChoices = () =>
-	hasLab()
+/** The themes the bar offers: id, name, and the modes each has. From packages/theme, at build time. */
+export const SKINS = THEMES.map((t) => [t.id, t.name, [t.dark ? 'dark' : '', t.light ? 'light' : ''].filter(Boolean)]);
+
+/** The theme's choices in one line, for the folded bar. */
+const themeSummary = () =>
+	[SKINS.find(([id]) => id === pick('skin', 'default'))?.[1] ?? pick('skin', 'default'), pick('oled', '0') === '1' ? 'oled' : '', pick('dens', 'standard'), pick('shape', 'soft'), pick('read', 'follow') === 'follow' ? '' : `read ${pick('read', 'follow')}`, pick('alt', 'none') === 'none' ? '' : `lab ${pick('alt', 'none')}`].filter(Boolean).join(' · ');
+
+/** The theme's rows in the gallery's bar, and the lab's alternative where its sheet is on the page. */
+const themeChoices = () => [
+	{ name: 'skin', label: 'theme', options: SKINS.map(([id, name, modes]) => [id, modes.length === 2 ? name : `${name} (${modes[0]})`]), value: () => pick('skin', 'default') },
+	{ name: 'oled', label: 'oled black', options: [['0', 'off'], ['1', 'on (dark only)']], value: () => pick('oled', '0') },
+	...AXES.map(([name, def, options, label]) => ({ name, label, options, value: () => pick(name, def) })),
+	...(hasLab()
 		? [
-				{ name: 'alt', label: 'design', options: ALTS.map(([v, t]) => [v, t]), value: () => pick('alt', 'none') },
-				{ name: 'oled', label: 'oled black', options: [['0', 'off'], ['1', 'on (dark only)']], value: () => pick('oled', '0') },
+				{ name: 'alt', label: 'lab', options: ALTS.map(([v, t]) => [v, v === 'none' ? 'off' : t]), value: () => pick('alt', 'none') },
 				...(pick('alt', 'none') === 'd' ? [{ name: 'dial', label: 'dials', options: [['default', 'default'], ['tight', 'tight'], ['airy', 'airy'], ['square', 'square']], value: () => pick('dial', 'default') }] : []),
-				...(pick('alt', 'none') === 'e' ? AXES.map(([name, def, options, label]) => ({ name, label, options, value: () => pick(name, def) })) : []),
 			]
-		: [];
+		: []),
+];
 
 /**
  * The gallery's bar: back, the page's name, the theme, and one row of tabs per choice the page offers.
@@ -149,27 +157,26 @@ export function galleryBar(title, choices, onChange) {
 		applyTheme();
 		return;
 	}
+	const row = (c) =>
+		`<div class="gal-row"><span class="gal-label">${esc(c.label)}</span>` +
+		c.options.map(([value, text]) => `<button class="gal-tab" data-choice="${c.name}" data-value="${value}" aria-pressed="${String(c.value() === value)}">${esc(text)}</button>`).join('') +
+		'</div>';
 	const draw = () => {
 		const theme = applyTheme();
+		const open = pick('bar', '0') === '1';
 		el.innerHTML =
 			`<div class="gal-row"><a href="index.html">← gallery</a><span class="gal-title">${esc(title)}</span>` +
 			`<button class="gal-tab" data-theme-toggle>${theme === 'dag' ? 'day ☀' : 'night ☾'}</button></div>` +
-			[...labChoices(), ...choices]
-				.map(
-					(c) =>
-						`<div class="gal-row"><span class="gal-label">${esc(c.label)}</span>` +
-						c.options
-							.map(([value, text]) => `<button class="gal-tab" data-choice="${c.name}" data-value="${value}" aria-pressed="${String(c.value() === value)}">${esc(text)}</button>`)
-							.join('') +
-						'</div>',
-				)
-				.join('');
+			// The theme's rows fold away: they are on every page, and on a phone they would fill the screen.
+			`<div class="gal-row"><button class="gal-tab" data-fold aria-expanded="${open}">theme ${open ? '▾' : '▸'}</button><span class="gal-label">${esc(themeSummary())}</span></div>` +
+			[...(open ? themeChoices() : []), ...choices].map(row).join('');
 	};
 	el.className = 'gal';
 	el.addEventListener('click', (e) => {
 		const t = e.target.closest('button');
 		if (!t) return;
-		if (t.dataset.themeToggle !== undefined) setPick('theme', applyTheme() === 'dag' ? 'natt' : 'dag');
+		if (t.dataset.fold !== undefined) setPick('bar', pick('bar', '0') === '1' ? '0' : '1');
+		else if (t.dataset.themeToggle !== undefined) setPick('theme', applyTheme() === 'dag' ? 'natt' : 'dag');
 		else if (t.dataset.choice) setPick(t.dataset.choice, t.dataset.value);
 		draw();
 		onChange?.();

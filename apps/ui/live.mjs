@@ -188,8 +188,9 @@ const CASES = [
 				return {
 					pwned: window.__pwned ?? null,
 					script: root.querySelectorAll('script, iframe, form, img').length,
-					// Inside the turns only: the plugin sets layout variables on its own elements.
-					styled: root.querySelectorAll('.herdr-native-turn [style]').length,
+					// Inside the turns only: the plugin sets layout variables on its own elements, and on its read-aloud
+					// control, which sits inside a turn.
+					styled: root.querySelectorAll('.herdr-native-turn [style]:not(.herdr-read-aloud)').length,
 					handlers: [...root.querySelectorAll('*')].filter((e) => [...e.attributes].some((a) => a.name.startsWith('on'))).length,
 					js: [...root.querySelectorAll('a')].filter((a) => /^javascript:/i.test(a.getAttribute('href') ?? '')).length,
 					good: [...root.querySelectorAll('a')].some((a) => a.getAttribute('href') === 'https://example.com/ok'),

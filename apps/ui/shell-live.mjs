@@ -29,7 +29,7 @@ const CASES = [
 		async run(t) {
 			// desktop is picked: its two agents and the Chief of Staff.
 			await t.until('the rows', 'document.querySelectorAll(".gj-panel-list .gj-row[data-key]").length === 3');
-			if ((await t.eval('document.documentElement.dataset.theme')) !== 'dag') throw new Error('the app said day');
+			if ((await t.eval('document.documentElement.dataset.mode')) !== 'light') throw new Error('the app said day');
 			if ((await t.eval('document.documentElement.style.fontSize')) !== '115%') throw new Error('text size 115 % not applied');
 			await t.until('the remembered arrangement (Space) and machine (desktop)', 'document.querySelector("[data-preset=space]").getAttribute("aria-pressed") === "true" && document.querySelector("[data-machine=desktop]").getAttribute("aria-pressed") === "true"');
 			await t.until('the row in the middle is marked', '!!document.querySelector(".gj-row[data-key=\\"term:t7\\"][data-selected]")');
@@ -252,7 +252,7 @@ const CASES = [
 			await t.shot('13-shell-settings');
 			await t.click('[data-set=theme][data-value=dag]');
 			await t.posted('Day', (m) => m.t === 'set' && m.name === 'theme' && m.value === 'dag');
-			await t.until('day applies', 'document.documentElement.dataset.theme === "dag"');
+			await t.until('day applies', 'document.documentElement.dataset.mode === "light"');
 			await t.click('[data-step="1"]');
 			await t.posted('terminal font 13', (m) => m.t === 'set' && m.name === 'termFont' && m.value === 13);
 			await t.click('[data-set=railKeys][data-value="10"]');

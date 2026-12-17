@@ -267,3 +267,53 @@
 	vertical-align: -2px;
 	width: 20px;
 }
+
+/* The terminal palette's preview on the overview. */
+.lab-term {
+	background: var(--gj-term-bg);
+	border: 1px solid var(--gj-border);
+	border-radius: var(--gj-radius-s);
+	color: var(--gj-term-fg);
+	font-family: var(--gj-font-mono);
+	font-size: 13px;
+	line-height: 1.35;
+	margin: 8px 0;
+	max-width: 100%;
+	overflow-x: auto;
+	padding: 10px 12px;
+	white-space: pre;
+}
+
+.lab-term [data-a='1'] { color: var(--gj-ansi-1); }
+.lab-term [data-a='2'] { color: var(--gj-ansi-2); }
+.lab-term [data-a='3'] { color: var(--gj-ansi-3); }
+.lab-term [data-a='4'] { color: var(--gj-ansi-4); }
+.lab-term [data-a='5'] { color: var(--gj-ansi-5); }
+.lab-term [data-a='6'] { color: var(--gj-ansi-6); }
+.lab-term [data-a='8'] { color: var(--gj-ansi-8); }
+.lab-term [data-a='9'] { color: var(--gj-ansi-9); }
+.lab-term [data-a='10'] { color: var(--gj-ansi-10); }
+.lab-term [data-a='12'] { color: var(--gj-ansi-12); }
+.lab-term [data-a='15'] { color: var(--gj-ansi-15); font-weight: 600; }
+.lab-term [data-sel] { background: var(--gj-term-selection); }
+.lab-term [data-bg='1'] { background: color-mix(in oklab, var(--gj-ansi-1) 22%, var(--gj-term-bg)); }
+.lab-term [data-bg='2'] { background: color-mix(in oklab, var(--gj-ansi-2) 22%, var(--gj-term-bg)); }
+.lab-term .t-cursor { background: var(--gj-term-cursor); }
+
+.lab-ansi {
+	display: grid;
+	gap: 4px;
+	grid-template-columns: repeat(8, minmax(0, 1fr));
+	margin: 8px 0;
+	max-width: 560px;
+}
+
+.lab-ansi span {
+	background: var(--gj-term-bg);
+	border: 1px solid var(--gj-border);
+	border-radius: 4px;
+	font-family: var(--gj-font-mono);
+	font-size: 11px;
+	padding: 6px 2px;
+	text-align: center;
+}

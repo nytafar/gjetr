@@ -8,6 +8,7 @@ import { DEFAULT_THEME, THEMES } from '../src/themes.ts';
 import type { ColorRole } from '../src/types.ts';
 
 const all = THEMES.flatMap(deriveAll);
+const standard = THEMES.find((t) => t.id === DEFAULT_THEME)!;
 const label = (d: { theme: string; mode: string; oled: boolean }) => `${d.theme} ${d.mode}${d.oled ? ' oled' : ''}`;
 
 describe('the themes in the repo', () => {
@@ -16,12 +17,12 @@ describe('the themes in the repo', () => {
 	});
 
 	it("the default theme's roles are today's values", () => {
-		const night = derive(THEMES[0], 'dark').colors;
+		const night = derive(standard, 'dark').colors;
 		expect(night).toMatchObject({ canvas: '#111113', surface: '#18191c', 'surface-raised': '#202125', 'surface-high': '#2a2c31', border: '#2e3036', 'border-strong': '#474a53', text: '#e7e7ea', 'text-muted': '#a2a4ad', 'text-faint': '#6c6f79', accent: '#ecebe5', 'on-accent': '#17181a', link: '#8fb8ff', blocked: '#f5a623', done: '#4ccb8c', working: '#5ea9ff', idle: '#6c6f79', error: '#ff6b63', call: '#3ddc84', hangup: '#ff5a52', 'term-bg': '#0d0d0f', 'term-fg': '#d3d4d8' });
-		const day = derive(THEMES[0], 'light').colors;
+		const day = derive(standard, 'light').colors;
 		expect(day).toMatchObject({ canvas: '#eceae3', surface: '#f8f7f3', 'surface-raised': '#ffffff', 'surface-high': '#eae8e1', border: '#dddbd2', text: '#1c1c1f', 'text-muted': '#595b63', 'text-faint': '#8d8f98', accent: '#1c1c1f', link: '#1d5fd3', blocked: '#b76a00', done: '#117a45', working: '#1564d1', error: '#c42f28', 'term-bg': '#fbfaf7' });
-		expect(derive(THEMES[0], 'dark').moved).toEqual([]);
-		expect(derive(THEMES[0], 'light').moved).toEqual([]);
+		expect(derive(standard, 'dark').moved).toEqual([]);
+		expect(derive(standard, 'light').moved).toEqual([]);
 	});
 
 	for (const d of all) {
@@ -35,7 +36,7 @@ describe('the themes in the repo', () => {
 			});
 			it('keeps the four signals apart', () => {
 				const s = [d.colors.blocked, d.colors.done, d.colors.working, d.colors.error];
-				for (let i = 0; i < s.length; i++) for (let j = 0; j < i; j++) expect(distance(s[i], s[j]), `${s[i]} ${s[j]}`).toBeGreaterThan(0.05);
+				s.forEach((a, i) => s.slice(0, i).forEach((b) => expect(distance(a, b), `${a} ${b}`).toBeGreaterThan(0.05)));
 			});
 			it('has sixteen terminal colours and a foreground that reads', () => {
 				expect(d.ansi).toHaveLength(16);

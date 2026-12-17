@@ -11,8 +11,10 @@ const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 export function parseHex(hex: string): Rgb {
 	const m = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(hex.trim());
 	if (!m) throw new Error(`not a hex colour: ${hex}`);
-	const h = m[1].length === 3 ? [...m[1]].map((c) => c + c).join('') : m[1];
-	return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as Rgb;
+	const digits = m[1] ?? '';
+	const h = digits.length === 3 ? [...digits].map((c) => c + c).join('') : digits;
+	const at = (i: number): number => parseInt(h.slice(i, i + 2), 16) / 255;
+	return [at(0), at(2), at(4)];
 }
 
 export function toHex(rgb: Rgb): string {
@@ -28,7 +30,9 @@ const toLinear = (v: number): number => (v <= 0.04045 ? v / 12.92 : ((v + 0.055)
 const fromLinear = (v: number): number => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
 
 function toLab(rgb: Rgb): Lab {
-	const [r, g, b] = rgb.map(toLinear);
+	const r = toLinear(rgb[0]);
+	const g = toLinear(rgb[1]);
+	const b = toLinear(rgb[2]);
 	const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
 	const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
 	const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
@@ -39,7 +43,8 @@ function fromLab([L, a, b]: Lab): Rgb {
 	const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
 	const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
 	const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
-	return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s].map((v) => clamp01(fromLinear(v))) as Rgb;
+	const out = (v: number): number => clamp01(fromLinear(v));
+	return [out(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s), out(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s), out(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s)];
 }
 
 /** CSS `color-mix(in oklab, a share%, b)`: `share` (0…100) of `a`, the rest of `b`. */
@@ -47,7 +52,7 @@ export function mix(a: string, share: number, b: string): string {
 	const p = share / 100;
 	const x = toLab(parseHex(a));
 	const y = toLab(parseHex(b));
-	return toHex(fromLab([0, 1, 2].map((i) => x[i] * p + y[i] * (1 - p)) as Lab));
+	return toHex(fromLab([x[0] * p + y[0] * (1 - p), x[1] * p + y[1] * (1 - p), x[2] * p + y[2] * (1 - p)]));
 }
 
 /** The colour with its hue turned by `degrees`, lightness and chroma kept (Oklch). */
@@ -66,6 +71,12 @@ export function atLightness(hex: string, lightness: number): string {
 
 export const lightness = (hex: string): number => toLab(parseHex(hex))[0];
 
+/** Oklch chroma (0 is grey, about 0.3 the most sRGB shows) and hue in degrees (0…360). */
+export function chromaHue(hex: string): [number, number] {
+	const [, a, b] = toLab(parseHex(hex));
+	return [Math.hypot(a, b), ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360];
+}
+
 /** How far apart two colours are in Oklab: about 0.02 is just seen, 0.1 is plainly another colour. */
 export function distance(a: string, b: string): number {
 	const x = toLab(parseHex(a));
@@ -74,8 +85,8 @@ export function distance(a: string, b: string): number {
 }
 
 export function luminance(hex: string): number {
-	const [r, g, b] = parseHex(hex).map(toLinear);
-	return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+	const rgb = parseHex(hex);
+	return 0.2126 * toLinear(rgb[0]) + 0.7152 * toLinear(rgb[1]) + 0.0722 * toLinear(rgb[2]);
 }
 
 /** WCAG 2 contrast, 1…21. */
@@ -111,5 +122,7 @@ export function lift(fg: string, on: string[], floor: number): string {
  */
 export function brighten(hex: string, dark: boolean): string {
 	const target = dark ? 1 : 0;
-	return toHex(parseHex(hex).map((v) => v + (target - v) * 0.3) as Rgb);
+	const rgb = parseHex(hex);
+	const step = (v: number): number => v + (target - v) * 0.3;
+	return toHex([step(rgb[0]), step(rgb[1]), step(rgb[2])]);
 }
