@@ -5,6 +5,16 @@
 
 export const LABEL_SEEN = 'herdr.seen';
 export const LABEL_PINNED = 'herdr.pinned';
+/**
+ * The hidden terminal where Claude Code dictates (the plugin's `LABEL_DICTATION`, design 12): no agent of the
+ * user's, so the state does not hold it and no list, line or alert sees it.
+ */
+export const LABEL_DICTATION = 'gjetr.dictation';
+
+/** A terminal the state leaves out: one that only serves another (dictation). */
+export function isHelperTerminal(t: Pick<HerdrTerminal, 'labels'>): boolean {
+	return t.labels[LABEL_DICTATION] !== undefined;
+}
 export const LABEL_SPACE = 'herdr.space';
 export const LABEL_TAB = 'herdr.tab';
 export const LABEL_WHERE = 'where';
@@ -281,7 +291,7 @@ export class HerdrState {
 		this.#terms.clear();
 		for (const raw of terminals) {
 			const t = parseTerminal(raw);
-			if (t) this.#terms.set(t.address, t);
+			if (t && !isHelperTerminal(t)) this.#terms.set(t.address, t);
 		}
 		this.#seq = seq;
 		return { terms: [...this.#terms.keys()], removed: [...before].filter((a) => !this.#terms.has(a)), spaces: false, machines: false, reset: true };
@@ -316,7 +326,8 @@ export class HerdrState {
 		const addr = ev.terminal;
 		if (!addr) return null;
 		const d = isRecord(ev.data) ? ev.data : {};
-		const changed = (t: HerdrTerminal): HerdrChange => {
+		const changed = (t: HerdrTerminal): HerdrChange | null => {
+			if (isHelperTerminal(t)) return this.#terms.delete(addr) ? { terms: [], removed: [addr], spaces: false, machines: false, reset: false } : null;
 			this.#terms.set(addr, t);
 			return { terms: [addr], removed: [], spaces: false, machines: false, reset: false };
 		};
