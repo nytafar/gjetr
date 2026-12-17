@@ -1,7 +1,7 @@
 // The native view against the real host (design 07, F2): a session model the plugin's surface reads, fed by
 // the bridge, and the senders it acts through. The surface, the waiting card, the queue's rows and the prompt
-// box are the plugin's own; the queue itself runs on the host (ADR-0010), and `HostQueue` is its face here; what is here is the seam: `SessionModelView` over the host's session (adapter.ts),
-// and `PromptSender`, `WaitingResponder`, `KeySender` and `SessionSettingsSender` over the bridge.
+// box are the plugin's own; the queue itself runs on the host (ADR-0010), and `HostQueue` is its face here; what is here is the seam: `SessionModelView` over the host's session
+// (protocol 3's subscription, hostSession3.ts), and `PromptSender`, `WaitingResponder`, `KeySender` and `SessionSettingsSender` over the bridge.
 import type { PendingRequest as HostRequest, PromptRow } from '@gjetr-live/conversation';
 import type { AgentVocabulary } from '@plugin/agents/format';
 import type { ConversationState, SessionInfo, Turn } from '@plugin/native/conversation';
@@ -12,11 +12,9 @@ import type { SessionChange, SessionHandleOf, SessionModels, SessionModelView } 
 import type { BlockKind } from '@plugin/native/sessionWatcher';
 import type { SessionSetting, SessionSettingsSender, SettingChoice, SettingQuestion } from '@plugin/native/sessionSettings';
 import type { AgentStatus } from '@plugin/herdr/types.gen';
-import { agentStatus, hostAnswer, pluginInfo, TurnCache, waitingFacts, withPendingInput, type WaitingFacts } from './adapter';
 import { BridgeError, type AppMessage, type Attention, type BridgeClient, type QueueAction, type Reply, type Requester, type RequestBody, type SessionPhase } from './bridge';
-import { HostSession } from './hostSession';
-import { HostSession3, Turn3Cache, type HostView3 } from './hostSession3';
-import type { HostView } from './hostSession';
+import { HostSession3, pluginInfo, Turn3Cache, type HostView3 } from './hostSession3';
+import { agentStatus, hostAnswer, waitingFacts, withPendingInput, type WaitingFacts } from './waiting';
 import type { SessionPage3 } from '@gjetr-live/protocol/v3';
 
 /** The vocabulary each agent is shown with: the plugin's Claude format and its Codex vocabulary. */
@@ -34,12 +32,8 @@ function phaseProblem(phase: SessionPhase, code: string, message: string): strin
 
 /** One agent's session from the host, as the plugin's session model. */
 export class LiveSession implements SessionModelView {
-	readonly host = new HostSession();
-	readonly host3 = new HostSession3();
-	/** The app passes on protocol 3's subscription (`sub`) rather than v1's frames: set by the first one. */
-	v3 = false;
-	private readonly turns = new TurnCache();
-	private readonly turns3 = new Turn3Cache();
+	readonly host = new HostSession3();
+	private readonly turns = new Turn3Cache();
 	private readonly listeners = new Set<(change: SessionChange) => void>();
 	state: ConversationState = { turns: [], raw: {} };
 	phase: SessionPhase = 'opening';
@@ -57,8 +51,8 @@ export class LiveSession implements SessionModelView {
 
 	constructor(private readonly vocabularies: Vocabularies) {}
 
-	get view(): HostView | HostView3 | null {
-		return this.v3 ? this.host3.view : this.host.view;
+	get view(): HostView3 | null {
+		return this.host.view;
 	}
 	get format(): AgentVocabulary | null {
 		const agent = this.view?.agent;
@@ -148,8 +142,7 @@ export class LiveSession implements SessionModelView {
 				this.emit({ changedTurnIds: [], reset: false });
 				return;
 			case 'sub': {
-				this.v3 = true;
-				const change = this.host3.apply(m.m);
+				const change = this.host.apply(m.m);
 				if (change === 'resync') {
 					this.onResync();
 					return;
@@ -159,24 +152,13 @@ export class LiveSession implements SessionModelView {
 				this.emit({ changedTurnIds: change.changed, removedTurnIds: change.removed, reset: change.reset });
 				return;
 			}
-			case 'frame': {
-				const change = this.host.apply(m.msg);
-				if (change === 'resync') {
-					this.onResync();
-					return;
-				}
-				if (!change) return;
-				if (change.earlier) this.loadingEarlier = false;
-				this.emit({ changedTurnIds: change.changed, removedTurnIds: change.removed, reset: change.reset, ...(change.earlier ? { earlier: true } : {}) });
-				return;
-			}
 		}
 	}
 
 	/** Protocol 3's answer to `session.earlier`: older turns in front. */
 	earlierPage(page: SessionPage3): void {
 		this.loadingEarlier = false;
-		const change = this.host3.page(page);
+		const change = this.host.page(page);
 		this.emit(change ? { changedTurnIds: [], reset: true, earlier: true } : { changedTurnIds: [], reset: false });
 	}
 
@@ -188,10 +170,7 @@ export class LiveSession implements SessionModelView {
 		this.lastPendingId = pendingNow;
 		this.facts = waitingFacts(view?.pending ?? null);
 		if (this.agentStatus !== 'blocked') this.blockClaim = null;
-		const agent = view?.agent ?? 'claude-code';
-		const plugin: Turn[] = this.v3
-			? (this.host3.view?.turns ?? []).map((t) => this.turns3.turn(t))
-			: (this.host.view?.turns ?? []).map((t) => this.turns.turn(t, agent));
+		const plugin: Turn[] = (view?.turns ?? []).map((t) => this.turns.turn(t));
 		const turns: Turn[] = withPendingInput(plugin, view?.pending ?? null);
 		const earlier = view?.earlier ?? 0;
 		this.state = {
@@ -380,9 +359,9 @@ export class LiveSenders implements PromptSender, WaitingResponder, KeySender {
 const EARLIER_TURNS = 20;
 
 /**
- * The page's requests, by protocol: as the bridge's own requests while the app passes on v1's frames, and as
- * protocol 3's (v1's session requests without `v` and `reqId`, design 11 section 5) once it passes on the
- * subscription. The app sends those as they are and hands back the host's answer.
+ * The page's requests as protocol 3's (v1's session requests without `v` and `reqId`, design 11 section 5),
+ * in a `req`: the app sends those as they are and hands back the host's answer. What is not the session's
+ * goes to the bridge as it is.
  */
 export class SessionRequests implements Requester {
 	constructor(
@@ -391,7 +370,6 @@ export class SessionRequests implements Requester {
 	) {}
 
 	async request(body: RequestBody): Promise<Reply> {
-		if (!this.model.v3) return this.bridge.request(body);
 		const sessionKey = this.model.view?.sessionKey;
 		if (!sessionKey) throw new BridgeError('not-open', 'The session is not open yet.');
 		switch (body.t) {
@@ -408,7 +386,7 @@ export class SessionRequests implements Requester {
 				return { ...reply, answered: { v: 1, t: 'session.answered', reqId: 'x', ...(reply.body as object) } as Reply['answered'] };
 			}
 			case 'earlier': {
-				const first = this.model.host3.view?.turns[0];
+				const first = this.model.host.view?.turns[0];
 				if (!first) throw new BridgeError('not-open', 'There are no turns to load before.');
 				const reply = await this.req({ t: 'session.earlier', sessionKey, before: first.id, turns: EARLIER_TURNS });
 				this.model.earlierPage(reply.body as SessionPage3);

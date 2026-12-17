@@ -1,22 +1,21 @@
 // The bridge between the phone app and the native view (design 07, F2), version 1.
 //
-// The app holds the one link to the host (`:core`), so the page has no socket of its own: the app sends it
-// the session's wire frames (`session.snapshot`, `session.patch`, `session.page`, exactly as protocol v1 has
-// them) and a few small facts the frames do not carry (the session's phase, the terminal's attention, the
-// link); the page sends back what the reader did, as a short typed set whose payloads are again protocol
-// shapes (`WaitingAnswer`). Every request carries an `id` and gets one `reply`.
+// The app holds the one link to the host (`:core`), so the page has no socket of its own: the app passes on
+// the session's protocol 3 subscription (`sub`: `sub.snap`, `sub.patch`, `sub.end`, as the host sent them)
+// and a few small facts the subscription does not carry (the session's phase, the terminal's attention, the
+// link); the page sends back what the reader did, as protocol 3 requests in a `req` (live.ts,
+// `SessionRequests`) and a few messages of the bridge's own (`ready`, `resync`, `terminal`, `markdown`).
+// Every request carries an `id` and gets one `reply`.
 //
 // On Android the transport is `WebViewCompat.addWebMessageListener`: the app injects `window.gjetrBridge`
 // for its own origin only, the page talks first (`ready`), and the app answers on that channel. The app's
-// side is `android/app-phone/.../hybrid/SessionBridge.kt`; both sides are checked against
-// `fixtures/bridge` (apps/ui/src/native/bridge.test.ts and SessionBridgeTest.kt).
+// side is `android/app-phone/.../hybrid/SessionBridge.kt` and `SessionBridge3.kt`; both sides are checked against
+// `fixtures/bridge` (apps/ui/src/native/live.test.ts and hostSession3.test.ts; SessionBridgeTest.kt and
+// SessionBridge3Test.kt).
 import type { HostMessage } from '@gjetr-live/protocol';
 import type { WaitingAnswer } from '@gjetr-live/conversation';
 import type { SubMessage } from './hostSession3';
 
-export type SessionSnapshot = Extract<HostMessage, { t: 'session.snapshot' }>;
-export type SessionPatch = Extract<HostMessage, { t: 'session.patch' }>;
-export type SessionPage = Extract<HostMessage, { t: 'session.page' }>;
 export type SessionAnswered = Extract<HostMessage, { t: 'session.answered' }>;
 
 export const BRIDGE_VERSION = 1;
@@ -28,7 +27,6 @@ export type Attention = 'blocked' | 'done' | 'working' | 'idle';
 /** App → page. */
 export type AppMessage =
 	| { v: 1; t: 'state'; phase: SessionPhase; code?: string; message?: string; loadingEarlier?: boolean }
-	| { v: 1; t: 'frame'; msg: SessionSnapshot | SessionPatch | SessionPage }
 	/** The terminal as the workspace has it: attention null while it is not in the workspace. link: the host link is up. */
 	| { v: 1; t: 'term'; attention: Attention | null; link: boolean; name?: string }
 	| { v: 1; t: 'markdown.closed' }
@@ -41,7 +39,10 @@ export type AppMessage =
 /** What `session.queue` takes (protocol v1). */
 export type QueueAction = 'edit' | 'discard' | 'send-now' | 'retry' | 'send-anyway';
 
-/** Page → app. */
+/**
+ * Page → app. `prompt`, `answer`, `interrupt`, `queue`, `setting` and `earlier` are what the senders ask for;
+ * `SessionRequests` (live.ts) sends each as protocol 3's request in a `req`.
+ */
 export type PageMessage =
 	| { v: 1; t: 'ready' }
 	/** The page lost the rev chain: send the session as the app holds it now. */
@@ -88,7 +89,7 @@ export class BridgeError extends Error {
 }
 
 const TIMEOUT_MS = 20_000;
-const KNOWN_APP = new Set(['state', 'frame', 'term', 'reply', 'markdown.closed', 'sub']);
+const KNOWN_APP = new Set(['state', 'term', 'reply', 'markdown.closed', 'sub']);
 
 /** Reads one message from the app; null for anything that is not a v1 message this page knows. */
 export function parseAppMessage(data: unknown): AppMessage | null {

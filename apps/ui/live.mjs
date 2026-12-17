@@ -1,6 +1,8 @@
 // The native view in live mode (design 07, F2) against the phone app's end of the bridge, faked in the page
-// (testing/fake-bridge.js) and fed the host's frames from fixtures/session: the real web bundle, the plugin's
-// real surface, our adapter, in headless Chromium at a phone's size. Checks what the reader sees and what the
+// (testing/fake-bridge.js) and fed protocol 3's session subscription: the turns of fixtures/protocol3's session
+// snapshot, with the agent, the info and the waiting request of a fixtures/session case where one matters
+// (those keep v1's shapes in protocol 3). The real web bundle, the plugin's real surface, in headless Chromium
+// at a phone's size. Checks what the reader sees and what the
 // page sends the app, takes a screenshot of each case into shots/, and fails on a console error or an icon
 // the bundle lacks.
 //   node live.mjs [case-prefix]      (after `node build.mjs`; CHROMIUM=/path to pick the browser)
@@ -10,16 +12,27 @@ import { join } from 'node:path';
 import { openChromium, sleep } from './cdp.mjs';
 
 const here = new URL('.', import.meta.url).pathname;
-const fixtures = join(here, '../../fixtures/session');
+const sessions = join(here, '../../fixtures/session');
+const p3 = join(here, '../../fixtures/protocol3/valid');
 const shots = join(here, 'shots');
 const only = process.argv[2] ?? '';
 const fake = readFileSync(join(here, 'testing/fake-bridge.js'), 'utf8');
 
-function sessionCase(name) {
-	const open = JSON.parse(readFileSync(join(fixtures, name, 'open.json'), 'utf8'));
-	const script = readFileSync(join(fixtures, name, 'script.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-	return { open, script };
+const json = (path) => JSON.parse(readFileSync(path, 'utf8'));
+/** fixtures/protocol3's session snapshot: its header's epoch and rev, its body. */
+function p3snap() {
+	const { header, body } = json(join(p3, 'host.sub.snap.session.json'));
+	return { epoch: header.epoch, rev: header.rev, snap: { ...body, pending: null } };
 }
+/** A fixtures/session case's snapshot (v1): its agent, info, waiting request and rows. */
+const v1open = (name) => json(join(sessions, name, 'open.json'));
+/** The protocol 3 snapshot with a case's agent, info, request and rows. */
+function withCase(name, over = {}) {
+	const base = p3snap();
+	const { agent, addr, info, pending, rows } = v1open(name);
+	return { ...base, snap: { ...base.snap, agent, addr, info, pending, rows, ...over } };
+}
+const text = (key, body, cuts) => ({ key, kind: 'text', messageId: key, text: body, ...(cuts ? { cuts } : {}) });
 
 /** Text an agent might write to break out of the view: none of it may survive as markup. */
 const HOSTILE = [
@@ -33,48 +46,57 @@ const HOSTILE = [
 	'- [ ] open task',
 ].join('\n\n');
 
+/** The protocol 3 request a posted message carries, if it is one. */
+const req = (m) => (m.t === 'req' ? m.body : null);
+
 const CASES = [
 	{
 		name: 'claude-working',
 		attention: 'working',
+		make() {
+			const f = p3snap();
+			const live = f.snap.turns.at(-1);
+			return { ...f, timed: [{ after: 2000, body: { turns: [{ id: live.id, head: { live: false, outcome: 'completed' }, set: [text('x:done', 'The tests pass now: the parser takes the empty input, and the error says which line.')] }] } }] };
+		},
 		async run(t) {
-			await t.until('the turns are drawn', 'document.querySelectorAll(".herdr-native-turn").length >= 3');
+			await t.until('the turns are drawn', 'document.querySelectorAll(".herdr-native-turn").length >= 2');
 			await t.until('the live turn finishes from the script', '[...document.querySelectorAll(".herdr-native-turn")].at(-1).textContent.length > 40', 8000);
 			await t.shot('12-live-claude-working');
 			// Working: Stop interrupts; a typed prompt waits in the host's queue (ADR-0010).
 			await t.until('Stop shows while the agent works', '!document.querySelector(".herdr-native-prompt-stop")?.classList.contains("herdr-is-hidden")');
 			await t.click('.herdr-native-prompt-stop');
-			await t.posted('interrupt', (m) => m.t === 'interrupt');
+			await t.posted('interrupt', (m) => req(m)?.t === 'session.interrupt');
 			await t.type('Then run the linter too');
 			await t.click('.herdr-native-prompt-send');
-			await t.posted('the prompt, for the host to hold', (m) => m.t === 'prompt' && m.when === 'queue' && m.text === 'Then run the linter too');
+			await t.posted('the prompt, for the host to hold', (m) => req(m)?.t === 'session.prompt' && m.body.when === 'queue' && m.body.text === 'Then run the linter too');
 			await t.until('the prompt is held as a queued row', 'document.querySelectorAll(".herdr-native-queue-row").length === 1');
 			await t.shot('12-live-claude-queued');
-			if ((await t.requests()).some((m) => m.t === 'prompt' && m.when !== 'queue')) throw new Error('the page sent a queued prompt itself');
+			if ((await t.requests()).some((m) => req(m)?.t === 'session.prompt' && m.body.when !== 'queue')) throw new Error('the page sent a queued prompt itself');
 			// A second one, discarded on its row: the host's queue drops it.
 			await t.type('And this one, never mind');
 			await t.click('.herdr-native-prompt-send');
 			await t.until('both are held', 'document.querySelectorAll(".herdr-native-queue-row").length === 2');
 			await t.eval('document.querySelectorAll(".herdr-native-queue-discard")[1].click()');
-			await t.posted('discard', (m) => m.t === 'queue' && m.action === 'discard');
+			await t.posted('discard', (m) => req(m)?.t === 'session.queue' && m.body.action === 'discard');
 			await t.until('one row is left', 'document.querySelectorAll(".herdr-native-queue-row").length === 1');
 			// The turn ends: the host sends the row, and its sent row and turn come back. The page sends nothing.
 			await t.eval('window.__fake.term("done")');
 			await t.until('the queue empties', 'document.querySelectorAll(".herdr-native-queue-row").length === 0', 6000);
 			await t.until('the queued prompt starts a turn', '[...document.querySelectorAll(".herdr-native-turn")].some((el) => el.textContent.includes("Then run the linter too"))', 6000);
-			if ((await t.requests()).some((m) => m.t === 'prompt' && m.when !== 'queue')) throw new Error('the page sent a queued prompt itself');
+			if ((await t.requests()).some((m) => req(m)?.t === 'session.prompt' && m.body.when !== 'queue')) throw new Error('the page sent a queued prompt itself');
 		},
 	},
 	{
 		name: 'codex-approval',
 		attention: 'blocked',
+		make: () => withCase('codex-approval'),
 		async run(t) {
 			await t.until('the waiting card stands in for the box', '!!document.querySelector(".herdr-native-waiting")');
 			const title = await t.eval('document.querySelector(".herdr-native-waiting-title")?.textContent');
 			if (title !== 'Waiting for you') throw new Error(`card title: ${title}`);
 			await t.shot('12-live-codex-approval');
 			await t.click('.herdr-native-waiting-allow');
-			await t.posted('the answer', (m) => m.t === 'answer' && m.answer.t === 'codex' && m.answer.decision === 'accept');
+			await t.posted('the answer', (m) => req(m)?.t === 'session.answer' && m.body.answer.t === 'codex' && m.body.answer.decision === 'accept');
 			await t.eval('window.__fake.term("working")');
 			await t.until('the card goes once the host clears the request', '!document.querySelector(".herdr-native-waiting")', 6000);
 			await t.shot('12-live-codex-answered');
@@ -83,6 +105,7 @@ const CASES = [
 	{
 		name: 'claude-question',
 		attention: 'blocked',
+		make: () => withCase('claude-question'),
 		async run(t) {
 			await t.until('the question card', '!!document.querySelector(".herdr-native-waiting")');
 			const text = await t.eval('document.querySelector(".herdr-native-waiting").textContent');
@@ -95,12 +118,12 @@ const CASES = [
 	{
 		name: 'codex-first-message',
 		attention: 'idle',
-		timed: false,
+		make: () => ({ ...withCase('codex-first-message', { turns: [], earlier: 0 }), rotate: true }),
 		async run(t) {
 			await t.until('the empty line', '/No turns in this session yet/.test(document.body.textContent)');
 			await t.type('Write a haiku about sheep');
 			await t.click('.herdr-native-prompt-send');
-			await t.posted('the first prompt', (m) => m.t === 'prompt' && m.when === 'now');
+			await t.posted('the first prompt', (m) => req(m)?.t === 'session.prompt' && m.body.when === 'now');
 			await t.until('the rotation brings the thread and its answer', 'document.querySelectorAll(".herdr-native-turn").length >= 1', 8000);
 			await t.shot('12-live-codex-first-message');
 		},
@@ -108,6 +131,7 @@ const CASES = [
 	{
 		name: 'codex-unconfirmed',
 		attention: 'idle',
+		make: () => withCase('codex-unconfirmed'),
 		async run(t) {
 			await t.until('the turn', 'document.querySelectorAll(".herdr-native-turn").length >= 1');
 			await t.shot('12-live-codex-unconfirmed');
@@ -116,12 +140,18 @@ const CASES = [
 	{
 		name: 'long-500',
 		attention: 'idle',
+		make() {
+			const f = p3snap();
+			const [done] = f.snap.turns;
+			const turns = Array.from({ length: 20 }, (_, i) => ({ ...done, id: `u-long-${481 + i}`, n: 481 + i }));
+			return { ...f, snap: { ...f.snap, turns, earlier: 480 } };
+		},
 		async run(t) {
 			await t.until('the newest twenty', 'document.querySelectorAll(".herdr-native-turn").length === 20');
 			await t.eval('document.querySelector(".herdr-native-turns").scrollTop = 0');
 			await t.until('the earlier-turns bar', '/480/.test(document.querySelector(".herdr-native-earlier")?.textContent ?? "")');
 			await t.click('.herdr-native-earlier-load');
-			await t.posted('earlier', (m) => m.t === 'earlier');
+			await t.posted('earlier', (m) => req(m)?.t === 'session.earlier');
 			await t.until('a page in front', 'document.querySelectorAll(".herdr-native-turn").length === 40');
 			await t.shot('12-live-long-earlier');
 		},
@@ -129,6 +159,11 @@ const CASES = [
 	{
 		name: 'oversized',
 		attention: 'idle',
+		make() {
+			const f = p3snap();
+			const long = { id: 'u-big', n: 3, live: false, prompt: 'A long one'.repeat(20), headings: [], cuts: [{ path: ['prompt'], omitted: 12000 }, { path: ['entries'], omitted: 140 }], entries: [text('x:big', 'Lorem ipsum '.repeat(300), [{ path: ['text'], omitted: 28000 }])] };
+			return { ...f, snap: { ...f.snap, turns: [...f.snap.turns.map((x) => ({ ...x, live: false })), long] } };
+		},
 		async run(t) {
 			await t.until('the turns', 'document.querySelectorAll(".herdr-native-turn").length >= 1');
 			await t.until('the cut note', '/more characters are not shown on the phone/.test(document.body.textContent)');
@@ -136,14 +171,12 @@ const CASES = [
 	},
 	{
 		name: 'hostile-markdown',
-		from: 'claude-working',
 		attention: 'idle',
-		timed: false,
-		edit(open) {
-			const last = open.turns.at(-1);
-			last.live = false;
-			last.items.push({ key: 'text:hostile', t: 'text', md: HOSTILE });
-			return open;
+		make() {
+			const f = p3snap();
+			const last = f.snap.turns.at(-1);
+			f.snap.turns = [...f.snap.turns.slice(0, -1), { ...last, live: false, entries: [...last.entries, text('x:hostile', HOSTILE)] }];
+			return f;
 		},
 		async run(t) {
 			await t.until('the hostile text is drawn', '/Hostile Markdown/.test(document.body.textContent)');
@@ -176,10 +209,9 @@ const browser = await openChromium();
 let failed = 0;
 try {
 	for (const c of CASES.filter((x) => x.name.startsWith(only))) {
-		const { open, script } = sessionCase(c.from ?? c.name);
-		const fixture = { open: c.edit ? c.edit(structuredClone(open)) : open, script, attention: c.attention, timed: c.timed };
+		const fixture = { ...c.make(), attention: c.attention };
 		const { identifier } = await browser.page('Page.addScriptToEvaluateOnNewDocument', { source: fake.replace('})(__FIXTURE__);', () => `})(${JSON.stringify(fixture)});`) });
-		await browser.page('Page.navigate', { url: `file://${join(here, 'dist/native.html')}?embed=1&live=1&theme=natt&addr=${open.addr}` });
+		await browser.page('Page.navigate', { url: `file://${join(here, 'dist/native.html')}?embed=1&live=1&theme=natt&addr=${fixture.snap.addr}` });
 		const t = {
 			eval: browser.evaluate,
 			async until(what, expression, ms = 4000) {

@@ -1,43 +1,43 @@
-// fixtures/session read for the page's tests: each case's snapshot and script, with the script's frames
-// renumbered as a replaying host renumbers them (fixtures/session/README.md): one rev chain per session.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+// Sessions for the page's tests, as protocol 3's subscription brings them (`sub` from the app):
+// - `p3sub`: a fixture of fixtures/protocol3/valid, its header's fields and its body.
+// - `caseSnap`: a scripted session of fixtures/session (the fake host's, v1) as a `sub.snap`. Its info, its
+//   waiting request and its rows keep v1's shapes in protocol 3, so they are taken as they are; its turns are
+//   v1's and are cut down to their heads (id, number, whether live, the prompt), with no entries.
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { SessionPage, SessionPatch, SessionSnapshot } from '../bridge';
+import type { PendingRequest, PromptRow, SessionInfo } from '@gjetr-live/conversation';
+import type { SessionSnap3, Turn3 } from '@gjetr-live/protocol/v3';
+import type { SubMessage } from '../hostSession3';
 
-export const SESSION_DIR = join(import.meta.dirname, '../../../../../fixtures/session');
+const P3 = join(import.meta.dirname, '../../../../../fixtures/protocol3/valid');
+const SESSION_DIR = join(import.meta.dirname, '../../../../../fixtures/session');
 
-export interface ScriptLine {
-	after: number;
-	on?: string;
-	msg: { t: string; rev?: number; sessionKey?: string; [k: string]: unknown };
+/** A fixture of protocol 3's as the app passes it on: the header's fields and the body. */
+export function p3sub(name: string, over: Partial<SubMessage> = {}): SubMessage {
+	const f = JSON.parse(readFileSync(join(P3, `${name}.json`), 'utf8')) as { header: { t: SubMessage['t']; epoch?: string; rev?: number; code?: string }; body: unknown };
+	const { t, epoch, rev, code } = f.header;
+	return { t, ...(epoch !== undefined ? { epoch } : {}), ...(rev !== undefined ? { rev } : {}), ...(code ? { code } : {}), body: f.body, ...over };
 }
 
-export function sessionCases(): string[] {
-	return readdirSync(SESSION_DIR).filter((n) => existsSync(join(SESSION_DIR, n, 'open.json'))).sort();
+interface CaseOpen {
+	sessionKey: string;
+	addr: string;
+	agent: SessionSnap3['agent'];
+	rev: number;
+	info: SessionInfo;
+	turns: { id: string; n: number; live: boolean; prompt?: { text: string } }[];
+	earlier: number | 'unknown';
+	pending: PendingRequest | null;
+	rows: PromptRow[];
 }
 
-export function sessionCase(name: string): { open: SessionSnapshot; script: ScriptLine[] } {
-	const open = JSON.parse(readFileSync(join(SESSION_DIR, name, 'open.json'), 'utf8')) as SessionSnapshot;
-	const script = readFileSync(join(SESSION_DIR, name, 'script.jsonl'), 'utf8')
-		.split('\n')
-		.filter(Boolean)
-		.map((l) => JSON.parse(l) as ScriptLine);
-	return { open, script };
-}
+/** The epoch every `caseSnap` is in. */
+export const CASE_EPOCH = 'e-test';
 
-/** The frames of one group of the script (the timed lines, or one request's reactions), revs chained from `rev`. */
-export function frames(script: ScriptLine[], on: string | undefined, start: { rev: number; key: string }): (SessionSnapshot | SessionPatch | SessionPage)[] {
-	let { rev, key } = start;
-	const out: (SessionSnapshot | SessionPatch | SessionPage)[] = [];
-	for (const l of script.filter((x) => x.on === on)) {
-		if (l.msg.t === 'session.snapshot') {
-			const snap = l.msg as unknown as SessionSnapshot;
-			rev = snap.rev;
-			key = snap.sessionKey;
-			out.push(snap);
-		} else if (l.msg.t === 'session.patch') {
-			out.push({ ...(l.msg as unknown as SessionPatch), rev: ++rev, sessionKey: key });
-		}
-	}
-	return out;
+/** A fixtures/session case's snapshot as a `sub.snap`; `snap` is its body, `rev` its rev. */
+export function caseSnap(name: string): { sub: SubMessage; snap: SessionSnap3; rev: number } {
+	const open = JSON.parse(readFileSync(join(SESSION_DIR, name, 'open.json'), 'utf8')) as CaseOpen;
+	const turns: Turn3[] = open.turns.map((t) => ({ id: t.id, n: t.n, live: t.live, prompt: t.prompt?.text ?? '', headings: [], entries: [] }));
+	const snap: SessionSnap3 = { sessionKey: open.sessionKey, addr: open.addr, agent: open.agent, info: open.info, turns, earlier: open.earlier, pending: open.pending, rows: open.rows };
+	return { sub: { t: 'sub.snap', epoch: CASE_EPOCH, rev: open.rev, body: snap }, snap, rev: open.rev };
 }

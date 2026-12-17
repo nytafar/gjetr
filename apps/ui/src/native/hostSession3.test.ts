@@ -5,18 +5,11 @@ import { CLAUDE_FORMAT } from '@plugin/agents/claude/format';
 import { CODEX_VOCABULARY } from '@plugin/agents/codex/vocabulary';
 import type { Turn3 } from '@gjetr-live/protocol/v3';
 import { BridgeClient, type AppMessage, type BridgePort, type PageMessage } from './bridge';
-import { HostSession3, pluginTurn3, type SubMessage } from './hostSession3';
+import { HostSession3, pluginInfo, pluginTurn3, type SubMessage } from './hostSession3';
 import { LiveSenders, LiveSession, SessionRequests } from './live';
+import { p3sub as sub } from './testing/fixtures';
 
-const P3 = join(import.meta.dirname, '../../../../fixtures/protocol3/valid');
 const BRIDGE = join(import.meta.dirname, '../../../../fixtures/bridge');
-
-/** A fixture of protocol 3's as the app passes it on: the header's fields and the body. */
-function sub(name: string, over: Partial<SubMessage> = {}): SubMessage {
-	const f = JSON.parse(readFileSync(join(P3, `${name}.json`), 'utf8')) as { header: { t: SubMessage['t']; epoch?: string; rev?: number; code?: string }; body: unknown };
-	const { t, epoch, rev, code } = f.header;
-	return { t, ...(epoch !== undefined ? { epoch } : {}), ...(rev !== undefined ? { rev } : {}), ...(code ? { code } : {}), body: f.body, ...over };
-}
 
 describe('HostSession3 over fixtures/protocol3', () => {
 	it('takes the snapshot, then a patch and a whole new turn that follow it', () => {
@@ -65,6 +58,21 @@ describe('HostSession3 over fixtures/protocol3', () => {
 		expect(s.view!.turns.map((x) => x.id)).toEqual(['y', 'z', 'a', 'b']);
 		s.apply({ ...snap(1, [t('a', 3), t('b', 4)], 2), epoch: 'e2' });
 		expect(s.view!.turns.map((x) => x.id)).toEqual(['a', 'b']);
+	});
+
+	it('reads the plugin’s session info out of the host’s', () => {
+		const s = new HostSession3();
+		s.apply(sub('host.sub.snap.session'));
+		const info = s.view!.info;
+		const p = pluginInfo(info);
+		expect(p.cwd).toBe(info.cwd);
+		expect(p.model).toEqual(info.model.current ? { id: info.model.current.id, label: info.model.current.label } : undefined);
+		expect(pluginInfo({ ...info, branch: 'main', agentVersion: '2.1', context: { used: 1000, window: 200_000 } } as typeof info)).toMatchObject({
+			gitBranch: 'main',
+			agentVersion: '2.1',
+			contextUsed: 1000,
+			contextWindow: { tokens: 200_000, source: 'agent' },
+		});
 	});
 
 	it('says when the subscription ended', () => {
@@ -129,7 +137,6 @@ describe('the page over protocol 3', () => {
 
 	it('shows the turns as the plugin’s, and follows patches', () => {
 		const { app, model } = setup();
-		expect(model.v3).toBe(true);
 		expect(model.state.turns.length).toBeGreaterThan(0);
 		expect(model.state.turns.every((t) => !('n' in t))).toBe(true);
 		app.send({ v: 1, t: 'sub', m: sub('host.sub.patch.session') });
@@ -147,7 +154,7 @@ describe('the page over protocol 3', () => {
 
 	it('loads earlier turns from the answer to session.earlier', async () => {
 		const { app, model, requests } = setup();
-		const first = model.host3.view!.turns[0]!;
+		const first = model.host.view!.turns[0]!;
 		const older: Turn3 = { id: 'u-0', n: first.n - 1, live: false, prompt: 'before', headings: [], entries: [] };
 		app.answer = (m) => ({ v: 1, t: 'reply', id: m.id, ok: true, body: { sessionKey: model.view!.sessionKey, turns: [older], earlier: 0 } });
 		await requests.request({ t: 'earlier' });

@@ -4,11 +4,13 @@
 // so a hole here means the page missed something and asks the app to send it all again); `sub.end` closes.
 // Turns are the plugin's own (Turn3 is the plugin's Turn with keys, cuts, a number and `live`), so making
 // them the plugin's again is taking those off; a cut becomes a line saying how much the phone does not show.
+//
+// The session's info, the waiting request and the queue's rows keep v1's shapes (`@gjetr-live/conversation`);
+// `pluginInfo` reads the plugin's `SessionInfo` out of the info.
+import type { PendingRequest, PromptRow, SessionInfo as HostInfo } from '@gjetr-live/conversation';
 import type { Entry3, SessionPage3, SessionPatch3, SessionSnap3, Turn3 } from '@gjetr-live/protocol/v3';
-import type { Turn, TurnEntry } from '@plugin/native/conversation';
+import type { SessionInfo, Turn, TurnEntry } from '@plugin/native/conversation';
 import { applyTurnPatch3 } from '../../../../packages/protocol/src/v3/turnPatch.ts';
-import { cutNote } from './adapter';
-import type { HostView, ViewChange } from './hostSession';
 
 /** A subscription's message as the app passes it on: the header's fields, and the body as the host sent it. */
 export interface SubMessage {
@@ -19,7 +21,33 @@ export interface SubMessage {
 	body: unknown;
 }
 
-export type HostView3 = Omit<HostView, 'turns'> & { epoch: string; turns: Turn3[] };
+/** The page's copy of the session. */
+export interface HostView3 {
+	sessionKey: string;
+	addr: string;
+	agent: 'claude-code' | 'codex';
+	/** The subscription's numbering: a new epoch is a new count of revs and turns. */
+	epoch: string;
+	rev: number;
+	info: HostInfo;
+	/** Oldest first. A changed turn is a new object; an unchanged one keeps its identity. */
+	turns: Turn3[];
+	earlier: number | 'unknown';
+	pending: PendingRequest | null;
+	rows: PromptRow[];
+	problem: string | null;
+}
+
+/** What a message changed, in the session model's terms. */
+export interface ViewChange {
+	/** Another session (a rotation, the first snapshot): everything is drawn again. */
+	reset: boolean;
+	/** With reset: the same session with earlier turns in front. */
+	earlier?: boolean;
+	/** Turns created or changed, oldest first. */
+	changed: string[];
+	removed: string[];
+}
 
 export type Applied3 = ViewChange | 'resync' | { ended: string } | null;
 
@@ -130,6 +158,12 @@ export class HostSession3 {
 
 type Applied = ViewChange | 'resync' | null;
 
+/** What the host left out of a text it cut, as the reader's last line. */
+export function cutNote(omitted: number | undefined): string {
+	if (!omitted) return '';
+	return `\n\n*… ${omitted.toLocaleString('en')} more characters are not shown on the phone.*`;
+}
+
 /** A string at `path` in `o` with the cut's note after it (a path that does not reach a string is left). */
 function noteCut(o: Record<string, unknown>, path: readonly (string | number)[], omitted: number): void {
 	let at: unknown = o;
@@ -178,4 +212,19 @@ export class Turn3Cache {
 		}
 		return turn;
 	}
+}
+
+/** What the session runs with, in the plugin's fields. */
+export function pluginInfo(info: HostInfo): SessionInfo {
+	const out: SessionInfo = { cwd: info.cwd };
+	if (info.model.current) out.model = { id: info.model.current.id, label: info.model.current.label };
+	if (info.effort?.current) out.effort = info.effort.current.id;
+	if (info.mode.current) out.permissionMode = info.mode.current.id;
+	if (info.context) {
+		out.contextUsed = info.context.used;
+		if (info.context.window) out.contextWindow = { tokens: info.context.window, source: info.context.windowSource ?? 'agent' };
+	}
+	if (info.agentVersion) out.agentVersion = info.agentVersion;
+	if (info.branch) out.gitBranch = info.branch;
+	return out;
 }

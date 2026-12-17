@@ -4,9 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { CLAUDE_FORMAT } from '@plugin/agents/claude/format';
 import { CODEX_VOCABULARY } from '@plugin/agents/codex/vocabulary';
 import type { SessionChange } from '@plugin/native/sessionModel';
+import type { SessionPatch3, Turn3 } from '@gjetr-live/protocol/v3';
 import { BridgeClient, parseAppMessage, type AppMessage, type BridgePort, type PageMessage } from './bridge';
-import { HostQueue, LiveSenders, LiveSession } from './live';
-import { frames, sessionCase } from './testing/fixtures';
+import { HostQueue, LiveSenders, LiveSession, SessionRequests } from './live';
+import { CASE_EPOCH, caseSnap } from './testing/fixtures';
 
 const BRIDGE = join(import.meta.dirname, '../../../../fixtures/bridge');
 
@@ -34,20 +35,27 @@ function setup(name: string, attention: 'idle' | 'working' | 'blocked' | 'done' 
 	const model = new LiveSession({ claude: CLAUDE_FORMAT, codex: CODEX_VOCABULARY });
 	const bridge = new BridgeClient(app, (m) => model.receive(m), 200);
 	model.onResync = () => bridge.post({ v: 1, t: 'resync' });
-	const senders = new LiveSenders(bridge, model);
+	// As main.ts: the senders and the queue ask through protocol 3's requests.
+	const requests = new SessionRequests(bridge, model);
+	const senders = new LiveSenders(requests, model);
 	const changes: SessionChange[] = [];
 	model.on((c) => changes.push(c));
-	const { open, script } = sessionCase(name);
+	const { sub, snap: open, rev: first } = caseSnap(name);
+	let rev = first;
+	/** The host's next patch on this subscription. */
+	const patch = (body: SessionPatch3) => app.send({ v: 1, t: 'sub', m: { t: 'sub.patch', epoch: CASE_EPOCH, rev: ++rev, body } });
 	bridge.ready();
 	app.send({ v: 1, t: 'state', phase: 'live' });
 	app.send({ v: 1, t: 'term', attention, link: true });
-	app.send({ v: 1, t: 'frame', msg: open });
-	return { app, model, bridge, senders, changes, open, script };
+	app.send({ v: 1, t: 'sub', m: sub });
+	return { app, model, bridge, requests, senders, changes, open, patch };
 }
 
-/** The host's rows as the next patch carries them. */
-const rowsPatch = (open: { sessionKey: string; rev: number }, n: number, rows: Array<{ promptId: string; text: string; state: string; error?: string }>): AppMessage =>
-	({ v: 1, t: 'frame', msg: { v: 1, t: 'session.patch', sessionKey: open.sessionKey, rev: open.rev + n, rows: rows.map((r) => ({ ...r, at: '2026-12-14T00:00:00Z' })) } }) as AppMessage;
+/** The host's rows as a patch carries them. */
+const rows = (list: Array<{ promptId: string; text: string; state: string; error?: string }>): SessionPatch3 =>
+	({ rows: list.map((r) => ({ ...r, at: '2026-12-14T00:00:00Z' })) }) as SessionPatch3;
+/** The protocol 3 request the page posted last. */
+const lastReq = (app: FakeApp) => (app.posted.at(-1) as Extract<PageMessage, { t: 'req' }>).body;
 const settle = async () => {
 	for (let i = 0; i < 10; i++) await Promise.resolve();
 };
@@ -56,36 +64,36 @@ describe('HostQueue: the host’s queue as the plugin’s view knows one', () =>
 	function queued(attention: 'idle' | 'working' | 'blocked' = 'working') {
 		const s = setup('claude-working', attention);
 		const notices: string[] = [];
-		const queue = new HostQueue(s.bridge, s.model, s.senders, (m) => notices.push(m));
+		const queue = new HostQueue(s.requests, s.model, s.senders, (m) => notices.push(m));
 		let drawn = 0;
 		queue.on(() => drawn++);
 		return { ...s, queue, notices, drawn: () => drawn };
 	}
 
 	it('holds while the agent works, and behind rows already waiting', () => {
-		const { queue, app, open } = queued();
+		const { queue, patch } = queued();
 		expect(queue.holds('working')).toBe(true);
 		expect(queue.holds('idle')).toBe(false);
-		app.send(rowsPatch(open, 1, [{ promptId: 'a', text: 'one', state: 'queued' }]));
+		patch(rows([{ promptId: 'a', text: 'one', state: 'queued' }]));
 		expect(queue.holds('idle')).toBe(true);
 		expect(queue.holds('unknown')).toBe(false);
 	});
 
 	it('queues on the host and shows the row at once, then the host’s', async () => {
-		const { queue, app, open, drawn } = queued();
+		const { queue, app, patch, drawn } = queued();
 		const row = queue.add('after this turn');
-		expect(app.posted.at(-1)).toMatchObject({ t: 'prompt', promptId: row.id, text: 'after this turn', when: 'queue' });
+		expect(lastReq(app)).toMatchObject({ t: 'session.prompt', promptId: row.id, text: 'after this turn', when: 'queue' });
 		expect(queue.rows.map((r) => r.text)).toEqual(['after this turn']);
 		await settle();
 		const before = drawn();
-		app.send(rowsPatch(open, 1, [{ promptId: row.id, text: 'after this turn', state: 'queued' }]));
+		patch(rows([{ promptId: row.id, text: 'after this turn', state: 'queued' }]));
 		expect(drawn()).toBeGreaterThan(before);
 		expect(queue.rows).toEqual([{ id: row.id, text: 'after this turn', images: [], sending: false, error: null }]);
 	});
 
 	it('shows rows other devices queued, with the host’s word on each', () => {
-		const { queue, app, open } = queued();
-		app.send(rowsPatch(open, 1, [
+		const { queue, patch } = queued();
+		patch(rows([
 			{ promptId: 'a', text: 'one', state: 'queued' },
 			{ promptId: 'b', text: 'two', state: 'failed', error: 'the core is not connected' },
 			{ promptId: 'c', text: 'three', state: 'unconfirmed', error: 'The agent has not confirmed it got this prompt.' },
@@ -100,19 +108,19 @@ describe('HostQueue: the host’s queue as the plugin’s view knows one', () =>
 	});
 
 	it('edits, discards and sends now through the host', async () => {
-		const { queue, app, open } = queued();
-		app.send(rowsPatch(open, 1, [{ promptId: 'a', text: 'one', state: 'queued' }, { promptId: 'b', text: 'two', state: 'queued' }, { promptId: 'c', text: 'three', state: 'unconfirmed' }]));
+		const { queue, app, patch } = queued();
+		patch(rows([{ promptId: 'a', text: 'one', state: 'queued' }, { promptId: 'b', text: 'two', state: 'queued' }, { promptId: 'c', text: 'three', state: 'unconfirmed' }]));
 		expect(queue.take('a')).toMatchObject({ id: 'a', text: 'one' });
-		expect(app.posted.at(-1)).toMatchObject({ t: 'queue', promptId: 'a', action: 'edit' });
+		expect(lastReq(app)).toMatchObject({ t: 'session.queue', promptId: 'a', action: 'edit' });
 		// Gone here at once, before the host's rows say so.
 		expect(queue.rows.map((r) => r.id)).toEqual(['b', 'c']);
 		expect(queue.discard('b')).toBe(true);
-		expect(app.posted.at(-1)).toMatchObject({ t: 'queue', promptId: 'b', action: 'discard' });
+		expect(lastReq(app)).toMatchObject({ t: 'session.queue', promptId: 'b', action: 'discard' });
 		await queue.sendNow('c');
-		expect(app.posted.at(-1)).toMatchObject({ t: 'queue', promptId: 'c', action: 'send-anyway' });
-		app.send(rowsPatch(open, 2, [{ promptId: 'z', text: 'last', state: 'queued' }]));
+		expect(lastReq(app)).toMatchObject({ t: 'session.queue', promptId: 'c', action: 'send-anyway' });
+		patch(rows([{ promptId: 'z', text: 'last', state: 'queued' }]));
 		await queue.sendNow('z');
-		expect(app.posted.at(-1)).toMatchObject({ t: 'queue', promptId: 'z', action: 'send-now' });
+		expect(lastReq(app)).toMatchObject({ t: 'session.queue', promptId: 'z', action: 'send-now' });
 	});
 
 	it('keeps a prompt the host could not take, says why, and queues it again on Send now', async () => {
@@ -124,13 +132,13 @@ describe('HostQueue: the host’s queue as the plugin’s view knows one', () =>
 		expect(notices).toHaveLength(1);
 		app.answer = (m) => ({ v: 1, t: 'reply', id: m.id, ok: true });
 		await queue.sendNow(row.id);
-		expect(app.posted.at(-1)).toMatchObject({ t: 'prompt', promptId: row.id, when: 'queue' });
+		expect(lastReq(app)).toMatchObject({ t: 'session.prompt', promptId: row.id, when: 'queue' });
 		expect(queue.rows).toMatchObject([{ id: row.id, error: null }]);
 	});
 
 	it('says when the host refuses Send now, and nothing when the row was already gone', async () => {
-		const { queue, app, open, notices } = queued('blocked');
-		app.send(rowsPatch(open, 1, [{ promptId: 'a', text: 'one', state: 'queued' }]));
+		const { queue, app, patch, notices } = queued('blocked');
+		patch(rows([{ promptId: 'a', text: 'one', state: 'queued' }]));
 		app.answer = (m) => ({ v: 1, t: 'reply', id: m.id, ok: false, code: 'blocked', message: 'x' });
 		await queue.sendNow('a');
 		expect(notices).toEqual(['Could not send the queued prompt (The agent is waiting for an answer first.)']);
@@ -142,14 +150,15 @@ describe('HostQueue: the host’s queue as the plugin’s view knows one', () =>
 
 describe('LiveSession', () => {
 	it('holds the host’s session in the plugin’s terms and says what moved', () => {
-		const { model, changes, open, script, app } = setup('claude-working', 'working');
+		const { model, changes, open, patch, app } = setup('claude-working', 'working');
 		expect(model.loaded).toBe(true);
 		expect(model.state.turns.map((t) => t.id)).toEqual(open.turns.map((t) => t.id));
 		expect(model.agentStatus).toBe('working');
 		expect(model.format?.name).toBe('Claude');
 		expect(changes.at(-1)).toMatchObject({ reset: true });
-		for (const f of frames(script, undefined, { rev: open.rev, key: open.sessionKey })) app.send({ v: 1, t: 'frame', msg: f });
+		patch({ turns: [{ id: 'u-c1-3', head: { live: false, outcome: 'completed' }, set: [{ key: 'x:m9', kind: 'text', messageId: 'm9', text: 'All tests pass.' }] }] });
 		expect(changes.at(-1)).toMatchObject({ reset: false, changedTurnIds: ['u-c1-3'] });
+		expect(model.state.turns.at(-1)).toMatchObject({ outcome: 'completed', entries: [{ kind: 'text', text: 'All tests pass.' }] });
 		app.send({ v: 1, t: 'term', attention: 'done', link: true });
 		expect(model.agentStatus).toBe('done');
 		expect(changes.at(-1)).toEqual({ changedTurnIds: [], reset: false });
@@ -164,25 +173,23 @@ describe('LiveSession', () => {
 	});
 
 	it('follows a managed Codex from its draft to its thread: the snapshot that replaces the draft re-keys the view, and the turn fills in', () => {
-		const { app, model, changes, open, script } = setup('codex-first-message', 'idle');
+		const { app, model, changes, open } = setup('codex-first-message', 'idle');
 		expect(model.state.turns).toEqual([]);
-		const [row, moved, answered] = frames(script, 'session.prompt', { rev: open.rev, key: open.sessionKey }).map((f) => JSON.parse(JSON.stringify(f).replaceAll('$text', 'build it').replaceAll('$promptId', 'pr1')) as typeof f);
-		app.send({ v: 1, t: 'frame', msg: row! });
-		expect(moved).toMatchObject({ t: 'session.snapshot', replaces: open.sessionKey });
-		app.send({ v: 1, t: 'frame', msg: moved! });
+		const turn: Turn3 = { id: 't-1', n: 1, live: true, prompt: 'build it', headings: [], entries: [] };
+		app.send({ v: 1, t: 'sub', m: { t: 'sub.snap', epoch: 'e-thread', rev: 1, body: { ...open, sessionKey: 'thread-1', replaces: open.sessionKey, turns: [turn] } } });
 		expect(changes.at(-1)).toMatchObject({ reset: true });
 		expect(model.state.turns.map((t) => [t.prompt, t.entries.length])).toEqual([['build it', 0]]);
 		expect(model.agentStatus).toBe('working');
-		// The patch after it is on the thread's key: applied, not a resync.
-		app.send({ v: 1, t: 'frame', msg: answered! });
+		// The patch after it is on the thread's subscription: applied, not a resync.
+		app.send({ v: 1, t: 'sub', m: { t: 'sub.patch', epoch: 'e-thread', rev: 2, body: { turns: [{ id: 't-1', head: { live: false }, set: [{ key: 'x:a1', kind: 'text', messageId: 'a1', text: 'Done.' }] }] } } });
 		expect(app.posted.some((m) => m.t === 'resync')).toBe(false);
 		expect(model.state.turns.map((t) => [t.prompt, t.entries.map((e) => e.kind)])).toEqual([['build it', ['text']]]);
 		expect(model.agentStatus).toBe('idle');
 	});
 
 	it('asks the app again on a rev hole', () => {
-		const { app, open } = setup('claude-working');
-		app.send({ v: 1, t: 'frame', msg: { v: 1, t: 'session.patch', sessionKey: open.sessionKey, rev: open.rev + 5 } });
+		const { app } = setup('claude-working');
+		app.send({ v: 1, t: 'sub', m: { t: 'sub.patch', epoch: CASE_EPOCH, rev: caseSnap('claude-working').rev + 5, body: {} } });
 		expect(app.posted.at(-1)).toEqual({ v: 1, t: 'resync' });
 	});
 
@@ -201,8 +208,8 @@ describe('LiveSession', () => {
 	});
 
 	it('shows the prompts Claude holds in its own queue', () => {
-		const { app, model, open } = setup('claude-working');
-		app.send({ v: 1, t: 'frame', msg: { v: 1, t: 'session.patch', sessionKey: open.sessionKey, rev: open.rev + 1, rows: [{ promptId: 'in-agent:0:x', text: 'next', state: 'in-agent', at: '2026-12-14T00:00:00Z' }] } });
+		const { model, patch } = setup('claude-working');
+		patch(rows([{ promptId: 'in-agent:0:x', text: 'next', state: 'in-agent' }]));
 		expect(model.state.pendingQueue).toEqual(['next']);
 	});
 });
@@ -210,12 +217,12 @@ describe('LiveSession', () => {
 describe('LiveSenders', () => {
 	it('sends now while the agent rests, and into the turn while it works', async () => {
 		const idle = setup('claude-working', 'idle');
-		idle.app.send({ v: 1, t: 'frame', msg: { ...idle.open, turns: idle.open.turns.map((t) => ({ ...t, live: false })) } });
+		idle.patch({ turns: [{ id: idle.open.turns.at(-1)!.id, head: { live: false } }] });
 		await idle.senders.send('t6', 'hello');
-		expect(idle.app.posted.at(-1)).toMatchObject({ t: 'prompt', text: 'hello', when: 'now' });
+		expect(lastReq(idle.app)).toMatchObject({ t: 'session.prompt', sessionKey: idle.open.sessionKey, text: 'hello', when: 'now' });
 		const busy = setup('claude-working', 'working');
 		await busy.senders.send('t6', 'and this');
-		expect(busy.app.posted.at(-1)).toMatchObject({ t: 'prompt', when: 'steer' });
+		expect(lastReq(busy.app)).toMatchObject({ t: 'session.prompt', when: 'steer' });
 	});
 
 	it('refuses a prompt in the host’s words when the agent is busy', async () => {
@@ -226,25 +233,25 @@ describe('LiveSenders', () => {
 
 	it('answers the waiting card in the host’s terms', async () => {
 		const { app, senders, model } = setup('codex-approval', 'blocked');
-		app.answer = (m) => ({ v: 1, t: 'reply', id: m.id, ok: true, answered: { v: 1, t: 'session.answered', reqId: 'r', ok: true, sent: 'accept', outcome: 'sent' } });
+		app.answer = (m) => ({ v: 1, t: 'reply', id: m.id, ok: true, body: { ok: true, sent: 'accept', outcome: 'sent' } });
 		await senders.respond('t2', model.request!.id, { type: 'allow' });
-		expect(app.posted.at(-1)).toMatchObject({ t: 'answer', requestId: model.request!.id, answer: { t: 'codex', decision: 'accept' } });
-		app.answer = (m) => ({ v: 1, t: 'reply', id: m.id, ok: true, answered: { v: 1, t: 'session.answered', reqId: 'r', ok: false, outcome: 'refused' } });
+		expect(lastReq(app)).toMatchObject({ t: 'session.answer', requestId: model.request!.id, answer: { t: 'codex', decision: 'accept' } });
+		app.answer = (m) => ({ v: 1, t: 'reply', id: m.id, ok: true, body: { ok: false, outcome: 'refused' } });
 		await expect(senders.respond('t2', model.request!.id, { type: 'deny' })).rejects.toThrow('The agent refused the answer.');
 		await expect(senders.respond('t2', 'another', { type: 'deny' })).rejects.toThrow('Already answered.');
 	});
 
 	it('interrupts, and offers Try again for its own unconfirmed prompt only', async () => {
-		const { app, senders, open } = setup('codex-unconfirmed', 'idle');
+		const { app, senders, patch } = setup('codex-unconfirmed', 'idle');
 		await senders.interrupt();
-		expect(app.posted.at(-1)).toMatchObject({ t: 'interrupt' });
+		expect(lastReq(app)).toMatchObject({ t: 'session.interrupt' });
 		expect(senders.unconfirmed()).toBeNull();
 		await senders.send('t9', 'mine');
-		const mine = (app.posted.at(-1) as Extract<PageMessage, { t: 'prompt' }>).promptId;
-		app.send({ v: 1, t: 'frame', msg: { v: 1, t: 'session.patch', sessionKey: open.sessionKey, rev: open.rev + 1, rows: [{ promptId: mine, text: 'mine', state: 'unconfirmed', at: '2026-12-14T00:00:00Z' }] } });
+		const mine = lastReq(app).promptId as string;
+		patch(rows([{ promptId: mine, text: 'mine', state: 'unconfirmed' }]));
 		expect(senders.unconfirmed()).toEqual({ message: 'The agent has not confirmed it got this prompt.', intentId: mine });
 		await senders.send('t9', 'mine', undefined, { sendAnyway: mine });
-		expect(app.posted.at(-1)).toMatchObject({ t: 'queue', promptId: mine, action: 'send-anyway' });
+		expect(lastReq(app)).toMatchObject({ t: 'session.queue', promptId: mine, action: 'send-anyway' });
 	});
 
 	it('offers the pickers the host enables, with the host’s choices', async () => {
@@ -256,7 +263,7 @@ describe('LiveSenders', () => {
 		if (setting === 'model') await settings!.setModel('t2', choice.value, 'session');
 		else if (setting === 'effort') await settings!.setEffort('t2', choice.value, 'session');
 		else await settings!.setMode('t2', choice.value);
-		expect(app.posted.at(-1)).toMatchObject({ t: 'setting', setting, value: choice.value });
+		expect(lastReq(app)).toMatchObject({ t: 'session.setting', setting, value: choice.value, scope: 'session' });
 		expect(setup('claude-question').senders.settings()).toBeNull();
 	});
 
@@ -267,7 +274,7 @@ describe('LiveSenders', () => {
 	});
 });
 
-describe('fixtures/bridge (shared with SessionBridgeTest.kt)', () => {
+describe('fixtures/bridge (shared with SessionBridgeTest.kt and SessionBridge3Test.kt)', () => {
 	const files = readdirSync(BRIDGE).filter((f) => f.endsWith('.json'));
 	it('has both directions', () => {
 		expect(files.some((f) => f.startsWith('app.'))).toBe(true);
@@ -281,12 +288,9 @@ describe('fixtures/bridge (shared with SessionBridgeTest.kt)', () => {
 			else expect(['ready', 'resync', 'prompt', 'answer', 'interrupt', 'queue', 'setting', 'earlier', 'terminal', 'req']).toContain(json.t);
 		});
 	}
-	it('is what the page sends', async () => {
+	it('is what the page sends', () => {
 		const page = (name: string) => JSON.parse(readFileSync(join(BRIDGE, `page.${name}.json`), 'utf8')) as PageMessage;
-		const { app, senders, model } = setup('codex-approval', 'blocked');
-		await senders.respond('t2', model.request!.id, { type: 'allow' });
-		const sent = app.posted.at(-1) as Extract<PageMessage, { t: 'answer' }>;
-		expect({ ...sent, id: 'w1', requestId: 'r' }).toEqual({ ...page('answer.codex'), requestId: 'r' });
+		const { app } = setup('codex-approval', 'blocked');
 		expect(app.posted[0]).toEqual(page('ready'));
 	});
 });
