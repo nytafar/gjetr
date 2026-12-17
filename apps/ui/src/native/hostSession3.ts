@@ -187,7 +187,7 @@ function pluginEntry(e: Entry3): TurnEntry {
 
 /** One protocol 3 turn as the plugin's. */
 export function pluginTurn3(t: Turn3): Turn {
-	const { n: _n, live: _l, promptImages, cuts, entries, ...head } = t;
+	const { n: _n, live: _l, promptImages, failedCalls, cuts, entries, ...head } = t;
 	const turn = { ...head, entries: entries.map(pluginEntry) } as Record<string, unknown>;
 	let dropped = 0;
 	for (const c of cuts ?? []) {
@@ -198,6 +198,11 @@ export function pluginTurn3(t: Turn3): Turn {
 	if (dropped) front.push({ kind: 'notice', text: `${dropped.toLocaleString('en')} earlier steps of this turn are not shown on the phone.`, at: t.ts ?? '' } as TurnEntry);
 	if (promptImages) front.push({ kind: 'notice', text: promptImages === 1 ? 'The prompt came with an image.' : `The prompt came with ${promptImages} images.`, at: t.ts ?? '' } as TurnEntry);
 	if (front.length) turn.entries = [...front, ...(turn.entries as TurnEntry[])];
+	// At the end, where the reader looks once the turn is done; the host counts the calls the phone was not sent too.
+	if (failedCalls) {
+		const text = failedCalls === 1 ? '1 tool call in this turn failed.' : `${failedCalls.toLocaleString('en')} tool calls in this turn failed.`;
+		turn.entries = [...(turn.entries as TurnEntry[]), { kind: 'notice', text, at: t.endTs ?? t.ts ?? '', tone: 'warn' } as TurnEntry];
+	}
 	return turn as unknown as Turn;
 }
 

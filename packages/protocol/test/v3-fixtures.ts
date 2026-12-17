@@ -50,6 +50,7 @@ function sessionSnap(info: unknown, pending: unknown, rows: unknown) {
 				ts: '2026-12-16T10:00:00.000Z',
 				endedTs: '2026-12-16T10:02:10.000Z',
 				workedMs: 130000,
+				failedCalls: 1,
 				entries: [
 					{ key: 'th-1', kind: 'thinking', messageId: 'm-1', text: 'The offset is off by one.' },
 					{ key: 'tx-1', kind: 'text', messageId: 'm-1', text: "I'll look at the parser.", phase: 'commentary' },

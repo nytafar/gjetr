@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Turn as PluginTurn } from '@gjetr-live/plugin/turns';
 import { Turn3 } from '@gjetr-live/protocol/v3';
-import { turn3, turns3, TURN_SOFT_BYTES } from '../src/session/turns3.ts';
+import { MAX_ENTRIES, turn3, turns3, TURN_SOFT_BYTES } from '../src/session/turns3.ts';
 
 const tool = (id: string, result: string) => ({ kind: 'tool' as const, id, name: 'Bash', input: { command: 'ls' }, result, status: 'done' as const, notification: null, report: null });
 const turn = (id: string, entries: PluginTurn['entries'], o: Partial<PluginTurn> = {}): PluginTurn => ({ id, prompt: 'p', entries, headings: [], ...o });
@@ -18,6 +18,15 @@ describe('turns3', () => {
 		]), { n: 1, live: false });
 		Turn3.parse(t);
 		expect(t.entries.map((e) => e.key)).toEqual(['x:m1', 'x:m1#1', 'c:c1', 'steer:3']);
+	});
+
+	it('counts the failed calls of a turn, also those past the entries it carries', () => {
+		const failed = (id: string) => ({ ...tool(id, 'boom'), status: 'error' as const });
+		expect(turn3(turn('u1', [tool('c1', 'ok') as never]), { n: 1, live: false })).not.toHaveProperty('failedCalls');
+		const t = turn3(turn('u2', [failed('c1') as never, ...Array.from({ length: MAX_ENTRIES }, (_, i) => tool(`c${i + 2}`, 'ok') as never), failed('cx') as never]), { n: 2, live: false });
+		Turn3.parse(t);
+		expect(t.entries.some((e) => e.key === 'c:c1')).toBe(false);
+		expect(t.failedCalls).toBe(2);
 	});
 
 	it('cuts a long result and says where and how much', () => {

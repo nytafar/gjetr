@@ -101,6 +101,15 @@ describe('HostSession3 over fixtures/protocol3', () => {
 		expect(p.entries.map((e) => e.kind)).toEqual(['notice', 'notice', 'tool']);
 		expect((p.entries[2] as { result: string }).result).toContain('50 more characters');
 	});
+
+	it('says at a turn’s end how many of its tool calls failed, as the host counted them', () => {
+		const t = (sub('host.sub.snap.session').body as { turns: Turn3[] }).turns.find((x) => x.failedCalls)!;
+		const p = pluginTurn3(t);
+		expect(p).not.toHaveProperty('failedCalls');
+		expect(p.entries.at(-1)).toEqual({ kind: 'notice', text: '1 tool call in this turn failed.', at: t.endTs ?? t.ts, tone: 'warn' });
+		expect(pluginTurn3({ ...t, failedCalls: 3 }).entries.at(-1)).toMatchObject({ text: '3 tool calls in this turn failed.' });
+		expect(pluginTurn3({ ...t, failedCalls: undefined }).entries.length).toBe(t.entries.length);
+	});
 });
 
 /** The app's end in a test. */

@@ -126,6 +126,7 @@ export function turn3(t: PluginTurn, o: Turn3Options, limits: Limits = NORMAL): 
 	// Keys are made over every entry first, so an entry keeps its key when older ones stop being carried.
 	let entries = all.length > MAX_ENTRIES ? all.slice(all.length - MAX_ENTRIES) : all;
 	const { entries: _e, prompt, diff, ...head } = t;
+	const failed = t.entries.filter((e) => e.kind === 'tool' && e.status === 'error').length;
 	const out: Turn3 = {
 		...head,
 		n: o.n,
@@ -133,6 +134,7 @@ export function turn3(t: PluginTurn, o: Turn3Options, limits: Limits = NORMAL): 
 		prompt: c.text(prompt, limits.text, ['prompt']),
 		...(diff !== undefined ? { diff: c.bytes(diff, limits.bytes, ['diff']) } : {}),
 		...(o.promptImages ? { promptImages: o.promptImages } : {}),
+		...(failed ? { failedCalls: failed } : {}),
 		...(c.cuts.length ? { cuts: c.cuts } : {}),
 		entries,
 	};

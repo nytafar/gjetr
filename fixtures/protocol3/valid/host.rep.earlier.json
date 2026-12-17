@@ -24,6 +24,7 @@
 				"ts": "2026-12-16T10:00:00.000Z",
 				"endedTs": "2026-12-16T10:02:10.000Z",
 				"workedMs": 130000,
+				"failedCalls": 1,
 				"entries": [
 					{
 						"key": "th-1",

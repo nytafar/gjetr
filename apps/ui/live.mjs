@@ -60,6 +60,8 @@ const CASES = [
 		},
 		async run(t) {
 			await t.until('the turns are drawn', 'document.querySelectorAll(".herdr-native-turn").length >= 2');
+			// The host's count of the turn's failed calls (protocol 3 `failedCalls`), as a line at the turn's end.
+			await t.until('the failed-call line', '/1 tool call in this turn failed/.test(document.querySelector(".herdr-native-turn").textContent)');
 			await t.until('the live turn finishes from the script', '[...document.querySelectorAll(".herdr-native-turn")].at(-1).textContent.length > 40', 8000);
 			await t.shot('12-live-claude-working');
 			// Working: Stop interrupts; a typed prompt waits in the host's queue (ADR-0010).
