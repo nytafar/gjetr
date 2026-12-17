@@ -88,6 +88,10 @@ object AgentNotifications {
         summary(context)
     }
 
+    /** Whether the agent notification [tag] is showing now. */
+    fun isShown(context: Context, tag: String): Boolean =
+        context.getSystemService(NotificationManager::class.java).activeNotifications.any { it.id == ID && it.tag == tag }
+
     /** Takes every agent notification away (Disconnect, a new pairing). */
     fun cancelAll(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -285,9 +289,12 @@ class DecideWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val context = applicationContext
         // In a process started for this tap the graph is built here, and its client a moment after: wait for it.
         val client = withTimeoutOrNull(5_000) { context.graph.client.filterNotNull().first() } ?: return Result.failure()
-        val term = context.graph.alerter.termOf(addr)
         val lock = context.graph.settings.notify.value.lock
         val up = withTimeoutOrNull(10_000) { client.state.first { it.link == LinkState.UP } }
+        // The agent, to redraw its notification with the outcome: in a process started for this tap, from the
+        // first alert set once it is in (read before deciding, as the request leaves the set after).
+        val term = context.graph.alerter.termOf(addr)
+            ?: if (up != null) withTimeoutOrNull(3_000) { context.graph.alerter.summary.first { it != null } }.let { context.graph.alerter.termOf(addr) } else null
         fun show(said: String) {
             val t = term ?: return
             // The same notification with what happened, Open only, and without sounding again.

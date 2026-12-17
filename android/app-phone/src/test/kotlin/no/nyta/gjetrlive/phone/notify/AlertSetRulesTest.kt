@@ -55,10 +55,17 @@ class AlertSetRulesTest {
     }
 
     @Test
-    fun `a permission that becomes decidable is drawn again`() {
+    fun `a permission that becomes decidable is drawn again, silently`() {
         val step = AlertSetRules.changes(set(perm("a", "r1", decidable = false)), set(perm("a", "r1", decidable = true)), setOf("p:a:r1"), now)
         assertEquals(1, step.alerts.size)
+        assertEquals(true, (step.alerts.single() as Alert.Agent).redraw)
         assertTrue(step.handled.isEmpty())
+    }
+
+    @Test
+    fun `an alert that did not change is not drawn again, even when its time moves`() {
+        val later = perm("a", "r1").copy(at = iso(now + 5_000))
+        assertEquals(emptyList<Alert>(), AlertSetRules.changes(set(perm("a", "r1")), set(later), setOf("p:a:r1"), now).alerts)
     }
 
     @Test

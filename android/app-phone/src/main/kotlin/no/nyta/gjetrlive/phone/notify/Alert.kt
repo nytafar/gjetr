@@ -12,8 +12,8 @@ import no.nyta.gjetrlive.core.TermAttention
 enum class AlertKind { PERMISSION, QUESTION, ERROR, DONE, MACHINE }
 
 sealed interface Alert {
-    /** A blocked agent: permission, question or error. */
-    data class Agent(val term: Term, val kind: AlertKind) : Alert
+    /** A blocked agent: permission, question or error. [redraw]: an alert shown before that changed; drawn again silently, only if its notification is still there. */
+    data class Agent(val term: Term, val kind: AlertKind, val redraw: Boolean = false) : Alert
 
     data class Done(val term: Term) : Alert
 

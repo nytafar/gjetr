@@ -11,6 +11,7 @@ import android.content.Intent
 import java.time.LocalTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,7 +36,9 @@ class AgentAlerter(private val app: Application, private val settings: PhoneSett
         private const val PREFS = "alerts3"
         private const val HANDLED = "handled"
         /** Ids kept on disk: alerts are about one request or turn each, so old ones do not come back. */
-        private const val HANDLED_KEPT = 500
+        private const val HANDLED_KEPT = 200
+        /** After the host ends the subscription (an alert set not ready yet after its start, say), the wait before asking again. */
+        private const val RESUBSCRIBE_MS = 5_000L
     }
 
     /** The agents in the done notification; emptied when it is swiped away (DoneDismissReceiver). */
@@ -59,12 +62,17 @@ class AgentAlerter(private val app: Application, private val settings: PhoneSett
 
     /** Suspends while [client] lives. */
     suspend fun run(client: CallClient, subs: Subs3) {
-        val sets = Channel<AlertsBody>(Channel.CONFLATED)
-        val release = subs.subscribe(Protocol3.WHAT_ALERTS) { m ->
-            if (m.t == "sub.snap") runCatching { Protocol.json.decodeFromString(AlertsBody.serializer(), m.body) }.onSuccess { sets.trySend(it) }
-        }
+        // A set, or null when the host ended the subscription: then it is asked for again after a moment.
+        val events = Channel<AlertsBody?>(Channel.UNLIMITED)
+        var release = follow(subs, events)
         try {
-            for (set in sets) {
+            for (set in events) {
+                if (set == null) {
+                    release()
+                    delay(RESUBSCRIBE_MS)
+                    release = follow(subs, events)
+                    continue
+                }
                 val s = client.state.value
                 val now = System.currentTimeMillis()
                 val gate = GateInput(
@@ -89,6 +97,13 @@ class AgentAlerter(private val app: Application, private val settings: PhoneSett
         }
     }
 
+    private fun follow(subs: Subs3, events: Channel<AlertsBody?>): () -> Unit = subs.subscribe(Protocol3.WHAT_ALERTS) { m ->
+        when (m.t) {
+            "sub.snap" -> runCatching { Protocol.json.decodeFromString(AlertsBody.serializer(), m.body) }.onSuccess { events.trySend(it) }
+            "sub.end" -> events.trySend(null)
+        }
+    }
+
     private fun remember(ids: List<String>) {
         handled += ids
         while (handled.size > HANDLED_KEPT) handled.remove(handled.first())
@@ -102,6 +117,10 @@ class AgentAlerter(private val app: Application, private val settings: PhoneSett
             is Alert.Agent -> {
                 val tag = NoteTexts.agentTag(alert.term.addr)
                 // Not sent: take away an older one for this agent, which no longer says what it waits for.
+                if (alert.redraw) {
+                    if (AgentNotifications.isShown(app, tag)) AgentNotifications.show(app, NoteTexts.agent(alert.term, alert.kind, spaces, prefs.actions, now), prefs.lock, silent = true)
+                    return
+                }
                 if (!allowed) return AgentNotifications.cancel(app, tag)
                 AgentNotifications.show(app, NoteTexts.agent(alert.term, alert.kind, spaces, prefs.actions, now), prefs.lock)
             }
