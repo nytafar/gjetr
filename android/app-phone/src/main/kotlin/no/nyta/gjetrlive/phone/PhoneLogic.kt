@@ -130,9 +130,6 @@ enum class CosTab { MESSAGES, SESSION }
 fun cosTab(sessionFeature: Boolean, picked: CosTab?): CosTab =
     if (!sessionFeature) CosTab.MESSAGES else picked ?: CosTab.MESSAGES
 
-/** Beside CoS's state: what the host says of its queue (the line's subtitle, "2 queued"), if anything. */
-fun cosStatusDetail(line: LineInfo): String? = line.subtitle?.trim()?.takeIf { it.isNotEmpty() }
-
 /** The two side panels: the workspace on the left, the agents on the right. */
 enum class DrawerSide { WORKSPACE, AGENTS }
 

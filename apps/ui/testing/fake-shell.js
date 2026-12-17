@@ -1,6 +1,6 @@
 // The phone app's end of the shell bridge, in the page, for shell-live.mjs: on `ready` it sends the case's
 // `world` and `prefs` (fixtures/bridge/shell), answers each `set` with the prefs changed as the app would and
-// each `req` as the host would (a started terminal, or an ack),
+// each `req` as the host would (a started terminal, an ack, Claude's hook, the host's settings in new prefs),
 // and records everything the page posts in `window.__posted`. Injected before the page's own script, with
 // the case as `__FIXTURE__`.
 (function (fixture) {
@@ -21,6 +21,16 @@
 	function handle(m) {
 		if (m.t === 'ready') {
 			send(fixture.world);
+			send(prefs);
+		} else if (m.t === 'req' && m.body.t === 'claude.hook') {
+			// Claude's hook: missing on studio until installed, there everywhere else.
+			const state = m.body.machine === 'studio' && m.body.action === 'check' ? 'missing' : 'installed';
+			send({ v: 1, t: 'reply', id: m.id, ok: true, body: { machine: m.body.machine, state } });
+		} else if (m.t === 'req' && m.body.t === 'host.setting') {
+			// The host stores it and says so in host.settings, which comes to the page in the app's next prefs.
+			send({ v: 1, t: 'reply', id: m.id, ok: true, body: {} });
+			if ('requireTap' in m.body) prefs = { ...prefs, requireTap: m.body.requireTap };
+			if ('parkAfterSec' in m.body) prefs = { ...prefs, parkAfter: m.body.parkAfterSec };
 			send(prefs);
 		} else if (m.t === 'req') {
 			// The host's answer through the app: the started terminal, or an ack.

@@ -27,7 +27,12 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import no.nyta.gjetrlive.core.CallClient
+import no.nyta.gjetrlive.core.RequestException
 import kotlinx.coroutines.launch
 import no.nyta.gjetrlive.core.Protocol3
 import no.nyta.gjetrlive.core.Subs3
@@ -66,6 +71,7 @@ fun ShellPage(
     }
     val link = remember { ShellLink() }
     val subs = LocalContext.current.graph.subs
+    val client = LocalContext.current.graph.client
     val scope = rememberCoroutineScope()
     val workspace = remember { ShellWorkspace(subs, scope, link) }
     DisposableEffect(Unit) { onDispose { workspace.stop() } }
@@ -84,7 +90,7 @@ fun ShellPage(
                     if (!isMainFrame) return@addWebMessageListener
                     // A request to the host goes on unread, and its answer comes back to the page that asked.
                     message.data?.let(ShellCodec::request)?.let { r ->
-                        scope.launch { link.event(ShellCodec.answer(r) { body, timeout -> subs.request(body, timeout) }) }
+                        scope.launch { link.event(ShellCodec.answer(r, { appRequest(client.value, it) }) { body, timeout -> subs.request(body, timeout) }) }
                         return@addWebMessageListener
                     }
                     val m = message.data?.let(ShellCodec::decode) ?: return@addWebMessageListener
@@ -148,5 +154,35 @@ private class ShellWorkspace(private val subs: Subs3, private val scope: Corouti
     fun stop() {
         release?.invoke()
         release = null
+    }
+}
+
+/**
+ * A request the app makes itself (ShellCodec.APP_REQUESTS) through [client]: what the host stores, or Claude's
+ * hook on a machine. The host's `host.settings` that follows comes to the page in the next prefs.
+ */
+private suspend fun appRequest(client: CallClient?, r: ShellRequest): Subs3.Rep {
+    val c = client ?: return Subs3.Rep("link-lost", """{"message":"The host is not connected."}""")
+    return try {
+        when (r.t) {
+            "host.setting" -> {
+                val (tap, park) = ShellCodec.hostSetting(r)
+                if (tap == null && park == null) return Subs3.Rep("bad-message", """{"message":"Nothing to set."}""")
+                tap?.let { c.setRequireTap(it) }
+                park?.let { c.setParkAfter(it) }
+                Subs3.Rep(null, "{}")
+            }
+            else -> {
+                val (machine, action) = ShellCodec.hook(r) ?: return Subs3.Rep("bad-message", """{"message":"Check or install?"}""")
+                Subs3.Rep(null, ShellCodec.hookBody(c.claudeHook(machine, action)))
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: RequestException) {
+        Subs3.Rep(e.code, buildJsonObject { put("message", e.message ?: e.code) }.toString())
+    } catch (e: IllegalArgumentException) {
+        // A value the protocol does not take (a park time out of range).
+        Subs3.Rep("bad-message", buildJsonObject { put("message", e.message ?: "Not a value the host takes.") }.toString())
     }
 }

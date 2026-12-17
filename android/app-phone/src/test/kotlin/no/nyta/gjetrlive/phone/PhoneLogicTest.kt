@@ -112,14 +112,6 @@ class PhoneLogicTest {
     }
 
     @Test
-    fun `cos status shows the queue the host reports, nothing when it says none`() {
-        val cos = line("cos", LineKind.COS)
-        assertEquals("2 queued", cosStatusDetail(cos.copy(subtitle = "2 queued")))
-        assertNull(cosStatusDetail(cos))
-        assertNull(cosStatusDetail(cos.copy(subtitle = "  ")))
-    }
-
-    @Test
     fun `back from a terminal goes to its native view, the drawer, the previous middle, then home`() {
         val t7 = Center.Terminal("t7", "hc:t7")
         val cos = Center.Cos("cos")

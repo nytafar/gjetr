@@ -38,5 +38,28 @@
   "background": true,
   "muteUntil": null,
   "canNotify": true,
-  "battery": "optimized"
+  "battery": "optimized",
+  "holdMusic": true,
+  "holdMusicWorking": false,
+  "holdStream": "https://stream.nightride.fm/chillsynth.mp3",
+  "holdStreams": [
+    {
+      "name": "ABM Lofi",
+      "url": "https://stream.audiobookmanager.com/listen/lofi/radio.mp3"
+    },
+    {
+      "name": "Nightride Chillsynth",
+      "url": "https://stream.nightride.fm/chillsynth.mp3"
+    },
+    {
+      "name": "Ambient Sleeping Pill",
+      "url": "https://radio.stereoscenic.com/asp-h"
+    }
+  ],
+  "assist": "openApp",
+  "assistant": false,
+  "terminalEngine": "ghostty",
+  "requireTap": true,
+  "parkAfter": 15,
+  "hostVersion": "0.1.0"
 }

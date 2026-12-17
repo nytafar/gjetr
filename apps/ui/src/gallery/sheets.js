@@ -41,6 +41,33 @@ function sheet(live, label, html, full = false) {
 	return s;
 }
 
+/**
+ * Asks before something the reader should mean: resolves true for [ok], false for Cancel, Back or a tap
+ * outside. While it is open it says `depth` 1, and 0 when it closes: a page with pages of its own says its
+ * depth again after.
+ */
+export function confirmSheet(live, title, text, ok) {
+	return new Promise((resolve) => {
+		const s = sheet(
+			live,
+			title,
+			`<header class="gj-sheet-head"><b>${esc(title)}</b></header><p class="gj-sheet-text">${esc(text)}</p>` +
+				`<footer class="gj-sheet-foot"><button class="gj-sheet-btn" data-cancel>Cancel</button><button class="gj-sheet-btn" data-ok>${esc(ok)}</button></footer>`,
+		);
+		const close = s.close;
+		s.close = () => {
+			close();
+			resolve(false);
+		};
+		s.el.addEventListener('click', (e) => {
+			const t = e.target.closest('[data-ok], [data-cancel]');
+			if (!t) return;
+			close();
+			resolve(t.dataset.ok !== undefined);
+		});
+	});
+}
+
 /** A line at the foot of the page for a moment: what did not go through. */
 export function toast(text) {
 	document.querySelector('.gj-toast')?.remove();

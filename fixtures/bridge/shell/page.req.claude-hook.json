@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "t": "req",
+  "id": "sk3x9q-6",
+  "body": {
+    "t": "claude.hook",
+    "machine": "studio",
+    "action": "install"
+  }
+}

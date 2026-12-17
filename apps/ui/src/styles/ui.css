@@ -2211,6 +2211,24 @@ html:has(.gj-page) {
 	margin-inline-start: calc(var(--gj-space-3) * -1);
 }
 
+/* The own hold music stream's address (Settings → Calls). */
+.gj-set-input {
+	background: var(--gj-surface);
+	border: 1px solid var(--gj-border);
+	border-radius: var(--gj-radius-s);
+	color: var(--gj-text);
+	flex: 1;
+	font: inherit;
+	min-height: var(--gj-touch);
+	min-width: 0;
+	padding: 0 var(--gj-space-4);
+}
+
+.gj-set-input:focus {
+	border-color: var(--gj-border-strong);
+	outline: none;
+}
+
 .gj-set-foot {
 	color: var(--gj-text-faint);
 	font-size: var(--gj-text-xs);

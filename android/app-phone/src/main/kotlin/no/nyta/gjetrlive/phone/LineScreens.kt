@@ -24,9 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Card
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -195,59 +192,17 @@ fun SendField(client: CallClient, line: LineInfo, enabled: Boolean, onSent: () -
 }
 
 /**
- * CoS in the middle: its state at the top, then [Messages | Native]. The native view is CoS's own Codex thread
- * (what it ran and answered), read-only as a thread; its field writes to CoS as Messages's does
- * (`line.send`, into CoS's queue), so a request becomes CoS's next turn there.
- *
- * The new frame passes [shown] (its one view icon in the top bar picks it) and draws no buttons here;
- * the native view is the plugin's, whose prompt box writes to CoS's queue the same way.
+ * CoS in the middle, as the frame's one view icon in the top bar picks it ([shown]): what it said (line
+ * history, Messages), or its own Codex thread in the native view (what it ran and answered), read-only as a
+ * thread. Both write to CoS's queue (`line.send`), so a request becomes CoS's next turn there.
  */
 @Composable
-fun CosPane(client: CallClient, state: ClientState, lineId: String, shown: CosTab? = null) {
+fun CosPane(client: CallClient, state: ClientState, lineId: String, shown: CosTab) {
     val line = lineOf(state, lineId, LineKind.COS)
-    val sessionFeature = Feature.SESSION.wire in state.hostFeatures
-    var picked by rememberSaveable(lineId) { mutableStateOf<CosTab?>(null) }
-    val tab = cosTab(sessionFeature, shown ?: picked)
-    if (shown != null) {
-        if (tab == CosTab.SESSION) {
-            WebSessionPane(client, state, lineId, onOpenTerminal = {}, sendPrompt = { client.sendText(lineId, it) })
-        } else {
-            CosMessages(client, state, line, lineId)
-        }
-        return
-    }
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ActivityBadge(line)
-            cosStatusDetail(line)?.let {
-                Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        if (sessionFeature) {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
-                SegmentedButton(
-                    selected = tab == CosTab.MESSAGES,
-                    onClick = { picked = CosTab.MESSAGES },
-                    shape = SegmentedButtonDefaults.itemShape(0, 2),
-                ) { Text(stringResource(R.string.cos_messages_tab)) }
-                SegmentedButton(
-                    selected = tab == CosTab.SESSION,
-                    onClick = { picked = CosTab.SESSION },
-                    shape = SegmentedButtonDefaults.itemShape(1, 2),
-                ) { Text(stringResource(R.string.okt_tab)) }
-            }
-        }
-        if (tab == CosTab.SESSION) {
-            Column(Modifier.weight(1f)) {
-                WebSessionPane(client, state, lineId, onOpenTerminal = {}, sendPrompt = { client.sendText(lineId, it) })
-            }
-        } else {
-            CosMessages(client, state, line, lineId)
-        }
+    if (cosTab(Feature.SESSION.wire in state.hostFeatures, shown) == CosTab.SESSION) {
+        WebSessionPane(client, state, lineId, onOpenTerminal = {}, sendPrompt = { client.sendText(lineId, it) })
+    } else {
+        CosMessages(client, state, line, lineId)
     }
 }
 

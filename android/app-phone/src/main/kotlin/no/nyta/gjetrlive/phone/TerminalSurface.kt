@@ -14,7 +14,8 @@ import androidx.compose.ui.Modifier
 import no.nyta.gjetrlive.core.TermSize
 import no.nyta.gjetrlive.core.TermStreams
 
-enum class TerminalEngine(val label: String) { GHOSTTY("Ghostty"), TERMLIB("termlib") }
+/** [wire]: the settings page's name for it (bridge.ts `terminalEngine`). */
+enum class TerminalEngine(val label: String, val wire: String) { GHOSTTY("Ghostty", "ghostty"), TERMLIB("termlib", "termlib") }
 
 /**
  * What a renderer gets. [stream] is null until the caller attaches (it attaches with the grid from
