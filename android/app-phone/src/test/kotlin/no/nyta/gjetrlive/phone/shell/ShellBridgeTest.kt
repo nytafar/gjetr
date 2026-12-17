@@ -16,12 +16,10 @@ import no.nyta.gjetrlive.core.HostMessage
 import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.Protocol
 import no.nyta.gjetrlive.core.UsageShelf
-import no.nyta.gjetrlive.core.WorkspaceView
 import no.nyta.gjetrlive.phone.BarLines
 import no.nyta.gjetrlive.phone.Center
 import no.nyta.gjetrlive.phone.ListPreset
 import no.nyta.gjetrlive.phone.ThemeChoice
-import no.nyta.gjetrlive.phone.UiInterface
 import no.nyta.gjetrlive.phone.UiPrefs
 import no.nyta.gjetrlive.phone.UsageDock
 import no.nyta.gjetrlive.phone.UsageLayout
@@ -51,18 +49,17 @@ class ShellBridgeTest {
 
     private fun state(withWorkspace: Boolean): ClientState {
         val lines = (host("host.lines.rich") as HostMessage.Lines).lines
-        val ws = host("host.workspace") as HostMessage.Workspace
         return ClientState(
             link = if (withWorkspace) LinkState.UP else LinkState.CONNECTING,
             host = HostInfo("h-desktop", "desktop", "0.1.0"),
             lines = lines,
-            workspace = if (withWorkspace) WorkspaceView(ws.rev, ws.machines, ws.spaces, ws.terms) else null,
         )
     }
 
     @Test
-    fun `the world from the host's workspace and lines is what the fixture holds`() {
-        assertEquals(json(fixture("app.world")), json(ShellCodec.world(state(true), now, "term:t7")))
+    fun `the world is the app's part - link, host, the Chief of Staff, lines for agents - the page puts in the workspace`() {
+        // The page's own copy of the workspace makes it app.world (apps/ui shell.test.ts, the same files).
+        assertEquals(json(fixture("app.world.base")), json(ShellCodec.world(state(true), now, "term:t7")))
     }
 
     /** A usage shelf on the test's clock, which reads [received] when the test starts; [body] arrives then. */
@@ -88,11 +85,10 @@ class ShellBridgeTest {
         advanceTimeBy(30_000)
         runCurrent()
         assertEquals(now, clock.now())
-        // t7 runs on the work account, which is near its limit: the list page badges the row from this id.
-        val base = state(true)
-        val ws = base.workspace!!
-        val state = base.copy(workspace = ws.copy(terms = ws.terms.map { if (it.addr == "t7") it.copy(account = "1d7be0c35a9f2264") else it }))
-        assertEquals(json(fixture("app.world.usage")), json(ShellCodec.world(state, now, "term:t7", shelf.current())))
+        // The usage rides in the app's world; the agents' accounts come with the workspace the page follows.
+        val sent = json(ShellCodec.world(state(true), now, "term:t7", shelf.current())) as kotlinx.serialization.json.JsonObject
+        assertEquals((json(fixture("app.world.usage")) as kotlinx.serialization.json.JsonObject)["usage"], sent["usage"])
+        assertEquals(json(fixture("app.world.base")), kotlinx.serialization.json.JsonObject(sent - "usage"))
         assertNull((json(ShellCodec.world(state(true), now, "term:t7")) as kotlinx.serialization.json.JsonObject)["usage"])
     }
 
@@ -120,6 +116,15 @@ class ShellBridgeTest {
     }
 
     @Test
+    fun `a workspace subscription message goes to the page as the fixture holds it`() {
+        val ws = File(protocol, "host.workspace.json").readText()
+        val o = json(ws) as kotlinx.serialization.json.JsonObject
+        val body = kotlinx.serialization.json.JsonObject(o - "v" - "t" - "rev").toString()
+        val m = no.nyta.gjetrlive.core.Subs3.Message("sub.snap", "e1", 7L, null, body)
+        assertEquals(json(fixture("app.sub.workspace")), json(no.nyta.gjetrlive.phone.hybrid.SessionBridge3.sub(m)))
+    }
+
+    @Test
     fun `without a workspace the host's session lines stand in for the agents`() {
         assertEquals(json(fixture("app.world.lines")), json(ShellCodec.world(state(false), now, "line:hc:t8v")))
     }
@@ -127,7 +132,7 @@ class ShellBridgeTest {
     @Test
     fun `the prefs are what the fixture holds`() {
         val ui = UiPrefs(
-            ui = UiInterface.NEW, theme = ThemeChoice.SYSTEM, textScale = 115, barLines = BarLines.TWO,
+            theme = ThemeChoice.SYSTEM, textScale = 115, barLines = BarLines.TWO,
             preset = ListPreset.SPACE, viewCodex = ViewPick.TERMINAL, termFont = 12, notifications = false,
             usageNote = UsageNoteMode.NEAR, usageDockLayout = UsageLayout.SIDE, usageMeter = UsageMeter.RING,
         )
@@ -151,11 +156,9 @@ class ShellBridgeTest {
     @Test
     fun `each page message in the fixtures reads as what the page meant`() {
         assertEquals(ShellMessage.Ready, ShellCodec.decode(fixture("page.ready")))
+        assertEquals(ShellMessage.Resync, ShellCodec.decode(fixture("page.resync")))
         assertEquals(ShellMessage.Open("term:t7"), ShellCodec.decode(fixture("page.open")))
-        assertEquals(ShellMessage.Menu("term:studio/t3"), ShellCodec.decode(fixture("page.menu")))
         assertEquals(ShellMessage.Call("cos"), ShellCodec.decode(fixture("page.call")))
-        assertEquals(ShellMessage.NewAgent("sp-vault"), ShellCodec.decode(fixture("page.new-agent")))
-        assertEquals(ShellMessage.NewAgent(null), ShellCodec.decode(fixture("page.new-agent.any")))
         assertEquals(ShellMessage.Set("preset", "space"), ShellCodec.decode(fixture("page.set.preset")))
         assertEquals(ShellMessage.Set("machine", null), ShellCodec.decode(fixture("page.set.machine")))
         assertEquals(ShellMessage.Set("notify", "false"), ShellCodec.decode(fixture("page.set.notify")))
@@ -187,7 +190,28 @@ class ShellBridgeTest {
     fun `every page fixture is one the app reads`() {
         val pages = dir.listFiles { f -> f.name.startsWith("page.") }!!
         assertTrue(pages.size > 8)
-        for (f in pages) assertNotNull(f.name, ShellCodec.decode(f.readText()))
+        for (f in pages) assertNotNull(f.name, ShellCodec.decode(f.readText()) ?: ShellCodec.request(f.readText()))
+    }
+
+    @Test
+    fun `a page's request goes to the host unread, and the host's answer back as the fixtures hold it`() = runTest {
+        val start = ShellCodec.request(fixture("page.req.term-start"))!!
+        assertEquals("term.start", start.t)
+        assertNull(ShellCodec.decode(fixture("page.req.term-start")))
+        var sent: Pair<String, Long>? = null
+        val started = ShellCodec.answer(start) { body, timeout -> sent = body to timeout; no.nyta.gjetrlive.core.Subs3.Rep(null, """{"addr":"studio/t4","lineId":"hc:studio/t4"}""") }
+        assertEquals(json(fixture("page.req.term-start")).let { (it as kotlinx.serialization.json.JsonObject)["body"] }, json(sent!!.first))
+        assertEquals(35_000L, sent!!.second)
+        assertEquals(json(fixture("app.reply.started")), json(started))
+        val mark = ShellCodec.request(fixture("page.req.term-mark"))!!
+        assertEquals(json(fixture("app.reply.ack")), json(ShellCodec.answer(mark) { _, _ -> no.nyta.gjetrlive.core.Subs3.Rep(null, "{}") }))
+        val stop = ShellCodec.request(fixture("page.req.term-stop"))!!
+        val gone = ShellCodec.answer(stop) { _, _ -> no.nyta.gjetrlive.core.Subs3.Rep("unknown-terminal", """{"message":"No terminal t7."}""") }
+        assertEquals(json(fixture("app.reply.error")), json(gone))
+        // Only what the pages may ask goes to the host.
+        val other = ShellRequest("sk3x9q-4", json("""{"t":"session.prompt","text":"hi"}""") as kotlinx.serialization.json.JsonObject)
+        assertEquals(json(fixture("app.reply.unsupported")), json(ShellCodec.answer(other) { _, _ -> error("not asked") }))
+        assertNull(ShellCodec.request(fixture("page.ready")))
     }
 
     @Test
@@ -196,7 +220,6 @@ class ShellBridgeTest {
         assertEquals(ListPreset.SPACE, prefs.with("preset", "space")?.preset)
         assertEquals(115, prefs.with("scale", "115")?.textScale)
         assertEquals(false, prefs.with("notify", "false")?.notifications)
-        assertEquals(UiInterface.NEW, prefs.with("interface", "new")?.ui)
         assertNull(prefs.with("scale", "116"))
         assertNull(prefs.with("termFont", "40"))
         assertNull(prefs.with("theme", "sepia"))
@@ -210,7 +233,7 @@ class ShellBridgeTest {
         assertNull(prefs.with("usageWidgetLayout", "side"))
         // Every value reads back as itself.
         val all = UiPrefs(
-            ui = UiInterface.NEW, theme = ThemeChoice.DAY, viewClaude = ViewPick.TERMINAL, railKeys = 10,
+            theme = ThemeChoice.DAY, viewClaude = ViewPick.TERMINAL, railKeys = 10,
             usageDock = UsageDock.LINES, usageWhich = UsageWhich.ALL, usageNote = UsageNoteMode.OFF,
         )
         assertEquals(all, all.wires().entries.fold(UiPrefs()) { acc, (k, v) -> acc.with(k, v)!! })
@@ -232,7 +255,8 @@ class ShellBridgeTest {
     @Test
     fun `a row's key and the middle go both ways`() {
         val s = state(true)
-        assertEquals(Center.Terminal("t7", "hc:t7"), ShellCodec.center("term:t7", s))
+        // The line comes with the terminal's facts (term.info) once it is in the middle.
+        assertEquals(Center.Terminal("t7", null), ShellCodec.center("term:t7", s))
         assertEquals(Center.Cos("cos"), ShellCodec.center("line:cos", s))
         assertNull(ShellCodec.center("line:nope", s))
         assertNull(ShellCodec.center("other", s))

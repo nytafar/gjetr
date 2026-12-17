@@ -1,0 +1,187 @@
+{
+	"dir": "host",
+	"opens": "pages",
+	"what": {
+		"kind": "session",
+		"addr": "t7"
+	},
+	"passthrough": true,
+	"header": {
+		"t": "sub.snap",
+		"sub": 2,
+		"epoch": "s-1c9e",
+		"rev": 45
+	},
+	"body": {
+		"sessionKey": "/home/user/.claude/projects/demo/7f3a.jsonl",
+		"addr": "t7",
+		"agent": "claude-code",
+		"info": {
+			"agent": "claude-code",
+			"agentVersion": "2.1.318",
+			"title": "Fix the parser",
+			"cwd": "/home/user/code/demo",
+			"branch": "main",
+			"model": {
+				"current": {
+					"id": "claude-opus-4-5",
+					"label": "claude-opus-4-5"
+				},
+				"asOf": "live",
+				"options": [
+					{
+						"id": "claude-opus-4-5",
+						"label": "claude-opus-4-5"
+					},
+					{
+						"id": "claude-sonnet-4-5",
+						"label": "claude-sonnet-4-5"
+					}
+				],
+				"scopes": [
+					"session"
+				],
+				"enabled": false,
+				"why": "Not changeable from here yet"
+			},
+			"effort": {
+				"current": {
+					"id": "high",
+					"label": "high"
+				},
+				"asOf": "live",
+				"options": [
+					{
+						"id": "low",
+						"label": "low"
+					},
+					{
+						"id": "medium",
+						"label": "medium"
+					},
+					{
+						"id": "high",
+						"label": "high"
+					}
+				],
+				"scopes": [
+					"session"
+				],
+				"enabled": false,
+				"why": "Not changeable from here yet"
+			},
+			"mode": {
+				"current": {
+					"id": "default",
+					"label": "default"
+				},
+				"asOf": "live",
+				"options": [
+					{
+						"id": "default",
+						"label": "default"
+					},
+					{
+						"id": "acceptEdits",
+						"label": "acceptEdits"
+					},
+					{
+						"id": "plan",
+						"label": "plan"
+					}
+				],
+				"scopes": [
+					"session"
+				],
+				"enabled": false,
+				"why": "Not changeable from here yet"
+			},
+			"context": {
+				"used": 23000,
+				"window": 200000,
+				"windowSource": "runtime",
+				"warn": false
+			},
+			"diag": {
+				"raw": {
+					"file-history-snapshot": 2
+				},
+				"sourceVersion": "2.1.318"
+			}
+		},
+		"turns": [
+			{
+				"id": "u-2",
+				"n": 2,
+				"live": true,
+				"prompt": "And the docs?",
+				"headings": [],
+				"entries": [
+					{
+						"key": "v-1",
+						"kind": "voice-memo",
+						"seconds": 12,
+						"transcript": "Remember the docs."
+					}
+				],
+				"backgroundRunning": 1
+			}
+		],
+		"earlier": 4,
+		"pending": {
+			"kind": "permission",
+			"id": "toolu_p1",
+			"answerable": {
+				"now": "later",
+				"voice": true
+			},
+			"tool": "Bash",
+			"title": "npm test",
+			"command": "npm test",
+			"reason": "Run the tests",
+			"options": [
+				{
+					"id": "allow",
+					"label": "Yes"
+				},
+				{
+					"id": "allow-always",
+					"label": "Yes, and don't ask again for npm test commands in /home/user/code/demo"
+				},
+				{
+					"id": "deny",
+					"label": "No"
+				}
+			]
+		},
+		"rows": [
+			{
+				"promptId": "p-1",
+				"text": "also check the styles",
+				"state": "sent",
+				"by": "Pixel",
+				"at": "2026-12-12T10:02:05.000Z"
+			},
+			{
+				"promptId": "p-2",
+				"text": "and the docs",
+				"state": "in-agent",
+				"at": "2026-12-12T10:02:06.000Z"
+			},
+			{
+				"promptId": "p-3",
+				"text": "run it again",
+				"state": "unconfirmed",
+				"by": "voice",
+				"at": "2026-12-12T10:02:07.000Z"
+			},
+			{
+				"promptId": "p-4",
+				"text": "x",
+				"state": "failed",
+				"error": "Codex did not answer",
+				"at": "2026-12-12T10:02:08.000Z"
+			}
+		]
+	}
+}

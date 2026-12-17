@@ -1,0 +1,31 @@
+{
+	"dir": "host",
+	"what": {
+		"kind": "alerts"
+	},
+	"header": {
+		"t": "sub.snap",
+		"sub": 1,
+		"epoch": "e",
+		"rev": 1
+	},
+	"body": {
+		"alerts": [
+			{
+				"id": "q:t1:x",
+				"kind": "question",
+				"at": "2026-12-16T00:00:00Z",
+				"addr": "t1",
+				"machine": "box",
+				"name": "n"
+			}
+		],
+		"summary": {
+			"needs": 1,
+			"done": 0,
+			"working": 0,
+			"machines": []
+		}
+	},
+	"why": "a question alert without its question"
+}

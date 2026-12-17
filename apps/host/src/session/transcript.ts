@@ -15,7 +15,7 @@ import type { ConversationState } from '@gjetr-live/conversation';
 import type { Clock } from '@gjetr-live/protocol';
 import { agentFormat, TranscriptConversation as PluginConversation } from '@gjetr-live/plugin/session';
 import type { TranscriptSource } from '@gjetr-live/plugin/transcripts';
-import { earlierUnread } from '@gjetr-live/plugin/turns';
+import { earlierUnread, type Turn as PluginTurn } from '@gjetr-live/plugin/turns';
 import { claudeFacts, Drafts, TitleReader } from './fromPlugin.ts';
 import type { Changed } from './thread.ts';
 
@@ -94,6 +94,11 @@ export class TranscriptConversation {
 			this.#loaded = true;
 			this.#o.changed({ type: 'replaced' });
 		}, () => {});
+	}
+
+	/** The plugin's turns, as it folded them: what protocol 3 carries (design 11). */
+	get pluginTurns(): readonly PluginTurn[] {
+		return this.#conv.state.turns;
 	}
 
 	/** The draft the projection and the view read. */

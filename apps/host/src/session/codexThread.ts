@@ -75,6 +75,11 @@ export class CodexThread {
 		return s;
 	}
 
+	/** How many images the prompt of turn `turnId` came with (the plugin's turn has its words only). */
+	promptImages(turnId: string): number | undefined {
+		return this.#images.get(this.thread.prompts.get(turnId) ?? '');
+	}
+
 	#overlay(t: DraftTurn): void {
 		// A prompt of images alone is a prompt, as Claude's is.
 		const images = this.#images.get(this.thread.prompts.get(t.id) ?? '');

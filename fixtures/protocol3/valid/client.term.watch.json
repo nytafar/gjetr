@@ -1,0 +1,11 @@
+{
+	"dir": "client",
+	"opens": "shell",
+	"header": {
+		"t": "term.watch"
+	},
+	"body": {
+		"addr": "t7",
+		"on": true
+	}
+}

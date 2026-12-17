@@ -68,7 +68,7 @@ class NoteUsageTest {
         assertTrue(status(link = LinkState.DOWN).usage!!.old)
         assertNull(status(onCall = true).usage)
         // Muted, the row is usage, so what waits is in the head.
-        val busy = no.nyta.gjetrlive.core.WorkspaceView(1, emptyList(), emptyList(), emptyList())
+        val busy = no.nyta.gjetrlive.core.AlertSummary(0, 0, 0)
         val muted = StatusModel.of(StatusInput(LinkState.UP, "desktop", busy, true, false, true, 5_000, now = 1_000, lastUp = 500, usage = view)) { "14:20" }
         assertEquals("Muted until 14:20", muted.header)
         assertNull(StatusModel.of(StatusInput(LinkState.UP, "desktop", null, true, false, true, null, now = 1_000, lastUp = 500)) { "" }.usage)

@@ -3,7 +3,8 @@
 // `pick(name)` for a choice and `setPick(name, value)` to make one; in the app those read the app's prefs
 // and post a `set`, so the panels and the settings page share the app's one copy of each.
 import { fromWorld, type ListData } from './model.ts';
-import { NOTIFY_FLAGS, ShellClient, type PanelMessage, type PrefsMessage, type SetName, type ShellAppMessage, type ShellPageMessage, type ShellPort } from './bridge.ts';
+import { NOTIFY_FLAGS, ShellClient, type PanelMessage, type PrefsMessage, type SetName, type ShellAppMessage, type ShellPageMessage, type ShellPort, type ShellRequest, type WorldMessage } from './bridge.ts';
+import { WorkspaceCopy, worldWith } from './workspace.ts';
 
 export interface Live {
 	data: ListData | null;
@@ -13,6 +14,8 @@ export interface Live {
 	/** Set by a page with pages of its own: the app's Back while the page said `depth` above 0. */
 	onBack: (() => void) | null;
 	post(m: ShellPageMessage): void;
+	/** Asks the host through the app (start an agent, act on a row); rejects with a ShellRequestError. */
+	request(body: ShellRequest): Promise<unknown>;
 }
 
 /** The value a page's `pick(name)` reads in the app, as the gallery spells it; undefined: not a pref. */
@@ -35,7 +38,6 @@ export function prefValue(prefs: PrefsMessage, name: string): string | undefined
 		case 'viewCodex':
 		case 'termFont':
 		case 'railKeys':
-		case 'interface':
 		case 'usageSide':
 		case 'usageDock':
 		case 'usageNote':
@@ -69,7 +71,6 @@ export function setMessage(name: string, value: string): Extract<ShellPageMessag
 		case 'preset':
 		case 'viewClaude':
 		case 'viewCodex':
-		case 'interface':
 		case 'usageSide':
 		case 'usageDock':
 		case 'usageNote':
@@ -97,7 +98,7 @@ export function applySet(prefs: PrefsMessage, m: Extract<ShellPageMessage, { t: 
  * changes what the page draws (`back` goes to [Live.onBack] instead). Null, with the reason on <html
  * data-error>, when the page is not in the app.
  */
-export function startLive(onChange: (kind: Exclude<ShellAppMessage['t'], 'back'>) => void): Live | null {
+export function startLive(onChange: (kind: Exclude<ShellAppMessage['t'], 'back' | 'sub' | 'reply'>) => void): Live | null {
 	const port = (window as unknown as { gjetrBridge?: ShellPort }).gjetrBridge;
 	if (!port) {
 		document.documentElement.dataset.error = 'no bridge: this page runs inside the phone app';
@@ -109,11 +110,23 @@ export function startLive(onChange: (kind: Exclude<ShellAppMessage['t'], 'back'>
 		panel: null,
 		onBack: null,
 		post: (m) => client.post(m),
+		request: (body) => client.request(body),
 	};
+	// The app's world, and the workspace the page follows itself; the lists are both together.
+	let base: WorldMessage | null = null;
+	const ws = new WorkspaceCopy();
 	const client = new ShellClient(port, (m) => {
 		if (m.t === 'back') return live.onBack?.();
-		if (m.t === 'world') live.data = fromWorld(m);
-		else if (m.t === 'panel') live.panel = m;
+		if (m.t === 'sub') {
+			if (ws.apply(m.m, m.m.body) === 'resync') client.post({ v: 1, t: 'resync' });
+			if (!base) return;
+			live.data = fromWorld(worldWith(base, ws.view));
+			return onChange('world');
+		}
+		if (m.t === 'world') {
+			base = m;
+			live.data = fromWorld(worldWith(m, ws.view));
+		} else if (m.t === 'panel') live.panel = m;
 		else live.prefs = m;
 		onChange(m.t);
 	});

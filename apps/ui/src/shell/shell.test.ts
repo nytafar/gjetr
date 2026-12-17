@@ -2,10 +2,12 @@
 // (ShellBridgeTest.kt) read too; and how the panels arrange what the app sends.
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parseShellMessage, type PanelMessage, type PrefsMessage, type ShellPageMessage, type WorldMessage } from './bridge.ts';
+import { parseShellMessage, ShellClient, ShellRequestError, type PanelMessage, type PrefsMessage, type ShellPageMessage, type WorldMessage } from './bridge.ts';
 import { applySet, prefValue, setMessage } from './live.ts';
 import { fromWorld, groupsOf, orderRows, PRESETS, presetFor, type ListEntry } from './model.ts';
 import { USAGE_PREFS } from '../gallery/usagePrefs.js';
+import { WorkspaceCopy, worldWith, type Term } from './workspace.ts';
+import type { SubMessage } from './bridge.ts';
 
 const dir = new URL('../../../../fixtures/bridge/shell/', import.meta.url);
 const fixture = (name: string): unknown => JSON.parse(readFileSync(new URL(`${name}.json`, dir), 'utf8'));
@@ -92,7 +94,7 @@ describe('shell bridge', () => {
 	});
 
 	it('has a page message for every fixture, each with a type the app knows', () => {
-		const known = new Set<ShellPageMessage['t']>(['ready', 'open', 'menu', 'call', 'newAgent', 'set', 'go', 'zones', 'pin', 'voice', 'depth']);
+		const known = new Set<ShellPageMessage['t']>(['ready', 'resync', 'req', 'open', 'call', 'set', 'go', 'zones', 'pin', 'voice', 'depth']);
 		const pages = readdirSync(dir).filter((f) => f.startsWith('page.'));
 		expect(pages.length).toBeGreaterThan(8);
 		for (const f of pages) {
@@ -182,5 +184,85 @@ describe('the lists from the app’s world', () => {
 		const a = e('a', { parent: 'b' });
 		const b = e('b', { parent: 'a' });
 		expect(orderRows([a, b], 'attention', [a, b]).length).toBeLessThanOrEqual(2);
+	});
+});
+
+describe('the page’s own workspace (protocol 3)', () => {
+	const sub = () => parseShellMessage(fixture('app.sub.workspace')) as SubMessage;
+	const base = () => parseShellMessage(fixture('app.world.base')) as WorldMessage;
+	const held = () => {
+		const ws = new WorkspaceCopy();
+		const m = sub();
+		expect(ws.apply(m.m, m.m.body)).toBe('ok');
+		return ws;
+	};
+
+	it('makes the app’s world with the workspace in it the world Kotlin made before (the same fixture)', () => {
+		expect(worldWith(base(), held().view)).toEqual(world());
+	});
+
+	it('draws the app’s world, lines for agents, while it has no workspace', () => {
+		expect(worldWith(base(), null)).toEqual(base());
+	});
+
+	it('puts in the usage accounts that come with the workspace', () => {
+		const ws = held();
+		const view = ws.view!;
+		const usage = parseShellMessage(fixture('app.world.usage')) as WorldMessage;
+		const terms = view.terms.map((t) => (t.addr === 't7' ? { ...t, account: '1d7be0c35a9f2264' } : t));
+		expect(worldWith({ ...base(), usage: usage.usage }, { ...view, terms })).toEqual(usage);
+	});
+
+	it('applies a patch that follows, and asks again for one that does not', () => {
+		const ws = held();
+		const head = sub().m;
+		const t7 = ws.view!.terms.find((t) => t.addr === 't7')!;
+		const renamed: Term = { ...t7, name: 'renamed' };
+		expect(ws.apply({ t: 'sub.patch', epoch: head.epoch, rev: head.rev! + 1 }, { terms: [renamed], removed: ['t9'] })).toBe('ok');
+		expect(ws.view!.terms.find((t) => t.addr === 't7')!.name).toBe('renamed');
+		expect(ws.view!.terms.some((t) => t.addr === 't9')).toBe(false);
+		expect(ws.apply({ t: 'sub.patch', epoch: head.epoch, rev: head.rev! + 3 }, {})).toBe('resync');
+		// Until the next snapshot, the rest of the gap is dropped quietly.
+		expect(ws.apply({ t: 'sub.patch', epoch: head.epoch, rev: head.rev! + 4 }, {})).toBe('ok');
+		expect(ws.apply({ t: 'sub.patch', epoch: 'other', rev: 1 }, {})).toBe('ok');
+		const again = sub();
+		expect(ws.apply(again.m, again.m.body)).toBe('ok');
+		expect(ws.apply({ t: 'sub.patch', epoch: 'other', rev: head.rev! + 1 }, {})).toBe('resync');
+		expect(ws.apply({ t: 'sub.end', code: 'host' }, null)).toBe('ok');
+		expect(ws.view).toBeNull();
+	});
+});
+
+describe('a page’s requests to the host', () => {
+	const fake = () => {
+		const sent: string[] = [];
+		const port = { postMessage: (m: string) => sent.push(m), onmessage: null as ((e: { data: unknown }) => void) | null };
+		const client = new ShellClient(port, () => {});
+		return { sent, port, client };
+	};
+	const reply = (name: string, id: string) => ({ data: JSON.stringify({ ...(fixture(name) as object), id }) });
+
+	it('reads every reply the app sends', () => {
+		for (const name of ['app.reply.started', 'app.reply.ack', 'app.reply.error', 'app.reply.unsupported']) expect(parseShellMessage(fixture(name))?.t).toBe('reply');
+	});
+
+	it('sends a request as the fixture holds it and resolves with the host’s answer', async () => {
+		const { sent, port, client } = fake();
+		const want = fixture('page.req.term-start') as { body: unknown };
+		const answer = client.request(want.body as never);
+		const posted = JSON.parse(sent[0]!);
+		expect({ ...posted, id: 'x' }).toEqual({ ...(want as object), id: 'x' });
+		port.onmessage!(reply('app.reply.started', posted.id));
+		expect(await answer).toEqual({ addr: 'studio/t4', lineId: 'hc:studio/t4' });
+	});
+
+	it('rejects with the host’s code, and ignores a reply that is not its own', async () => {
+		const { sent, port, client } = fake();
+		const answer = client.request({ t: 'term.stop', addr: 't7', how: 'kill' });
+		const id = JSON.parse(sent[0]!).id;
+		port.onmessage!(reply('app.reply.ack', 'someone-else'));
+		port.onmessage!(reply('app.reply.error', id));
+		await expect(answer).rejects.toEqual(new ShellRequestError('unknown-terminal', 'No terminal t7.'));
+		await expect(answer).rejects.toHaveProperty('code', 'unknown-terminal');
 	});
 });

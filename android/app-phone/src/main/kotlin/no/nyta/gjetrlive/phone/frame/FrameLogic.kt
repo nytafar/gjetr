@@ -3,7 +3,6 @@
 // a panel. Where the panels go and how wide is the layout policy's (FrameLayout.kt).
 package no.nyta.gjetrlive.phone.frame
 
-import no.nyta.gjetrlive.core.AgentRow
 import no.nyta.gjetrlive.core.CallPhase
 import no.nyta.gjetrlive.core.CallView
 import no.nyta.gjetrlive.core.Caption
@@ -44,17 +43,22 @@ data class WaitCounts(val blocked: Int, val done: Int) {
     val any: Boolean get() = blocked > 0 || done > 0
 }
 
-fun waitCounts(rows: List<AgentRow>): WaitCounts {
-    val agents = rows.filter { !it.isCos && it.attention != null }
-    return WaitCounts(agents.count { it.attention == TermAttention.BLOCKED }, agents.count { it.attention == TermAttention.DONE })
-}
-
 /** A row's state as the chrome draws it (the pages' `state`): error when the agent reported one. */
 enum class RowLook { BLOCKED, ERROR, DONE, WORKING, IDLE }
 
 fun rowLook(t: Term): RowLook = when {
     t.status?.state == "error" -> RowLook.ERROR
     else -> when (t.attention) {
+        TermAttention.BLOCKED -> RowLook.BLOCKED
+        TermAttention.DONE -> RowLook.DONE
+        TermAttention.WORKING -> RowLook.WORKING
+        TermAttention.IDLE -> RowLook.IDLE
+    }
+}
+
+fun rowLook(i: no.nyta.gjetrlive.core.TermInfo3): RowLook = when {
+    i.error -> RowLook.ERROR
+    else -> when (i.attention) {
         TermAttention.BLOCKED -> RowLook.BLOCKED
         TermAttention.DONE -> RowLook.DONE
         TermAttention.WORKING -> RowLook.WORKING

@@ -1,0 +1,14 @@
+{
+	"dir": "host",
+	"opens": "pages",
+	"answers": "session.answer",
+	"header": {
+		"t": "rep",
+		"rid": "p1-8"
+	},
+	"body": {
+		"ok": true,
+		"sent": "Tillat (accept)",
+		"outcome": "sent"
+	}
+}

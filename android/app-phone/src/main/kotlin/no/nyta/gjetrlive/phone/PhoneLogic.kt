@@ -1,7 +1,6 @@
 // Small pure pieces of the phone UI, kept out of Compose so they have unit tests.
 package no.nyta.gjetrlive.phone
 
-import no.nyta.gjetrlive.core.AgentRow
 import no.nyta.gjetrlive.core.ClientState
 import no.nyta.gjetrlive.core.HistoryItem
 import no.nyta.gjetrlive.core.HistoryKind
@@ -42,46 +41,44 @@ sealed interface Center {
             }
         }
 
-        /** Where a row of the agent drawer leads. */
-        fun of(row: AgentRow): Center? = when {
-            row.isCos && row.lineId != null -> Cos(row.lineId!!)
-            row.addr != null || row.lineId != null -> Terminal(row.addr, row.lineId)
-            else -> null
-        }
-
         /** Where a line leads (a notification, the assistant): CoS's log, else its terminal if the workspace knows it. */
         fun ofLine(lineId: String, state: ClientState): Center {
             val line = state.lines.firstOrNull { it.id == lineId }
             if (line?.kind == LineKind.COS) return Cos(lineId)
-            val term = state.workspace?.terms?.firstOrNull { it.lineId == lineId }
-            return Terminal(term?.addr, lineId)
+            return Terminal(addrOfLine(lineId), lineId)
         }
     }
 }
+
+/** [center] with the line term.info names, when it has none of its own and [info] is its terminal's. */
+fun withInfoLine(center: Center?, info: no.nyta.gjetrlive.core.TermInfo3?): Center? =
+    if (center is Center.Terminal && center.lineId == null && info != null && info.addr == center.addr && info.lineId != null) center.copy(lineId = info.lineId)
+    else center
 
 /** The line the middle can be called on, if any (the call strip's Ring; else it rings CoS). */
 fun focusedLine(center: Center?, state: ClientState): LineInfo? {
     val id = when (center) {
         is Center.Cos -> center.lineId
-        is Center.Terminal -> center.lineId ?: center.addr?.let { a -> state.workspace?.term(a)?.lineId }
+        is Center.Terminal -> center.lineId ?: center.addr?.let { a -> "hc:$a" }
         null -> null
     } ?: return null
     return state.lines.firstOrNull { it.id == id }
 }
 
+/** The terminal of an hc line (`hc:<terminal>`, apps/host real.ts); null for another kind of line. */
+fun addrOfLine(lineId: String): String? = lineId.removePrefix("hc:").takeIf { lineId.startsWith("hc:") && it.isNotEmpty() }
+
 /**
- * Where the middle goes when its terminal left the workspace but its line lives on in another
- * terminal: a Codex Gjetr started opens on its app-server terminal, and once its first turn starts
- * the host shows the agent's TUI on the same line and hides the server. Null: stay.
+ * Where the middle goes when its terminal ended but its line lives on in another terminal (`term.info`'s
+ * movedTo): a Codex Gjetr started opens on its app-server terminal, and once its first turn starts the host
+ * shows the agent's TUI on the same line and hides the server. Null: stay.
  */
-fun movedTerminal(center: Center?, state: ClientState): Center.Terminal? {
+fun movedTerminal(center: Center?, info: no.nyta.gjetrlive.core.TermInfo3?): Center.Terminal? {
     val c = center as? Center.Terminal ?: return null
-    val addr = c.addr ?: return null
-    val lineId = c.lineId ?: return null
-    val ws = state.workspace ?: return null
-    if (ws.term(addr) != null) return null
-    val next = ws.terms.firstOrNull { it.lineId == lineId && it.addr != addr } ?: return null
-    return Center.Terminal(next.addr, lineId)
+    val i = info ?: return null
+    if (c.addr != i.addr || i.live) return null
+    val next = i.movedTo ?: return null
+    return Center.Terminal(next, c.lineId ?: i.lineId)
 }
 
 /** Whether the line opens the message log (CoS) rather than a terminal. */
@@ -184,10 +181,6 @@ fun edgeSideAt(x: Float, width: Float, zone: Float): DrawerSide? = when {
 
 /** The panel a sideways drag from the middle opens: rightward the workspace, leftward the agents. */
 fun swipeSide(dx: Float): DrawerSide = if (dx > 0) DrawerSide.WORKSPACE else DrawerSide.AGENTS
-
-/** The agent panel under the machine filter: CoS always, the rest only on [machine] when one is picked. */
-fun agentsOn(rows: List<AgentRow>, machine: String?): List<AgentRow> =
-    if (machine == null) rows else rows.filter { it.isCos || it.machine == machine }
 
 /** A tab gets its own heading only when it holds more than one terminal; a lone one sits under the space. */
 fun tabHeading(terms: Int): Boolean = terms > 1

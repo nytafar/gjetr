@@ -10,21 +10,30 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import no.nyta.gjetrlive.core.Protocol3
+import no.nyta.gjetrlive.core.Subs3
 import no.nyta.gjetrlive.phone.R
+import no.nyta.gjetrlive.phone.graph
+import no.nyta.gjetrlive.phone.hybrid.SessionBridge3
 import no.nyta.gjetrlive.phone.hybrid.HybridPages
 import no.nyta.gjetrlive.phone.hybrid.hybridWebView
 
@@ -56,6 +65,10 @@ fun ShellPage(
         return
     }
     val link = remember { ShellLink() }
+    val subs = LocalContext.current.graph.subs
+    val scope = rememberCoroutineScope()
+    val workspace = remember { ShellWorkspace(subs, scope, link) }
+    DisposableEffect(Unit) { onDispose { workspace.stop() } }
     val currentWorld by rememberUpdatedState(world)
     val currentPrefs by rememberUpdatedState(prefs)
     val currentPanel by rememberUpdatedState(panel)
@@ -69,10 +82,18 @@ fun ShellPage(
             hybridWebView(context, HybridPages.shell(page), background, null, page, offscreen) {
                 WebViewCompat.addWebMessageListener(this, BRIDGE_NAME, BRIDGE_ORIGINS) { _, message, _, isMainFrame, proxy ->
                     if (!isMainFrame) return@addWebMessageListener
+                    // A request to the host goes on unread, and its answer comes back to the page that asked.
+                    message.data?.let(ShellCodec::request)?.let { r ->
+                        scope.launch { link.event(ShellCodec.answer(r) { body, timeout -> subs.request(body, timeout) }) }
+                        return@addWebMessageListener
+                    }
                     val m = message.data?.let(ShellCodec::decode) ?: return@addWebMessageListener
                     if (m == ShellMessage.Ready) {
                         // A reload says ready again: everything once more, to the page that asked.
                         link.ready(proxy, listOfNotNull("world" to currentWorld, "prefs" to currentPrefs, currentPanel?.let { "panel" to it }).toMap())
+                        workspace.follow()
+                    } else if (m == ShellMessage.Resync) {
+                        workspace.follow()
                     } else {
                         handle(m)
                     }
@@ -109,5 +130,23 @@ private class ShellLink {
     @SuppressLint("RequiresFeature")
     fun event(message: String) {
         proxy?.postMessage(message)
+    }
+}
+
+/**
+ * The page's workspace subscription (protocol 3): the shell's store hands over what it holds, then what comes,
+ * and each message goes to the page as the host sent it. Main thread, but for the store's callback.
+ */
+private class ShellWorkspace(private val subs: Subs3, private val scope: CoroutineScope, private val link: ShellLink) {
+    private var release: (() -> Unit)? = null
+
+    fun follow() {
+        release?.invoke()
+        release = subs.subscribe(Protocol3.WHAT_WORKSPACE) { m -> scope.launch { link.event(SessionBridge3.sub(m)) } }
+    }
+
+    fun stop() {
+        release?.invoke()
+        release = null
     }
 }

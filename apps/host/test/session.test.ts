@@ -15,6 +15,7 @@ import type { ManagedCodex } from '../src/session/managed.ts';
 import type { TranscriptSource } from '@gjetr-live/plugin/transcripts';
 import { createSessionService, LINGER_MS, resolveTarget, WHY, type SessionAccounts } from '../src/session/service.ts';
 import { shellLine } from '../src/session/view.ts';
+import { applyTurnPatch3, SessionPage3, SessionPatch3, SessionSnap3, type Turn3 } from '@gjetr-live/protocol/v3';
 
 type FeatureBody = FeatureMessage extends infer M ? (M extends unknown ? Omit<M, 'v'> : never) : never;
 const micro = async (n = 30) => {
@@ -916,5 +917,162 @@ describe('SessionService: Claude transcript', () => {
 		await phone.send({ t: 'host.setting', reqId: 'h1', requireTap: true });
 		expect(phone.of('ack').at(-1)).toMatchObject({ reqId: 'h1' });
 		expect(other.of('host.settings').at(-1)).toMatchObject({ requireTap: true });
+	});
+});
+
+describe('SessionService: protocol 3 (design 11, 4.2)', () => {
+	type Out = { t: string; sub?: number; epoch?: string; rev?: number; code?: string; rid?: string; body: unknown };
+	const link3 = (t: Awaited<ReturnType<typeof setup>>, name = 'p3') => {
+		const out: Out[] = [];
+		const v1: HostMessage[] = [];
+		const copy = (b: unknown) => JSON.parse(JSON.stringify(b)) as unknown;
+		const fs = t.svc.join({
+			device: { id: name, kind: 'phone', name },
+			features: new Set(['workspace', 'term', 'session', 'ui']),
+			send: (b: HostBody) => v1.push(parseHostMessage(JSON.parse(JSON.stringify(hostMessage(b))))!),
+			sendBinary: () => {},
+			v3: {
+				sub: (sub, tt, epoch, rev, body) => out.push({ t: tt, sub, epoch, rev, body: copy(body) }),
+				end: (sub, code, message) => out.push({ t: 'sub.end', sub, code, body: { message } }),
+				rep: (rid, body, code) => out.push({ t: 'rep', rid, ...(code ? { code } : {}), body: copy(body) }),
+			},
+		});
+		/** The session as a page holds it after every sub.snap and sub.patch of `sub`; throws on a rev gap. */
+		const held = (sub: number) => {
+			let rev = -1;
+			let epoch = '';
+			const turns = new Map<string, Turn3>();
+			let order: string[] = [];
+			for (const m of out) {
+				if (m.sub !== sub) continue;
+				if (m.t === 'sub.snap') {
+					const s = SessionSnap3.parse(m.body);
+					rev = m.rev!;
+					epoch = m.epoch!;
+					turns.clear();
+					for (const x of s.turns) turns.set(x.id, x);
+					order = s.turns.map((x) => x.id);
+				} else if (m.t === 'sub.patch') {
+					if (m.epoch !== epoch || m.rev !== rev + 1) throw new Error(`rev gap ${epoch}.${rev} -> ${m.epoch}.${m.rev}`);
+					rev = m.rev!;
+					const p = SessionPatch3.parse(m.body);
+					for (const tp of p.turns ?? []) {
+						const id = 'full' in tp ? tp.full.id : tp.id;
+						const next = applyTurnPatch3(turns.get(id), tp);
+						if (!next) continue; // a turn this page does not hold
+						if (!turns.has(id)) order.push(id);
+						turns.set(id, next);
+					}
+					for (const id of p.removed ?? []) turns.delete(id);
+					order = order.filter((id) => turns.has(id));
+				}
+			}
+			return { rev, epoch, turns: order.map((id) => turns.get(id)!) };
+		};
+		const sub = async (n: number, addr: string, epoch?: string, rev?: number) => {
+			fs.sub!(n, addr, epoch, rev);
+			await t.step();
+		};
+		const req = async (rid: string, m: Record<string, unknown>) => {
+			fs.message({ v: 1, ...m, reqId: rid } as FeatureMessage);
+			await t.step();
+		};
+		return { out, v1, fs, held, sub, req, close: () => fs.close() };
+	};
+
+	it('carries the plugin\'s turns with keys, and patches that give what a new snapshot gives', async () => {
+		const file = [userLine('u1', null, 'first question'), replyLine('a1', 'u1', 'm1', 'first answer')];
+		const t = await setup([claudeTerm(42, 42)], { file });
+		const page = link3(t);
+		const phone = t.link('phone');
+		await page.sub(1, 't3');
+		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
+		await t.step();
+		const snap = page.out.find((m) => m.t === 'sub.snap')!;
+		const s = SessionSnap3.parse(snap.body);
+		expect(s.sessionKey).toBe('claude:cs1');
+		expect(s.turns.map((x) => x.prompt)).toEqual(['first question']);
+		expect(s.turns[0]!.entries).toMatchObject([{ kind: 'text', key: 'x:m1', text: 'first answer' }]);
+		expect(s.turns[0]!.n).toBe(1);
+
+		file.push(userLine('u2', 'a1', 'second question'), replyLine('a2', 'u2', 'm2', 'second answer'));
+		t.herdr.apply({ kind: 'event', event: { type: 'status', terminal: 't3', data: { status: { app: 'claude-code', state: 'working' } } } as never });
+		await t.step();
+		await t.step();
+		expect(page.out.some((m) => m.t === 'sub.patch')).toBe(true);
+		const h = page.held(1);
+		// A second page subscribing now gets the whole session: the first one holds the same.
+		const fresh = link3(t, 'p3b');
+		await fresh.sub(7, 't3');
+		expect(h.turns).toEqual(fresh.held(7).turns);
+		expect(h.turns.map((x) => x.prompt)).toEqual(['first question', 'second question']);
+		expect(h.turns.at(-1)!.live).toBe(true);
+		// v1's viewer of the same session has its own patches, by its own rev.
+		expect(phone.held().turns.map((x) => x.prompt?.text)).toEqual(['first question', 'second question']);
+		expect(page.v1.some((m) => m.t === 'session.snapshot' || m.t === 'session.patch')).toBe(false);
+	});
+
+	it('a page that resumes with the epoch and rev it holds gets nothing; after a change it was away for, the whole', async () => {
+		const file = [userLine('u1', null, 'q'), replyLine('a1', 'u1', 'm1', 'a')];
+		const t = await setup([claudeTerm(42, 42)], { file });
+		const a = link3(t, 'a');
+		await a.sub(1, 't3');
+		const snap = a.out.find((m) => m.t === 'sub.snap')!;
+		a.fs.unsub!(1);
+		await t.step();
+
+		const b = link3(t, 'b');
+		await b.sub(2, 't3', snap.epoch, snap.rev);
+		expect(b.out).toEqual([]);
+		b.fs.unsub!(2);
+		await t.step();
+
+		// Nobody follows it (it lingers): the transcript grows all the same.
+		file.push(userLine('u2', 'a1', 'q2'), replyLine('a2', 'u2', 'm2', 'a2'));
+		t.herdr.apply({ kind: 'event', event: { type: 'status', terminal: 't3', data: { status: { app: 'claude-code', state: 'working' } } } as never });
+		await t.step();
+		await t.step();
+		const c = link3(t, 'c');
+		await c.sub(3, 't3', snap.epoch, snap.rev);
+		const again = c.out.find((m) => m.t === 'sub.snap')!;
+		expect(again.epoch).toBe(snap.epoch);
+		expect(again.rev!).toBeGreaterThan(snap.rev!);
+		expect(SessionSnap3.parse(again.body).turns.map((x) => x.prompt)).toEqual(['q', 'q2']);
+	});
+
+	it('pages earlier turns as rep, ends a subscription to a terminal it cannot follow, and refuses past the limit', async () => {
+		const file: string[] = [];
+		for (let i = 1; i <= 25; i++) file.push(userLine(`u${i}`, i > 1 ? `a${i - 1}` : null, `q${i}`), replyLine(`a${i}`, `u${i}`, `m${i}`, `a${i}`));
+		const t = await setup([claudeTerm(42, 42)], { file });
+		const page = link3(t);
+		await page.sub(1, 't3');
+		const s = SessionSnap3.parse(page.out.find((m) => m.t === 'sub.snap')!.body);
+		expect(s.turns.length).toBe(20);
+		expect(s.earlier).toBe(5);
+		await page.req('r1', { t: 'session.earlier', sessionKey: s.sessionKey, before: s.turns[0]!.id, turns: 10 });
+		const rep = page.out.find((m) => m.t === 'rep' && m.rid === 'r1')!;
+		const p = SessionPage3.parse(rep.body);
+		expect(p.turns.map((x) => x.prompt)).toEqual(['q1', 'q2', 'q3', 'q4', 'q5']);
+		expect(p.earlier).toBe(0);
+		expect(p.turns[0]!.n).toBe(1);
+
+		await page.sub(2, 'nope');
+		expect(page.out.find((m) => m.sub === 2)).toMatchObject({ t: 'sub.end', code: 'unknown-terminal' });
+	});
+});
+
+describe('answerLineOf: a done notification’s line', () => {
+	it('is the last final text’s first line, in words', async () => {
+		const { answerLineOf } = await import('../src/session/service.ts');
+		const turn = (items: unknown[]) => ({ id: 'u', n: 1, live: false, items }) as never;
+		expect(answerLineOf(undefined)).toBeNull();
+		expect(answerLineOf(turn([{ t: 'thinking', key: 'a', md: 'hmm' }]))).toBeNull();
+		expect(answerLineOf(turn([
+			{ t: 'text', key: 'a', md: 'Looking.', phase: 'commentary' },
+			{ t: 'text', key: 'b', md: '## Done\n\nThe **tests** pass; see [the log](x.md).', phase: 'final' },
+			{ t: 'text', key: 'c', md: 'One more thing.', phase: 'commentary' },
+		]))).toBe('Done');
+		expect(answerLineOf(turn([{ t: 'text', key: 'a', md: '- `npm test` passes\n- two left' }]))).toBe('npm test passes');
+		expect(answerLineOf(turn([{ t: 'text', key: 'a', md: 'x'.repeat(500) }]))!.length).toBeLessThanOrEqual(400);
 	});
 });

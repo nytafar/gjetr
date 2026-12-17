@@ -60,7 +60,6 @@ import no.nyta.gjetrlive.core.HostMessage
 import no.nyta.gjetrlive.core.LineOrder
 import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.RequestException
-import no.nyta.gjetrlive.core.WorkspaceTrees
 
 private fun isAssistant(context: Context): Boolean =
     context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true
@@ -94,12 +93,6 @@ fun SettingsScreen(state: ClientState, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         BackBar(stringResource(R.string.settings), onBack = onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            // The way to the new interface (F3a) and back; in New, the rest of its settings are on its own page.
-            Section(stringResource(R.string.settings_interface)) {
-                Choice(stringResource(R.string.interface_new), ui.ui == UiInterface.NEW) { graph.settings.setUi("interface", UiInterface.NEW.wire) }
-                Choice(stringResource(R.string.interface_classic), ui.ui == UiInterface.CLASSIC) { graph.settings.setUi("interface", UiInterface.CLASSIC.wire) }
-                Text(stringResource(R.string.settings_interface_help), style = MaterialTheme.typography.bodySmall)
-            }
             Section(stringResource(R.string.settings_host)) {
                 pairing?.let { p ->
                     Text(stringResource(R.string.settings_host_line, state.host?.name ?: p.address, p.address))
@@ -148,7 +141,8 @@ fun SettingsScreen(state: ClientState, onBack: () -> Unit) {
             }
             Section(stringResource(R.string.settings_lists)) {
                 Text(stringResource(R.string.settings_default_machine), style = MaterialTheme.typography.titleSmall)
-                val machines = (state.workspace?.let(WorkspaceTrees::machineNames).orEmpty() + LineOrder.machines(state.lines) + listOfNotNull(machine)).distinct()
+                val summary by graph.alerter.summary.collectAsState()
+                val machines = (summary?.machines.orEmpty().map { it.name } + LineOrder.machines(state.lines) + listOfNotNull(machine)).distinct()
                 Choice(stringResource(R.string.filter_all), machine == null) { graph.settings.setMachine(null) }
                 for (m in machines) Choice(m, machine == m) { graph.settings.setMachine(m) }
             }
@@ -286,7 +280,8 @@ private fun HookSection(state: ClientState) {
     val states = remember { mutableStateMapOf<String, HostMessage.ClaudeHookState>() }
     val errors = remember { mutableStateMapOf<String, String>() }
     var busy by remember { mutableStateOf<String?>(null) }
-    val machines = state.workspace?.let(WorkspaceTrees::machineNames).orEmpty()
+    val summary by LocalContext.current.graph.alerter.summary.collectAsState()
+    val machines = summary?.machines.orEmpty().map { it.name }
     val up = state.link == LinkState.UP && client != null
     suspend fun run(c: CallClient, m: String, action: HookAction) {
         try {

@@ -33,7 +33,8 @@ import no.nyta.gjetrlive.core.DeviceKind
 import no.nyta.gjetrlive.core.Feature
 import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.LocalDevice
-import no.nyta.gjetrlive.core.OkHttpConnector
+import no.nyta.gjetrlive.core.OkHttp3Connector
+import no.nyta.gjetrlive.core.Subs3
 import no.nyta.gjetrlive.phone.notify.AlertGate
 import no.nyta.gjetrlive.widget.UsageWidgets
 
@@ -63,7 +64,10 @@ val Context.graph: PhoneGraph get() = (applicationContext as PhoneApp).graph
 class PhoneGraph(private val app: Application) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val pairing = PairingStore.get(app)
-    private val connector = OkHttpConnector()
+    /** The shell's store of protocol 3 subscriptions: it outlives each link, so a new one resumes them. */
+    val subs = Subs3(scope)
+    private var lastEndpoint: String? = null
+    private val connector = OkHttp3Connector(subs)
 
     private val mutableClient = MutableStateFlow<CallClient?>(null)
     val client: StateFlow<CallClient?> = mutableClient.asStateFlow()
@@ -132,13 +136,18 @@ class PhoneGraph(private val app: Application) {
                 .distinctUntilChanged()
                 .collectLatest { endpoint ->
                     mutableClient.value?.close()
+                    // Another host: the sessions held were the old one's (Disconnect and back keeps them).
+                    if (endpoint != null && endpoint != lastEndpoint) {
+                        if (lastEndpoint != null) subs.clear()
+                        lastEndpoint = endpoint
+                    }
                     lastUp.value = null
                     mutableClient.value = endpoint?.let(::newClient)
                     mutableClient.value?.let { c ->
                         coroutineScope {
                             launch { watchAttention(c) }
                             launch { watchCallClock(c) }
-                            launch { alerter.run(c) }
+                            launch { alerter.run(c, subs) }
                             launch { c.state.collect { if (it.link == LinkState.UP) lastUp.value = System.currentTimeMillis() } }
                             // In logcat, so a link that will not come back can be told from one that never went.
                             launch { c.state.map { it.link }.distinctUntilChanged().collect { Log.i("GjetrLink", "link $it") } }
@@ -167,8 +176,9 @@ class PhoneGraph(private val app: Application) {
         mediaFactory = { WebRtcMediaPeer(app, ownsAudio = false) }, // Telecom owns audio on the phone
         scope = scope,
         app = AppInfo("gjetr-live-android", BuildConfig.VERSION_NAME),
-        features = listOf(Feature.WORKSPACE, Feature.TERM, Feature.SESSION, Feature.UI, Feature.PARK, Feature.SESSION_MARKDOWN, Feature.USAGE),
+        features = listOf(Feature.TERM, Feature.SESSION, Feature.UI, Feature.PARK, Feature.SESSION_MARKDOWN, Feature.USAGE),
         usage = usageShelf(app),
+        watchTerm = subs::watchTerm,
     )
 
     /** Shows a notification for every new `attention` (suspends while the client lives); the bell and a mute hold it. */

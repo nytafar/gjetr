@@ -18,7 +18,7 @@ import type { SessionChange, SessionHandleOf, SessionModels, SessionModelView } 
 import type { PromptBoxStyle } from '@plugin/native/composerLook';
 import { transcript } from './fixture';
 import { BridgeClient, type BridgePort } from './bridge';
-import { HostQueue, LiveSenders, LiveSession, liveModels } from './live';
+import { HostQueue, LiveSenders, LiveSession, liveModels, SessionRequests } from './live';
 import { renderMarkdownFragment } from './obsidian-shim';
 
 const params = new URLSearchParams(location.search);
@@ -134,10 +134,11 @@ async function startLive(port: BridgePort): Promise<void> {
 			restorePosition = undefined;
 		} else model.receive(m);
 	});
-	const senders = new LiveSenders(bridge, model);
+	const requests = new SessionRequests(bridge, model);
+	const senders = new LiveSenders(requests, model);
 	model.onResync = () => bridge.post({ v: 1, t: 'resync' });
 	model.onLoadEarlier = () => {
-		bridge.request({ t: 'earlier' }).catch((error: unknown) => {
+		requests.request({ t: 'earlier' }).catch((error: unknown) => {
 			model.receive({ v: 1, t: 'state', phase: model.phase, loadingEarlier: false });
 			new Notice(error instanceof Error ? error.message : String(error));
 		});
@@ -145,7 +146,7 @@ async function startLive(port: BridgePort): Promise<void> {
 	const models = liveModels(model);
 	// The queue (ADR-0010): a prompt written while the agent works waits as a row on the host, which sends it
 	// when the turn ends, with this page open or not. Every device shows the same rows.
-	const queue = new HostQueue(bridge, model, senders, phone.notify);
+	const queue = new HostQueue(requests, model, senders, phone.notify);
 	const queues = { queue: () => queue as unknown as PaneQueue };
 	const addr = params.get('addr') ?? 'agent';
 	const openMarkdownFile = (reference: string) => {

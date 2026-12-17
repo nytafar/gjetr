@@ -12,6 +12,7 @@ import { fakeComposition } from './fake.ts';
 import { fileLineStore } from './fileLineStore.ts';
 import { authorizeLocal, createLocalToken } from './localToken.ts';
 import { hostName, runtimeDir, stateDir, tailscaleIp } from './platform.ts';
+import { serveLink3 } from './v3/link3.ts';
 
 export const VERSION = '0.1.0';
 
@@ -95,7 +96,12 @@ export async function serve(opts: ServeOptions = {}): Promise<RunningHost> {
 		authorize: (token, hint) => authorizeLocal(localToken, token, hint) ?? registry.authorize(token),
 		log: (level, msg) => log(level, msg),
 	});
-	const { endpoints } = await transport.listen((link, device) => engine.attach(link, device));
+	const answerLine = (composition as { answerLine?: (addr: string) => Promise<string | null> }).answerLine;
+	const { endpoints } = await transport.listen(
+		(link, device) => engine.attach(link, device),
+		// Protocol 3 (design 11) next to v1, on the same port: chosen by the socket's subprotocol.
+		(link) => serveLink3(link, { engine, ...(composition.features ? { features: composition.features } : {}), ...(answerLine ? { answerLine } : {}), clock: systemClock, log }),
+	);
 	log('info', `listening on ${endpoints.join(', ')}${opts.fake ? ' (fake voice + echo targets)' : ''}`);
 	// Local clients (local mode, CLI, herdr mod) find the host here.
 	const loopback = endpoints.find((e) => e.includes('//127.0.0.1:')) ?? endpoints[0];

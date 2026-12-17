@@ -1,0 +1,10 @@
+{
+	"dir": "host",
+	"opens": "pages",
+	"passthrough": true,
+	"header": {
+		"t": "sub.event",
+		"sub": 2
+	},
+	"bodyText": "not JSON at all {"
+}

@@ -1,0 +1,11 @@
+{
+	"dir": "client",
+	"header": {
+		"t": "sub",
+		"sub": 0
+	},
+	"body": {
+		"kind": "workspace"
+	},
+	"why": "subscription number 0"
+}

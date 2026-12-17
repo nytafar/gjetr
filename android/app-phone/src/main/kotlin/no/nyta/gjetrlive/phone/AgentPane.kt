@@ -12,7 +12,12 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -30,8 +35,12 @@ import no.nyta.gjetrlive.phone.hybrid.WebSessionPane
  * Which view [term] shows: the reader's pick, else [default] (Settings → Views, per agent type; the native view unless
  * set) when the host offers the native view and has the feature, else the terminal.
  */
-fun agentTab(term: Term?, picked: AgentTab?, sessionFeature: Boolean, default: AgentTab = AgentTab.SESSION): AgentTab {
-    val offered = sessionFeature && term?.session != null
+fun agentTab(term: Term?, picked: AgentTab?, sessionFeature: Boolean, default: AgentTab = AgentTab.SESSION): AgentTab =
+    agentTab(term?.session, picked, sessionFeature, default)
+
+/** The same from `term.info`'s [session]: the session view is offered when the host says it is. */
+fun agentTab(session: no.nyta.gjetrlive.core.SessionAgent?, picked: AgentTab?, sessionFeature: Boolean, default: AgentTab = AgentTab.SESSION): AgentTab {
+    val offered = sessionFeature && session != null
     return when {
         !offered -> AgentTab.TERMINAL
         picked != null -> picked
@@ -50,9 +59,15 @@ fun AgentPane(
 ) {
     val memory = LocalContext.current.graph.tabs
     val ui by LocalContext.current.graph.settings.ui.collectAsState()
-    val term = addr?.let { state.workspace?.term(it) }
+    val term = rememberTermInfo(addr)
+    // A host that does not answer (link down at the first open) does not keep the pane empty for long.
+    var waited by remember(addr) { mutableStateOf(false) }
+    LaunchedEffect(addr) {
+        kotlinx.coroutines.delay(1_500)
+        waited = true
+    }
     val sessionFeature = Feature.SESSION.wire in state.hostFeatures
-    val tab = agentTab(term, addr?.let { memory.tab(it) }, sessionFeature, ui.defaultTab(term?.session))
+    val tab = agentTab(term?.session, addr?.let { memory.tab(it) }, sessionFeature, ui.defaultTab(term?.session))
     val showTabs = tabButtons && addr != null && term?.isAgent == true && sessionFeature
     Column(Modifier.fillMaxSize()) {
         if (showTabs) {
@@ -74,7 +89,11 @@ fun AgentPane(
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 16.dp))
             }
         }
-        if (tab == AgentTab.SESSION && addr != null) {
+        if (addr != null && term == null && !waited) {
+            // Until term.info says whether it has a session view: neither pane, so the terminal does not
+            // flash and attach (as the active viewer) only to close when the session view takes over.
+            Box(Modifier.fillMaxSize())
+        } else if (tab == AgentTab.SESSION && addr != null) {
             WebSessionPane(client, state, addr, onOpenTerminal = { memory.setTab(addr, AgentTab.TERMINAL) })
         } else {
             TerminalPane(client, state, addr, lineId)

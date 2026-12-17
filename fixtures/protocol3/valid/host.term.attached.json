@@ -1,0 +1,15 @@
+{
+	"dir": "host",
+	"opens": "shell",
+	"header": {
+		"t": "term.attached"
+	},
+	"body": {
+		"reqId": "r-30",
+		"streamId": 1,
+		"addr": "t7",
+		"observe": false,
+		"automaticInput": true,
+		"resizeNotifications": false
+	}
+}

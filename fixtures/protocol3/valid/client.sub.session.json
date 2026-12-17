@@ -1,0 +1,14 @@
+{
+	"dir": "client",
+	"opens": "pages",
+	"header": {
+		"t": "sub",
+		"sub": 2,
+		"epoch": "s-1c9e",
+		"rev": 40
+	},
+	"body": {
+		"kind": "session",
+		"addr": "t7"
+	}
+}

@@ -148,6 +148,22 @@ describe('combineFeatures (design 10, 1.5)', () => {
 		};
 	}
 
+	it('hands a protocol 3 session subscription to the part that follows sessions, and ends it when none does', () => {
+		const log: string[] = [];
+		const sessions: Features = {
+			offered: () => ['session'],
+			open: () => ({ message() {}, binary() {}, close() {}, sub: (n, addr, epoch, rev) => log.push(`sub ${n} ${addr} ${epoch} ${rev}`), unsub: (n) => log.push(`unsub ${n}`) }),
+		};
+		const v3 = { sub() {}, rep() {}, end: (n: number, code: string) => log.push(`end ${n} ${code}`) };
+		const link = (features: string[]) => ({ device: { id: 'd', kind: 'phone', name: 'p' }, features: new Set(features), send() {}, sendBinary() {}, v3 }) as unknown as FeatureLink;
+		const both = combineFeatures([part('usage', ['usage'], []), sessions]).open(link(['usage', 'session']));
+		both.sub!(3, 't1', 'e', 4);
+		both.unsub!(3);
+		const none = combineFeatures([part('usage', ['usage'], [])]).open(link(['usage']));
+		none.sub!(5, 't1');
+		expect(log).toEqual(['sub 3 t1 e 4', 'unsub 3', 'end 5 unsupported']);
+	});
+
 	it('offers the union, and opens for a link only the parts that offer a feature it turned on', async () => {
 		const log: string[] = [];
 		const t = setup({ features: combineFeatures([part('herdr', ['workspace', 'term'], log), part('usage', ['usage'], log)]) });

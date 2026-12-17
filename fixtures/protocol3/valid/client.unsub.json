@@ -1,0 +1,8 @@
+{
+	"dir": "client",
+	"opens": "pages",
+	"header": {
+		"t": "unsub",
+		"sub": 2
+	}
+}

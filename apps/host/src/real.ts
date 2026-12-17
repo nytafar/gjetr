@@ -42,6 +42,8 @@ export interface Composition {
 	close(): Promise<void>;
 	/** Current app-server, for status and CLI commands. */
 	appServer(): AppServer | null;
+	/** The first line of the last answer in a terminal's session (protocol 3's done alerts, `last`). */
+	answerLine?(addr: string): Promise<string | null>;
 }
 
 export async function realComposition(cfg: HostConfig, log: Log = (l, m) => console.error(`[${l}] ${m}`)): Promise<Composition> {
@@ -202,6 +204,7 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 		...(provider ? { provider } : {}),
 		parkAfterMs: () => settings.get().parkAfterSec * 1000,
 		appServer: () => current,
+		...(session ? { answerLine: (addr: string) => session!.engine.answerLine(addr) } : {}),
 		async close() {
 			stopped = true;
 			for (const p of fused.values()) p.close();

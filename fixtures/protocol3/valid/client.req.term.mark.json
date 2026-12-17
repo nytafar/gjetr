@@ -1,0 +1,13 @@
+{
+	"dir": "client",
+	"opens": "pages",
+	"header": {
+		"t": "req",
+		"rid": "p2-2"
+	},
+	"body": {
+		"t": "term.mark",
+		"addr": "t7",
+		"pinned": false
+	}
+}

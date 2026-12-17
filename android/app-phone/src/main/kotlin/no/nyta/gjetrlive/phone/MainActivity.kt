@@ -83,18 +83,13 @@ class MainActivity : ComponentActivity() {
                     PhoneUi(requests) { done -> requests.compareAndSet(done, null) }
                 }
             }
-            if (ui.ui == UiInterface.NEW) {
-                // The new interface has its own night and day (Settings → Theme); the bars' icons follow it.
-                val dark = ui.dark(isSystemInDarkTheme())
-                LaunchedEffect(dark) {
-                    val style = if (dark) SystemBarStyle.dark(AndroidColor.TRANSPARENT) else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
-                    enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
-                }
-                GjTheme(ui, content)
-            } else {
-                LaunchedEffect(Unit) { enableEdgeToEdge() }
-                MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme(), content = content)
+            // The interface has its own night and day (Settings → Theme); the bars' icons follow it.
+            val dark = ui.dark(isSystemInDarkTheme())
+            LaunchedEffect(dark) {
+                val style = if (dark) SystemBarStyle.dark(AndroidColor.TRANSPARENT) else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
+            GjTheme(ui, content)
         }
     }
 

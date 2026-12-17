@@ -1,0 +1,16 @@
+{
+	"dir": "client",
+	"opens": "shell",
+	"header": {
+		"t": "ui.focus"
+	},
+	"body": {
+		"rev": 14,
+		"view": "session",
+		"addr": "t7",
+		"lineId": "hc:t7",
+		"turnId": "u-0002",
+		"requestId": "b1:1:0",
+		"following": true
+	}
+}

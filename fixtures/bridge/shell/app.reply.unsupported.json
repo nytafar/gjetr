@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "t": "reply",
+  "id": "sk3x9q-4",
+  "ok": false,
+  "code": "unsupported",
+  "message": "A shell page cannot ask for session.prompt."
+}

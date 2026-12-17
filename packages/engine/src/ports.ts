@@ -154,12 +154,27 @@ export interface FeatureLink {
 	readonly features: ReadonlySet<string>;
 	send(body: HostBody): void;
 	sendBinary(data: Uint8Array): void;
+	/** A protocol 3 link (design 11): what has no v1 form. Absent on a v1 link. */
+	readonly v3?: FeatureLink3;
+}
+
+/** What a feature sends a protocol 3 link beyond v1's messages (design 11, sections 4 and 5). */
+export interface FeatureLink3 {
+	/** A subscription's snapshot or patch; `body` is the subscription's content (a session's, here). */
+	sub(sub: number, t: 'sub.snap' | 'sub.patch', epoch: string, rev: number, body: unknown): void;
+	/** The subscription ended on the host's side. */
+	end(sub: number, code: 'no-session' | 'exited' | 'switched' | 'unknown-terminal' | 'too-many' | 'unsupported' | 'host', message?: string): void;
+	/** The answer to a page's request, where it has no v1 message (a session page). */
+	rep(rid: string, body: unknown, code?: string): void;
 }
 
 /** Lives as long as the link. Messages and binary frames arrive in link order. */
 export interface FeatureSession {
 	message(msg: FeatureMessage): void;
 	binary(data: Uint8Array): void;
+	/** A protocol 3 link follows a session (design 11, 4.2): `epoch` and `rev` are what it holds, if anything. */
+	sub?(sub: number, addr: string, epoch?: string, rev?: number): void;
+	unsub?(sub: number): void;
 	close(): void;
 }
 

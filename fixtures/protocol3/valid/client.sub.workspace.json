@@ -1,0 +1,11 @@
+{
+	"dir": "client",
+	"opens": "pages",
+	"header": {
+		"t": "sub",
+		"sub": 3
+	},
+	"body": {
+		"kind": "workspace"
+	}
+}

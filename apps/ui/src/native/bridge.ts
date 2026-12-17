@@ -1,21 +1,21 @@
 // The bridge between the phone app and the native view (design 07, F2), version 1.
 //
-// The app holds the one link to the host (`:core`), so the page has no socket of its own: the app sends it
-// the session's wire frames (`session.snapshot`, `session.patch`, `session.page`, exactly as protocol v1 has
-// them) and a few small facts the frames do not carry (the session's phase, the terminal's attention, the
-// link); the page sends back what the reader did, as a short typed set whose payloads are again protocol
-// shapes (`WaitingAnswer`). Every request carries an `id` and gets one `reply`.
+// The app holds the one link to the host (`:core`), so the page has no socket of its own: the app passes on
+// the session's protocol 3 subscription (`sub`: `sub.snap`, `sub.patch`, `sub.end`, as the host sent them)
+// and a few small facts the subscription does not carry (the session's phase, the terminal's attention, the
+// link); the page sends back what the reader did, as protocol 3 requests in a `req` (live.ts,
+// `SessionRequests`) and a few messages of the bridge's own (`ready`, `resync`, `terminal`, `markdown`).
+// Every request carries an `id` and gets one `reply`.
 //
 // On Android the transport is `WebViewCompat.addWebMessageListener`: the app injects `window.gjetrBridge`
 // for its own origin only, the page talks first (`ready`), and the app answers on that channel. The app's
-// side is `android/app-phone/.../hybrid/SessionBridge.kt`; both sides are checked against
-// `fixtures/bridge` (apps/ui/src/native/bridge.test.ts and SessionBridgeTest.kt).
+// side is `android/app-phone/.../hybrid/SessionBridge.kt` and `SessionBridge3.kt`; both sides are checked against
+// `fixtures/bridge` (apps/ui/src/native/live.test.ts and hostSession3.test.ts; SessionBridgeTest.kt and
+// SessionBridge3Test.kt).
 import type { HostMessage } from '@gjetr-live/protocol';
 import type { WaitingAnswer } from '@gjetr-live/conversation';
+import type { SubMessage } from './hostSession3';
 
-export type SessionSnapshot = Extract<HostMessage, { t: 'session.snapshot' }>;
-export type SessionPatch = Extract<HostMessage, { t: 'session.patch' }>;
-export type SessionPage = Extract<HostMessage, { t: 'session.page' }>;
 export type SessionAnswered = Extract<HostMessage, { t: 'session.answered' }>;
 
 export const BRIDGE_VERSION = 1;
@@ -27,17 +27,22 @@ export type Attention = 'blocked' | 'done' | 'working' | 'idle';
 /** App → page. */
 export type AppMessage =
 	| { v: 1; t: 'state'; phase: SessionPhase; code?: string; message?: string; loadingEarlier?: boolean }
-	| { v: 1; t: 'frame'; msg: SessionSnapshot | SessionPatch | SessionPage }
 	/** The terminal as the workspace has it: attention null while it is not in the workspace. link: the host link is up. */
 	| { v: 1; t: 'term'; attention: Attention | null; link: boolean; name?: string }
 	| { v: 1; t: 'markdown.closed' }
-	| { v: 1; t: 'reply'; id: string; ok: true; answered?: SessionAnswered }
+	/** Protocol 3: the session subscription's messages, as the host sent them (hostSession3.ts reads them). */
+	| { v: 1; t: 'sub'; m: SubMessage }
+	/** `body`: protocol 3's answer to a `req`, as the host sent it. */
+	| { v: 1; t: 'reply'; id: string; ok: true; answered?: SessionAnswered; body?: unknown }
 	| { v: 1; t: 'reply'; id: string; ok: false; code: string; message: string };
 
 /** What `session.queue` takes (protocol v1). */
 export type QueueAction = 'edit' | 'discard' | 'send-now' | 'retry' | 'send-anyway';
 
-/** Page → app. */
+/**
+ * Page → app. `prompt`, `answer`, `interrupt`, `queue`, `setting` and `earlier` are what the senders ask for;
+ * `SessionRequests` (live.ts) sends each as protocol 3's request in a `req`.
+ */
 export type PageMessage =
 	| { v: 1; t: 'ready' }
 	/** The page lost the rev chain: send the session as the app holds it now. */
@@ -52,10 +57,19 @@ export type PageMessage =
 	| { v: 1; t: 'earlier'; id: string }
 	/** "Open in terminal": the app switches this agent to its terminal. */
 	| { v: 1; t: 'terminal' }
-	| { v: 1; t: 'markdown'; sessionKey: string; reference: string };
+	| { v: 1; t: 'markdown'; sessionKey: string; reference: string }
+	/** Protocol 3: a page's request (design 11, section 5: v1's request without `v` and `reqId`), sent as it is. */
+	| { v: 1; t: 'req'; id: string; body: { t: string } & Record<string, unknown> };
 
 type Request = Extract<PageMessage, { id: string }>;
-type RequestBody = Request extends infer R ? (R extends Request ? Omit<R, 'v' | 'id'> : never) : never;
+export type RequestBody = Request extends infer R ? (R extends Request ? Omit<R, 'v' | 'id'> : never) : never;
+
+export type Reply = AppMessage & { t: 'reply'; ok: true };
+
+/** What sends the page's requests: the bridge itself, or `SessionRequests` over it. */
+export interface Requester {
+	request(body: RequestBody): Promise<Reply>;
+}
 
 /** What a page sees of the injected object (the app's `addWebMessageListener`, or a test's fake). */
 export interface BridgePort {
@@ -75,7 +89,7 @@ export class BridgeError extends Error {
 }
 
 const TIMEOUT_MS = 20_000;
-const KNOWN_APP = new Set(['state', 'frame', 'term', 'reply', 'markdown.closed']);
+const KNOWN_APP = new Set(['state', 'term', 'reply', 'markdown.closed', 'sub']);
 
 /** Reads one message from the app; null for anything that is not a v1 message this page knows. */
 export function parseAppMessage(data: unknown): AppMessage | null {
@@ -96,6 +110,8 @@ export function parseAppMessage(data: unknown): AppMessage | null {
 /** The page's end: sends what the reader did, matches replies to requests, and hands the rest on. */
 export class BridgeClient {
 	private next = 0;
+	/** This document's own: a reply meant for the page before a reload (a theme change) cannot answer this one's. */
+	private readonly page = Math.random().toString(36).slice(2, 8);
 	private readonly pending = new Map<string, { resolve: (m: AppMessage & { t: 'reply' }) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
 
 	constructor(
@@ -116,8 +132,8 @@ export class BridgeClient {
 	}
 
 	/** Sends a request and waits for its reply; rejects with a {@link BridgeError}. */
-	request(body: RequestBody): Promise<AppMessage & { t: 'reply'; ok: true }> {
-		const id = `w${++this.next}`;
+	request(body: RequestBody): Promise<Reply> {
+		const id = `w${this.page}-${++this.next}`;
 		return new Promise((resolve, reject) => {
 			const timer = setTimeout(() => {
 				this.pending.delete(id);

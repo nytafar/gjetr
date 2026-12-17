@@ -1,6 +1,5 @@
 package no.nyta.gjetrlive.phone.frame
 
-import no.nyta.gjetrlive.core.AgentRow
 import no.nyta.gjetrlive.core.CallPhase
 import no.nyta.gjetrlive.core.CallView
 import no.nyta.gjetrlive.core.Caption
@@ -53,16 +52,6 @@ class FrameLogicTest {
         assertFalse(voiceElsewhere(call, cos))
         assertTrue(voiceElsewhere(call, other))
         assertTrue(voiceElsewhere(call, null))
-    }
-
-    @Test
-    fun `the pill counts what waits and what finished, not CoS and not the offline`() {
-        fun row(a: TermAttention?, cos: Boolean = false) = AgentRow("k$a$cos", "t", null, null, a, null, false, cos, null, null, null, null)
-        assertEquals(
-            WaitCounts(2, 1),
-            waitCounts(listOf(row(TermAttention.BLOCKED), row(TermAttention.BLOCKED), row(TermAttention.DONE), row(TermAttention.BLOCKED, cos = true), row(null), row(TermAttention.WORKING))),
-        )
-        assertFalse(WaitCounts(0, 0).any)
     }
 
     @Test

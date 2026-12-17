@@ -1,0 +1,12 @@
+{
+	"dir": "client",
+	"opens": "shell",
+	"header": {
+		"t": "line.send"
+	},
+	"body": {
+		"lineId": "cos",
+		"delegationId": "d-1",
+		"text": "What is happening in project A?"
+	}
+}

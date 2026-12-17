@@ -22,16 +22,17 @@ native frame draws those. `native.html?rounds=N` repeats the fixture session N t
 
 With Settings → Native view engine → Web, an agent's session tab is `native.html?embed=1&live=1&addr=<terminal>`:
 the plugin's own native view on that agent's session from the host. The page never talks to the host. The app
-holds the session (`:core` `Sessions`) and passes the host's `session.snapshot`, `session.patch` and
-`session.page` frames on once they are in it; the page asks the app for a prompt, an answer, an interrupt, a
-queue action, a setting or older turns, and gets one reply each. That bridge is small and typed: `src/native/bridge.ts`
-here, `android/app-phone/.../hybrid/SessionBridge.kt` there, and `fixtures/bridge/` holds each message, which
-both sides' tests read.
+holds the link and passes protocol 3's session subscription on as the host sent it (`sub.snap`, `sub.patch`,
+`sub.end`); the page sends protocol 3's requests (a prompt, an answer, an interrupt, a queue action, a setting,
+older turns) through the app, and gets one reply each. That bridge is small and typed: `src/native/bridge.ts`
+here, `android/app-phone/.../hybrid/SessionBridge.kt` and `SessionBridge3.kt` there, and `fixtures/bridge/`
+holds each message, which both sides' tests read.
 
-- `src/native/hostSession.ts` keeps the host's session as `:core` does (a patch applies only at rev + 1, a
-  hole asks the app for the session again).
-- `src/native/adapter.ts` maps the host's turns, items and waiting request to the plugin's model. The host
-  parses the agents' files once (`packages/conversation`); the plugin's own parser is not used here.
+- `src/native/hostSession3.ts` keeps the host's session (a patch applies only in the same epoch at rev + 1,
+  a hole asks the app for the session again). Its turns are the plugin's own turn model with keys and cuts
+  (ADR-0009), so making them the plugin's is taking those off; the plugin's own parser is not used here.
+- `src/native/waiting.ts` gives the agent's status, the waiting card's facts for the host's request, and the
+  card's answer back in the host's terms.
 - `src/native/live.ts` is the plugin's session model, prompt sender, waiting responder and settings, on the
   bridge. Prompts typed while the agent works are held in the host's queue (`HostQueue` is its face here), so
   they go when the turn ends with the page closed, and every device shows the same rows.
@@ -42,7 +43,8 @@ both sides' tests read.
 node apps/ui/build.mjs && node apps/ui/live.mjs   # the real bundle against a fake app in headless Chromium
 ```
 
-`live.mjs` plays `fixtures/session` through `testing/fake-bridge.js`, clicks and types as a reader would, checks
+`live.mjs` passes sessions built from `fixtures/protocol3`'s snapshot (with a `fixtures/session` case's agent, info
+and waiting request where one matters) through `testing/fake-bridge.js`, clicks and types as a reader would, checks
 what the page sends the app, and saves `shots/12-live-*.png`. It fails on a console error, an icon missing from
 the bundle, or Markdown that gets through unsanitised.
 

@@ -124,8 +124,8 @@ class CrossTest {
     }
 
     /**
-     * Design 10 against the fake host's demo accounts: `usage` lands on the shelf, and the workspace's agents
-     * carry their account. Skipped against a host without `usage`.
+     * Design 10 against the fake host's demo accounts: `usage` lands on the shelf. Skipped against a host
+     * without `usage`.
      */
     @Test
     fun `usage reaches the shelf from the fake host`() = runBlocking {
@@ -145,8 +145,6 @@ class CrossTest {
             assertEquals(5, view.total)
             assertEquals(3, view.accounts.count { it.inUse })
             assertEquals(listOf(AccountViewState.BLOCKED, AccountViewState.RELOGIN), view.accounts.filter { !it.inUse }.map { it.state })
-            val ws = withTimeout(10_000) { client.state.first { it.workspace != null } }.workspace!!
-            assertEquals("private", view.account(ws.terms.first { it.addr == "t1" }.account)?.label)
             assertEquals(shelf.current().total, 5)
         } finally {
             client.close()
@@ -155,12 +153,12 @@ class CrossTest {
     }
 
     /**
-     * Spec 04 phase 1 against the fake host's herdr side: the workspace arrives, `t1` (a Claude Code
+     * Spec 04 phase 1 against the fake host's herdr side: `t1` (a Claude Code
      * recording) streams over binary frames with credit, and typed keys come back. Skipped against a
      * host without `workspace`/`term`.
      */
     @Test
-    fun `workspace and a terminal stream against the fake host`() = runBlocking {
+    fun `a terminal stream against the fake host`() = runBlocking {
         assumeTrue("GJETR_LIVE_ENDPOINT is not set", endpoint.isNotEmpty())
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val client = CallClient(
@@ -171,11 +169,7 @@ class CrossTest {
         try {
             val up = withTimeout(10_000) { client.state.first { it.link == LinkState.UP } }
             assumeTrue("host without term: ${up.hostFeatures}", Feature.TERM.wire in up.hostFeatures)
-            val view = withTimeout(10_000) { client.state.first { it.workspace != null } }.workspace!!
-            println("cross: workspace rev ${view.rev}, ${view.machines.size} machines, ${view.spaces.size} spaces, ${view.terms.map { it.addr }}")
-            val t1 = view.terms.first { it.addr == "t1" }
-
-            val stream = client.terms.open(t1.addr, cols = 52, rows = 30, observe = false)
+            val stream = client.terms.open("t1", cols = 52, rows = 30, observe = false)
             val got = java.io.ByteArrayOutputStream()
             val reader = scope.launch {
                 stream.output.collect {
@@ -217,8 +211,6 @@ class CrossTest {
         try {
             val up = withTimeout(10_000) { client.state.first { it.link == LinkState.UP } }
             assumeTrue("host without session: ${up.hostFeatures}", Feature.SESSION.wire in up.hostFeatures)
-            val ws = withTimeout(10_000) { client.state.first { it.workspace != null } }.workspace!!
-            assertEquals(SessionAgent.CODEX, ws.term("t2")?.session)
             withTimeout(5_000) { client.state.first { it.requireTap != null } }
 
             // Codex approval: answer from the card, then the turn settles with nothing pending.

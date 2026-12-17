@@ -1,0 +1,18 @@
+{
+	"dir": "host",
+	"opens": "shell",
+	"header": {
+		"t": "term.info"
+	},
+	"body": {
+		"addr": "t7",
+		"live": true,
+		"name": "parser fix",
+		"machine": "box",
+		"where": "demo / work",
+		"agent": "claude",
+		"attention": "working",
+		"cols": 120,
+		"rows": 40
+	}
+}

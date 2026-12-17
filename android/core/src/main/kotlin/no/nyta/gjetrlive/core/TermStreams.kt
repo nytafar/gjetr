@@ -75,6 +75,9 @@ class TermStreams(
         val termEnabled: Boolean
         suspend fun send(message: ClientMessage)
         suspend fun sendBinary(frame: ByteArray)
+
+        /** Calls [there] whenever the host says [addr] is there (term.info); returns the stop. */
+        fun watch(addr: String, there: () -> Unit): () -> Unit = {}
     }
 
     companion object {
@@ -101,6 +104,7 @@ class TermStreams(
             open.add(s)
             attach(s)
         }
+        s.unwatch = port.watch(addr) { scope.launch { termLive(addr) } }
         return s
     }
 
@@ -127,14 +131,26 @@ class TermStreams(
         }
     }
 
-    /** The workspace says [addr] is there: streams the host closed or refused attach again. */
+    /** The host says [addr] is there (term.info): streams the host closed or refused attach again. */
     suspend fun termLive(addr: String) {
         val now = clock.now()
         for (s in open.toList()) {
             if (s.addr != addr) continue
             val st = s.mutableState.value
             if (st !is TermStreamState.Closed && st !is TermStreamState.Failed) continue
-            if (now - s.lastAttempt < RETRY_MS) continue
+            val wait = s.lastAttempt + RETRY_MS - now
+            if (wait > 0) {
+                // Too soon: try once more when it may (no later term.info comes unless the facts change).
+                if (!s.retryHeld) {
+                    s.retryHeld = true
+                    scope.launch {
+                        clock.sleep(wait)
+                        s.retryHeld = false
+                        termLive(addr)
+                    }
+                }
+                continue
+            }
             attach(s)
         }
     }
@@ -243,6 +259,8 @@ class TermStreams(
         internal val history: Int?,
     ) {
         internal val mutableState = MutableStateFlow<TermStreamState>(TermStreamState.Waiting)
+        @Volatile internal var unwatch: (() -> Unit)? = null
+        internal var retryHeld = false
         val state: StateFlow<TermStreamState> = mutableState.asStateFlow()
 
         internal val out = Channel<TermOutput>(Channel.UNLIMITED)
@@ -317,6 +335,9 @@ class TermStreams(
 
         /** Detaches for good. */
         fun close() {
+            // Here, not in the launch: a client already closed cancels it, and the watch would stay.
+            unwatch?.invoke()
+            unwatch = null
             scope.launch {
                 if (closed) return@launch
                 closed = true

@@ -56,7 +56,7 @@ fun rememberShellFeed(state: ClientState, current: String?): ShellFeed {
     }
     val usage by usageShelf(context).view.collectAsState()
     // Only what the lists show: a caption or a call change does not rebuild the world.
-    val world = remember(state.link, state.host, state.lines, state.workspace, current, tick, usage) {
+    val world = remember(state.link, state.host, state.lines, current, tick, usage) {
         ShellCodec.world(state, System.currentTimeMillis(), current, usage)
     }
     val prefs = remember(ui, machine, dark, notify, muteUntil, tick, resumed) {

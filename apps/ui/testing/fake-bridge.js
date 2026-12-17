@@ -1,15 +1,16 @@
-// The phone app's end of the bridge, in the page, for live.mjs: it replays a fixtures/session case as the
-// app passes the host's frames on (renumbering revs as a replaying host does, fixtures/session/README.md),
-// answers each request as the case's script says, and records everything the page posts in
-// `window.__posted`. Injected before the page's own script, with the case as `__FIXTURE__`.
+// The phone app's end of the bridge, in the page, for live.mjs: it passes on a session as protocol 3's
+// subscription (`sub`: a `sub.snap`, then `sub.patch`es with the rev one past the last), answers the page's
+// protocol 3 requests (`req`) as a host would, and records everything the page posts in `window.__posted`.
+// Injected before the page's own script, with the case as `__FIXTURE__`:
+//   { snap: <SessionSnap3 body>, epoch, rev, attention, timed?: [{ after, body }], earlier?: true }
 (function (fixture) {
 	const speed = fixture.speed ?? 0.2;
 	const posted = (window.__posted = []);
-	let rev = fixture.open.rev;
-	let key = fixture.open.sessionKey;
-	let earlier = fixture.open.earlier;
-	let oldest = fixture.open.turns[0] ?? null;
-	const HOST_T = { prompt: 'session.prompt', answer: 'session.answer', interrupt: 'session.interrupt', queue: 'session.queue', setting: 'session.setting', earlier: 'session.earlier' };
+	let epoch = fixture.epoch;
+	let rev = fixture.rev;
+	let key = fixture.snap.sessionKey;
+	let turns = [...fixture.snap.turns];
+	let earlier = fixture.snap.earlier;
 	const bridge = {
 		onmessage: null,
 		postMessage(s) {
@@ -20,89 +21,105 @@
 	};
 	window.gjetrBridge = bridge;
 	const send = (m) => setTimeout(() => bridge.onmessage?.({ data: JSON.stringify(m) }), 0);
-	const frame = (msg) => send({ v: 1, t: 'frame', msg });
+	const sub = (m) => send({ v: 1, t: 'sub', m });
+	const patch = (body) => {
+		for (const p of body.turns ?? []) if (p.full) turns = [...turns.filter((t) => t.id !== p.full.id), p.full];
+		sub({ t: 'sub.patch', epoch, rev: ++rev, body });
+	};
+	const reply = (id, body = {}) => send({ v: 1, t: 'reply', id, ok: true, body });
 	window.__fake = {
 		send,
-		frame,
+		patch,
 		term: (attention, link = true) => {
 			send({ v: 1, t: 'term', attention, link });
-			// The host's queue: at rest, the oldest held prompt goes, as the case's script sends a prompt.
+			// The host's queue: at rest, the oldest held prompt goes.
 			if ((attention === 'done' || attention === 'idle') && queued.length) sendQueued(queued[0].promptId);
 		},
-		patch: (body) => frame({ v: 1, t: 'session.patch', sessionKey: key, rev: ++rev, ...body }),
 		/** Requests the page made, answered or not. */
 		requests: () => posted.filter((m) => 'id' in m),
 	};
 
-	/** Prompts held in the host's queue (`prompt` with `when: queue`), oldest first. */
+	let made = 0;
+	/** A prompt the agent takes: a live turn with it, and after a moment its answer. */
+	function startTurn(text) {
+		const n = turns.reduce((max, t) => Math.max(max, t.n), 0) + 1;
+		const id = `u-fake-${++made}`;
+		patch({ turns: [{ full: { id, n, live: true, prompt: text, headings: [], entries: [] } }] });
+		setTimeout(() => patch({ turns: [{ id, head: { live: false, outcome: 'completed' }, set: [{ key: `x:${id}`, kind: 'text', messageId: id, text: `Done: ${text}` }] }] }), 1000 * speed);
+	}
+
+	/** Prompts held in the host's queue (`session.prompt` with `when: queue`), oldest first. */
 	const queued = [];
-	const queuedRows = () => window.__fake.patch({ rows: queued.map((q) => ({ promptId: q.promptId, text: q.text, state: 'queued', by: 'Pixel', at: '2026-12-12T10:08:00.000Z' })) });
+	const queuedRows = () => patch({ rows: queued.map((q) => ({ promptId: q.promptId, text: q.text, state: 'queued', by: 'Pixel', at: '2026-12-12T10:08:00.000Z' })) });
 	function sendQueued(promptId) {
 		const at = queued.findIndex((q) => q.promptId === promptId);
 		if (at < 0) return false;
 		const [q] = queued.splice(at, 1);
-		play(fixture.script.filter((l) => l.on === 'session.prompt' && l.msg.t !== 'ack'), { reqId: 'r-queue', promptId: q.promptId, text: q.text, id: '' });
+		queuedRows();
+		startTurn(q.text);
 		return true;
-	}
-
-	function emit(msg, subst) {
-		let s = JSON.stringify(msg);
-		for (const [k, v] of Object.entries(subst)) s = s.split(`$${k}`).join(String(v).replace(/["\\]/g, '\\$&'));
-		const m = JSON.parse(s);
-		if (m.t === 'session.snapshot') {
-			rev = m.rev;
-			key = m.sessionKey;
-			frame(m);
-		} else if (m.t === 'session.patch') {
-			frame({ ...m, rev: ++rev, sessionKey: key });
-		} else if (m.t === 'session.answered') send({ v: 1, t: 'reply', id: subst.id, ok: true, answered: m });
-		else if (m.t === 'ack') send({ v: 1, t: 'reply', id: subst.id, ok: true });
-		else if (m.t === 'error') send({ v: 1, t: 'reply', id: subst.id, ok: false, code: m.code, message: m.message });
-	}
-
-	function play(lines, subst) {
-		let at = 0;
-		for (const l of lines) {
-			at += l.after * speed;
-			setTimeout(() => emit(l.msg, subst), at);
-		}
 	}
 
 	function handle(m) {
 		if (m.t === 'ready') {
 			send({ v: 1, t: 'state', phase: 'live' });
 			send({ v: 1, t: 'term', attention: fixture.attention ?? 'idle', link: true });
-			frame(fixture.open);
-			if (fixture.timed !== false) play(fixture.script.filter((l) => !l.on), {});
+			sub({ t: 'sub.snap', epoch, rev, body: fixture.snap });
+			let at = 0;
+			for (const l of fixture.timed ?? []) {
+				at += l.after * speed;
+				setTimeout(() => patch(l.body), at);
+			}
 			return;
 		}
-		if (!('id' in m)) return;
-		if (m.t === 'earlier') {
-			const count = Math.min(20, typeof earlier === 'number' ? earlier : 20);
-			const turns = Array.from({ length: count }, (_, i) => ({ ...oldest, id: `${oldest.id}-older-${i}`, n: oldest.n - count + i }));
-			oldest = turns[0] ?? oldest;
-			earlier = typeof earlier === 'number' ? earlier - count : earlier;
-			frame({ v: 1, t: 'session.page', reqId: `r-${m.id}`, sessionKey: key, turns, earlier });
-			send({ v: 1, t: 'reply', id: m.id, ok: true });
-			return;
+		if (m.t !== 'req') return;
+		const b = m.body;
+		switch (b.t) {
+			case 'session.prompt':
+				if (b.when === 'queue') {
+					queued.push({ promptId: b.promptId, text: b.text });
+					reply(m.id);
+					queuedRows();
+					return;
+				}
+				reply(m.id, { ok: true, outcome: 'sent' });
+				if (fixture.rotate && turns.length === 0) {
+					// A managed agent's first prompt: its thread replaces the draft, on a subscription of its own.
+					const replaces = key;
+					key = `${key}-thread`;
+					epoch = `${epoch}-thread`;
+					rev = 1;
+					turns = [{ id: 'u-thread-1', n: 1, live: true, prompt: b.text, headings: [], entries: [] }];
+					sub({ t: 'sub.snap', epoch, rev, body: { ...fixture.snap, sessionKey: key, replaces, turns } });
+					setTimeout(() => patch({ turns: [{ id: 'u-thread-1', head: { live: false }, set: [{ key: 'x:t1', kind: 'text', messageId: 't1', text: 'Wool on the hillside' }] }] }), 1000 * speed);
+					return;
+				}
+				startTurn(b.text);
+				return;
+			case 'session.queue':
+				if (queued.some((q) => q.promptId === b.promptId)) {
+					if (b.action === 'edit' || b.action === 'discard') {
+						queued.splice(queued.findIndex((q) => q.promptId === b.promptId), 1);
+						queuedRows();
+					} else sendQueued(b.promptId);
+				}
+				reply(m.id);
+				return;
+			case 'session.answer':
+				reply(m.id, { ok: true, outcome: 'sent' });
+				setTimeout(() => patch({ pending: null }), 500 * speed);
+				return;
+			case 'session.earlier': {
+				const oldest = turns.reduce((a, t) => (a && a.n < t.n ? a : t), null);
+				const count = Math.min(b.turns, typeof earlier === 'number' ? earlier : b.turns);
+				const page = Array.from({ length: count }, (_, i) => ({ ...oldest, id: `${oldest.id}-older-${i}`, n: oldest.n - count + i, live: false }));
+				turns = [...page, ...turns];
+				earlier = typeof earlier === 'number' ? earlier - count : earlier;
+				reply(m.id, { sessionKey: key, turns: page, earlier });
+				return;
+			}
+			default:
+				reply(m.id);
 		}
-		if (m.t === 'prompt' && m.when === 'queue') {
-			queued.push({ promptId: m.promptId, text: m.text });
-			send({ v: 1, t: 'reply', id: m.id, ok: true });
-			queuedRows();
-			return;
-		}
-		if (m.t === 'queue' && queued.some((q) => q.promptId === m.promptId)) {
-			if (m.action === 'edit' || m.action === 'discard') {
-				queued.splice(queued.findIndex((q) => q.promptId === m.promptId), 1);
-				queuedRows();
-			} else sendQueued(m.promptId);
-			send({ v: 1, t: 'reply', id: m.id, ok: true });
-			return;
-		}
-		const lines = fixture.script.filter((l) => l.on === HOST_T[m.t]);
-		// The app answers a request once the host has: an ack, an answer or an error in the script; else at once.
-		if (!lines.some((l) => ['ack', 'session.answered', 'error'].includes(l.msg.t))) send({ v: 1, t: 'reply', id: m.id, ok: true });
-		play(lines, { reqId: `r-${m.id}`, promptId: m.promptId ?? '', text: m.text ?? '', id: m.id });
 	}
 })(__FIXTURE__);

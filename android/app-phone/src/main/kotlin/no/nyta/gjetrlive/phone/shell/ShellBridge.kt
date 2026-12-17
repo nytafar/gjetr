@@ -2,7 +2,8 @@
 // fixtures/bridge/shell holds what goes each way): the agents panel, the workspace panel and the settings
 // page are web pages in the new interface's native frame, drawn from what `:core` holds. The app sends a
 // page the `world` (what the lists show) and the `prefs` (the settings and the panels' choices) whenever
-// either changes; the page sends back what the reader did, and nothing gets a reply. A page in a panel is
+// either changes; the page sends back what the reader did, which gets no reply, and its requests to the host
+// (`req`: start an agent, act on a row, #34), which the app passes on unread and answers (`reply`). A page in a panel is
 // also sent the `panel` (#10): the pin the frame offers it and the call when it sits on one of its rows. The
 // settings page says how deep in its own pages the reader is, and the app sends it Back while that is above 0.
 package no.nyta.gjetrlive.phone.shell
@@ -28,6 +29,9 @@ import no.nyta.gjetrlive.core.LineOrder
 import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.MachineState
 import no.nyta.gjetrlive.core.Protocol
+import no.nyta.gjetrlive.core.Subs3
+import no.nyta.gjetrlive.phone.hybrid.BridgeCodec
+import no.nyta.gjetrlive.phone.hybrid.SessionBridge3
 import no.nyta.gjetrlive.core.RequestKind
 import no.nyta.gjetrlive.core.Term
 import no.nyta.gjetrlive.core.TermAttention
@@ -61,10 +65,10 @@ data class ZoneRect(val x: Float, val y: Float, val w: Float, val h: Float) {
 /** What a shell page asks of the app (bridge.ts `ShellPageMessage`). */
 sealed interface ShellMessage {
     data object Ready : ShellMessage
+    /** The page's copy of the workspace lost its place: subscribe again. */
+    data object Resync : ShellMessage
     data class Open(val key: String) : ShellMessage
-    data class Menu(val key: String) : ShellMessage
     data class Call(val lineId: String) : ShellMessage
-    data class NewAgent(val space: String?) : ShellMessage
     /** [value] as the page's text (a number or boolean as its JSON text); null clears (machine: All). */
     data class Set(val name: String, val value: String?) : ShellMessage
     data class Go(val to: ShellGo) : ShellMessage
@@ -89,7 +93,33 @@ data class PanelVoice(
     val caption: Pair<Boolean, String>?,
 )
 
+/** A page's request to the host (`req`): its id, and the body as the page sent it (v1's request, without `v` and `reqId`). */
+data class ShellRequest(val id: String, val body: JsonObject) {
+    val t: String? get() = (body["t"] as? JsonPrimitive)?.contentOrNull
+}
+
 object ShellCodec {
+    /** What a shell page may ask the host (#34): start an agent, interrupt or stop one, pin it or mark it unread. */
+    val REQUESTS = setOf("term.start", "term.stop", "term.mark")
+
+    /** A page's `req`, or null for any other message (or one that is not a request at all). */
+    fun request(text: String): ShellRequest? {
+        val o = runCatching { Protocol.json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return null
+        if ((o["v"] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull != SHELL_VERSION || o.str("t") != "req") return null
+        val id = (o["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+        val body = o["body"] as? JsonObject ?: return null
+        return ShellRequest(id, body)
+    }
+
+    /**
+     * The `reply` to [r]: the host's answer through [ask] (the shell's store), or `unsupported` for a request the
+     * pages may not send. A new agent may take a while to start on another machine, so it waits longer.
+     */
+    suspend fun answer(r: ShellRequest, ask: suspend (body: String, timeoutMs: Long) -> Subs3.Rep): String {
+        if (r.t !in REQUESTS) return BridgeCodec.error(r.id, "unsupported", "A shell page cannot ask for ${r.t ?: "that"}.")
+        return SessionBridge3.reply(r.id, ask(r.body.toString(), if (r.t == "term.start") 35_000 else 20_000))
+    }
+
     /** A page message, or null for one this app does not know or cannot read (a newer page; ignored). */
     fun decode(text: String): ShellMessage? {
         val o = runCatching { Protocol.json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return null
@@ -97,10 +127,9 @@ object ShellCodec {
         return runCatching {
             when (o.str("t")) {
                 "ready" -> ShellMessage.Ready
+                "resync" -> ShellMessage.Resync
                 "open" -> ShellMessage.Open(o.req("key"))
-                "menu" -> ShellMessage.Menu(o.req("key"))
                 "call" -> ShellMessage.Call(o.req("lineId"))
-                "newAgent" -> ShellMessage.NewAgent(o.str("space"))
                 "set" -> {
                     val v = o["value"] ?: return null
                     ShellMessage.Set(o.req("name"), if (v is JsonNull) null else (v as? JsonPrimitive)?.contentOrNull ?: return null)
@@ -131,7 +160,7 @@ object ShellCodec {
     fun center(key: String, state: ClientState): Center? = when {
         key.startsWith("term:") -> {
             val addr = key.removePrefix("term:")
-            Center.Terminal(addr, state.workspace?.term(addr)?.lineId)
+            Center.Terminal(addr, null)
         }
         key.startsWith("line:") -> {
             val id = key.removePrefix("line:")
@@ -149,36 +178,14 @@ object ShellCodec {
         put("link", when (state.link) { LinkState.UP -> "up"; LinkState.CONNECTING -> "connecting"; LinkState.DOWN -> "down" })
         state.host?.name?.let { put("host", it) }
         put("current", current?.let(::JsonPrimitive) ?: JsonNull)
-        val ws = state.workspace
-        val unreachable = ws?.machines.orEmpty().filter { it.state == MachineState.UNREACHABLE }.map { it.name }.toSet()
-        putJsonArray("machines") {
-            for (m in ws?.machines.orEmpty()) addJsonObject {
-                put("name", m.name)
-                put("state", m.state.wire())
-                m.why?.let { put("why", it) }
-            }
-        }
-        putJsonArray("spaces") {
-            for (s in ws?.spaces.orEmpty()) addJsonObject {
-                put("id", s.id)
-                put("name", s.name)
-                put("folder", s.folder)
-                putJsonArray("tabs") {
-                    for (t in s.tabs) addJsonObject {
-                        put("id", t.id)
-                        put("name", t.name)
-                        putJsonArray("terminals") { t.terminals.forEach { add(JsonPrimitive(it)) } }
-                    }
-                }
-            }
-        }
+        // The machines, spaces, agents and shells are the page's: it follows the workspace itself (protocol 3,
+        // shell/workspace.ts) and puts them in. Until it has it, the host's session lines stand in for the agents.
+        putJsonArray("machines") {}
+        putJsonArray("spaces") {}
         val host = state.host?.name
         putJsonArray("cos") { state.lines.filter { it.kind == LineKind.COS }.sortedByDescending { LineOrder.isPinned(it) }.forEach { add(line(it, host)) } }
-        putJsonArray("agents") {
-            if (ws != null) ws.terms.filter { it.isAgent }.forEach { add(term(it, it.machine in unreachable)) }
-            else state.lines.filter { it.kind != LineKind.COS }.forEach { add(line(it, host)) }
-        }
-        putJsonArray("shells") { ws?.terms?.filter { !it.isAgent }?.forEach { add(term(it, it.machine in unreachable)) } }
+        putJsonArray("agents") { state.lines.filter { it.kind != LineKind.COS }.forEach { add(line(it, host)) } }
+        putJsonArray("shells") {}
         usage?.let { put("usage", it.toJson()) }
     }
 
@@ -197,7 +204,6 @@ object ShellCodec {
         device: DeviceNotify = DeviceNotify(canNotify = true, batteryUnrestricted = false),
         now: Long = 0,
     ): String = message("prefs") {
-        put("interface", ui.ui.wire)
         put("theme", ui.theme.wire)
         put("resolved", if (dark) "natt" else "dag")
         put("scale", ui.textScale)

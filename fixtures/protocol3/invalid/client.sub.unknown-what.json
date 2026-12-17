@@ -1,0 +1,11 @@
+{
+	"dir": "client",
+	"header": {
+		"t": "sub",
+		"sub": 4
+	},
+	"body": {
+		"kind": "everything"
+	},
+	"why": "unknown kind of subscription"
+}

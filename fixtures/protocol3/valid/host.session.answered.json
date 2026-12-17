@@ -1,0 +1,13 @@
+{
+	"dir": "host",
+	"opens": "shell",
+	"header": {
+		"t": "session.answered"
+	},
+	"body": {
+		"reqId": "r5",
+		"ok": true,
+		"sent": "Tillat (accept)",
+		"outcome": "sent"
+	}
+}

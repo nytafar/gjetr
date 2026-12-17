@@ -1,0 +1,143 @@
+{
+  "v": 1,
+  "t": "sub",
+  "m": {
+    "t": "sub.snap",
+    "epoch": "e1",
+    "rev": 7,
+    "body": {
+      "machines": [
+        {
+          "name": "desktop",
+          "state": "local"
+        },
+        {
+          "name": "mac",
+          "state": "unreachable",
+          "why": "cannot reach mac: ssh: connect to host mac port 22: Connection timed out"
+        },
+        {
+          "name": "studio",
+          "state": "connected"
+        }
+      ],
+      "spaces": [
+        {
+          "id": "sp-vault",
+          "name": "vault",
+          "folder": "/home/user/vault",
+          "tabs": [
+            {
+              "id": "tb-1",
+              "name": "",
+              "terminals": [
+                "t7",
+                "t9"
+              ]
+            },
+            {
+              "id": "tb-2",
+              "name": "review",
+              "terminals": [
+                "studio/t3"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sp-empty",
+          "name": "",
+          "folder": "/home/user/scratch",
+          "tabs": []
+        }
+      ],
+      "terms": [
+        {
+          "addr": "t7",
+          "machine": "desktop",
+          "name": "vault-2",
+          "title": "✳ Refactor the parser",
+          "agent": "claude-code",
+          "isAgent": true,
+          "cwd": "/home/user/vault",
+          "where": "vault / 1",
+          "spaceId": "sp-vault",
+          "tabId": "tb-1",
+          "status": {
+            "state": "blocked",
+            "kind": "permission",
+            "msg": "approve Bash: npm test"
+          },
+          "attention": "blocked",
+          "turn": 4,
+          "seenTurn": 3,
+          "pinned": true,
+          "statusAt": "2026-12-12T12:58:03.120Z",
+          "lineId": "hc:t7",
+          "session": "claude-code",
+          "size": {
+            "cols": 52,
+            "rows": 30
+          }
+        },
+        {
+          "addr": "t9",
+          "machine": "desktop",
+          "title": "user@desktop:~/vault",
+          "agent": "bash",
+          "isAgent": false,
+          "cwd": "/home/user/vault",
+          "spaceId": "sp-vault",
+          "tabId": "tb-1",
+          "attention": "idle",
+          "turn": 0,
+          "pinned": false,
+          "size": {
+            "cols": 120,
+            "rows": 40
+          }
+        },
+        {
+          "addr": "studio/t3",
+          "machine": "studio",
+          "name": "api",
+          "agent": "codex",
+          "isAgent": true,
+          "cwd": "/srv/api",
+          "where": "vault / review",
+          "parent": "studio/t1",
+          "spaceId": "sp-vault",
+          "tabId": "tb-2",
+          "status": {
+            "state": "done"
+          },
+          "attention": "done",
+          "turn": 12,
+          "seenTurn": 11,
+          "pinned": false,
+          "statusAt": "2026-12-12T12:40:00.000Z",
+          "lineId": "hc:studio/t3",
+          "size": {
+            "cols": 100,
+            "rows": 30
+          }
+        },
+        {
+          "addr": "t12",
+          "machine": "desktop",
+          "agent": "claude-code",
+          "isAgent": true,
+          "cwd": "/home/user/code/gjetr-live",
+          "status": {
+            "state": "working"
+          },
+          "attention": "working",
+          "turn": 2,
+          "pinned": false,
+          "statusAt": "2026-12-12T13:01:10.500Z",
+          "lineId": "hc:t12"
+        }
+      ]
+    }
+  }
+}

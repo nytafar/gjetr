@@ -1,6 +1,5 @@
 package no.nyta.gjetrlive.phone
 
-import no.nyta.gjetrlive.core.AgentRow
 import no.nyta.gjetrlive.core.CallPhase
 import no.nyta.gjetrlive.core.CallView
 import no.nyta.gjetrlive.core.ClientState
@@ -12,7 +11,6 @@ import no.nyta.gjetrlive.core.LineSort
 import no.nyta.gjetrlive.core.LineState
 import no.nyta.gjetrlive.core.Term
 import no.nyta.gjetrlive.core.TermAttention
-import no.nyta.gjetrlive.core.WorkspaceView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -25,19 +23,30 @@ class PhoneLogicTest {
 
     private fun term(addr: String, lineId: String?) =
         Term(addr = addr, machine = "m", isAgent = true, cwd = "/", attention = TermAttention.IDLE, turn = 0, pinned = false, lineId = lineId)
-    private fun ws(vararg t: Term) = ClientState(workspace = WorkspaceView(1, emptyList(), emptyList(), t.toList()))
+
+    private fun info(addr: String, live: Boolean, movedTo: String? = null) =
+        no.nyta.gjetrlive.core.TermInfo3(addr, live, addr, "m", attention = TermAttention.IDLE, lineId = "hc:t5", movedTo = movedTo)
 
     @Test
     fun `the middle follows its line to the terminal that carries it now`() {
         val opened = Center.Terminal("t5", "hc:t5")
         // The server is still there: stay.
-        assertNull(movedTerminal(opened, ws(term("t5", "hc:t5"))))
-        // The server is hidden and the TUI carries the line: go there.
-        assertEquals(Center.Terminal("t6", "hc:t5"), movedTerminal(opened, ws(term("t6", "hc:t5"))))
-        // Gone with no successor, no line, or not a terminal: stay.
-        assertNull(movedTerminal(opened, ws(term("t7", "hc:t7"))))
-        assertNull(movedTerminal(Center.Terminal("t5", null), ws(term("t6", "hc:t5"))))
-        assertNull(movedTerminal(Center.Cos("cos"), ws(term("t6", "hc:t5"))))
+        assertNull(movedTerminal(opened, info("t5", live = true)))
+        // The server ended and the TUI carries the line: go there.
+        assertEquals(Center.Terminal("t6", "hc:t5"), movedTerminal(opened, info("t5", live = false, movedTo = "t6")))
+        assertEquals(Center.Terminal("t6", "hc:t5"), movedTerminal(Center.Terminal("t5", null), info("t5", live = false, movedTo = "t6")))
+        // Ended with no successor, facts of another terminal, or not a terminal: stay.
+        assertNull(movedTerminal(opened, info("t5", live = false)))
+        assertNull(movedTerminal(opened, info("t9", live = false, movedTo = "t6")))
+        assertNull(movedTerminal(Center.Cos("cos"), info("t5", live = false, movedTo = "t6")))
+    }
+
+    @Test
+    fun `an hc line names its terminal, other lines do not`() {
+        assertEquals("t8v", addrOfLine("hc:t8v"))
+        assertEquals("mac/t4", addrOfLine("hc:mac/t4"))
+        assertNull(addrOfLine("cos"))
+        assertNull(addrOfLine("hc:"))
     }
 
     @Test
@@ -162,18 +171,17 @@ class PhoneLogicTest {
         assertEquals(DrawerSide.AGENTS, swipeSide(-30f))
     }
 
-    private fun row(key: String, machine: String?, cos: Boolean = false) =
-        AgentRow(key, key, null, machine, null, null, pinned = false, isCos = cos, addr = null, lineId = null, agent = null, changedAtMs = null)
-
-    @Test fun `the machine filter keeps CoS and that machine's agents`() {
-        val rows = listOf(row("cos", null, cos = true), row("a", "desktop"), row("b", "server"), row("c", null))
-        assertEquals(rows, agentsOn(rows, null))
-        assertEquals(listOf("cos", "a"), agentsOn(rows, "desktop").map { it.key })
-        assertEquals(listOf("cos"), agentsOn(rows, "mac").map { it.key })
-    }
-
     @Test fun `only a tab with more than one terminal gets a heading`() {
         assertEquals(false, tabHeading(1))
         assertEquals(true, tabHeading(2))
+    }
+
+    @Test fun `a terminal without a line takes the one term info names, for its own terminal only`() {
+        val t = Center.Terminal("t9", null)
+        val named = no.nyta.gjetrlive.core.TermInfo3("t9", true, "t9", "m", attention = TermAttention.IDLE, lineId = "hc:t8")
+        assertEquals(Center.Terminal("t9", "hc:t8"), withInfoLine(t, named))
+        assertEquals(t, withInfoLine(t, named.copy(addr = "t1")))
+        assertEquals(Center.Terminal("t9", "own"), withInfoLine(Center.Terminal("t9", "own"), named))
+        assertEquals(t, withInfoLine(t, null))
     }
 }

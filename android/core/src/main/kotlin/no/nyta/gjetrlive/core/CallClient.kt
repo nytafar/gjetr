@@ -80,8 +80,6 @@ data class ClientState(
     val lastError: ClientError? = null,
     /** What the host turned on for this link (welcome.features); empty for an older host. */
     val hostFeatures: List<String> = emptyList(),
-    /** The workspace (spec 04, 4.2) once the host has sent it; null without the `workspace` feature. */
-    val workspace: WorkspaceView? = null,
     /** The host's "Require a tap to approve" (`host.settings`); null until the host has said. */
     val requireTap: Boolean? = null,
     /** The host's "Park the call after" in seconds, 0 = never (design 06); null from a host that does not park. */
@@ -111,6 +109,11 @@ class CallClient(
     private val features: List<Feature> = emptyList(),
     /** Where `usage` goes (design 10, 1.7) when this link asks for [Feature.USAGE]. The state holds no copy of it. */
     private val usage: UsageShelf? = null,
+    /**
+     * Watches a terminal's facts (Subs3.watchTerm): an open stream the host closed or refused attaches
+     * again when the terminal is there. Null: only a new welcome attaches it again.
+     */
+    private val watchTerm: ((addr: String, onInfo: (TermInfo3) -> Unit) -> () -> Unit)? = null,
 ) {
     companion object {
         val RECONNECT_DELAYS_MS = listOf(1_000L, 2_000L, 5_000L)
@@ -142,7 +145,6 @@ class CallClient(
     private var mediaGen = 0
     /** Open requests by reqId; answered by the host message with the same reqId, failed when the link goes. */
     private val pending = HashMap<String, CompletableDeferred<HostMessage>>()
-    private val workspaceState = WorkspaceState()
     /** The terminal in the middle (`term.looking`), sent again after each welcome. */
     private var lookingAt: String? = null
 
@@ -150,6 +152,8 @@ class CallClient(
     val terms: TermStreams = TermStreams(this.scope, object : TermStreams.Port {
         override val ready: Boolean get() = this@CallClient.ready
         override val termEnabled: Boolean get() = Feature.TERM.wire in state.value.hostFeatures
+        override fun watch(addr: String, there: () -> Unit): () -> Unit =
+            watchTerm?.invoke(addr) { info -> if (info.live) there() } ?: {}
         override suspend fun send(message: ClientMessage) = this@CallClient.send(message)
         override suspend fun sendBinary(frame: ByteArray) {
             val l = link ?: return
@@ -245,7 +249,6 @@ class CallClient(
                 failPending("link-lost", "lost the host")
                 terms.linkLost()
                 sessions.linkLost()
-                workspaceState.linkLost()
                 if (state.value.call != null) startGrace()
                 scheduleRetry()
             }
@@ -398,19 +401,8 @@ class CallClient(
                 acceptAnswer(peer, call.callId, m.media)
             }
             is HostMessage.UiNavigate -> Unit // phase 3
-            is HostMessage.Workspace -> {
-                val step = workspaceState.apply(m)
-                set { copy(workspace = step.view) }
-                m.terms.forEach { terms.termLive(it.addr) }
-            }
-            is HostMessage.WorkspacePatch -> {
-                val step = workspaceState.apply(m)
-                if (step.sync) send(ClientMessage.WorkspaceSync)
-                if (step.view !== state.value.workspace) {
-                    set { copy(workspace = step.view) }
-                    m.terms?.forEach { terms.termLive(it.addr) }
-                }
-            }
+            // v1's workspace: protocol 3 carries it as a subscription the pages hold (Subs3).
+            is HostMessage.Workspace, is HostMessage.WorkspacePatch -> Unit
             is HostMessage.TermAttached, is HostMessage.TermClosed -> terms.onMessage(m)
         }
     }
@@ -633,6 +625,13 @@ class CallClient(
     val looking: StateFlow<String?> = mutableLooking.asStateFlow()
 
     /** Marks [addr] unread and/or (un)pins it (`term.mark`, answered by `ack`). Throws [RequestException]. */
+    /** A Markdown file the session's turns link to (`session.readMarkdown`; feature `session-markdown`). */
+    suspend fun readMarkdown(sessionKey: String, reference: String, timeoutMs: Long = REQUEST_TIMEOUT_MS): HostMessage.SessionMarkdown {
+        if (Feature.SESSION_MARKDOWN.wire !in state.value.hostFeatures) throw RequestException("unsupported", "This host does not support Markdown previews.")
+        return request(timeoutMs) { ClientMessage.SessionReadMarkdown(it, sessionKey, reference) } as? HostMessage.SessionMarkdown
+            ?: throw RequestException("unsupported", "This host does not support Markdown previews.")
+    }
+
     suspend fun markTerm(addr: String, unread: Boolean = false, pinned: Boolean? = null, timeoutMs: Long = REQUEST_TIMEOUT_MS) {
         request(timeoutMs) { ClientMessage.TermMark(it, addr, unread.takeIf { u -> u }, pinned) }
     }

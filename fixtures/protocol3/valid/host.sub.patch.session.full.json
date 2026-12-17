@@ -1,0 +1,29 @@
+{
+	"dir": "host",
+	"opens": "pages",
+	"what": {
+		"kind": "session",
+		"addr": "t7"
+	},
+	"header": {
+		"t": "sub.patch",
+		"sub": 2,
+		"epoch": "s-1c9e",
+		"rev": 43
+	},
+	"body": {
+		"turns": [
+			{
+				"full": {
+					"id": "u-3",
+					"n": 3,
+					"live": true,
+					"prompt": "Thanks.",
+					"headings": [],
+					"entries": []
+				}
+			}
+		],
+		"earlier": "unknown"
+	}
+}

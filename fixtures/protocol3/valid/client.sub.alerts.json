@@ -1,0 +1,11 @@
+{
+	"dir": "client",
+	"opens": "shell",
+	"header": {
+		"t": "sub",
+		"sub": 1
+	},
+	"body": {
+		"kind": "alerts"
+	}
+}

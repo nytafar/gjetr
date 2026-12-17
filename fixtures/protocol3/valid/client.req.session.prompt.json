@@ -1,0 +1,15 @@
+{
+	"dir": "client",
+	"opens": "pages",
+	"header": {
+		"t": "req",
+		"rid": "p1-7"
+	},
+	"body": {
+		"t": "session.prompt",
+		"sessionKey": "claude:s",
+		"promptId": "p-1",
+		"text": "Fix the failing test",
+		"when": "now"
+	}
+}

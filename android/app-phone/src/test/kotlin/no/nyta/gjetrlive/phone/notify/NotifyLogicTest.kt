@@ -1,5 +1,7 @@
 package no.nyta.gjetrlive.phone.notify
 
+import no.nyta.gjetrlive.core.AlertMachine
+import no.nyta.gjetrlive.core.AlertSummary
 import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.Machine
 import no.nyta.gjetrlive.core.MachineState
@@ -13,7 +15,6 @@ import no.nyta.gjetrlive.core.TermAttention.IDLE
 import no.nyta.gjetrlive.core.TermAttention.WORKING
 import no.nyta.gjetrlive.core.TermRequest
 import no.nyta.gjetrlive.core.TermStatus
-import no.nyta.gjetrlive.core.WorkspaceView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -39,66 +40,6 @@ class NotifyLogicTest {
     private val question = TermRequest("r2", RequestKind.QUESTION, "Which period should I reconcile?", decidable = false)
     private val claude = TermRequest("r3", RequestKind.PERMISSION, "Bash: adb install -r app.apk", decidable = false)
     private val error = TermStatus("error", msg = "API error 529: overloaded")
-
-    private fun snap(vararg terms: Term, machines: List<Machine> = emptyList()) = AlertRules.Snapshot(terms.toList(), machines)
-
-    // ---------- rules ----------
-
-    @Test
-    fun `the first workspace is a baseline`() {
-        assertEquals(emptyList<Alert>(), AlertRules.changes(null, snap(t("a", BLOCKED))))
-    }
-
-    @Test
-    fun `blocked notifies once, as a permission, a question or an error`() {
-        val p = t("a", BLOCKED, command)
-        assertEquals(listOf(Alert.Agent(p, AlertKind.PERMISSION)), AlertRules.changes(snap(t("a", WORKING)), snap(p)))
-        assertEquals(emptyList<Alert>(), AlertRules.changes(snap(p), snap(p)))
-        val q = t("a", BLOCKED, question)
-        assertEquals(listOf(Alert.Agent(q, AlertKind.QUESTION)), AlertRules.changes(snap(t("a", WORKING)), snap(q)))
-        val e = t("a", BLOCKED, status = error)
-        assertEquals(listOf(Alert.Agent(e, AlertKind.ERROR)), AlertRules.changes(snap(t("a", WORKING)), snap(e)))
-    }
-
-    @Test
-    fun `a new request, or a block that becomes an error, replaces the notification`() {
-        val q = t("a", BLOCKED, question)
-        assertEquals(listOf(Alert.Agent(q, AlertKind.QUESTION)), AlertRules.changes(snap(t("a", BLOCKED, command)), snap(q)))
-        val e = t("a", BLOCKED, status = error)
-        assertEquals(listOf(Alert.Agent(e, AlertKind.ERROR)), AlertRules.changes(snap(t("a", BLOCKED)), snap(e)))
-    }
-
-    @Test
-    fun `done notifies after a turn, not after mark unread, and leaving done takes it out`() {
-        val d = t("a", DONE)
-        assertEquals(listOf(Alert.Done(d)), AlertRules.changes(snap(t("a", WORKING)), snap(d)))
-        assertEquals(listOf(Alert.Clear("a"), Alert.Done(d)), AlertRules.changes(snap(t("a", BLOCKED)), snap(d)))
-        assertEquals(emptyList<Alert>(), AlertRules.changes(snap(t("a", IDLE)), snap(d)))
-        assertEquals(listOf(Alert.ClearDone("a")), AlertRules.changes(snap(d), snap(t("a", IDLE))))
-        assertEquals(listOf(Alert.ClearDone("a")), AlertRules.changes(snap(d), snap(t("a", WORKING))))
-    }
-
-    @Test
-    fun `leaving blocked or going away clears`() {
-        assertEquals(listOf(Alert.Clear("a")), AlertRules.changes(snap(t("a", BLOCKED)), snap(t("a", WORKING))))
-        assertEquals(listOf(Alert.Clear("a")), AlertRules.changes(snap(t("a", BLOCKED)), snap()))
-        assertEquals(listOf(Alert.ClearDone("a")), AlertRules.changes(snap(t("a", DONE)), snap()))
-    }
-
-    @Test
-    fun `shells never notify`() {
-        assertEquals(emptyList<Alert>(), AlertRules.changes(snap(t("s", WORKING, agent = false)), snap(t("s", BLOCKED, agent = false))))
-    }
-
-    @Test
-    fun `a machine notifies when it becomes unreachable, and goes when it is back`() {
-        val up = Machine("vps", MachineState.CONNECTED)
-        val down = Machine("vps", MachineState.UNREACHABLE, "ssh: timeout")
-        assertEquals(listOf(Alert.MachineDown(down)), AlertRules.changes(snap(machines = listOf(up)), snap(machines = listOf(down))))
-        assertEquals(listOf(Alert.MachineBack("vps")), AlertRules.changes(snap(machines = listOf(down)), snap(machines = listOf(up))))
-        // A machine that appears unreachable was never reachable here: not news.
-        assertEquals(emptyList<Alert>(), AlertRules.changes(snap(), snap(machines = listOf(down))))
-    }
 
     // ---------- gate ----------
 
@@ -225,15 +166,12 @@ class NotifyLogicTest {
 
     // ---------- the permanent notification ----------
 
-    private val machines = listOf(Machine("xl", MachineState.LOCAL), Machine("mac", MachineState.CONNECTED), Machine("vps", MachineState.UNREACHABLE))
-    private fun ws(vararg terms: Term) = WorkspaceView(1, machines, spaces, terms.toList())
-    private val busy = ws(
-        t("a", BLOCKED), t("b", BLOCKED), t("c", BLOCKED), t("d", BLOCKED, status = error),
-        t("e", DONE), t("f", DONE), t("g", WORKING), t("s", BLOCKED, agent = false),
-    )
+    private val machines = listOf(AlertMachine("xl", "local"), AlertMachine("mac", "connected"), AlertMachine("vps", "unreachable"))
+    private fun sum(needs: Int = 0, done: Int = 0, working: Int = 0) = AlertSummary(needs, done, working, machines)
+    private val busy = sum(4, 2, 1)
     private fun status(
         link: LinkState = LinkState.UP,
-        workspace: WorkspaceView? = busy,
+        workspace: AlertSummary? = busy,
         bell: Boolean = true,
         muteUntil: Long? = null,
         onCall: Boolean = false,
@@ -255,11 +193,11 @@ class NotifyLogicTest {
 
     @Test
     fun `nothing waits`() {
-        val s = status(workspace = ws(t("g", WORKING), t("h", WORKING), t("i", IDLE)))
+        val s = status(workspace = sum(working = 2))
         assertEquals("Connected", s.header)
         assertEquals("All quiet · 2 working", s.title)
-        assertEquals("All quiet", status(workspace = ws()).title)
-        assertEquals("1 needs you", status(workspace = ws(t("a", BLOCKED))).title)
+        assertEquals("All quiet", status(workspace = sum()).title)
+        assertEquals("1 needs you", status(workspace = sum(needs = 1)).title)
         assertEquals("xl connected", status(workspace = null).text)
     }
 
@@ -303,8 +241,8 @@ class NotifyLogicTest {
 
     @Test
     fun `many machines are counted`() {
-        val many = (1..5).map { Machine("m$it", MachineState.CONNECTED) }
-        assertEquals("5 machines connected", StatusModel.machines(WorkspaceView(1, many, emptyList(), emptyList()), "xl"))
+        val many = (1..5).map { AlertMachine("m$it", "connected") }
+        assertEquals("5 machines connected", StatusModel.machines(AlertSummary(0, 0, 0, many), "xl"))
     }
 
     // ---------- prefs ----------

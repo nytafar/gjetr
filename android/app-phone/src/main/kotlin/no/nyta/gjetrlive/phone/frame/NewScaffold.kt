@@ -44,7 +44,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import no.nyta.gjetrlive.core.AgentList
 import no.nyta.gjetrlive.core.CallClient
 import no.nyta.gjetrlive.core.CallPhase
 import no.nyta.gjetrlive.core.ClientState
@@ -64,10 +63,9 @@ import no.nyta.gjetrlive.phone.CosTab
 import no.nyta.gjetrlive.phone.cosTab
 import no.nyta.gjetrlive.phone.Dialer
 import no.nyta.gjetrlive.phone.DrawerSide
-import no.nyta.gjetrlive.phone.FocusReporter
+import no.nyta.gjetrlive.core.Focus
+import no.nyta.gjetrlive.core.FocusView
 import no.nyta.gjetrlive.phone.HandleUiRequests
-import no.nyta.gjetrlive.phone.NewAgentAsk
-import no.nyta.gjetrlive.phone.NewAgentDialog
 import no.nyta.gjetrlive.phone.R
 import no.nyta.gjetrlive.phone.UiRequest
 import no.nyta.gjetrlive.phone.agentTab
@@ -75,6 +73,8 @@ import no.nyta.gjetrlive.phone.assistTarget
 import no.nyta.gjetrlive.phone.backStep
 import no.nyta.gjetrlive.phone.edgeSwipes
 import no.nyta.gjetrlive.phone.focusedLine
+import no.nyta.gjetrlive.phone.withInfoLine
+import no.nyta.gjetrlive.phone.rememberTermInfo
 import no.nyta.gjetrlive.phone.movedTerminal
 import no.nyta.gjetrlive.phone.graph
 import no.nyta.gjetrlive.phone.linkLabel
@@ -129,7 +129,11 @@ fun NewScaffold(
     val nav = rememberMainNav(home) { panels.close() }
     val center = nav.center
     // A Codex Gjetr started moves from its server terminal to its TUI at the first turn: follow it.
-    val moved = movedTerminal(center, state)
+    val centerInfo = rememberTermInfo((center as? Center.Terminal)?.addr)
+    val moved = movedTerminal(center, centerInfo)
+    // A terminal opened from a panel row or by address has no line until term.info names it (a managed
+    // Codex TUI's line is its server's, not hc:<its addr>): the strip, the bar and focus use the named one.
+    val lined = withInfoLine(center, centerInfo)
     LaunchedEffect(moved) { moved?.let(nav::replace) }
     LaunchedEffect(drawerAsk) {
         val side = drawerAsk ?: return@LaunchedEffect
@@ -141,9 +145,9 @@ fun NewScaffold(
 
     val sessionFeature = Feature.SESSION.wire in state.hostFeatures
     val addr = (center as? Center.Terminal)?.addr
-    val term = addr?.let { state.workspace?.term(it) }
+    val term = centerInfo
     val defaultTab = ui.defaultTab(term?.session)
-    val centerTab = addr?.let { agentTab(term, graph.tabs.tab(it), sessionFeature, defaultTab) }
+    val centerTab = addr?.let { agentTab(term?.session, graph.tabs.tab(it), sessionFeature, defaultTab) }
     // CoS opens on the shared native view (its own Codex thread), as an agent does. CoS has no terminal (its
     // Codex runs on the host's App Server, not in hc), so until the voice strip's conversation view comes, the
     // top bar's one view icon leads to the old Messages list instead: a temporary entry, not a second toggle.
@@ -162,41 +166,20 @@ fun NewScaffold(
     }
     // Declared after the panels' handler, so it wins only while both are out.
     BackHandler(enabled = back != null && panels.open == null) { back?.let(::goBack) }
-    FocusReporter(client, center, centerTab, panels.open == DrawerSide.WORKSPACE, panels.open == DrawerSide.AGENTS)
+    // A panel page with a sheet open (its menu, New agent) says so as `depth`; Back closes the sheet first.
+    val depths = remember { mutableStateMapOf<DrawerSide, Int>() }
+    val backs = remember { mutableStateMapOf<DrawerSide, Int>() }
+    val sheetSide = depths.entries.firstOrNull { it.value > 0 }?.key
+    BackHandler(enabled = sheetSide != null) { sheetSide?.let { backs[it] = (backs[it] ?: 0) + 1 } }
+    FocusReporter(client, lined, centerTab, panels.open == DrawerSide.WORKSPACE, panels.open == DrawerSide.AGENTS)
 
-    var newAgent by remember { mutableStateOf<NewAgentAsk?>(null) }
-    var actionsFor by remember { mutableStateOf<String?>(null) }
-    newAgent?.let { ask ->
-        val preferred by graph.settings.machine.collectAsState()
-        NewAgentDialog(
-            client, state.workspace, ask.space, preferred,
-            onStarted = { started ->
-                newAgent = null
-                nav.show(Center.Terminal(started.addr, started.lineId))
-            },
-            onDismiss = { newAgent = null },
-        )
-    }
     fun dialLine(lineId: String?) {
         lineId?.let { id -> state.lines.firstOrNull { it.id == id } }?.let(dialer.dial)
     }
-    actionsFor?.let { key ->
-        val row = rowOf(key, state)
-        if (row == null) {
-            actionsFor = null
-        } else {
-            AgentActions(
-                client, state, row,
-                onOpen = { ShellCodec.center(key, state)?.let { nav.show(it) } },
-                onDial = { dialLine(row.lineId) },
-                onDismiss = { actionsFor = null },
-            )
-        }
-    }
 
-    val rows = AgentList.rows(state)
-    val focused = focusedLine(center, state)
-    val bar = barOf(state, center, term, centerTab, sessionFeature, waitCounts(rows), cosShown)
+    val summary by graph.alerter.summary.collectAsState()
+    val focused = focusedLine(lined, state)
+    val bar = barOf(state, lined, term, centerTab, sessionFeature, WaitCounts(summary?.needs ?: 0, summary?.done ?: 0), cosShown)
     val call = state.call
     val connectedAt by graph.connectedAt.collectAsState()
     val elapsed = rememberElapsed(connectedAt)
@@ -236,12 +219,10 @@ fun NewScaffold(
     val zones = remember { mutableStateMapOf<DrawerSide, List<ZoneRect>>() }
     fun onShell(side: DrawerSide, m: ShellMessage) {
         when (m) {
-            ShellMessage.Ready -> Unit
+            ShellMessage.Ready, ShellMessage.Resync -> Unit
             // Picked from a docked panel, the middle does not count as picked from a panel Back would reopen.
             is ShellMessage.Open -> ShellCodec.center(m.key, state)?.let { nav.show(it, side.takeIf { s -> s in overlaid }) }
-            is ShellMessage.Menu -> actionsFor = m.key
             is ShellMessage.Call -> dialLine(m.lineId)
-            is ShellMessage.NewAgent -> newAgent = NewAgentAsk(m.space?.let { id -> state.workspace?.spaces?.firstOrNull { it.id == id } })
             is ShellMessage.Set -> graph.settings.applyShellSet(m.name, m.value)
             is ShellMessage.Go -> {
                 panels.close()
@@ -265,7 +246,7 @@ fun NewScaffold(
                     VoiceAct.HANG_UP -> scope.launch { client.hangUp("user") }
                 }
             }
-            is ShellMessage.Depth -> Unit // only the settings page has pages of its own
+            is ShellMessage.Depth -> depths[side] = m.depth
         }
     }
     fun panelMessage(side: DrawerSide): String = ShellCodec.panel(pinOffer(layout, side)?.wire, rowVoice.takeIf { side == DrawerSide.AGENTS })
@@ -276,10 +257,10 @@ fun NewScaffold(
 
     // One page per panel, moved between docked and overlaid as the layout says.
     val workspacePage = rememberPanelPage {
-        ShellPage("workspace", feed.world, feed.prefs, gj.surface, { onShell(DrawerSide.WORKSPACE, it) }, offscreen = true, panel = panelMessage(DrawerSide.WORKSPACE))
+        ShellPage("workspace", feed.world, feed.prefs, gj.surface, { onShell(DrawerSide.WORKSPACE, it) }, offscreen = true, panel = panelMessage(DrawerSide.WORKSPACE), back = backs[DrawerSide.WORKSPACE] ?: 0)
     }
     val agentsPage = rememberPanelPage {
-        ShellPage("agents", feed.world, feed.prefs, gj.surface, { onShell(DrawerSide.AGENTS, it) }, offscreen = true, panel = panelMessage(DrawerSide.AGENTS))
+        ShellPage("agents", feed.world, feed.prefs, gj.surface, { onShell(DrawerSide.AGENTS, it) }, offscreen = true, panel = panelMessage(DrawerSide.AGENTS), back = backs[DrawerSide.AGENTS] ?: 0)
     }
     val page = { side: DrawerSide -> if (side == DrawerSide.WORKSPACE) workspacePage else agentsPage }
     // The middle keeps clear of the system bars, but not on a side a docked panel already covers.
@@ -350,7 +331,7 @@ fun NewScaffold(
 private fun barOf(
     state: ClientState,
     center: Center?,
-    term: no.nyta.gjetrlive.core.Term?,
+    term: no.nyta.gjetrlive.core.TermInfo3?,
     tab: AgentTab?,
     sessionFeature: Boolean,
     counts: WaitCounts,
@@ -361,7 +342,7 @@ private fun barOf(
     val line = focusedLine(center, state)
     return when {
         term != null -> BarUi(
-            title = AgentList.displayName(term),
+            title = term.name,
             sub = listOfNotNull(link, term.machine, term.where ?: term.cwd).filter { it.isNotBlank() }.joinToString(" · "),
             agent = term.agent,
             look = rowLook(term),
@@ -390,4 +371,21 @@ private fun barOf(
             nativeShowing = null,
         )
     }
+}
+
+/**
+ * `ui.focus` (spec 04, 4.7; spec 05, 7): what is in the middle. CallClient bumps the rev on each change and
+ * sends after 300 ms of quiet.
+ */
+@Composable
+private fun FocusReporter(client: CallClient, center: Center?, tab: AgentTab?, leftOpen: Boolean, rightOpen: Boolean) {
+    val focus = when {
+        leftOpen -> Focus(FocusView.WORKSPACE)
+        rightOpen -> Focus(FocusView.AGENTS)
+        center is Center.Cos -> Focus(FocusView.COS, lineId = center.lineId)
+        center is Center.Terminal && tab == AgentTab.SESSION -> Focus(FocusView.SESSION, addr = center.addr, lineId = center.lineId)
+        center is Center.Terminal -> Focus(FocusView.TERMINAL, addr = center.addr, lineId = center.lineId)
+        else -> null
+    }
+    LaunchedEffect(client, focus) { client.setFocus(focus) }
 }

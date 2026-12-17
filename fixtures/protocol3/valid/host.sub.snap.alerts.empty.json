@@ -1,0 +1,27 @@
+{
+	"dir": "host",
+	"opens": "shell",
+	"what": {
+		"kind": "alerts"
+	},
+	"header": {
+		"t": "sub.snap",
+		"sub": 1,
+		"epoch": "h7-alerts",
+		"rev": 14
+	},
+	"body": {
+		"alerts": [],
+		"summary": {
+			"needs": 0,
+			"done": 0,
+			"working": 0,
+			"machines": [
+				{
+					"name": "box",
+					"state": "local"
+				}
+			]
+		}
+	}
+}
