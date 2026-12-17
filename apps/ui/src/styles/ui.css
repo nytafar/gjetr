@@ -2294,6 +2294,13 @@ html:has(.gj-page) {
 	margin: 0;
 }
 
+/* Options too long for one row (the UI fonts, each named in its own font): two to a row. */
+.gj-seg[data-wrap] {
+	grid-auto-flow: row;
+	grid-template-columns: 1fr 1fr;
+	row-gap: 3px;
+}
+
 .gj-seg[data-inline] > button {
 	height: 34px;
 	padding: 0 var(--gj-space-4);

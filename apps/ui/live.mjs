@@ -314,6 +314,8 @@ try {
 			},
 			async shot(name) {
 				await sleep(200);
+				// The fonts load from the bundle; font-display: block draws no text until they have.
+				await browser.evaluate('document.fonts.ready.then(() => true)');
 				const { data } = await browser.page('Page.captureScreenshot', { format: 'png' });
 				await writeFile(join(shots, `${name}.png`), Buffer.from(data, 'base64'));
 			},

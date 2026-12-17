@@ -392,7 +392,7 @@ function mainSections() {
 				return [c.id, f ? `<span style="font-family:'${esc(f.family)}'">${esc(c.name)}</span>` : esc(c.name)];
 			}),
 			pick(name, FONT_DEFAULTS[role]),
-		);
+		).replace('class="gj-seg"', FONT_CHOICES[role].length > 3 ? 'class="gj-seg" data-wrap' : 'class="gj-seg"');
 	const SHAPE = { square: 'Square', soft: 'Soft', round: 'Round' };
 	return [
 		tier(

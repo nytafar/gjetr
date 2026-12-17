@@ -210,6 +210,8 @@ try {
 			await metrics(Math.max(H, height), opts.width);
 			await sleep(150);
 		}
+		// The fonts load from the bundle; font-display: block draws no text until they have.
+		await evaluate('document.fonts.ready.then(() => true)');
 		const { data } = await page('Page.captureScreenshot', { format: 'png' });
 		await writeFile(join(shots, `${name}.png`), Buffer.from(data, 'base64'));
 		const errors = events
