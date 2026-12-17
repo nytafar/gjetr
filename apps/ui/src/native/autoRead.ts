@@ -61,3 +61,37 @@ export function watchAutoRead(o: {
 		}, 400);
 	});
 }
+
+/** What reads another agent's answer: the plugin's `ReadAloud`, as much as is used here. */
+export interface OthersReader {
+	toggle(source: { key: string; markdown(): string; elements(): HTMLElement[] }): void;
+	readonly reading: boolean;
+	onChange(listener: () => void): () => void;
+}
+
+/**
+ * Other agents' answers read aloud when every agent is (`all`): each fetched from the host as its turn ends, and
+ * read one after another, after what is being read now, with the agent's name first.
+ */
+export function readOthers(o: { mode: () => AutoRead; answer: (addr: string) => Promise<string | null>; reader: OthersReader }): (addr: string, name: string) => void {
+	const queue: Array<{ key: string; text: string }> = [];
+	let n = 0;
+	const next = () => {
+		if (o.reader.reading) return;
+		const item = queue.shift();
+		if (item) o.reader.toggle({ key: item.key, markdown: () => item.text, elements: () => [] });
+	};
+	o.reader.onChange(next);
+	return (addr, name) => {
+		if (o.mode() !== 'all') return;
+		const key = `answer:${addr}:${++n}`;
+		o.answer(addr).then(
+			(md) => {
+				if (!md || o.mode() !== 'all') return;
+				queue.push({ key, text: `${name}:\n\n${md}` });
+				next();
+			},
+			() => undefined,
+		);
+	};
+}

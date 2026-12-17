@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACTIVE_TTS_KEY, autoRead, rememberSpeakers, TTS_PROFILES_KEY, watchAutoRead } from './autoRead';
+import { ACTIVE_TTS_KEY, autoRead, readOthers, rememberSpeakers, TTS_PROFILES_KEY, watchAutoRead } from './autoRead';
 
 const store = (init: Record<string, string> = {}) => {
 	const m = new Map(Object.entries(init));
@@ -48,5 +48,35 @@ describe('reading answers aloud by themselves', () => {
 		set('working');
 		set('idle');
 		expect(pressed).toEqual(['b']);
+	});
+});
+
+describe("other agents' answers, when every agent is read", () => {
+	it('reads each with its name, one after another, and nothing unless all is chosen', async () => {
+		const read: string[] = [];
+		const listeners = new Set<() => void>();
+		const reader = {
+			reading: false,
+			toggle(src: { markdown(): string }) {
+				read.push(src.markdown());
+				this.reading = true;
+			},
+			onChange: (l: () => void) => (listeners.add(l), () => listeners.delete(l)),
+		};
+		let mode: 'off' | 'open' | 'all' = 'all';
+		const done = readOthers({ mode: () => mode, answer: async (addr) => (addr === 't9' ? null : `answer of ${addr}`), reader });
+		done('t1', 'alpha');
+		done('t2', 'beta');
+		done('t9', 'empty');
+		await new Promise((r) => setTimeout(r, 0));
+		expect(read).toEqual(['alpha:\n\nanswer of t1']);
+		reader.reading = false;
+		for (const l of listeners) l();
+		expect(read).toEqual(['alpha:\n\nanswer of t1', 'beta:\n\nanswer of t2']);
+		mode = 'open';
+		reader.reading = false;
+		done('t3', 'gamma');
+		await new Promise((r) => setTimeout(r, 0));
+		expect(read).toHaveLength(2);
 	});
 });

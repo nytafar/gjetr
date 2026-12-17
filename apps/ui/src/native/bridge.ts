@@ -30,6 +30,8 @@ export type AppMessage =
 	/** The terminal as the workspace has it: attention null while it is not in the workspace. link: the host link is up. */
 	| { v: 1; t: 'term'; attention: Attention | null; link: boolean; name?: string }
 	| { v: 1; t: 'markdown.closed' }
+	/** Another agent's turn just ended: read aloud when every agent is (design 12). */
+	| { v: 1; t: 'finished'; addr: string; name: string }
 	/** Protocol 3: the session subscription's messages, as the host sent them (hostSession3.ts reads them). */
 	| { v: 1; t: 'sub'; m: SubMessage }
 	/** `body`: protocol 3's answer to a `req`, as the host sent it. */
@@ -91,7 +93,7 @@ export class BridgeError extends Error {
 }
 
 const TIMEOUT_MS = 20_000;
-const KNOWN_APP = new Set(['state', 'term', 'reply', 'markdown.closed', 'sub']);
+const KNOWN_APP = new Set(['state', 'term', 'reply', 'markdown.closed', 'sub', 'finished']);
 
 /** Reads one message from the app; null for anything that is not a v1 message this page knows. */
 export function parseAppMessage(data: unknown): AppMessage | null {

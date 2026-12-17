@@ -217,3 +217,9 @@ export async function loadHostSpeech(request: VoiceRequester): Promise<HostSpeec
 		throw error;
 	}
 }
+
+/** An agent's last answer as Markdown, from the host (`voice.answer`); null when it has none. */
+export async function hostAnswer(request: VoiceRequester, addr: string): Promise<string | null> {
+	const md = bodyOf(await request(req({ t: 'voice.answer', addr }))).markdown;
+	return typeof md === 'string' && md ? md : null;
+}

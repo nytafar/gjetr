@@ -24,6 +24,8 @@ export interface DictationDeps {
 	now?: () => number;
 	/** Claude Code's dictation unless a test gives another. */
 	backend?: VoiceBackend;
+	/** An agent's last answer as Markdown (`voice.answer`); none when left out. */
+	answer?: (addr: string) => Promise<string | null>;
 	/** The speech services and keys set up here (`voice.config`); none when left out. */
 	speech?: () => SpeechConfig;
 	/** Why this host cannot dictate (Claude Code's check unless a test gives another). */
@@ -121,6 +123,13 @@ export function hostDictation(deps: DictationDeps): Dictations {
 
 	return {
 		async answer(owner, req) {
+			if (req.t === 'voice.answer') {
+				try {
+					return { body: { markdown: ((await deps.answer?.(req.addr)) ?? null)?.slice(0, 60_000) ?? null } };
+				} catch (e) {
+					return { code: 'voice-failed', body: { message: e instanceof Error ? e.message : String(e), retryable: true } };
+				}
+			}
 			if (req.t === 'voice.config') {
 				try {
 					return { body: deps.speech?.() ?? { speech: null, secrets: {} } };

@@ -19,8 +19,8 @@ import type { PromptBoxStyle } from '@plugin/native/composerLook';
 import { transcript } from './fixture';
 import { BridgeClient, type BridgePort } from './bridge';
 import { DraftKeeper } from './draft';
-import { hostVoiceService, loadHostSpeech, type HostSpeech } from './hostVoice';
-import { autoRead, rememberSpeakers, watchAutoRead } from './autoRead';
+import { hostAnswer, hostVoiceService, loadHostSpeech, type HostSpeech } from './hostVoice';
+import { autoRead, readOthers, rememberSpeakers, watchAutoRead } from './autoRead';
 import { provideReadAloud, ReadAloud } from '@plugin/readAloud/controller';
 import { HostQueue, LiveSenders, LiveSession, liveModels, SessionRequests } from './live';
 import { renderMarkdownFragment } from './obsidian-shim';
@@ -132,8 +132,10 @@ async function startFixture(): Promise<void> {
 async function startLive(port: BridgePort): Promise<void> {
 	const model = new LiveSession({ claude: format!, codex: CODEX_VOCABULARY });
 	let restorePosition: (() => void) | undefined;
+	let othersDone: ((addr: string, name: string) => void) | undefined;
 	const bridge = new BridgeClient(port, (m) => {
-		if (m.t === 'markdown.closed') {
+		if (m.t === 'finished') othersDone?.(m.addr, m.name);
+		else if (m.t === 'markdown.closed') {
 			restorePosition?.();
 			restorePosition = undefined;
 		} else model.receive(m);
@@ -172,6 +174,7 @@ async function startLive(port: BridgePort): Promise<void> {
 	const request = (body: Parameters<typeof bridge.request>[0], timeoutMs?: number) => bridge.request(body, timeoutMs);
 	const voice = hostVoiceService({ store: app, request, connected: () => model.connected, speech: () => speech });
 	const reader = new ReadAloud(voice, { notify: phone.notify });
+	othersDone = readOthers({ mode: () => autoRead(localStorage), answer: (addr) => hostAnswer(request, addr), reader });
 	const loadSpeech = () =>
 		loadHostSpeech(request).then(
 			(s) => {

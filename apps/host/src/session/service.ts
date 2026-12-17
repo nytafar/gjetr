@@ -216,6 +216,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		read(addr: string): Turn | null;
 		/** The first line of the last answer in the terminal's session, once its source has loaded (as `pending`). */
 		answerLine(addr: string): Promise<string | null>;
+		/** The last answer in the terminal's session as Markdown (its final text), for reading aloud (design 12). */
+		answerText(addr: string): Promise<string | null>;
 	};
 	/** For tests and the CoS hc guard: is this terminal waiting on an answer now? */
 	blocked(addr: string): boolean;
@@ -1194,6 +1196,17 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		}
 	}
 
+	async function engineAnswerText(addr: string): Promise<string | null> {
+		const s = borrow(addr);
+		if (!s) return null;
+		try {
+			await ready(s);
+			return answerTextOf(projected(s).at(-1));
+		} finally {
+			giveBack(s);
+		}
+	}
+
 	async function engineAnswerLine(addr: string): Promise<string | null> {
 		const s = borrow(addr);
 		if (!s) return null;
@@ -1360,6 +1373,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		engine: {
 			pending: enginePending,
 			answerLine: engineAnswerLine,
+			answerText: engineAnswerText,
 			waiting: engineWaiting,
 			read(addr) {
 				const s = borrow(addr);
@@ -1391,6 +1405,13 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			},
 		},
 	};
+}
+
+/** A turn's answer as Markdown: its last final text, or its last text. */
+export function answerTextOf(t: Turn | undefined): string | null {
+	const texts = (t?.items ?? []).filter((i): i is Extract<Item, { t: 'text' }> => i.t === 'text');
+	const answer = [...texts].reverse().find((x) => x.phase === 'final') ?? texts.at(-1);
+	return answer?.md.trim() || null;
 }
 
 /** A turn's answer in one line, for a notification: the last final text (or the last text), its words without Markdown. */

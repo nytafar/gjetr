@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { VoiceError, type BackendTake, type TakeContext, type VoiceBackend, type DictationHost } from '@gjetr-live/plugin/voice';
 import { dictationFolder, hostDictation, pcmSamples } from '../src/voice/dictation.ts';
+import { answerTextOf } from '../src/session/service.ts';
 
 /** A backend that records what it is fed, and answers a finish with what it was told. */
 function fakeBackend(finish: () => Promise<string> = async () => 'hello') {
@@ -101,5 +102,18 @@ describe('host dictation', () => {
 		expect(dictationFolder([t('t1', '/a', 5), reported])).toBe('/f');
 		expect(dictationFolder([t('t1', '/a', 5), t('t2', '/b', 9), t('t3', '/c', 20, ['bash']), t('t4', '/d', 30, ['claude'], 'finished'), t('mac/t5', '/e', 40)])).toBe('/b');
 		expect(dictationFolder([])).toBe('');
+	});
+
+	it("gives an agent's last answer as Markdown, and the setup with its keys", async () => {
+		const d = hostDictation({ host: () => host, backend: fakeBackend().backend, answer: async (a) => (a === 't1' ? '# Done\n\nAll **good**.' : null), speech: () => ({ speech: { profiles: [] }, secrets: { opper: 'k' } }) });
+		expect(await d.answer({}, { t: 'voice.answer', addr: 't1' })).toEqual({ body: { markdown: '# Done\n\nAll **good**.' } });
+		expect(await d.answer({}, { t: 'voice.answer', addr: 't2' })).toEqual({ body: { markdown: null } });
+		expect(await d.answer({}, { t: 'voice.config' })).toEqual({ body: { speech: { profiles: [] }, secrets: { opper: 'k' } } });
+		const items = [
+			{ t: 'text', phase: 'commentary', md: 'Looking.' },
+			{ t: 'text', phase: 'final', md: ' The answer. ' },
+		];
+		expect(answerTextOf({ items } as never)).toBe('The answer.');
+		expect(answerTextOf(undefined)).toBeNull();
 	});
 });

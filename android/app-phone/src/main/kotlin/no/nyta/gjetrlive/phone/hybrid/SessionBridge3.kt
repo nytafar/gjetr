@@ -26,13 +26,15 @@ import no.nyta.gjetrlive.core.Subs3
 class SessionBridge3(
     private val scope: CoroutineScope,
     private val subs: Subs3,
-    addr: String,
+    private val addr: String,
     private val term: Flow<TermFacts>,
     private val onTerminal: () -> Unit,
     private val onMarkdown: (PageMessage.Markdown) -> Unit = {},
     /** Where a prompt's text goes instead of the session (CoS: its line's queue); null for the session. */
     private val sendPrompt: (suspend (String) -> Unit)? = null,
     private val post: (String) -> Unit,
+    /** Agents' turns that just ended (address, name): the page reads them aloud when told to (design 12). */
+    private val finished: Flow<Pair<String, String>>? = null,
 ) {
     companion object {
         fun what(addr: String): String = buildJsonObject {
@@ -91,6 +93,15 @@ class SessionBridge3(
     private val jobs = mutableListOf<Job>()
 
     fun start() {
+        finished?.let { flow ->
+            jobs += scope.launch {
+                flow.collect { (a, name) ->
+                    // This page's own agent reads its answer from its own turns (the play button).
+                    val own = a == addr || (lastTerm?.name != null && lastTerm?.name == name)
+                    if (ready && !own) post("""{"v":$BRIDGE_VERSION,"t":"finished","addr":${JsonPrimitive(a)},"name":${JsonPrimitive(name)}}""")
+                }
+            }
+        }
         jobs += scope.launch {
             term.distinctUntilChanged().collect {
                 lastTerm = it

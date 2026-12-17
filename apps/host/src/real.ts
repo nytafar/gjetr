@@ -137,6 +137,8 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 			// Claude dictates in a folder it trusts already: where a Claude agent runs now, the newest first.
 			host: () => ({ id: hostName(), cwd: dictationFolder(h.state.terminals()), request: (method, params) => h.hc.request(method, (params ?? {}) as Record<string, unknown>) }),
 			speech: () => speechConfig(configDir()),
+			// The session service is made below; asked only once a link is up.
+			answer: async (addr) => (session ? session.engine.answerText(addr) : null),
 			log,
 		});
 		const connectCodex = (sock: string) =>
