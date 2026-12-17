@@ -65,10 +65,6 @@ Live's native view *is* that plugin's code (see below), so an agent's session lo
   <img src="images/cos-native.webp" width="32%" alt="The Chief of Staff's own Codex thread in the native view: an answer in Norwegian with bold lead-ins, inline code for a folder, a setting and config files, and links to the documentation it used.">
 </p>
 
-**On the desktop.** `gjetr-live local` puts the same call on your machine's microphone and speaker with
-a toggle or push-to-talk key, with echo cancellation so laptop speakers work. In herdr's desktop app,
-the palette entry **Gjetr Live** calls the CoS or the focused terminal.
-
 ## How it's opinionated
 
 - **No API key.** The voice is GPT-Live through `codex app-server`, on the ChatGPT login Codex already
@@ -128,8 +124,7 @@ You need Node 24 or newer, the [Codex CLI](https://github.com/openai/codex) sign
 ```sh
 git clone --recurse-submodules https://github.com/nytafar/gjetr-live && cd gjetr-live
 npm ci
-./scripts/install-linux.sh                  # ~/.local/bin/gjetr-live, the local clients, the herdr mod,
-                                            # and a systemd user unit
+./scripts/install-linux.sh                  # ~/.local/bin/gjetr-live and a systemd user unit
 systemctl --user enable --now gjetr-live    # or: gjetr-live serve
 gjetr-live pair --name "Pixel" --kind phone # an endpoint and a QR code for the phone
 ```
@@ -138,29 +133,16 @@ gjetr-live pair --name "Pixel" --kind phone # an endpoint and a QR code for the 
 (or point [Obtainium](https://github.com/ImranR98/Obtainium) at this repo), then paste the endpoint into
 Settings → Host. The watch gets its own pairing (`--kind watch`), sent from the phone.
 
-**macOS** (built, not yet tried): `./scripts/install-macos.sh` writes the shim and a LaunchAgent;
-`gjetr-live local` registers Control+Alt+Space.
+**macOS** (built, not yet tried): `./scripts/install-macos.sh` writes the shim and a LaunchAgent.
 
 ## Use
 
 ```sh
 gjetr-live ask "how many terminals are running?" # text to the CoS, answer printed
-gjetr-live local &                               # call from this machine (Rust client; --electron for the other)
-gjetr-live toggle                                # call / hang up the CoS: bind it to a key
-gjetr-live ptt down | up                         # push to talk
-gjetr-live dial hc:t7                            # call one agent's terminal
 gjetr-live pending [t7]                          # what agents wait on
 gjetr-live answer t7 <requestId> approve         # --once for just this time; deny to refuse
 gjetr-live status
 gjetr-live cos init ~/cos/chief --name Robin      # the Chief of Staff as a Codex session in that folder
-```
-
-Hyprland:
-
-```
-bind  = SUPER, F9,  exec, gjetr-live toggle
-bind  = SUPER, F10, exec, gjetr-live ptt down
-bindr = SUPER, F10, exec, gjetr-live ptt up
 ```
 
 Config is `~/.config/gjetr-live/config.json` (`listen`, `codex`, `cos`, `policy`, `user`, `voice`):
@@ -169,12 +151,12 @@ Config is `~/.config/gjetr-live/config.json` (`listen`, `codex`, `cos`, `policy`
 `gpt-6.2-sol` at `medium` effort; `cos.model`, `cos.effort` and `cos.serviceTier: "priority"` (Codex's
 Fast mode) change that (`cos init` copies them into the folder's `.codex/config.toml`).
 `"live": {"cos": "mediated", "sessions": "mediated"}` (or `GJETR_LIVE_PROVIDER=mediated`) is a
-developer switch back to the two-agent call. The Rust client's own flags (devices, a WAV as the mic, the key): `gjetr-live-local --help`.
+developer switch back to the two-agent call.
 
 ## Inside
 
-One TypeScript host, three clients that share a versioned wire protocol, and fixtures that every
-implementation is tested against.
+One TypeScript host, the Android clients that share its wire protocol (protocol 3), and fixtures that
+every implementation is tested against.
 
 | Path | What |
 |---|---|
@@ -183,23 +165,18 @@ implementation is tested against.
 | `packages/codex` | the `codex app-server` client, the mediated GPT-Live voice and the fused provider (GPT-Live on a Codex session's own thread) |
 | `harness/cos` | the template `gjetr-live cos init` writes into a Chief of Staff's harness folder |
 | `packages/conversation` | Claude Code and Codex transcripts parsed into one session model, sent as patches |
-| `packages/protocol` | wire protocol v1 (zod schema, JSON Schema in `schema/`) |
+| `packages/protocol` | the wire protocol: protocol 3's framing and messages (`src/v3`) on v1's vocabulary (zod schema, JSON Schema in `schema/`) |
 | `packages/hc`, `herdr`, `targets-hc` | herdr-core: workspace, terminal streams, agents as call targets |
 | `android/` | `:core` (the Kotlin client), the phone app, the watch app, the call stack |
 | `apps/ui` | the phone's web pages: the plugin's native view, the panels, settings; and the design gallery |
-| `apps/local-rs` | the desktop client in Rust: WebRTC, Opus and WebRTC's AEC3 through [sonora](https://github.com/dignifiedquire/sonora) |
-| `apps/local` | the same in Electron; also the simulated phone in tests |
-| `apps/herdr-mod` | the **Gjetr Live** palette for herdr's desktop app |
 | `vendor/obsidian-herdr` | the Obsidian plugin, pinned as a submodule |
 
 ## Develop
 
 ```sh
-npm run check        # typecheck and unit and contract tests (no Electron, no quota)
-npm run test:sim     # a real host, a fake codex, and headless Electron with a WAV as the mic
+npm run check        # typecheck and unit and contract tests (no quota)
 npm run test:cross   # the Kotlin client against `gjetr-live serve --fake`
-npm run test:live    # real GPT-Live through codex (uses ChatGPT quota; skips above 95 %)
-cargo test --manifest-path apps/local-rs/Cargo.toml
+npm run test:live    # one real Codex usage probe (spends one read of the ChatGPT budget)
 cd android && ./gradlew :core:test :app-phone:testDebugUnitTest
 ```
 

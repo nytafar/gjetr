@@ -1,10 +1,8 @@
-// Commands that talk to a running host (`ask`, `status`, `pending`, `answer`) or to the local-mode app
-// (`dial`, `hangup`, `toggle`, `ptt`) over its control socket.
+// Commands that talk to a running host over protocol 3 (`ask`, `status`, `pending`, `answer`).
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { localControl, type LocalCommand, type LocalReply } from '@gjetr-live/client/local-control';
 import type { HostMessage, LineInfo } from '@gjetr-live/protocol';
 import { wsConnect3, type Client3 } from '@gjetr-live/transport';
 import { systemClock } from './clock.ts';
@@ -143,11 +141,6 @@ async function status(args: string[]): Promise<number> {
 		out.host = null;
 		out.hostError = e instanceof Error ? e.message : String(e);
 	}
-	const sock = join(runtimeDir(), 'local.sock');
-	if (existsSync(sock)) {
-		const r = await localControl(sock, { cmd: 'status' }, 3000).catch(() => null);
-		out.local = r && r.ok ? { link: r.state.link, call: r.state.call } : null;
-	}
 	out.warnings = warnings();
 	if (values.json) {
 		console.log(JSON.stringify(out, null, 2));
@@ -163,7 +156,6 @@ async function status(args: string[]): Promise<number> {
 	printLines(out.lines as LineInfo[]);
 	const calls = out.calls as Array<{ lineId: string; deviceName?: string }>;
 	if (calls.length) console.log(`call: ${calls.map((c) => c.lineId).join(', ')}`);
-	if (out.local !== undefined) console.log(`local mode: ${out.local ? JSON.stringify(out.local) : 'not responding'}`);
 	for (const w of out.warnings as string[]) console.log(`warning: ${w}`);
 	return 0;
 }
@@ -186,38 +178,14 @@ function warnings(): string[] {
 	return out;
 }
 
-async function local(cmd: string, args: string[]): Promise<number> {
-	let c: LocalCommand;
-	if (cmd === 'ptt') {
-		if (args[0] !== 'down' && args[0] !== 'up') {
-			console.error('usage: gjetr-live ptt down|up');
-			return 2;
-		}
-		c = { cmd: 'ptt', down: args[0] === 'down' };
-	} else if (cmd === 'hangup') c = { cmd: 'hangup' };
-	else c = { cmd: cmd as 'dial' | 'toggle', ...(args[0] ? { line: args[0] } : {}) };
-	const sock = join(runtimeDir(), 'local.sock');
-	if (!existsSync(sock)) {
-		console.error('local mode is not running (start `gjetr-live local`)');
-		return 1;
-	}
-	const r: LocalReply = await localControl(sock, c);
-	if (!r.ok) {
-		console.error(r.error);
-		return 1;
-	}
-	const call = r.state.call;
-	console.log(call ? `${call.lineId}: ${call.phase}${call.muted ? ' (muted)' : ''}` : 'no call');
-	return 0;
-}
-
 export async function runClientCommand(cmd: string, args: string[]): Promise<number> {
 	try {
 		if (cmd === 'ask') return await ask(args);
 		if (cmd === 'status') return await status(args);
 		if (cmd === 'pending') return await pending(args);
 		if (cmd === 'answer') return await answer(args);
-		return await local(cmd, args);
+		console.error(`unknown command ${cmd}`);
+		return 2;
 	} catch (e) {
 		console.error(e instanceof Error ? e.message : String(e));
 		return 1;

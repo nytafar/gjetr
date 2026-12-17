@@ -19,16 +19,12 @@ const HELP = `gjetr-live ${VERSION}
                                                make a Chief of Staff harness folder, trust it in
                                                Codex and start it as a managed Codex in herdr
   ask [--line cos] <text>                      send text to a line and print the answer
-  status [--json]                              host, lines and local mode
+  status [--json]                              the host and its lines
   pending [addr] [--json]                      what waits on an answer (the card the phone shows)
   answer <addr> <requestId> approve|deny [--once]
                                                answer it through the host: approve is the lasting
                                                option (Allow always) unless --once; refused (exit 3)
                                                while Require tap for approval is on
-  local [--electron|--rust] [args]             run local mode (this machine's mic/speaker); the Rust client
-                                               by default, or config local.client; --sim and --show run Electron
-  dial [line] | hangup | toggle [line] | ptt down|up
-                                               control local mode (bind toggle to a key)
   usage [--json] [--emails] [--timeout S]      read the Claude and Codex accounts on this machine (cswap,
                                                Claude and Codex logins, the statusline spool, rollouts,
                                                probes) and print them; emails hidden unless --emails
@@ -90,27 +86,7 @@ export async function main(argv: string[]): Promise<number> {
 			for (const d of reg.list()) console.log(`${d.id}\t${d.kind}\t${d.name}\t${d.createdAt}`);
 			return 0;
 		}
-		case 'local': {
-			// Local mode: two clients behind one control socket. Rust (apps/local-rs) by default; Electron
-			// (apps/local) with --electron, config local.client = "electron", or its own --sim/--show.
-			const { spawn } = await import('node:child_process');
-			const { localClient } = await import('./localClient.ts');
-			let pick;
-			try {
-				pick = localClient(rest, loadConfig().local.client);
-			} catch (e) {
-				return usage(e instanceof Error ? e.message : String(e));
-			}
-			if (pick.note) console.error(pick.note);
-			const child = spawn(pick.command, pick.args, { stdio: 'inherit' });
-			for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => child.kill(sig));
-			return await new Promise<number>((resolve) => child.on('exit', (code) => resolve(code ?? 1)));
-		}
 		case 'ask':
-		case 'dial':
-		case 'hangup':
-		case 'toggle':
-		case 'ptt':
 		case 'pending':
 		case 'answer':
 		case 'status': {

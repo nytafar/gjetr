@@ -10,7 +10,6 @@ export const CORE: Record<string, string[]> = {
 	'packages/engine': ['testing/node'],
 	'packages/codex': ['appserver/node', 'testing/node'],
 	'packages/transport': ['ws-host', 'ws-host3', 'ws-client-node'],
-	'packages/client': ['browser', 'local-control', 'testing/node'],
 	'packages/targets-hc': ['node'],
 	'packages/hc': ['node'],
 	'packages/herdr': [],

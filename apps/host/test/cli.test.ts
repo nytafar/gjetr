@@ -81,10 +81,4 @@ describe('gjetr-live cli', () => {
 		expect(await runClientCommand('answer', ['t2', '6f1c2d3e-0000-4000-8000-00000000c0de:1:0', 'approve'])).toBe(3);
 		expect(out[0]).toMatch(/^ERR /);
 	});
-
-	it('local commands say when local mode is not running', async () => {
-		const out = capture();
-		expect(await runClientCommand('toggle', [])).toBe(1);
-		expect(out[0]).toMatch(/local mode is not running/);
-	});
 });
