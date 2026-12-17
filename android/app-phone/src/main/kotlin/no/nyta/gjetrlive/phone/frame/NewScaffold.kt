@@ -236,7 +236,7 @@ fun NewScaffold(
     val zones = remember { mutableStateMapOf<DrawerSide, List<ZoneRect>>() }
     fun onShell(side: DrawerSide, m: ShellMessage) {
         when (m) {
-            ShellMessage.Ready -> Unit
+            ShellMessage.Ready, ShellMessage.Resync -> Unit
             // Picked from a docked panel, the middle does not count as picked from a panel Back would reopen.
             is ShellMessage.Open -> ShellCodec.center(m.key, state)?.let { nav.show(it, side.takeIf { s -> s in overlaid }) }
             is ShellMessage.Menu -> actionsFor = m.key

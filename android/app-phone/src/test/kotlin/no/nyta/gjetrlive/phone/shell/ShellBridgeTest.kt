@@ -61,8 +61,9 @@ class ShellBridgeTest {
     }
 
     @Test
-    fun `the world from the host's workspace and lines is what the fixture holds`() {
-        assertEquals(json(fixture("app.world")), json(ShellCodec.world(state(true), now, "term:t7")))
+    fun `the world is the app's part - link, host, the Chief of Staff, lines for agents - the page puts in the workspace`() {
+        // The page's own copy of the workspace makes it app.world (apps/ui shell.test.ts, the same files).
+        assertEquals(json(fixture("app.world.base")), json(ShellCodec.world(state(true), now, "term:t7")))
     }
 
     /** A usage shelf on the test's clock, which reads [received] when the test starts; [body] arrives then. */
@@ -88,11 +89,10 @@ class ShellBridgeTest {
         advanceTimeBy(30_000)
         runCurrent()
         assertEquals(now, clock.now())
-        // t7 runs on the work account, which is near its limit: the list page badges the row from this id.
-        val base = state(true)
-        val ws = base.workspace!!
-        val state = base.copy(workspace = ws.copy(terms = ws.terms.map { if (it.addr == "t7") it.copy(account = "1d7be0c35a9f2264") else it }))
-        assertEquals(json(fixture("app.world.usage")), json(ShellCodec.world(state, now, "term:t7", shelf.current())))
+        // The usage rides in the app's world; the agents' accounts come with the workspace the page follows.
+        val sent = json(ShellCodec.world(state(true), now, "term:t7", shelf.current())) as kotlinx.serialization.json.JsonObject
+        assertEquals((json(fixture("app.world.usage")) as kotlinx.serialization.json.JsonObject)["usage"], sent["usage"])
+        assertEquals(json(fixture("app.world.base")), kotlinx.serialization.json.JsonObject(sent - "usage"))
         assertNull((json(ShellCodec.world(state(true), now, "term:t7")) as kotlinx.serialization.json.JsonObject)["usage"])
     }
 
@@ -117,6 +117,15 @@ class ShellBridgeTest {
         runCurrent()
         val bare = ClientState(link = LinkState.DOWN, host = HostInfo("h-desktop", "desktop", "0.1.0"))
         assertEquals(json(fixture("app.world.usage.old")), json(ShellCodec.world(bare, evening, null, shelf.current())))
+    }
+
+    @Test
+    fun `a workspace subscription message goes to the page as the fixture holds it`() {
+        val ws = File(protocol, "host.workspace.json").readText()
+        val o = json(ws) as kotlinx.serialization.json.JsonObject
+        val body = kotlinx.serialization.json.JsonObject(o - "v" - "t" - "rev").toString()
+        val m = no.nyta.gjetrlive.core.Subs3.Message("sub.snap", "e1", 7L, null, body)
+        assertEquals(json(fixture("app.sub.workspace")), json(no.nyta.gjetrlive.phone.hybrid.SessionBridge3.sub(m)))
     }
 
     @Test
@@ -151,6 +160,7 @@ class ShellBridgeTest {
     @Test
     fun `each page message in the fixtures reads as what the page meant`() {
         assertEquals(ShellMessage.Ready, ShellCodec.decode(fixture("page.ready")))
+        assertEquals(ShellMessage.Resync, ShellCodec.decode(fixture("page.resync")))
         assertEquals(ShellMessage.Open("term:t7"), ShellCodec.decode(fixture("page.open")))
         assertEquals(ShellMessage.Menu("term:studio/t3"), ShellCodec.decode(fixture("page.menu")))
         assertEquals(ShellMessage.Call("cos"), ShellCodec.decode(fixture("page.call")))

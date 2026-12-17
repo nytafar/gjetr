@@ -3,7 +3,8 @@
 // `pick(name)` for a choice and `setPick(name, value)` to make one; in the app those read the app's prefs
 // and post a `set`, so the panels and the settings page share the app's one copy of each.
 import { fromWorld, type ListData } from './model.ts';
-import { NOTIFY_FLAGS, ShellClient, type PanelMessage, type PrefsMessage, type SetName, type ShellAppMessage, type ShellPageMessage, type ShellPort } from './bridge.ts';
+import { NOTIFY_FLAGS, ShellClient, type PanelMessage, type PrefsMessage, type SetName, type ShellAppMessage, type ShellPageMessage, type ShellPort, type WorldMessage } from './bridge.ts';
+import { WorkspaceCopy, worldWith } from './workspace.ts';
 
 export interface Live {
 	data: ListData | null;
@@ -97,7 +98,7 @@ export function applySet(prefs: PrefsMessage, m: Extract<ShellPageMessage, { t: 
  * changes what the page draws (`back` goes to [Live.onBack] instead). Null, with the reason on <html
  * data-error>, when the page is not in the app.
  */
-export function startLive(onChange: (kind: Exclude<ShellAppMessage['t'], 'back'>) => void): Live | null {
+export function startLive(onChange: (kind: Exclude<ShellAppMessage['t'], 'back' | 'sub'>) => void): Live | null {
 	const port = (window as unknown as { gjetrBridge?: ShellPort }).gjetrBridge;
 	if (!port) {
 		document.documentElement.dataset.error = 'no bridge: this page runs inside the phone app';
@@ -110,10 +111,21 @@ export function startLive(onChange: (kind: Exclude<ShellAppMessage['t'], 'back'>
 		onBack: null,
 		post: (m) => client.post(m),
 	};
+	// The app's world, and the workspace the page follows itself; the lists are both together.
+	let base: WorldMessage | null = null;
+	const ws = new WorkspaceCopy();
 	const client = new ShellClient(port, (m) => {
 		if (m.t === 'back') return live.onBack?.();
-		if (m.t === 'world') live.data = fromWorld(m);
-		else if (m.t === 'panel') live.panel = m;
+		if (m.t === 'sub') {
+			if (ws.apply(m.m, m.m.body) === 'resync') client.post({ v: 1, t: 'resync' });
+			if (!base) return;
+			live.data = fromWorld(worldWith(base, ws.view));
+			return onChange('world');
+		}
+		if (m.t === 'world') {
+			base = m;
+			live.data = fromWorld(worldWith(m, ws.view));
+		} else if (m.t === 'panel') live.panel = m;
 		else live.prefs = m;
 		onChange(m.t);
 	});

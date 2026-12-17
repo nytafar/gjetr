@@ -61,6 +61,8 @@ data class ZoneRect(val x: Float, val y: Float, val w: Float, val h: Float) {
 /** What a shell page asks of the app (bridge.ts `ShellPageMessage`). */
 sealed interface ShellMessage {
     data object Ready : ShellMessage
+    /** The page's copy of the workspace lost its place: subscribe again. */
+    data object Resync : ShellMessage
     data class Open(val key: String) : ShellMessage
     data class Menu(val key: String) : ShellMessage
     data class Call(val lineId: String) : ShellMessage
@@ -97,6 +99,7 @@ object ShellCodec {
         return runCatching {
             when (o.str("t")) {
                 "ready" -> ShellMessage.Ready
+                "resync" -> ShellMessage.Resync
                 "open" -> ShellMessage.Open(o.req("key"))
                 "menu" -> ShellMessage.Menu(o.req("key"))
                 "call" -> ShellMessage.Call(o.req("lineId"))
@@ -149,36 +152,14 @@ object ShellCodec {
         put("link", when (state.link) { LinkState.UP -> "up"; LinkState.CONNECTING -> "connecting"; LinkState.DOWN -> "down" })
         state.host?.name?.let { put("host", it) }
         put("current", current?.let(::JsonPrimitive) ?: JsonNull)
-        val ws = state.workspace
-        val unreachable = ws?.machines.orEmpty().filter { it.state == MachineState.UNREACHABLE }.map { it.name }.toSet()
-        putJsonArray("machines") {
-            for (m in ws?.machines.orEmpty()) addJsonObject {
-                put("name", m.name)
-                put("state", m.state.wire())
-                m.why?.let { put("why", it) }
-            }
-        }
-        putJsonArray("spaces") {
-            for (s in ws?.spaces.orEmpty()) addJsonObject {
-                put("id", s.id)
-                put("name", s.name)
-                put("folder", s.folder)
-                putJsonArray("tabs") {
-                    for (t in s.tabs) addJsonObject {
-                        put("id", t.id)
-                        put("name", t.name)
-                        putJsonArray("terminals") { t.terminals.forEach { add(JsonPrimitive(it)) } }
-                    }
-                }
-            }
-        }
+        // The machines, spaces, agents and shells are the page's: it follows the workspace itself (protocol 3,
+        // shell/workspace.ts) and puts them in. Until it has it, the host's session lines stand in for the agents.
+        putJsonArray("machines") {}
+        putJsonArray("spaces") {}
         val host = state.host?.name
         putJsonArray("cos") { state.lines.filter { it.kind == LineKind.COS }.sortedByDescending { LineOrder.isPinned(it) }.forEach { add(line(it, host)) } }
-        putJsonArray("agents") {
-            if (ws != null) ws.terms.filter { it.isAgent }.forEach { add(term(it, it.machine in unreachable)) }
-            else state.lines.filter { it.kind != LineKind.COS }.forEach { add(line(it, host)) }
-        }
-        putJsonArray("shells") { ws?.terms?.filter { !it.isAgent }?.forEach { add(term(it, it.machine in unreachable)) } }
+        putJsonArray("agents") { state.lines.filter { it.kind != LineKind.COS }.forEach { add(line(it, host)) } }
+        putJsonArray("shells") {}
         usage?.let { put("usage", it.toJson()) }
     }
 

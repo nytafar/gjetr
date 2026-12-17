@@ -16,6 +16,8 @@
 // The transport is `WebViewCompat.addWebMessageListener` for the app's own origin, as in F2. The app's side
 // is android/app-phone/.../shell/ShellBridge.kt; both sides are checked against fixtures/bridge/shell.
 
+import type { SubHead } from './workspace.ts';
+
 export const SHELL_VERSION = 1;
 
 export type Attention = 'blocked' | 'done' | 'working' | 'idle';
@@ -245,7 +247,18 @@ export interface BackMessage {
 	t: 'back';
 }
 
-export type ShellAppMessage = WorldMessage | PrefsMessage | PanelMessage | BackMessage;
+/**
+ * App → page (protocol 3): a message of the page's workspace subscription, as the host sent it: the header's
+ * fields and the body, unread by the app, in `m` (as the native view's bridge has it). The page keeps the
+ * workspace itself (shell/workspace.ts).
+ */
+export interface SubMessage {
+	v: 1;
+	t: 'sub';
+	m: SubHead & { body: unknown };
+}
+
+export type ShellAppMessage = WorldMessage | PrefsMessage | PanelMessage | BackMessage | SubMessage;
 
 /** The notification settings that are on or off (F3b). */
 export const NOTIFY_FLAGS = [
@@ -265,6 +278,8 @@ export interface Rect {
 /** Page → app. */
 export type ShellPageMessage =
 	| { v: 1; t: 'ready' }
+	/** The workspace this page holds lost its place (a patch that does not follow): the app subscribes again. */
+	| { v: 1; t: 'resync' }
 	/** Open this row in the middle. */
 	| { v: 1; t: 'open'; key: string }
 	/** A long press on a row: the app shows its actions (pin, mark unread, call, interrupt, stop). */
@@ -319,6 +334,12 @@ export function parseShellMessage(data: unknown): ShellAppMessage | null {
 		return value as PanelMessage;
 	}
 	if (m.t === 'back') return value as BackMessage;
+	if (m.t === 'sub') {
+		const sm = value as Partial<SubMessage>;
+		const h = sm.m as Partial<SubHead> | undefined;
+		if (!h || !(h.t === 'sub.snap' || h.t === 'sub.patch' || h.t === 'sub.end') || !('body' in h)) return null;
+		return value as SubMessage;
+	}
 	return null;
 }
 

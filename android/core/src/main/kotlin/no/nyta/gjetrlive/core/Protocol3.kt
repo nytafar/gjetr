@@ -192,6 +192,9 @@ object Protocol3 {
     /** The canonical `sub` body for the alert set. */
     const val WHAT_ALERTS = """{"kind":"alerts"}"""
 
+    /** The canonical `sub` body for the workspace (the shell pages follow it themselves). */
+    const val WHAT_WORKSPACE = """{"kind":"workspace"}"""
+
     fun body(m: Transport3.Control): JsonElement? = if (m.body.isEmpty()) null else Protocol.json.parseToJsonElement(m.body.decodeToString())
 
     fun alerts(m: Transport3.Control): AlertsBody = Protocol.json.decodeFromString(AlertsBody.serializer(), m.body.decodeToString())

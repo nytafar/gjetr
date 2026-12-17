@@ -1,0 +1,47 @@
+{
+  "v": 1,
+  "t": "world",
+  "now": 1797080520000,
+  "link": "up",
+  "host": "desktop",
+  "current": "term:t7",
+  "machines": [],
+  "spaces": [],
+  "cos": [
+    {
+      "key": "line:cos",
+      "lineId": "cos",
+      "machine": "desktop",
+      "name": "Chief of Staff",
+      "agent": "cos",
+      "state": "working",
+      "pinned": true,
+      "note": "CoS"
+    }
+  ],
+  "agents": [
+    {
+      "key": "line:hc:t8v",
+      "lineId": "hc:t8v",
+      "machine": "desktop",
+      "name": "vault-2",
+      "agent": "claude-code",
+      "state": "blocked",
+      "at": 1797080283120,
+      "pinned": false,
+      "cwd": "/home/user/vault",
+      "where": "vault / vault: workspace per vault?"
+    },
+    {
+      "key": "line:hc:server/t151",
+      "lineId": "hc:server/t151",
+      "machine": "server",
+      "name": "core-k1b",
+      "agent": "codex",
+      "state": "working",
+      "at": 1797080504000,
+      "pinned": false
+    }
+  ],
+  "shells": []
+}
