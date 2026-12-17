@@ -97,6 +97,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import no.nyta.gjetrlive.phone.theme.GjIcons
 import no.nyta.gjetrlive.phone.theme.GjPalette
+import no.nyta.gjetrlive.phone.theme.GjScaled
 import no.nyta.gjetrlive.phone.theme.GjTokens
 import no.nyta.gjetrlive.phone.theme.LocalGj
 
@@ -271,7 +272,7 @@ private fun RailKey(
     val tap by rememberUpdatedState(onTap)
     val hold by rememberUpdatedState(onHold)
     val holdEnd by rememberUpdatedState(onHoldEnd)
-    val shape = RoundedCornerShape(GjTokens.radiusS)
+    val shape = RoundedCornerShape(GjScaled.radiusS)
     val bg = when {
         look == KeyLook.HELD -> gj.accent
         pressed -> gj.borderStrong
@@ -329,7 +330,7 @@ private suspend fun AwaitPointerEventScope.waitUp(first: PointerInputChange): Po
 /** Ctrl, Alt or Shift: quiet until set; once is outlined with a dot, locked is filled with a bar. */
 @Composable
 private fun LatchKey(modifier: Modifier, word: String?, name: String, latch: Latch, gj: GjPalette, onTap: () -> Unit) {
-    val shape = RoundedCornerShape(GjTokens.radiusS)
+    val shape = RoundedCornerShape(GjScaled.radiusS)
     val onTapNow by rememberUpdatedState(onTap)
     val fg = when (latch) {
         Latch.OFF -> gj.textMuted
@@ -398,7 +399,7 @@ private fun DirectionKey(modifier: Modifier, cross: CrossState, keyboardUp: Bool
     val density = LocalDensity.current
     val pitch = with(density) { (CELL + GjTokens.railGap).toPx() }
     val up by rememberUpdatedState(keyboardUp)
-    val shape = RoundedCornerShape(GjTokens.radiusS)
+    val shape = RoundedCornerShape(GjScaled.radiusS)
     Box(
         modifier
             .clip(shape)
@@ -509,7 +510,7 @@ private class CrossPosition(private val around: Boolean, private val lift: Int) 
 /** The cross: five cells by three, PgUp ↑ Home / ⇤ ← ● → ⇥ / PgDn ↓ End. */
 @Composable
 private fun Cross(cross: CrossState, input: RailInput, gj: GjPalette) {
-    val outer = RoundedCornerShape(GjTokens.radiusS + 6.dp)
+    val outer = RoundedCornerShape(GjScaled.radiusS + 6.dp)
     Column(
         Modifier
             .shadow(14.dp, outer)
@@ -532,7 +533,7 @@ private fun Cross(cross: CrossState, input: RailInput, gj: GjPalette) {
 @Composable
 private fun CrossCell(k: CrossKey, modifier: Modifier, cross: CrossState, input: RailInput, gj: GjPalette) {
     val haptics = LocalHapticFeedback.current
-    val shape: Shape = if (k == CrossKey.MID) CircleShape else RoundedCornerShape(GjTokens.radiusS)
+    val shape: Shape = if (k == CrossKey.MID) CircleShape else RoundedCornerShape(GjScaled.radiusS)
     val active = cross.active == k && k != CrossKey.MID
     val drag = !cross.pinned
     var pressed by remember { mutableStateOf(false) }

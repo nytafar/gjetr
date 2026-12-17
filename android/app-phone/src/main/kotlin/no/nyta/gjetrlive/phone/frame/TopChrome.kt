@@ -72,6 +72,7 @@ import no.nyta.gjetrlive.core.Role as CaptionRole
 import no.nyta.gjetrlive.phone.R
 import no.nyta.gjetrlive.phone.theme.GjIcons
 import no.nyta.gjetrlive.phone.theme.GjPalette
+import no.nyta.gjetrlive.phone.theme.GjScaled
 import no.nyta.gjetrlive.phone.theme.GjTokens
 import no.nyta.gjetrlive.phone.theme.LocalGj
 
@@ -129,27 +130,27 @@ fun VoiceStrip(voice: VoiceUi, onLine: () -> Unit, onMute: () -> Unit, onHold: (
     val gj = LocalGj.current
     val ringing = voice.state == VoiceState.RINGING
     Row(
-        Modifier.fillMaxWidth().heightIn(min = GjTokens.strip).background(gj.surface).background(gj.callSoft).padding(end = GjTokens.space3),
+        Modifier.fillMaxWidth().heightIn(min = GjScaled.strip).background(gj.surface).background(gj.callSoft).padding(end = GjScaled.space3),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            Modifier.weight(1f).height(GjTokens.strip)
+            Modifier.weight(1f).height(GjScaled.strip)
                 .clickable(onClickLabel = if (voice.elsewhere) stringResource(R.string.go_to_line, voice.line) else stringResource(R.string.open_call), role = Role.Button, onClick = onLine)
-                .padding(start = GjTokens.space5, end = GjTokens.space2),
+                .padding(start = GjScaled.space5, end = GjScaled.space2),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(GjTokens.space3),
+            horizontalArrangement = Arrangement.spacedBy(GjScaled.space3),
         ) {
             VoiceLead(voice.state, gj.call)
-            Text(voice.line, color = gj.text, fontSize = GjTokens.textSm, fontWeight = GjBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            Text(voiceWord(voice.state), color = gj.call, fontSize = GjTokens.textSm, maxLines = 1)
+            Text(voice.line, color = gj.text, fontSize = GjScaled.textSm, fontWeight = GjBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(voiceWord(voice.state), color = gj.call, fontSize = GjScaled.textSm, maxLines = 1)
             if (voice.elsewhere) Icon(GjIcons.ChevronRight, null, tint = gj.textFaint, modifier = Modifier.size(13.dp).offset(x = (-4).dp))
         }
-        voice.time?.let { Text(it, color = gj.textMuted, fontSize = GjTokens.textSm, modifier = Modifier.padding(end = GjTokens.space2)) }
+        voice.time?.let { Text(it, color = gj.textMuted, fontSize = GjScaled.textSm, modifier = Modifier.padding(end = GjScaled.space2)) }
         val muted = voice.state == VoiceState.MUTED
         val held = voice.state == VoiceState.HOLD
         StripButton(if (muted) GjIcons.MicOff else GjIcons.Mic, stringResource(if (muted) R.string.unmute else R.string.mute), pressed = muted, enabled = !ringing, onClick = onMute)
         StripButton(if (held) GjIcons.Play else GjIcons.Pause, stringResource(if (held) R.string.resume else R.string.hold), pressed = held, enabled = !ringing, onClick = onHold)
-        EndButton(32.dp, onHangUp, Modifier.padding(start = GjTokens.space2))
+        EndButton(32.dp, onHangUp, Modifier.padding(start = GjScaled.space2))
     }
 }
 
@@ -233,10 +234,10 @@ fun CaptionLine(caption: Caption?, line: String) {
                 append(text.text)
             },
             color = gj.textMuted,
-            fontSize = GjTokens.textSm,
+            fontSize = GjScaled.textSm,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().background(gj.surface).bottomBorder(gj.border).padding(start = GjTokens.space5, end = GjTokens.space5, top = GjTokens.space2, bottom = 6.dp),
+            modifier = Modifier.fillMaxWidth().background(gj.surface).bottomBorder(gj.border).padding(start = GjScaled.space5, end = GjScaled.space5, top = GjScaled.space2, bottom = 6.dp),
         )
     }
 }
@@ -264,15 +265,15 @@ fun TopBar(
 ) {
     val gj = LocalGj.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = GjTokens.bar).background(gj.surface).bottomBorder(gj.border).padding(start = GjTokens.space4, end = GjTokens.space2),
+        Modifier.fillMaxWidth().heightIn(min = GjScaled.bar).background(gj.surface).bottomBorder(gj.border).padding(start = GjScaled.space4, end = GjScaled.space2),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(GjTokens.space1),
+        horizontalArrangement = Arrangement.spacedBy(GjScaled.space1),
     ) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             AgentRing(bar.agent, bar.look)
             Column(Modifier.weight(1f, fill = false)) {
-                Text(bar.title, color = gj.text, fontSize = GjTokens.textBase, fontWeight = GjBold, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = GjTokens.textBase * GjTokens.leadingTight)
-                if (bar.sub.isNotEmpty()) Text(bar.sub, color = gj.textMuted, fontSize = GjTokens.textXs, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = GjTokens.textXs * GjTokens.leadingTight)
+                Text(bar.title, color = gj.text, fontSize = GjScaled.textBase, fontWeight = GjBold, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = GjScaled.textBase * GjTokens.leadingTight)
+                if (bar.sub.isNotEmpty()) Text(bar.sub, color = gj.textMuted, fontSize = GjScaled.textXs, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = GjScaled.textXs * GjTokens.leadingTight)
             }
         }
         if (bar.counts.any) WaitingPill(bar.counts, onWaiting)
@@ -298,7 +299,7 @@ fun TopBar(
             onCall != null -> Box {
                 val label = stringResource(R.string.call)
                 Box(
-                    Modifier.padding(horizontal = GjTokens.space2).size(36.dp).clip(CircleShape).background(gj.callSoft)
+                    Modifier.padding(horizontal = GjScaled.space2).size(36.dp).clip(CircleShape).background(gj.callSoft)
                         .combinedClickable(onClickLabel = label, onLongClickLabel = stringResource(R.string.pick_line), role = Role.Button, onClick = onCall, onLongClick = onPickLine),
                     contentAlignment = Alignment.Center,
                 ) { Icon(GjIcons.Phone, label, tint = gj.call, modifier = Modifier.size(GjTokens.iconS)) }
@@ -314,7 +315,7 @@ private fun BarIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
     Box(
         Modifier.size(GjTokens.touch).clip(CircleShape).clickable(onClickLabel = label, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, label, tint = gj.textMuted, modifier = Modifier.size(GjTokens.icon)) }
+    ) { Icon(icon, label, tint = gj.textMuted, modifier = Modifier.size(GjScaled.icon)) }
 }
 
 /** The two counts (needs you, done) as one pill; a tap opens the agents panel. */
@@ -326,7 +327,7 @@ private fun WaitingPill(counts: WaitCounts, onClick: () -> Unit) {
             .clickable(onClickLabel = stringResource(R.string.open_agents), role = Role.Button, onClick = onClick)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(GjTokens.space3),
+        horizontalArrangement = Arrangement.spacedBy(GjScaled.space3),
     ) {
         if (counts.blocked > 0) Count(counts.blocked, gj.blocked)
         if (counts.done > 0) Count(counts.done, gj.done)
@@ -334,7 +335,7 @@ private fun WaitingPill(counts: WaitCounts, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Count(n: Int, color: Color, size: TextUnit = GjTokens.textXs) {
+private fun Count(n: Int, color: Color, size: TextUnit = GjScaled.textXs) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         Box(Modifier.size(6.dp).background(color, CircleShape))
         Text(n.toString(), color = color, fontSize = size, fontWeight = GjBold)
@@ -347,7 +348,7 @@ private fun RowScope.CallPill(voice: VoiceUi, onMute: () -> Unit, onOpenCall: ()
     val gj = LocalGj.current
     val held = voice.state == VoiceState.HOLD
     Row(
-        Modifier.padding(horizontal = GjTokens.space2).height(36.dp).clip(RoundedCornerShape(GjTokens.radiusPill))
+        Modifier.padding(horizontal = GjScaled.space2).height(36.dp).clip(RoundedCornerShape(GjTokens.radiusPill))
             .background(if (held) gj.surfaceHigh else gj.callSoft).padding(start = 10.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -367,7 +368,7 @@ private fun RowScope.CallPill(voice: VoiceUi, onMute: () -> Unit, onOpenCall: ()
         Text(
             word,
             color = if (held) gj.textMuted else gj.text,
-            fontSize = GjTokens.textSm,
+            fontSize = GjScaled.textSm,
             maxLines = 1,
             modifier = Modifier.clickable(onClickLabel = stringResource(R.string.open_call), role = Role.Button, onClick = onOpenCall),
         )
@@ -377,7 +378,7 @@ private fun RowScope.CallPill(voice: VoiceUi, onMute: () -> Unit, onOpenCall: ()
 
 /** An agent type's mark, in its ring: the state's colour, an arc that turns while it works, a dot when done. */
 @Composable
-fun AgentRing(agent: String?, look: RowLook, size: Dp = GjTokens.avatar) {
+fun AgentRing(agent: String?, look: RowLook, size: Dp = GjScaled.avatar) {
     val gj = LocalGj.current
     val color = look.color(gj)
     val working = look == RowLook.WORKING
