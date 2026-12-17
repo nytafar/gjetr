@@ -111,6 +111,8 @@ internal fun hybridWebView(
                 }
             }
         }
+        // Dictation records in the page: the microphone, for the app's own pages only (PageMicrophone).
+        webChromeClient = PageMicrophone.client(context)
         before()
         loadUrl(url)
     }
