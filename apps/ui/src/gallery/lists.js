@@ -14,6 +14,7 @@ import { icon, AGENT_KINDS } from './icons.js';
 import { applyTheme, counts, esc, galleryBar, pick, row, setPick, useLive, voiceStrip } from './lib.js';
 import { NO_SPACE, PRESETS, groupsOf, machineNote, orderRows, presetFor } from '../shell/model.ts';
 import { startLive } from '../shell/live.ts';
+import { newAgentSheet, rowMenu } from './sheets.js';
 import { badgeFor, usageButton, usageScene } from './usageKit.js';
 import { dockAfter, usageDockFrom } from './usageLayouts.js';
 import { usageChoice, usagePref, usagePrefs } from './usagePrefs.js';
@@ -164,7 +165,8 @@ function foldState(name, initial) {
 
 /**
  * The panel in the app: drawn when the app has sent both the world and the prefs, and from then on each time
- * either changes. Taps on rows and buttons go to the app; a long press on a row asks for its actions.
+ * either changes. Taps on rows and buttons go to the app; a long press on a row opens its menu, and New agent
+ * its sheet, both the page's own (sheets.js), asking the host through the app.
  * Returns the data source, or null in the gallery.
  */
 function connect(stage, draw, onPanel = draw) {
@@ -194,8 +196,11 @@ function connect(stage, draw, onPanel = draw) {
 		clearTimeout(timer);
 		timer = setTimeout(() => {
 			longPressed = true;
-			live.post({ v: 1, t: 'menu', key: pressed.key });
+			const key = pressed.key;
 			pressed = null;
+			const d = live.data;
+			const entry = d && [...d.agents, ...d.shells, ...d.cos].find((x) => x.key === key);
+			if (entry) rowMenu(live, entry);
 		}, 500);
 	});
 	const cancel = () => {
@@ -226,7 +231,7 @@ function connect(stage, draw, onPanel = draw) {
 				const act = t.dataset.mute !== undefined ? 'mute' : t.dataset.hold !== undefined ? 'hold' : t.matches('.gj-end') ? 'hangUp' : 'open';
 				live.post({ v: 1, t: 'voice', act });
 			} else if (t.dataset.call) live.post({ v: 1, t: 'call', lineId: t.dataset.call });
-			else if (t.dataset.newAgent !== undefined) live.post(t.dataset.newAgent ? { v: 1, t: 'newAgent', space: t.dataset.newAgent } : { v: 1, t: 'newAgent' });
+			else if (t.dataset.newAgent !== undefined) newAgentSheet(live, t.dataset.newAgent || undefined);
 			else if (t.dataset.go) live.post({ v: 1, t: 'go', to: t.dataset.go });
 			else live.post({ v: 1, t: 'open', key: t.dataset.key });
 		},

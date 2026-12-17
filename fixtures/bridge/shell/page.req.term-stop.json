@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "t": "req",
+  "id": "sk3x9q-2",
+  "body": {
+    "t": "term.stop",
+    "addr": "t7",
+    "how": "kill"
+  }
+}

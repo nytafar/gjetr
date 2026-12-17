@@ -45,12 +45,29 @@ const CASES = [
 			await t.posted('open the row', (m) => m.t === 'open' && m.key === 'term:t12');
 			await t.click('.gj-cos [data-call]');
 			await t.posted('call the Chief of Staff', (m) => m.t === 'call' && m.lineId === 'cos');
-			// A long press is the row's menu, and the touch that ends it does not also open it.
+			// A long press is the row's menu, the page's own (#34), and the touch that ends it does not also open it.
 			const before = (await t.eval('window.__posted')).filter((m) => m.t === 'open').length;
 			await t.longPress('.gj-row[data-key="term:studio/t3"]');
-			await t.posted('the menu', (m) => m.t === 'menu' && m.key === 'term:studio/t3');
+			await t.until('the menu', '!!document.querySelector(".gj-sheet [data-act=open]") && !!document.querySelector(".gj-sheet [data-act=stop]")');
+			await t.posted('the menu is a page of its own for Back', (m) => m.t === 'depth' && m.depth === 1);
 			await sleep(300);
 			if ((await t.eval('window.__posted')).filter((m) => m.t === 'open').length !== before) throw new Error('a long press also opened the row');
+			await t.shot('13-shell-agents-menu');
+			await t.click('.gj-sheet [data-act=unread]');
+			await t.posted('mark unread, asked of the host', (m) => m.t === 'req' && m.body.t === 'term.mark' && m.body.addr === 'studio/t3' && m.body.unread === true);
+			await t.until('the menu closes', '!document.querySelector(".gj-sheet")');
+			await t.posted('and Back is the panel\'s again', (m) => m.t === 'depth' && m.depth === 0);
+			// Stop asks first.
+			await t.longPress('.gj-row[data-key="term:studio/t3"]');
+			await t.click('.gj-sheet [data-act=stop]');
+			await t.until('the confirm', '/Stop .*\\?/.test(document.querySelector(".gj-sheet-head").textContent)');
+			await t.click('.gj-sheet [data-stop]');
+			await t.posted('stop, asked of the host', (m) => m.t === 'req' && m.body.t === 'term.stop' && m.body.how === 'kill' && m.body.addr === 'studio/t3');
+			// The app's Back closes a menu.
+			await t.longPress('.gj-row[data-key="term:studio/t3"]');
+			await t.until('the menu again', '!!document.querySelector(".gj-sheet")');
+			await t.eval('window.__fake.send({ v: 1, t: "back" })');
+			await t.until('Back closed it', '!document.querySelector(".gj-sheet")');
 		},
 	},
 	{
@@ -90,10 +107,22 @@ const CASES = [
 			await t.until('a tab with two terminals has a heading', '/tab 1/.test(document.querySelector(".gj-panel-list").textContent)');
 			await t.until('the shell is there', '!!document.querySelector(".gj-row[data-key=\\"term:t9\\"]")');
 			await t.shot('13-shell-workspace');
+			// New agent is the page's own sheet (#34): from a space, its folder; started, the terminal opens.
 			await t.click('[data-new-agent="sp-vault"]');
-			await t.posted('new agent in the space', (m) => m.t === 'newAgent' && m.space === 'sp-vault');
+			await t.until('the sheet with the space\'s folder', 'document.querySelector("#gj-na-folder")?.value === "/home/user/vault"');
+			await t.click('.gj-sheet [data-kind=claude]');
+			await t.until('Claude is chosen', 'document.querySelector(".gj-sheet [data-kind=claude]").getAttribute("aria-checked") === "true"');
+			await t.shot('13-shell-new-agent');
+			await t.click('.gj-sheet [data-start]');
+			await t.posted('start, asked of the host', (m) => m.t === 'req' && m.body.t === 'term.start' && m.body.agent === 'claude' && m.body.cwd === '/home/user/vault' && m.body.spaceId === 'sp-vault');
+			await t.posted('the new terminal opens', (m) => m.t === 'open' && m.key === 'term:studio/t4');
+			await t.until('the sheet closes', '!document.querySelector(".gj-sheet")');
 			await t.click('.gj-cta[data-new-agent]');
-			await t.posted('new agent', (m) => m.t === 'newAgent' && m.space === undefined);
+			await t.until('the sheet from the foot, no folder yet, Start off', 'document.querySelector("#gj-na-folder")?.value === "" && document.querySelector(".gj-sheet [data-start]").disabled');
+			await t.click('.gj-sheet [data-folder]');
+			await t.until('a suggestion fills the folder', 'document.querySelector("#gj-na-folder").value !== "" && !document.querySelector(".gj-sheet [data-start]").disabled');
+			await t.click('.gj-sheet [data-cancel]');
+			await t.until('Cancel closes it', '!document.querySelector(".gj-sheet")');
 			await t.click('[data-notify]');
 			await t.posted('the bell on', (m) => m.t === 'set' && m.name === 'notify' && m.value === true);
 			await t.click('[data-go=settings]');

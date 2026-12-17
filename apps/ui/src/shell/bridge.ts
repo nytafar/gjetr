@@ -258,7 +258,34 @@ export interface SubMessage {
 	m: SubHead & { body: unknown };
 }
 
-export type ShellAppMessage = WorldMessage | PrefsMessage | PanelMessage | BackMessage | SubMessage;
+/**
+ * App → page: the answer to the page's `req`, as the native view's bridge has it. `body` is the host's answer
+ * (`term.started`'s `{addr, lineId?}`, nothing for an `ack`); a failure has the host's or the app's code.
+ */
+export type ReplyMessage =
+	| { v: 1; t: 'reply'; id: string; ok: true; body?: unknown }
+	| { v: 1; t: 'reply'; id: string; ok: false; code: string; message: string };
+
+export type ShellAppMessage = WorldMessage | PrefsMessage | PanelMessage | BackMessage | SubMessage | ReplyMessage;
+
+/**
+ * What a page may ask the host through the app (protocol 3's `req`): v1's request without `v` and `reqId`.
+ * The pages start agents and act on a row themselves (#34): start, interrupt or stop, pin, mark unread.
+ */
+export type ShellRequest =
+	| { t: 'term.start'; machine?: string; cwd: string; agent: 'claude' | 'codex' | 'codex-plain' | 'shell'; spaceId?: string; name?: string }
+	| { t: 'term.stop'; addr: string; how: 'interrupt' | 'kill' }
+	| { t: 'term.mark'; addr: string; unread?: true; pinned?: boolean };
+
+/** A failed request: the host's code (`unknown-terminal`, `link-lost`, …) or the page's own `timeout`. */
+export class ShellRequestError extends Error {
+	constructor(
+		readonly code: string,
+		message: string,
+	) {
+		super(message);
+	}
+}
 
 /** The notification settings that are on or off (F3b). */
 export const NOTIFY_FLAGS = [
@@ -300,7 +327,9 @@ export type ShellPageMessage =
 	/** On the call's row: open it (as a tap on the voice strip does), or mute, hold or hang up. */
 	| { v: 1; t: 'voice'; act: 'open' | 'mute' | 'hold' | 'hangUp' }
 	/** How many of its own pages deep the reader is (0: the top); above 0 the app sends Back here first. */
-	| { v: 1; t: 'depth'; depth: number };
+	| { v: 1; t: 'depth'; depth: number }
+	/** A request to the host; the app answers with a `reply` of the same id. */
+	| { v: 1; t: 'req'; id: string; body: ShellRequest };
 
 /** What a page sees of the injected object (the app's web message listener, or a test's fake). */
 export interface ShellPort {
@@ -334,6 +363,12 @@ export function parseShellMessage(data: unknown): ShellAppMessage | null {
 		return value as PanelMessage;
 	}
 	if (m.t === 'back') return value as BackMessage;
+	if (m.t === 'reply') {
+		const r = value as Partial<ReplyMessage> & { code?: unknown; message?: unknown };
+		if (typeof r.id !== 'string' || typeof r.ok !== 'boolean') return null;
+		if (!r.ok && (typeof r.code !== 'string' || typeof r.message !== 'string')) return null;
+		return value as ReplyMessage;
+	}
 	if (m.t === 'sub') {
 		const sm = value as Partial<SubMessage>;
 		const h = sm.m as Partial<SubHead> | undefined;
@@ -343,15 +378,31 @@ export function parseShellMessage(data: unknown): ShellAppMessage | null {
 	return null;
 }
 
-/** The page's end: says it is ready, hands on what the app sends, and posts what the reader did. */
+/** How long a request waits for the app: a new agent can take a while to start on another machine. */
+const REQUEST_TIMEOUT_MS = 40_000;
+
+/** The page's end: says it is ready, hands on what the app sends, posts what the reader did, and matches replies. */
 export class ShellClient {
+	private next = 0;
+	/** This document's own, so a reply meant for the page before a reload cannot answer this one's. */
+	private readonly page = Math.random().toString(36).slice(2, 8);
+	private readonly pending = new Map<string, { resolve: (body: unknown) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
+
 	constructor(
 		private readonly port: ShellPort,
-		private readonly onMessage: (m: ShellAppMessage) => void,
+		private readonly onMessage: (m: Exclude<ShellAppMessage, ReplyMessage>) => void,
+		private readonly timeoutMs = REQUEST_TIMEOUT_MS,
 	) {
 		port.onmessage = (event) => {
 			const m = parseShellMessage(event.data);
-			if (m) this.onMessage(m);
+			if (!m) return;
+			if (m.t !== 'reply') return this.onMessage(m);
+			const waiting = this.pending.get(m.id);
+			if (!waiting) return;
+			this.pending.delete(m.id);
+			clearTimeout(waiting.timer);
+			if (m.ok) waiting.resolve(m.body);
+			else waiting.reject(new ShellRequestError(m.code, m.message));
 		};
 	}
 
@@ -361,5 +412,18 @@ export class ShellClient {
 
 	post(message: ShellPageMessage): void {
 		this.port.postMessage(JSON.stringify(message));
+	}
+
+	/** Asks the host through the app; resolves with the answer's body, rejects with a {@link ShellRequestError}. */
+	request(body: ShellRequest): Promise<unknown> {
+		const id = `s${this.page}-${++this.next}`;
+		return new Promise((resolve, reject) => {
+			const timer = setTimeout(() => {
+				this.pending.delete(id);
+				reject(new ShellRequestError('timeout', 'The app did not answer.'));
+			}, this.timeoutMs);
+			this.pending.set(id, { resolve, reject, timer });
+			this.post({ v: 1, t: 'req', id, body });
+		});
 	}
 }

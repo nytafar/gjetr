@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "t": "req",
+  "id": "sk3x9q-3",
+  "body": {
+    "t": "term.mark",
+    "addr": "t7",
+    "pinned": true
+  }
+}
