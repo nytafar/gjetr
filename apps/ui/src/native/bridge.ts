@@ -109,6 +109,8 @@ export function parseAppMessage(data: unknown): AppMessage | null {
 /** The page's end: sends what the reader did, matches replies to requests, and hands the rest on. */
 export class BridgeClient {
 	private next = 0;
+	/** This document's own: a reply meant for the page before a reload (a theme change) cannot answer this one's. */
+	private readonly page = Math.random().toString(36).slice(2, 8);
 	private readonly pending = new Map<string, { resolve: (m: AppMessage & { t: 'reply' }) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
 
 	constructor(
@@ -130,7 +132,7 @@ export class BridgeClient {
 
 	/** Sends a request and waits for its reply; rejects with a {@link BridgeError}. */
 	request(body: RequestBody): Promise<Reply> {
-		const id = `w${++this.next}`;
+		const id = `w${this.page}-${++this.next}`;
 		return new Promise((resolve, reject) => {
 			const timer = setTimeout(() => {
 				this.pending.delete(id);

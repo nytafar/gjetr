@@ -66,6 +66,7 @@ class PhoneGraph(private val app: Application) {
     val pairing = PairingStore.get(app)
     /** The shell's store of protocol 3 subscriptions: it outlives each link, so a new one resumes them. */
     val subs = Subs3(scope)
+    private var lastEndpoint: String? = null
     private val connector = OkHttp3Connector(subs)
 
     private val mutableClient = MutableStateFlow<CallClient?>(null)
@@ -135,6 +136,11 @@ class PhoneGraph(private val app: Application) {
                 .distinctUntilChanged()
                 .collectLatest { endpoint ->
                     mutableClient.value?.close()
+                    // Another host: the sessions held were the old one's (Disconnect and back keeps them).
+                    if (endpoint != null && endpoint != lastEndpoint) {
+                        if (lastEndpoint != null) subs.clear()
+                        lastEndpoint = endpoint
+                    }
                     lastUp.value = null
                     mutableClient.value = endpoint?.let(::newClient)
                     mutableClient.value?.let { c ->

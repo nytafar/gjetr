@@ -99,4 +99,39 @@ class Subs3Test {
         assertEquals("unsub", (sent.last().first["t"] as JsonPrimitive).content)
         assertTrue(subs.held.isEmpty())
     }
+
+    @Test
+    fun `past six held, the longest idle goes first, and a new link names only what pages follow`() {
+        val subs = Subs3(TestScope())
+        subs.up()
+        val releases = (1..6).map { i -> subs.subscribe("""{"kind":"session","addr":"t$i"}""") {} }
+        releases[1]()
+        releases[0]()
+        subs.subscribe("""{"kind":"session","addr":"t7"}""") {}
+        assertEquals("unsub", (sent.last { (it.first["t"] as JsonPrimitive).content != "sub" }.first["t"] as JsonPrimitive).content)
+        val t1 = """{"kind":"session","addr":"t1"}"""
+        assertTrue("t2 went idle first", """{"kind":"session","addr":"t2"}""" !in subs.held)
+        assertTrue(t1 in subs.held)
+        var named: List<JsonObject> = emptyList()
+        subs.attach(Subs3.Port { _, _ -> true }) { named = it; true }
+        assertEquals("t3 to t7: t1 is idle, so not named and gone", 5, named.size)
+        assertTrue(t1 !in subs.held)
+    }
+
+    @Test
+    fun `what an ended link still delivers is dropped, and a new pairing starts empty`() {
+        val subs = Subs3(TestScope())
+        subs.up()
+        val got = mutableListOf<String>()
+        subs.subscribe(what) { got += it.t }
+        val sub = (sent.single().first["sub"] as JsonPrimitive).content.toInt()
+        val next = Subs3.Port { _, _ -> true }
+        subs.attach(next) { true }
+        subs.onControl(ctl("sub.end", sub), from = port) // the old link's reader, late
+        assertEquals(setOf(what), subs.held)
+        subs.onControl(ctl("sub.snap", sub, "e1", 1), from = next)
+        assertEquals(listOf("sub.snap"), got)
+        subs.clear()
+        assertTrue(subs.held.isEmpty())
+    }
 }

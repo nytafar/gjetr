@@ -52,17 +52,32 @@ export interface Accept3Options {
 const enc = new TextEncoder();
 
 /** Handles one socket that chose `gjetr-live.3`; the caller keeps its ping timer. */
+/** A close reason within WebSocket's 123 bytes (UTF-8): `ws.close` throws past them. */
+export function closeReason(why: string): string {
+	let out = why.slice(0, 100);
+	while (enc.encode(out).length > 123) out = out.slice(0, -1);
+	return out;
+}
+
 export function accept3(ws: WebSocket, from: string, o: Accept3Options, toBytes: (d: unknown) => Uint8Array): void {
+	const shut = (code: number, why: string) => {
+		try {
+			ws.close(code, closeReason(why));
+		} catch {
+			ws.terminate();
+		}
+	};
 	let handler: Link3Handler | null = null;
 	let link: ServerLink3 | null = null;
 	let who: string | null = null;
 	let since = 0;
 	// What a client sends is short (a prompt, a request): a body past 1 MiB ends the link.
 	const parts = new Parts(1024 * 1024);
-	const authTimer = setTimeout(() => ws.close(CLOSE.notPaired, 'auth timeout'), o.authTimeoutMs ?? 10_000);
+	// No hello in time: the socket goes at once (a peer that never answers a close would hold it 30 s more).
+	const authTimer = setTimeout(() => ws.terminate(), o.authTimeoutMs ?? 10_000);
 	const refuse = (why: string) => {
 		o.log('warn', `${who ?? `connection from ${from}`}: ${why}; closing it`);
-		ws.close(CLOSE.protocolError, why.slice(0, 100));
+		shut(CLOSE.protocolError, why);
 	};
 
 	ws.on('close', (code, reason) => {
@@ -84,7 +99,7 @@ export function accept3(ws: WebSocket, from: string, o: Accept3Options, toBytes:
 		if (!device) {
 			o.log('warn', `refused a connection from ${from} with an unknown token`);
 			for (const p of encodeJson({ t: 'error' }, { code: 'not-paired', message: 'unknown token', fatal: true })) ws.send(p, { binary: true });
-			ws.close(CLOSE.notPaired, 'not paired');
+			shut(CLOSE.notPaired, 'not paired');
 			return;
 		}
 		clearTimeout(authTimer);
@@ -107,7 +122,7 @@ export function accept3(ws: WebSocket, from: string, o: Accept3Options, toBytes:
 				ws.send(out, { binary: true });
 			},
 			close(code, reason) {
-				ws.close(code, reason.slice(0, 100));
+				shut(code, reason);
 			},
 			on(h) {
 				handler = h;
@@ -117,6 +132,7 @@ export function accept3(ws: WebSocket, from: string, o: Accept3Options, toBytes:
 	}
 
 	ws.on('message', (data, isBinary) => {
+		if (ws.readyState !== ws.OPEN) return; // closing: what still comes is not read
 		if (!isBinary) return refuse('a text message');
 		let m: Transport;
 		try {

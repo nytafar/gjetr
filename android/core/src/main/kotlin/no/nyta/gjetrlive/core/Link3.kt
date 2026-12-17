@@ -272,12 +272,12 @@ class Link3 internal constructor(
                     val rev = m.rev ?: return
                     val t = if (m.t == "sub.snap") "workspace" else "workspace.patch"
                     v1(t, bodyOf(m), "rev" to JsonPrimitive(rev))?.let { channel.trySend(it) }
-                } else subs.onControl(m)
+                } else subs.onControl(m, port)
             }
-            "sub.end" -> if (m.sub != WORKSPACE_SUB) subs.onControl(m)
+            "sub.end" -> if (m.sub != WORKSPACE_SUB) subs.onControl(m, port)
             "rep" -> {
                 val rid = m.rid ?: return
-                val t = asked.remove(rid) ?: return void(subs.onControl(m))
+                val t = asked.remove(rid) ?: return void(subs.onControl(m, port))
                 val body = bodyOf(m)
                 val answer = when {
                     m.code != null -> v1("error", JsonObject(mapOf("code" to JsonPrimitive(m.code), "message" to (body["message"] ?: JsonPrimitive("")), "fatal" to JsonPrimitive(false))), "reqId" to JsonPrimitive(rid))

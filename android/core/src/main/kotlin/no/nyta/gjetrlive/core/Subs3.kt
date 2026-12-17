@@ -24,6 +24,11 @@ class Subs3(private val scope: CoroutineScope) {
     companion object {
         const val RELEASE_MS = 30_000L
         const val MAX_PATCHES = 200
+        /**
+         * The most held at once: the host takes 8 sessions a link (MAX_SESSION_SUBS), and the alert set is one
+         * more. Past it, subscriptions no page follows any more go first, the longest idle first.
+         */
+        const val MAX_HELD = 6
         /** Sub ids below this are the link's own (the workspace the shell still reads, step 1). */
         const val FIRST_SUB = 16
     }
@@ -51,6 +56,7 @@ class Subs3(private val scope: CoroutineScope) {
         var patchChars = 0L
         /** The whole was asked for again: patches are dropped until its snapshot. */
         var asked = false
+        var idleSince = 0L
         val listeners = LinkedHashSet<Listener>()
         var release: Job? = null
     }
@@ -73,6 +79,8 @@ class Subs3(private val scope: CoroutineScope) {
         synchronized(lock) {
             var e = byWhat[what]
             if (e == null) {
+                val idle = byWhat.values.filter { it.listeners.isEmpty() }.sortedBy { it.idleSince }
+                for (old in idle.take((byWhat.size + 1 - MAX_HELD).coerceAtLeast(0))) drop(old)
                 e = Entry(what, nextSub++).also { byWhat[what] = it; bySub[it.sub] = it }
                 sendSub(e)
             }
@@ -88,16 +96,32 @@ class Subs3(private val scope: CoroutineScope) {
         synchronized(lock) {
             val e = byWhat[what] ?: return
             if (!e.listeners.remove(l) || e.listeners.isNotEmpty()) return
+            e.idleSince = ++idleCount
             e.release = scope.launch {
                 delay(RELEASE_MS)
                 synchronized(lock) {
                     if (e.listeners.isNotEmpty() || byWhat[what] !== e) return@launch
-                    byWhat.remove(what)
-                    bySub.remove(e.sub)
-                    port?.send(header("unsub", e.sub), null)
+                    drop(e)
                 }
             }
         }
+    }
+
+    private var idleCount = 0L
+
+    /** Ends [e] here and on the host. Under [lock]. */
+    private fun drop(e: Entry) {
+        e.release?.cancel()
+        byWhat.remove(e.what)
+        bySub.remove(e.sub)
+        port?.send(header("unsub", e.sub), null)
+    }
+
+    /** Another host (a new pairing): what was held belongs to the old one. Pages open now follow again on their next ready. */
+    fun clear() = synchronized(lock) {
+        byWhat.values.forEach { it.release?.cancel() }
+        byWhat.clear()
+        bySub.clear()
     }
 
     /** The subscriptions held now, by what (for tests and the app's diagnostics). */
@@ -132,6 +156,8 @@ class Subs3(private val scope: CoroutineScope) {
      * holds), and when it went, what is subscribed after it goes on [p]. Nothing comes between the two.
      */
     fun attach(p: Port, hello: (List<JsonObject>) -> Boolean): Boolean = synchronized(lock) {
+        // What no page follows any more is not asked for again on a new link.
+        byWhat.values.filter { it.listeners.isEmpty() }.forEach { it.release?.cancel(); byWhat.remove(it.what); bySub.remove(it.sub) }
         val held = byWhat.values.map { e ->
             val m = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>()
             m["sub"] = JsonPrimitive(e.sub)
@@ -157,8 +183,12 @@ class Subs3(private val scope: CoroutineScope) {
         failed.forEach { it.complete(Rep("link-lost", """{"message":"Lost the host."}""")) }
     }
 
-    /** True when the message was a subscription's of the store's (or a rep it waits for). */
-    fun onControl(m: Transport3.Control): Boolean {
+    /**
+     * True when the message was a subscription's of the store's (or a rep it waits for). [from]: the link's
+     * port; what a link that already ended still delivers is dropped.
+     */
+    fun onControl(m: Transport3.Control, from: Port? = null): Boolean {
+        if (from != null && synchronized(lock) { port !== from }) return true
         when (m.t) {
             "rep" -> {
                 val rid = m.rid ?: return false
