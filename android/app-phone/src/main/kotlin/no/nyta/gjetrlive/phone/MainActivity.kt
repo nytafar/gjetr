@@ -2,6 +2,7 @@
 // the call and settings (PhoneNav.kt). Intents from notifications and the assistant come in here.
 package no.nyta.gjetrlive.phone
 
+import android.annotation.SuppressLint
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -77,6 +78,8 @@ class MainActivity : ComponentActivity() {
 
     /** Android's microphone permission for a page that records (PageMicrophone), one answer at a time. */
     private var micAnswer: ((Boolean) -> Unit)? = null
+    // Lint reads the Fragment versions libraries ask for (1.0.0); the one resolved is 1.5.4, past the 1.3.0 it needs.
+    @SuppressLint("InvalidFragmentVersionForActivityResult")
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         micAnswer?.invoke(ok)
         micAnswer = null
