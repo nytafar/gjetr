@@ -140,9 +140,9 @@ function measure(c) {
 		const missing = chars.filter((ch) => !(width(ch) > 0));
 		facts.coverage[id] = { have: chars.length - missing.length, of: chars.length, missing };
 	}
-	const m = ctx.measureText('x');
-	facts.xHeight = m.actualBoundingBoxAscent / SIZE;
-	facts.capHeight = ctx.measureText('H').actualBoundingBoxAscent / SIZE;
+	// The font's own x-height and cap height (OS/2, read by fetch.mjs): a canvas measures ink in whole pixels.
+	facts.xHeight = c.meta?.metrics?.xHeight ?? NaN;
+	facts.capHeight = c.meta?.metrics?.capHeight ?? NaN;
 	if (c.kind === 'ui') {
 		setFont(stack, 15);
 		facts.sample = width('Agents waiting · 3 need you · 14:05');
@@ -151,7 +151,7 @@ function measure(c) {
 		facts.advance = adv;
 		facts.cols13 = Math.floor(412 / (adv * 13));
 		// On the grid: does each of these take exactly one cell?
-		const off = [...'iM0æ─█⠋✓●'].filter((ch) => Math.abs(width(ch) / SIZE - adv) > 0.005 && width(ch) > 0);
+		const off = [...'iM0æ─█⠋✓●✻❯⎿⏺'].filter((ch) => Math.abs(width(ch) / SIZE - adv) > 0.005 && width(ch) > 0);
 		facts.offGrid = off;
 	}
 	return facts;
@@ -196,12 +196,12 @@ function factsTable(c) {
 		['weights', esc(w.text)],
 	];
 	if (f) {
-		rows.push(['x-height / cap', `${f.xHeight.toFixed(3)} / ${f.capHeight.toFixed(3)} em`]);
+		rows.push(['x-height / cap', `${f.xHeight.toFixed(3)} / ${f.capHeight.toFixed(3)} em <span class="fl-miss">(OS/2)</span>`]);
 		if (c.kind === 'ui') rows.push(['sample width', `${f.sample.toFixed(1)} px <span class="fl-miss">(15 px, “Agents waiting · 3 need you · 14:05”)</span>`]);
 		else {
 			rows.push(['cell advance', `${f.advance.toFixed(3)} em`]);
 			rows.push(['columns in 412 px', `${f.cols13} at 13 px`]);
-			rows.push(['off the cell', f.offGrid.length ? esc(f.offGrid.join(' ')) : 'none of i M 0 æ ─ █ ⠋ ✓ ●']);
+			rows.push(['off the cell', f.offGrid.length ? esc(f.offGrid.join(' ')) : 'none of i M 0 æ ─ █ ⠋ ✓ ● ✻ ❯ ⎿ ⏺']);
 		}
 	}
 	return `<table class="fl-facts"><tbody>${rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}${coverageCells(c)}</tbody></table>`;
@@ -295,7 +295,7 @@ function compareTable(list) {
 const METHOD =
 	'Measured in this browser, after every face has loaded: each character is drawn on a canvas in the candidate with ' +
 	'Adobe Blank behind it (every code point, no width), so one the candidate lacks measures zero. x-height and cap height ' +
-	'are the ink above the baseline of x and H, in em. A weight the files lack is shown with the one CSS picks instead ' +
+	'are the font’s own (its OS/2 table), in em. A weight the files lack is shown with the one CSS picks instead ' +
 	'(no faux bold: synthesis is off on this page). Missing glyphs: blank shows them as gaps; system fallback draws them ' +
 	'as the phone would, from another font.';
 

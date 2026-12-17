@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { gunzipSync, inflateRawSync } from 'node:zlib';
+import { brotliDecompressSync, gunzipSync, inflateRawSync } from 'node:zlib';
 
 const here = new URL('.', import.meta.url).pathname;
 const out = join(here, 'files');
@@ -258,6 +258,59 @@ async function ensure(file, src, expected) {
 	return body.length;
 }
 
+/**
+ * The font's own x-height and cap height (OS/2 sxHeight, sCapHeight over head's unitsPerEm), from a TrueType,
+ * OpenType or WOFF2 file. A canvas measures ink in whole pixels, too coarse to tell these apart.
+ */
+function fontMetrics(buf) {
+	const tables = new Map();
+	if (buf.toString('latin1', 0, 4) === 'wOF2') {
+		const n = buf.readUInt16BE(12);
+		const base128 = () => {
+			let v = 0;
+			for (let i = 0; i < 5; i++) {
+				const b = buf[at++];
+				v = v * 128 + (b & 0x7f);
+				if (!(b & 0x80)) return v;
+			}
+			throw new Error('bad UIntBase128');
+		};
+		const KNOWN = ['cmap', 'head', 'hhea', 'hmtx', 'maxp', 'name', 'OS/2', 'post', 'cvt ', 'fpgm', 'glyf', 'loca', 'prep'];
+		let at = 48;
+		const dir = [];
+		for (let i = 0; i < n; i++) {
+			const flags = buf[at++];
+			let tag = KNOWN[flags & 0x3f];
+			if ((flags & 0x3f) === 0x3f) {
+				tag = buf.toString('latin1', at, at + 4);
+				at += 4;
+			}
+			const version = flags >> 6;
+			let length = base128();
+			const transformed = tag === 'glyf' || tag === 'loca' ? version === 0 : version !== 0;
+			if (transformed) length = base128();
+			dir.push([tag, length]);
+		}
+		const data = brotliDecompressSync(buf.subarray(at, at + buf.readUInt32BE(20)));
+		let p = 0;
+		for (const [tag, length] of dir) {
+			tables.set(tag, data.subarray(p, p + length));
+			p += length;
+		}
+	} else {
+		const n = buf.readUInt16BE(4);
+		for (let i = 0; i < n; i++) {
+			const e = 12 + i * 16;
+			tables.set(buf.toString('latin1', e, e + 4), buf.subarray(buf.readUInt32BE(e + 8), buf.readUInt32BE(e + 8) + buf.readUInt32BE(e + 12)));
+		}
+	}
+	const head = tables.get('head');
+	const os2 = tables.get('OS/2');
+	if (!head || !os2 || os2.readUInt16BE(0) < 2) return null;
+	const upm = head.readUInt16BE(18);
+	return { unitsPerEm: upm, xHeight: os2.readInt16BE(86) / upm, capHeight: os2.readInt16BE(88) / upm };
+}
+
 const licenceName = (f) => `${f.family.replace(/\s+/g, '-')}-OFL.txt`;
 const fontFormat = (file) => ({ woff2: 'woff2', woff: 'woff', ttf: 'truetype', otf: 'opentype' })[file.split('.').pop()];
 
@@ -270,7 +323,8 @@ for (const f of FAMILIES) {
 		for (const face of f.faces) files.push({ file: face.file, weight: face.weight, bytes: await ensure(face.file, face.src, SHA256[face.file]) });
 		const licence = licenceName(f);
 		await ensure(licence, f.licence.src, SHA256[licence]);
-		manifest.push({ id: f.id, kind: f.kind, family: f.family, version: f.version, source: f.source, home: f.home, licence, files });
+		const metrics = f.kind === 'helper' ? null : fontMetrics(await readFile(join(out, f.faces[0].file)));
+		manifest.push({ id: f.id, kind: f.kind, family: f.family, version: f.version, source: f.source, home: f.home, licence, files, metrics });
 	} catch (e) {
 		failed = true;
 		console.error(`${f.family}: ${e.message}`);
