@@ -19,6 +19,7 @@ describe('reading answers aloud by themselves', () => {
 		expect(rememberSpeakers(s, speech)).toEqual([{ id: 'tts-iselin', label: 'Iselin' }, { id: 'tts-eleven', label: 'tts-eleven' }]);
 		expect(JSON.parse(s.m.get(TTS_PROFILES_KEY)!)).toHaveLength(2);
 		expect(s.m.get(ACTIVE_TTS_KEY)).toBe('tts-iselin');
+		expect(JSON.parse(s.m.get('gj-stt-profiles')!)).toEqual([{ id: 'nb', label: 'nb' }]);
 		s.setItem(ACTIVE_TTS_KEY, 'tts-eleven');
 		rememberSpeakers(s, speech);
 		expect(s.m.get(ACTIVE_TTS_KEY)).toBe('tts-eleven');

@@ -5,6 +5,8 @@
 export const AUTO_READ_KEY = 'gj-auto-read';
 /** The read-aloud voices the host has, `[{ id, label }]`, written by the session page for the settings page. */
 export const TTS_PROFILES_KEY = 'gj-tts-profiles';
+/** The host's transcription profiles but hidden ones, `[{ id, label }]`, for the settings page. */
+export const STT_PROFILES_KEY = 'gj-stt-profiles';
 /** The plugin's key for this device's read-aloud profile (`ACTIVE_KEYS.tts`). */
 export const ACTIVE_TTS_KEY = 'gjetr-speech-active-tts';
 
@@ -19,6 +21,7 @@ interface Profile {
 	id?: unknown;
 	label?: unknown;
 	kind?: unknown;
+	hidden?: unknown;
 }
 
 /**
@@ -31,6 +34,10 @@ export function rememberSpeakers(store: Pick<Storage, 'getItem' | 'setItem'>, sp
 		? profiles.filter((p) => p.kind === 'tts' && typeof p.id === 'string').map((p) => ({ id: p.id as string, label: typeof p.label === 'string' && p.label ? p.label : (p.id as string) }))
 		: [];
 	store.setItem(TTS_PROFILES_KEY, JSON.stringify(tts));
+	const stt = Array.isArray(profiles)
+		? profiles.filter((p) => p.kind === 'stt' && p.hidden !== true && typeof p.id === 'string').map((p) => ({ id: p.id as string, label: typeof p.label === 'string' && p.label ? p.label : (p.id as string) }))
+		: [];
+	store.setItem(STT_PROFILES_KEY, JSON.stringify(stt));
 	const chosen = store.getItem(ACTIVE_TTS_KEY);
 	if (tts[0] && (!chosen || !tts.some((p) => p.id === chosen))) store.setItem(ACTIVE_TTS_KEY, tts[0].id);
 	return tts;

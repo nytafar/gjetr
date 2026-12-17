@@ -146,13 +146,21 @@ const dictationLanguage = () => {
 const AUTO_READ_KEY = 'gj-auto-read';
 const ACTIVE_TTS_KEY = 'gjetr-speech-active-tts';
 const autoReadMode = () => (['open', 'all'].includes(localStorage.getItem(AUTO_READ_KEY)) ? localStorage.getItem(AUTO_READ_KEY) : 'off');
-const speakers = () => {
+const profilesIn = (key) => {
 	try {
-		const v = JSON.parse(localStorage.getItem('gj-tts-profiles') ?? '[]');
+		const v = JSON.parse(localStorage.getItem(key) ?? '[]');
 		return Array.isArray(v) ? v.filter((p) => p && typeof p.id === 'string') : [];
 	} catch {
 		return [];
 	}
+};
+const speakers = () => profilesIn('gj-tts-profiles');
+/** The mic's profile (the plugin's `gjetr-voice-active`): none set is Claude on the host; `off` hides the mic. */
+const ACTIVE_STT_KEY = 'gjetr-voice-active';
+const dictationSelect2 = () => {
+	const on = localStorage.getItem(ACTIVE_STT_KEY) ?? '';
+	const rows = [['', 'Claude on the host'], ...profilesIn('gj-stt-profiles').map((p) => [p.id, p.label ?? p.id]), ['off', 'Off (no mic)']];
+	return `<select class="gj-set-input gj-set-select" data-stt-profile aria-label="Dictation with">${rows.map(([id, label]) => `<option value="${esc(id)}"${id === on || (id === '' && on === 'gjetr-claude') ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
 };
 const speakerSelect = () => {
 	const list = speakers();
@@ -167,7 +175,8 @@ function voiceTier() {
 		'Voice',
 		'mic',
 		`Dictation ${dictationLanguage() === 'auto' ? 'auto' : DICTATION_LANGUAGES.find(([c]) => c === dictationLanguage())?.[1] ?? ''} · read aloud ${AUTO_READ_WORDS[autoReadMode()].toLowerCase()}`,
-		item('Dictation language', 'What you speak to the mic in the prompt box. Claude on the host writes it', dictationSelect(), ' data-stack') +
+		item('Dictation with', 'What writes what you say to the mic in the prompt box. A long press on the mic chooses too', dictationSelect2(), ' data-stack') +
+			item('Dictation language', 'For Claude on the host', dictationSelect(), ' data-stack') +
 			(list.length
 				? item('Read-aloud voice', 'The play button under each answer reads with it', speakerSelect(), ' data-stack')
 				: item('Read-aloud voice', 'None yet: the host has no read-aloud service set up, or no session has been opened since', '')) +
@@ -582,6 +591,11 @@ export function settingsPage(stage) {
 	};
 	stage.addEventListener('change', (e) => {
 		if (e.target.matches?.('[data-tts-voice]')) return void localStorage.setItem(ACTIVE_TTS_KEY, e.target.value);
+		if (e.target.matches?.('[data-stt-profile]')) {
+			if (e.target.value) localStorage.setItem(ACTIVE_STT_KEY, e.target.value);
+			else localStorage.removeItem(ACTIVE_STT_KEY);
+			return;
+		}
 		if (!e.target.matches?.('[data-dictation-language]')) return;
 		if (e.target.value === 'auto') localStorage.removeItem(DICTATION_LANGUAGE_KEY);
 		else localStorage.setItem(DICTATION_LANGUAGE_KEY, e.target.value);

@@ -184,6 +184,13 @@ async function startLive(port: BridgePort): Promise<void> {
 			},
 			() => undefined,
 		);
+	// The settings page sets the profiles and the language in the storage this page shares: seen when back.
+	document.addEventListener('visibilitychange', () => {
+		if (document.visibilityState === 'visible') voice.changed();
+	});
+	window.addEventListener('storage', (e) => {
+		if (e.key?.startsWith('gjetr-voice') || e.key?.startsWith('gjetr-speech')) voice.changed();
+	});
 	let wasConnected = model.connected;
 	if (wasConnected) void loadSpeech();
 	model.on(() => {
