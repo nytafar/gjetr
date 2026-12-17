@@ -8,13 +8,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import no.nyta.gjetrlive.phone.frame.FramePrefs
 import no.nyta.gjetrlive.phone.notify.NotifyPrefs
 
-/** What the assistant gesture (and ACTION_ASSIST) does. */
-enum class AssistAction { CALL_COS, OPEN_APP }
+/** What the assistant gesture (and ACTION_ASSIST) does; [wire] is the settings page's name for it (bridge.ts `assist`). */
+enum class AssistAction(val wire: String) { CALL_COS("callCos"), OPEN_APP("openApp") }
 
 /**
  * The phone's own choices, in app-private SharedPreferences. The machine filter is one value: the
- * chips in the workspace drawer change it, and they are remembered between sessions;
- * the settings screen shows and sets the same values.
+ * machine chips in the panels change it, and it is remembered between sessions. The settings page shows
+ * and sets the rest (applyShellSet).
  */
 class PhoneSettings(context: Context) {
     private companion object {
@@ -39,7 +39,7 @@ class PhoneSettings(context: Context) {
     val assist: StateFlow<AssistAction> = mutableAssist.asStateFlow()
 
     private val mutableEngine = MutableStateFlow(enumOr(prefs.getString(KEY_ENGINE, null), TerminalEngine.GHOSTTY))
-    /** Which renderer draws terminals (Innstillinger → Terminalmotor). */
+    /** Which renderer draws terminals (Settings → Views → Terminal engine). */
     val engine: StateFlow<TerminalEngine> = mutableEngine.asStateFlow()
 
     fun setEngine(engine: TerminalEngine) {
@@ -74,7 +74,7 @@ class PhoneSettings(context: Context) {
             whileWorking = prefs.getBoolean(KEY_HOLD_MUSIC_WORKING, true),
         ),
     )
-    /** Hold music (issue #2): on or off, from the call screen or Settings, and the stream. */
+    /** Hold music (issue #2): on or off, from the call screen or the settings page, and the stream. */
     val holdMusic: StateFlow<HoldMusicPrefs> = mutableHoldMusic.asStateFlow()
 
     fun setHoldMusic(on: Boolean) {
@@ -145,8 +145,9 @@ class PhoneSettings(context: Context) {
     }
 
     /**
-     * A shell page's `set` (design 07, F3a, F3b): the machine chips, the bell, what is
-     * sent (F3b), or one of [ui]. False for a name or value it does not know.
+     * A shell page's `set` (design 07, F3a, F3b): the machine chips, the bell, what is sent (F3b), hold
+     * music, the assistant gesture, the terminal engine, or one of [ui]. False for a name or value it does
+     * not know.
      */
     fun applyShellSet(name: String, value: String?): Boolean = when (name) {
         "machine" -> {
@@ -154,6 +155,11 @@ class PhoneSettings(context: Context) {
             true
         }
         "notify" -> value?.toBooleanStrictOrNull()?.let { setBell(it); true } ?: false
+        "holdMusic" -> value?.toBooleanStrictOrNull()?.let { setHoldMusic(it); true } ?: false
+        "holdMusicWorking" -> value?.toBooleanStrictOrNull()?.let { setWorkMusic(it); true } ?: false
+        "holdStream" -> value?.takeIf { it.isNotBlank() }?.let { setHoldStream(it); true } ?: false
+        "assist" -> AssistAction.entries.firstOrNull { it.wire == value }?.let { setAssist(it); true } ?: false
+        "terminalEngine" -> TerminalEngine.entries.firstOrNull { it.wire == value }?.let { setEngine(it); true } ?: false
         in NotifyPrefs.NAMES -> value != null && setNotify(name, value)
         else -> value != null && setUi(name, value)
     }

@@ -9,6 +9,8 @@
 // - The link gone: the store stays, and the next hello names each subscription with its epoch and rev, so
 //   the host answers only what changed meanwhile.
 // - The pages' requests (`req`) go by rid; their answers (`rep`) come back to whoever asked.
+// - With a [SubsShelf], a session's store is kept on disk as well (#35): a page that opens it later, after a
+//   cold start too, gets it at once, and the `sub` names its epoch and rev, so an unchanged host sends nothing.
 package no.nyta.gjetrlive.core
 
 import kotlinx.coroutines.CompletableDeferred
@@ -20,7 +22,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-class Subs3(private val scope: CoroutineScope) {
+class Subs3(private val scope: CoroutineScope, private val shelf: SubsShelf? = null) {
     companion object {
         const val RELEASE_MS = 30_000L
         const val MAX_PATCHES = 200
@@ -31,6 +33,8 @@ class Subs3(private val scope: CoroutineScope) {
         const val MAX_HELD = 6
         /** Sub ids below this are the link's own (the workspace the shell still reads, step 1). */
         const val FIRST_SUB = 16
+        /** A kept session is written this long after the last message, so a busy turn is not written per patch. */
+        const val SAVE_MS = 1_500L
     }
 
     /** What a page gets: a subscription's message, its body as the text that came. */
@@ -59,6 +63,7 @@ class Subs3(private val scope: CoroutineScope) {
         var idleSince = 0L
         val listeners = LinkedHashSet<Listener>()
         var release: Job? = null
+        var save: Job? = null
     }
 
     // One lock for the store and for handing messages on, so a page gets the replay and what follows it in
@@ -88,7 +93,19 @@ class Subs3(private val scope: CoroutineScope) {
                 val idle = byWhat.values.filter { it.listeners.isEmpty() }.sortedBy { it.idleSince }
                 for (old in idle.take((byWhat.size + 1 - MAX_HELD).coerceAtLeast(0))) drop(old)
                 e = Entry(what, nextSub++).also { byWhat[what] = it; bySub[it.sub] = it }
-                sendSub(e)
+                // Kept from before: the page is drawn from it now, and the host asked only for what changed.
+                val kept = shelf?.takeIf { SubsShelf.keeps(what) }?.read(what)
+                if (kept != null && kept.messages.firstOrNull()?.t == "sub.snap") {
+                    e.epoch = kept.epoch
+                    e.rev = kept.rev
+                    val msgs = kept.messages.map { Message(it.t, it.epoch, it.rev, it.code, it.body) }
+                    e.snap = msgs.first()
+                    e.patches += msgs.drop(1)
+                    e.patchChars = e.patches.sumOf { it.body.length.toLong() }
+                    resume(e)
+                } else {
+                    sendSub(e)
+                }
             }
             e.release?.cancel()
             e.release = null
@@ -149,7 +166,8 @@ class Subs3(private val scope: CoroutineScope) {
 
     /** Another host (a new pairing): what was held belongs to the old one. Pages open now follow again on their next ready. */
     fun clear() = synchronized(lock) {
-        byWhat.values.forEach { it.release?.cancel() }
+        byWhat.values.forEach { it.release?.cancel(); it.save?.cancel() }
+        shelf?.clear()
         byWhat.clear()
         bySub.clear()
         watches.values.forEach { it.last = null }
@@ -267,15 +285,50 @@ class Subs3(private val scope: CoroutineScope) {
                     "sub.end" -> {
                         byWhat.remove(e.what)
                         bySub.remove(e.sub)
+                        e.save?.cancel()
+                        // Ended (exited, gone, another session): what was kept is not that session any more.
+                        // At once, under the lock: a page that follows it again must not resume from the file.
+                        if (shelf != null && SubsShelf.keeps(e.what)) shelf.forget(e.what)
                     }
                 }
                 e.listeners.forEach { it.onMessage(msg) }
+                if (m.t != "sub.end") keepSoon(e)
                 // Patches that outweigh their snapshot: the whole again, so a page that comes later gets less.
                 if (m.t == "sub.patch" && (e.patches.size > MAX_PATCHES || e.patchChars > e.snap!!.body.length)) sendSub(e)
                 return true
             }
         }
         return false
+    }
+
+    /** Follows [e] again from the epoch and rev it holds: the host sends a snapshot only if it moved on. */
+    private fun resume(e: Entry) {
+        e.asked = false
+        val h = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>()
+        h["t"] = JsonPrimitive("sub")
+        h["sub"] = JsonPrimitive(e.sub)
+        e.epoch?.let { h["epoch"] = JsonPrimitive(it) }
+        e.rev?.let { h["rev"] = JsonPrimitive(it) }
+        port?.send(JsonObject(h), e.what)
+    }
+
+    /**
+     * Writes [e] to the shelf a moment after its last message (a kept session only). Under [lock]. The write
+     * holds the lock too and only for an entry still held, so one cannot land after [clear] or `sub.end`.
+     */
+    private fun keepSoon(e: Entry) {
+        val shelf = shelf ?: return
+        if (!SubsShelf.keeps(e.what) || e.save?.isActive == true) return
+        e.save = scope.launch {
+            delay(SAVE_MS)
+            synchronized(lock) {
+                val snap = e.snap
+                val epoch = e.epoch
+                val rev = e.rev
+                if (byWhat[e.what] !== e || e.asked || snap == null || epoch == null || rev == null) return@launch
+                shelf.write(SubsShelf.Held(e.what, epoch, rev, (listOf(snap) + e.patches).map { SubsShelf.Stored(it.t, it.epoch, it.rev, it.code, it.body) }))
+            }
+        }
     }
 
     /** Asks for [e]'s whole (`sub` without epoch and rev); patches wait for it. */

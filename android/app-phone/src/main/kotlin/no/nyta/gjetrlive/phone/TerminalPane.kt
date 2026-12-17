@@ -64,14 +64,15 @@ private fun LiveTerminal(client: CallClient, state: ClientState, addr: String, l
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val term = rememberTermInfo(addr)
 
-    // The terminal is a terminal you type into (F4): no watch-only, no write field. The keyboard follows
-    // the IME as it is, so the rail's key and a Back that put it away agree. The rail's key is a switch:
+    // The terminal is a terminal you type into (F4): no watch-only, no write field. The rail's key reads
+    // the IME as it is, so it and a Back that put the keyboard away agree. The rail's key is a switch:
     // up, it puts the keyboard away and keeps it down, so touching the terminal to scroll or copy does not
     // bring it back; down, it brings it back and touches raise it again. Back puts it away for now only.
     val imeUp = WindowInsets.isImeVisible
     val keptDown by graph.settings.keyboardKeptDown.collectAsState()
-    var showKeyboard by remember(addr) { mutableStateOf(false) }
-    LaunchedEffect(imeUp) { showKeyboard = imeUp }
+    // The keyboard moves only when asked (KeyboardAsk): by the rail's key, a touch, or opening the terminal,
+    // which keeps it as it was (up from a prompt box stays up, unless the rail's key keeps it down).
+    var ask by remember(addr) { mutableStateOf(KeyboardAsk(up = imeUp && !keptDown)) }
     var grid by remember(addr, engine) { mutableStateOf<Pair<Int, Int>?>(null) }
     var stream by remember(addr, engine) { mutableStateOf<TermStreams.TermStream?>(null) }
     var keys by remember(addr, engine) { mutableStateOf<TerminalKeys?>(null) }
@@ -132,7 +133,7 @@ private fun LiveTerminal(client: CallClient, state: ClientState, addr: String, l
                     observe = false,
                     remoteSize = term?.let { i -> if (i.cols != null && i.rows != null) no.nyta.gjetrlive.core.TermSize(i.cols!!, i.rows!!) else null },
                     keyboard = true,
-                    showKeyboard = showKeyboard,
+                    keyboardAsk = ask,
                     tapShowsKeyboard = !keptDown,
                     latches = latches,
                     onGrid = { cols, rows ->
@@ -140,7 +141,7 @@ private fun LiveTerminal(client: CallClient, state: ClientState, addr: String, l
                         stream?.resize(cols, rows)
                     },
                     onKeys = { keys = it },
-                    onTap = { if (!keptDown) showKeyboard = true },
+                    onTap = { if (!keptDown && !imeUp) ask = KeyboardAsk(true, ask.n + 1) },
                 ),
                 Modifier.fillMaxSize(),
             )
@@ -148,7 +149,7 @@ private fun LiveTerminal(client: CallClient, state: ClientState, addr: String, l
         if (!hardwareKeyboard) {
             TermRail(latches = latches, keys = keys, keyboardUp = imeUp, keptDown = keptDown, onKeyboard = {
                 graph.settings.keepKeyboardDown(imeUp)
-                showKeyboard = !imeUp
+                ask = KeyboardAsk(!imeUp, ask.n + 1)
             })
         }
     }

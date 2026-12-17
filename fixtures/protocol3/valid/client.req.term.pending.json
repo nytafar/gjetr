@@ -1,0 +1,12 @@
+{
+	"dir": "client",
+	"opens": "pages",
+	"header": {
+		"t": "req",
+		"rid": "c1"
+	},
+	"body": {
+		"t": "term.pending",
+		"addr": "t7"
+	}
+}

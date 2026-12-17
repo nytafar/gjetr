@@ -18,6 +18,7 @@ import type { SessionChange, SessionHandleOf, SessionModels, SessionModelView } 
 import type { PromptBoxStyle } from '@plugin/native/composerLook';
 import { transcript } from './fixture';
 import { BridgeClient, type BridgePort } from './bridge';
+import { DraftKeeper } from './draft';
 import { HostQueue, LiveSenders, LiveSession, liveModels, SessionRequests } from './live';
 import { renderMarkdownFragment } from './obsidian-shim';
 
@@ -176,6 +177,19 @@ async function startLive(port: BridgePort): Promise<void> {
 		vaultPath: () => model.view?.info.cwd ?? '',
 	});
 	await surface.attach(host);
+	// The prompt box's draft outlives the page (draft.ts): put back now, saved as it changes, and once more
+	// right after a send has taken the sent text out of the box.
+	const drafts = new DraftKeeper(window.localStorage, addr, surface);
+	drafts.restore();
+	drafts.watch(window);
+	const send = senders.send.bind(senders);
+	senders.send = async (...args) => {
+		try {
+			return await send(...args);
+		} finally {
+			setTimeout(() => drafts.save(), 0);
+		}
+	};
 	// Until the first snapshot the plugin would say "No session yet." and "No agent in this pane.", which read
 	// as errors: a loading line stands in for them (ui.css, `data-loading`). The times go on the root for
 	// the app's DevTools: from page start to `ready`, and to the first snapshot.

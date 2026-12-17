@@ -12,8 +12,15 @@ import java.io.File
 class ProtocolTest {
     private val dir = File(System.getProperty("gjetr.fixtures") ?: "../../fixtures", "protocol")
 
+    /**
+     * v1's session stream and the CLI's `term.pending`/`term.answer`: the phone neither sends nor reads
+     * them (protocol 3 hands the pages the session itself), so they are not in its vocabulary. They go
+     * from fixtures/protocol when the host stops speaking them (#37).
+     */
+    private val notThePhones = Regex("""^(client|host)\.(session\.(open|close|earlier|prompt|queue|answer|interrupt|setting|complete|item|snapshot|patch|page|closed|completions|itemData)|term\.(pending|answer|waiting))(\.|$)""")
+
     private fun files(kind: String): List<File> =
-        dir.resolve(kind).listFiles { f -> f.name.endsWith(".json") }!!.sortedBy { it.name }.also {
+        dir.resolve(kind).listFiles { f -> f.name.endsWith(".json") && !notThePhones.containsMatchIn(f.name) }!!.sortedBy { it.name }.also {
             assertTrue("no fixtures in ${dir.resolve(kind)}", it.isNotEmpty())
         }
 

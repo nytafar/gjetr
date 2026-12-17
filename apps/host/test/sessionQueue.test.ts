@@ -1,19 +1,18 @@
 // The prompt queue on the host (ADR-0010) through the session service: a fake link, a real HerdrState,
 // a fake hc (file.read, terminal.send) and a real queue file in a temp dir. The plugin's own tests hold
-// the queue's rules; these hold what the host adds: v1's messages and rows, every link sees the same
+// the queue's rules; these hold what the host adds: the rows in a page's subscription, every link sees the same
 // rows, rows go with no link connected, and the file brings them back after a restart.
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { fakeClock, hostMessage, parseHostMessage, type HostBody, type HostMessage } from '@gjetr-live/protocol';
-import type { FeatureMessage } from '@gjetr-live/engine';
+import { fakeClock, type HostMessage } from '@gjetr-live/protocol';
 import { HerdrState } from '@gjetr-live/herdr';
 import type { ManagedCodex } from '../src/session/managed.ts';
 import { QUEUE_FILE, RESTORED_IN_FLIGHT } from '../src/session/queue.ts';
 import { createSessionService } from '../src/session/service.ts';
+import { pageLink } from './pageLink.ts';
 
-type FeatureBody = FeatureMessage extends infer M ? (M extends unknown ? Omit<M, 'v'> : never) : never;
 type Row = { promptId: string; text: string; state: string; error?: string; by?: string };
 
 const micro = async (n = 40) => {
@@ -63,32 +62,18 @@ function host(o: { state?: string; dir?: string; sendFails?: () => Error | null;
 		await step();
 	};
 	const link = (name: string) => {
-		const inbox: HostMessage[] = [];
-		const fs = svc.join({ device: { id: name, kind: 'phone', name }, features: new Set(['workspace', 'term', 'session', 'ui']), send: (b: HostBody) => inbox.push(parseHostMessage(JSON.parse(JSON.stringify(hostMessage(b))))!), sendBinary: () => {} });
-		const send = async (m: FeatureBody) => {
-			fs.message({ v: 1, ...m } as FeatureMessage);
-			await step();
-		};
-		let key = '';
-		const rows = (): Row[] => {
-			let held: Row[] = [];
-			for (const m of inbox) {
-				if (m.t === 'session.snapshot') {
-					key = m.sessionKey;
-					held = m.rows;
-				} else if (m.t === 'session.patch' && m.rows) held = m.rows;
-			}
-			return held;
-		};
+		const page = pageLink(svc, () => step(), 'phone', name);
+		const { inbox, send } = page;
+		const key = () => page.held().sessionKey ?? '';
+		const rows = (): Row[] => page.held().rows as Row[];
 		const open = async () => {
 			await send({ t: 'session.open', reqId: `open-${name}`, addr: 't3' });
 			await step();
-			rows();
 		};
-		const queue = (promptId: string, text: string) => send({ t: 'session.prompt', reqId: `q-${promptId}`, sessionKey: key, promptId, text, when: 'queue' });
-		const act = (promptId: string, action: 'edit' | 'discard' | 'send-now' | 'retry' | 'send-anyway') => send({ t: 'session.queue', reqId: `${action}-${promptId}`, sessionKey: key, promptId, action });
+		const queue = (promptId: string, text: string) => send({ t: 'session.prompt', reqId: `q-${promptId}`, sessionKey: key(), promptId, text, when: 'queue' });
+		const act = (promptId: string, action: 'edit' | 'discard' | 'send-now' | 'retry' | 'send-anyway') => send({ t: 'session.queue', reqId: `${action}-${promptId}`, sessionKey: key(), promptId, action });
 		const reply = (reqId: string) => inbox.find((m) => (m.t === 'ack' || m.t === 'error') && m.reqId === reqId) as Extract<HostMessage, { t: 'ack' | 'error' }> | undefined;
-		return { inbox, send, open, queue, act, rows, reply, key: () => key, close: () => fs.close() };
+		return { inbox, out: page.out, send, open, queue, act, rows, reply, key, close: () => page.close() };
 	};
 	const onDisk = () => JSON.parse(readFileSync(join(dir, QUEUE_FILE), 'utf8')) as { queues: Record<string, Array<{ promptId: string; text: string; sending: boolean }>> };
 	return { dir, clock, svc, typed, step, status, link, onDisk, file };
@@ -293,10 +278,12 @@ describe('the prompt queue on the host', () => {
 		// Every frame's rows, in order: p1 is there, then it is not, and that is the only change.
 		const there: boolean[] = [];
 		let turns: string[] = [];
-		for (const m of phone.inbox) {
-			if (m.t === 'session.snapshot' || (m.t === 'session.patch' && m.rows)) there.push((m.rows ?? []).some((r) => r.promptId === 'p1'));
-			if (m.t === 'session.snapshot') turns = m.turns.map((t) => t.prompt?.text ?? '');
-			else if (m.t === 'session.patch') for (const t of m.turns ?? []) if ('full' in t && !turns.includes(t.full.prompt?.text ?? '')) turns.push(t.full.prompt?.text ?? '');
+		for (const m of phone.out) {
+			if (m.t !== 'sub.snap' && m.t !== 'sub.patch') continue;
+			const b = m.body as { rows?: Row[]; turns?: Array<{ prompt?: string; full?: { prompt: string } }> };
+			if (m.t === 'sub.snap' || b.rows) there.push((b.rows ?? []).some((r) => r.promptId === 'p1'));
+			if (m.t === 'sub.snap') turns = (b.turns ?? []).map((t) => t.prompt ?? '');
+			else for (const t of b.turns ?? []) if (t.full && !turns.includes(t.full.prompt)) turns.push(t.full.prompt);
 		}
 		const changes = there.filter((v, i) => i > 0 && v !== there[i - 1]);
 		expect(there.at(-1)).toBe(false);
@@ -347,15 +334,13 @@ describe('the prompt queue on the host', () => {
 			managed: {} as ManagedCodex,
 			settings: { get: () => ({ requireTap: false, parkAfterSec: 15 }), set: () => {} },
 		});
-		const inbox: HostBody[] = [];
-		const fs = svc.join({ device: { id: 'p', kind: 'phone', name: 'p' }, features: new Set(['session']), send: (b: HostBody) => inbox.push(b), sendBinary: () => {} });
-		fs.message({ v: 1, t: 'session.open', reqId: 'o', addr: 't3' } as FeatureMessage);
-		await micro();
-		clock.advance(500);
-		await micro();
-		const key = (inbox.find((m) => m.t === 'session.snapshot') as { sessionKey: string }).sessionKey;
-		fs.message({ v: 1, t: 'session.prompt', reqId: 'q', sessionKey: key, promptId: 'p1', text: 'x', when: 'queue' } as FeatureMessage);
-		await micro();
-		expect(inbox.find((m) => m.t === 'error')).toMatchObject({ reqId: 'q', code: 'unsupported' });
+		const page = pageLink(svc, async () => {
+			await micro();
+			clock.advance(500);
+			await micro();
+		});
+		await page.send({ t: 'session.open', reqId: 'o', addr: 't3' });
+		await page.send({ t: 'session.prompt', reqId: 'q', sessionKey: page.held().sessionKey!, promptId: 'p1', text: 'x', when: 'queue' });
+		expect(page.of('error').at(-1)).toMatchObject({ reqId: 'q', code: 'unsupported' });
 	});
 });

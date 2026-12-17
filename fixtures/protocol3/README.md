@@ -15,5 +15,4 @@ fails when the files and the builder differ. Change the builder, then run the wr
   decoder must refuse.
 
 Read by TS (`packages/protocol/test/v3.test.ts`, also the type check binding the session schema to the
-plugin's `Turn` in `v3-session.types.test.ts`), Kotlin (`android/core/.../Protocol3FixturesTest.kt`) and Rust
-(`apps/local-rs/src/protocol3.rs`).
+plugin's `Turn` in `v3-session.types.test.ts`), and Kotlin (`android/core/.../Protocol3FixturesTest.kt`).

@@ -102,7 +102,6 @@ fun NewScaffold(
     consumed: (UiRequest) -> Unit,
     onOpenCall: () -> Unit,
     onSettings: () -> Unit,
-    onHost: () -> Unit,
     onUsage: () -> Unit,
     drawerAsk: DrawerSide? = null,
     onDrawerAsked: () -> Unit = {},
@@ -228,9 +227,9 @@ fun NewScaffold(
                 panels.close()
                 when (m.to) {
                     ShellGo.SETTINGS -> onSettings()
-                    ShellGo.HOST -> onHost()
                     ShellGo.USAGE -> onUsage()
-                    ShellGo.BACK, ShellGo.ANDROID_NOTIFICATIONS, ShellGo.BATTERY -> Unit // only the settings page asks for these
+                    // Only the settings page asks for these.
+                    ShellGo.BACK, ShellGo.ANDROID_NOTIFICATIONS, ShellGo.BATTERY, ShellGo.PAIR, ShellGo.WATCH, ShellGo.ASSISTANT -> Unit
                 }
             }
             is ShellMessage.Zones -> zones[side] = m.rects

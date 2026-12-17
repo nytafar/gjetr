@@ -1,0 +1,6 @@
+{
+  "v": 1,
+  "t": "set",
+  "name": "holdStream",
+  "value": "https://radio.example.net/live.mp3"
+}

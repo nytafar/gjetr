@@ -8,9 +8,13 @@
 // into one: ARMED for Once, LOCKED for Locked; when Ghostty spends an ARMED one after a key, ours is spent too.
 package no.nyta.gjetrlive.phone
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.view.GestureDetector
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.inputmethod.InputMethodManager
@@ -57,6 +61,11 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
     var announced by remember(stream) { mutableStateOf<Pair<Int, Int>?>(null) }
 
     val own = remember { OwnKey() }
+    // Whether the program asked for bracketed paste, from the stream's output (TerminalText.kt).
+    val paste = remember { BracketedPaste() }
+    val gridCols = remember { intArrayOf(80) }
+    // When a hold (a selection's start) last landed on this terminal: only a copy soon after it is the reader's.
+    val heldAt = remember { longArrayOf(0L) }
     val session = remember {
         GhosttyTerminalSession(context, GhosttyTerminalSession.Options(columns = 80, rows = 24, reportedVersion = "gjetr")).also { s ->
             val main = Handler(Looper.getMainLooper())
@@ -65,11 +74,15 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
                 // not the rail's is the keyboard's: a Shift set for one key is spent by it too (the keyboard
                 // has its own Shift, so ours is not added to it).
                 override fun sendInput(data: ByteArray) {
-                    if (!currentObserve) currentStream?.input(data)
+                    // Text the keyboard commits at once with a line break in it is a paste (its clipboard): in
+                    // brackets when the program takes them, so a line break is not Enter.
+                    val out = if (!own.on && paste.on && TerminalText.looksPasted(data)) TerminalText.bracketed(data) else data
+                    if (!currentObserve) currentStream?.input(out)
                     if (!own.on) main.post { if (latches.shift == Latch.ONCE) latches.shift = Latch.OFF }
                 }
 
                 override fun sendResize(columns: Int, rows: Int, widthPixels: Int, heightPixels: Int) {
+                    gridCols[0] = columns
                     main.post { if (!currentObserve) currentOnGrid(columns, rows) }
                 }
 
@@ -160,9 +173,13 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
         val s = stream ?: return@LaunchedEffect
         s.output.collect { out ->
             when (out) {
-                is TermOutput.Start -> session.feedOutput(TERMINAL_RESET)
+                is TermOutput.Start -> {
+                    paste.reset()
+                    session.feedOutput(TERMINAL_RESET)
+                }
                 is TermOutput.Resize -> announced = out.cols to out.rows
                 is TermOutput.Data -> {
+                    paste.feed(out.bytes)
                     session.feedOutput(out.bytes)
                     s.written(out)
                 }
@@ -182,12 +199,38 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
         fitGrid(view, session, observedGrid.first, observedGrid.second)
     }
 
-    LaunchedEffect(state.view, props.showKeyboard, props.keyboard, props.observe, props.tapShowsKeyboard) {
+    LaunchedEffect(state.view, props.keyboard, props.observe, props.tapShowsKeyboard) {
         val view = state.view ?: return@LaunchedEffect
-        view.showImeOnTap = props.keyboard && !props.observe && props.tapShowsKeyboard
+        // Ghostty's own tap-to-keyboard is off: a tap asks for it only near the cursor (onTap, below).
+        view.showImeOnTap = false
         view.isFocusableInTouchMode = !props.observe
-        if (props.showKeyboard && props.keyboard && !props.observe) view.showIme()
-        else (view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(view.windowToken, 0)
+    }
+    // Once per ask (KeyboardAsk): the keyboard's state coming back is not an ask.
+    LaunchedEffect(state.view, props.keyboardAsk) {
+        val view = state.view ?: return@LaunchedEffect
+        if (props.keyboardAsk.up) {
+            if (props.keyboard && !props.observe) view.showIme()
+        } else {
+            (view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(view.windowToken, 0)
+        }
+    }
+
+    // A copy from this terminal (Ghostty's selection puts an unlabelled clip, soon after a hold): the lines a TUI
+    // broke only for the width are joined again (TerminalText.unwrap), so a paragraph pastes as one. A program's
+    // own copy (OSC 52, also unlabelled) comes without a hold and stays exactly as it sent it.
+    DisposableEffect(state.view) {
+        val view = state.view ?: return@DisposableEffect onDispose {}
+        val clipboard = view.context.getSystemService(ClipboardManager::class.java)
+        val listener = ClipboardManager.OnPrimaryClipChangedListener {
+            val clip = clipboard.primaryClip ?: return@OnPrimaryClipChangedListener
+            if (!view.hasWindowFocus() || clip.description.label != null || clip.itemCount != 1) return@OnPrimaryClipChangedListener
+            if (SystemClock.uptimeMillis() - heldAt[0] > COPY_AFTER_HOLD_MS) return@OnPrimaryClipChangedListener
+            val text = clip.getItemAt(0).text?.toString() ?: return@OnPrimaryClipChangedListener
+            val joined = TerminalText.unwrap(text, gridCols[0])
+            if (joined != text) clipboard.setPrimaryClip(ClipData.newPlainText(COPY_LABEL, joined))
+        }
+        clipboard.addPrimaryClipChangedListener(listener)
+        onDispose { clipboard.removePrimaryClipChangedListener(listener) }
     }
 
     LibGhosttyTerminal(
@@ -200,16 +243,50 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
         configure = { view ->
             view.extraKeysState = mirror
             view.fontSizeRangeSp = 4f..48f
-            view.setOnTouchListener { v, e ->
-                if (e.action == MotionEvent.ACTION_UP) {
-                    currentOnTap()
-                    v.performClick()
+            // A tap (not a scroll, a hold or a selection) on the cursor's lines is a tap on where one types:
+            // the input box of Claude Code or Codex, a shell's prompt. Only that asks for the keyboard, so
+            // touching the rest to scroll or copy leaves it as it is.
+            val taps = GestureDetector(view.context, object : GestureDetector.SimpleOnGestureListener() {
+                override fun onLongPress(e: MotionEvent) {
+                    heldAt[0] = SystemClock.uptimeMillis()
                 }
+
+                override fun onSingleTapUp(e: MotionEvent): Boolean {
+                    if (nearCursor(view, e.y)) currentOnTap()
+                    return false
+                }
+            })
+            view.setOnTouchListener { v, e ->
+                taps.onTouchEvent(e)
+                if (e.action == MotionEvent.ACTION_UP) v.performClick()
                 false
             }
         },
     )
 }
+
+/** Ghostty keeps the cursor's row to itself; read it (the library is pinned), or null when that fails. */
+private val cursorRowField = runCatching {
+    GhosttyTerminalView::class.java.getDeclaredField("cursorY").apply { isAccessible = true }
+}.getOrNull()
+
+/** Rows above and below the cursor's that still count as where one types (a box's border, a wrapped line). */
+private const val CURSOR_ROWS_ABOVE = 2
+private const val CURSOR_ROWS_BELOW = 3
+
+/** Whether [y] (in [view]) is on the cursor's lines; true when the cursor is not known, as taps were before. */
+private fun nearCursor(view: GhosttyTerminalView, y: Float): Boolean {
+    val row = cursorRowField?.let { f -> runCatching { f.getInt(view) }.getOrNull() }?.takeIf { it >= 0 } ?: return true
+    val cell = view.cellSize.heightPx.takeIf { it > 0 } ?: return true
+    val tapped = (y / cell).toInt()
+    return tapped in (row - CURSOR_ROWS_ABOVE)..(row + CURSOR_ROWS_BELOW)
+}
+
+/** The label of a copy this app rewrote, so the rewrite is not taken for another copy. */
+private const val COPY_LABEL = "gjetr terminal"
+
+/** How long after a hold on the terminal a copy counts as the reader's selection. */
+private const val COPY_AFTER_HOLD_MS = 120_000L
 
 /** Whether the input going out now is the rail's own (main thread). */
 private class OwnKey {

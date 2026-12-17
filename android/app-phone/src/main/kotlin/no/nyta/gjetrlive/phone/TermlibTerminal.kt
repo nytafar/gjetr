@@ -5,6 +5,9 @@
 package no.nyta.gjetrlive.phone
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -34,6 +37,7 @@ private const val MOD_CTRL = 4
 private val FOREGROUND = Color(0xFFE6E6E6)
 private val BACKGROUND = Color(0xFF101010)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TermlibTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
     val stream = props.stream
@@ -118,6 +122,13 @@ fun TermlibTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
         }
     }
 
+    // Termlib shows the keyboard when its flag turns true: each ask sets it, and the keyboard going down (Back)
+    // clears it, so the next ask turns it true again.
+    var keyboardShown by remember { mutableStateOf(props.keyboardAsk.up) }
+    LaunchedEffect(props.keyboardAsk) { keyboardShown = props.keyboardAsk.up }
+    val imeUp = WindowInsets.isImeVisible
+    LaunchedEffect(imeUp) { if (!imeUp) keyboardShown = false }
+
     val forced = if (props.observe) announced ?: props.remoteSize?.let { it.rows to it.cols } else null
     Box(modifier) {
         Terminal(
@@ -127,7 +138,7 @@ fun TermlibTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
             backgroundColor = BACKGROUND,
             foregroundColor = FOREGROUND,
             keyboardEnabled = props.keyboard && !props.observe,
-            showSoftKeyboard = props.showKeyboard,
+            showSoftKeyboard = keyboardShown,
             onTerminalTap = props.onTap,
             forcedSize = forced,
             modifierManager = modifiers,

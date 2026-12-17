@@ -31,11 +31,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import no.nyta.gjetrlive.core.Decision
 import no.nyta.gjetrlive.core.HostMessage
-import no.nyta.gjetrlive.core.Item
 import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.RequestException
-import no.nyta.gjetrlive.core.SessionView
-import no.nyta.gjetrlive.core.TextPhase
 import no.nyta.gjetrlive.phone.notify.AgentMark
 import no.nyta.gjetrlive.phone.notify.AlertKind
 import no.nyta.gjetrlive.phone.notify.AlertSetRules
@@ -90,6 +87,10 @@ object AgentNotifications {
         NotificationManagerCompat.from(context).cancel(tag, ID)
         summary(context)
     }
+
+    /** Whether the agent notification [tag] is showing now. */
+    fun isShown(context: Context, tag: String): Boolean =
+        context.getSystemService(NotificationManager::class.java).activeNotifications.any { it.id == ID && it.tag == tag }
 
     /** Takes every agent notification away (Disconnect, a new pairing). */
     fun cancelAll(context: Context) {
@@ -252,14 +253,6 @@ object AgentNotifications {
             .build()
         b.setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(public)
     }
-
-    /** The first line of the last answer in [view]: Codex's `final` text, or Claude's last text. */
-    fun answerLine(view: SessionView?): String? {
-        val turn = view?.turns?.lastOrNull() ?: return null
-        val texts = turn.items.filterIsInstance<Item.Text>()
-        val answer = texts.lastOrNull { it.phase == TextPhase.FINAL } ?: texts.lastOrNull() ?: return null
-        return Words.firstLine(Words.plain(answer.md)).takeIf { it.isNotBlank() }
-    }
 }
 
 /** Allow/Deny from a notification: hands the decision to WorkManager (spec 05, 4.8). */
@@ -296,9 +289,12 @@ class DecideWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val context = applicationContext
         // In a process started for this tap the graph is built here, and its client a moment after: wait for it.
         val client = withTimeoutOrNull(5_000) { context.graph.client.filterNotNull().first() } ?: return Result.failure()
-        val term = context.graph.alerter.termOf(addr)
         val lock = context.graph.settings.notify.value.lock
         val up = withTimeoutOrNull(10_000) { client.state.first { it.link == LinkState.UP } }
+        // The agent, to redraw its notification with the outcome: in a process started for this tap, from the
+        // first alert set once it is in (read before deciding, as the request leaves the set after).
+        val term = context.graph.alerter.termOf(addr)
+            ?: if (up != null) withTimeoutOrNull(3_000) { context.graph.alerter.summary.first { it != null } }.let { context.graph.alerter.termOf(addr) } else null
         fun show(said: String) {
             val t = term ?: return
             // The same notification with what happened, Open only, and without sounding again.

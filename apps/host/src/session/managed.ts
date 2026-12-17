@@ -105,6 +105,15 @@ export function serverArgv(dir: string, codex: string, bindingId: string, gen: n
 	return ['sh', '-c', 'umask 077; mkdir -p "$1" && exec "$2" app-server --listen "unix://$1/$3"', 'sh', dir, codex, `${bindingId}.${gen}.sock`];
 }
 
+/**
+ * [name] as hc takes a terminal's name: lower case, a-z 0-9 - _ only, at most [max]; empty when nothing is
+ * left. One shaped like a terminal's id (t7) gets a prefix.
+ */
+export function hcName(name: string, max: number): string {
+	const n = name.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9_-]+/g, '-').replace(/^[-_]+|[-_]+$/g, '').slice(0, max).replace(/[-_]+$/, '');
+	return /^t[0-9a-z]{1,6}$/.test(n) && /\d/.test(n) ? `a-${n}`.slice(0, max) : n;
+}
+
 export function tuiArgv(codex: string, sock: string, threadId: string): string[] {
 	return [codex, 'resume', '--remote', `unix://${sock}`, threadId];
 }
@@ -326,9 +335,10 @@ export class ManagedCodex {
 			[L.id]: b.bindingId, [L.role]: 'tui', [L.scope]: b.scope, [L.thread]: threadId, [L.gen]: String(b.gen), [L.server]: b.server,
 			...(spaceId ? { [SPACE_LABEL]: spaceId } : {}), ...(b.cos ? { [L.cos]: b.cos } : {}),
 		};
-		// hc takes 1-32 of a-z 0-9 - _: the name given, else the folder and a short id.
-		const folder = (b.cwd.split('/').filter(Boolean).at(-1) ?? 'codex').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || 'codex';
-		const base = b.name || `${folder}-${b.bindingId.slice(0, 4)}`;
+		// hc takes 1-32 of a-z 0-9 - _ (and refuses the rest, so the TUI would never come): the name given in
+		// that form ("Gjetr chief" is gjetr-chief), else the folder and a short id.
+		const folder = hcName(b.cwd.split('/').filter(Boolean).at(-1) ?? 'codex', 24) || 'codex';
+		const base = (b.name && hcName(b.name, 32)) || `${folder}-${b.bindingId.slice(0, 4)}`;
 		for (const name of [base, `${base.slice(0, 30)}-2`, `${base.slice(0, 30)}-3`]) {
 			try {
 				return addressOf(await this.#d.request('terminal.run', { argv: tuiArgv(b.bin, b.sock, threadId), cwd: b.cwd, name, labels: tuiLabels, ...(keep ? { keep: true } : {}) })) || null;

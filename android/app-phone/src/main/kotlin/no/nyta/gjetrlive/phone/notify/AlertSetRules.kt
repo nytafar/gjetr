@@ -6,7 +6,8 @@
 // - Handled, not shown: an id the gate held back (quiet hours, looking at it) is not sent later when the
 //   gate lifts, as v1's rules did not either. The handled ids are kept on disk, so a new link or a new
 //   process does not notify again what was handled.
-// - A permission whose request becomes decidable (or stops being) keeps its id; it is drawn again.
+// - An alert that changes under its id (a permission that becomes decidable, a new summary) is drawn again,
+//   silently, if its notification is still there.
 // - A done alert leaves the set after DONE_KEEP_MS by itself. That does not take the agent out of the done
 //   notification: only leaving it sooner (seen, or a new turn) does.
 package no.nyta.gjetrlive.phone.notify
@@ -55,8 +56,8 @@ object AlertSetRules {
             if (a.id !in handled) {
                 out += alertOf(a)
                 newly += a.id
-            } else if (a.kind == "permission" && prev[a.id]?.let { it.request?.decidable != a.request?.decidable } == true) {
-                out += alertOf(a)
+            } else if (a.kind in AGENT_KINDS && prev[a.id]?.let { termOf(it).copy(statusAt = null) != termOf(a).copy(statusAt = null) } == true) {
+                out += (alertOf(a) as Alert.Agent).copy(redraw = true)
             }
         }
         return Step(out, newly)

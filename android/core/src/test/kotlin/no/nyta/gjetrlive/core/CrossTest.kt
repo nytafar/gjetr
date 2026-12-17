@@ -16,7 +16,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /**
- * Level 4 (design 02, ch. 7): Kotlin CallClient + OkHttpConnector over a real WebSocket against
+ * Level 4 (design 02, ch. 7): Kotlin CallClient + OkHttp3Connector (protocol 3) over a real WebSocket against
  * `gjetr-live serve --fake`. Run by `npm run test:cross` (scripts/test-cross.mjs), which sets
  * GJETR_LIVE_ENDPOINT. The fake host plays: user transcript, delegation, answer, assistant transcript.
  */
@@ -33,7 +33,7 @@ class CrossTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val peers = mutableListOf<FakeMediaPeer>()
         val client = CallClient(
-            connector = OkHttpConnector(), endpoint = endpoint, device = LocalDevice(DeviceKind.PHONE, "cross"),
+            connector = OkHttp3Connector(Subs3(scope)), endpoint = endpoint, device = LocalDevice(DeviceKind.PHONE, "cross"),
             mediaFactory = { FakeMediaPeer().also { synchronized(peers) { peers.add(it) } } }, scope = scope,
             app = AppInfo("gjetr-live-cross", "0"),
         )
@@ -82,7 +82,7 @@ class CrossTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val peers = mutableListOf<FakeMediaPeer>()
         val client = CallClient(
-            connector = OkHttpConnector(), endpoint = endpoint, device = LocalDevice(DeviceKind.PHONE, "cross-park"),
+            connector = OkHttp3Connector(Subs3(scope)), endpoint = endpoint, device = LocalDevice(DeviceKind.PHONE, "cross-park"),
             mediaFactory = { FakeMediaPeer().also { synchronized(peers) { peers.add(it) } } }, scope = scope,
             app = AppInfo("gjetr-live-cross", "0"), features = listOf(Feature.SESSION, Feature.PARK), // the settings come with session
         )
@@ -133,7 +133,7 @@ class CrossTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val shelf = UsageShelf(java.nio.file.Files.createTempDirectory("cross-usage").toFile(), SystemClock, scope)
         val client = CallClient(
-            connector = OkHttpConnector(), endpoint = endpoint, device = LocalDevice(DeviceKind.PHONE, "cross"),
+            connector = OkHttp3Connector(Subs3(scope)), endpoint = endpoint, device = LocalDevice(DeviceKind.PHONE, "cross"),
             mediaFactory = { FakeMediaPeer() }, scope = scope,
             app = AppInfo("gjetr-live-cross", "0"), features = listOf(Feature.WORKSPACE, Feature.USAGE), usage = shelf,
         )
@@ -162,7 +162,7 @@ class CrossTest {
         assumeTrue("GJETR_LIVE_ENDPOINT is not set", endpoint.isNotEmpty())
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val client = CallClient(
-            connector = OkHttpConnector(), endpoint = endpoint, device = LocalDevice(DeviceKind.PHONE, "cross"),
+            connector = OkHttp3Connector(Subs3(scope)), endpoint = endpoint, device = LocalDevice(DeviceKind.PHONE, "cross"),
             mediaFactory = { FakeMediaPeer() }, scope = scope,
             app = AppInfo("gjetr-live-cross", "0"), features = listOf(Feature.WORKSPACE, Feature.TERM),
         )
@@ -187,56 +187,6 @@ class CrossTest {
 
             stream.close()
             reader.cancel()
-            assertNull(client.state.value.lastError)
-        } finally {
-            client.close()
-            scope.cancel()
-        }
-    }
-
-    /**
-     * Spec 05 against the fake host's scripted sessions (fixtures/session): the Codex approval on `t2`
-     * answered from the card, the turn running on to its end; a Claude prompt on `t6` whose row lands.
-     * Skipped against a host without `session`.
-     */
-    @Test
-    fun `sessions against the fake host`() = runBlocking {
-        assumeTrue("GJETR_LIVE_ENDPOINT is not set", endpoint.isNotEmpty())
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val client = CallClient(
-            connector = OkHttpConnector(), endpoint = endpoint, device = LocalDevice(DeviceKind.PHONE, "cross"),
-            mediaFactory = { FakeMediaPeer() }, scope = scope,
-            app = AppInfo("gjetr-live-cross", "0"), features = listOf(Feature.WORKSPACE, Feature.TERM, Feature.SESSION, Feature.UI),
-        )
-        try {
-            val up = withTimeout(10_000) { client.state.first { it.link == LinkState.UP } }
-            assumeTrue("host without session: ${up.hostFeatures}", Feature.SESSION.wire in up.hostFeatures)
-            withTimeout(5_000) { client.state.first { it.requireTap != null } }
-
-            // Codex approval: answer from the card, then the turn settles with nothing pending.
-            val codex = client.sessions.open("t2")
-            val open = withTimeout(10_000) { codex.state.first { it.view != null } }.view!!
-            val pending = open.pending as PendingRequest.CodexCommand
-            println("cross: t2 ${open.sessionKey} rev ${open.rev}, pending ${pending.command}")
-            val answered = codex.answer(pending.id, WaitingAnswer.Codex(CodexDecision.ACCEPT))
-            assertEquals(true, answered.ok)
-            println("cross: answered «${answered.sent}»")
-            val settled = withTimeout(15_000) { codex.state.first { s -> s.view?.let { v -> v.pending == null && v.turns.lastOrNull()?.live == false } == true } }
-            println("cross: t2 settled at rev ${settled.view!!.rev}")
-            codex.release(linger = false)
-
-            // Claude prompt: the local row goes once the host's rows and turn take over.
-            val claude = client.sessions.open("t6")
-            withTimeout(10_000) { claude.state.first { it.view != null } }
-            claude.prompt("gjetr-cross", PromptWhen.STEER)
-            val landed = withTimeout(15_000) {
-                claude.state.first { s -> s.local.isEmpty() && s.view?.rows?.isEmpty() == true && s.view.turns.any { it.prompt.orNull?.text == "gjetr-cross" } }
-            }
-            println("cross: t6 rev ${landed.view!!.rev}, ${landed.view.turns.size} turns")
-            claude.release(linger = false)
-
-            client.setFocus(Focus(FocusView.SESSION, addr = "t6", following = true))
-            delay(500)
             assertNull(client.state.value.lastError)
         } finally {
             client.close()

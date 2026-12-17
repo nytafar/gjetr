@@ -23,7 +23,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -43,9 +42,6 @@ import no.nyta.gjetrlive.core.CallPhase
 import no.nyta.gjetrlive.core.ClientState
 import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.CallView
-import no.nyta.gjetrlive.core.LineActivity
-import no.nyta.gjetrlive.core.LineInfo
-import no.nyta.gjetrlive.core.LineOrder
 
 @Composable
 fun linkLabel(state: ClientState, address: String): String {
@@ -134,23 +130,6 @@ fun callStatus(call: CallView, title: String = call.lineId): String = when {
 
 /** Parked or on the way back: the time since connecting says nothing then. */
 val CallView.parked: Boolean get() = phase == CallPhase.PARKED || phase == CallPhase.RESUMING
-
-/** The state tag of a line. "Needs you" stands out: it needs the user. */
-@Composable
-fun ActivityBadge(line: LineInfo) {
-    val activity = LineOrder.effectiveActivity(line)
-    val colors = MaterialTheme.colorScheme
-    val (label, bg, fg) = when (activity) {
-        LineActivity.WAITING -> Triple(R.string.activity_waiting, colors.error, colors.onError)
-        LineActivity.WORKING -> Triple(R.string.activity_working, colors.primaryContainer, colors.onPrimaryContainer)
-        LineActivity.DONE -> Triple(R.string.activity_done, colors.tertiaryContainer, colors.onTertiaryContainer)
-        LineActivity.IDLE -> Triple(R.string.activity_idle, colors.surfaceVariant, colors.onSurfaceVariant)
-        null -> Triple(R.string.activity_offline, colors.surfaceVariant, colors.outline)
-    }
-    Surface(color = bg, contentColor = fg, shape = MaterialTheme.shapes.small) {
-        Text(stringResource(label), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
-    }
-}
 
 // ---------- edge swipes ----------
 

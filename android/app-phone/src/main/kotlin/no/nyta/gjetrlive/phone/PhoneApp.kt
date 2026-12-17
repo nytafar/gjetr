@@ -35,8 +35,10 @@ import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.LocalDevice
 import no.nyta.gjetrlive.core.OkHttp3Connector
 import no.nyta.gjetrlive.core.Subs3
+import no.nyta.gjetrlive.core.SubsShelf
 import no.nyta.gjetrlive.phone.notify.AlertGate
 import no.nyta.gjetrlive.widget.UsageWidgets
+import java.io.File
 
 class PhoneApp : Application() {
     /**
@@ -65,7 +67,7 @@ class PhoneGraph(private val app: Application) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val pairing = PairingStore.get(app)
     /** The shell's store of protocol 3 subscriptions: it outlives each link, so a new one resumes them. */
-    val subs = Subs3(scope)
+    val subs = Subs3(scope, SubsShelf(File(app.noBackupFilesDir, "subs3")))
     private var lastEndpoint: String? = null
     private val connector = OkHttp3Connector(subs)
 
@@ -130,7 +132,8 @@ class PhoneGraph(private val app: Application) {
     init {
         watchNetwork()
         // Usage belongs to the paired host: no pairing, no usage (Disconnect keeps it; it only stops the link).
-        scope.launch { pairing.pairing.collect { if (it == null) usageShelf(app).forget() } }
+        // The sessions kept on disk (#35) too.
+        scope.launch { pairing.pairing.collect { if (it == null) { usageShelf(app).forget(); subs.clear() } } }
         scope.launch {
             combine(pairing.pairing.map { it?.endpoint }, disconnected) { endpoint, off -> endpoint.takeUnless { off } }
                 .distinctUntilChanged()

@@ -3,7 +3,8 @@
 // page are web pages in the new interface's native frame, drawn from what `:core` holds. The app sends a
 // page the `world` (what the lists show) and the `prefs` (the settings and the panels' choices) whenever
 // either changes; the page sends back what the reader did, which gets no reply, and its requests to the host
-// (`req`: start an agent, act on a row, #34), which the app passes on unread and answers (`reply`). A page in a panel is
+// (`req`: start an agent, act on a row, #34), which the app passes on unread and answers (`reply`); the settings
+// page's requests for what the host stores and for Claude's hook the app makes itself. A page in a panel is
 // also sent the `panel` (#10): the pin the frame offers it and the call when it sits on one of its rows. The
 // settings page says how deep in its own pages the reader is, and the app sends it Back while that is above 0.
 package no.nyta.gjetrlive.phone.shell
@@ -18,6 +19,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import no.nyta.gjetrlive.core.AgentList
@@ -36,26 +38,54 @@ import no.nyta.gjetrlive.core.RequestKind
 import no.nyta.gjetrlive.core.Term
 import no.nyta.gjetrlive.core.TermAttention
 import no.nyta.gjetrlive.core.UsageView
+import no.nyta.gjetrlive.core.HookAction
+import no.nyta.gjetrlive.core.HostMessage
+import no.nyta.gjetrlive.phone.AssistAction
 import no.nyta.gjetrlive.phone.Center
+import no.nyta.gjetrlive.phone.HoldMusicPrefs
+import no.nyta.gjetrlive.phone.HoldStreams
+import no.nyta.gjetrlive.phone.TerminalEngine
 import no.nyta.gjetrlive.phone.UiPrefs
 import no.nyta.gjetrlive.phone.notify.AlertGate
 import no.nyta.gjetrlive.phone.notify.NotifyPrefs
 
 const val SHELL_VERSION = 1
 
-/** Where a page's `go` leads; the last two are Android's own pages for the app (F3b). */
+/** Where a page's `go` leads: the app's pages, and Android's own pages for the app. */
 enum class ShellGo(val wire: String) {
     SETTINGS("settings"),
-    HOST("host"),
     BACK("back"),
+    /** Android's notification settings for the app (F3b). */
     ANDROID_NOTIFICATIONS("androidNotifications"),
+    /** Android's battery optimisation (F3b). */
     BATTERY("battery"),
     /** The usage page (design 10): from the gauge, the dock's head, or Settings → Usage. */
     USAGE("usage"),
+    /** The host's pairing: pair again, or unpair (from Settings → Connection). */
+    PAIR("pair"),
+    /** The watch's pairing: send it an endpoint (from Settings → Connection). */
+    WATCH("watch"),
+    /** Android's choice of digital assistant (from Settings → Calls). */
+    ASSISTANT("assistant"),
 }
 
 /** What only Android knows, for the notification settings (F3b). */
 data class DeviceNotify(val canNotify: Boolean, val batteryUnrestricted: Boolean)
+
+/**
+ * The rest of what the settings page draws: the phone's choices for calls and terminals, whether the app is
+ * Android's digital assistant, and what the host stores and says of itself ([requireTap] and [parkAfter]
+ * null until it has said; [parkAfter] stays null from a host that does not park).
+ */
+data class AppPrefs(
+    val holdMusic: HoldMusicPrefs = HoldMusicPrefs(),
+    val assist: AssistAction = AssistAction.CALL_COS,
+    val engine: TerminalEngine = TerminalEngine.GHOSTTY,
+    val assistant: Boolean = false,
+    val requireTap: Boolean? = null,
+    val parkAfter: Int? = null,
+    val hostVersion: String? = null,
+)
 
 /** A rectangle in the page's CSS pixels, from its top left. */
 data class ZoneRect(val x: Float, val y: Float, val w: Float, val h: Float) {
@@ -102,6 +132,12 @@ object ShellCodec {
     /** What a shell page may ask the host (#34): start an agent, interrupt or stop one, pin it or mark it unread. */
     val REQUESTS = setOf("term.start", "term.stop", "term.mark")
 
+    /**
+     * What the settings page asks that the app makes itself (CallClient): the host takes these as v1
+     * messages, not as a page's request. Set what the host stores, and check or install Claude's hook.
+     */
+    val APP_REQUESTS = setOf("host.setting", "claude.hook")
+
     /** A page's `req`, or null for any other message (or one that is not a request at all). */
     fun request(text: String): ShellRequest? {
         val o = runCatching { Protocol.json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return null
@@ -112,13 +148,36 @@ object ShellCodec {
     }
 
     /**
-     * The `reply` to [r]: the host's answer through [ask] (the shell's store), or `unsupported` for a request the
-     * pages may not send. A new agent may take a while to start on another machine, so it waits longer.
+     * The `reply` to [r]: the host's answer through [ask] (the shell's store), or through [app] for
+     * [APP_REQUESTS], or `unsupported` for a request the pages may not send. A new agent may take a while to
+     * start on another machine, so it waits longer.
      */
-    suspend fun answer(r: ShellRequest, ask: suspend (body: String, timeoutMs: Long) -> Subs3.Rep): String {
+    suspend fun answer(
+        r: ShellRequest,
+        app: (suspend (ShellRequest) -> Subs3.Rep)? = null,
+        ask: suspend (body: String, timeoutMs: Long) -> Subs3.Rep,
+    ): String {
+        if (r.t in APP_REQUESTS && app != null) return SessionBridge3.reply(r.id, app(r))
         if (r.t !in REQUESTS) return BridgeCodec.error(r.id, "unsupported", "A shell page cannot ask for ${r.t ?: "that"}.")
         return SessionBridge3.reply(r.id, ask(r.body.toString(), if (r.t == "term.start") 35_000 else 20_000))
     }
+
+    /** A `host.setting` request's values: require a tap, and park after (seconds); null for one it does not set. */
+    fun hostSetting(r: ShellRequest): Pair<Boolean?, Int?> {
+        val tap = (r.body["requireTap"] as? JsonPrimitive)?.takeIf { !it.isString }?.contentOrNull?.toBooleanStrictOrNull()
+        val park = (r.body["parkAfterSec"] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
+        return tap to park
+    }
+
+    /** A `claude.hook` request's machine (null: the host's own) and action, or null when the action is not one. */
+    fun hook(r: ShellRequest): Pair<String?, HookAction>? {
+        val action = HookAction.entries.firstOrNull { it.wire() == r.body.str("action") } ?: return null
+        return r.body.str("machine") to action
+    }
+
+    /** The answer to `claude.hook` as the page reads it: the host's `claude.hook.state` without its `reqId`. */
+    fun hookBody(m: HostMessage.ClaudeHookState): String =
+        JsonObject(Protocol.json.encodeToJsonElement(HostMessage.ClaudeHookState.serializer(), m).jsonObject - "reqId").toString()
 
     /** A page message, or null for one this app does not know or cannot read (a newer page; ignored). */
     fun decode(text: String): ShellMessage? {
@@ -203,6 +262,7 @@ object ShellCodec {
         muteUntil: Long? = null,
         device: DeviceNotify = DeviceNotify(canNotify = true, batteryUnrestricted = false),
         now: Long = 0,
+        app: AppPrefs = AppPrefs(),
     ): String = message("prefs") {
         put("theme", ui.theme.wire)
         put("resolved", if (dark) "natt" else "dag")
@@ -234,6 +294,23 @@ object ShellCodec {
         put("muteUntil", muted?.let(::JsonPrimitive) ?: JsonNull)
         put("canNotify", device.canNotify)
         put("battery", if (device.batteryUnrestricted) "unrestricted" else "optimized")
+        put("holdMusic", app.holdMusic.on)
+        put("holdMusicWorking", app.holdMusic.whileWorking)
+        put("holdStream", app.holdMusic.url)
+        putJsonArray("holdStreams") {
+            HoldStreams.PRESETS.forEach { p ->
+                addJsonObject {
+                    put("name", p.name)
+                    put("url", p.url)
+                }
+            }
+        }
+        put("assist", app.assist.wire)
+        put("assistant", app.assistant)
+        put("terminalEngine", app.engine.wire)
+        put("requireTap", app.requireTap?.let(::JsonPrimitive) ?: JsonNull)
+        put("parkAfter", app.parkAfter?.let(::JsonPrimitive) ?: JsonNull)
+        put("hostVersion", app.hostVersion?.let(::JsonPrimitive) ?: JsonNull)
     }
 
     /** The `panel`: the pin the frame offers this page ([pin]: `dock`, `undock`, or null for none) and the call on one of its rows. */
@@ -320,6 +397,7 @@ object ShellCodec {
 
     private fun TermAttention.wire(): String = Protocol.json.encodeToJsonElement(TermAttention.serializer(), this).let { (it as JsonPrimitive).content }
     private fun MachineState.wire(): String = Protocol.json.encodeToJsonElement(MachineState.serializer(), this).let { (it as JsonPrimitive).content }
+    private fun HookAction.wire(): String = Protocol.json.encodeToJsonElement(HookAction.serializer(), this).let { (it as JsonPrimitive).content }
     private fun RequestKind.wire(): String = Protocol.json.encodeToJsonElement(RequestKind.serializer(), this).let { (it as JsonPrimitive).content }
 
     private fun message(t: String, body: JsonObjectBuilder.() -> Unit): String = buildJsonObject {

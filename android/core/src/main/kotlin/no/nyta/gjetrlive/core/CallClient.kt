@@ -1,5 +1,5 @@
-// CallClient: the client side of wire protocol v1 (design 02, 4.8). Mirrors the TS reference
-// packages/client/src/callClient.ts; both are checked against fixtures/client-scenarios (the README
+// CallClient: the client side of calls and lines (design 02, 4.8), in v1's messages, which protocol 3
+// carries for the shell (design 11, section 8). Checked against fixtures/client-scenarios (the README
 // there lists the rules). All state lives on one confined dispatcher, so the fields below are only
 // touched from one coroutine at a time (the "one inbox" shape of Codync's ProviderEngine).
 package no.nyta.gjetrlive.core
@@ -168,16 +168,6 @@ class CallClient(
         }
     }, clock, newId)
 
-    /** The native view on this client's link (spec 05, 4.5-4.6). */
-    val sessions: Sessions = Sessions(this.scope, object : Sessions.Port {
-        override val ready: Boolean get() = this@CallClient.ready
-        override val enabled: Boolean get() = Feature.SESSION.wire in state.value.hostFeatures
-        override val markdownEnabled: Boolean get() = Feature.SESSION_MARKDOWN.wire in state.value.hostFeatures
-        override suspend fun send(message: ClientMessage) = this@CallClient.send(message)
-        override fun newId(): String = this@CallClient.newId()
-        override suspend fun request(timeoutMs: Long, make: (String) -> ClientMessage): HostMessage = this@CallClient.request(timeoutMs, make)
-    }, clock)
-
     private var focus: Focus? = null
     private var focusRev = 0
     private var focusJob: Job? = null
@@ -248,7 +238,6 @@ class CallClient(
                 set { copy(link = LinkState.DOWN) }
                 failPending("link-lost", "lost the host")
                 terms.linkLost()
-                sessions.linkLost()
                 if (state.value.call != null) startGrace()
                 scheduleRetry()
             }
@@ -322,7 +311,6 @@ class CallClient(
                 lookingAt?.let { send(ClientMessage.TermLooking(it, true)) }
                 focus?.let { sendFocus(it) }
                 terms.welcomed()
-                sessions.welcomed()
                 if (mine != null && mine.phase != CallPhase.STARTING && m.snapshot.calls.none { it.callId == mine.callId }) {
                     endLocally(ClientError("call-gone", "the call ended while the link was down"))
                 }
@@ -365,19 +353,14 @@ class CallClient(
             is HostMessage.Error ->
                 if (m.reqId == null) set { copy(lastError = ClientError(m.code, m.message)) }
                 else pending.remove(m.reqId)?.completeExceptionally(RequestException(m.code, m.message))
-                    ?: (terms.onMessage(m) || sessions.onMessage(m))
+                    ?: terms.onMessage(m)
             is HostMessage.LineScreen -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.LineHistory -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.Ack -> pending.remove(m.reqId)?.complete(m)
-            is HostMessage.SessionPage -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.SessionAnswered -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.TermStarted -> pending.remove(m.reqId)?.complete(m)
-            is HostMessage.TermWaiting -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.ClaudeHookState -> pending.remove(m.reqId)?.complete(m)
-            is HostMessage.SessionCompletions -> pending.remove(m.reqId)?.complete(m)
-            is HostMessage.SessionItemData -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.SessionMarkdown -> pending.remove(m.reqId)?.complete(m)
-            is HostMessage.SessionSnapshot, is HostMessage.SessionPatch, is HostMessage.SessionClosed -> sessions.onMessage(m)
             is HostMessage.HostSettings -> set { copy(requireTap = m.requireTap, parkAfterSec = m.parkAfterSec) }
             is HostMessage.Usage -> state.value.host?.let { usage?.accept(it, m.body) }
             is HostMessage.CallParked -> {

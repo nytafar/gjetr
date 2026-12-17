@@ -38,14 +38,23 @@ import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 class OkHttp3Connector(
     private val subs: Subs3,
-    private val client: OkHttpClient = OkHttpConnector.defaultClient(),
+    private val client: OkHttpClient = defaultClient(),
     private val timeoutMs: Long = 10_000,
 ) : HostConnector {
+    companion object {
+        /** Pings every 10 s, so a dead link fails within about one interval (the host does the same). */
+        fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
+            .pingInterval(10, TimeUnit.SECONDS)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .build()
+    }
+
     override suspend fun connect(endpoint: String, device: LocalDevice): HostLink {
         val ep = Endpoint.parse(endpoint)
         require(ep.scheme == "ws" || ep.scheme == "wss") { "unsupported endpoint scheme ${ep.scheme}" }

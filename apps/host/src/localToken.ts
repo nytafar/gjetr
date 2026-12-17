@@ -1,4 +1,4 @@
-// A host-local token for clients on the same machine (CLI, local mode, herdr mod).
+// A host-local token for clients on the same machine (the CLI and the checks in scripts/).
 // Written to <runtimeDir>/local.token with mode 0600 at serve start.
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';

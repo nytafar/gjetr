@@ -1,4 +1,4 @@
-// Scripted sessions for the phone and the fake host (design 05, 4.9 and 8): fixtures/session/<case>/
+// Scripted sessions for the phone's and the pages' tests (design 05, 4.9 and 8): fixtures/session/<case>/
 // {open.json, script.jsonl}. Synthetic: made-up paths and words, no recorded sessions. The same
 // builders write the files (scripts/write-session-fixtures.ts) and serve `long-500`'s older pages.
 //

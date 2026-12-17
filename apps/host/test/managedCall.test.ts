@@ -2,7 +2,7 @@
 // and the thread label and the TUI follow its first turn.
 import { describe, expect, it } from 'vitest';
 import type { AppServer } from '@gjetr-live/codex';
-import { ManagedCodex, type ManagedBinding } from '../src/session/managed.ts';
+import { hcName, ManagedCodex, type ManagedBinding } from '../src/session/managed.ts';
 
 const micro = async (n = 30) => {
 	for (let i = 0; i < n; i++) await Promise.resolve();
@@ -85,5 +85,15 @@ describe('ManagedCodex.threadForCall', () => {
 		const t = setup();
 		expect(await t.m.threadForCall({ ...t.b, thread: 'old' })).toBe('old');
 		expect(t.rpc).toEqual([]);
+	});
+});
+
+describe('hcName', () => {
+	it('gives a name hc takes, so the TUI is started', () => {
+		expect(hcName('Gjetr chief', 32)).toBe('gjetr-chief');
+		expect(hcName('Pernille Ødegård', 32)).toBe('pernille-degard');
+		expect(hcName('  --  ', 32)).toBe('');
+		expect(hcName('t7', 32)).toBe('a-t7');
+		expect(hcName('a'.repeat(40), 32)).toHaveLength(32);
 	});
 });

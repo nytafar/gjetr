@@ -2,7 +2,7 @@
 // (ShellBridgeTest.kt) read too; and how the panels arrange what the app sends.
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parseShellMessage, ShellClient, ShellRequestError, type PanelMessage, type PrefsMessage, type ShellPageMessage, type WorldMessage } from './bridge.ts';
+import { parseShellMessage, ShellClient, ShellRequestError, type PanelMessage, type PrefsMessage, type ShellPageMessage, type ShellRequest, type WorldMessage } from './bridge.ts';
 import { applySet, prefValue, setMessage } from './live.ts';
 import { fromWorld, groupsOf, orderRows, PRESETS, presetFor, type ListEntry } from './model.ts';
 import { USAGE_PREFS } from '../gallery/usagePrefs.js';
@@ -83,6 +83,17 @@ describe('shell bridge', () => {
 		expect(setMessage('background', 'on')).toEqual(fixture('page.set.background'));
 		expect(setMessage('lock', 'hide')).toEqual(fixture('page.set.lock'));
 		expect(setMessage('lock', 'some')).toBeNull();
+		// Calls and the phone: hold music, the assistant gesture, the terminal engine.
+		expect(setMessage('holdMusicWorking', 'on')).toEqual(fixture('page.set.hold-music'));
+		expect(setMessage('holdStream', ' https://radio.example.net/live.mp3 ')).toEqual(fixture('page.set.hold-stream'));
+		expect(setMessage('holdStream', '  ')).toBeNull();
+		expect(setMessage('assist', 'callCos')).toEqual(fixture('page.set.assist'));
+		expect(setMessage('assist', 'dance')).toBeNull();
+		expect(setMessage('terminalEngine', 'termlib')).toEqual(fixture('page.set.terminal-engine'));
+		expect(setMessage('terminalEngine', 'xterm')).toBeNull();
+		// What the host stores goes as a request, so a refusal can say so: never a set.
+		expect(setMessage('requireTap', 'on')).toBeNull();
+		expect(setMessage('parkAfter', '30')).toBeNull();
 		expect(setMessage('usageDock', 'open')).toEqual(fixture('page.set.usage-dock'));
 		expect(setMessage('meter', 'ring')).toEqual({ v: 1, t: 'set', name: 'meter', value: 'ring' });
 		// Usage's top bar is held back, and the widget's layout is each widget's own.
@@ -130,6 +141,13 @@ describe('shell bridge', () => {
 		// Picking a theme applies it at once; System waits for the app to say which.
 		expect(applySet(p, { v: 1, t: 'set', name: 'theme', value: 'natt' }).resolved).toBe('natt');
 		expect(applySet(p, { v: 1, t: 'set', name: 'theme', value: 'system' }).resolved).toBe('dag');
+		// Calls and the phone, and what the host stores.
+		expect(prefValue(p, 'holdMusic')).toBe('on');
+		expect(prefValue(p, 'holdMusicWorking')).toBe('off');
+		expect(prefValue(p, 'holdStream')).toBe(p.holdStreams[1]!.url);
+		expect(prefValue(p, 'assist')).toBe('openApp');
+		expect(prefValue(p, 'terminalEngine')).toBe('ghostty');
+		expect([p.requireTap, p.parkAfter, p.hostVersion, p.assistant]).toEqual([true, 15, '0.1.0', false]);
 	});
 });
 
@@ -243,7 +261,19 @@ describe('a page’s requests to the host', () => {
 	const reply = (name: string, id: string) => ({ data: JSON.stringify({ ...(fixture(name) as object), id }) });
 
 	it('reads every reply the app sends', () => {
-		for (const name of ['app.reply.started', 'app.reply.ack', 'app.reply.error', 'app.reply.unsupported']) expect(parseShellMessage(fixture(name))?.t).toBe('reply');
+		for (const name of ['app.reply.started', 'app.reply.ack', 'app.reply.error', 'app.reply.unsupported', 'app.reply.hook']) expect(parseShellMessage(fixture(name))?.t).toBe('reply');
+	});
+
+	it('asks the app for the host’s settings and Claude’s hook as the fixtures hold them', async () => {
+		const { sent, port, client } = fake();
+		for (const name of ['page.req.host-setting', 'page.req.claude-hook']) {
+			const want = fixture(name) as { body: ShellRequest };
+			void client.request(want.body).catch(() => {});
+			expect({ ...JSON.parse(sent.at(-1)!), id: 'x' }).toEqual({ ...(want as object), id: 'x' });
+		}
+		const hook = client.request({ t: 'claude.hook', machine: 'studio', action: 'check' });
+		port.onmessage!(reply('app.reply.hook', JSON.parse(sent.at(-1)!).id));
+		expect(await hook).toMatchObject({ machine: 'studio', state: 'installed' });
 	});
 
 	it('sends a request as the fixture holds it and resolves with the host’s answer', async () => {
