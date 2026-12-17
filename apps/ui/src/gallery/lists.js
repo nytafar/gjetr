@@ -171,6 +171,8 @@ function foldState(name, initial) {
  */
 function connect(stage, draw, onPanel = draw) {
 	if (!isLive) return null;
+	// In the app a long press is a row's menu: no text selection or callout under the finger.
+	document.documentElement.classList.add('gj-press');
 	const live = startLive((kind) => {
 		if (live.data && live.prefs) {
 			// The call's time moves every second: a page that can redraw only the call's row does.

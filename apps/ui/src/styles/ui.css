@@ -4715,3 +4715,7 @@ html[data-loading] .herdr-native-prompt-hint {
 	right: var(--gj-space-5);
 	z-index: 30;
 }
+
+/* The panels in the app (lists.js): a long press opens a row's menu, so the lists do not select text. */
+.gj-press { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.gj-press input, .gj-press textarea { -webkit-user-select: text; user-select: text; }
