@@ -43,11 +43,26 @@ const common = { absWorkingDir: here, bundle: true, format: 'iife', platform: 'b
 
 await build({ ...common, entryPoints: ['src/gallery/main.js'], outfile: join(dist, 'ui.js'), nodePaths: [join(root, 'node_modules')] });
 for (const sheet of ['tokens.css', 'ui.css', 'axes.css', 'obsidian-vars.css', 'native-base.css']) await copyFile(join(here, 'src/styles', sheet), join(dist, sheet));
+let hostTheme = null;
 // The themes (ADR-0016): every theme, mode and OLED switch as literal custom properties, and the density,
 // shape and reading tables, computed by packages/theme. Linked right after tokens.css on every page.
 {
-	const { THEMES, DEFAULT_THEME, deriveAll, emitThemesCss, emitScalesCss } = await import('../../packages/theme/src/index.ts');
-	await writeFile(join(dist, 'themes.css'), `${emitThemesCss(THEMES.flatMap(deriveAll), DEFAULT_THEME)}\n${emitScalesCss()}`);
+	const { THEMES, DEFAULT_THEME, HOST_THEME, deriveAll, emitThemesCss, emitScalesCss, fromOmarchy, parseColorsToml } = await import('../../packages/theme/src/index.ts');
+	const themes = [...THEMES];
+	// The gallery also draws "current Omarchy theme" when the machine that builds it has one: the same
+	// reading and derivation the host does for the app. Never in the app's bundle, where it arrives at runtime.
+	const current = join(homedir(), '.local/state/omarchy/current');
+	if (!app && existsSync(join(current, 'theme/colors.toml'))) {
+		try {
+			const name = existsSync(join(current, 'theme.name')) ? (await readFile(join(current, 'theme.name'), 'utf8')).trim() : 'host';
+			const theme = fromOmarchy(HOST_THEME, `Current Omarchy theme (${name})`, parseColorsToml(await readFile(join(current, 'theme/colors.toml'), 'utf8')));
+			themes.push(theme);
+			hostTheme = { id: theme.id, name: theme.name, modes: [theme.dark ? 'dark' : '', theme.light ? 'light' : ''].filter(Boolean) };
+		} catch (e) {
+			console.warn(`apps/ui: the host's Omarchy theme was left out: ${e.message}`);
+		}
+	}
+	await writeFile(join(dist, 'themes.css'), `${emitThemesCss(themes.flatMap(deriveAll), DEFAULT_THEME)}\n${emitScalesCss()}`);
 }
 
 // The design lab (issue #44, design pass): the design-system alternatives as one sheet, each scoped to
@@ -80,7 +95,8 @@ const THEME =
 	"if(g('oled')==='1')d.dataset.oled='1';var x={dens:['compact','airy'],shape:['square','round'],read:['s','m','l'],fx:['0']};for(var k in x){var v=g(k);if(x[k].indexOf(v)>=0)d.dataset[k]=v}" +
 	// The lab's alternatives (not in the app).
 	(app ? '' : "var a=g('alt');if(a&&a!=='none')d.dataset.alt=a;var l=g('dial');if(a==='d'&&l&&l!=='default')d.dataset.dial=l;") +
-	'}catch(e){}</script>';
+	'}catch(e){}</script>' +
+	(hostTheme ? `<script>window.__gjHostTheme=${JSON.stringify(hostTheme).replace(/</g, '\\u003c')}</script>` : '');
 const head = (title, sheets) =>
 	`<!doctype html>
 <html lang="en" data-theme="default" data-mode="dark">
