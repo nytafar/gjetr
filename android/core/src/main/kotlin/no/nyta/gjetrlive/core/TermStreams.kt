@@ -138,7 +138,19 @@ class TermStreams(
             if (s.addr != addr) continue
             val st = s.mutableState.value
             if (st !is TermStreamState.Closed && st !is TermStreamState.Failed) continue
-            if (now - s.lastAttempt < RETRY_MS) continue
+            val wait = s.lastAttempt + RETRY_MS - now
+            if (wait > 0) {
+                // Too soon: try once more when it may (no later term.info comes unless the facts change).
+                if (!s.retryHeld) {
+                    s.retryHeld = true
+                    scope.launch {
+                        clock.sleep(wait)
+                        s.retryHeld = false
+                        termLive(addr)
+                    }
+                }
+                continue
+            }
             attach(s)
         }
     }
@@ -248,6 +260,7 @@ class TermStreams(
     ) {
         internal val mutableState = MutableStateFlow<TermStreamState>(TermStreamState.Waiting)
         @Volatile internal var unwatch: (() -> Unit)? = null
+        internal var retryHeld = false
         val state: StateFlow<TermStreamState> = mutableState.asStateFlow()
 
         internal val out = Channel<TermOutput>(Channel.UNLIMITED)
@@ -322,11 +335,12 @@ class TermStreams(
 
         /** Detaches for good. */
         fun close() {
+            // Here, not in the launch: a client already closed cancels it, and the watch would stay.
+            unwatch?.invoke()
+            unwatch = null
             scope.launch {
                 if (closed) return@launch
                 closed = true
-                unwatch?.invoke()
-                unwatch = null
                 open.remove(this@TermStream)
                 reqId?.let { byReq.remove(it) }
                 reqId = null

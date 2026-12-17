@@ -175,4 +175,13 @@ class PhoneLogicTest {
         assertEquals(false, tabHeading(1))
         assertEquals(true, tabHeading(2))
     }
+
+    @Test fun `a terminal without a line takes the one term info names, for its own terminal only`() {
+        val t = Center.Terminal("t9", null)
+        val named = no.nyta.gjetrlive.core.TermInfo3("t9", true, "t9", "m", attention = TermAttention.IDLE, lineId = "hc:t8")
+        assertEquals(Center.Terminal("t9", "hc:t8"), withInfoLine(t, named))
+        assertEquals(t, withInfoLine(t, named.copy(addr = "t1")))
+        assertEquals(Center.Terminal("t9", "own"), withInfoLine(Center.Terminal("t9", "own"), named))
+        assertEquals(t, withInfoLine(t, null))
+    }
 }

@@ -153,7 +153,7 @@ class CallClient(
         override val ready: Boolean get() = this@CallClient.ready
         override val termEnabled: Boolean get() = Feature.TERM.wire in state.value.hostFeatures
         override fun watch(addr: String, there: () -> Unit): () -> Unit =
-            watchTerm?.invoke(addr) { info -> if (!info.error) there() } ?: {}
+            watchTerm?.invoke(addr) { info -> if (info.live) there() } ?: {}
         override suspend fun send(message: ClientMessage) = this@CallClient.send(message)
         override suspend fun sendBinary(frame: ByteArray) {
             val l = link ?: return

@@ -73,6 +73,7 @@ import no.nyta.gjetrlive.phone.assistTarget
 import no.nyta.gjetrlive.phone.backStep
 import no.nyta.gjetrlive.phone.edgeSwipes
 import no.nyta.gjetrlive.phone.focusedLine
+import no.nyta.gjetrlive.phone.withInfoLine
 import no.nyta.gjetrlive.phone.rememberTermInfo
 import no.nyta.gjetrlive.phone.movedTerminal
 import no.nyta.gjetrlive.phone.graph
@@ -130,6 +131,9 @@ fun NewScaffold(
     // A Codex Gjetr started moves from its server terminal to its TUI at the first turn: follow it.
     val centerInfo = rememberTermInfo((center as? Center.Terminal)?.addr)
     val moved = movedTerminal(center, centerInfo)
+    // A terminal opened from a panel row or by address has no line until term.info names it (a managed
+    // Codex TUI's line is its server's, not hc:<its addr>): the strip, the bar and focus use the named one.
+    val lined = withInfoLine(center, centerInfo)
     LaunchedEffect(moved) { moved?.let(nav::replace) }
     LaunchedEffect(drawerAsk) {
         val side = drawerAsk ?: return@LaunchedEffect
@@ -167,15 +171,15 @@ fun NewScaffold(
     val backs = remember { mutableStateMapOf<DrawerSide, Int>() }
     val sheetSide = depths.entries.firstOrNull { it.value > 0 }?.key
     BackHandler(enabled = sheetSide != null) { sheetSide?.let { backs[it] = (backs[it] ?: 0) + 1 } }
-    FocusReporter(client, center, centerTab, panels.open == DrawerSide.WORKSPACE, panels.open == DrawerSide.AGENTS)
+    FocusReporter(client, lined, centerTab, panels.open == DrawerSide.WORKSPACE, panels.open == DrawerSide.AGENTS)
 
     fun dialLine(lineId: String?) {
         lineId?.let { id -> state.lines.firstOrNull { it.id == id } }?.let(dialer.dial)
     }
 
     val summary by graph.alerter.summary.collectAsState()
-    val focused = focusedLine(center, state)
-    val bar = barOf(state, center, term, centerTab, sessionFeature, WaitCounts(summary?.needs ?: 0, summary?.done ?: 0), cosShown)
+    val focused = focusedLine(lined, state)
+    val bar = barOf(state, lined, term, centerTab, sessionFeature, WaitCounts(summary?.needs ?: 0, summary?.done ?: 0), cosShown)
     val call = state.call
     val connectedAt by graph.connectedAt.collectAsState()
     val elapsed = rememberElapsed(connectedAt)

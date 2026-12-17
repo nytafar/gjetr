@@ -91,8 +91,8 @@ describe('the alert set', () => {
 });
 
 describe('fillLast: a done alert’s answer line', () => {
-	const body = (id = 'd:tx:7') => ({
-		alerts: [{ id, kind: 'done' as const, at: '', addr: 'tx', machine: 'box', name: 'tx', turnId: '7' }],
+	const body = (id = 'd:tx:7', at = '') => ({
+		alerts: [{ id, kind: 'done' as const, at, addr: 'tx', machine: 'box', name: 'tx', turnId: '7' }],
 		summary: { needs: 0, done: 1, working: 0, machines: [] },
 	});
 	it('holds the alert back while its line is read, then sends it with it, reading once', async () => {
@@ -124,5 +124,19 @@ describe('fillLast: a done alert’s answer line', () => {
 		expect(fillLast(later, never, () => {}, LAST_WAIT_MS)).toBeNull();
 		expect(later.alerts).toHaveLength(1);
 		expect(later.alerts[0]).not.toHaveProperty('last');
+	});
+	it('sends an old done alert at once (a restart), its line in a later set', async () => {
+		const { fillLast, FRESH_MS } = await import('../src/v3/link3.ts');
+		const now = Date.parse('2026-12-17T03:00:00Z');
+		const at = new Date(now - FRESH_MS - 1000).toISOString();
+		let again = 0;
+		const b = body('d:old:3', at);
+		expect(fillLast(b, async () => 'Line', () => again++, now)).toBeNull();
+		expect(b.alerts).toHaveLength(1);
+		await new Promise((r) => setTimeout(r, 0));
+		expect(again).toBe(1);
+		const next = body('d:old:3', at);
+		fillLast(next, async () => 'Line', () => {}, now + 100);
+		expect(next.alerts[0]).toMatchObject({ last: 'Line' });
 	});
 });

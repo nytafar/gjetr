@@ -61,6 +61,8 @@ const LAST_KEPT = 300;
 
 /** How long a new done alert waits for its line before it goes without one. */
 export const LAST_WAIT_MS = 3000;
+/** A done alert this much older than now is not new: it is sent at once, its line following when read. */
+export const FRESH_MS = 15_000;
 
 /**
  * Fills in done alerts' `last` from what is read already, and starts reading what is not. A done alert
@@ -97,8 +99,12 @@ export function fillLast(body: AlertsBody, read: (addr: string) => Promise<strin
 			ASKING.set(a.id, asking);
 		}
 		void asking.done.then(again);
+		// Only a turn that just ended waits: one this host first sees long after (a restart, a new link's
+		// first set) goes at once, so a phone that already shows it does not see it leave and come back.
+		const ended = Date.parse(a.at);
+		const fresh = Number.isNaN(ended) || now - ended < FRESH_MS;
 		const left = asking.since + LAST_WAIT_MS - now;
-		if (left > 0) wait = wait === null ? left : Math.min(wait, left);
+		if (fresh && left > 0) wait = wait === null ? left : Math.min(wait, left);
 		else out.push(a);
 	}
 	body.alerts = out;

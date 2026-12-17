@@ -50,6 +50,11 @@ sealed interface Center {
     }
 }
 
+/** [center] with the line term.info names, when it has none of its own and [info] is its terminal's. */
+fun withInfoLine(center: Center?, info: no.nyta.gjetrlive.core.TermInfo3?): Center? =
+    if (center is Center.Terminal && center.lineId == null && info != null && info.addr == center.addr && info.lineId != null) center.copy(lineId = info.lineId)
+    else center
+
 /** The line the middle can be called on, if any (the call strip's Ring; else it rings CoS). */
 fun focusedLine(center: Center?, state: ClientState): LineInfo? {
     val id = when (center) {

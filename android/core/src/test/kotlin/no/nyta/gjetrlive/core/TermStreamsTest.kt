@@ -35,7 +35,7 @@ class TermStreamsTest {
 
     private class Rig(val conn: FakeConnector, val client: CallClient, val outputs: MutableList<TermOutput>, val watches: MutableMap<String, (TermInfo3) -> Unit>)
 
-    private fun info(addr: String, error: Boolean = false) = TermInfo3(addr, live = !error, name = addr, machine = "laptop", attention = TermAttention.IDLE, error = error)
+    private fun info(addr: String, live: Boolean = true, error: Boolean = false) = TermInfo3(addr, live = live, name = addr, machine = "laptop", attention = TermAttention.IDLE, error = error)
 
     private fun TestScope.rig(features: List<String>? = listOf("workspace", "term")): Rig {
         val conn = FakeConnector()
@@ -245,19 +245,35 @@ class TermStreamsTest {
         assertEquals(TermStreamState.Closed("lost"), s.state.value)
         r.conn.sent.clear()
         val watch = r.watches.getValue("t7")
-        watch(info("t7"))
+        watch(info("t7", live = false))
+        advanceTimeBy(3_000)
         runCurrent()
-        assertTrue("too soon after the last attach", r.conn.sent.none { it is ClientMessage.TermAttach })
-        advanceTimeBy(2_000)
+        assertTrue("a terminal that is gone is not attached", r.conn.sent.none { it is ClientMessage.TermAttach })
+        // An agent that reports an error still has its terminal: that attaches.
         watch(info("t7", error = true))
-        runCurrent()
-        assertTrue("an error is not the terminal", r.conn.sent.none { it is ClientMessage.TermAttach })
-        watch(info("t7"))
         runCurrent()
         assertEquals(ClientMessage.TermAttach("r2", "t7", 48, 30, observe = false), r.conn.sent.last())
         s.close()
         runCurrent()
         assertTrue("a closed stream stops watching", "t7" !in r.watches)
+    }
+
+    @Test
+    fun `term info too soon after an attach tries again when it may`() = runTest {
+        val r = rig()
+        val s = open(r)
+        r.conn.deliver(HostMessage.TermAttached("r1", 1, "t7", false, false, false))
+        runCurrent()
+        r.conn.deliver(HostMessage.TermClosed(1, "lost"))
+        runCurrent()
+        r.conn.sent.clear()
+        r.watches.getValue("t7")(info("t7"))
+        runCurrent()
+        assertTrue("too soon after the last attach", r.conn.sent.none { it is ClientMessage.TermAttach })
+        advanceTimeBy(2_100)
+        runCurrent()
+        assertEquals(ClientMessage.TermAttach("r2", "t7", 48, 30, observe = false), r.conn.sent.last())
+        s.close()
     }
 
     @Test
