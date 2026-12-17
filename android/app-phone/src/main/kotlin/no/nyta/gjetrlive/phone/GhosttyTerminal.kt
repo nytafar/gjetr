@@ -8,6 +8,8 @@
 // into one: ARMED for Once, LOCKED for Locked; when Ghostty spends an ARMED one after a key, ours is spent too.
 package no.nyta.gjetrlive.phone
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -58,6 +60,9 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
     var announced by remember(stream) { mutableStateOf<Pair<Int, Int>?>(null) }
 
     val own = remember { OwnKey() }
+    // Whether the program asked for bracketed paste, from the stream's output (TerminalText.kt).
+    val paste = remember { BracketedPaste() }
+    val gridCols = remember { intArrayOf(80) }
     val session = remember {
         GhosttyTerminalSession(context, GhosttyTerminalSession.Options(columns = 80, rows = 24, reportedVersion = "gjetr")).also { s ->
             val main = Handler(Looper.getMainLooper())
@@ -66,11 +71,15 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
                 // not the rail's is the keyboard's: a Shift set for one key is spent by it too (the keyboard
                 // has its own Shift, so ours is not added to it).
                 override fun sendInput(data: ByteArray) {
-                    if (!currentObserve) currentStream?.input(data)
+                    // Text the keyboard commits at once with a line break in it is a paste (its clipboard): in
+                    // brackets when the program takes them, so a line break is not Enter.
+                    val out = if (!own.on && paste.on && TerminalText.looksPasted(data)) TerminalText.bracketed(data) else data
+                    if (!currentObserve) currentStream?.input(out)
                     if (!own.on) main.post { if (latches.shift == Latch.ONCE) latches.shift = Latch.OFF }
                 }
 
                 override fun sendResize(columns: Int, rows: Int, widthPixels: Int, heightPixels: Int) {
+                    gridCols[0] = columns
                     main.post { if (!currentObserve) currentOnGrid(columns, rows) }
                 }
 
@@ -161,9 +170,13 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
         val s = stream ?: return@LaunchedEffect
         s.output.collect { out ->
             when (out) {
-                is TermOutput.Start -> session.feedOutput(TERMINAL_RESET)
+                is TermOutput.Start -> {
+                    paste.reset()
+                    session.feedOutput(TERMINAL_RESET)
+                }
                 is TermOutput.Resize -> announced = out.cols to out.rows
                 is TermOutput.Data -> {
+                    paste.feed(out.bytes)
                     session.feedOutput(out.bytes)
                     s.written(out)
                 }
@@ -197,6 +210,22 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
         } else {
             (view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(view.windowToken, 0)
         }
+    }
+
+    // A copy from this terminal (Ghostty's selection puts an unlabelled clip): the lines a TUI broke only for
+    // the width are joined again and its indent goes (TerminalText.unwrap), so a paragraph pastes as one.
+    DisposableEffect(state.view) {
+        val view = state.view ?: return@DisposableEffect onDispose {}
+        val clipboard = view.context.getSystemService(ClipboardManager::class.java)
+        val listener = ClipboardManager.OnPrimaryClipChangedListener {
+            val clip = clipboard.primaryClip ?: return@OnPrimaryClipChangedListener
+            if (!view.hasWindowFocus() || clip.description.label != null || clip.itemCount != 1) return@OnPrimaryClipChangedListener
+            val text = clip.getItemAt(0).text?.toString() ?: return@OnPrimaryClipChangedListener
+            val joined = TerminalText.unwrap(text, gridCols[0])
+            if (joined != text) clipboard.setPrimaryClip(ClipData.newPlainText(COPY_LABEL, joined))
+        }
+        clipboard.addPrimaryClipChangedListener(listener)
+        onDispose { clipboard.removePrimaryClipChangedListener(listener) }
     }
 
     LibGhosttyTerminal(
@@ -243,6 +272,9 @@ private fun nearCursor(view: GhosttyTerminalView, y: Float): Boolean {
     val tapped = (y / cell).toInt()
     return tapped in (row - CURSOR_ROWS_ABOVE)..(row + CURSOR_ROWS_BELOW)
 }
+
+/** The label of a copy this app rewrote, so the rewrite is not taken for another copy. */
+private const val COPY_LABEL = "gjetr terminal"
 
 /** Whether the input going out now is the rail's own (main thread). */
 private class OwnKey {
