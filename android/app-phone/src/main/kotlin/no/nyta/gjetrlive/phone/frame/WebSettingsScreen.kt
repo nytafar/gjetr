@@ -1,7 +1,7 @@
-// The new interface's settings (design 07, F3a): the gallery's settings page (apps/ui settings.html) on the
-// shell bridge, so it reads and writes the phone's settings. What only the host or this phone knows (the
-// pairing, approval, parking, the Claude hook, the watch, the assistant gesture, the engines) stays on the
-// Classic settings screen, which the page's "Host" and "Voice" rows open. F3b: the notification settings,
+// The app's settings (design 07, F3a): the gallery's settings page (apps/ui settings.html) on the shell
+// bridge, so it reads and writes the phone's settings, and asks the app for what the host stores and for
+// Claude's hook (ShellCodec.APP_REQUESTS). What the page cannot hold itself opens a small native page: the
+// host's pairing and the watch's (PairingScreens.kt), and Android's choice of assistant. F3b: the notification settings,
 // the background connection (started here, since a foreground service needs a visible app), Android's
 // permission to notify, and Android's own pages for sound and battery. #10: the page lays out its two tiers
 // by its own width (two panes from 600 dp, stacked below) and is given the whole screen; while the reader is
@@ -30,6 +30,7 @@ import no.nyta.gjetrlive.core.ClientState
 import no.nyta.gjetrlive.phone.AgentNotifications
 import no.nyta.gjetrlive.phone.ConnectionService
 import no.nyta.gjetrlive.phone.graph
+import no.nyta.gjetrlive.phone.openAssistantSettings
 import no.nyta.gjetrlive.phone.shell.ShellGo
 import no.nyta.gjetrlive.phone.shell.ShellMessage
 import no.nyta.gjetrlive.phone.shell.ShellPage
@@ -37,7 +38,7 @@ import no.nyta.gjetrlive.phone.shell.rememberShellFeed
 import no.nyta.gjetrlive.phone.theme.LocalGj
 
 @Composable
-fun WebSettingsScreen(state: ClientState, onBack: () -> Unit, onHost: () -> Unit, onUsage: () -> Unit) {
+fun WebSettingsScreen(state: ClientState, onBack: () -> Unit, onUsage: () -> Unit, onPair: () -> Unit, onWatch: () -> Unit) {
     val context = LocalContext.current
     val graph = context.graph
     val gj = LocalGj.current
@@ -61,9 +62,11 @@ fun WebSettingsScreen(state: ClientState, onBack: () -> Unit, onHost: () -> Unit
                 }
                 is ShellMessage.Go -> when (m.to) {
                     ShellGo.BACK -> onBack()
-                    ShellGo.HOST -> onHost()
                     ShellGo.SETTINGS -> Unit
                     ShellGo.USAGE -> onUsage()
+                    ShellGo.PAIR -> onPair()
+                    ShellGo.WATCH -> onWatch()
+                    ShellGo.ASSISTANT -> openAssistantSettings(context)
                     ShellGo.ANDROID_NOTIFICATIONS -> context.startActivity(
                         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
                     )

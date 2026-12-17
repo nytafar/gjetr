@@ -213,6 +213,27 @@ export interface PrefsMessage {
 	canNotify: boolean;
 	/** Whether Android's battery optimisation is off for the app. Read only. */
 	battery: 'unrestricted' | 'optimized';
+	// Calls and the phone (what the old native settings screen held).
+	/** Hold music while the call waits (on hold or parked). */
+	holdMusic: boolean;
+	/** Hold music also while the agent works on what was asked. */
+	holdMusicWorking: boolean;
+	/** The hold music's stream: one of `holdStreams`, or the reader's own address. */
+	holdStream: string;
+	/** The ready-made streams. Read only. */
+	holdStreams: Array<{ name: string; url: string }>;
+	/** What the assistant gesture does: call the Chief of Staff, or open the app. */
+	assist: 'callCos' | 'openApp';
+	/** Whether the app is Android's digital assistant (the gesture reaches it only then). Read only. */
+	assistant: boolean;
+	/** Which renderer draws terminals. */
+	terminalEngine: 'ghostty' | 'termlib';
+	/** The host's "Require a tap to approve"; null until the host has said. Read only: set with a `host.setting` request. */
+	requireTap: boolean | null;
+	/** The host's "Park the call after", in seconds (0: never); null from a host that does not park. Read only, as requireTap. */
+	parkAfter: number | null;
+	/** The host's version, once it has said. Read only. */
+	hostVersion: string | null;
 }
 
 /** What a voice session's strip says (lib.js `voiceStrip`); `parked` is the call waiting while work runs. */
@@ -270,11 +291,24 @@ export type ShellAppMessage = WorldMessage | PrefsMessage | PanelMessage | BackM
 /**
  * What a page may ask the host through the app (protocol 3's `req`): v1's request without `v` and `reqId`.
  * The pages start agents and act on a row themselves (#34): start, interrupt or stop, pin, mark unread.
+ * The settings page sets what the host stores (`host.setting`) and checks or installs Claude's hook on a
+ * machine (`claude.hook`); the app makes those two itself, as v1 messages, and answers as for the others.
  */
 export type ShellRequest =
 	| { t: 'term.start'; machine?: string; cwd: string; agent: 'claude' | 'codex' | 'codex-plain' | 'shell'; spaceId?: string; name?: string }
 	| { t: 'term.stop'; addr: string; how: 'interrupt' | 'kill' }
-	| { t: 'term.mark'; addr: string; unread?: true; pinned?: boolean };
+	| { t: 'term.mark'; addr: string; unread?: true; pinned?: boolean }
+	| { t: 'host.setting'; requireTap?: boolean; parkAfterSec?: number }
+	| { t: 'claude.hook'; machine?: string; action: 'check' | 'install' };
+
+/** The answer to `claude.hook`: the hook's state on that machine (v1's `claude.hook.state` without `reqId`). */
+export interface HookStateBody {
+	machine: string;
+	state: 'installed' | 'outdated' | 'missing' | 'refused' | 'unavailable';
+	settingsPath?: string;
+	scriptPath?: string;
+	why?: string;
+}
 
 /** A failed request: the host's code (`unknown-terminal`, `link-lost`, …) or the page's own `timeout`. */
 export class ShellRequestError extends Error {
@@ -292,7 +326,10 @@ export const NOTIFY_FLAGS = [
 ] as const;
 
 /** A setting or panel choice the page can set, and its value's type. */
-export type SetName = keyof Omit<PrefsMessage, 'v' | 't' | 'resolved' | 'version' | 'muteUntil' | 'canNotify' | 'battery'>;
+export type SetName = keyof Omit<
+	PrefsMessage,
+	'v' | 't' | 'resolved' | 'version' | 'muteUntil' | 'canNotify' | 'battery' | 'holdStreams' | 'assistant' | 'requireTap' | 'parkAfter' | 'hostVersion'
+>;
 
 export interface Rect {
 	x: number;
@@ -312,10 +349,11 @@ export type ShellPageMessage =
 	| { v: 1; t: 'call'; lineId: string }
 	| { v: 1; t: 'set'; name: SetName; value: string | number | boolean | null }
 	/**
-	 * Settings, the host and connection page, or back out of this page; Android's notification settings for
-	 * the app, or its battery optimisation (F3b); the usage page (design 10).
+	 * Settings, or back out of this page; Android's notification settings for the app, or its battery
+	 * optimisation (F3b); the usage page (design 10). From the settings page, the app's own small pages: the
+	 * host's pairing (`pair`) and the watch's (`watch`), and Android's choice of digital assistant (`assistant`).
 	 */
-	| { v: 1; t: 'go'; to: 'settings' | 'host' | 'back' | 'androidNotifications' | 'battery' | 'usage' }
+	| { v: 1; t: 'go'; to: 'settings' | 'back' | 'androidNotifications' | 'battery' | 'usage' | 'pair' | 'watch' | 'assistant' }
 	/** Where a sideways drag is the page's own (a chip row that scrolls), in CSS px from the page's top left. */
 	| { v: 1; t: 'zones'; rects: Rect[] }
 	/** The pin in the panel's header: the app docks or undocks the panel, as the `panel` said it would. */

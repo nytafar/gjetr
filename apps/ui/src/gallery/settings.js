@@ -12,6 +12,7 @@
 import { AGENTS } from './fixture.js';
 import { agentMark, icon } from './icons.js';
 import { applyTheme, esc, galleryBar, pick, ringAvatar, row, setPick, toggleSwitch, useLive } from './lib.js';
+import { confirmSheet } from './sheets.js';
 import { startLive } from '../shell/live.ts';
 import { hasUsage, usageButton, usageScene } from './usageKit.js';
 import { usageDockFrom } from './usageLayouts.js';
@@ -55,7 +56,7 @@ const seg = (name, options, value) =>
 	`<div class="gj-seg" data-inline role="group">${options.map(([v, text, ico]) => `<button data-set="${name}" data-value="${v}" aria-pressed="${String(String(value) === String(v))}">${ico ? icon(ico, 's') : ''}${text}</button>`).join('')}</div>`;
 const link = (title, sub, value, href = '') =>
 	`<a class="gj-set-row" ${href ? `href="${href}"` : 'role="button"'}><span class="gj-set-text"><span class="gj-set-name">${title}</span>${sub ? `<span class="gj-set-sub">${sub}</span>` : ''}</span><span class="gj-set-value">${value}</span>${icon('chevron-right', 's')}</a>`;
-const sw = (name, label) => toggleSwitch(name === 'notify' ? pick('notify', 'on') !== 'off' : get(name), label, name);
+const sw = (name, label) => toggleSwitch(name === 'notify' ? pick('notify', 'on') !== 'off' : APP_SWITCH.has(name) ? app()[name] : get(name), label, name);
 const backLink = (href) => `<a class="gj-iconbtn" href="${href}" data-go="back" aria-label="Back">${icon('arrow-left')}</a>`;
 const LINK_WORD = { up: 'connected', connecting: 'connecting…', down: 'not connected' };
 
@@ -67,14 +68,10 @@ const sentSummary = () => {
 };
 
 /**
- * The page's end in the app: the notifications as the gallery draws them (F3b), and the connection rows,
- * which open the app's host page.
+ * The page's end in the app: the notifications as the gallery draws them (F3b), then calls and the
+ * connection (callsTier, connectionTier).
  */
 function liveTail(notify) {
-	const { data, prefs } = live;
-	const cos = data.cos[0];
-	const host = `${data.host ?? 'host'} · ${LINK_WORD[data.link] ?? data.link}`;
-	const goRow = (title, sub, value) => link(title, sub, esc(value)).replace('role="button"', 'role="button" data-go="host"');
 	const muted = mutedUntil();
 	const state = muted ? `Muted until ${muted}` : notify ? 'On' : 'Off: nothing is sent';
 	return [
@@ -88,8 +85,144 @@ function liveTail(notify) {
 				item('Stay connected in the background', 'Keeps the link to the host when the app is closed, so notifications still arrive', sw('background', 'Stay connected in the background')),
 			'The bell at the foot of the workspace panel is the first switch.',
 		),
-		tier('connection', 'Connection', 'link', host, goRow('Host', 'Pairing, approvals, parking, the Claude hook, the watch, the assistant gesture, the terminal engine', host) + goRow('Voice', '', cos ? cos.name : 'No Chief of Staff') + link('About', '', esc(prefs.version))),
+		callsTier(),
+		connectionTier(),
 	];
+}
+
+// Calls and the connection: what the old native settings screen held. Hold music, the assistant gesture and the
+// terminal engine are the app's; whether to require a tap and when to park are the host's, asked of it through
+// the app (`host.setting`), and so is Claude's hook on each machine (`claude.hook`). In the gallery they are a
+// sample that flips.
+
+/** The gallery's stand-in for what the app sends. */
+const SAMPLE = {
+	holdMusic: true,
+	holdMusicWorking: true,
+	holdStream: 'https://stream.audiobookmanager.com/listen/lofi/radio.mp3',
+	holdStreams: [
+		{ name: 'ABM Lofi', url: 'https://stream.audiobookmanager.com/listen/lofi/radio.mp3' },
+		{ name: 'Nightride Chillsynth', url: 'https://stream.nightride.fm/chillsynth.mp3' },
+		{ name: 'Ambient Sleeping Pill', url: 'https://radio.stereoscenic.com/asp-h' },
+	],
+	assist: 'callCos',
+	assistant: true,
+	terminalEngine: 'ghostty',
+	requireTap: false,
+	parkAfter: 15,
+	hostVersion: '0.3.0-alpha.6',
+	version: '0.3.0-alpha.6',
+};
+/** The app's values of these, or the gallery's sample. */
+const app = () => (isLive ? live.prefs : SAMPLE);
+/** The choices here the page sets (`set`); the host's two go as a request instead. */
+const APP_SET = new Set(['holdStream', 'assist', 'terminalEngine']);
+const APP_SWITCH = new Set(['holdMusic', 'holdMusicWorking']);
+/** A request for the host's settings on its way, and what went wrong with the last. */
+const hostAsk = { busy: false, error: '' };
+/** Claude's hook by machine: the host's answer, `{ checking }`, `{ installing }` or `{ error }`. */
+const hooks = new Map();
+const failed = (e) => (e && typeof e.message === 'string' && e.message ? e.message : String(e));
+
+const PARK = [0, 10, 15, 30, 60];
+const REQUIRE_TAP_HELP =
+	'When on, only a tap on the phone or the watch can approve. CoS, the voice and the local clients on the machine cannot. It stops mistakes, not a CoS that wants around it: CoS runs with full access as the same user. A real boundary needs a sandboxed CoS.';
+const PARK_HELP =
+	'When something is working for you and nobody has spoken for this long, the phone lets go of the voice and waits. The call stays. It comes back when the answer is ready, when you tap the call, or when you start talking.';
+const HOLD_HELP = 'Plays in the earpiece or on Bluetooth while the call is on hold or parked, never on the speaker. The call screen turns it on and off too.';
+const HOOK_HELP = 'The native view for Claude needs the session hook on the machine. It is the same one Gjetr Obsidian uses.';
+const HOOK_CONFIRM =
+	'The host adds a SessionStart hook to Claude’s settings on the machine. The hook tags the terminal with the session so the phone can show it. It sends nothing off the machine.';
+
+/** Whether the host can be asked now: the link is up and nothing else is on its way. */
+const hostUp = () => !isLive || live.data?.link === 'up';
+
+function callsTier() {
+	const p = app();
+	const tap = p.requireTap;
+	const tapSwitch = toggleSwitch(tap === true, 'Require a tap to approve', 'requireTap').replace('<button', tap === null || hostAsk.busy || !hostUp() ? '<button disabled' : '<button');
+	const parkOptions = [...new Set([...PARK, ...(p.parkAfter === null ? [] : [p.parkAfter])])].sort((x, y) => x - y).map((v) => [String(v), v === 0 ? 'Off' : `${v} s`]);
+	const own = !p.holdStreams.some((x) => x.url === p.holdStream);
+	const stream = (name, url) =>
+		`<a class="gj-set-row" role="button" data-set="holdStream" data-value="${esc(url)}" aria-pressed="${String(url === p.holdStream)}"><span class="gj-set-text"><span class="gj-set-name">${esc(name)}</span></span>${url === p.holdStream ? icon('check', 's') : ''}</a>`;
+	const music =
+		item('Play music while the line waits', '', sw('holdMusic', 'Play music while the line waits')) +
+		(p.holdMusic ? item('Also while the agent works', 'Starts after a few quiet seconds, stops when anyone speaks', sw('holdMusicWorking', 'Also while the agent works')) : '') +
+		p.holdStreams.map((x) => stream(x.name, x.url)).join('') +
+		item(
+			'My own stream',
+			own ? esc(p.holdStream) : 'An MP3 or AAC address',
+			`<div class="gj-seg" data-inline role="group"><button data-stream-use aria-pressed="${String(own)}">Use</button></div>`,
+		) +
+		`<div class="gj-set-row"><input class="gj-set-input" data-keep="stream" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://…" aria-label="Stream address" value="${own ? esc(p.holdStream) : ''}"></div>`;
+	const role = isLive ? p.assistant : SAMPLE.assistant;
+	const html =
+		section(
+			'Approvals',
+			item('Require a tap to approve', tap === null ? 'The host has not said what this is set to yet' : '', tapSwitch),
+			REQUIRE_TAP_HELP,
+		) +
+		(p.parkAfter === null
+			? ''
+			: section('The call', item('Park the call after', '', seg('parkAfter', parkOptions, String(p.parkAfter)).replace(/<button /g, hostAsk.busy || !hostUp() ? '<button disabled ' : '<button '), ' data-stack'), PARK_HELP)) +
+		(hostAsk.error ? `<p class="gj-set-foot" role="status">${esc(hostAsk.error)}</p>` : '') +
+		section('Hold music', music, HOLD_HELP) +
+		section(
+			'Assistant gesture',
+			item('The gesture', '', seg('assist', [['callCos', 'Call Chief of Staff'], ['openApp', 'Open the app']], p.assist), ' data-stack') +
+				link('Digital assistant', role ? 'Gjetr is the digital assistant' : 'Gjetr is not the digital assistant: the gesture does not reach it', 'Choose').replace('role="button"', 'role="button" data-go="assistant"'),
+		);
+	const sum = [tap ? 'Tap to approve' : null, p.parkAfter ? `park after ${p.parkAfter} s` : null, p.holdMusic ? 'hold music' : 'no hold music'].filter(Boolean).join(' · ');
+	return { id: 'calls', title: 'Calls', ico: 'phone', sum: sum.charAt(0).toUpperCase() + sum.slice(1), html };
+}
+
+const HOOK_WORDS = {
+	installed: () => 'Installed. Applies to Claude sessions started from now on.',
+	outdated: () => 'An older hook is installed.',
+	missing: () => 'Not installed.',
+	refused: (h) => `Can’t be changed safely: ${h.why ?? h.settingsPath ?? ''}`,
+	unavailable: (h) => `Not available here. ${h.why ?? ''}`,
+};
+/** The machines the hook is per: the app's, or the gallery's. */
+const hookMachines = () => (isLive ? (live.data?.machines ?? []).map((m) => m.name) : ['xl', 'studio']);
+
+function connectionTier() {
+	const p = app();
+	const host = isLive ? `${live.data.host ?? 'host'} · ${LINK_WORD[live.data.link] ?? live.data.link}` : 'xl · connected';
+	const machines = hookMachines();
+	const hookRow = (m) => {
+		const h = hooks.get(m) ?? {};
+		const line = h.error ? `Not answered: ${h.error}` : h.checking ? 'Checking…' : h.installing ? 'Installing…' : h.state ? HOOK_WORDS[h.state]?.(h) ?? h.state : '';
+		const can = (h.state === 'missing' || h.state === 'outdated' || h.error) && !h.installing && hostUp();
+		const button = can ? `<div class="gj-seg" data-inline role="group"><button data-hook="${esc(m)}">Install</button></div>` : '';
+		return item(esc(m), esc(line), button);
+	};
+	const html =
+		section(
+			'Host',
+			link('Host', 'Pair again, or disconnect', esc(host)).replace('role="button"', 'role="button" data-go="pair"') +
+				link('Watch', 'Send the watch its endpoint', '').replace('role="button"', 'role="button" data-go="watch"'),
+		) +
+		section('Claude hook', machines.length ? machines.map(hookRow).join('') : item('No machines yet', 'The host has not sent its machines', ''), HOOK_HELP) +
+		section('About', item('Gjetr', '', `<span class="gj-set-value">${esc(p.version)}</span>`) + (p.hostVersion ? item('Host', '', `<span class="gj-set-value">${esc(p.hostVersion)}</span>`) : ''));
+	return { id: 'connection', title: 'Connection', ico: 'link', sum: host, html };
+}
+
+/** Claude's hook, checked once a page on each machine the Connection section lists. */
+function checkHooks(redraw) {
+	if (!hostUp()) return;
+	for (const m of hookMachines()) {
+		if (hooks.has(m)) continue;
+		if (!isLive) {
+			hooks.set(m, { machine: m, state: m === 'xl' ? 'installed' : 'missing' });
+			continue;
+		}
+		hooks.set(m, { checking: true });
+		live
+			.request({ t: 'claude.hook', machine: m, action: 'check' })
+			.then((h) => hooks.set(m, h), (e) => hooks.set(m, { error: failed(e) }))
+			.finally(redraw);
+	}
 }
 
 /**
@@ -179,7 +312,8 @@ function mainSections() {
 					'Terminal font size',
 					`<span class="gj-set-mono" style="font-size:${get('termFont')}px">~/code/gjetr-live $ npm run check</span>`,
 					`<div class="gj-stepper"><button data-step="-1" aria-label="Smaller">${icon('minus', 's')}</button><b>${get('termFont')}</b><button data-step="1" aria-label="Larger">${icon('plus', 's')}</button></div>`,
-				),
+				) +
+				item('Terminal engine', 'Ghostty handles Claude Code’s synchronized redraws. termlib is kept for comparison', seg('terminalEngine', [['ghostty', 'Ghostty'], ['termlib', 'termlib']], app().terminalEngine)),
 			'The view an agent opens in the first time. After that it opens in the view you left it in. A shell is always a terminal.',
 		),
 		// Usage (design 10).
@@ -197,7 +331,8 @@ function mainSections() {
 						item('Stay connected in the background', 'Keeps the link to the host when the app is closed, so notifications still arrive', sw('background', 'Stay connected in the background')),
 					'The bell at the foot of the workspace panel is the first switch.',
 				),
-				tier('connection', 'Connection', 'link', 'xl · connected', link('Host', '', 'xl · connected') + link('Voice', '', 'CoS · gpt-6.2-sol') + link('About', '', '0.3.0-alpha.6')),
+				callsTier(),
+				connectionTier(),
 			]),
 	];
 }
@@ -316,8 +451,20 @@ export function settingsPage(stage) {
 		applyTheme();
 		const body = stage.querySelector('.gj-set-body');
 		const scroll = body ? document.scrollingElement.scrollTop : 0;
+		// A field being typed in outlives the redraw (each world the app sends redraws the page).
+		const f = document.activeElement?.matches?.('[data-keep]') ? document.activeElement : null;
+		const kept = f && { key: f.dataset.keep, value: f.value, from: f.selectionStart, to: f.selectionEnd };
+		if (current === 'connection' || layout === 'column') checkHooks(draw);
 		stage.innerHTML = tiersPage(view, current, layout);
 		document.scrollingElement.scrollTop = scroll;
+		if (kept) {
+			const el = stage.querySelector(`[data-keep="${kept.key}"]`);
+			if (el) {
+				el.value = kept.value;
+				el.focus({ preventScroll: true });
+				el.setSelectionRange(kept.from, kept.to);
+			}
+		}
 		tellDepth();
 	};
 	const go = (nextView, section = current) => {
@@ -335,10 +482,68 @@ export function settingsPage(stage) {
 		return true;
 	};
 
+	/** Asks the host, through the app, to store a setting; the app's next prefs carry what it stored. */
+	const setHost = (body) => {
+		if (!isLive) {
+			Object.assign(SAMPLE, 'requireTap' in body ? { requireTap: body.requireTap } : { parkAfter: body.parkAfterSec });
+			return draw();
+		}
+		hostAsk.busy = true;
+		hostAsk.error = '';
+		draw();
+		live
+			.request({ t: 'host.setting', ...body })
+			.catch((err) => {
+				hostAsk.error = `Not saved: ${failed(err)}`;
+			})
+			.finally(() => {
+				hostAsk.busy = false;
+				draw();
+			});
+	};
+	/** Installs Claude's hook on [m] once the reader has said yes. */
+	const installHook = async (m) => {
+		const yes = await confirmSheet(live ?? { onBack: null, post() {} }, `Install the Claude hook on ${m}?`, HOOK_CONFIRM, 'Install');
+		// The sheet said depth 0 as it closed; the page may be deeper than that.
+		sentDepth = -1;
+		tellDepth();
+		if (!yes) return;
+		if (!isLive) {
+			hooks.set(m, { machine: m, state: 'installed' });
+			return draw();
+		}
+		hooks.set(m, { installing: true });
+		draw();
+		live
+			.request({ t: 'claude.hook', machine: m, action: 'install' })
+			.then((h) => hooks.set(m, h), (err) => hooks.set(m, { error: failed(err) }))
+			.finally(draw);
+	};
+	/** The own stream's address, from its field. */
+	const useStream = () => {
+		const v = stage.querySelector('[data-keep=stream]')?.value.trim();
+		if (!v) return;
+		if (isLive) setPick('holdStream', v);
+		else SAMPLE.holdStream = v;
+		draw();
+	};
+	stage.addEventListener('keydown', (e) => {
+		if (e.key === 'Enter' && e.target.matches?.('[data-keep=stream]')) useStream();
+	});
 	stage.addEventListener('click', (e) => {
-		const t = e.target.closest('[data-set], [data-switch], [data-step]');
+		const t = e.target.closest('[data-set], [data-switch], [data-step], [data-stream-use], [data-hook]');
 		if (!t) return;
-		if (t.dataset.step && isLive) setPick('termFont', String(Math.max(9, Math.min(18, get('termFont') + Number(t.dataset.step)))));
+		if (t.dataset.streamUse !== undefined) return useStream();
+		if (t.dataset.hook) return void installHook(t.dataset.hook);
+		if (t.dataset.switch === 'requireTap') return setHost({ requireTap: app().requireTap !== true });
+		if (t.dataset.set === 'parkAfter') return Number(t.dataset.value) === app().parkAfter ? undefined : setHost({ parkAfterSec: Number(t.dataset.value) });
+		if (APP_SWITCH.has(t.dataset.switch)) {
+			if (isLive) setPick(t.dataset.switch, app()[t.dataset.switch] ? 'off' : 'on');
+			else SAMPLE[t.dataset.switch] = !SAMPLE[t.dataset.switch];
+		} else if (APP_SET.has(t.dataset.set)) {
+			if (isLive) setPick(t.dataset.set, t.dataset.value);
+			else SAMPLE[t.dataset.set] = t.dataset.value;
+		} else if (t.dataset.step && isLive) setPick('termFont', String(Math.max(9, Math.min(18, get('termFont') + Number(t.dataset.step)))));
 		else if (t.dataset.step) local.termFont = Math.max(9, Math.min(18, local.termFont + Number(t.dataset.step)));
 		else if (t.dataset.switch === 'notify') setPick('notify', pick('notify', 'on') === 'off' ? 'on' : 'off');
 		else if (t.dataset.switch && isLive && FLAGS.has(t.dataset.switch)) setPick(t.dataset.switch, get(t.dataset.switch) ? 'off' : 'on');

@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "t": "reply",
+  "id": "sk3x9q-6",
+  "ok": true,
+  "body": {
+    "machine": "studio",
+    "state": "installed",
+    "settingsPath": "/home/user/.claude/settings.json",
+    "scriptPath": "/home/user/.local/share/gjetr-live/claude-hook.sh"
+  }
+}

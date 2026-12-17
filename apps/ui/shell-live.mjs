@@ -259,12 +259,62 @@ const CASES = [
 			await t.posted('ten keys', (m) => m.t === 'set' && m.name === 'railKeys' && m.value === 10);
 			await t.click('[data-set=ind][data-value=dot]');
 			await t.posted('the dot', (m) => m.t === 'set' && m.name === 'ind' && m.value === 'dot');
-			await t.click('[data-set=interface][data-value=classic]');
-			await t.posted('back to Classic', (m) => m.t === 'set' && m.name === 'interface' && m.value === 'classic');
-			await t.click('[data-go=host]');
-			await t.posted('the host page', (m) => m.t === 'go' && m.to === 'host');
+			await t.click('[data-set=terminalEngine][data-value=termlib]');
+			await t.posted('the termlib engine', (m) => m.t === 'set' && m.name === 'terminalEngine' && m.value === 'termlib');
+			if (await t.eval('/Machine filter|Preview/.test(document.querySelector(".gj-set-nav").textContent)')) throw new Error('a section that is gone is listed');
 			await t.click('[data-go=back]');
 			await t.posted('back', (m) => m.t === 'go' && m.to === 'back');
+		},
+	},
+	{
+		name: 'settings-calls',
+		page: 'settings',
+		prefs: () => ({ ...fixture('app.prefs'), resolved: 'natt', theme: 'natt', scale: 100 }),
+		async run(t) {
+			await t.click('[data-section=calls]');
+			await t.until('the host’s and the app’s values', 'document.querySelector("[data-switch=requireTap]").getAttribute("aria-checked") === "true" && document.querySelector("[data-set=parkAfter][data-value=\\"15\\"]").getAttribute("aria-pressed") === "true" && document.querySelector("[data-set=assist][data-value=openApp]").getAttribute("aria-pressed") === "true"');
+			await t.until('hold music on, not while working, on the second stream', 'document.querySelector("[data-switch=holdMusicWorking]").getAttribute("aria-checked") === "false" && document.querySelector("[data-set=holdStream][aria-pressed=true]")?.dataset.value === "https://stream.nightride.fm/chillsynth.mp3"');
+			await t.shot('13-shell-settings-calls');
+			await t.click('[data-switch=requireTap]');
+			await t.posted('a tap no longer required, asked of the host', (m) => m.t === 'req' && m.body.t === 'host.setting' && m.body.requireTap === false);
+			await t.until('the host’s answer, in the app’s prefs', 'document.querySelector("[data-switch=requireTap]").getAttribute("aria-checked") === "false"');
+			await t.click('[data-set=parkAfter][data-value="30"]');
+			await t.posted('park after 30 s', (m) => m.t === 'req' && m.body.t === 'host.setting' && m.body.parkAfterSec === 30);
+			if ((await t.eval('window.__posted')).some((m) => m.t === 'set' && (m.name === 'requireTap' || m.name === 'parkAfter'))) throw new Error('the host’s settings went as a set');
+			await t.click('[data-switch=holdMusicWorking]');
+			await t.posted('music while working', (m) => m.t === 'set' && m.name === 'holdMusicWorking' && m.value === true);
+			await t.eval('(() => { const i = document.querySelector("[data-keep=stream]"); i.focus(); i.value = "https://radio.example.net/live.mp3"; })()');
+			await t.eval('window.__fake.send(window.__fake.prefs())');
+			await sleep(200);
+			if ((await t.eval('document.querySelector("[data-keep=stream]").value')) !== 'https://radio.example.net/live.mp3') throw new Error('a redraw wiped the address being typed');
+			await t.click('[data-stream-use]');
+			await t.posted('the own stream', (m) => m.t === 'set' && m.name === 'holdStream' && m.value === 'https://radio.example.net/live.mp3');
+			await t.click('[data-set=assist][data-value=callCos]');
+			await t.posted('the gesture calls CoS', (m) => m.t === 'set' && m.name === 'assist' && m.value === 'callCos');
+			await t.click('[data-go=assistant]');
+			await t.posted('Android’s choice of assistant', (m) => m.t === 'go' && m.to === 'assistant');
+		},
+	},
+	{
+		name: 'settings-connection',
+		page: 'settings',
+		prefs: () => ({ ...fixture('app.prefs'), resolved: 'natt', theme: 'natt', scale: 100 }),
+		async run(t) {
+			await t.click('[data-section=connection]');
+			await t.posted('Claude’s hook checked on each machine', (m) => m.t === 'req' && m.body.t === 'claude.hook' && m.body.machine === 'studio' && m.body.action === 'check');
+			await t.until('missing on studio, with Install', '!!document.querySelector("[data-hook=studio]") && /Not installed/.test(document.body.textContent)');
+			await t.until('the host’s version', '/0\\.1\\.0/.test(document.body.textContent)');
+			await t.shot('13-shell-settings-connection');
+			await t.click('[data-hook=studio]');
+			await t.until('asked first', '!!document.querySelector(".gj-sheet [data-ok]")');
+			await t.posted('the confirm is a page of its own for Back', (m) => m.t === 'depth' && m.depth === 1);
+			await t.click('.gj-sheet [data-ok]');
+			await t.posted('install on studio', (m) => m.t === 'req' && m.body.t === 'claude.hook' && m.body.machine === 'studio' && m.body.action === 'install');
+			await t.until('installed', '!document.querySelector("[data-hook=studio]") && /Installed\\./.test(document.body.textContent)');
+			await t.click('[data-go=pair]');
+			await t.posted('the host’s pairing', (m) => m.t === 'go' && m.to === 'pair');
+			await t.click('[data-go=watch]');
+			await t.posted('the watch’s pairing', (m) => m.t === 'go' && m.to === 'watch');
 		},
 	},
 	{

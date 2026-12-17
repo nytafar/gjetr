@@ -1,8 +1,10 @@
 // What the shell pages are sent, as Compose state: the world from the client's state (again every half
-// minute, so the ages move), and the prefs from the phone's settings and the theme that applies, with what
-// only Android knows about notifications (read again when the app comes back to the front).
+// minute, so the ages move), and the prefs from the phone's settings and the theme that applies, what the
+// host stores, and what only Android knows: notifications and the assistant role (read again when the app
+// comes back to the front).
 package no.nyta.gjetrlive.phone.shell
 
+import android.app.role.RoleManager
 import android.content.Context
 import android.os.PowerManager
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -34,6 +36,10 @@ fun deviceNotify(context: Context): DeviceNotify = DeviceNotify(
     batteryUnrestricted = context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true,
 )
 
+/** Whether the app is Android's digital assistant, which the assistant gesture needs. */
+fun isAssistant(context: Context): Boolean =
+    context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true
+
 @Composable
 fun rememberShellFeed(state: ClientState, current: String?): ShellFeed {
     val context = LocalContext.current
@@ -55,12 +61,19 @@ fun rememberShellFeed(state: ClientState, current: String?): ShellFeed {
         onPauseOrDispose { }
     }
     val usage by usageShelf(context).view.collectAsState()
+    val holdMusic by settings.holdMusic.collectAsState()
+    val assist by settings.assist.collectAsState()
+    val engine by settings.engine.collectAsState()
+    // Whether the app holds the assistant role is Android's: read again each time the app comes back.
+    val app = remember(holdMusic, assist, engine, state.requireTap, state.parkAfterSec, state.host, resumed) {
+        AppPrefs(holdMusic, assist, engine, isAssistant(context), state.requireTap, state.parkAfterSec, state.host?.version)
+    }
     // Only what the lists show: a caption or a call change does not rebuild the world.
     val world = remember(state.link, state.host, state.lines, current, tick, usage) {
         ShellCodec.world(state, System.currentTimeMillis(), current, usage)
     }
-    val prefs = remember(ui, machine, dark, notify, muteUntil, tick, resumed) {
-        ShellCodec.prefs(ui, machine, dark, BuildConfig.VERSION_NAME, notify, muteUntil, deviceNotify(context), System.currentTimeMillis())
+    val prefs = remember(ui, machine, dark, notify, muteUntil, tick, resumed, app) {
+        ShellCodec.prefs(ui, machine, dark, BuildConfig.VERSION_NAME, notify, muteUntil, deviceNotify(context), System.currentTimeMillis(), app)
     }
     return ShellFeed(world, prefs)
 }

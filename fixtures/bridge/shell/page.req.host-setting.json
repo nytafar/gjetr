@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "t": "req",
+  "id": "sk3x9q-5",
+  "body": {
+    "t": "host.setting",
+    "parkAfterSec": 30
+  }
+}

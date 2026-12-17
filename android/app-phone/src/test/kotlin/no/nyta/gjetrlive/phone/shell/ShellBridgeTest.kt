@@ -16,7 +16,11 @@ import no.nyta.gjetrlive.core.HostMessage
 import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.Protocol
 import no.nyta.gjetrlive.core.UsageShelf
+import no.nyta.gjetrlive.phone.AssistAction
 import no.nyta.gjetrlive.phone.BarLines
+import no.nyta.gjetrlive.phone.HoldMusicPrefs
+import no.nyta.gjetrlive.phone.HoldStreams
+import no.nyta.gjetrlive.phone.TerminalEngine
 import no.nyta.gjetrlive.phone.Center
 import no.nyta.gjetrlive.phone.ListPreset
 import no.nyta.gjetrlive.phone.ThemeChoice
@@ -138,9 +142,14 @@ class ShellBridgeTest {
         )
         val notify = NotifyPrefs(done = false, quiet = true, lock = LockMode.HIDE, background = true)
         val device = DeviceNotify(canNotify = true, batteryUnrestricted = false)
+        val app = AppPrefs(
+            holdMusic = HoldMusicPrefs(on = true, url = HoldStreams.PRESETS[1].url, whileWorking = false),
+            assist = AssistAction.OPEN_APP, engine = TerminalEngine.GHOSTTY, assistant = false,
+            requireTap = true, parkAfter = 15, hostVersion = "0.1.0",
+        )
         assertEquals(
             json(fixture("app.prefs")),
-            json(ShellCodec.prefs(ui, "desktop", dark = false, version = "0.3.0-alpha.8", notify = notify, muteUntil = 500, device = device, now = 1_000)),
+            json(ShellCodec.prefs(ui, "desktop", dark = false, version = "0.3.0-alpha.8", notify = notify, muteUntil = 500, device = device, now = 1_000, app = app)),
         )
     }
 
@@ -176,6 +185,35 @@ class ShellBridgeTest {
         assertEquals(ShellMessage.Voice(VoiceAct.MUTE), ShellCodec.decode(fixture("page.voice.mute")))
         assertEquals(ShellMessage.Voice(VoiceAct.HANG_UP), ShellCodec.decode(fixture("page.voice.hang-up")))
         assertEquals(ShellMessage.Depth(1), ShellCodec.decode(fixture("page.depth")))
+        assertEquals(ShellMessage.Go(ShellGo.PAIR), ShellCodec.decode(fixture("page.go.pair")))
+        assertEquals(ShellMessage.Go(ShellGo.WATCH), ShellCodec.decode(fixture("page.go.watch")))
+        assertEquals(ShellMessage.Go(ShellGo.ASSISTANT), ShellCodec.decode(fixture("page.go.assistant")))
+        assertEquals(ShellMessage.Set("holdMusicWorking", "true"), ShellCodec.decode(fixture("page.set.hold-music")))
+        assertEquals(ShellMessage.Set("holdStream", "https://radio.example.net/live.mp3"), ShellCodec.decode(fixture("page.set.hold-stream")))
+        assertEquals(ShellMessage.Set("assist", "callCos"), ShellCodec.decode(fixture("page.set.assist")))
+        assertEquals(ShellMessage.Set("terminalEngine", "termlib"), ShellCodec.decode(fixture("page.set.terminal-engine")))
+    }
+
+    @Test
+    fun `the host's settings and Claude's hook are the app's to ask, and the hook's answer is what the fixture holds`() = runTest {
+        val setting = ShellCodec.request(fixture("page.req.host-setting"))!!
+        assertEquals(null to 30, ShellCodec.hostSetting(setting))
+        val hook = ShellCodec.request(fixture("page.req.claude-hook"))!!
+        assertEquals("studio" to no.nyta.gjetrlive.core.HookAction.INSTALL, ShellCodec.hook(hook))
+        val state = HostMessage.ClaudeHookState(
+            "r1", "studio", no.nyta.gjetrlive.core.HookState.INSTALLED,
+            settingsPath = "/home/user/.claude/settings.json", scriptPath = "/home/user/.local/share/gjetr-live/claude-hook.sh",
+        )
+        val asked = mutableListOf<String?>()
+        val app: suspend (ShellRequest) -> no.nyta.gjetrlive.core.Subs3.Rep = { r -> asked += r.t; no.nyta.gjetrlive.core.Subs3.Rep(null, ShellCodec.hookBody(state)) }
+        assertEquals(json(fixture("app.reply.hook")), json(ShellCodec.answer(hook, app) { _, _ -> error("not the host's to answer") }))
+        assertEquals(listOf<String?>("claude.hook"), asked)
+        // Without the app's end they are not asked at all; the pages' own requests never go to the app.
+        assertEquals("unsupported", (json(ShellCodec.answer(setting) { _, _ -> error("not asked") }) as kotlinx.serialization.json.JsonObject)["code"]?.let { (it as kotlinx.serialization.json.JsonPrimitive).content })
+        val mark = ShellCodec.request(fixture("page.req.term-mark"))!!
+        assertEquals(json(fixture("app.reply.ack")), json(ShellCodec.answer(mark, { error("not the app's") }) { _, _ -> no.nyta.gjetrlive.core.Subs3.Rep(null, "{}") }))
+        assertNull(ShellCodec.hook(ShellRequest("x", json("""{"t":"claude.hook","action":"remove"}""") as kotlinx.serialization.json.JsonObject)))
+        assertEquals(null to null, ShellCodec.hostSetting(ShellRequest("x", json("""{"t":"host.setting","requireTap":"yes"}""") as kotlinx.serialization.json.JsonObject)))
     }
 
     @Test

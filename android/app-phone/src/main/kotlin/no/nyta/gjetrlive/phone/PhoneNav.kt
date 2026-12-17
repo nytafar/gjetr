@@ -1,8 +1,7 @@
-// Navigation (spec 04, ch. 2-3): one main screen (AppScaffold.kt: call strip on top, two drawers, the
-// middle) and two more destinations, the full call screen and settings. Compose Navigation as before;
-// the spec's "Navigation 3 only for settings and the full-screen call" is these two routes. A fourth,
-// the hybrid preview (design 07, F0), opens from settings only. With Settings → Interface → New (F3a) the
-// main screen is NewScaffold.kt and settings the web page; the Classic settings screen is then "host".
+// Navigation (spec 04, ch. 2-3): one main screen (NewScaffold.kt: the frame, its two panels, the middle)
+// and the destinations it opens: the full call screen, the settings page (a web page, F3a) and the usage
+// page (design 10), and from the settings page the two small native pages it cannot hold itself, the
+// host's pairing and the watch's (PairingScreens.kt). Compose Navigation as before.
 package no.nyta.gjetrlive.phone
 
 import android.Manifest
@@ -50,8 +49,10 @@ object Screens {
     const val MAIN = "main"
     const val CALL = "call"
     const val SETTINGS = "settings"
-    /** The host and connection screen (SettingsScreen), from the settings page (F3a). */
-    const val HOST = "host"
+    /** The host's pairing: pair again or unpair (PairScreen), from the settings page. */
+    const val PAIR = "pair"
+    /** The watch's pairing (WatchScreen), from the settings page. */
+    const val WATCH = "watch"
     /** The usage page (design 10), from the new interface's gauge, dock and settings. */
     const val USAGE = "usage"
 }
@@ -158,7 +159,6 @@ private fun Main(client: CallClient, requests: StateFlow<UiRequest?>, consumed: 
     }
 
     fun openSettings() = nav.navigate(Screens.SETTINGS) { launchSingleTop = true }
-    fun openHost() = nav.navigate(Screens.HOST) { launchSingleTop = true }
     fun openUsage() = nav.navigate(Screens.USAGE) { launchSingleTop = true }
     // The usage widget's tap: the usage page, whatever screen is up.
     LaunchedEffect(requests) {
@@ -180,7 +180,6 @@ private fun Main(client: CallClient, requests: StateFlow<UiRequest?>, consumed: 
                 consumed = consumed,
                 onOpenCall = ::openCall,
                 onSettings = ::openSettings,
-                onHost = ::openHost,
                 onUsage = ::openUsage,
                 drawerAsk = drawerAsk,
                 onDrawerAsked = { drawerAsk = null },
@@ -192,20 +191,28 @@ private fun Main(client: CallClient, requests: StateFlow<UiRequest?>, consumed: 
             }
         }
         composable(Screens.SETTINGS) {
-            WebSettingsScreen(state, onBack = { nav.popBackStack() }, onHost = ::openHost, onUsage = ::openUsage)
+            WebSettingsScreen(
+                state,
+                onBack = { nav.popBackStack() },
+                onUsage = ::openUsage,
+                onPair = { nav.navigate(Screens.PAIR) { launchSingleTop = true } },
+                onWatch = { nav.navigate(Screens.WATCH) { launchSingleTop = true } },
+            )
         }
         composable(Screens.USAGE) {
             WebUsageScreen(state, onBack = { nav.popBackStack() })
         }
-        composable(Screens.HOST) {
-            HostSettings(state, nav::popBackStack, ::toDrawer)
+        composable(Screens.PAIR) {
+            NativePage(::toDrawer) { PairScreen(state, onBack = { nav.popBackStack() }) }
+        }
+        composable(Screens.WATCH) {
+            NativePage(::toDrawer) { WatchScreen(onBack = { nav.popBackStack() }) }
         }
     }
 }
 
+/** One of the small native pages: inside the system bars, and an edge swipe goes to that panel. */
 @Composable
-private fun HostSettings(state: ClientState, onBack: () -> Boolean, toDrawer: (DrawerSide) -> Unit) {
-    Column(Modifier.fillMaxSize().edgeSwipes(anywhere = true, onOpen = toDrawer).safeDrawingPadding()) {
-        SettingsScreen(state, onBack = { onBack() })
-    }
+private fun NativePage(toDrawer: (DrawerSide) -> Unit, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize().edgeSwipes(anywhere = true, onOpen = toDrawer).safeDrawingPadding()) { content() }
 }

@@ -18,9 +18,14 @@ export interface Live {
 	request(body: ShellRequest): Promise<unknown>;
 }
 
+/** The app's own choices that are on or off, beside what is sent (NOTIFY_FLAGS). */
+const APP_FLAGS = ['holdMusic', 'holdMusicWorking'] as const;
+const isFlag = (name: string): name is (typeof NOTIFY_FLAGS)[number] | (typeof APP_FLAGS)[number] =>
+	(NOTIFY_FLAGS as readonly string[]).includes(name) || (APP_FLAGS as readonly string[]).includes(name);
+
 /** The value a page's `pick(name)` reads in the app, as the gallery spells it; undefined: not a pref. */
 export function prefValue(prefs: PrefsMessage, name: string): string | undefined {
-	if ((NOTIFY_FLAGS as readonly string[]).includes(name)) return prefs[name as (typeof NOTIFY_FLAGS)[number]] ? 'on' : 'off';
+	if (isFlag(name)) return prefs[name] ? 'on' : 'off';
 	switch (name) {
 		case 'notify':
 			return prefs.notify ? 'on' : 'off';
@@ -46,6 +51,9 @@ export function prefValue(prefs: PrefsMessage, name: string): string | undefined
 		case 'usageDensity':
 		case 'usageDetail':
 		case 'usageWhich':
+		case 'holdStream':
+		case 'assist':
+		case 'terminalEngine':
 			return prefs[name] === undefined ? undefined : String(prefs[name]);
 		default:
 			return undefined;
@@ -56,12 +64,18 @@ const NUMBERS = new Set(['scale', 'termFont', 'railKeys']);
 
 /** What a page's `setPick(name, value)` posts in the app; null for a choice that is the page's own. */
 export function setMessage(name: string, value: string): Extract<ShellPageMessage, { t: 'set' }> | null {
-	if ((NOTIFY_FLAGS as readonly string[]).includes(name)) return { v: 1, t: 'set', name: name as SetName, value: value !== 'off' };
+	if (isFlag(name)) return { v: 1, t: 'set', name, value: value !== 'off' };
 	switch (name) {
 		case 'notify':
 			return { v: 1, t: 'set', name, value: value !== 'off' };
 		case 'lock':
 			return value === 'all' || value === 'hide' ? { v: 1, t: 'set', name, value } : null;
+		case 'assist':
+			return value === 'callCos' || value === 'openApp' ? { v: 1, t: 'set', name, value } : null;
+		case 'terminalEngine':
+			return value === 'ghostty' || value === 'termlib' ? { v: 1, t: 'set', name, value } : null;
+		case 'holdStream':
+			return value.trim() ? { v: 1, t: 'set', name, value: value.trim() } : null;
 		case 'machine':
 			return { v: 1, t: 'set', name, value: value === 'all' ? null : value };
 		case 'theme':

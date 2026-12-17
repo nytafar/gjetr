@@ -10,13 +10,13 @@
     <string name="pair_action">Connect</string>
     <string name="pair_bad">Not an endpoint (ws://&lt;ip&gt;:&lt;port&gt;/v1#&lt;token&gt;)</string>
     <string name="unpair">Disconnect</string>
+    <string name="unpair_confirm_title">Disconnect from this host?</string>
+    <string name="unpair_confirm_text">The phone forgets the endpoint. To connect again, run `gjetr-live pair` on the host and paste the new one.</string>
     <string name="link_up">Connected to %1$s</string>
     <string name="link_connecting">Connecting to %1$s…</string>
     <string name="link_down">Can\'t reach %1$s</string>
 
     <!-- Lines -->
-    <string name="settings">Settings</string>
-    <string name="filter_all">All</string>
     <string name="sort">Sort</string>
     <string name="sort_state">State</string>
     <string name="sort_name">Name</string>
@@ -79,18 +79,7 @@
     <string name="watch_endpoint">The watch\'s endpoint (pair --kind watch)</string>
     <string name="watch_send">Send</string>
     <string name="watch_sent">Sent to the watch</string>
-    <string name="settings_assist">Assistant gesture</string>
-    <string name="assist_call_cos">Call Chief of Staff directly</string>
-    <string name="assist_open_app">Open the app</string>
-    <string name="assist_is_default">Gjetr is the digital assistant.</string>
-    <string name="assist_not_default">Gjetr is not the digital assistant.</string>
-    <string name="assist_choose">Choose digital assistant</string>
-    <string name="settings_lists">Session list</string>
-    <string name="settings_default_machine">Machine filter</string>
     <string name="settings_default_sort">Sort</string>
-    <string name="settings_about">About</string>
-    <string name="settings_version">Version %1$s (%2$d)</string>
-    <string name="settings_host_version">Host: %1$s %2$s</string>
 
     <!-- Assistant -->
     <string name="assist_label">Gjetr</string>
@@ -117,7 +106,6 @@
     <string name="outside_spaces">Outside spaces</string>
     <string name="shell">shell</string>
     <string name="machine_unreachable">unreachable: %1$s</string>
-    <string name="no_workspace">The host doesn\'t send the workspace (older host). The agent list shows the lines.</string>
     <string name="pick_something">Pick an agent or Chief of Staff.</string>
 
     <!-- Terminal -->
@@ -126,8 +114,6 @@
     <string name="term_closed">Terminal closed: %1$s</string>
     <string name="term_failed">Couldn\'t attach: %1$s</string>
     <string name="term_unsupported">The host doesn\'t stream terminals; showing the screen every 2 seconds.</string>
-    <string name="settings_terminal_engine">Terminal engine</string>
-    <string name="settings_terminal_engine_help">Ghostty handles Claude Code\'s synchronized redraws. termlib is kept for comparison.</string>
 
     <!-- New agent, stop -->
     <string name="new_agent">New agent</string>
@@ -149,36 +135,8 @@
     <string name="stop_agent_text">The terminal is closed and removed. Whatever the agent is doing is lost.</string>
 
     <!-- Settings, phase 2 -->
-    <string name="settings_approval">Approval</string>
-    <string name="settings_notifications">Notifications</string>
-    <string name="settings_notifications_on">Notifications</string>
-    <string name="settings_require_tap">Require a tap to approve</string>
-    <string name="settings_require_tap_help">When on, only a tap on the phone or the watch can approve. CoS, the voice and the local clients on the machine cannot. It stops mistakes, not a CoS that wants around it: CoS runs with full access as the same user. A real boundary needs a sandboxed CoS.</string>
-    <string name="settings_require_tap_unknown">The host hasn\'t said what this is set to yet.</string>
-    <string name="hold_music">Hold music</string>
     <string name="hold_music_toggle">Hold music</string>
     <string name="hold_music_pick">Choose the stream</string>
-    <string name="hold_music_on">Play music while the line waits</string>
-    <string name="hold_music_working">Also while the agent works</string>
-    <string name="hold_music_own">My own stream</string>
-    <string name="hold_music_url">Stream address (MP3 or AAC)</string>
-    <string name="hold_music_help">Plays in the earpiece or on Bluetooth while the call is on hold or parked, never on the speaker, and stops when the line comes back. With the agent working on what you asked, it starts after a few quiet seconds and stops when anyone speaks. The call screen turns it on and off too.</string>
-    <string name="settings_park">The call</string>
-    <string name="settings_park_after">Park the call after</string>
-    <string name="settings_park_off">Off</string>
-    <string name="settings_park_seconds">%1$d s</string>
-    <string name="settings_park_help">When something is working for you and nobody has spoken for this long, the phone lets go of the voice and waits. The call stays. It comes back when the answer is ready, when you tap the call, or when you start talking. The phone listens itself while it waits, and the last seconds stay on the phone until you speak.</string>
-    <string name="settings_hook">Claude hook</string>
-    <string name="settings_hook_help">The native view for Claude needs the session hook on the machine. It is the same one Gjetr Obsidian uses.</string>
-    <string name="settings_hook_install">Install Claude hook</string>
-    <string name="settings_hook_installing">Installing…</string>
-    <string name="settings_hook_installed">Installed. Applies to Claude sessions started from now on.</string>
-    <string name="settings_hook_outdated">An older hook is installed.</string>
-    <string name="settings_hook_missing">Not installed.</string>
-    <string name="settings_hook_refused">Can\'t be changed safely: %1$s</string>
-    <string name="settings_hook_unavailable">Not available here. %1$s</string>
-    <string name="settings_hook_confirm_title">Install the Claude hook on %1$s?</string>
-    <string name="settings_hook_confirm_text">The host adds a SessionStart hook to Claude\'s settings on the machine. The hook tags the terminal with the session so the phone can show it. It sends nothing off the machine.</string>
 
     <!-- Agent notifications -->
     <string name="channel_waiting">Needs you</string>
@@ -200,8 +158,6 @@
     <string name="notify_disconnect">Disconnect</string>
     <string name="notify_retry">Retry now</string>
     <string name="notify_waiting_summary">Agents</string>
-    <string name="background_label">Stay connected in the background</string>
-    <string name="background_sub">Keeps the link to the host when the app is closed, so notifications still arrive. Android shows a permanent notification for it.</string>
 
     <!-- Native view (spec 05) -->
     <string name="okt_tab">Native</string>
