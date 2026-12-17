@@ -74,6 +74,7 @@ fun WebSessionPane(
     }
     val subs = LocalContext.current.graph.subs
     val alerter = LocalContext.current.graph.alerter
+    val graphScope = LocalContext.current.graph.scope
 
     // The new interface (F3a) has its own night and day, and its own text size on top of the system's.
     val ui = LocalContext.current.graph.settings.ui.collectAsState().value
@@ -100,6 +101,7 @@ fun WebSessionPane(
             post = { link.post(it) },
             onMarkdown = { markdown = it },
             finished = alerter.finished,
+            outlive = graphScope,
         )
     }
     DisposableEffect(bridge) {

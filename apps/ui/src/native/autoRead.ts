@@ -52,21 +52,48 @@ export function watchAutoRead(o: {
 	on: (listener: () => void) => () => void;
 	root: HTMLElement;
 	mode: () => AutoRead;
+	/** Where the reading goes: after what is read now (`readingQueue`); at once when left out. */
+	queue?: (start: () => void) => void;
 	later?: (fn: () => void, ms: number) => void;
 }): () => void {
 	const later = o.later ?? ((fn, ms) => void setTimeout(fn, ms));
+	const queue = o.queue ?? ((start) => start());
+	const last = () => {
+		const buttons = o.root.querySelectorAll<HTMLElement>('[aria-label="Read aloud"]');
+		return buttons[buttons.length - 1] ?? null;
+	};
 	let was = o.status();
+	// The last answer's button when the turn began: a turn that ends without one of its own reads nothing.
+	let before: HTMLElement | null = was === 'working' ? last() : null;
 	return o.on(() => {
 		const now = o.status();
+		if (now === 'working' && was !== 'working') before = last();
 		const ended = was === 'working' && now !== 'working' && now !== 'blocked' && now !== 'unknown';
 		was = now;
 		if (!ended || o.mode() === 'off') return;
+		const old = before;
 		// After the turn is drawn with its buttons.
 		later(() => {
-			const buttons = o.root.querySelectorAll<HTMLElement>('[aria-label="Read aloud"]');
-			buttons[buttons.length - 1]?.click();
+			const button = last();
+			if (button && button !== old) queue(() => button.click());
 		}, 400);
 	});
+}
+
+/**
+ * Readings one after another: each starts when nothing is being read, so one does not stop another. `start` begins
+ * a reading at once (the reader says `reading` as soon as it has).
+ */
+export function readingQueue(reader: Pick<OthersReader, 'reading' | 'onChange'>): (start: () => void) => void {
+	const waiting: Array<() => void> = [];
+	const next = () => {
+		if (!reader.reading) waiting.shift()?.();
+	};
+	reader.onChange(next);
+	return (start) => {
+		waiting.push(start);
+		next();
+	};
 }
 
 /** What reads another agent's answer: the plugin's `ReadAloud`, as much as is used here. */
@@ -80,23 +107,22 @@ export interface OthersReader {
  * Other agents' answers read aloud when every agent is (`all`): each fetched from the host as its turn ends, and
  * read one after another, after what is being read now, with the agent's name first.
  */
-export function readOthers(o: { mode: () => AutoRead; answer: (addr: string) => Promise<string | null>; reader: OthersReader }): (addr: string, name: string) => void {
-	const queue: Array<{ key: string; text: string }> = [];
+export function readOthers(o: {
+	mode: () => AutoRead;
+	answer: (addr: string) => Promise<string | null>;
+	reader: OthersReader;
+	queue?: (start: () => void) => void;
+}): (addr: string, name: string) => void {
+	const queue = o.queue ?? readingQueue(o.reader);
 	let n = 0;
-	const next = () => {
-		if (o.reader.reading) return;
-		const item = queue.shift();
-		if (item) o.reader.toggle({ key: item.key, markdown: () => item.text, elements: () => [] });
-	};
-	o.reader.onChange(next);
 	return (addr, name) => {
 		if (o.mode() !== 'all') return;
 		const key = `answer:${addr}:${++n}`;
 		o.answer(addr).then(
 			(md) => {
 				if (!md || o.mode() !== 'all') return;
-				queue.push({ key, text: `${name}:\n\n${md}` });
-				next();
+				const text = `${name}:\n\n${md}`;
+				queue(() => o.reader.toggle({ key, markdown: () => text, elements: () => [] }));
 			},
 			() => undefined,
 		);

@@ -42,6 +42,11 @@ const MAX_AHEAD = 40;
 const MAX_TAKES = 2;
 /** How long the answer to "can this host dictate" is kept. */
 const LACKS_MS = 60_000;
+/**
+ * A take nothing has come for in this long is ended: its page closed or lost it without a word. A page that
+ * holds a take longer (the screen off) runs it again from its own copy when it finishes.
+ */
+export const IDLE_TAKE_MS = 90_000;
 
 interface Run {
 	take: BackendTake;
@@ -50,6 +55,9 @@ interface Run {
 	ahead: Map<number, Float32Array>;
 	samples: number;
 	done: boolean;
+	/** When the page last sent something for it. */
+	at: number;
+	finishing?: boolean;
 }
 
 /**
@@ -102,6 +110,25 @@ export function hostDictation(deps: DictationDeps): Dictations {
 		return lacks.value;
 	};
 
+	// Takes left behind are ended: when a request comes, and once a minute.
+	const sweep = () => {
+		const t = now();
+		for (const [owner, runs] of owners) {
+			for (const [id, run] of runs) {
+				// A take being finished is done and stays until its finish ends (it may run long).
+				if (t - run.at < IDLE_TAKE_MS || run.finishing) continue;
+				if (!run.done) {
+					run.done = true;
+					run.take.cancel?.();
+					deps.log?.('info', `dictation: take ${id} ended, nothing came for it`);
+				}
+				runs.delete(id);
+			}
+			if (runs.size === 0) owners.delete(owner);
+		}
+	};
+	if (!deps.now) setInterval(sweep, 60_000).unref?.();
+
 	const feed = (run: Run, seq: number, samples: Float32Array): string | null => {
 		if (seq < run.next) return null;
 		if (seq > run.next) {
@@ -141,12 +168,15 @@ export function hostDictation(deps: DictationDeps): Dictations {
 				try {
 					return { body: { lacks: await state() } };
 				} catch (e) {
-					return { body: { lacks: `The host could not check: ${e instanceof Error ? e.message : String(e)}` } };
+					// Not a lack: the page asks again.
+					return { code: 'voice-failed', body: { message: `The host could not check: ${e instanceof Error ? e.message : String(e)}`, retryable: true } };
 				}
 			}
+			sweep();
 			const runs = owners.get(owner) ?? new Map<string, Run>();
 			owners.set(owner, runs);
 			const run = runs.get(req.take);
+			if (run) run.at = now();
 			switch (req.t) {
 				case 'voice.take.start': {
 					if (run) return { code: 'bad-message', body: { message: 'That take has started already.' } };
@@ -166,7 +196,7 @@ export function hostDictation(deps: DictationDeps): Dictations {
 							failed: (message) => (progress.failed = message),
 						},
 					});
-					runs.set(req.take, { take, progress, next: 0, ahead: new Map(), samples: 0, done: false });
+					runs.set(req.take, { take, progress, next: 0, ahead: new Map(), samples: 0, done: false, at: now() });
 					return { body: { ...progress } };
 				}
 				case 'voice.take.audio': {
@@ -182,6 +212,7 @@ export function hostDictation(deps: DictationDeps): Dictations {
 				case 'voice.take.finish': {
 					if (!run || run.done) return { code: 'no-take', body: { message: 'No such take.' } };
 					run.done = true;
+					run.finishing = true;
 					try {
 						const result = await run.take.finish(null, 'wait');
 						return { body: { text: result.kind === 'text' ? result.text : '' } };

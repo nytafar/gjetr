@@ -93,6 +93,27 @@ describe('host dictation', () => {
 		expect(asked).toBe(2);
 		const off = hostDictation({ host: () => null, backend: fakeBackend().backend });
 		expect(await off.answer({}, { t: 'voice.state' })).toEqual({ body: { lacks: 'hc is not running on the host.' } });
+		// A check that fails is no lack: the page asks again.
+		const broken = hostDictation({ host: () => host, backend: fakeBackend().backend, lacks: async () => Promise.reject(new Error('timed out')) });
+		expect((await broken.answer({}, { t: 'voice.state' })).code).toBe('voice-failed');
+	});
+
+	it('ends a take nothing came for in 90 s, but not one being finished', async () => {
+		let now = 0;
+		let release: (t: string) => void = () => undefined;
+		const { backend, takes } = fakeBackend(() => new Promise<string>((r) => (release = r)));
+		const d = hostDictation({ host: () => host, backend, now: () => now, lacks: async () => null });
+		const link = {};
+		await d.answer(link, { t: 'voice.take.start', take: 'left', language: '' });
+		await d.answer(link, { t: 'voice.take.start', take: 'slow', language: '' });
+		const finishing = d.answer(link, { t: 'voice.take.finish', take: 'slow' });
+		now = 91_000;
+		// Two takes were the most a link may have; the one left behind goes, and a new one may start.
+		expect((await d.answer(link, { t: 'voice.take.start', take: 'new', language: '' })).code).toBeUndefined();
+		expect(takes[0]!.cancelled).toBe(true);
+		expect(takes[1]!.cancelled).toBe(false);
+		release('late text');
+		expect(await finishing).toEqual({ body: { text: 'late text' } });
 	});
 
 	it("dictates in a live Claude agent's folder here, the one whose status changed last", () => {

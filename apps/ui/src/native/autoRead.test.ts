@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACTIVE_TTS_KEY, autoRead, readOthers, rememberSpeakers, TTS_PROFILES_KEY, watchAutoRead } from './autoRead';
+import { ACTIVE_TTS_KEY, autoRead, readingQueue, readOthers, rememberSpeakers, TTS_PROFILES_KEY, watchAutoRead } from './autoRead';
 
 const store = (init: Record<string, string> = {}) => {
 	const m = new Map(Object.entries(init));
@@ -25,9 +25,10 @@ describe('reading answers aloud by themselves', () => {
 		expect(s.m.get(ACTIVE_TTS_KEY)).toBe('tts-eleven');
 	});
 
-	it("presses the last answer's play button when a turn ends, and not otherwise", () => {
+	it("presses the turn's own play button when it ends, and not otherwise", () => {
 		const pressed: string[] = [];
-		const buttons = ['a', 'b'].map((id) => ({ click: () => pressed.push(id) }));
+		const button = (id: string) => ({ click: () => pressed.push(id) });
+		const buttons = ['a', 'b'].map(button);
 		const root = { querySelectorAll: (q: string) => (q === '[aria-label="Read aloud"]' ? buttons : []) } as unknown as HTMLElement;
 		let status = 'idle';
 		let mode: 'off' | 'open' | 'all' = 'open';
@@ -43,12 +44,30 @@ describe('reading answers aloud by themselves', () => {
 		set('blocked');
 		expect(pressed).toEqual([]);
 		set('working');
+		buttons.push(button('c'));
 		set('done');
-		expect(pressed).toEqual(['b']);
+		expect(pressed).toEqual(['c']);
+		// A turn that ends without an answer of its own: the older one is not read again.
+		set('working');
+		set('done');
+		expect(pressed).toEqual(['c']);
 		mode = 'off';
 		set('working');
+		buttons.push(button('d'));
 		set('idle');
-		expect(pressed).toEqual(['b']);
+		expect(pressed).toEqual(['c']);
+	});
+
+	it('reads one after another: a reading waits for the one before it to end', () => {
+		const reader = { reading: false, listeners: new Set<() => void>(), onChange(l: () => void) { this.listeners.add(l); return () => this.listeners.delete(l); } };
+		const queue = readingQueue(reader);
+		const started: string[] = [];
+		queue(() => (started.push('own'), (reader.reading = true)));
+		queue(() => started.push('other'));
+		expect(started).toEqual(['own']);
+		reader.reading = false;
+		for (const l of reader.listeners) l();
+		expect(started).toEqual(['own', 'other']);
 	});
 });
 

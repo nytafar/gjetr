@@ -135,7 +135,11 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 		const request = <T>(method: string, params?: Record<string, unknown>, opts?: { timeoutMs?: number }) => h.hc.request<T>(method, params, opts);
 		dictation = hostDictation({
 			// Claude dictates in a folder it trusts already: where a Claude agent runs now, the newest first.
-			host: () => ({ id: hostName(), cwd: dictationFolder(h.state.terminals()), request: (method, params) => h.hc.request(method, (params ?? {}) as Record<string, unknown>) }),
+			// Claude's own check (`claude auth status`) is given 20 s in the plugin, so hc's call waits past that.
+			host: () =>
+				h.hc.state === 'open'
+					? { id: hostName(), cwd: dictationFolder(h.state.terminals()), request: (method, params) => h.hc.request(method, (params ?? {}) as Record<string, unknown>, { timeoutMs: 30_000 }) }
+					: null,
 			speech: () => speechConfig(configDir()),
 			// The session service is made below; asked only once a link is up.
 			answer: async (addr) => (session ? session.engine.answerText(addr) : null),

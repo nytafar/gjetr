@@ -33,6 +33,8 @@ object PageHttp {
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(120, TimeUnit.SECONDS)
             .callTimeout(180, TimeUnit.SECONDS)
+            // A key header must not follow a redirect from https to plain http.
+            .followSslRedirects(false)
             .build()
     }
 

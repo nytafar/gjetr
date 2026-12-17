@@ -88,6 +88,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        PageMicrophone.inCall = { graph.client.value?.state?.value?.call != null }
         PageMicrophone.asker = { answer ->
             runOnUiThread {
                 micAnswer?.invoke(false)

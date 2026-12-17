@@ -14,8 +14,16 @@ export type VoiceRequester = (body: RequestBody, timeoutMs?: number) => Promise<
 
 /** About 150 ms of audio per request. */
 const PIECE = PCM_RATE * 0.15;
-/** A finish waits for Claude to write the take out, and may run it once more. */
-const FINISH_MS = 60_000;
+/**
+ * A finish waits for Claude to write the take out, and the host may run it once more at speaking speed: a minute,
+ * and half as long again as the take.
+ */
+const finishMs = (samples: number): number => 60_000 + Math.ceil((samples / PCM_RATE) * 1500);
+/** A replay sends the kept audio in pieces of a second (under the protocol's 64 000 characters a piece). */
+const REPLAY_PIECE = PCM_RATE;
+/** Replay pieces in flight at once (the host holds up to 40 ahead of a missing one). */
+const REPLAY_AHEAD = 8;
+const newId = (): string => `k${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 interface Progress {
 	partial?: string;
@@ -27,9 +35,16 @@ const req = (body: Record<string, unknown> & { t: string }): RequestBody => ({ t
 const bodyOf = (reply: Reply): Record<string, unknown> => ((reply as { body?: unknown }).body ?? {}) as Record<string, unknown>;
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** One take on the host: started at once, fed in order, finished when the recording ends. */
+/**
+ * One take on the host: started at once, fed in order, finished when the recording ends. The audio is kept here
+ * too: a retry, or a finish the host no longer knows (the link came back, or it ended a take held too long), runs
+ * it again as a new take on the host.
+ */
 class HostTake implements BackendTake {
-	private readonly id = `k${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+	private id = newId();
+	private readonly kept: Int16Array[] = [];
+	private keptLength = 0;
+	private finishes = 0;
 	private seq = 0;
 	private resampler: Resampler | null = null;
 	private held: Int16Array[] = [];
@@ -51,9 +66,13 @@ class HostTake implements BackendTake {
 	}
 
 	pcm(samples: Float32Array, sampleRate: number): void {
-		if (this.ended || this.failure) return;
+		if (this.ended) return;
 		if (this.resampler?.fromRate !== sampleRate) this.resampler = new Resampler(sampleRate, PCM_RATE);
 		const piece = floatToInt16(this.resampler.process(samples));
+		// Kept after a failure too, for the retry.
+		this.kept.push(piece);
+		this.keptLength += piece.length;
+		if (this.failure) return;
 		this.held.push(piece);
 		this.heldLength += piece.length;
 		if (this.heldLength >= PIECE) this.flush();
@@ -92,19 +111,67 @@ class HostTake implements BackendTake {
 	}
 
 	async finish(): Promise<VoiceResult> {
-		if (this.failure) throw new VoiceError(this.failure, true);
 		this.flush();
 		this.ended = true;
 		await Promise.all(this.sent);
-		if (this.failure) throw new VoiceError(this.failure, true);
-		try {
-			const reply = await this.request(req({ t: 'voice.take.finish', take: this.id }), FINISH_MS);
-			const text = bodyOf(reply).text;
-			return { kind: 'text', text: typeof text === 'string' ? text : '' };
-		} catch (error) {
-			const retry = !(error instanceof BridgeError) || error.code !== 'no-take';
-			throw new VoiceError(messageOf(error), retry);
+		// A retry, or a take that failed on the way: run the kept audio again.
+		if (this.finishes++ > 0 || this.failure) {
+			if (this.finishes === 1) {
+				// The first finish of a take that failed: end it on the host, and say so; Retry runs it again.
+				this.endOnHost();
+				throw new VoiceError(this.failure ?? 'The take failed.', this.keptLength > 0);
+			}
+			return this.replay();
 		}
+		try {
+			return await this.finishOnHost();
+		} catch (error) {
+			// The host does not know the take (a new link, or it waited too long for it): run it again at once.
+			if (error instanceof BridgeError && error.code === 'no-take' && this.keptLength > 0) return this.replay();
+			throw new VoiceError(messageOf(error), this.keptLength > 0);
+		}
+	}
+
+	private async finishOnHost(): Promise<VoiceResult> {
+		const reply = await this.request(req({ t: 'voice.take.finish', take: this.id }), finishMs(this.keptLength));
+		const text = bodyOf(reply).text;
+		return { kind: 'text', text: typeof text === 'string' ? text : '' };
+	}
+
+	/** The kept audio as a new take on the host, then its text. */
+	private async replay(): Promise<VoiceResult> {
+		this.endOnHost();
+		this.id = newId();
+		const fail = (error: unknown): never => {
+			this.endOnHost();
+			throw new VoiceError(messageOf(error), true);
+		};
+		const failedIn = (reply: Reply): void => {
+			const failed = bodyOf(reply).failed;
+			if (typeof failed === 'string' && failed) throw new Error(failed);
+		};
+		try {
+			failedIn(await this.request(req({ t: 'voice.take.start', take: this.id, language: this.context.profile.language ?? '' })));
+			const all = joinInt16(this.kept);
+			const pieces: Array<() => Promise<Reply>> = [];
+			for (let at = 0, seq = 0; at < all.length; at += REPLAY_PIECE, seq++) {
+				const pcm = int16Base64(all.subarray(at, at + REPLAY_PIECE));
+				const n = seq;
+				pieces.push(() => this.request(req({ t: 'voice.take.audio', take: this.id, seq: n, pcm })));
+			}
+			for (let i = 0; i < pieces.length; i += REPLAY_AHEAD) {
+				for (const reply of await Promise.all(pieces.slice(i, i + REPLAY_AHEAD).map((send) => send()))) failedIn(reply);
+			}
+			return await this.finishOnHost();
+		} catch (error) {
+			return fail(error);
+		}
+	}
+
+	/** Ends this take on the host; nothing comes back. */
+	private endOnHost(): void {
+		const id = this.id;
+		void this.started.then(() => this.request(req({ t: 'voice.take.cancel', take: id })).catch(() => undefined));
 	}
 
 	suspend(): void {
@@ -113,7 +180,7 @@ class HostTake implements BackendTake {
 
 	cancel(): void {
 		this.ended = true;
-		void this.started.then(() => this.request(req({ t: 'voice.take.cancel', take: this.id })).catch(() => undefined));
+		this.endOnHost();
 	}
 }
 

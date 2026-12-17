@@ -20,7 +20,7 @@ import { transcript } from './fixture';
 import { BridgeClient, type BridgePort } from './bridge';
 import { DraftKeeper } from './draft';
 import { hostAnswer, hostVoiceService, loadHostSpeech, type HostSpeech } from './hostVoice';
-import { autoRead, readOthers, rememberSpeakers, watchAutoRead } from './autoRead';
+import { autoRead, readingQueue, readOthers, rememberSpeakers, watchAutoRead } from './autoRead';
 import { provideReadAloud, ReadAloud } from '@plugin/readAloud/controller';
 import { HostQueue, LiveSenders, LiveSession, liveModels, SessionRequests } from './live';
 import { renderMarkdownFragment } from './obsidian-shim';
@@ -174,7 +174,9 @@ async function startLive(port: BridgePort): Promise<void> {
 	const request = (body: Parameters<typeof bridge.request>[0], timeoutMs?: number) => bridge.request(body, timeoutMs);
 	const voice = hostVoiceService({ store: app, request, connected: () => model.connected, speech: () => speech });
 	const reader = new ReadAloud(voice, { notify: phone.notify });
-	othersDone = readOthers({ mode: () => autoRead(localStorage), answer: (addr) => hostAnswer(request, addr), reader });
+	// One queue for this agent's answers and the others': one reading does not cut another off.
+	const readings = readingQueue(reader);
+	othersDone = readOthers({ mode: () => autoRead(localStorage), answer: (addr) => hostAnswer(request, addr), reader, queue: readings });
 	const loadSpeech = () =>
 		loadHostSpeech(request).then(
 			(s) => {
@@ -217,7 +219,7 @@ async function startLive(port: BridgePort): Promise<void> {
 		vaultPath: () => model.view?.info.cwd ?? '',
 	});
 	await surface.attach(host);
-	watchAutoRead({ status: () => model.agentStatus, on: (l) => model.on(l), root: host, mode: () => autoRead(localStorage) });
+	watchAutoRead({ status: () => model.agentStatus, on: (l) => model.on(l), root: host, mode: () => autoRead(localStorage), queue: readings });
 	// The prompt box's draft outlives the page (draft.ts): put back now, saved as it changes, and once more
 	// right after a send has taken the sent text out of the box.
 	const drafts = new DraftKeeper(window.localStorage, addr, surface);

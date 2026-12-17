@@ -597,8 +597,8 @@ export function settingsPage(stage) {
 			return;
 		}
 		if (!e.target.matches?.('[data-dictation-language]')) return;
-		if (e.target.value === 'auto') localStorage.removeItem(DICTATION_LANGUAGE_KEY);
-		else localStorage.setItem(DICTATION_LANGUAGE_KEY, e.target.value);
+		// Auto is stored as such: no key falls back to an older profile's language.
+		localStorage.setItem(DICTATION_LANGUAGE_KEY, e.target.value);
 	});
 	stage.addEventListener('keydown', (e) => {
 		if (e.key === 'Enter' && e.target.matches?.('[data-keep=stream]')) useStream();

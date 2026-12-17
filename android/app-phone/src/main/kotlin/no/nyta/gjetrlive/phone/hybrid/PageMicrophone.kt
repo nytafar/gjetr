@@ -14,6 +14,9 @@ object PageMicrophone {
     /** Asks Android for the microphone and answers once; set by the activity while it is created. */
     @Volatile var asker: ((granted: (Boolean) -> Unit) -> Unit)? = null
 
+    /** Whether a call has the microphone now: then a page gets none (design 12, the mic and a call do not mix). */
+    @Volatile var inCall: () -> Boolean = { false }
+
     /** What the page may have of [resources] from [origin]: the microphone from the app's own pages, nothing else. */
     fun allowed(origin: String, resources: Array<String>): Array<String> =
         if (HybridPages.isOwn(origin)) resources.filter { it == PermissionRequest.RESOURCE_AUDIO_CAPTURE }.toTypedArray() else emptyArray()
@@ -21,7 +24,7 @@ object PageMicrophone {
     fun client(context: Context): WebChromeClient = object : WebChromeClient() {
         override fun onPermissionRequest(request: PermissionRequest) {
             val wanted = allowed(request.origin.toString(), request.resources)
-            if (wanted.isEmpty()) return request.deny()
+            if (wanted.isEmpty() || inCall()) return request.deny()
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                 return request.grant(wanted)
             }
