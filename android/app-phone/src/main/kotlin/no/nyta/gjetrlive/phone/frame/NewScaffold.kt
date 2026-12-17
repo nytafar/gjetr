@@ -267,7 +267,9 @@ fun NewScaffold(
 
     PanelFrame(
         panels,
-        overlay = { side -> (layout.place(side) as? PanelPlace.Overlay)?.width?.dp },
+        // A sheet in a sliding panel (its row menu, New agent) needs the window, not the panel's width: the
+        // panel widens to the whole window while the page says a sheet is open.
+        overlay = { side -> (layout.place(side) as? PanelPlace.Overlay)?.let { if (side == sheetSide) windowWidth.dp else it.width.dp } },
         zones = { zones[it].orEmpty() },
         page = page,
     ) {
