@@ -29,7 +29,7 @@
 	--color-blue: var(--gj-working);
 
 	--font-interface: var(--gj-font-ui);
-	--font-text: var(--gj-font-ui);
+	--font-text: var(--gj-font-read);
 	--font-monospace: var(--gj-font-mono);
 	--font-ui-smaller: var(--gj-text-xs);
 	--font-ui-small: var(--gj-text-sm);

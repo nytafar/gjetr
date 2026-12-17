@@ -286,3 +286,32 @@ body[data-page='fonts'] .fl-tell {
 	overflow-wrap: anywhere;
 	padding: var(--gj-space-4) var(--gj-space-5) 0;
 }
+
+/* A reading font's sample: prose as the native view sets it. Code stays in the mono font. */
+body[data-page='fonts'] .fl-read {
+	line-height: 1.55;
+	padding: 0 var(--gj-space-5) var(--gj-space-5);
+}
+
+body[data-page='fonts'] .fl-read h3 {
+	font-size: 1.25em;
+	font-weight: 650;
+	margin: 0 0 var(--gj-space-3);
+}
+
+body[data-page='fonts'] .fl-read p,
+body[data-page='fonts'] .fl-read ul {
+	margin: 0 0 var(--gj-space-4);
+}
+
+body[data-page='fonts'] .fl-read ul {
+	padding-left: 1.25em;
+}
+
+body[data-page='fonts'] .fl-read code {
+	background: var(--gj-surface-high);
+	border-radius: var(--gj-radius-sm, 4px);
+	font-family: var(--gj-font-mono);
+	font-size: 0.87em;
+	padding: 0 0.3em;
+}

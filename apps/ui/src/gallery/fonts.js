@@ -2,7 +2,7 @@
 // can be measured about each in this browser. It shows; it does not choose. The fonts come from
 // `node apps/ui/fonts/fetch.mjs` (fonts/fonts.css, with what was fetched as `--fl-manifest`).
 import { AGENTS } from './fixture.js';
-import { MONO_FONTS, UI_FONTS, esc, galleryBar, pick, row } from './lib.js';
+import { MONO_FONTS, READ_FONTS, UI_FONTS, esc, galleryBar, pick, row } from './lib.js';
 
 const BLANK = 'Adobe Blank';
 const find = (addr) => AGENTS.find((x) => x.addr === addr);
@@ -20,7 +20,7 @@ const GROUPS = [
 	['braille', 'braille', range(0x2800, 0x28ff), 'mono'],
 	['powerline', 'powerline', ['', '', '', '', '', '', ''], 'mono'],
 ];
-const groupsFor = (kind) => GROUPS.filter((g) => !g[3] || g[3] === kind);
+const groupsFor = (kind) => GROUPS.filter((g) => !g[3] || g[3] === (kind === 'mono' ? 'mono' : 'ui'));
 
 // Content ------------------------------------------------------------------------------------------
 const EN =
@@ -75,7 +75,7 @@ function manifest() {
 /** The candidates in the order lib.js lists them, each with what fetch.mjs says about it. */
 function candidates(meta) {
 	const of = (kind, family) => meta?.find((m) => m.kind === kind && m.family === family);
-	return [...UI_FONTS.map(([id, family]) => ({ id, family, kind: 'ui', meta: of('ui', family) })), ...MONO_FONTS.map(([id, family]) => ({ id, family, kind: 'mono', meta: of('mono', family) }))];
+	return [...UI_FONTS.map(([id, family]) => ({ id, family, kind: 'ui', meta: of('ui', family) })), ...READ_FONTS.map(([id, family]) => ({ id, family, kind: 'read', meta: of('read', family) })), ...MONO_FONTS.map(([id, family]) => ({ id, family, kind: 'mono', meta: of('mono', family) }))];
 }
 
 /** The weights a face really has, and what CSS's matching gives for one it lacks. */
@@ -143,7 +143,7 @@ function measure(c) {
 	// The font's own x-height and cap height (OS/2, read by fetch.mjs): a canvas measures ink in whole pixels.
 	facts.xHeight = c.meta?.metrics?.xHeight ?? NaN;
 	facts.capHeight = c.meta?.metrics?.capHeight ?? NaN;
-	if (c.kind === 'ui') {
+	if (c.kind !== 'mono') {
 		setFont(stack, 15);
 		facts.sample = width('Agents waiting · 3 need you · 14:05');
 	} else {
@@ -168,8 +168,8 @@ async function measureAll(list) {
 }
 
 // Drawing ------------------------------------------------------------------------------------------
-const stackFor = (c) => `'${c.family}', ${pick('flMiss', 'blank') === 'blank' ? `'${BLANK}'` : c.kind === 'ui' ? 'system-ui, sans-serif' : 'ui-monospace, monospace'}`;
-const isApp = (c) => pick(c.kind, '') === c.id;
+const stackFor = (c) => `'${c.family}', ${pick('flMiss', 'blank') === 'blank' ? `'${BLANK}'` : c.kind === 'ui' ? 'system-ui, sans-serif' : c.kind === 'read' ? 'Georgia, serif' : 'ui-monospace, monospace'}`;
+const isApp = (c) => pick(c.kind === 'read' ? 'prose' : c.kind, '') === c.id;
 
 /** A character as text, or its code point where a private-use glyph would draw nothing in another font. */
 const shown = (ch) => (/[\ue000-\uf8ff]/.test(ch) ? `U+${ch.codePointAt(0).toString(16).toUpperCase()}` : ch);
@@ -197,7 +197,7 @@ function factsTable(c) {
 	];
 	if (f) {
 		rows.push(['x-height / cap', `${f.xHeight.toFixed(3)} / ${f.capHeight.toFixed(3)} em <span class="fl-miss">(OS/2)</span>`]);
-		if (c.kind === 'ui') rows.push(['sample width', `${f.sample.toFixed(1)} px <span class="fl-miss">(15 px, “Agents waiting · 3 need you · 14:05”)</span>`]);
+		if (c.kind !== 'mono') rows.push(['sample width', `${f.sample.toFixed(1)} px <span class="fl-miss">(15 px, “Agents waiting · 3 need you · 14:05”)</span>`]);
 		else {
 			rows.push(['cell advance', `${f.advance.toFixed(3)} em`]);
 			rows.push(['columns in 412 px', `${f.cols13} at 13 px`]);
@@ -240,6 +240,24 @@ function uiCard(c) {
 	);
 }
 
+/** A reading font: the native view's prose (an answer with a heading, a list, emphasis and code) in the candidate. */
+function readCard(c) {
+	const size = pick('flSize', '15');
+	return (
+		`<article class="fl-card" data-kind="read" data-family="${esc(c.family)}">${head(c)}` +
+		`<div class="fl-face" style="--gj-font-ui: ${esc(stackFor(c))}">` +
+		'<div class="fl-tell" aria-label="Telltale letters">agy Rr Qq 1lI 0O æøå &amp;@ <em>agy fk</em></div>' +
+		`<div class="fl-read" style="font-size:${size}px">` +
+		'<h3>Heading sizes in the native view</h3>' +
+		'<p>The session view drew every Markdown heading at the reading view’s size. On a phone that is <em>too large</em>: an <code>h1</code> took three lines, and the <strong>prose size</strong> was lost between them.</p>' +
+		'<ul><li>Headings follow the prose size, one step each.</li><li>Code blocks scroll sideways <em>instead of wrapping</em>.</li><li>A long prompt folds after twelve lines (1–12 of 40).</li></ul>' +
+		`<p lang="nb">${esc(NO)}</p>` +
+		`<p lang="en">${esc(EN)}</p>` +
+		'</div>' +
+		`</div>${factsTable(c)}</article>`
+	);
+}
+
 function monoCard(c) {
 	const size = pick('flSize', '15');
 	const term = pick('flTerm', 'all');
@@ -262,12 +280,12 @@ function compareTable(list) {
 		return g ? `<td data-full="${g.have === g.of}">${g.have}/${g.of}</td>` : '<td>–</td>';
 	};
 	const total = (c) => kb((c.meta?.files ?? []).reduce((s, x) => s + x.bytes, 0));
-	const ui = list.filter((c) => c.kind === 'ui');
+	const ui = list.filter((c) => c.kind !== 'mono');
 	const mono = list.filter((c) => c.kind === 'mono');
 	const uiGroups = groupsFor('ui');
 	const monoGroups = groupsFor('mono');
 	return (
-		'<div class="fl-scroll"><table class="fl-compare"><thead><tr><th>UI</th><th>files</th><th>weights</th><th>x-height</th><th>sample</th>' +
+		'<div class="fl-scroll"><table class="fl-compare"><thead><tr><th>UI and reading</th><th>files</th><th>weights</th><th>x-height</th><th>sample</th>' +
 		uiGroups.map((g) => `<th>${g[1]}</th>`).join('') +
 		'</tr></thead><tbody>' +
 		ui
@@ -317,6 +335,8 @@ export function fontsPage(stage) {
 			(measured ? compareTable(list) : '<p class="fl-note" data-wait>Loading and measuring…</p>') +
 			'<h2 class="fl-h">UI fonts</h2>' +
 			`<div class="fl-grid">${list.filter((c) => c.kind === 'ui').map(uiCard).join('')}</div>` +
+			'<h2 class="fl-h">Reading fonts (the native view’s prose)</h2>' +
+			`<div class="fl-grid">${list.filter((c) => c.kind === 'read').map(readCard).join('')}</div>` +
 			'<h2 class="fl-h">Mono fonts</h2>' +
 			`<div class="fl-grid">${list.filter((c) => c.kind === 'mono').map(monoCard).join('')}</div>` +
 			'</div>';
@@ -326,6 +346,7 @@ export function fontsPage(stage) {
 		'Font candidates',
 		[
 			{ name: 'ui', label: 'app ui font', options: [...none, ...UI_FONTS], value: () => pick('ui', '') },
+			{ name: 'prose', label: 'app reading font', options: [['', 'none (the ui font)'], ...READ_FONTS], value: () => pick('prose', '') },
 			{ name: 'mono', label: 'app mono font', options: [...none, ...MONO_FONTS], value: () => pick('mono', '') },
 			{ name: 'flSize', label: 'sample size', options: ['13', '15', '17', '20'].map((v) => [v, `${v} px`]), value: () => pick('flSize', '15') },
 			{ name: 'flTerm', label: 'terminal', options: [['all', '12 · 13 · 14'], ['12', '12 px'], ['13', '13 px'], ['14', '14 px']], value: () => pick('flTerm', 'all') },

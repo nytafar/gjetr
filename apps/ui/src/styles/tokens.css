@@ -23,6 +23,8 @@
 	/* Type. Sizes are rem, so the system's font size setting carries. */
 	--gj-font-ui: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 	--gj-font-mono: ui-monospace, 'JetBrains Mono', 'Cascadia Code', 'Roboto Mono', Menlo, monospace;
+	/* The native view's prose. The same as the UI unless a reading font is picked. */
+	--gj-font-read: var(--gj-font-ui);
 	--gj-text-2xs: 0.6875rem; /* 11: counts, key hints */
 	--gj-text-xs: 0.75rem; /* 12: time, captions, group headers */
 	--gj-text-sm: 0.8125rem; /* 13: second lines, chips */

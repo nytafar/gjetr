@@ -9,7 +9,7 @@ import { USAGE_PREFS } from './usagePrefs.js';
 
 const query = new URLSearchParams(location.search);
 // What the app keeps as settings; the gallery remembers them so every page follows the settings page.
-const KEEP = ['theme', 'skin', 'bar', 'appearance', 'lightTheme', 'darkTheme', 'oledBlack', 'densityAxis', 'shapeAxis', 'readingSize', 'termColors', 'alt', 'oled', 'dial', 'dens', 'shape', 'read', 'fx', 'ui', 'mono', 'ind', 'density', 'lines', 'notify', 'scale', 'preset', 'machine', ...USAGE_PREFS.map((p) => p.id)];
+const KEEP = ['theme', 'skin', 'prose', 'bar', 'appearance', 'lightTheme', 'darkTheme', 'oledBlack', 'densityAxis', 'shapeAxis', 'readingSize', 'termColors', 'alt', 'oled', 'dial', 'dens', 'shape', 'read', 'fx', 'ui', 'mono', 'ind', 'density', 'lines', 'notify', 'scale', 'preset', 'machine', ...USAGE_PREFS.map((p) => p.id)];
 
 /**
  * Inside the phone app (`?live=1`) the choices are the app's: `pick` reads its prefs and `setPick` posts a
@@ -109,7 +109,9 @@ export const AXES = [
 	['fx', '1', [['1', 'spring'], ['0', 'off']], 'motion'],
 ];
 /** The font candidates (ADR-0014): id → CSS family. Loaded from fonts/fonts.css when the fonts were fetched. */
-export const UI_FONTS = [['geist', 'Geist'], ['adwaita', 'Adwaita Sans'], ['inter', 'Inter'], ['plex', 'IBM Plex Sans'], ['atkinson', 'Atkinson Hyperlegible Next']];
+export const UI_FONTS = [['geist', 'Geist'], ['adwaita', 'Adwaita Sans'], ['inter', 'Inter'], ['plex', 'IBM Plex Sans'], ['atkinson', 'Atkinson Hyperlegible Next'], ['dm', 'DM Sans'], ['work', 'Work Sans'], ['space', 'Space Grotesk']];
+/** Serifs for the native view's prose (the lab's `prose` choice). */
+export const READ_FONTS = [['source', 'Source Serif 4'], ['literata', 'Literata'], ['newsreader', 'Newsreader']];
 export const MONO_FONTS = [['geist', 'Geist Mono'], ['jetbrains', 'JetBrains Mono'], ['adwaita', 'Adwaita Mono'], ['plex', 'IBM Plex Mono'], ['atkinson', 'Atkinson Hyperlegible Mono'], ['iosevka', 'Iosevka'], ['commit', 'Commit Mono']];
 /** Is the lab's sheet on this page (not in the app's bundle)? */
 const hasLab = () => !!document.querySelector('link[href="alts.css"]');
@@ -128,6 +130,9 @@ function applyLab() {
 	const mono = font(MONO_FONTS, pick('mono', ''));
 	if (ui) root.style.setProperty('--gj-font-ui', `'${ui}', system-ui, sans-serif`);
 	else root.style.removeProperty('--gj-font-ui');
+	const prose = font(READ_FONTS, pick('prose', ''));
+	if (prose) root.style.setProperty('--gj-font-read', `'${prose}', Georgia, serif`);
+	else root.style.removeProperty('--gj-font-read');
 	if (mono) root.style.setProperty('--gj-font-mono', `'${mono}', ui-monospace, monospace`);
 	else root.style.removeProperty('--gj-font-mono');
 }

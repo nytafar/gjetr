@@ -21,12 +21,24 @@ const GNOME = (ref, path) => `https://gitlab.gnome.org/GNOME/adwaita-fonts/-/raw
 const REL = (repo, tag, asset) => `https://github.com/${repo}/releases/download/${tag}/${asset}`;
 const NPM = (name, version) => `https://registry.npmjs.org/${name}/-/${name.split('/').pop()}-${version}.tgz`;
 
-// kind: ui | mono | helper. A face's `weight` is the range a variable file covers, or the one weight of a
+// kind: ui | read | mono | helper (read: a serif for the native view's prose). A face may be `style: 'italic'`.
+// A face's `weight` is the range a variable file covers, or the one weight of a
 // static file (checked against the files' own fvar and OS/2 weight).
 const INTER_SRC = 'rsms/inter';
 const ATK = { repo: 'googlefonts/atkinson-hyperlegible-next', ref: '7925f50f649b3813257faf2f4c0b381011f434f1' };
 const ATK_MONO = { repo: 'googlefonts/atkinson-hyperlegible-next-mono', ref: '154d50362016cc3e873eb21d242cd0772384c8f9' };
 const IOSEVKA = REL('be5invis/Iosevka', 'v34.9.2', 'PkgWebFont-Unhinted-Iosevka-34.9.2.zip');
+// Google's collection, at one commit: whole variable files, each family's own licence beside them.
+const GF_REF = 'ff5f6bca9517e1875f133deba6cc680c1212a936';
+const GF = (dir, file) => GH('google/fonts', GF_REF, `ofl/${dir}/${encodeURIComponent(file)}`);
+const gf = (kind, id, family, dir, stem, axes, weight, italic) => ({
+	id, kind, family, version: `google/fonts ${GF_REF.slice(0, 7)}`, source: `github google/fonts, commit ${GF_REF.slice(0, 12)}, ofl/${dir}`, home: `https://fonts.google.com/specimen/${family.replace(/ /g, '+')}`,
+	faces: [
+		{ file: `${stem}-Roman.ttf`, src: { url: GF(dir, `${stem}[${axes}].ttf`) }, weight },
+		...(italic ? [{ file: `${stem}-Italic.ttf`, src: { url: GF(dir, `${stem}-Italic[${axes}].ttf`) }, weight, style: 'italic' }] : []),
+	],
+	licence: { src: { url: GF(dir, 'OFL.txt') } },
+});
 const COMMIT = REL('eigilnikolajsen/commit-mono', 'v1.143', 'CommitMono-1.143.zip');
 
 export const FAMILIES = [
@@ -55,6 +67,13 @@ export const FAMILIES = [
 		faces: [{ file: 'AtkinsonHyperlegibleNext-wght.woff2', src: { url: GH(ATK.repo, ATK.ref, 'fonts/webfonts/AtkinsonHyperlegibleNext%5Bwght%5D.woff2') }, weight: '200 800' }],
 		licence: { src: { url: GH(ATK.repo, ATK.ref, 'OFL.txt') } },
 	},
+	// The geometric sans track (the wide, squarish look of Styrene), and serifs for reading.
+	gf('ui', 'dm', 'DM Sans', 'dmsans', 'DMSans', 'opsz,wght', '100 1000', false),
+	gf('ui', 'work', 'Work Sans', 'worksans', 'WorkSans', 'wght', '100 900', false),
+	gf('ui', 'space', 'Space Grotesk', 'spacegrotesk', 'SpaceGrotesk', 'wght', '300 700', false),
+	gf('read', 'source', 'Source Serif 4', 'sourceserif4', 'SourceSerif4', 'opsz,wght', '200 900', true),
+	gf('read', 'literata', 'Literata', 'literata', 'Literata', 'opsz,wght', '200 900', true),
+	gf('read', 'newsreader', 'Newsreader', 'newsreader', 'Newsreader', 'opsz,wght', '200 800', true),
 	{
 		id: 'geist', kind: 'mono', family: 'Geist Mono', version: '1.10.0', source: 'npm: geist@1.10.0 (vercel/geist-font)', home: 'https://github.com/vercel/geist-font',
 		faces: [{ file: 'GeistMono-Variable.woff2', src: { tgz: NPM('geist', '1.10.0'), path: 'package/dist/fonts/geist-mono/GeistMono-Variable.woff2' }, weight: '100 900' }],
@@ -114,6 +133,21 @@ export const FAMILIES = [
 // sha256 of every file in files/, recorded after the first fetch (a new or changed source starts without one:
 // the run prints its hash to put here).
 const SHA256 = {
+	'DMSans-Roman.ttf': '8cd08d97e89c24d0aa92edd2f0f4c8ee6195eee9b7c9f154865a58b02f0c1c0d',
+	'DM-Sans-OFL.txt': '9af36190332437f5ecd09974de43c1f7c77a310a996cdd8ceb25628b458840e1',
+	'WorkSans-Roman.ttf': 'f50f61f2ba738e239442d40bf1069adb195c224b6a5a73a581fc2f3ed62a9f63',
+	'Work-Sans-OFL.txt': '749aca05078664ce682dce1b1b10096ac397cb088c1a6df4e1bb56f0092a9272',
+	'SpaceGrotesk-Roman.ttf': 'acad6de1fc93436f5c0f1f4137751ef04f1aea3063e7036535970ffcfbd79f72',
+	'Space-Grotesk-OFL.txt': '564ce565c371c5e5bbf286006565a7c9aa55a9f56e7ca58d56e05d649dd61a72',
+	'SourceSerif4-Roman.ttf': '97b2d4da6e3cb494b5a1e66ae176914d852ccabef49e0c02c0df25f3e39aca0b',
+	'SourceSerif4-Italic.ttf': '15fbc7e4679489a501998c3669272637a6646388ef7e4bd77eebb5bf967a1f42',
+	'Source-Serif-4-OFL.txt': '5f94c3fd3a23131a417ab5a0c8452de57e70c3cfb9f604d88241f7065ebf9fd9',
+	'Literata-Roman.ttf': 'b41138c9373112f32abb589cc22e8674b06ed4048b0c513be922bdd26f274440',
+	'Literata-Italic.ttf': 'd483dfaeba9cbf4ce71d32a52ee65df82f7e35b15fff8d1011cdb242d1fcd465',
+	'Literata-OFL.txt': '8742963604cd89dc81437811a850018fc03b2bfad686d7422c8235967c87614e',
+	'Newsreader-Roman.ttf': '8a08d13f8a6c0d51be379a60af84f945f65369a67e509ee3c3bdcc421254d7c1',
+	'Newsreader-Italic.ttf': '796668611f80b64d5adf182fde3b6f29ed83b4e7cbec7b96937e84ac01364792',
+	'Newsreader-OFL.txt': 'fdfad38143ec470553cae82a1e45320bdd1b9ec70415d37bd0171051d8a4ded8',
 	'Adobe-Blank-OFL.txt': '6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2',
 	'AdobeBlank.otf.woff': '3391754cf8bacb6e6bb60f8cdef29fc21fdcde9fb52826806ecb5453426bf8c9',
 	'Adwaita-Mono-OFL.txt': '459687971d21c53923c1d1c9c062ec273a7ea03226b36195b79ec6af7d98dc81',
@@ -320,7 +354,7 @@ let failed = false;
 for (const f of FAMILIES) {
 	try {
 		const files = [];
-		for (const face of f.faces) files.push({ file: face.file, weight: face.weight, bytes: await ensure(face.file, face.src, SHA256[face.file]) });
+		for (const face of f.faces) files.push({ file: face.file, weight: face.weight, ...(face.style ? { style: face.style } : {}), bytes: await ensure(face.file, face.src, SHA256[face.file]) });
 		const licence = licenceName(f);
 		await ensure(licence, f.licence.src, SHA256[licence]);
 		const metrics = f.kind === 'helper' ? null : fontMetrics(await readFile(join(out, f.faces[0].file)));
@@ -340,7 +374,7 @@ const css =
 		.flatMap((m) =>
 			m.files.map(
 				(x) =>
-					`@font-face {\n\tfont-family: '${m.family}';\n\tsrc: url('${x.file}') format('${fontFormat(x.file)}');\n\tfont-weight: ${x.weight};\n\tfont-style: normal;\n\tfont-display: block;\n}\n`,
+					`@font-face {\n\tfont-family: '${m.family}';\n\tsrc: url('${x.file}') format('${fontFormat(x.file)}');\n\tfont-weight: ${x.weight};\n\tfont-style: ${x.style ?? 'normal'};\n\tfont-display: block;\n}\n`,
 			),
 		)
 		.join('') +
