@@ -6,6 +6,7 @@ import { CLAUDE_FORMAT } from '@plugin/agents/claude/format';
 import { CODEX_VOCABULARY } from '@plugin/agents/codex/vocabulary';
 import { waitingCard } from '@plugin/native/waitingCard';
 import type { Turn } from '@plugin/native/conversation';
+import { pluginTurn3 } from './hostSession3';
 import { agentStatus, hostAnswer, splitAnswer, waitingFacts, withPendingInput } from './waiting';
 
 /** A fixtures/session case's waiting request (v1's shape, which protocol 3 keeps). */
@@ -45,6 +46,19 @@ describe('the waiting card', () => {
 		const asked = (question.pending as Extract<HostRequest, { kind: 'question' }>).questions[0]!;
 		expect(card).toMatchObject({ kind: 'question', body: asked.question });
 		expect(card.options.map((o) => o.label)).toEqual(asked.options.map((o) => o.label));
+	});
+
+	it('still reads the dangling question when the turn ends with the host’s failed-call line', () => {
+		const turn = pluginTurn3({
+			id: 'u-1', n: 1, live: true, prompt: 'Add validation', headings: [], failedCalls: 1,
+			entries: [
+				{ key: 'c:x', kind: 'tool', id: 'x', name: 'Bash', input: { command: 'npm test' }, result: 'boom', status: 'error', notification: null, report: null },
+				{ key: `c:${question.pending.id}`, kind: 'tool', id: question.pending.id, name: 'AskUserQuestion', input: {}, result: null, status: 'pending', notification: null, report: null },
+			],
+		});
+		expect(turn.entries.at(-1)).toMatchObject({ kind: 'notice', tone: 'warn' });
+		const card = waitingCard({ request: null, blockKind: 'question', hasTranscript: true, turns: withPendingInput([turn], question.pending), vaultPath: '', format: CLAUDE_FORMAT });
+		expect(card).toMatchObject({ kind: 'question', body: (question.pending as Extract<HostRequest, { kind: 'question' }>).questions[0]!.question });
 	});
 
 	it('answers a Claude question once the host says it can', () => {
