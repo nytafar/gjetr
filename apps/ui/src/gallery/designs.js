@@ -74,7 +74,8 @@ const MODES = [['dark', 'theme=natt&oled=0'], ['light', 'theme=dag&oled=0'], ['o
 export function designsPage(stage) {
 	const draw = () => {
 		const only = pick('only', '');
-		const board = pick('board', '1') === '1';
+		// The frames are five live pages per alternative: on by default only where there is room for them.
+		const board = pick('board', innerWidth >= 900 ? '1' : '0') === '1';
 		const theme = pick('theme', 'natt') === 'dag' ? 'dag' : 'natt';
 		const oled = pick('oled', '0');
 		const fonts = ['ui', 'mono'].map((k) => (pick(k, '') ? `&${k}=${pick(k, '')}` : '')).join('');

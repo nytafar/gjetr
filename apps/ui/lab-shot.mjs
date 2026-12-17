@@ -15,7 +15,7 @@ const dist = join(here, 'dist');
 const args = process.argv.slice(2);
 const outAt = args.indexOf('--out');
 const out = outAt >= 0 ? resolve(args[outAt + 1]) : join(here, 'shots/lab');
-const pickAlts = args.filter((a, i) => !a.startsWith('--') && i !== outAt + 1);
+const pickAlts = args.filter((a, i) => !a.startsWith('--') && (outAt < 0 || i !== outAt + 1));
 const ALTS = pickAlts.length ? pickAlts : ['none', 'a', 'b', 'c', 'd'];
 const MODES = [['dark', 'theme=natt&oled=0'], ['light', 'theme=dag&oled=0'], ['oled', 'theme=natt&oled=1']];
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.map': 'application/json', '.json': 'application/json', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
@@ -63,7 +63,9 @@ const FACTS = `(() => {
 	const turns = na.querySelector('.herdr-native-turns');
 	const hex = (c) => '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
 	const shadows = [];
-	for (const d of [ag, na, doc('settings'), doc('workspace'), doc('topbar')]) for (const e of d.querySelectorAll('.gj-panel, .gj-set-card, .gj-cos, .herdr-native-prompt-card, .herdr-native-jump, .gj-bar, .gj-seg, .gj-seg > button')) { const s = d.defaultView.getComputedStyle(e).boxShadow; if (s !== 'none' && !/inset/.test(s)) shadows.push(e.className + ': ' + s); }
+	// OLED black draws no shadow: every element of the five pages is checked. A spread with no blur is a ring
+	// (the dot's edge against its ground), not a shadow.
+	for (const d of [ag, na, doc('settings'), doc('workspace'), doc('topbar')]) for (const e of d.body.querySelectorAll('*')) { const s = d.defaultView.getComputedStyle(e).boxShadow; const blurred = s.replace(/rgba?[(][^)]*[)]/g, 'c').split(',').some((one) => !/inset/.test(one) && parseFloat(one.trim().split(/[ ]+/)[3]) > 0); if (s !== 'none' && blurred && e.getClientRects().length) shadows.push((e.className || e.tagName) + ': ' + s); }
 	return {
 		rowsOnScreen: rows,
 		proseWidth: Math.round(p.getBoundingClientRect().width),
@@ -76,7 +78,12 @@ const FACTS = `(() => {
 	};
 })()`;
 
-const facts = {};
+let facts = {};
+try {
+	facts = JSON.parse(await readFile(join(out, 'facts.json'), 'utf8'));
+} catch {
+	/* first run */
+}
 let failed = 0;
 const fail = (msg) => {
 	failed++;
