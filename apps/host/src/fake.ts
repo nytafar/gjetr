@@ -128,7 +128,7 @@ function fakeHcCli(): HcCli {
 	};
 }
 
-export function fakeComposition(clock: Clock, opts: { scriptDelayMs?: number; answerDelayMs?: number; slowMs?: number; hostName?: string } = {}): { voice: VoiceProvider; targets: Targets; features: Features; parkAfterMs: () => number; close(): Promise<void> } {
+export function fakeComposition(clock: Clock, opts: { scriptDelayMs?: number; answerDelayMs?: number; slowMs?: number; hostName?: string } = {}): { voice: VoiceProvider; targets: Targets; features: Features; parkAfterMs: () => number; answerLine(addr: string): Promise<string | null>; close(): Promise<void> } {
 	const inner = fakeVoiceProvider({ echoSpeech: true });
 	// The script plays once per call: a resumed call (design 06) opens a new session without it.
 	const scripted = new Set<string>();
@@ -162,6 +162,8 @@ export function fakeComposition(clock: Clock, opts: { scriptDelayMs?: number; an
 		targets,
 		features: combineFeatures([herdr, usageFeatures(usage)]),
 		parkAfterMs: () => sessions.parkAfterSec * 1000,
+		// A done alert's `last` (protocol 3): the fake's sessions are v1 fixtures, so one line stands in.
+		answerLine: async (addr) => `The fake agent at ${addr} finished.`,
 		async close() {
 			fake.stop();
 			herdr.close();

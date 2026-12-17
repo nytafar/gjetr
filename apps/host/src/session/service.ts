@@ -10,8 +10,8 @@ import type { HerdrState, HerdrTerminal } from '@gjetr-live/herdr';
 import type { Clock, HostBody } from '@gjetr-live/protocol';
 import { MAX_MESSAGE_BYTES } from '@gjetr-live/protocol';
 import {
-	diffTurn, emptyBase, markdownFileReferences, project, utf8Length, WIRE_LIMITS,
-	type CodexDecision, type ConversationState, type PendingRequest, type PromptRow, type SessionInfo, type Turn, type TurnPatch, type WaitingAnswer,
+	diffTurn, emptyBase, firstLine, markdownFileReferences, project, utf8Length, WIRE_LIMITS,
+	type CodexDecision, type ConversationState, type Item, type PendingRequest, type PromptRow, type SessionInfo, type Turn, type TurnPatch, type WaitingAnswer,
 } from '@gjetr-live/conversation';
 import type { SessionFeature } from '../herdr/front.ts';
 import type { TermExtras } from '../herdr/workspaceFeed.ts';
@@ -222,6 +222,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		/** approve is the lasting option when one is offered (05 §7), the plain one with `once`. */
 		answer(addr: string, requestId: string, answer: WaitingAnswer | 'approve' | 'deny', origin: 'voice' | 'cos' | 'cli', opts?: { once?: boolean }): Promise<AnswerResult>;
 		read(addr: string): Turn | null;
+		/** The first line of the last answer in the terminal's session, once its source has loaded (as `pending`). */
+		answerLine(addr: string): Promise<string | null>;
 	};
 	/** For tests and the CoS hc guard: is this terminal waiting on an answer now? */
 	blocked(addr: string): boolean;
@@ -1324,6 +1326,17 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		}
 	}
 
+	async function engineAnswerLine(addr: string): Promise<string | null> {
+		const s = borrow(addr);
+		if (!s) return null;
+		try {
+			await ready(s);
+			return answerLineOf(projected(s).at(-1));
+		} finally {
+			giveBack(s);
+		}
+	}
+
 	async function engineWaiting(addr?: string): Promise<Array<{ addr: string; name?: string; request: PendingRequest }>> {
 		const terms = addr ? [d.herdr.terminal(addr)].filter((t): t is HerdrTerminal => !!t) : d.herdr.terminals();
 		const out: Array<{ addr: string; name?: string; request: PendingRequest }> = [];
@@ -1477,6 +1490,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		},
 		engine: {
 			pending: enginePending,
+			answerLine: engineAnswerLine,
 			waiting: engineWaiting,
 			read(addr) {
 				const s = borrow(addr);
@@ -1508,4 +1522,20 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			},
 		},
 	};
+}
+
+/** A turn's answer in one line, for a notification: the last final text (or the last text), its words without Markdown. */
+export function answerLineOf(t: Turn | undefined): string | null {
+	const texts = (t?.items ?? []).filter((i): i is Extract<Item, { t: 'text' }> => i.t === 'text');
+	const answer = [...texts].reverse().find((x) => x.phase === 'final') ?? texts.at(-1);
+	if (!answer) return null;
+	const words = answer.md
+		.split('\n')
+		.map((l) => l.replace(/^\s*(#{1,6}\s+|[-*+]\s+|>\s*|\d+[.)]\s+)/, '').trim())
+		.filter((l) => l && !/^(```|---|\|)/.test(l))
+		.join('\n')
+		.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+		.replace(/[*_`~]+/g, '');
+	const line = firstLine(words, 400).trim();
+	return line || null;
 }

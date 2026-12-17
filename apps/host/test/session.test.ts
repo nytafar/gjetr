@@ -1060,3 +1060,19 @@ describe('SessionService: protocol 3 (design 11, 4.2)', () => {
 		expect(page.out.find((m) => m.sub === 2)).toMatchObject({ t: 'sub.end', code: 'unknown-terminal' });
 	});
 });
+
+describe('answerLineOf: a done notification’s line', () => {
+	it('is the last final text’s first line, in words', async () => {
+		const { answerLineOf } = await import('../src/session/service.ts');
+		const turn = (items: unknown[]) => ({ id: 'u', n: 1, live: false, items }) as never;
+		expect(answerLineOf(undefined)).toBeNull();
+		expect(answerLineOf(turn([{ t: 'thinking', key: 'a', md: 'hmm' }]))).toBeNull();
+		expect(answerLineOf(turn([
+			{ t: 'text', key: 'a', md: 'Looking.', phase: 'commentary' },
+			{ t: 'text', key: 'b', md: '## Done\n\nThe **tests** pass; see [the log](x.md).', phase: 'final' },
+			{ t: 'text', key: 'c', md: 'One more thing.', phase: 'commentary' },
+		]))).toBe('Done');
+		expect(answerLineOf(turn([{ t: 'text', key: 'a', md: '- `npm test` passes\n- two left' }]))).toBe('npm test passes');
+		expect(answerLineOf(turn([{ t: 'text', key: 'a', md: 'x'.repeat(500) }]))!.length).toBeLessThanOrEqual(400);
+	});
+});

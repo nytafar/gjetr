@@ -50,6 +50,40 @@ export interface Link3Deps {
 	features?: Features;
 	clock: Clock;
 	log: (level: 'info' | 'warn' | 'error', msg: string) => void;
+	/** The first line of the last answer in a terminal's session: a done alert's `last`. */
+	answerLine?: (addr: string) => Promise<string | null>;
+}
+
+/** Done alerts' `last`, by alert id, shared by the links: each answer is read once. */
+const LAST = new Map<string, string | null>();
+const ASKING = new Map<string, Promise<void>>();
+const LAST_KEPT = 300;
+
+/**
+ * Fills in done alerts' `last` from what is read already, and starts reading what is not; [again] runs
+ * when a read is in (the set then goes again, with it).
+ */
+export function fillLast(body: AlertsBody, read: (addr: string) => Promise<string | null>, again: () => void): void {
+	body.alerts = body.alerts.map((a) => {
+		if (a.kind !== 'done') return a;
+		const known = LAST.get(a.id);
+		if (known) return { ...a, last: known };
+		if (known === undefined) {
+			let asking = ASKING.get(a.id);
+			if (!asking) {
+				asking = read(a.addr)
+					.catch(() => null)
+					.then((line) => {
+						LAST.set(a.id, line);
+						while (LAST.size > LAST_KEPT) LAST.delete(LAST.keys().next().value!);
+					})
+					.finally(() => ASKING.delete(a.id));
+				ASKING.set(a.id, asking);
+			}
+			void asking.then(again);
+		}
+		return a;
+	});
 }
 
 type Body = { t: string } & Record<string, unknown>;
@@ -173,6 +207,7 @@ export function serveLink3(link: ServerLink3, d: Link3Deps): void {
 		if (!ws || ended) return;
 		const now = d.clock.now();
 		const { body, nextChange } = alertSet({ terms: ws.content.terms, machines: ws.content.machines }, now, firstSeen);
+		if (d.answerLine) fillLast(body, d.answerLine, refreshAlerts);
 		const json = JSON.stringify(body);
 		if (json !== alerts.json) {
 			alerts = { json, rev: alerts.rev + 1, body };

@@ -89,3 +89,29 @@ describe('the alert set', () => {
 		expect(alertSet({ terms: ws, machines: [] }, NOW).body).toEqual(alertSet({ terms: ws, machines: [] }, NOW + 1000).body);
 	});
 });
+
+describe('fillLast: a done alert’s answer line', () => {
+	it('is read once per alert, and the set goes again with it', async () => {
+		const { fillLast } = await import('../src/v3/link3.ts');
+		const body = () => ({
+			alerts: [{ id: 'd:tx:7', kind: 'done' as const, at: '', addr: 'tx', machine: 'box', name: 'tx', turnId: '7' }],
+			summary: { needs: 0, done: 1, working: 0, machines: [] },
+		});
+		let reads = 0;
+		let again = 0;
+		const read = async (addr: string) => {
+			reads++;
+			return `Answer from ${addr}`;
+		};
+		const first = body();
+		fillLast(first, read, () => again++);
+		expect(first.alerts[0]).not.toHaveProperty('last');
+		fillLast(body(), read, () => again++);
+		await new Promise((r) => setTimeout(r, 0));
+		expect(reads).toBe(1);
+		expect(again).toBe(2);
+		const next = body();
+		fillLast(next, read, () => again++);
+		expect(next.alerts[0]).toMatchObject({ last: 'Answer from tx' });
+	});
+});
