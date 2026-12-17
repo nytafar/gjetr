@@ -201,6 +201,21 @@ const CASES = [
 			await t.shot('12-live-hostile-markdown');
 		},
 	},
+	{
+		// The app names the theme in the session view's address (it gets no prefs): the page has to follow it.
+		name: 'theme-in-address',
+		attention: 'idle',
+		query: 'theme=melange&mode=light&oled=0&dens=compact&shape=square&read=l',
+		make() {
+			const f = p3snap();
+			return { ...f, snap: { ...f.snap, turns: f.snap.turns.map((x) => ({ ...x, live: false })) } };
+		},
+		async run(t) {
+			await t.until('the turns', 'document.querySelectorAll(".herdr-native-turn").length >= 1');
+			const got = await t.eval('(() => { const d = document.documentElement, s = getComputedStyle(d); return [d.dataset.theme, d.dataset.mode, d.dataset.dens, d.dataset.shape, d.dataset.read, s.getPropertyValue("--gj-surface").trim(), s.getPropertyValue("--gj-radius").trim(), document.body.classList.contains("theme-light")].join(" "); })()');
+			if (got !== 'melange light compact square l #f1f1f1 2px true') throw new Error(`the page did not follow its address: ${got}`);
+		},
+	},
 ];
 
 await mkdir(shots, { recursive: true });
@@ -214,7 +229,7 @@ try {
 	for (const c of CASES.filter((x) => x.name.startsWith(only))) {
 		const fixture = { ...c.make(), attention: c.attention };
 		const { identifier } = await browser.page('Page.addScriptToEvaluateOnNewDocument', { source: fake.replace('})(__FIXTURE__);', () => `})(${JSON.stringify(fixture)});`) });
-		await browser.page('Page.navigate', { url: `file://${join(here, 'dist/native.html')}?embed=1&live=1&theme=natt&addr=${fixture.snap.addr}` });
+		await browser.page('Page.navigate', { url: `file://${join(here, 'dist/native.html')}?embed=1&live=1&${c.query ?? 'theme=natt'}&addr=${fixture.snap.addr}` });
 		const t = {
 			eval: browser.evaluate,
 			async until(what, expression, ms = 4000) {

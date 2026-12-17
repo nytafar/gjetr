@@ -77,9 +77,16 @@ export function applyTheme() {
 	const root = document.documentElement;
 	const p = live?.prefs;
 	const chosen = pick('theme', 'natt');
-	const mode = p ? (p.mode ?? (p.resolved === 'dag' ? 'light' : 'dark')) : (chosen === 'system' ? matchMedia('(prefers-color-scheme: light)').matches : chosen === 'dag') ? 'light' : 'dark';
+	// The app's session view gets no prefs: its address names the theme and the mode (`?theme=<id>&mode=`).
+	// The gallery's own `theme` is one of the three old values, and its theme is in `skin`.
+	const named = !['natt', 'dag', 'system'].includes(chosen);
+	const mode = p
+		? (p.mode ?? (p.resolved === 'dag' ? 'light' : 'dark'))
+		: named
+			? query.get('mode') === 'light' ? 'light' : 'dark'
+			: (chosen === 'system' ? matchMedia('(prefers-color-scheme: light)').matches : chosen === 'dag') ? 'light' : 'dark';
 	if (p) applyThemeAttrs(root, { theme: p.theme ?? 'default', mode, oled: !!p.oled, dens: p.dens ?? 'standard', shape: p.shape ?? 'soft', read: p.read ?? 'follow' });
-	else applyThemeAttrs(root, { theme: pick('skin', 'default'), mode, oled: pick('oled', '0'), dens: pick('dens', 'standard'), shape: pick('shape', 'soft'), read: pick('read', 'follow') });
+	else applyThemeAttrs(root, { theme: named ? chosen : pick('skin', 'default'), mode, oled: pick('oled', '0'), dens: pick('dens', 'standard'), shape: pick('shape', 'soft'), read: pick('read', 'follow') });
 	if (pick('fx', '1') === '0') root.dataset.fx = '0';
 	else delete root.dataset.fx;
 	const theme = mode === 'light' ? 'dag' : 'natt';
