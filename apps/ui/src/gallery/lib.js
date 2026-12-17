@@ -9,7 +9,7 @@ import { USAGE_PREFS } from './usagePrefs.js';
 
 const query = new URLSearchParams(location.search);
 // What the app keeps as settings; the gallery remembers them so every page follows the settings page.
-const KEEP = ['theme', 'skin', 'bar', 'alt', 'oled', 'dial', 'dens', 'shape', 'read', 'fx', 'ui', 'mono', 'ind', 'density', 'lines', 'notify', 'scale', 'preset', 'machine', ...USAGE_PREFS.map((p) => p.id)];
+const KEEP = ['theme', 'skin', 'bar', 'appearance', 'lightTheme', 'darkTheme', 'oledBlack', 'densityAxis', 'shapeAxis', 'readingSize', 'termColors', 'alt', 'oled', 'dial', 'dens', 'shape', 'read', 'fx', 'ui', 'mono', 'ind', 'density', 'lines', 'notify', 'scale', 'preset', 'machine', ...USAGE_PREFS.map((p) => p.id)];
 
 /**
  * Inside the phone app (`?live=1`) the choices are the app's: `pick` reads its prefs and `setPick` posts a

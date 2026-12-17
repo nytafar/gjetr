@@ -16,16 +16,14 @@ const bare = css
 	.replace(/\s--gj-(space-\d|radius-(xs|s|m|l|xl)|bar|strip|row-roomy|row-tight|text-[a-z0-9]+):[^;]*;/g, '');
 
 describe('gen-kotlin', () => {
-	it('reads both palettes with the same names, and the derived colours per theme', () => {
+	it('finds no palette in the sheet: the colours of a theme come from packages/theme', () => {
 		const { palettes } = parseTokens(css);
-		expect([...palettes.natt.keys()]).toEqual([...palettes.dag.keys()]);
-		expect(palettes.natt.get('canvas')).toBe('0xFF111113');
-		expect(palettes.dag.get('canvas')).toBe('0xFFECEAE3');
-		// rgba keeps its alpha; color-mix with transparent is the colour at that share.
-		expect(palettes.natt.get('scrim')).toBe('0x8C000000');
-		expect(palettes.natt.get('blocked-soft')).toBe('0x24F5A623');
-		expect(palettes.dag.get('blocked-soft')).toBe('0x24B76A00');
-		expect(palettes.natt.get('call-soft')).toBe('0x293DDC84');
+		expect(palettes.natt.size).toBe(0);
+		expect(palettes.dag.size).toBe(0);
+		// The colours and their soft grounds are in what is written: rgba keeps its alpha, and a color-mix with
+		// transparent is the colour at that share.
+		const kt = tokensKotlin(css, theme);
+		for (const value of ['0xFF111113', '0xFFECEAE3', '0x8C000000', '0x24F5A623', '0x24B76A00', '0x293DDC84']) expect(kt, value).toContain(`Color(${value})`);
 	});
 
 	it('turns sizes, durations and the easing into Compose values, and skips what Compose cannot take', () => {

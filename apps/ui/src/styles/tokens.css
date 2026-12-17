@@ -1,92 +1,13 @@
 /*
- * Design tokens. The only file with raw colour values: every other sheet reads these variables, so a
- * theme is one block here. A theme sets the palette (the first group); everything below "Derived" is
- * computed from the palette and holds for any theme.
+ * Design tokens that hold for every theme: what is derived from a theme's colours, the fonts, the weights,
+ * the touch sizes and the motion. A theme's colours, and the density and shape tables, are generated into
+ * themes.css from packages/theme (ADR-0016): no colour value is written here or in any other sheet.
  *
- *   <html data-theme="natt">   night: dark, the default
- *   <html data-theme="dag">    day: light
+ *   <html data-theme="default" data-mode="dark">    a theme's id and which of its modes is shown
+ *
+ * The space, type, radius and row values below are the standard density and the soft shape, as themes.css
+ * also writes them: they stay here so a page without themes.css still lays out.
  */
-
-/* Palette: Natt (night) ---------------------------------------------------------------------------------- */
-:root,
-:root[data-theme='natt'] {
-	color-scheme: dark;
-
-	/* Surfaces, back to front. */
-	--gj-canvas: #111113;
-	--gj-surface: #18191c;
-	--gj-surface-raised: #202125;
-	--gj-surface-high: #2a2c31;
-	--gj-border: #2e3036;
-	--gj-border-strong: #474a53;
-
-	/* Text. */
-	--gj-text: #e7e7ea;
-	--gj-text-muted: #a2a4ad;
-	--gj-text-faint: #6c6f79;
-
-	/* The one action colour (Send, selected chip) and what sits on it; links read apart from it. */
-	--gj-accent: #ecebe5;
-	--gj-on-accent: #17181a;
-	--gj-link: #8fb8ff;
-
-	/* What an agent is doing. Colour means state and nothing else. */
-	--gj-blocked: #f5a623;
-	--gj-done: #4ccb8c;
-	--gj-working: #5ea9ff;
-	--gj-idle: #6c6f79;
-	--gj-error: #ff6b63;
-
-	/* The call. */
-	--gj-call: #3ddc84;
-	--gj-hangup: #ff5a52;
-	--gj-on-signal: #ffffff;
-
-	/* The terminal's own ground (the native terminal reads the same two). */
-	--gj-term-bg: #0d0d0f;
-	--gj-term-fg: #d3d4d8;
-
-	--gj-scrim: rgba(0, 0, 0, 0.55);
-	--gj-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
-	--gj-press: rgba(255, 255, 255, 0.07);
-}
-
-/* Palette: Dag (day) ----------------------------------------------------------------------------------- */
-:root[data-theme='dag'] {
-	color-scheme: light;
-
-	--gj-canvas: #eceae3;
-	--gj-surface: #f8f7f3;
-	--gj-surface-raised: #ffffff;
-	--gj-surface-high: #eae8e1;
-	--gj-border: #dddbd2;
-	--gj-border-strong: #b9b7ae;
-
-	--gj-text: #1c1c1f;
-	--gj-text-muted: #595b63;
-	--gj-text-faint: #8d8f98;
-
-	--gj-accent: #1c1c1f;
-	--gj-on-accent: #f8f7f3;
-	--gj-link: #1d5fd3;
-
-	--gj-blocked: #b76a00;
-	--gj-done: #117a45;
-	--gj-working: #1564d1;
-	--gj-idle: #8d8f98;
-	--gj-error: #c42f28;
-
-	--gj-call: #117a45;
-	--gj-hangup: #c42f28;
-	--gj-on-signal: #ffffff;
-
-	--gj-term-bg: #fbfaf7;
-	--gj-term-fg: #26272b;
-
-	--gj-scrim: rgba(28, 28, 31, 0.32);
-	--gj-shadow: 0 8px 28px rgba(28, 28, 31, 0.16);
-	--gj-press: rgba(28, 28, 31, 0.06);
-}
 
 /* Derived and theme-independent ------------------------------------------------------------------- */
 :root {

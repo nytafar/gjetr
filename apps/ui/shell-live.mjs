@@ -250,8 +250,8 @@ const CASES = [
 			await t.until('the version', '/0\\.3\\.0-alpha\\.8/.test(document.body.textContent)');
 			await t.until('Codex opens in the terminal', 'document.querySelector("[data-set=viewCodex][data-value=terminal]").getAttribute("aria-pressed") === "true"');
 			await t.shot('13-shell-settings');
-			await t.click('[data-set=theme][data-value=dag]');
-			await t.posted('Day', (m) => m.t === 'set' && m.name === 'theme' && m.value === 'dag');
+			await t.click('[data-set=appearance][data-value=light]');
+			await t.posted('Light', (m) => m.t === 'set' && m.name === 'appearance' && m.value === 'light');
 			await t.until('day applies', 'document.documentElement.dataset.mode === "light"');
 			await t.click('[data-step="1"]');
 			await t.posted('terminal font 13', (m) => m.t === 'set' && m.name === 'termFont' && m.value === 13);
