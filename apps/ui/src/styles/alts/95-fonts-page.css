@@ -277,3 +277,12 @@ body[data-page='fonts'] .fl-compare tbody th {
 body[data-page='fonts'] .fl-compare tbody tr:last-child > * {
 	border-bottom: 0;
 }
+
+/* The letters that tell one face from another, large: at reading size the candidates are close. */
+body[data-page='fonts'] .fl-tell {
+	font-size: 2.125rem;
+	line-height: 1.25;
+	margin-bottom: var(--gj-space-3);
+	overflow-wrap: anywhere;
+	padding: var(--gj-space-4) var(--gj-space-5) 0;
+}

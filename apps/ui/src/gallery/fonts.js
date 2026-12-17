@@ -229,6 +229,7 @@ function uiCard(c) {
 		'<div class="gj-seg" data-inline role="group"><button aria-pressed="true">Night</button><button aria-pressed="false">Day</button><button aria-pressed="false">System</button></div></div>' +
 		'<div class="gj-set-row"><span class="gj-set-text"><span class="gj-set-name">Text size</span><span class="gj-set-sub">Every size follows this.</span></span><span class="gj-set-value fl-num">100 %</span></div>' +
 		'</div></div>' +
+		`<div class="fl-tell" aria-label="Telltale letters">agy Rr Qq 1lI 0O æøå &amp;@ 37</div>` +
 		`<div class="fl-prose" style="font-size:${size}px"><p lang="en">${esc(EN)}</p><p lang="nb">${esc(NO)}</p></div>` +
 		`<ul class="fl-ramp">${SIZES.map(([t, px]) => `<li style="font-size:var(--gj-text-${t})"><span class="fl-tok">${t} ${px}</span>Agents waiting · 3 need you</li>`).join('')}</ul>` +
 		`<ul class="fl-weights">${[400, 500, 650].map((wt) => `<li style="font-weight:${wt}"><span class="fl-tok">${wt}${w.used(wt) !== wt ? ` → ${w.used(wt)}` : ''}</span>Blåbær · Review 14:05 · 92 %</li>`).join('')}</ul>` +
@@ -246,6 +247,7 @@ function monoCard(c) {
 	return (
 		`<article class="fl-card" data-kind="mono" data-family="${esc(c.family)}">${head(c)}` +
 		`<div class="fl-face" style="--gj-font-mono: ${esc(stackFor(c))}">` +
+		`<div class="fl-tell" style="font-family:var(--gj-font-mono)" aria-label="Telltale letters">agy Rr 1lI 0O æøå {}=&gt; *~</div>` +
 		`<pre class="fl-code" style="font-size:${Math.round(Number(size) * 0.87)}px">${esc(CODE)}</pre>` +
 		`<p class="fl-inline">Run <code>npm test</code>, then open <code>dist/fonts.html</code>: <code>0O 1lI rn m =&gt; !== &lt;= -&gt;</code> æøå.</p>` +
 		sizes.map((px) => `<div class="fl-termcap">terminal · ${px} px</div><pre class="fl-term" style="font-size:${px}px">${esc(TERM)}</pre>`).join('') +
