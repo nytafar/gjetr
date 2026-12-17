@@ -11,6 +11,7 @@ package no.nyta.gjetrlive.phone
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.view.GestureDetector
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.inputmethod.InputMethodManager
@@ -184,7 +185,8 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
 
     LaunchedEffect(state.view, props.keyboard, props.observe, props.tapShowsKeyboard) {
         val view = state.view ?: return@LaunchedEffect
-        view.showImeOnTap = props.keyboard && !props.observe && props.tapShowsKeyboard
+        // Ghostty's own tap-to-keyboard is off: a tap asks for it only near the cursor (onTap, below).
+        view.showImeOnTap = false
         view.isFocusableInTouchMode = !props.observe
     }
     // Once per ask (KeyboardAsk): the keyboard's state coming back is not an ask.
@@ -207,15 +209,39 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
         configure = { view ->
             view.extraKeysState = mirror
             view.fontSizeRangeSp = 4f..48f
-            view.setOnTouchListener { v, e ->
-                if (e.action == MotionEvent.ACTION_UP) {
-                    currentOnTap()
-                    v.performClick()
+            // A tap (not a scroll, a hold or a selection) on the cursor's lines is a tap on where one types:
+            // the input box of Claude Code or Codex, a shell's prompt. Only that asks for the keyboard, so
+            // touching the rest to scroll or copy leaves it as it is.
+            val taps = GestureDetector(view.context, object : GestureDetector.SimpleOnGestureListener() {
+                override fun onSingleTapUp(e: MotionEvent): Boolean {
+                    if (nearCursor(view, e.y)) currentOnTap()
+                    return false
                 }
+            })
+            view.setOnTouchListener { v, e ->
+                taps.onTouchEvent(e)
+                if (e.action == MotionEvent.ACTION_UP) v.performClick()
                 false
             }
         },
     )
+}
+
+/** Ghostty keeps the cursor's row to itself; read it (the library is pinned), or null when that fails. */
+private val cursorRowField = runCatching {
+    GhosttyTerminalView::class.java.getDeclaredField("cursorY").apply { isAccessible = true }
+}.getOrNull()
+
+/** Rows above and below the cursor's that still count as where one types (a box's border, a wrapped line). */
+private const val CURSOR_ROWS_ABOVE = 2
+private const val CURSOR_ROWS_BELOW = 3
+
+/** Whether [y] (in [view]) is on the cursor's lines; true when the cursor is not known, as taps were before. */
+private fun nearCursor(view: GhosttyTerminalView, y: Float): Boolean {
+    val row = cursorRowField?.let { f -> runCatching { f.getInt(view) }.getOrNull() }?.takeIf { it >= 0 } ?: return true
+    val cell = view.cellSize.heightPx.takeIf { it > 0 } ?: return true
+    val tapped = (y / cell).toInt()
+    return tapped in (row - CURSOR_ROWS_ABOVE)..(row + CURSOR_ROWS_BELOW)
 }
 
 /** Whether the input going out now is the rail's own (main thread). */
