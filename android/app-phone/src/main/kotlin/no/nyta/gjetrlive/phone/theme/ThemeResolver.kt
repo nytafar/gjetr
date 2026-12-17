@@ -68,11 +68,16 @@ object ThemeResolver {
     fun palette(id: String, dark: Boolean, oled: Boolean, host: HostPalettes?): GjPalette? =
         if (id == GjThemes.HOST) host?.palette(dark, oled) else GjThemes.palette(id, dark, oled)
 
-    /** The terminal's palette for [colors]: the theme's, or the default theme's dark or light one. */
-    fun terminal(colors: TermColors, palette: GjPalette): GjPalette = when (colors) {
-        TermColors.THEME -> palette
-        TermColors.DARK -> GjThemes.palette(GjThemes.DEFAULT, dark = true)!!
-        TermColors.LIGHT -> GjThemes.palette(GjThemes.DEFAULT, dark = false)!!
+    /**
+     * The terminal's palette: what the app shows ([shown]), or always the dark theme or always the light theme
+     * the user picked, whatever the app shows. OLED black holds for the dark one, also while the app is light.
+     */
+    fun terminal(ui: UiPrefs, shown: GjPalette, host: HostPalettes?): GjPalette = when (ui.termColors) {
+        TermColors.THEME -> shown
+        TermColors.DARK -> palette(ui.darkTheme, dark = true, oled = ui.oledBlack, host = host)
+            ?: GjThemes.palette(GjThemes.DEFAULT, dark = true, oled = ui.oledBlack)!!
+        TermColors.LIGHT -> palette(ui.lightTheme, dark = false, oled = false, host = host)
+            ?: GjThemes.palette(GjThemes.DEFAULT, dark = false)!!
     }
 
     fun resolve(ui: UiPrefs, systemDark: Boolean, tablet: Boolean, host: HostPalettes?): ResolvedTheme {
@@ -93,7 +98,7 @@ object ThemeResolver {
             shape = shape,
             reading = reading,
             palette = palette,
-            terminal = terminal(ui.termColors, palette),
+            terminal = terminal(ui, palette, host),
             scale = GjScale(
                 GjScales.density(density) ?: GjScale.Standard.density,
                 GjScales.shape(shape) ?: GjScale.Standard.shape,

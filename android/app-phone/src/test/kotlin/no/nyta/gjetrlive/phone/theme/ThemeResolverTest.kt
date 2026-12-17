@@ -96,11 +96,18 @@ class ThemeResolverTest {
     }
 
     @Test
-    fun `the terminal follows the theme, or always one fixed palette`() {
-        val ui = UiPrefs(appearance = Appearance.LIGHT, lightTheme = "claude")
+    fun `the terminal follows the theme, or is always the dark or always the light theme that is picked`() {
+        val ui = UiPrefs(appearance = Appearance.LIGHT, lightTheme = "claude", darkTheme = "melange")
         assertSame(GjThemes.palette("claude", false), ThemeResolver.resolve(ui, false, false, null).terminal)
-        assertSame(GjTokens.Night, ThemeResolver.resolve(ui.copy(termColors = TermColors.DARK), false, false, null).terminal)
-        assertSame(GjTokens.Day, ThemeResolver.resolve(ui.copy(appearance = Appearance.DARK, termColors = TermColors.LIGHT), false, false, null).terminal)
+        // Always dark while the app is light: the picked dark theme, and OLED black holds for it.
+        assertSame(GjThemes.palette("melange", true), ThemeResolver.resolve(ui.copy(termColors = TermColors.DARK), false, false, null).terminal)
+        val black = ThemeResolver.resolve(ui.copy(termColors = TermColors.DARK, oledBlack = true), false, false, null)
+        assertSame(GjThemes.palette("melange", true, true), black.terminal)
+        assertEquals(false, black.oled)
+        // Always light while the app is dark and black: the picked light theme. There is no black light mode.
+        assertSame(GjThemes.palette("claude", false), ThemeResolver.resolve(ui.copy(appearance = Appearance.DARK, oledBlack = true, termColors = TermColors.LIGHT), false, false, null).terminal)
+        // A picked theme without that mode falls back to the default theme's.
+        assertSame(GjTokens.Night, ThemeResolver.resolve(ui.copy(darkTheme = "claude", termColors = TermColors.DARK), false, false, null).terminal)
     }
 
     @Test
