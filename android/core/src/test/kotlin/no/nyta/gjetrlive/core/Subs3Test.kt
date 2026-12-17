@@ -156,4 +156,66 @@ class Subs3Test {
         release()
         assertEquals("still one listener: no off", 1, sent.size)
     }
+
+    // ---------- the shelf (#35) ----------
+
+    private fun shelfDir() = java.nio.file.Files.createTempDirectory("subs-shelf").toFile().also { it.deleteOnExit() }
+
+    @Test
+    fun `a session comes back from disk after a cold start, and the sub names what it holds`() {
+        val dir = shelfDir()
+        val scope = TestScope()
+        val subs = Subs3(scope, SubsShelf(dir))
+        subs.up()
+        subs.subscribe(what) {}
+        val sub = (sent.single().first["sub"] as JsonPrimitive).content.toInt()
+        subs.onControl(ctl("sub.snap", sub, "e1", 3, """{"turns":["a"]}"""))
+        subs.onControl(ctl("sub.patch", sub, "e1", 4, """{"turns":["b"]}"""))
+        scope.advanceTimeBy(Subs3.SAVE_MS + 1)
+        scope.runCurrent()
+
+        // A new process: nothing in memory, the link not up yet.
+        sent.clear()
+        val cold = Subs3(TestScope(), SubsShelf(dir))
+        val got = mutableListOf<String>()
+        cold.subscribe(what) { got += "${it.t}:${it.rev}:${it.body}" }
+        assertEquals(listOf("""sub.snap:3:{"turns":["a"]}""", """sub.patch:4:{"turns":["b"]}"""), got)
+        var named: List<JsonObject> = emptyList()
+        cold.attach(port) { named = it; true }
+        assertEquals("e1", (named.single()["epoch"] as JsonPrimitive).content)
+        assertEquals(4L, (named.single()["rev"] as JsonPrimitive).content.toLong())
+    }
+
+    @Test
+    fun `a subscription on an up link resumes from the shelf, and an ended one is forgotten`() {
+        val dir = shelfDir()
+        val shelf = SubsShelf(dir)
+        shelf.write(SubsShelf.Held(what, "e1", 9, listOf(SubsShelf.Stored("sub.snap", "e1", 9, null, "{}"))))
+        val scope = TestScope()
+        val subs = Subs3(scope, shelf)
+        subs.up()
+        subs.subscribe(what) {}
+        val h = sent.single().first
+        assertEquals("e1", (h["epoch"] as JsonPrimitive).content)
+        assertEquals(9L, (h["rev"] as JsonPrimitive).content.toLong())
+        subs.onControl(ctl("sub.end", (h["sub"] as JsonPrimitive).content.toInt()))
+        scope.runCurrent()
+        assertEquals(null, shelf.read(what))
+    }
+
+    @Test
+    fun `the shelf keeps sessions only, drops the oldest past its caps, and a new pairing empties it`() {
+        val dir = shelfDir()
+        var clock = 1_000_000L
+        val shelf = SubsShelf(dir, maxCount = 2, now = { clock })
+        fun held(addr: String) = SubsShelf.Held("""{"kind":"session","addr":"$addr"}""", "e", 1, listOf(SubsShelf.Stored("sub.snap", body = "{}")))
+        shelf.write(SubsShelf.Held("""{"kind":"alerts"}""", "e", 1, emptyList()))
+        assertEquals(0, shelf.count)
+        for (a in listOf("t1", "t2", "t3")) { clock += 10_000; shelf.write(held(a)) }
+        assertEquals(2, shelf.count)
+        assertEquals(null, shelf.read("""{"kind":"session","addr":"t1"}"""))
+        val subs = Subs3(TestScope(), shelf)
+        subs.clear()
+        assertEquals(0, shelf.count)
+    }
 }
