@@ -1,7 +1,8 @@
 # Session view fixtures (design 05, 4.9 and 8)
 
-Scripted sessions the fake host (`gjetr-live serve --fake`) replays and the phone's `:core` tests
-read. Synthetic: written by `node scripts/write-session-fixtures.ts` from
+Scripted sessions the phone's `:core` tests and the pages' tests (`apps/ui`) read. The fake host
+(`gjetr-live serve --fake`) no longer replays them: it serves sessions from `fixtures/conversation`
+through the host's own parsers (`apps/host/src/fakeAgents.ts`). Synthetic: written by `node scripts/write-session-fixtures.ts` from
 `packages/conversation/src/testing/sessions.ts`. Do not edit by hand.
 
 - `<case>/open.json`: the `session.snapshot` a `session.open` gets (the fake host adds `reqId`).
