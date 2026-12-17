@@ -1,7 +1,7 @@
 // Seeds → roles (ADR-0016). One pure function, used by the generator for the themes in the repo and by the
 // host for a palette that arrives at runtime, so the pages, Compose and the terminal all get the same
 // finished values and nothing else computes a colour.
-import { brighten, contrast, distance, lift, lightness, atLightness, mix, turn, withAlpha } from './color.ts';
+import { atLightness, brighten, chromaHue, contrast, distance, lift, lightness, mix, turn, withAlpha } from './color.ts';
 import type { ColorRole, Derived, Mix, Mode, ModeSource, Moved, ThemeSource } from './types.ts';
 
 const MIX: Record<Mode, Mix> = {
@@ -41,21 +41,29 @@ const SHADOW: Record<Mode, [string, string, string]> = {
 	light: ['0 1px 2px rgba(60, 52, 30, 0.08), 0 2px 8px rgba(60, 52, 30, 0.06)', '0 2px 6px rgba(60, 52, 30, 0.08), 0 10px 28px rgba(60, 52, 30, 0.14)', '0 -8px 32px rgba(60, 52, 30, 0.16)'],
 };
 
+/** Where each signal's hue has to sit (Oklch degrees) to read as what it means, and how grey it may be. */
+const HUE: Record<'red' | 'amber' | 'green' | 'blue', [number, number]> = { red: [350, 50], amber: [50, 115], green: [115, 200], blue: [200, 310] };
+const GREY = 0.05;
+
+function isHue(hex: string, name: keyof typeof HUE): boolean {
+	const [c, h] = chromaHue(hex);
+	const [from, to] = HUE[name];
+	return c >= GREY && (from < to ? h >= from && h <= to : h >= from || h <= to);
+}
+
 /**
- * The four signal hues, told apart: where a theme gives two that read as one (its `blue` is its accent, its
- * red a brown), the later one becomes the default theme's hue at the theme's own lightness.
+ * The four signal hues. Colour means state, so each has to read as itself: where a theme's `red` is a brown,
+ * or its `blue` is its accent, or two of them read as one colour, that signal becomes the default theme's hue
+ * at the theme's own lightness.
  */
 function signals(seeds: ModeSource['seeds']): { red: string; amber: string; green: string; blue: string } {
 	const out = { red: seeds.red, amber: seeds.amber, green: seeds.green, blue: seeds.blue };
 	const order = ['red', 'amber', 'green', 'blue'] as const;
-	for (let i = 1; i < order.length; i++) {
-		for (let j = 0; j < i; j++) {
-			if (distance(out[order[i]], out[order[j]]) < APART) {
-				out[order[i]] = atLightness(FALLBACK[order[i]], lightness(seeds[order[i]]));
-				break;
-			}
-		}
-	}
+	const fallback = (name: (typeof order)[number]): string => atLightness(FALLBACK[name], lightness(seeds[name]));
+	for (const name of order) if (!isHue(out[name], name)) out[name] = fallback(name);
+	order.forEach((name, i) => {
+		if (order.slice(0, i).some((earlier) => distance(out[name], out[earlier]) < APART)) out[name] = fallback(name);
+	});
 	return out;
 }
 

@@ -61,7 +61,7 @@ const ALT = {
 		costs: ['Values are computed: the generator must evaluate the mixes and products for Kotlin and the terminal, or the dials stop being live.', 'Fractional pixels at tight and airy (3.5, 4.5).', 'A mixed colour can miss contrast for some seeds; the contrast test then needs a per-theme override to fix it.', 'Natt\'s hand-picked surfaces become mixes: close, not identical.'],
 	},
 	e: {
-		line: 'One system with independent axes: mode, theme, density, shape and reading. Put together from A to D after the first review.',
+		line: 'One system with independent axes: mode, theme, density, shape and reading. Put together from A to D after the first review, and now what the pages are built on: the theme and the axes are in the bar above, under “theme”.',
 		names: 'seeds: ground · ink · accent · on-accent · tint · red · amber · green · blue. Roles, computed and open to a theme\'s own value: bg · surface-0…3 · border · border-strong · text · text-muted · text-faint · accent · on-accent · danger · warning · success · info · link · focus · selection · elev-1…3 · term-bg · term-fg · term-cursor · ansi-0…15',
 		scales: [
 			['Density', 'compact · standard · airy', "B's table · today's · C's; each also picks the surface role and elevation a component uses"],
@@ -123,8 +123,7 @@ export function termFacts() {
 	return Object.fromEntries(['term-bg', 'term-fg', 'term-cursor', ...Array.from({ length: 16 }, (_, i) => `ansi-${i}`)].map((n) => [n, one(n)]));
 }
 function termPreview() {
-	if (document.documentElement.dataset.alt !== 'e') return '<p><a href="designs.html?only=e&alt=e">Open E on its own</a> to see the terminal palette it computes.</p>';
-	const f = termFacts();
+		const f = termFacts();
 	return (
 		'<p><b>Terminal palette</b>, computed from the theme. The number is the contrast on the terminal\'s ground.</p>' +
 		`<pre class="lab-term">${TERM.join('\n')}</pre>` +
@@ -150,8 +149,8 @@ export function designsPage(stage) {
 		const oled = pick('oled', '0');
 		const fonts = ['ui', 'mono'].map((k) => (pick(k, '') ? `&${k}=${pick(k, '')}` : '')).join('');
 		// E is what the first review led to, so it comes first; A to D are what it was put together from.
-		const ids = ['e', ...ALTS.map(([id]) => id).filter((id) => id !== 'none' && id !== 'e')].filter((id) => !only || id === only);
-		const axes = AXES.map(([name, def]) => (pick(name, def) !== def ? `&${name}=${pick(name, def)}` : '')).join('');
+		const ids = ['e', ...ALTS.map(([id]) => id).filter((id) => id !== 'none')].filter((id) => !only || id === only);
+		const axes = `&skin=${pick('skin', 'default')}` + AXES.map(([name, def]) => `&${name}=${pick(name, def)}`).join('');
 		stage.innerHTML =
 			'<div class="lab-wrap">' +
 			(only
@@ -160,7 +159,7 @@ export function designsPage(stage) {
 			ids
 				.map((id) => {
 					const a = ALT[id];
-					const name = ALTS.find(([k]) => k === id)[1];
+					const name = id === 'e' ? 'The system: themes and axes (ADR-0016)' : ALTS.find(([k]) => k === id)[1];
 					return (
 						`<section class="lab-alt" id="${id}"><h2>${esc(name)}</h2><p>${esc(a.line)}</p>` +
 						`<div class="lab-cols"><div><p><b>Names</b></p><p>${esc(a.names)}</p>` +
@@ -168,10 +167,10 @@ export function designsPage(stage) {
 						`<div><p><b>Gives</b></p><ul>${a.gives.map((g) => `<li>${esc(g)}</li>`).join('')}</ul><p><b>Costs</b></p><ul>${a.costs.map((g) => `<li>${esc(g)}</li>`).join('')}</ul></div></div>` +
 						(id === 'e'
 							? termPreview() +
-								['compact', 'standard', 'airy'].map((d) => MODES.map(([m, mq]) => `<div class="lab-links"><span>${d.slice(0, 4)} ${m}</span>${PAGES.map(([p, href, q]) => `<a href="${href}?alt=e&dens=${d}&${mq}${q ? `&${q}` : ''}">${p}</a>`).join('')}<a href="terminal.html?alt=e&dens=${d}&${mq}">terminal</a><a href="tablet.html?alt=e&dens=${d}&${mq}">tablet</a></div>`).join('')).join('')
+								['compact', 'standard', 'airy'].map((d) => MODES.map(([m, mq]) => `<div class="lab-links"><span>${d.slice(0, 4)} ${m}</span>${PAGES.map(([p, href, q]) => `<a href="${href}?alt=none&dens=${d}&${mq}${q ? `&${q}` : ''}">${p}</a>`).join('')}<a href="terminal.html?alt=none&dens=${d}&${mq}">terminal</a><a href="tablet.html?alt=none&dens=${d}&${mq}">tablet</a></div>`).join('')).join('')
 							: MODES.map(([m, mq]) => `<div class="lab-links"><span>${m}</span>${PAGES.map(([p, href, q]) => `<a href="${href}?alt=${id}&${mq}${q ? `&${q}` : ''}">${p}</a>`).join('')}<a href="tablet.html?alt=${id}&${mq}">tablet</a><a href="tokens.html?alt=${id}&${mq}">tokens</a></div>`).join('')) +
 						(board
-							? `<div class="lab-board">${PAGES.map(([p, href, q, title]) => `<figure><figcaption>${title}</figcaption><iframe loading="eager" title="${title}" src="${href}?embed=1&alt=${id}&theme=${theme}&oled=${oled}${q ? `&${q}` : ''}${fonts}${id === 'e' ? axes : ''}"></iframe></figure>`).join('')}</div>`
+							? `<div class="lab-board">${PAGES.map(([p, href, q, title]) => `<figure><figcaption>${title}</figcaption><iframe loading="eager" title="${title}" src="${href}?embed=1&alt=${id === 'e' ? 'none' : id}&theme=${theme}&oled=${oled}${q ? `&${q}` : ''}${fonts}${id === 'e' ? axes : ''}"></iframe></figure>`).join('')}</div>`
 							: '') +
 						'</section>'
 					);

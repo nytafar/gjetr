@@ -1,0 +1,411 @@
+/*
+ * The axes (ADR-0016): how the pages follow a density, a shape and OLED black. The tables themselves are
+ * generated (themes.css, from packages/theme): this sheet says which surface role, line and elevation each
+ * component uses in each density, and overrides the raw sizes of the components a density changes. Moving
+ * every page onto component tokens is its own step; until then this is where a density reaches a component.
+ *
+ *   <html data-dens="compact|airy">   absent is standard
+ *   <html data-shape="square|round">  absent is soft
+ *   <html data-read="s|m|l">          the native view's own type; absent follows the density
+ *   <html data-oled>                  OLED black, read by a dark mode only
+ *   <html data-fx="0">                no spring on what is pressed
+ */
+
+/* Which role a component uses. Standard: fills and a line, one shadow for what floats. */
+:root {
+	--gj-hair: 1px;
+	--gj-focus-width: 2px;
+	--gj-code-pad: 12px;
+	--gj-card-fill: var(--gj-surface-raised);
+	--gj-code-fill: var(--gj-surface-raised);
+	--gj-field-fill: var(--gj-surface);
+	--gj-card-line: var(--gj-hair) solid var(--gj-border);
+	--gj-card-elev: none;
+	--gj-float-elev: var(--gj-elev-2);
+
+	/* What obsidian-vars.css sets raw: the plugin's spacing steps follow the density's scale. */
+	--size-2-1: var(--gj-space-1);
+	--size-2-2: var(--gj-space-2);
+	--size-4-1: var(--gj-space-2);
+	--size-4-2: var(--gj-space-3);
+	--size-4-3: var(--gj-space-4);
+	--size-4-4: var(--gj-space-5);
+	--size-4-5: var(--gj-space-6);
+	--size-4-6: var(--gj-space-7);
+	--size-4-8: var(--gj-space-8);
+	--p-spacing: var(--gj-block-gap);
+	--file-line-width: var(--gj-measure);
+	--input-height: var(--gj-control);
+	--shadow-s: var(--gj-float-elev);
+	--line-height-normal: var(--gj-prose-leading);
+}
+
+/* Compact: lines, no fills, no shadow. */
+:root[data-dens='compact'] {
+	--gj-code-pad: 8px 12px;
+	--gj-card-fill: transparent;
+	--gj-code-fill: var(--gj-surface-high);
+	--gj-field-fill: transparent;
+	--gj-float-elev: none;
+}
+
+/* Airy: tone, no lines, a shadow under cards where the mode has one. */
+:root[data-dens='airy'] {
+	--gj-code-pad: 14px 16px;
+	--gj-field-fill: var(--gj-surface-raised);
+	--gj-card-line: 0 solid transparent;
+	--gj-card-elev: var(--gj-elev-1);
+}
+
+/* On OLED black a card has its line back in every density: tone and shadow cannot tell it apart. */
+:root[data-mode='dark'][data-oled] {
+	--gj-card-fill: transparent;
+	--gj-code-fill: transparent;
+	--gj-field-fill: transparent;
+	--gj-card-line: var(--gj-hair) solid var(--gj-border);
+	--gj-card-elev: none;
+	--gj-float-elev: none;
+}
+
+/* Focus and selection: named in every alternative, missing from today's tokens. ------------------------ */
+:root :focus-visible {
+	outline: var(--gj-focus-width) solid var(--gj-focus);
+	outline-offset: 2px;
+}
+
+:root :is(textarea, input):focus-visible {
+	outline: none;
+}
+
+:root ::selection {
+	background: var(--gj-selection);
+}
+
+/* The shell: raw sizes onto the knobs. ------------------------------------------------------------------ */
+:root .gj-chip {
+	height: var(--gj-chip);
+	padding-inline: var(--gj-space-4);
+}
+
+:root .gj-seg > button {
+	height: var(--gj-control);
+}
+
+:root .gj-seg[data-inline] > button {
+	height: calc(var(--gj-control) - 2px);
+}
+
+:root .gj-set-row {
+	padding-block: var(--gj-space-4);
+}
+
+:root .gj-set-card {
+	border: var(--gj-card-line);
+	box-shadow: var(--gj-card-elev);
+}
+
+:root .gj-cos {
+	border: var(--gj-card-line);
+	box-shadow: var(--gj-card-elev);
+}
+
+/* The native view: one gutter, and the alternative's rhythm. ------------------------------------------- */
+/* Today the view pads 16 px and the sizer 16 px more: 64 of a phone's 412 px are margin. One gutter here. */
+:root .herdr-native-view {
+	padding-inline: 0;
+}
+
+:root .herdr-native-view .herdr-native-sizer {
+	padding-inline: var(--gj-gutter);
+}
+
+:root .herdr-native-view.markdown-preview-view {
+	font-size: var(--gj-prose);
+	line-height: var(--gj-prose-leading);
+}
+
+:root .herdr-native-turn {
+	margin-bottom: var(--gj-turn-gap);
+}
+
+:root .markdown-rendered pre:not(.herdr-native-session-header-mascot) {
+	padding: var(--gj-code-pad);
+}
+
+:root .herdr-native-view.herdr-native-overlay .herdr-native-jump,
+:root .herdr-prompt-style-rounded .herdr-native-prompt-card {
+	box-shadow: var(--gj-float-elev);
+}
+
+/* The copy button sits on its prompt's own ground, whatever that is. */
+:root .herdr-native-prompt .herdr-native-copy {
+	background: none;
+}
+
+/* OLED black: shared by every alternative. No shadow anywhere, and what floats gets an edge instead. ------ */
+:root[data-mode='dark'][data-oled] .gj-panel {
+	border-inline: var(--gj-hair) solid var(--gj-border);
+	box-shadow: none;
+}
+
+:root[data-mode='dark'][data-oled] :is(.menu, .modal, .notice, .gj-pop, .gj-sheet) {
+	border: var(--gj-hair) solid var(--gj-border-strong);
+	box-shadow: none;
+}
+
+
+/* A chip is a pill in the soft and round shapes, a small box in the square one. A dot stays a dot. */
+:root[data-shape='square'] :is(.gj-chip, .gj-waiting, .gj-tag, .gj-seg, .gj-seg > button, .herdr-native-tools-summary, .herdr-native-thinking-summary) {
+	border-radius: var(--gj-radius-l);
+}
+
+:root[data-shape='square'] .herdr-native-prompt-box.herdr-prompt-style-rounded :is(button.herdr-native-prompt-attach, button.herdr-native-prompt-send, button.herdr-native-prompt-stop),
+:root[data-shape='square'] .herdr-native-view.herdr-native-overlay .herdr-native-jump {
+	border-radius: var(--gj-radius-l);
+}
+
+
+/* Components, every density: the fill comes from the knob. ----------------------------------------------- */
+:root:is([data-dens='compact'], [data-dens='airy']) :is(.gj-set-card, .gj-cos),
+:root[data-mode='dark'][data-oled] :is(.gj-set-card, .gj-cos) {
+	background: var(--gj-card-fill);
+}
+
+:root .markdown-rendered pre:not(.herdr-native-session-header-mascot) {
+	background: var(--gj-code-fill);
+	border-radius: var(--gj-radius-s);
+}
+
+:root[data-mode='dark'][data-oled] .markdown-rendered pre:not(.herdr-native-session-header-mascot) {
+	box-shadow: inset 0 0 0 var(--gj-hair) var(--gj-border);
+}
+
+/* Components, compact: lines, mono for facts, the native view as a log. ---------------------------------- */
+:root[data-dens='compact'] :is(.gj-row-time, .gj-row-meta, .gj-group-count, .gj-bar-sub, .gj-n, .gj-set-value, .gj-strip-time, .herdr-native-turn-meta, .herdr-native-session-header-lines) {
+	font-family: var(--gj-font-mono);
+	letter-spacing: -0.01em;
+}
+
+:root[data-dens='compact'] .gj-waiting {
+	background: none;
+	border: var(--gj-hair) solid var(--gj-border);
+}
+
+:root[data-dens='compact'] .gj-seg {
+	padding: 2px;
+}
+
+:root[data-dens='compact'] .gj-group-head {
+	border-bottom: var(--gj-hair) solid var(--gj-border);
+	min-height: 32px;
+}
+
+:root[data-dens='compact'] .gj-callbtn {
+	height: 32px;
+	width: 32px;
+}
+
+:root[data-dens='compact'] .herdr-native-turn {
+	border-top: var(--gj-hair) solid var(--gj-border);
+	padding-top: var(--gj-space-4);
+}
+
+:root[data-dens='compact'] .herdr-native-prompt {
+	border-left-width: 2px;
+	font-weight: var(--gj-weight-medium);
+}
+
+:root[data-dens='compact'] :is(.herdr-native-tools, .herdr-native-thinking) {
+	margin-block: var(--gj-space-2);
+}
+
+:root[data-dens='compact'] :is(.herdr-native-tools-summary, .herdr-native-thinking-summary, .herdr-native-change) {
+	font-family: var(--gj-font-mono);
+	font-size: var(--gj-text-xs);
+}
+
+:root[data-dens='compact'] .herdr-native-turn pre:not(.herdr-native-session-header-mascot) {
+	border-block: var(--gj-hair) solid var(--gj-border);
+	border-radius: 0;
+	box-shadow: none;
+	margin-inline: calc(-1 * var(--gj-gutter));
+	max-width: none;
+	padding-inline: var(--gj-gutter);
+}
+
+:root[data-dens='compact'] .markdown-rendered :is(th, td) {
+	border-inline: 0;
+	padding: 4px 12px 4px 0;
+}
+
+:root[data-dens='compact'] .herdr-prompt-style-rounded,
+:root[data-dens='compact'] .herdr-native-view.herdr-native-overlay {
+	--herdr-round-button: 30px;
+	--herdr-round-inset: 5px;
+}
+
+:root[data-dens='compact'] .herdr-prompt-style-rounded .herdr-native-prompt-card {
+	background: var(--gj-surface-high);
+	border-color: var(--gj-border-strong);
+	border-radius: var(--gj-radius-m);
+}
+
+:root[data-dens='compact'] .herdr-native-view .herdr-native-session-header-mascot {
+	font-size: 0.9375rem;
+}
+
+/* Components, airy: tone, the prompt a bubble, steps quiet pills. ---------------------------------------- */
+:root[data-dens='airy'] .gj-set-row + .gj-set-row,
+:root[data-dens='airy'] .gj-set-preview {
+	border-top-color: color-mix(in srgb, var(--gj-border) 60%, transparent);
+}
+
+:root[data-dens='airy'] .gj-seg {
+	background: var(--gj-surface);
+	border-color: transparent;
+	padding: 4px;
+}
+
+:root[data-dens='airy'][data-mode='light'] .gj-seg > button[aria-pressed='true'] {
+	background: var(--gj-surface-raised);
+	box-shadow: var(--gj-elev-1);
+}
+
+:root[data-dens='airy'] .gj-chip:not([aria-pressed='true']) {
+	background: var(--gj-field-fill);
+	border-color: transparent;
+}
+
+:root[data-dens='airy'] .gj-bar {
+	border-bottom-color: transparent;
+}
+
+:root[data-dens='airy'][data-mode='dark'][data-oled] :is(.gj-seg, .gj-chip:not([aria-pressed='true'])) {
+	background: none;
+	border-color: var(--gj-border);
+}
+
+:root[data-dens='airy'][data-mode='dark'][data-oled] .gj-bar {
+	border-bottom-color: var(--gj-border);
+}
+
+:root[data-dens='airy'] .herdr-native-prompt {
+	background: var(--gj-surface-high);
+	border-left: 0;
+	border-radius: var(--gj-radius-l) var(--gj-radius-l) var(--gj-radius-xs) var(--gj-radius-l);
+	margin-block: var(--gj-space-3) var(--gj-space-5);
+	margin-inline-start: var(--gj-space-8);
+	padding: var(--gj-space-4) var(--gj-touch) var(--gj-space-4) var(--gj-space-5);
+}
+
+:root[data-dens='airy'] .herdr-native-turn-meta {
+	text-align: end;
+}
+
+:root[data-dens='airy'] :is(.herdr-native-tools-summary, .herdr-native-thinking-summary) {
+	background: var(--gj-field-fill);
+	border-radius: var(--gj-radius-pill);
+	display: inline-block;
+	max-width: 100%;
+	overflow: hidden;
+	padding: 6px 14px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+:root[data-dens='airy'] :is(.herdr-native-tools-summary, .herdr-native-thinking-summary) .herdr-native-tools-line {
+	display: inline;
+}
+
+:root[data-dens='airy'] .markdown-rendered pre:not(.herdr-native-session-header-mascot) {
+	border-radius: var(--gj-radius-m);
+}
+
+:root[data-dens='airy'] .markdown-rendered :is(h1, h2, h3, h4, h5, h6) {
+	margin-block: 1.4em 0.5em;
+}
+
+:root[data-dens='airy'] .markdown-rendered :is(th, td) {
+	border-inline: 0;
+	border-top: 0;
+	padding: 8px 16px 8px 0;
+}
+
+:root[data-dens='airy'] .herdr-prompt-style-rounded,
+:root[data-dens='airy'] .herdr-native-view.herdr-native-overlay {
+	--herdr-round-button: 38px;
+	--herdr-round-inset: 8px;
+}
+
+:root[data-dens='airy'] .herdr-prompt-style-rounded .herdr-native-prompt-card {
+	background: var(--gj-surface-raised);
+	border-color: transparent;
+}
+
+:root[data-dens='airy'][data-mode='dark'][data-oled] :is(.herdr-native-tools-summary, .herdr-native-thinking-summary) {
+	box-shadow: inset 0 0 0 var(--gj-hair) var(--gj-border);
+}
+
+:root[data-dens='airy'][data-mode='dark'][data-oled] .herdr-prompt-style-rounded .herdr-native-prompt-card {
+	background: #000000;
+	border-color: var(--gj-border-strong);
+}
+
+/* Motion: one spring, for what is pressed. A later step; here to be tried. -------------------------------- */
+:root {
+	--gj-ease-spring: linear(0, 0.073, 0.241, 0.443, 0.638, 0.803, 0.927, 1.011, 1.06, 1.081, 1.082, 1.072, 1.057, 1.04, 1.024, 1.012, 1.003, 0.997, 0.994, 0.993, 0.993, 0.994, 0.996, 0.997, 1);
+	--gj-dur-spring: 420ms;
+	--gj-press-scale: 0.95;
+}
+
+:root[data-fx='0'] {
+	--gj-dur-spring: 0ms;
+	--gj-press-scale: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:root {
+		--gj-dur-spring: 0ms;
+		--gj-press-scale: 1;
+	}
+}
+
+:root :is(.gj-chip, .gj-seg > button, .gj-callbtn, .gj-key, .herdr-native-jump, button.herdr-native-prompt-send, button.herdr-native-prompt-attach) {
+	transition:
+		transform var(--gj-dur-spring) var(--gj-ease-spring),
+		background-color var(--gj-dur-fast) var(--gj-ease),
+		color var(--gj-dur-fast) var(--gj-ease),
+		border-color var(--gj-dur-fast) var(--gj-ease);
+}
+
+:root :is(.gj-chip, .gj-seg > button, .gj-callbtn, .gj-key, .herdr-native-jump, button.herdr-native-prompt-send, button.herdr-native-prompt-attach):active {
+	transform: scale(var(--gj-press-scale));
+	transition-duration: 70ms;
+}
+
+/* The terminal drawing reads the palette (terminal.html), and the overview shows all of it. -------------- */
+:root .gj-term {
+	background: var(--gj-term-bg);
+	color: var(--gj-term-fg);
+}
+
+:root .gj-term .t-dim {
+	color: var(--gj-ansi-8);
+}
+
+:root .gj-term .t-green {
+	color: var(--gj-ansi-2);
+}
+
+:root .gj-term .t-blue {
+	color: var(--gj-ansi-4);
+}
+
+:root .gj-term .t-amber {
+	color: var(--gj-ansi-3);
+}
+
+:root .gj-term .t-cursor {
+	background: var(--gj-term-cursor);
+}
+

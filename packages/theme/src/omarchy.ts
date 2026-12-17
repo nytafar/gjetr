@@ -8,7 +8,7 @@ export function parseColorsToml(text: string): Record<string, string> {
 	const out: Record<string, string> = {};
 	for (const line of text.split('\n')) {
 		const m = /^\s*([a-z_0-9]+)\s*=\s*"([^"]*)"\s*(?:#.*)?$/i.exec(line);
-		if (m) out[m[1]] = m[2];
+		if (m?.[1] !== undefined && m[2] !== undefined) out[m[1]] = m[2];
 	}
 	return out;
 }
@@ -21,10 +21,16 @@ const HEX = /^#[0-9a-f]{6}$/i;
  */
 export function fromOmarchy(id: string, name: string, colors: Record<string, string>, credit?: string): ThemeSource {
 	const get = (key: string, ...fallbacks: string[]): string => {
-		for (const k of [key, ...fallbacks]) if (HEX.test(colors[k] ?? '')) return colors[k].toLowerCase();
+		for (const k of [key, ...fallbacks]) {
+			const v = colors[k];
+			if (v !== undefined && HEX.test(v)) return v.toLowerCase();
+		}
 		throw new Error(`colors.toml: no usable ${key}`);
 	};
-	const opt = (key: string): string | undefined => (HEX.test(colors[key] ?? '') ? colors[key].toLowerCase() : undefined);
+	const opt = (key: string): string | undefined => {
+		const v = colors[key];
+		return v !== undefined && HEX.test(v) ? v.toLowerCase() : undefined;
+	};
 	const light = colors.mode === 'light';
 	const bg = get('background');
 	const fg = get('foreground');
