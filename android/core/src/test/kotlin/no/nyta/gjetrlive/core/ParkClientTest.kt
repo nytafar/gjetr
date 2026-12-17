@@ -205,6 +205,37 @@ class ParkClientTest {
         runCurrent()
     }
 
+    @Test
+    fun `the host's theme is kept in the state, the last one it sent`() = runTest {
+        val r = rig()
+        val table = ThemeTable(
+            theme = "omarchy", mode = ThemeMode.DARK, oled = false, colors = mapOf("canvas" to "#111111"),
+            ansi = List(16) { "#222222" }, elev = listOf("none", "0 8px 28px rgba(0, 0, 0, 0.5)", "none"),
+        )
+        r.conn.deliver(HostMessage.HostTheme("Ristretto", listOf(table)))
+        runCurrent()
+        assertEquals("Ristretto", r.client.state.value.hostTheme?.name)
+        r.conn.deliver(HostMessage.HostTheme("Miasma", listOf(table)))
+        runCurrent()
+        assertEquals("Miasma", r.client.state.value.hostTheme?.name)
+    }
+
+    @Test
+    fun `a theme table with anything but plain colours and shadows is refused`() {
+        val ok = """{"v":1,"t":"host.theme","name":"x","modes":[{"theme":"omarchy","mode":"dark","oled":false,"colors":{"canvas":"#111111"},"ansi":[${List(16) { "\"#222222\"" }.joinToString(",")}],"elev":["none","none","none"]}]}"""
+        assertTrue(Protocol.decodeHostText(ok) is HostMessage.HostTheme)
+        for (bad in listOf(
+            ok.replace("\"#111111\"", "\"red\""),
+            ok.replace("[\"none\",\"none\",\"none\"]", "[\"none\",\"0 0 1px red;}*{color:red\",\"none\"]"),
+            ok.replace("\"canvas\"", "\"Canvas;x\""),
+            ok.replace("\"oled\":false", "\"oled\":true").replace("\"mode\":\"dark\"", "\"mode\":\"light\""),
+            ok.replace(",\"#222222\"]", "]"),
+            ok.replace("\"name\":\"x\"", "\"name\":\"\""),
+        )) {
+            assertTrue(bad, runCatching { Protocol.decodeHostText(bad) }.getOrNull() !is HostMessage.HostTheme)
+        }
+    }
+
     // 13 Dec 13:14:38-50: the call parked, and 12 s later the host had call.end («hangup») with no
     // call.resume before it. A resume whose new offer failed sent exactly that: call.end(bad-media),
     // and the Android call went with it. Parking must keep the call; a failed resume parks it again.

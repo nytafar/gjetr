@@ -203,6 +203,7 @@ export const SHELL_FROM_HOST = {
 	'term.closed': v1.TermClosed,
 	usage: v1.Usage,
 	'host.settings': v1.HostSettings,
+	'host.theme': v1.HostTheme,
 	'claude.hook.state': v1.ClaudeHookState,
 	'session.answered': v1.SessionAnswered,
 } as const;

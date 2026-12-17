@@ -371,6 +371,39 @@ export const SessionItemData = m('session.itemData', { reqId: id, text: z.string
 export const SessionMarkdown = m('session.markdown', { reqId: id, name: z.string().min(1).max(4096), text: z.string() });
 /** At welcome (feature session) and on every change. */
 export const HostSettings = m('host.settings', { requireTap: z.boolean(), parkAfterSec: ParkAfterSec.optional() });
+// ---------- ADR-0016: the host's own theme (feature `theme`) ----------
+
+/** A colour as the theme tables write it: `#rrggbb`, or `#rrggbbaa` for one with alpha. */
+export const ThemeColor = z.string().regex(/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/);
+const shadowNum = String.raw`-?\d{1,3}(?:\.\d{1,3})?(?:px)?`;
+const shadowColor = String.raw`(?:rgba\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*[\d.]{1,5}\s*\)|#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?)`;
+const shadowOne = String.raw`(?:inset\s+)?${shadowNum}(?:\s+${shadowNum}){1,3}\s+${shadowColor}`;
+/** An elevation as a CSS box-shadow: `none`, or up to four plain shadows. Nothing else gets into a page's sheet. */
+export const ThemeShadow = z.string().max(300).regex(new RegExp(String.raw`^(?:none|${shadowOne}(?:\s*,\s*${shadowOne}){0,3})$`));
+/** One mode of a theme, derived (packages/theme `Derived`, without its `moved` list): what the pages, Compose and the terminal draw with. */
+export const ThemeTable = z.object({
+	theme: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/),
+	mode: z.enum(['light', 'dark']),
+	oled: z.boolean(),
+	/** Role (`canvas`, `text-muted` …) → colour. */
+	colors: z.record(z.string().regex(/^[a-z][a-z0-9-]{0,39}$/), ThemeColor).refine((c) => Object.keys(c).length <= 80, 'at most 80 colours'),
+	/** The terminal's sixteen, in ANSI order. */
+	ansi: z.array(ThemeColor).length(16),
+	/** The three elevations. */
+	elev: z.tuple([ThemeShadow, ThemeShadow, ThemeShadow]),
+});
+/**
+ * The host's theme (Omarchy's current one), derived on the host: its name and each mode it has, and OLED black
+ * over a dark one. Right after `welcome` and when the host's theme changes; never from a host without one.
+ */
+export const HostTheme = m('host.theme', {
+	name: z.string().min(1).max(100),
+	modes: z
+		.array(ThemeTable)
+		.min(1)
+		.max(3)
+		.refine((ms) => new Set(ms.map((t) => `${t.mode}/${t.oled}`)).size === ms.length && ms.every((t) => t.mode === 'dark' || !t.oled), 'each mode once, OLED only over dark'),
+});
 /** Answer to term.pending: each terminal that waits, with the card it shows (the same as session.*'s pending). */
 export const TermWaiting = m('term.waiting', {
 	reqId: id,
@@ -458,7 +491,7 @@ export const HostMessage = z.discriminatedUnion('t', [
 	Welcome, SnapshotMsg, Lines, CallAccepted, CallRejected, CallEnded, CallParked, CallWake, CallResumed, EventMsg, ErrorMsg, LineScreen, LineHistory,
 	Ack, Workspace, WorkspacePatch, TermAttached, TermClosed,
 	SessionSnapshot, SessionPatch, SessionPage, SessionAnswered, SessionClosed, SessionCompletions, SessionItemData, SessionMarkdown,
-	HostSettings, TermWaiting, TermStarted, ClaudeHookState, Usage,
+	HostSettings, TermWaiting, TermStarted, ClaudeHookState, Usage, HostTheme,
 ]);
 
 export type MediaPlan = z.infer<typeof MediaPlan>;
