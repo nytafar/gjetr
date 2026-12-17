@@ -102,8 +102,7 @@ class Protocol3CrossTest {
             client.hangUp()
             assertNull(client.state.value.lastError)
 
-            // What the store holds, and a new link: hello names it. The fake host has no protocol 3 sessions
-            // (fakeSessions.ts plays v1 fixtures), so the alert set stands in: its epoch is the link's, so
+            // What the store holds, and a new link: hello names it. The alert set: its epoch is the link's, so
             // the new link sends it once, whole.
             val got = mutableListOf<String>()
             val snap = CompletableDeferred<Unit>()

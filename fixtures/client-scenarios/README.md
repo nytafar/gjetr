@@ -1,7 +1,8 @@
 # Client scenarios
 
-The contract for client behaviour. Both the TS `CallClient` (`packages/client/test/scenarios.test.ts`) and the
-Kotlin `CallClient` (`android/core`) run every file here with a fake connector, a fake media peer and a fake clock.
+The contract for client behaviour. The Kotlin `CallClient` (`android/core`) runs every file here with a fake
+connector, a fake media peer and a fake clock. (A TS `CallClient` ran them too, until the desktop clients went
+with protocol v1.)
 Owned by the host track.
 
 One step per line, in order:

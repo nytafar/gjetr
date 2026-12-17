@@ -14,9 +14,8 @@
     "typecheck": "node scripts/typecheck.mjs",
     "test": "vitest run",
     "check": "npm run typecheck && vitest run",
-    "test:sim": "npm run build -w @gjetr-live/local && vitest run --config e2e/vitest.sim.config.ts",
     "test:cross": "node scripts/test-cross.mjs",
-    "test:live": "npm run build -w @gjetr-live/local && (! command -v cargo >/dev/null || cargo build --release --quiet --manifest-path apps/local-rs/Cargo.toml) && GJETR_LIVE_E2E=1 vitest run --config e2e/vitest.live.config.ts",
+    "test:live": "GJETR_LIVE_E2E=1 vitest run --config e2e/vitest.live.config.ts",
     "schema": "node packages/protocol/scripts/write-schema.ts"
   },
   "devDependencies": {

@@ -53,6 +53,14 @@ export class Track3 {
 		for (const t of turns) if (!this.#sent.has(t.id)) this.#mark(t);
 	}
 
+	/**
+	 * The count of turns before those held moved because a page was read in front of them: the pages have
+	 * their own count from the `rep`, so no patch carries this one.
+	 */
+	earlierAlready(earlier: number | 'unknown'): void {
+		this.#earlier = JSON.stringify(earlier);
+	}
+
 	#mark(t: Turn3): void {
 		this.#sent.set(t.id, JSON.stringify(t));
 		this.#sentTurns.set(t.id, t);

@@ -1,4 +1,4 @@
-// How long a host takes to answer `session.open`, per session: the time to the first snapshot, to the
+// How long a host takes to answer a session subscription, per session: the time to the first snapshot, to the
 // first snapshot that carries turns (a long transcript's tail), and to the snapshot that has the whole
 // session (`earlier` a number: the file read from its start). Read-only: it opens each session once and
 // closes it; it sends no prompt and answers nothing.
@@ -14,8 +14,8 @@
 // which a run was only by its time, so run it twice a minute apart to see both.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { clientMessage, PROTOCOL, type HostMessage } from '@gjetr-live/protocol';
-import { wsConnect } from '@gjetr-live/transport';
+import type { Term } from '@gjetr-live/protocol';
+import { wsConnect3, type Got3 } from '@gjetr-live/transport';
 import { systemClock } from '../apps/host/src/clock.ts';
 import { runtimeDir } from '../apps/host/src/platform.ts';
 
@@ -27,46 +27,50 @@ const only = new Set(args);
 const endpointFile = join(runtimeDir(), 'local.endpoint');
 if (!given && !existsSync(endpointFile)) throw new Error('no host running here (start `gjetr-live serve`, or pass --endpoint)');
 
-const link = await wsConnect({ after: systemClock.after, timeoutMs: 5000 })(given ?? readFileSync(endpointFile, 'utf8').trim(), { kind: given ? 'phone' : 'cli', name: 'time-session-open' });
-const listeners = new Set<(m: HostMessage) => void>();
-link.onMessage((m) => { for (const l of [...listeners]) l(m); });
-const until = <T>(pick: (m: HostMessage) => T | undefined, ms: number) =>
+// Protocol 3: the workspace and each session are subscriptions; a session's body is opened here as the page does.
+const link = await wsConnect3(given ?? readFileSync(endpointFile, 'utf8').trim(), {
+	device: { kind: given ? 'phone' : 'cli', name: 'time-session-open' }, app: { name: 'time-session-open', version: '0' }, caps: ['calls', 'subs'],
+	after: systemClock.after, timeoutMs: 5000,
+});
+const until = <T>(pick: (m: Got3) => T | undefined, ms: number) =>
 	new Promise<T | null>((resolve) => {
-		const done = (v: T | null) => { listeners.delete(on); cancel(); resolve(v); };
+		const done = (v: T | null) => { off(); cancel(); resolve(v); };
 		const cancel = systemClock.after(ms, () => done(null));
-		const on = (m: HostMessage) => { const v = pick(m); if (v !== undefined) done(v); };
-		listeners.add(on);
+		const off = link.on((m) => { const v = pick(m); if (v !== undefined) done(v); });
 	});
 
-const workspace = until((m) => (m.t === 'workspace' ? m : undefined), 10_000);
-link.send(clientMessage({ t: 'hello', protocols: [PROTOCOL], app: { name: 'time-session-open', version: '0' }, features: ['workspace', 'session'] }));
+type Snap = { sessionKey: string; turns: unknown[]; earlier: number | 'unknown' };
+const workspace = until((m) => (m.header.t === 'sub.snap' && m.header.sub === 1 ? (m.body as { terms: Term[] }) : undefined), 10_000);
+link.sub(1, { kind: 'workspace' });
 const ws = await workspace;
 if (!ws) throw new Error('no workspace from the host');
 
 const terms = ws.terms.filter((t) => (only.size ? only.has(t.addr) : t.session !== undefined));
 console.log(`${terms.length} sessions`);
 console.log(['addr', 'agent', 'first ms', 'turns ms', 'turns', 'earlier', 'bytes', 'whole ms', 'earlier then'].join('\t'));
-let n = 0;
+let n = 1;
 for (const term of terms) {
-	const reqId = `t${++n}`;
+	const sub = ++n;
 	const start = performance.now();
 	let first: number | null = null;
-	let sessionKey: string | null = null;
 	// The whole session: the first snapshot or patch that counts the earlier turns.
 	let whole: { at: number; earlier: number } | null = null;
+	const mine = (m: Got3) => m.header.sub === sub;
 	const counted = until((m) => {
-		if ((m.t !== 'session.snapshot' && m.t !== 'session.patch') || sessionKey === null || m.sessionKey !== sessionKey || typeof m.earlier !== 'number') return undefined;
-		return (whole = { at: performance.now() - start, earlier: m.earlier });
+		const earlier = (m.body as { earlier?: unknown } | undefined)?.earlier;
+		if (!mine(m) || (m.header.t !== 'sub.snap' && m.header.t !== 'sub.patch') || typeof earlier !== 'number') return undefined;
+		return (whole = { at: performance.now() - start, earlier });
 	}, WAIT_MS);
 	const withTurns = until((m) => {
-		if (m.t === 'error' && m.reqId === reqId) return { failed: m.message } as const;
-		if (m.t !== 'session.snapshot' || (m.reqId !== reqId && m.sessionKey !== sessionKey)) return undefined;
-		sessionKey = m.sessionKey;
+		if (!mine(m)) return undefined;
+		if (m.header.t === 'sub.end') return { failed: String((m.body as { message?: unknown } | undefined)?.message ?? m.header.code) } as const;
+		if (m.header.t !== 'sub.snap') return undefined;
+		const b = m.body as Snap;
 		first ??= performance.now() - start;
-		if (typeof m.earlier === 'number') whole ??= { at: performance.now() - start, earlier: m.earlier };
-		return m.turns.length ? ({ at: performance.now() - start, m } as const) : undefined;
+		if (typeof b.earlier === 'number') whole ??= { at: performance.now() - start, earlier: b.earlier };
+		return b.turns.length ? ({ at: performance.now() - start, m: b } as const) : undefined;
 	}, WAIT_MS);
-	link.send(clientMessage({ t: 'session.open', reqId, addr: term.addr }));
+	link.sub(sub, { kind: 'session', addr: term.addr });
 	const got = await withTurns;
 	const ms = (v: number | null) => (v === null ? '-' : v.toFixed(0));
 	if (got && 'failed' in got) console.log([term.addr, term.session ?? '', '-', '-', '-', '-', got.failed].join('\t'));
@@ -76,7 +80,7 @@ for (const term of terms) {
 		const settled = whole as { at: number; earlier: number } | null;
 		console.log([term.addr, term.session ?? '', ms(first), ms(got?.at ?? null), got?.m.turns.length ?? 0, got?.m.earlier ?? '-', got ? JSON.stringify(got.m).length : 0, got?.m.earlier === 'unknown' ? ms(settled?.at ?? null) : '=', settled?.earlier ?? '-'].join('\t'));
 	}
-	if (sessionKey) link.send(clientMessage({ t: 'session.close', sessionKey }));
+	link.unsub(sub);
 }
 link.close('bye');
 process.exit(0);

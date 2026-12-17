@@ -20,9 +20,8 @@ export function formatEndpoint(url: string, token: string): string {
 	return `${url}#${encodeURIComponent(token)}`;
 }
 
-/** First frame on a fresh connection, before any protocol message. */
+/** Who a connection says it is, beside its token (protocol 3's hello names the device). */
 export interface AuthFrame {
 	auth: string;
 	device?: { kind?: string; name?: string };
 }
-export type AuthReply = { ok: true; deviceId: string } | { ok: false; error: string };

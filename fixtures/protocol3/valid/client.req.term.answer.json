@@ -1,0 +1,15 @@
+{
+	"dir": "client",
+	"opens": "pages",
+	"header": {
+		"t": "req",
+		"rid": "c2"
+	},
+	"body": {
+		"t": "term.answer",
+		"addr": "t7",
+		"requestId": "b1:1:0",
+		"answer": "approve",
+		"once": true
+	}
+}

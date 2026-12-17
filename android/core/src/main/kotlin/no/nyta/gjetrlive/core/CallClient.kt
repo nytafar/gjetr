@@ -1,5 +1,5 @@
-// CallClient: the client side of wire protocol v1 (design 02, 4.8). Mirrors the TS reference
-// packages/client/src/callClient.ts; both are checked against fixtures/client-scenarios (the README
+// CallClient: the client side of calls and lines (design 02, 4.8), in v1's messages, which protocol 3
+// carries for the shell (design 11, section 8). Checked against fixtures/client-scenarios (the README
 // there lists the rules). All state lives on one confined dispatcher, so the fields below are only
 // touched from one coroutine at a time (the "one inbox" shape of Codync's ProviderEngine).
 package no.nyta.gjetrlive.core
