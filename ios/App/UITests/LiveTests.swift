@@ -53,6 +53,12 @@ final class LiveTests: XCTestCase {
         app.webViews.buttons["Send"].firstMatch.tap()
         sleep(12)
         shot("ui-04-answered")
+
+        // The terminal: the same agent's screen, and a keystroke reaches it (Ctrl-L redraws; harmless).
+        app.buttons["view.toggle"].tap()
+        sleep(4)
+        shot("ui-05-terminal")
+        app.buttons["view.toggle"].tap()
     }
 
     /**
