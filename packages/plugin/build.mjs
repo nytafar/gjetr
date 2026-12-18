@@ -11,7 +11,7 @@
 //
 //   node packages/plugin/build.mjs
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -79,36 +79,50 @@ export async function buildPlugin({ force = false } = {}) {
 	const esbuild = await import('esbuild').catch(() => {
 		throw new Error('esbuild is missing: run `npm install` in the repo root.');
 	});
-	rmSync(dist, { recursive: true, force: true });
-	await esbuild.build({
-		absWorkingDir: plugin,
-		entryPoints: readdirSync(entries).filter((f) => f.endsWith('.ts')).map((f) => join(entries, f)),
-		outdir: dist,
-		bundle: true,
-		splitting: true,
-		format: 'esm',
-		platform: 'node',
-		target: 'node24',
-		chunkNames: 'chunks/[name]-[hash]',
-		sourcemap: 'linked',
-		logLevel: 'warning',
-	});
-	// Declarations only: the errors tsc reports are in the plugin's own files (typed against Obsidian's DOM
-	// additions), which its repo checks. A missing entry declaration is what counts here.
+	// Built beside dist/ and put in its place only when the build is whole: a build that fails (no tsc, no node
+	// for it) leaves the dist/ that worked.
+	const out = `${dist}.tmp-${process.pid}`;
+	rmSync(out, { recursive: true, force: true });
 	try {
-		execFileSync(join(root, 'node_modules/.bin/tsc'), ['-p', join(here, 'tsconfig.types.json')], { stdio: 'ignore' });
-	} catch {
-		// Reported diagnostics; the declarations are emitted all the same.
+		await esbuild.build({
+			absWorkingDir: plugin,
+			entryPoints: readdirSync(entries).filter((f) => f.endsWith('.ts')).map((f) => join(entries, f)),
+			outdir: out,
+			bundle: true,
+			splitting: true,
+			format: 'esm',
+			platform: 'node',
+			target: 'node24',
+			chunkNames: 'chunks/[name]-[hash]',
+			sourcemap: 'linked',
+			logLevel: 'warning',
+		});
+		// Declarations only: the errors tsc reports are in the plugin's own files (typed against Obsidian's DOM
+		// additions), which its repo checks. A missing entry declaration is what counts here.
+		try {
+			execFileSync(join(root, 'node_modules/.bin/tsc'), ['-p', join(here, 'tsconfig.types.json'), '--outDir', join(out, 'types')], { stdio: 'ignore' });
+		} catch {
+			// Reported diagnostics; the declarations are emitted all the same.
+		}
+		for (const f of readdirSync(entries).filter((n) => n.endsWith('.ts'))) {
+			const d = join(out, 'types/packages', f.replace(/\.ts$/, '.d.ts'));
+			if (!existsSync(d)) throw new Error(`no declarations were emitted for ${f} (${d.replace(out, dist)})`);
+		}
+		// The declarations import each other without file extensions, which TypeScript follows under NodeNext
+		// only in a CommonJS scope. It concerns how they are read, not what they describe.
+		writeFileSync(join(out, 'types/package.json'), '{ "type": "commonjs" }\n');
+		const s = stamp();
+		if (s !== null) writeFileSync(join(out, '.stamp'), s);
+		rmSync(dist, { recursive: true, force: true });
+		try {
+			renameSync(out, dist);
+		} catch (e) {
+			// Another start put its build there first.
+			if (!pluginIsBuilt()) throw e;
+		}
+	} finally {
+		rmSync(out, { recursive: true, force: true });
 	}
-	for (const f of readdirSync(entries).filter((n) => n.endsWith('.ts'))) {
-		const d = join(dist, 'types/packages', f.replace(/\.ts$/, '.d.ts'));
-		if (!existsSync(d)) throw new Error(`no declarations were emitted for ${f} (${d})`);
-	}
-	// The declarations import each other without file extensions, which TypeScript follows under NodeNext
-	// only in a CommonJS scope. It concerns how they are read, not what they describe.
-	writeFileSync(join(dist, 'types/package.json'), '{ "type": "commonjs" }\n');
-	const s = stamp();
-	if (s !== null) writeFileSync(stampFile, s);
 	return true;
 }
 
