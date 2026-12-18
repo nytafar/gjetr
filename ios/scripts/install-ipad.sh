@@ -44,7 +44,8 @@ if [[ -z "$DEVICE" ]]; then
 import json, sys
 d = json.load(open(sys.argv[1]))["result"]["devices"]
 ok = [x for x in d if x.get("connectionProperties", {}).get("pairingState") == "paired"
-      and x.get("hardwareProperties", {}).get("platform") == "iOS"]
+      and x.get("hardwareProperties", {}).get("platform") == "iOS"
+      and x.get("hardwareProperties", {}).get("reality") == "physical"]
 print(ok[0]["hardwareProperties"]["udid"] if len(ok) == 1 else "")' "$JSON")
   rm -f "$JSON"
   if [[ -z "$DEVICE" ]]; then
