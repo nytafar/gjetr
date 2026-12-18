@@ -14,6 +14,8 @@ import { connect, loadConfig, sandbox, sleep, startHost, stopHost, until, waitRe
 const { values: a } = parseArgs({ options: { config: { type: 'string' }, out: { type: 'string' } } });
 const cfg = loadConfig(a.config!);
 mkdirSync(a.out!, { recursive: true });
+/** A version as the mode reports it; one that matches the mode's expected version reads the same for every mode. */
+const ver = (m: Mode, v: unknown) => (m.version !== undefined && v === m.version ? '<expected>' : v);
 const hash = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 12);
 
 async function step<T>(res: Record<string, unknown>, name: string, fn: () => Promise<T>): Promise<T | undefined> {
@@ -35,7 +37,7 @@ async function script(m: Mode, sb: Sandbox, link: Client3): Promise<Record<strin
 	const r: Record<string, unknown> = {};
 	const inbox: Got3[] = [];
 	link.on((g) => inbox.push(g));
-	r.welcome = { host: link.welcome.host, lines: link.welcome.snapshot.lines.map((l) => l.id) };
+	r.welcome = { host: { ...link.welcome.host, version: ver(m, link.welcome.host.version) }, lines: link.welcome.snapshot.lines.map((l) => l.id) };
 
 	const ws = (await step(r, 'workspace', async () => {
 		const p = until(link, (g) => (g.header.t === 'sub.snap' && g.header.sub === 1 ? (g.body as { terms: Array<{ addr: string; agent?: string; session?: string }>; spaces: unknown[]; machines: unknown[] }) : undefined), 5000);
@@ -125,7 +127,7 @@ async function script(m: Mode, sb: Sandbox, link: Client3): Promise<Record<strin
 		const devices = cli(m, sb, ['devices', 'ls']).trim().split('\n').map((l) => l.split('\t').slice(1, 3).join(':'));
 		const status = JSON.parse(cli(m, sb, ['status', '--json'])) as Record<string, unknown>;
 		const pending = cli(m, sb, ['pending', '--json']).length > 2;
-		return { version, paired: `${paired.device.name}:${paired.device.kind}`, portMatches: port === String(m.port), viaPair, devices, statusKeys: Object.keys(status).sort(), pending };
+		return { version: ver(m, version), paired: `${paired.device.name}:${paired.device.kind}`, portMatches: port === String(m.port), viaPair, devices, statusKeys: Object.keys(status).sort(), pending };
 	});
 	return r;
 }
