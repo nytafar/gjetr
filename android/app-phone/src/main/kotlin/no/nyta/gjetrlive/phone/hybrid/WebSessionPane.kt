@@ -38,6 +38,8 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.awaitCancellation
 import no.nyta.gjetrlive.core.CallClient
+import no.nyta.gjetrlive.core.HostImage
+import no.nyta.gjetrlive.core.HostImages
 import no.nyta.gjetrlive.core.ClientState
 import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.phone.R
@@ -89,6 +91,10 @@ fun WebSessionPane(
     val current by rememberUpdatedState(state)
     val info by rememberUpdatedState(no.nyta.gjetrlive.phone.rememberTermInfo(addr))
     val openTerminal by rememberUpdatedState(onOpenTerminal)
+    // The session's images (ADR-0018), kept across a new page (theme, fonts) for as long as the client lasts.
+    val images = remember(client) {
+        HostImages({ ref -> client.readImage(ref.sessionKey, ref.record, ref.index).let { HostImage.of(it.mediaType, it.data) } })
+    }
     val link = remember(client, addr) { ReplyLink() }
     var markdown by remember(client, addr) { mutableStateOf<PageMessage.Markdown?>(null) }
     val bridge = remember(client, addr) {
@@ -116,7 +122,7 @@ fun WebSessionPane(
     // another agent is a new page.
     key(HybridPages.themeQuery(theme), sheet, addr) { AndroidView(
         factory = { context ->
-            hybridWebView(context, HybridPages.session(theme, addr), theme.palette.surface, null, "session", sheet = sheet) {
+            hybridWebView(context, HybridPages.session(theme, addr), theme.palette.surface, null, "session", sheet = sheet, images = images) {
                 WebViewCompat.addWebMessageListener(this, BRIDGE_NAME, BRIDGE_ORIGINS) { _, message, _, isMainFrame, proxy ->
                     if (!isMainFrame) return@addWebMessageListener
                     link.proxy = proxy
