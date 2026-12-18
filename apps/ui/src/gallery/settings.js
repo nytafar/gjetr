@@ -312,7 +312,7 @@ function usageTier() {
 	const preview =
 		'<div class="gj-set-usage-preview">' +
 		usageDockFrom(p, { usage, link: wire }) +
-		`<footer class="gj-panel-foot"><button class="gj-cta" data-new-agent>${icon('plus', 's')}New agent</button>${usageButton(p.usageDock === 'off', usage)}` +
+		`<footer class="gj-panel-foot"><button class="gj-cta" data-new-agent aria-label="New agent">${icon('plus', 's')}<span>New agent</span></button>${usageButton(p.usageDock === 'off', usage)}` +
 		`<span class="gj-iconbtn">${icon('bell')}</span><span class="gj-iconbtn">${icon('settings')}</span></footer></div>`;
 	const groups = USAGE_GROUPS.map(([g, title, foot]) =>
 		section(

@@ -465,7 +465,7 @@ export function workspacePage(stage) {
 			// The foot: the one thing you come here to start, then the two things you set. The bell is a switch
 			// for every notification at once; what is sent when it is on lives in Settings.
 			usageFoot('workspace', live) +
-			`<footer class="gj-panel-foot"><button class="gj-cta" data-new-agent>${icon('plus', 's')}New agent</button>` +
+			`<footer class="gj-panel-foot"><button class="gj-cta" data-new-agent aria-label="New agent">${icon('plus', 's')}<span>New agent</span></button>` +
 			usageButton(usageChoice(pick, 'usageDock') === 'off', usageOf(live).usage) +
 			`<button class="gj-iconbtn gj-bell" data-notify role="switch" aria-checked="${String(on)}" aria-label="Notifications">${icon(on ? 'bell' : 'bell-off')}</button>` +
 			`<a class="gj-iconbtn" href="settings.html" data-go="settings" aria-label="Settings">${icon('settings')}</a></footer>` +

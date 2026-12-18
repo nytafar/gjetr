@@ -15,39 +15,54 @@ import UIKit
 
 @MainActor
 enum Ghostty {
-    static let controller = TerminalController(configuration: configuration(nil))
+    static let controller = TerminalController(configuration: TerminalConfiguration(startingFrom: .default) { b in
+        b.withFontSize(13)
+        b.withCursorStyleBlink(false)
+    })
     private static var applied: TerminalPalette?
 
-    /** The settings, with the theme's colours when there are some (else Ghostty's own). */
-    static func configuration(_ p: TerminalPalette?) -> TerminalConfiguration {
-        TerminalConfiguration(startingFrom: .default) { b in
-            b.withFontSize(13)
-            b.withCursorStyleBlink(false)
-            if let p {
-                b.withBackground(p.background)
-                b.withForeground(p.foreground)
-                b.withCursorColor(p.cursor)
-                b.withSelectionBackground(p.selection)
-                for (i, c) in p.ansi.enumerated() { b.withPalette(i, color: c) }
-            }
+    /** The theme's colours, as the library's theme: it writes its theme after the configuration, so colours set
+     *  there would lose to its own. The same in both schemes; the app says which palette is shown. */
+    static func theme(_ p: TerminalPalette?) -> TerminalTheme {
+        guard let p else { return .default }
+        let c = TerminalConfiguration { b in
+            b.withBackground(p.background)
+            b.withForeground(p.foreground)
+            b.withCursorColor(p.cursor)
+            b.withSelectionBackground(p.selection)
+            for (i, c) in p.ansi.enumerated() { b.withPalette(i, color: c) }
         }
+        return TerminalTheme(light: c, dark: c)
     }
 
     static func apply(_ p: TerminalPalette?) {
         guard p != applied else { return }
         applied = p
-        controller.setTerminalConfiguration(configuration(p))
+        controller.setTheme(theme(p))
     }
+}
+
+/** The terminal with its key bar where the app wants it: over the keyboard (the library's way), or handed to the
+ *  app while the keyboard is split, to sit between its halves. */
+final class KeyedTerminalView: UITerminalView {
+    var barBelow = false
+    override var inputAccessoryView: UIView? { barBelow ? nil : super.inputAccessoryView }
+    /** The library's own bar (its sticky Control, Option and Command live in it). */
+    var bar: UIView? { super.inputAccessoryView }
 }
 
 final class TerminalHost: UIView, TermSink, TerminalSurfaceResizeDelegate {
     let addr: String
     private weak var client: HostClient?
-    private let view = UITerminalView(frame: .zero)
+    private let view = KeyedTerminalView(frame: .zero)
     private var session: InMemoryTerminalSession!
     private var stream: TermStreams.TermStream?
     private var grid: (cols: Int, rows: Int)?
     private let label = UILabel()
+    private var bottom: NSLayoutConstraint!
+    /** Where the key bar sits while the keyboard is split. */
+    private let slot = UIView()
+    private var gap: KeyboardSplit.Gap?
     // Credit held while the emulator is behind.
     private let creditLock = NSLock()
     private var backlogged = false
@@ -81,11 +96,15 @@ final class TerminalHost: UIView, TermSink, TerminalSurfaceResizeDelegate {
         label.translatesAutoresizingMaskIntoConstraints = false
         label.accessibilityIdentifier = "terminal.state"
         addSubview(label)
+        slot.isHidden = true
+        slot.accessibilityIdentifier = "terminal.splitbar"
+        addSubview(slot)
+        bottom = view.bottomAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor)
         NSLayoutConstraint.activate([
             view.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
             view.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
             view.topAnchor.constraint(equalTo: topAnchor),
-            view.bottomAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor),
+            bottom,
             label.centerXAnchor.constraint(equalTo: centerXAnchor),
             label.bottomAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor, constant: -8),
         ])
@@ -105,6 +124,50 @@ final class TerminalHost: UIView, TermSink, TerminalSurfaceResizeDelegate {
     func focus() {
         _ = view.becomeFirstResponder()
     }
+
+    // ---------- the split keyboard ----------
+
+    /** The keyboard split (its gap in this view), or not: the key bar moves between its halves, on the lowest
+     *  row's line, and back over the keyboard. */
+    func split(_ g: KeyboardSplit.Gap?) {
+        guard g != gap else { return }
+        let moved = (g == nil) != (gap == nil)
+        gap = g
+        if moved {
+            if g == nil { view.bar?.removeFromSuperview() }
+            view.barBelow = g != nil
+            view.reloadInputViews()
+            if g != nil, let bar = view.bar {
+                bar.translatesAutoresizingMaskIntoConstraints = true
+                slot.addSubview(bar)
+            }
+            slot.isHidden = g == nil
+        }
+        setNeedsLayout()
+        layoutIfNeeded()
+    }
+
+    override func layoutSubviews() {
+        if let gap, let bar = view.bar {
+            let h = bar.intrinsicContentSize.height
+            // The keys' middle on the lowest row's: the glass bar is 52 pt, at the top of its view.
+            let top = bounds.height - CGFloat(gap.foot) - Self.keys / 2
+            slot.frame = CGRect(x: CGFloat(gap.left), y: top, width: bounds.width - CGFloat(gap.left + gap.right), height: h)
+            bar.frame = slot.bounds
+            // Down to the bar where the panels end at the halves; where the halves cover the terminal's sides,
+            // it ends at the keyboard's top, so no text is under the keys.
+            let covered = max(gap.left, gap.right) > Self.slack
+            bottom.constant = covered ? -CGFloat(gap.height) : top - 4 - bounds.height
+        } else {
+            bottom.constant = 0
+        }
+        super.layoutSubviews()
+    }
+
+    /** The library's bar height (TerminalInputAccessoryView.barHeight). */
+    private static let keys: CGFloat = 52
+    /** How far a half may reach in over the terminal's side before its text would be covered. */
+    private static let slack = 4
 
     /** The emulator's grid: the first real one opens the stream; later ones go as RESIZE. */
     private func resized(_ cols: Int, _ rows: Int) {
@@ -200,13 +263,20 @@ struct TerminalPane: UIViewRepresentable {
 
     func makeUIView(context: Context) -> TerminalHost {
         model.themeTerminal()
-        let bg = model.termPalette.flatMap { UIColor(hex: $0.background) } ?? model.background
-        let h = TerminalHost(addr: addr, client: model.client, background: bg)
+        let h = TerminalHost(addr: addr, client: model.client, background: background)
+        model.split.terminal = h
         DispatchQueue.main.async { h.focus() }
+        // A keyboard already split (from the session view) sends no new frame.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak split = model.split] in split?.update() }
         return h
     }
 
-    func updateUIView(_ uiView: TerminalHost, context: Context) {}
+    func updateUIView(_ uiView: TerminalHost, context: Context) {
+        uiView.backgroundColor = background
+    }
+
+    /** The terminal's own background, around it and behind the split keyboard's key bar. */
+    private var background: UIColor { model.termPalette.flatMap { UIColor(hex: $0.background) } ?? model.background }
 
     static func dismantleUIView(_ uiView: TerminalHost, coordinator: ()) {
         uiView.close()

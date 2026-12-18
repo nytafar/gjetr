@@ -33,7 +33,7 @@ function prefChoice(id, label, only) {
 /** A side panel's foot drawn alone: a stand-in for the list, the dock, then New agent, the gauge, the bell and Settings. */
 const panel = (dock) =>
 	`<div class="gj-ulab-panel"><div class="gj-use-fake-list"></div>${dock}` +
-	`<footer class="gj-panel-foot"><button class="gj-cta" data-new-agent>${icon('plus', 's')}New agent</button>${usageButton(false, usageView())}` +
+	`<footer class="gj-panel-foot"><button class="gj-cta" data-new-agent aria-label="New agent">${icon('plus', 's')}<span>New agent</span></button>${usageButton(false, usageView())}` +
 	`<button class="gj-iconbtn gj-bell" role="switch" aria-checked="true" aria-label="Notifications">${icon('bell')}</button>` +
 	`<a class="gj-iconbtn" href="settings.html" aria-label="Settings">${icon('settings')}</a></footer></div>`;
 

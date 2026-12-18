@@ -741,6 +741,25 @@ html:has(.gj-page) {
 	justify-content: center;
 }
 
+/* New agent at a panel's foot: the plus alone where the words have no room. The plus is as tall as the button,
+   so words that do not fit beside it wrap to a line under the button's edge, where they are cut off. */
+.gj-panel-foot > .gj-cta {
+	align-content: flex-start;
+	flex-wrap: wrap;
+	min-width: var(--gj-touch);
+	overflow: hidden;
+	padding: 0 var(--gj-space-3);
+	row-gap: 0;
+}
+
+.gj-panel-foot > .gj-cta > svg {
+	height: 100%;
+}
+
+.gj-panel-foot > .gj-cta > span {
+	white-space: nowrap;
+}
+
 /* A panel lays itself out by its own width, docked or overlaid (#10). */
 .gj-panel {
 	container: gj-panel / inline-size;

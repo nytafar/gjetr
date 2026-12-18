@@ -1,7 +1,8 @@
 // The split keyboard on an iPad (its two halves at the screen's sides): iOS reports it as a full-width keyboard,
 // as a docked one, but the keyboard layout guide stays down (it follows only a docked keyboard). The session page
 // then gets the gap between the halves, and its prompt box fits into it at the keyboard's height (ui.css,
-// `:root[data-kb='split']`): the box stays at the bottom and the halves type around it.
+// `:root[data-kb='split']`): the box stays at the bottom and the halves type around it. The terminal gets the same
+// gap, and puts its key bar there on the same line (TerminalPane.swift).
 import UIKit
 
 @MainActor
@@ -29,6 +30,8 @@ final class KeyboardSplit {
     /** The page to tell: the session in the middle, if there is one. */
     var page: () -> PageHost? = { nil }
     private var told: (PageHost, Gap?)?
+    /** The terminal on screen, when the middle shows one. */
+    weak var terminal: TerminalHost?
 
     init() {
         guard UIDevice.current.userInterfaceIdiom == .pad else { return }
@@ -46,8 +49,15 @@ final class KeyboardSplit {
     }
 
     func update() {
+        if let terminal, terminal.window != nil {
+            let gap = Self.forced ?? measure(terminal, guide: terminal)
+            #if DEBUG
+            KeyboardLog.write("split terminal kb=\(NSCoder.string(for: frame)) guide=\(NSCoder.string(for: terminal.keyboardLayoutGuide.layoutFrame)) page=\(NSCoder.string(for: terminal.convert(terminal.bounds, to: nil))) gap=\(String(describing: gap))")
+            #endif
+            terminal.split(gap)
+        }
         guard let page = page() else { return }
-        let gap = Self.forced ?? measure(page.webView)
+        let gap = Self.forced ?? page.webView.superview.flatMap { measure(page.webView, guide: $0) }
         #if DEBUG
         let box = page.webView.superview
         KeyboardLog.write("split kb=\(NSCoder.string(for: frame)) guide=\(box.map { NSCoder.string(for: $0.keyboardLayoutGuide.layoutFrame) } ?? "-") page=\(NSCoder.string(for: page.webView.convert(page.webView.bounds, to: nil))) gap=\(String(describing: gap))")
@@ -82,8 +92,9 @@ final class KeyboardSplit {
     /** A page loaded again starts without the gap. */
     func forget() { told = nil }
 
-    private func measure(_ web: WKWebViewLike) -> Gap? {
-        guard let window = web.window, let box = web.superview else { return nil }
+    /** The gap in [view], with the keyboard guide of [box] (the view itself, or the one it sits in). */
+    private func measure(_ view: UIView, guide box: UIView) -> Gap? {
+        guard let window = view.window else { return nil }
         let screen = window.bounds
         let kb = frame
         // Up and full width: a docked or a split keyboard (a floating one is narrower). A split one can be dragged
@@ -92,7 +103,7 @@ final class KeyboardSplit {
         // The guide raised: docked, and the page already ends above it.
         let guide = box.keyboardLayoutGuide.layoutFrame
         if guide.height > box.safeAreaInsets.bottom + 1 { return nil }
-        let page = web.convert(web.bounds, to: nil)
+        let page = view.convert(view.bounds, to: nil)
         let gapFrom = Self.leftHalf, gapTo = screen.width - Self.rightHalf
         let left = max(0, gapFrom - page.minX), right = max(0, page.maxX - gapTo)
         if left + right >= page.width - 120 { return nil }
@@ -112,5 +123,3 @@ final class KeyboardSplit {
     static let forced: Gap? = nil
     #endif
 }
-
-typealias WKWebViewLike = UIView
