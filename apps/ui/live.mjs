@@ -49,6 +49,10 @@ const HOSTILE = [
 /** The protocol 3 request a posted message carries, if it is one. */
 const req = (m) => (m.t === 'req' ? m.body : null);
 
+/** What the shell serves at `/gjetr-image/<sessionKey>/<record>/<index>` in the images case: the README's phone pictures. */
+const IMAGE_FILES = { 'u-1': 'native-view.webp', 'r-a': 'agents.webp', 'r-b': 'appearance.webp', 'r-c': 'appearance-landscape.webp' };
+const imageEntry = (record, mediaType = 'image/webp') => ({ key: `i-${record}`, kind: 'image', id: `${record}#0`, record, index: 0, mediaType });
+
 const CASES = [
 	{
 		name: 'claude-working',
@@ -272,7 +276,73 @@ const CASES = [
 			await t.shot('12-live-fonts-in-address');
 		},
 	},
+	{
+		// The images Claude looked at (ADR-0018): a row of thumbnails from the URLs the shell serves, and the viewer.
+		name: 'claude-images',
+		attention: 'done',
+		images: true,
+		make() {
+			const f = p3snap();
+			const first = f.snap.turns[0];
+			const shot = (key, id) => ({ key, kind: 'tool', id, name: 'mcp__playwright__browser_take_screenshot', input: {}, result: 'Took a screenshot', status: 'done', notification: null, report: null });
+			const turn = {
+				...first,
+				id: 'u-3',
+				n: first.n + 2,
+				prompt: 'Take screenshots of the agents list and the appearance settings',
+				entries: [shot('c-a', 'toolu_a'), shot('c-b', 'toolu_b'), shot('c-c', 'toolu_c'), imageEntry('r-a'), imageEntry('r-b'), imageEntry('r-c'), text('x-3', 'Both pages draw as designed.'), imageEntry('r-gone')],
+			};
+			return { ...f, snap: { ...f.snap, turns: [...f.snap.turns, turn] } };
+		},
+		async run(t) {
+			await t.until('the row of three', '[...document.querySelectorAll(".herdr-native-images")].some((row) => row.querySelectorAll(".herdr-native-image-thumb").length === 3)', 6000);
+			const srcs = await t.eval('[...document.querySelectorAll(".herdr-native-image-thumb")].map((img) => img.getAttribute("src"))');
+			const want = `/gjetr-image/${encodeURIComponent(p3snap().snap.sessionKey)}/r-a/0`;
+			if (!srcs.includes(want)) throw new Error(`thumbnail URLs: ${JSON.stringify(srcs)}`);
+			await t.until('the missing image is its label again', '[...document.querySelectorAll(".herdr-native-image")].some((b) => b.textContent === "Image (WEBP)")', 6000);
+			await t.eval('[...document.querySelectorAll(".herdr-native-images")].at(-2).scrollIntoView({ block: "center" })');
+			await t.shot('14-live-images-row');
+			// The second of the row: the viewer opens on it, the shell is told, and a swipe's worth goes to the third.
+			await t.eval('[...document.querySelectorAll(".herdr-native-images")].at(-2).querySelectorAll(".herdr-native-image")[1].click()');
+			await t.until('the viewer', '!!document.querySelector(".pswp--open")');
+			await t.posted('the overlay, for Back', (m) => m.t === 'overlay' && m.open === true);
+			const counter = await t.eval('document.querySelector(".pswp__counter")?.textContent');
+			// The session's images: the prompt's in the first turn, then the row; the one gone is not served but counted.
+			if (counter !== '3 of 5') throw new Error(`counter: ${counter}`);
+			await sleep(600);
+			await t.shot('14-live-images-viewer');
+			await t.eval('document.querySelector(".pswp__button--arrow--next").click()');
+			await t.until('the next image', 'document.querySelector(".pswp__counter")?.textContent === "4 of 5"');
+			await sleep(600);
+			await t.shot('14-live-images-next');
+			// Back from the app closes it.
+			await t.eval('window.__fake.send({ v: 1, t: "back" })');
+			await t.until('the viewer closes', '!document.querySelector(".pswp")', 4000);
+			await t.posted('the overlay closed', (m) => m.t === 'overlay' && m.open === false);
+		},
+	},
 ];
+
+/** Serves `/gjetr-image/…` as the shell does: the case's files, 404 for the rest. */
+async function serveImages(browser, on) {
+	if (!on) {
+		browser.on('Fetch.requestPaused', null);
+		await browser.page('Fetch.disable');
+		return;
+	}
+	browser.on('Fetch.requestPaused', ({ requestId, request }) => {
+		const record = decodeURIComponent(new URL(request.url).pathname.split('/')[3] ?? '');
+		const file = IMAGE_FILES[record];
+		const body = file ? readFileSync(join(here, '../../images', file)).toString('base64') : '';
+		void browser.page('Fetch.fulfillRequest', {
+			requestId,
+			responseCode: file ? 200 : 404,
+			responseHeaders: [{ name: 'Content-Type', value: file ? 'image/webp' : 'text/plain' }, { name: 'Cache-Control', value: 'max-age=86400' }],
+			body,
+		});
+	});
+	await browser.page('Fetch.enable', { patterns: [{ urlPattern: '*/gjetr-image/*' }] });
+}
 
 await mkdir(shots, { recursive: true });
 if (!existsSync(join(here, 'dist/native.html'))) {
@@ -284,6 +354,7 @@ let failed = 0;
 try {
 	for (const c of CASES.filter((x) => x.name.startsWith(only))) {
 		const fixture = { ...c.make(), attention: c.attention };
+		await serveImages(browser, c.images);
 		const { identifier } = await browser.page('Page.addScriptToEvaluateOnNewDocument', { source: fake.replace('})(__FIXTURE__);', () => `})(${JSON.stringify(fixture)});`) });
 		await browser.page('Page.navigate', { url: `file://${join(here, 'dist/native.html')}?embed=1&live=1&${c.query ?? 'theme=natt'}&addr=${fixture.snap.addr}` });
 		const t = {

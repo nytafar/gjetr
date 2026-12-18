@@ -6,6 +6,7 @@ package no.nyta.gjetrlive.phone.hybrid
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -25,6 +26,8 @@ sealed interface PageMessage {
     data object Resync : PageMessage
     data object Terminal : PageMessage
     data class Markdown(val sessionKey: String, val reference: String) : PageMessage
+    /** Something over the session the system's Back should close first (the image viewer, ADR-0018), or none. */
+    data class Overlay(val open: Boolean) : PageMessage
     sealed interface Request : PageMessage { val id: String }
     data class Prompt(override val id: String, val promptId: String, val text: String, val whenTo: PromptWhen) : Request
     data class Answer(override val id: String, val requestId: String, val answer: WaitingAnswer) : Request
@@ -50,6 +53,7 @@ object BridgeCodec {
                 "resync" -> PageMessage.Resync
                 "terminal" -> PageMessage.Terminal
                 "markdown" -> PageMessage.Markdown(o.req("sessionKey"), o.req("reference").also { require(it.length in 1..4096) })
+                "overlay" -> PageMessage.Overlay((o["open"] as? JsonPrimitive)?.booleanOrNull ?: return null)
                 "prompt" -> PageMessage.Prompt(
                     o.req("id"), o.req("promptId"), o.req("text"),
                     when (o.str("when")) { "now" -> PromptWhen.NOW; "steer" -> PromptWhen.STEER; "queue" -> PromptWhen.QUEUE; else -> return null },
@@ -81,6 +85,9 @@ object BridgeCodec {
     }
 
     fun markdownClosed(): String = message("markdown.closed") {}
+
+    /** The system's Back, for the page's overlay to close (sent only while one is open). */
+    fun back(): String = message("back") {}
 
     fun error(id: String, code: String, message: String): String = message("reply") {
         put("id", id)

@@ -5,6 +5,7 @@
 // go 30 s after; the terminal counts as looked at while the app is in front (spec 05, 6.1).
 package no.nyta.gjetrlive.phone.hybrid
 
+import androidx.activity.compose.BackHandler
 import android.annotation.SuppressLint
 import kotlin.math.roundToInt
 import no.nyta.gjetrlive.phone.graph
@@ -97,6 +98,8 @@ fun WebSessionPane(
     }
     val link = remember(client, addr) { ReplyLink() }
     var markdown by remember(client, addr) { mutableStateOf<PageMessage.Markdown?>(null) }
+    // The page's image viewer is open: Back closes it, not the session.
+    var overlay by remember(client, addr) { mutableStateOf(false) }
     val bridge = remember(client, addr) {
         SessionBridge3(
             scope = scope,
@@ -110,10 +113,12 @@ fun WebSessionPane(
             onTerminal = { openTerminal() },
             post = { link.post(it) },
             onMarkdown = { markdown = it },
+            onOverlay = { overlay = it },
             finished = alerter.finished,
             outlive = graphScope,
         )
     }
+    BackHandler(enabled = overlay) { link.post(BridgeCodec.back()) }
     DisposableEffect(bridge) {
         bridge.start()
         onDispose { bridge.stop() }
