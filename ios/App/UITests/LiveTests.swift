@@ -88,6 +88,54 @@ final class LiveTests: XCTestCase {
         shot("keys-02-sent")
     }
 
+    /** A session's images (ADR-0018): a thumbnail opens the viewer, a swipe goes to the next image and back, two
+     *  fingers zoom, and Close leaves the session as it was. GJETR_IMAGES is the address of an agent whose last
+     *  turn has two images or more. */
+    func testImagesOpenSwipeAndZoom() throws {
+        guard let addr = env["GJETR_IMAGES"] else { throw XCTSkip("GJETR_IMAGES not set") }
+        app.terminate()
+        // No docked panels: a pinch starts at the page's edges, where a finger would take a panel's divider.
+        app.launchArguments += ["-GjetrOpen", "term:" + addr, "-frame.dockAgents", "NO", "-frame.dockWorkspace", "NO"]
+        app.launch()
+        let thumbs = app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show image'"))
+        XCTAssertTrue(thumbs.firstMatch.waitForExistence(timeout: 30), "the thumbnails")
+        sleep(3) // the images themselves
+        shot("images-01-thumbnails")
+        let thumb = try XCTUnwrap(thumbs.allElementsBoundByIndex.dropLast().last, "two images") // the last but one: clear of the top bar
+        thumb.tap()
+        let counter = app.webViews.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9]+ of [0-9]+'")).firstMatch
+        XCTAssertTrue(counter.waitForExistence(timeout: 10), "the viewer")
+        sleep(1)
+        shot("images-02-viewer")
+        let first = counter.label
+        let pictures = app.webViews.images.matching(NSPredicate(format: "label BEGINSWITH 'Image'"))
+        func widest() -> CGFloat { pictures.allElementsBoundByIndex.map(\.frame.width).max() ?? 0 }
+        let page = app.webViews["page.session:" + addr].firstMatch
+        page.swipeLeft()
+        sleep(1)
+        shot("images-03-next")
+        let next = counter.label
+        XCTAssertNotEqual(next, first, "a swipe goes to the next image")
+        page.swipeRight()
+        sleep(1)
+        XCTAssertEqual(counter.label, first, "and back")
+        let fit = widest()
+        page.pinch(withScale: 3, velocity: 2)
+        sleep(1)
+        let zoomed = widest()
+        XCTAssertGreaterThan(zoomed, fit * 1.5, "two fingers apart zoom in")
+        shot("images-04-zoomed")
+        XCTAssertEqual(counter.label, first, "zooming stays on the image")
+        page.pinch(withScale: 0.3, velocity: -2)
+        sleep(1)
+        shot("images-05-out")
+        if counter.exists { XCTAssertLessThan(widest(), zoomed * 0.8, "two fingers together zoom out") }
+        // Pinching well under the fit closes the viewer by itself.
+        if counter.exists { app.webViews.buttons["Close"].firstMatch.tap() }
+        XCTAssertTrue(counter.waitForNonExistence(timeout: 5), "closed")
+        shot("images-06-closed")
+    }
+
     func testADoneAgentShowsABannerWhileOpen() throws {
         guard let addr = env["GJETR_ALERT_AGENT"] else { throw XCTSkip("GJETR_ALERT_AGENT not set") }
         app.terminate()
