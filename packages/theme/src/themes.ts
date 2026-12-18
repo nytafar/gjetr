@@ -207,6 +207,24 @@ const zenbones: ThemeSource = {
 	},
 };
 
+const forestbones: ThemeSource = {
+	id: 'forestbones',
+	name: 'Forestbones',
+	credit: 'Forestbones by Michael Chris Lopez (zenbones-theme/zenbones.nvim), MIT',
+	dark: {
+		seeds: { ground: '#252e2c', ink: '#e7dcc4', accent: '#e4d7bb', tint: '#a3a992', red: '#f18788', amber: '#dbbc7f', green: '#a7c080', blue: '#86b8cb', magenta: '#d699b6', cyan: '#83c092' },
+		mix: { muted: 72, faint: 57 },
+		roles: { 'term-bg': '#2c343a', 'term-fg': '#e7dcc4', 'term-cursor': '#ebe2cf', 'term-selection': '#615b51' },
+		ansi: ['#2c343a', '#e67c7f', '#a9c181', '#ddbd7f', '#7fbcb4', '#d69ab7', '#83c193', '#e7dcc4', '#45525c', '#ed9294', '#b0ce7b', '#edc77a', '#7ac9c0', '#e5a7c4', '#7dd093', '#b2a790'],
+	},
+	light: {
+		seeds: { ground: '#f5f3e8', ink: '#3a4a49', accent: '#344f49', tint: '#8c9c85', red: '#b84040', amber: '#92591a', green: '#50742c', blue: '#326c8b', magenta: '#b35280', cyan: '#287963' },
+		mix: { muted: 79, faint: 63 },
+		roles: { 'term-bg': '#faf3e1', 'term-fg': '#4f5b62', 'term-cursor': '#4f5b62', 'term-selection': '#d3dfe6' },
+		ansi: ['#faf3e1', '#f85550', '#8da200', '#dea000', '#3a94c4', '#df69ba', '#36a87e', '#4f5b62', '#dbc988', '#e6271c', '#758700', '#b98500', '#297ca6', '#ca43a3', '#258c67', '#6e7f88'],
+	},
+};
+
 /** The themes in the repo, the default first. */
 export const THEMES: readonly ThemeSource[] = [
 	standard, melange, miasma, claude,
@@ -219,6 +237,7 @@ export const THEMES: readonly ThemeSource[] = [
 	zenburn,
 	mellow,
 	zenbones,
+	forestbones,
 ];
 export const DEFAULT_THEME = 'default';
 /** The id of the theme that follows the host (Omarchy). Its seeds arrive at runtime. */
