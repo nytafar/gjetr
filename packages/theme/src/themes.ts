@@ -167,6 +167,18 @@ const kanagawaLotus: ThemeSource = {
 	},
 };
 
+const zenburn: ThemeSource = {
+	id: 'zenburn',
+	name: 'Zenburn',
+	credit: 'Zenburn by Jani Nurminen (jnurmine/Zenburn), GNU GPL (version unspecified)',
+	dark: {
+		seeds: { ground: '#3f3f3f', ink: '#e4e4d4', accent: '#d0bfab', tint: '#a8a59b', red: '#e3a1a1', amber: '#f0dfaf', green: '#9fcea9', blue: '#94bff3', magenta: '#dc8cc3', cyan: '#8cd0d3' },
+		mix: { raised: 3, high: 6, muted: 77, faint: 63 },
+		roles: { 'term-bg': '#3f3f3f', 'term-fg': '#dcdccc', 'term-cursor': '#73635a', 'term-selection': '#21322f' },
+		ansi: ['#4d4d4d', '#7d5d5d', '#60b48a', '#f0dfaf', '#5d6d7d', '#dc8cc3', '#8cd0d3', '#dcdccc', '#709080', '#dca3a3', '#c3bf9f', '#e0cf9f', '#94bff3', '#ec93d3', '#93e0e3', '#ffffff'],
+	},
+};
+
 /** The themes in the repo, the default first. */
 export const THEMES: readonly ThemeSource[] = [
 	standard, melange, miasma, claude,
@@ -176,6 +188,7 @@ export const THEMES: readonly ThemeSource[] = [
 	kanagawaDragon,
 	kanagawaWave,
 	kanagawaLotus,
+	zenburn,
 ];
 export const DEFAULT_THEME = 'default';
 /** The id of the theme that follows the host (Omarchy). Its seeds arrive at runtime. */

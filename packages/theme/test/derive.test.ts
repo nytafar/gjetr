@@ -23,6 +23,7 @@ describe('the themes in the repo', () => {
 			'kanagawa-dragon dark', 'kanagawa-dragon dark oled',
 			'kanagawa-wave dark', 'kanagawa-wave dark oled',
 			'kanagawa-lotus light',
+			'zenburn dark', 'zenburn dark oled',
 		]);
 	});
 
