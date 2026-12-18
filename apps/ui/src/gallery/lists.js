@@ -10,7 +10,7 @@
 // it lays itself out by its own width (container queries in ui.css), so it is the same docked, overlaid, in
 // the app's WebView or in Obsidian.
 import { AGENTS, COS, MACHINES, SHELLS, SPACES } from './fixture.js';
-import { icon, AGENT_KINDS } from './icons.js';
+import { icon } from './icons.js';
 import { applyTheme, counts, esc, galleryBar, pick, row, setPick, useLive, voiceStrip } from './lib.js';
 import { NO_SPACE, PRESETS, groupsOf, machineNote, orderRows, presetFor } from '../shell/model.ts';
 import { startLive } from '../shell/live.ts';
@@ -362,13 +362,12 @@ export function workspacePage(stage) {
 	let live = null;
 	let redraw = null;
 	const data = () => (live ? live.data : fixtureData());
-	const kindLabel = (x) => AGENT_KINDS[x.agent]?.label ?? x.agent ?? 'Shell';
 
 	const draw = () => {
 		const d = data();
 		const terminals = [...d.agents, ...d.shells];
 		const badge = badgeFor(d.usage);
-		const termRow = (x, indent) => row(x, { where: false, badge: badge(x), fallback: kindLabel(x), selected: x.key === d.current }).replace('class="gj-row"', `class="gj-row"${indent ? ' data-indent' : ''}`);
+		const termRow = (x, indent) => row(x, { where: false, badge: badge(x), selected: x.key === d.current }).replace('class="gj-row"', `class="gj-row"${indent ? ' data-indent' : ''}`);
 		const w = world(d);
 		const shown = w.machines.filter((m) => w.chosen === 'all' || m.name === w.chosen);
 		const body = shown

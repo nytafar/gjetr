@@ -488,6 +488,12 @@ html:has(.gj-page) {
 	font-size: var(--gj-text-xs);
 }
 
+/* A row with nothing under its name (the workspace's: the mark already says Claude, Codex or a shell). */
+[data-density='tight'] .gj-row[data-nosub] .gj-row-main {
+	grid-template-areas: 'name meta time';
+	grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
 [data-density='tight'] .gj-row:not([data-state='blocked'], [data-state='error']) .gj-row-sub {
 	color: var(--gj-text-faint);
 }
