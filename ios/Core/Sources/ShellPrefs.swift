@@ -38,7 +38,7 @@ public final class ShellPrefs {
         "onScreen": false, "inCall": true, "quiet": false, "quietNeeds": true, "actions": true, "lock": "all",
         "background": false,
         "holdMusic": false, "holdMusicWorking": false, "holdStream": "",
-        "assist": "openApp", "terminalEngine": "ghostty", "keepAwake": "charging", "filters": "auto",
+        "assist": "openApp", "terminalEngine": "ghostty", "keepAwake": "charging", "filters": "auto", "termKeys": "text",
     ]
 
     /** The values a string setting may take (bridge.ts `PrefsMessage`); a name not here takes any string. */
@@ -52,7 +52,7 @@ public final class ShellPrefs {
         "usageNote": ["off", "always", "near"], "usageDockLayout": ["side", "stacked", "tightest", "columns"],
         "meter": ["bar", "pips", "ring"], "usageDensity": ["roomy", "tight"], "usageDetail": ["auto", "sparse", "full"],
         "usageWhich": ["use", "all"], "lock": ["all", "hide"], "assist": ["callCos", "openApp"],
-        "terminalEngine": ["ghostty", "termlib"], "keepAwake": ["off", "charging", "on"], "filters": ["auto", "menus", "chips"],
+        "terminalEngine": ["ghostty", "termlib"], "keepAwake": ["off", "charging", "on"], "filters": ["auto", "menus", "chips"], "termKeys": ["text", "mac"],
     ]
 
     /** What a number setting may be. */
@@ -146,9 +146,11 @@ public final class ShellPrefs {
     }
 
     /** The `prefs` message as it stands. */
-    public func message(theme: ResolvedTheme, version: String, canNotify: Bool, requireTap: Bool?, parkAfter: Int?, hostVersion: String?) -> String {
+    public func message(theme: ResolvedTheme, version: String, canNotify: Bool, requireTap: Bool?, parkAfter: Int?, hostVersion: String?, termKeys: Bool = true) -> String {
         var o: [String: Any] = ["v": bridgeVersion, "t": "prefs"]
         for (k, _) in Self.defaults { o[k] = value(k) }
+        // Left out, the settings page does not offer it: only the iPad has the choice.
+        if !termKeys { o["termKeys"] = nil }
         // What applies, resolved (the pages set these on <html>, theme-attrs.js); `resolved` is the older natt/dag.
         o["theme"] = theme.theme
         o["mode"] = theme.mode

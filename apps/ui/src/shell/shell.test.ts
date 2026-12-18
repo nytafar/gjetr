@@ -98,6 +98,8 @@ describe('shell bridge', () => {
 		expect(setMessage('keepAwake', 'sometimes')).toBeNull();
 		expect(setMessage('filters', 'menus')).toEqual({ v: 1, t: 'set', name: 'filters', value: 'menus' });
 		expect(setMessage('filters', 'tabs')).toBeNull();
+		expect(setMessage('termKeys', 'mac')).toEqual({ v: 1, t: 'set', name: 'termKeys', value: 'mac' });
+		expect(setMessage('termKeys', 'emoji')).toBeNull();
 		// What the host stores goes as a request, so a refusal can say so: never a set.
 		expect(setMessage('requireTap', 'on')).toBeNull();
 		expect(setMessage('parkAfter', '30')).toBeNull();

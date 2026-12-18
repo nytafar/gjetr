@@ -35,6 +35,17 @@ final class BridgeTests: XCTestCase {
         XCTAssertNil(SessionCodec.phase(Subs3.Message(t: "rep", epoch: nil, rev: nil, code: nil, body: "")))
     }
 
+    func testOnlyTheIPadOffersTerminalKeys() {
+        let p = ShellPrefs(store: UserDefaults(suiteName: "termKeys-\(UUID().uuidString)")!)
+        func keys(_ on: Bool) -> Any? {
+            let theme = ResolvedTheme.resolve(p, systemDark: true, tablet: false, tables: .fallback)
+            let text = p.message(theme: theme, version: "v", canNotify: true, requireTap: nil, parkAfter: nil, hostVersion: nil, termKeys: on)
+            return (JSON.parse(text) as? [String: Any])?["termKeys"]
+        }
+        XCTAssertEqual(keys(true) as? String, "text")
+        XCTAssertNil(keys(false))
+    }
+
     func testACodexMovesToItsOwnTerminal() {
         let gone: [String: Any] = ["addr": "t5", "live": false, "movedTo": "t6"]
         XCTAssertEqual(ShellCodec.movedTo(from: "t5", gone), "t6")
@@ -82,7 +93,7 @@ final class BridgeTests: XCTestCase {
         let msg = parsed(p.message(theme: ResolvedTheme.resolve(p, systemDark: true, tablet: false, tables: .fallback), version: "v", canNotify: true, requireTap: true, parkAfter: nil, hostVersion: "0.1.0")) as! [String: Any]
         let want = try shell("app.prefs") as! [String: Any]
         // keepAwake is optional in bridge.ts, sent only by an app that can keep the screen on (this one).
-        XCTAssertEqual(Set(msg.keys).subtracting(["keepAwake", "filters"]), Set(want.keys), "names differ")
+        XCTAssertEqual(Set(msg.keys).subtracting(["keepAwake", "filters", "termKeys"]), Set(want.keys), "names differ")
         XCTAssertEqual(msg["keepAwake"] as? String, "charging")
         func kind(_ x: Any?) -> String {
             switch x {

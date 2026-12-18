@@ -76,6 +76,7 @@ export function prefValue(prefs: PrefsMessage, name: string): string | undefined
 		case 'terminalEngine':
 		case 'keepAwake':
 		case 'filters':
+		case 'termKeys':
 			return prefs[name] === undefined ? undefined : String(prefs[name]);
 		default:
 			return undefined;
@@ -100,6 +101,8 @@ export function setMessage(name: string, value: string): Extract<ShellPageMessag
 			return ['off', 'charging', 'on'].includes(value) ? { v: 1, t: 'set', name, value } : null;
 		case 'filters':
 			return ['auto', 'menus', 'chips'].includes(value) ? { v: 1, t: 'set', name, value } : null;
+		case 'termKeys':
+			return value === 'text' || value === 'mac' ? { v: 1, t: 'set', name, value } : null;
 		case 'holdStream':
 			return value.trim() ? { v: 1, t: 'set', name, value: value.trim() } : null;
 		case 'machine':
