@@ -159,7 +159,8 @@ describe('ProcessTable adapters', () => {
 		if (process.platform !== 'linux') return;
 		const t = procfs();
 		const me = (await t.list()).find((p) => p.pid === process.pid);
-		expect(me?.argv0).toMatch(/node/);
+		// The runtime the tests run in: node, or bun (`bun --bun x vitest`).
+		expect(me?.argv0).toMatch(/node|bun/);
 		expect((await t.env(process.pid))?.HOME).toBe(process.env.HOME);
 	});
 
