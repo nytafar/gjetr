@@ -122,7 +122,13 @@ public final class Link3 {
         }
         portToken = subs.attach(port) { held in
             if !held.isEmpty { body["subs"] = held }
-            return self.put(["t": "hello"], JSON.text(body))
+            let ok = self.put(["t": "hello"], JSON.text(body))
+            if ok {
+                self.sendLock.lock()
+                self.sendable = !self.ended
+                self.sendLock.unlock()
+            }
+            return ok
         }
         startPing()
     }
@@ -134,15 +140,19 @@ public final class Link3 {
      * NWConnection keeps the order of the sends, so holding the lock across the enqueues is enough.
      */
     private let sendLock = NSLock()
+    /** Sends may go out: hello has gone and the link has not ended (nothing may go ahead of hello). Under [sendLock]. */
+    private var sendable = false
 
     /** One control message, in parts when it is long. Any thread. */
     @discardableResult
     public func put(_ header: [String: Any], _ body: String?) -> Bool {
-        guard let c = conn, !ended else { return false }
+        let isHello = header["t"] as? String == "hello"
         do {
             let parts = try Wire3.controlParts(header, body: Data((body ?? "").utf8))
             sendLock.lock()
             defer { sendLock.unlock() }
+            // Before hello only hello: anything else first would be a protocol error (4400) on the new link.
+            guard let c = conn, isHello || sendable else { return false }
             for p in parts { sendBinary(c, p) }
             return true
         } catch {
@@ -152,9 +162,9 @@ public final class Link3 {
 
     /** A terminal frame (`[streamId][kind][payload]`, without the type byte), in pieces when it is long. */
     public func sendTerm(_ frame: Data) {
-        guard let c = conn, !ended else { return }
         sendLock.lock()
         defer { sendLock.unlock() }
+        guard let c = conn, sendable else { return }
         let h = 5
         if frame.count <= h + Self.maxTermData {
             sendBinary(c, Data([Wire3.typeTerm]) + frame)
@@ -181,8 +191,10 @@ public final class Link3 {
             let meta = NWProtocolWebSocket.Metadata(opcode: .close)
             meta.closeCode = code == 1000 ? .protocolCode(.normalClosure) : .privateCode(UInt16(code))
             let ctx = NWConnection.ContentContext(identifier: "close", metadata: [meta])
+            // The close frame goes out first; the connection is cancelled once it has (or after a second).
             c.send(content: Data(reason.utf8), contentContext: ctx, isComplete: true, completion: .contentProcessed { _ in c.cancel() })
-            self.finish(.closed(code: code, reason: reason))
+            self.queue.asyncAfter(deadline: .now() + 1) { if c.state != .cancelled { c.cancel() } }
+            self.finish(.closed(code: code, reason: reason), cancel: false)
         }
     }
 
@@ -301,15 +313,18 @@ public final class Link3 {
         finish(.closed(code: code, reason: reason))
     }
 
-    private func finish(_ end: LinkEnd) {
+    private func finish(_ end: LinkEnd, cancel: Bool = true) {
         if ended { return }
         ended = true
+        sendLock.lock()
+        sendable = false
+        sendLock.unlock()
         connectTimer?.cancel()
         pingTimer?.cancel()
         pingTimer = nil
         subs.detach(portToken)
         conn?.stateUpdateHandler = nil
-        if conn?.state != .cancelled { conn?.cancel() }
+        if cancel, conn?.state != .cancelled { conn?.cancel() }
         onEnd?(end)
     }
 }

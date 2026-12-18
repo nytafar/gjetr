@@ -53,17 +53,23 @@ print(ok[0]["hardwareProperties"]["udid"] if len(ok) == 1 else "")' "$JSON")
   fi
 fi
 
-[[ -d Gjetr.xcodeproj && -d App/Web ]] || ./scripts/gen.sh
+for tool in node npm xcodegen; do
+  command -v $tool >/dev/null || { print -u2 "$tool is missing: brew install node xcodegen"; exit 1; }
+done
+[[ -d Gjetr.xcodeproj && -f App/Web/themes.json ]] || ./scripts/gen.sh
 
+mkdir -p build
 print "Building for $DEVICE, team $TEAM, bundle $BUNDLE_ID"
 xcodebuild -project Gjetr.xcodeproj -scheme Gjetr -configuration Debug \
   -destination "id=$DEVICE" -derivedDataPath build/device \
-  -allowProvisioningUpdates \
+  -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
   GJETR_BUNDLE_ID="$BUNDLE_ID" DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development" \
-  build | grep -E "error:|warning: .*provision|BUILD (SUCCEEDED|FAILED)" || true
+  build > build/device.log 2>&1 && RC=0 || RC=$?
+grep -E "error:|warning: .*provision|BUILD (SUCCEEDED|FAILED)" build/device.log || true
+# The build's own status, so an old Gjetr.app from an earlier build is never installed.
+(( RC == 0 )) || { print -u2 "The build failed (above; all of it in ios/build/device.log)."; exit 1; }
 
 APP=build/device/Build/Products/Debug-iphoneos/Gjetr.app
-[[ -d "$APP" ]] || { print -u2 "The build failed (see above)."; exit 1; }
 
 xcrun devicectl device install app --device "$DEVICE" "$APP"
 xcrun devicectl device process launch --device "$DEVICE" "$BUNDLE_ID" || \

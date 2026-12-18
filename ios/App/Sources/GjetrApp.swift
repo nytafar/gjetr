@@ -1,9 +1,11 @@
 // Gjetr for iPad and iPhone (ADR-0017): a Swift shell around the same TypeScript pages the Android app shows.
 import GjetrCore
 import SwiftUI
+import UserNotifications
 
 @main
 struct GjetrApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = AppModel()
     @Environment(\.scenePhase) private var phase
 
@@ -11,14 +13,26 @@ struct GjetrApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(model)
-                .onChange(of: phase) { _, p in model.active(p == .active) }
+                // Only the background drops the link: a system prompt, Control Center or the app switcher only
+                // make the app inactive for a moment.
+                .onChange(of: phase) { _, p in
+                    if p == .active { model.active(true) } else if p == .background { model.active(false) }
+                }
                 .onOpenURL { url in
                     // gjetr://pair?e=<endpoint>, for pairing from a link (and `simctl openurl`).
                     if url.host == "pair", let e = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "e" })?.value {
-                        _ = model.pair(e)
+                        model.pairDraft = e
+                        if model.endpoint != nil { model.pairingOpen = true }
                     }
                 }
         }
+    }
+}
+
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = NotificationInbox.shared
+        return true
     }
 }
 
@@ -80,6 +94,8 @@ struct PairingView: View {
                 }
             }
             .navigationTitle("Pair")
+            .onAppear { if let d = model.pairDraft { text = d; model.pairDraft = nil } }
+            .onChange(of: model.pairDraft) { _, d in if let d { text = d; model.pairDraft = nil } }
             .toolbar {
                 if !first { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { model.pairingOpen = false } } }
             }

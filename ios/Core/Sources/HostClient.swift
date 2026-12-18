@@ -53,6 +53,9 @@ public final class HostClient: ObservableObject {
     /** What this shell asks for: no `calls` until calls are built (and no `park`). */
     public static let defaultCaps = ["alerts", "subs", "term", "usage", "session-markdown", "voice"]
 
+    /** Another host (or none) after one before: the store was cleared. Called on the main thread. */
+    public var onNewHost: (() -> Void)?
+
     /** Pairs with [endpoint] (or unpairs with nil): what was held belongs to the old host. */
     public func setEndpoint(_ e: Endpoint?) {
         queue.async {
@@ -60,8 +63,9 @@ public final class HostClient: ObservableObject {
             let had = self.endpoint != nil
             self.endpoint = e
             if had { self.subs.clear() }
-            self.current?.close()
-            self.current = nil
+            self.drop()
+            // After the clear: whoever follows something subscribes again for the new host.
+            if had { self.main { self.onNewHost?() } }
             self.attempt = 0
             if self.running { self.connect() }
         }
@@ -80,8 +84,7 @@ public final class HostClient: ObservableObject {
         queue.async {
             self.running = false
             self.retry?.cancel()
-            self.current?.close()
-            self.current = nil
+            self.drop()
             self.main { self.link = .down }
         }
     }
@@ -94,6 +97,14 @@ public final class HostClient: ObservableObject {
             self.attempt = 0
             self.connect()
         }
+    }
+
+    /** Closes the current link here, without waiting for its end: what was attached to it is gone too. */
+    private func drop() {
+        guard let l = current else { return }
+        current = nil
+        l.close()
+        terms.linkLost()
     }
 
     private func main(_ f: @escaping () -> Void) {

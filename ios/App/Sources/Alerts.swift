@@ -9,7 +9,7 @@ import UIKit
 import UserNotifications
 
 @MainActor
-final class Alerts: NSObject, UNUserNotificationCenterDelegate {
+final class Alerts: NSObject {
     private static let log = Logger(subsystem: "dev.kaupang.gjetr", category: "alerts")
     private static let category = "permission"
     private let client: HostClient
@@ -20,6 +20,8 @@ final class Alerts: NSObject, UNUserNotificationCenterDelegate {
     var onScreen: (() -> String?)?
     /** Whether a kind is on in the settings (permission, question, error, done). */
     var wants: ((String) -> Bool)?
+    /** A tap on a notification: open that agent. */
+    var onOpen: ((String) -> Void)?
 
     init(client: HostClient) {
         self.client = client
@@ -28,9 +30,10 @@ final class Alerts: NSObject, UNUserNotificationCenterDelegate {
 
     func start() {
         let center = UNUserNotificationCenter.current()
-        center.delegate = self
-        let allow = UNNotificationAction(identifier: "approve", title: "Allow", options: [.authenticationRequired])
-        let deny = UNNotificationAction(identifier: "deny", title: "Deny", options: [.authenticationRequired, .destructive])
+        // The delegate is NotificationInbox, set at launch (a tap that starts the app arrives before this).
+        // Allow and Deny bring the app to the front: in the background there is no link to send them on.
+        let allow = UNNotificationAction(identifier: "approve", title: "Allow", options: [.authenticationRequired, .foreground])
+        let deny = UNNotificationAction(identifier: "deny", title: "Deny", options: [.authenticationRequired, .destructive, .foreground])
         center.setNotificationCategories([UNNotificationCategory(identifier: Self.category, actions: [allow, deny], intentIdentifiers: [])])
         // Unattended runs (`-GjetrNoNotificationPrompt YES`) cannot answer the system's question.
         if !UserDefaults.standard.bool(forKey: "GjetrNoNotificationPrompt") {
@@ -41,9 +44,22 @@ final class Alerts: NSObject, UNUserNotificationCenterDelegate {
         center.getNotificationSettings { s in
             Self.log.info("notifications: authorization \(s.authorizationStatus.rawValue, privacy: .public), alerts \(s.alertSetting.rawValue, privacy: .public)")
         }
+        follow()
+        NotificationInbox.shared.attach { [weak self] r, done in Task { @MainActor in await self?.respond(r); done() } }
+    }
+
+    private func follow() {
+        release?()
         release = client.subs.subscribe(SessionCodec.whatAlerts) { [weak self] m in
             Task { @MainActor in self?.received(m) }
         }
+    }
+
+    /** Follows the set again from scratch (a new pairing: the old host's ids mean nothing). */
+    func restart() {
+        seen = nil
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+        follow()
     }
 
     func refreshPermission() {
@@ -58,6 +74,15 @@ final class Alerts: NSObject, UNUserNotificationCenterDelegate {
     }
 
     private func received(_ m: Subs3.Message) {
+        if m.t == "sub.end" {
+            // The host ended the subscription: ask again shortly, or no notification would come again.
+            Self.log.info("alerts ended: \(m.code ?? "", privacy: .public)")
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(5))
+                self.follow()
+            }
+            return
+        }
         guard m.t == "sub.snap" || m.t == "sub.patch" else { return }
         guard let body = JSON.parse(m.body) as? [String: Any], let list = body["alerts"] as? [[String: Any]] else { return }
         let ids = Set(list.compactMap { $0["id"] as? String })
@@ -114,25 +139,56 @@ final class Alerts: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    // ---------- delegate ----------
+    /** A tap or an action. A decision waits for the link (the app has just come to the front). */
+    private func respond(_ r: UNNotificationResponse) async {
+        let info = r.notification.request.content.userInfo
+        let action = r.actionIdentifier
+        guard let addr = info["addr"] as? String else { return }
+        if action == "approve" || action == "deny", let requestId = info["requestId"] as? String {
+            client.start()
+            let until = Date().addingTimeInterval(20)
+            while client.link != .up, Date() < until { try? await Task.sleep(for: .milliseconds(200)) }
+            let ok = client.send("term.decide", ["reqId": "ios-d\(Int.random(in: 1000...999_999))", "addr": addr, "requestId": requestId, "decision": action])
+            Self.log.info("decide \(action, privacy: .public) on \(addr, privacy: .public): \(ok)")
+            if !ok { onOpen?(addr) } // not sent: the agent opens, where the question can be answered
+        } else {
+            onOpen?(addr)
+        }
+    }
+}
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+/**
+ * The notification centre's delegate from launch on (set in the app delegate), so a tap that starts the app is
+ * not lost: responses wait here until Alerts attaches.
+ */
+final class NotificationInbox: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
+    static let shared = NotificationInbox()
+    typealias Handler = (UNNotificationResponse, @escaping () -> Void) -> Void
+    private let lock = NSLock()
+    private var handler: Handler?
+    private var waiting: [(UNNotificationResponse, () -> Void)] = []
+
+    func attach(_ h: @escaping Handler) {
+        lock.lock()
+        handler = h
+        let w = waiting
+        waiting = []
+        lock.unlock()
+        for (r, done) in w { h(r, done) }
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
         done([.banner, .list, .sound])
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
-        let info = response.notification.request.content.userInfo
-        let action = response.actionIdentifier
-        let addr = info["addr"] as? String
-        let requestId = info["requestId"] as? String
-        Task { @MainActor in
-            if (action == "approve" || action == "deny"), let addr, let requestId {
-                let ok = self.client.send("term.decide", ["reqId": "ios-d\(Int.random(in: 1000...999_999))", "addr": addr, "requestId": requestId, "decision": action])
-                Self.log.info("decide \(action, privacy: .public) on \(addr, privacy: .public): \(ok)")
-            } else if let addr {
-                NotificationCenter.default.post(name: .gjetrOpen, object: "term:\(addr)")
-            }
-            done()
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
+        lock.lock()
+        if let h = handler {
+            lock.unlock()
+            h(response, done)
+        } else {
+            waiting.append((response, done))
+            lock.unlock()
         }
     }
 }

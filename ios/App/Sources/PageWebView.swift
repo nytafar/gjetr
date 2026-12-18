@@ -44,7 +44,7 @@ final class PageSchemeHandler: NSObject, WKURLSchemeHandler {
         var path = url.path
         if path.isEmpty || path == "/" { path = "/index.html" }
         let file = root.appendingPathComponent(String(path.dropFirst())).standardizedFileURL
-        guard file.path.hasPrefix(root.standardizedFileURL.path), let data = try? Data(contentsOf: file) else {
+        guard file.path.hasPrefix(root.standardizedFileURL.path + "/"), let data = try? Data(contentsOf: file) else {
             return fail(task, 404)
         }
         let type = Self.types[file.pathExtension.lowercased()] ?? "application/octet-stream"
@@ -199,6 +199,9 @@ class PageHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDele
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         if Pages.isOwn(action.request.url) || action.request.url?.scheme == "about" { return decisionHandler(.allow) }
         decisionHandler(.cancel)
+        // Only a link the reader tapped (or one opening a new window) goes to Safari; a frame or a script's
+        // navigation is just refused.
+        guard action.navigationType == .linkActivated || action.targetFrame == nil else { return }
         guard let target = action.request.url, ["http", "https"].contains(target.scheme ?? "") else { return }
         let safari = SFSafariViewController(url: target)
         topController()?.present(safari, animated: true)

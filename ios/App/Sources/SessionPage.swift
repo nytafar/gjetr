@@ -76,7 +76,7 @@ final class SessionPage {
 
     private func receive(_ text: String) {
         guard let (t, o) = SessionCodec.decode(text) else { return }
-        PageHost.log.info("\(self.addr, privacy: .public) page: \(text.prefix(200), privacy: .public)")
+        PageHost.log.info("\(self.addr, privacy: .public) page: \(text.prefix(200), privacy: .private)")
         switch t {
         case "ready", "resync":
             ready = true
@@ -118,7 +118,7 @@ final class SessionPage {
         // A dictation's finish waits for Claude to write the take out: the page sets the wait; this is the ceiling.
         let timeout: Double = t == "voice.take.finish" ? 25 * 60 : 20
         let rep = await client.subs.request(JSON.text(body), timeout: timeout)
-        PageHost.log.info("\(self.addr, privacy: .public) req \(t ?? "?", privacy: .public): \(rep.code ?? "ok", privacy: .public) \(rep.body.prefix(300), privacy: .public)")
+        PageHost.log.info("\(self.addr, privacy: .public) req \(t ?? "?", privacy: .public): \(rep.code ?? "ok", privacy: .public) \(rep.body.prefix(300), privacy: .private)")
         return SessionCodec.reply(id: id, rep)
     }
 }

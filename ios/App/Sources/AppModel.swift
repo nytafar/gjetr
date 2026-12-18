@@ -30,8 +30,13 @@ enum Pairing {
         let status = SecItemAdd(add as CFDictionary, nil)
         if status != errSecSuccess {
             // An unsigned simulator build has no Keychain entitlement (-34018): keep it in the defaults there.
-            log.error("Keychain refused the pairing (\(status)); kept in the app's defaults")
+            // On a device the token never goes to the defaults.
+            #if targetEnvironment(simulator)
+            log.error("Keychain refused the pairing (\(status)); kept in the app's defaults (simulator)")
             UserDefaults.standard.set(endpoint, forKey: "pairing.fallback")
+            #else
+            log.error("Keychain refused the pairing (\(status))")
+            #endif
         }
     }
 }
@@ -75,6 +80,8 @@ final class AppModel: ObservableObject {
     @Published var overlay: Side?
     @Published var settingsOpen = false
     @Published var pairingOpen = false
+    /** An endpoint from a `gjetr://pair` link, shown in the pairing view to confirm (a link never pairs alone). */
+    @Published var pairDraft: String?
     @Published var prefsTick = 0
     /** The facts of the terminal in the middle (term.info). */
     @Published var termInfo: [String: Any] = [:]
@@ -130,6 +137,22 @@ final class AppModel: ObservableObject {
         $center.dropFirst().sink { [weak self] c in DispatchQueue.main.async { self?.centerChanged(c) } }.store(in: &bag)
         ageTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in Task { @MainActor in self?.pushWorld() } }
         centerChanged(center)
+        alerts.wants = { [weak self] kind in
+            guard let self else { return true }
+            return self.prefs.bool("notify") && self.prefs.bool(kind)
+        }
+        // Nothing for the agent in the middle while the app is in front, unless the settings ask for it.
+        alerts.onScreen = { [weak self] in
+            guard let self, self.inFront, !self.prefs.bool("onScreen"), case .terminal(let a)? = self.center else { return nil }
+            return a
+        }
+        alerts.onOpen = { [weak self] addr in self?.center = .terminal(addr: addr) }
+        // A new pairing: the alerts follow the new host, and the panels load again for it.
+        client.onNewHost = { [weak self] in
+            guard let self else { return }
+            self.alerts.restart()
+            for p in [self.workspacePage!, self.agentsPage!, self.settingsPage!] { p.reload() }
+        }
         alerts.start()
         #if DEBUG
         debugStart()
@@ -421,7 +444,11 @@ final class AppModel: ObservableObject {
 
     // ---------- the scene ----------
 
+    /** The app is in front (scene active). */
+    private(set) var inFront = true
+
     func active(_ yes: Bool) {
+        inFront = yes
         if yes {
             client.start()
             client.retryNow()

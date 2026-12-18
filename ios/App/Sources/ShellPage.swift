@@ -11,6 +11,13 @@ final class ShellPage {
     let host: PageHost
     private weak var client: HostClient?
     private var ready = false
+
+    /** Loads the page again (a new host): it says ready again and gets everything anew. */
+    func reload() {
+        ready = false
+        last.removeAll()
+        host.load(Pages.shell(page))
+    }
     private var last: [String: String] = [:]
     private var release: (() -> Void)?
     /** Everything else the page says (open, set, go, pin, depth, call, voice). */

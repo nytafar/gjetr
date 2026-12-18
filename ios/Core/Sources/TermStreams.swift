@@ -104,6 +104,10 @@ public final class TermStreams {
         queue.async {
             self.ready = true
             self.termEnabled = termEnabled
+            // A new link: stream ids of the old one mean nothing here.
+            self.byId.removeAll()
+            self.early.removeAll()
+            self.earlyBytes = 0
             for s in self.open {
                 s.streamId = nil
                 self.attach(s)
