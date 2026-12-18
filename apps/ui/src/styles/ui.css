@@ -5078,25 +5078,77 @@ html[data-loading] .herdr-native-prompt-hint {
 
 /*
  * The iPad's split keyboard (the app sets data-kb='split' and the gap between the halves, ios KeyboardSplit):
- * the prompt box fits into the gap, as tall as the keyboard, so it stays at the bottom with the halves at its
- * sides. The text takes what the controls leave; the controls keep to the box's foot.
+ * the prompt box fills the gap edge to edge, as tall as the keyboard, framed by the halves at its sides and
+ * with no space or border of its own. The text takes the height; the controls are one line at its foot, the
+ * model picker only the agent's mark and the context only its ring.
  */
 :root[data-kb='split'] .herdr-native-prompt-box {
 	box-sizing: border-box;
-	margin-inline-start: max(0px, var(--gj-kb-left));
-	margin-inline-end: max(0px, var(--gj-kb-right));
+	margin: 0 max(0px, var(--gj-kb-right)) 0 max(0px, var(--gj-kb-left));
 	max-width: none;
+	padding: 0;
 	width: auto;
 }
 
-:root[data-kb='split'] .herdr-native-prompt-card {
+:root[data-kb='split'] .herdr-native-prompt-box .herdr-native-prompt-card {
+	border: none;
+	border-radius: 0;
+	box-shadow: none;
 	box-sizing: border-box;
 	display: flex;
 	flex-direction: column;
-	min-height: calc(var(--gj-kb-height) - 16px);
+	height: var(--gj-kb-height);
+	margin: 0;
 }
 
 :root[data-kb='split'] .herdr-native-prompt-box .herdr-native-prompt-toolbar {
-	align-content: space-between;
+	align-content: stretch;
 	flex: 1 1 auto;
+	flex-wrap: wrap;
+}
+
+:root[data-kb='split'] .herdr-native-prompt-box .herdr-native-prompt-toolbar > .herdr-native-prompt-input {
+	align-self: stretch;
+	flex: 1 0 100%;
+	height: auto;
+	max-height: none;
+}
+
+/* One line of controls: nothing wraps, the session bar keeps to what it needs. */
+:root[data-kb='split'] .herdr-native-prompt-box :is(.herdr-native-prompt-bar-slot, .herdr-native-prompt-controls, .herdr-native-session-bar, .herdr-native-session-pickers) {
+	flex-wrap: nowrap;
+	min-width: 0;
+}
+
+:root[data-kb='split'] .herdr-native-prompt-box .herdr-native-prompt-bar-slot {
+	flex: 1 1 0;
+}
+
+:root[data-kb='split'] .herdr-native-prompt-box :is(.herdr-native-session-value, .herdr-native-session-short, .herdr-native-session-effort-word, .herdr-native-session-chevron, .herdr-native-session-tokens, .herdr-native-session-sep, .herdr-native-session-percent, .herdr-native-session-mode) {
+	display: none;
+}
+
+:root[data-kb='split'] .herdr-native-prompt-box button.herdr-native-session-model {
+	align-items: center;
+	display: inline-flex;
+	justify-content: center;
+	min-width: 0;
+	padding-inline: 8px;
+}
+
+:root[data-kb='split'] .herdr-native-prompt-box button.herdr-native-session-model::before {
+	background-color: currentColor;
+	content: '';
+	height: 18px;
+	-webkit-mask: var(--gj-agent-mark) center / contain no-repeat;
+	mask: var(--gj-agent-mark) center / contain no-repeat;
+	width: 18px;
+}
+
+:root {
+	--gj-agent-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M53 41L57.5 5L42.5 5L47 41ZM58.5 45.8L87.1 23.5L76.5 12.9L54.2 41.5ZM59 53L95 57.5L95 42.5L59 47ZM54.2 58.5L76.5 87.1L87.1 76.5L58.5 54.2ZM47 59L42.5 95L57.5 95L53 59ZM41.5 54.2L12.9 76.5L23.5 87.1L45.8 58.5ZM41 47L5 42.5L5 57.5L41 53ZM45.8 41.5L23.5 12.9L12.9 23.5L41.5 45.8Z'/%3E%3C/svg%3E");
+}
+
+:root[data-agent='codex'] {
+	--gj-agent-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M39.6 20L17.6 50L39.6 80L28.4 80L6.4 50L28.4 20ZM49.6 82L59.6 18L50.4 18L40.4 82ZM71.6 20L93.6 50L71.6 80L60.4 80L82.4 50L60.4 20Z'/%3E%3C/svg%3E");
 }
