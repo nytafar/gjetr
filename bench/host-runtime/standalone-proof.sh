@@ -10,7 +10,7 @@ rm -rf "$root"; mkdir -p "$root"/{bin,sb/config,sb/state,sb/run,sb/cache}
 cp "$exe" "$root/bin/host"
 printf '{"listen":{"hosts":["127.0.0.1"],"port":%s},"sessions":{"hc":false}}\n' "$port" > "$root/sb/config/config.json"
 echo "proof-$name-local-token-0123456789" > "$root/sb/run/local.token"; chmod 600 "$root/sb/run/local.token"
-H=/home/proof
+H=/home/user
 exec bwrap --die-with-parent --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/sbin /sbin \
   --ro-bind /etc /etc --proc /proc --dev /dev --tmpfs /tmp --tmpfs /home --tmpfs /run \
   --ro-bind /dev/null /usr/bin/node --tmpfs /usr/lib/node_modules \
