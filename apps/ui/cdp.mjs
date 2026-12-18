@@ -27,6 +27,8 @@ export async function openChromium({ width = 412, height = 915 } = {}) {
 	let nextId = 0;
 	const waiting = new Map();
 	const events = [];
+	/** Who handles an event as it comes (`Fetch.requestPaused`, for one), by its method. */
+	const handlers = new Map();
 	ws.addEventListener('message', (m) => {
 		const msg = JSON.parse(m.data);
 		if (msg.id && waiting.has(msg.id)) {
@@ -34,7 +36,8 @@ export async function openChromium({ width = 412, height = 915 } = {}) {
 			waiting.delete(msg.id);
 			if (msg.error) reject(new Error(msg.error.message));
 			else resolve(msg.result);
-		} else if (msg.method) events.push(msg);
+		} else if (msg.method && handlers.has(msg.method)) handlers.get(msg.method)(msg.params);
+		else if (msg.method) events.push(msg);
 	});
 	const send = (method, params = {}, sessionId) =>
 		new Promise((resolve, reject) => {
@@ -66,5 +69,7 @@ export async function openChromium({ width = 412, height = 915 } = {}) {
 		await sleep(200);
 		await rm(profile, { recursive: true, force: true }).catch(() => {});
 	};
-	return { page, evaluate, errors, close };
+	/** Handles every `method` event from now on, or none again with null. */
+	const on = (method, handler) => (handler ? handlers.set(method, handler) : handlers.delete(method));
+	return { page, evaluate, errors, close, on };
 }

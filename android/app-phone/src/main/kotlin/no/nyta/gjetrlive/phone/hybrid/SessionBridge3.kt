@@ -30,6 +30,8 @@ class SessionBridge3(
     private val term: Flow<TermFacts>,
     private val onTerminal: () -> Unit,
     private val onMarkdown: (PageMessage.Markdown) -> Unit = {},
+    /** Whether the page has an overlay open that Back should close (the image viewer). */
+    private val onOverlay: (Boolean) -> Unit = {},
     /** Where a prompt's text goes instead of the session (CoS: its line's queue); null for the session. */
     private val sendPrompt: (suspend (String) -> Unit)? = null,
     private val post: (String) -> Unit,
@@ -147,6 +149,8 @@ class SessionBridge3(
         when ((o["t"] as? JsonPrimitive)?.contentOrNull) {
             "ready", "resync" -> {
                 // A reload posts `ready` again, and a page that lost its place `resync`: everything once more.
+                // A new page has no overlay open, whatever the last one had.
+                if ((o["t"] as? JsonPrimitive)?.contentOrNull == "ready") onOverlay(false)
                 ready = true
                 lastTerm?.let { post(BridgeCodec.term(it)) }
                 follow()
@@ -165,6 +169,7 @@ class SessionBridge3(
             else -> when (val m = BridgeCodec.decode(text)) {
                 PageMessage.Terminal -> onTerminal()
                 is PageMessage.Markdown -> onMarkdown(m)
+                is PageMessage.Overlay -> onOverlay(m.open)
                 is PageMessage.Request -> post(BridgeCodec.error(m.id, "unsupported", "Not over protocol 3."))
                 else -> Unit
             }

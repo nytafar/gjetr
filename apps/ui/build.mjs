@@ -218,10 +218,12 @@ if (hasPlugin) {
 		nodePaths: [join(root, 'node_modules')],
 	});
 	await copyFile(join(plugin, 'styles.css'), join(dist, 'plugin.css'));
+	// The image viewer's own sheet (PhotoSwipe, MIT; ADR-0018).
+	await copyFile(join(root, 'node_modules/photoswipe/dist/photoswipe.css'), join(dist, 'photoswipe.css'));
 	// Sheet order: our tokens, Obsidian's names for them, base elements, the plugin's own sheet, then the shell.
 	await writeFile(
 		join(dist, 'native.html'),
-		`${head('Native view', ['tokens.css', 'obsidian-vars.css', 'native-base.css', 'plugin.css', 'ui.css'])}
+		`${head('Native view', ['tokens.css', 'obsidian-vars.css', 'native-base.css', 'plugin.css', 'photoswipe.css', 'ui.css'])}
 <body class="theme-dark is-mobile is-phone" data-page="native">
 <div id="gal"></div>
 <div id="topbar"></div>

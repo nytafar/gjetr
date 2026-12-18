@@ -122,6 +122,8 @@ class CallClient(
         const val MAX_CAPTIONS = 20
         const val DEFAULT_GRACE_MS = 30_000L
         const val REQUEST_TIMEOUT_MS = 10_000L
+        /** An image may be a megabyte over a slow link. */
+        const val IMAGE_TIMEOUT_MS = 15_000L
         const val FOCUS_QUIET_MS = 300L
         /** [ClientState.lastError] code: a resume never reached the host and the call is parked again. */
         const val RESUME_FAILED = "resume-failed"
@@ -363,6 +365,7 @@ class CallClient(
             is HostMessage.TermStarted -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.ClaudeHookState -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.SessionMarkdown -> pending.remove(m.reqId)?.complete(m)
+            is HostMessage.SessionImage -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.HostSettings -> set { copy(requireTap = m.requireTap, parkAfterSec = m.parkAfterSec) }
             is HostMessage.HostTheme -> set { copy(hostTheme = m) }
             is HostMessage.Usage -> state.value.host?.let { usage?.accept(it, m.body) }
@@ -617,6 +620,14 @@ class CallClient(
         return request(timeoutMs) { ClientMessage.SessionReadMarkdown(it, sessionKey, reference) } as? HostMessage.SessionMarkdown
             ?: throw RequestException("unsupported", "This host does not support Markdown previews.")
     }
+
+    /**
+     * An image of the session's transcript (`session.readImage`, ADR-0018): the record that holds it and its
+     * place among the record's images. Throws [RequestException]; an older host answers `unsupported`.
+     */
+    suspend fun readImage(sessionKey: String, record: String, index: Int, timeoutMs: Long = IMAGE_TIMEOUT_MS): HostMessage.SessionImage =
+        request(timeoutMs) { ClientMessage.SessionReadImage(it, sessionKey, record, index) } as? HostMessage.SessionImage
+            ?: throw RequestException("unsupported", "This host does not send images.")
 
     suspend fun markTerm(addr: String, unread: Boolean = false, pinned: Boolean? = null, timeoutMs: Long = REQUEST_TIMEOUT_MS) {
         request(timeoutMs) { ClientMessage.TermMark(it, addr, unread.takeIf { u -> u }, pinned) }

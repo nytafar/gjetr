@@ -15,6 +15,7 @@
     "dompurify": "^3.5.1",
     "esbuild": "*",
     "lucide": "^0.469.0",
-    "marked": "^15.0.0"
+    "marked": "^15.0.0",
+    "photoswipe": "5.4.4"
   }
 }

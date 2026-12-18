@@ -24,6 +24,9 @@ import { autoRead, readingQueue, readOthers, rememberSpeakers, watchAutoRead } f
 import { provideReadAloud, ReadAloud } from '@plugin/readAloud/controller';
 import { HostQueue, LiveSenders, LiveSession, liveModels, SessionRequests } from './live';
 import { renderMarkdownFragment } from './obsidian-shim';
+import { imageUrl, Lightbox, placeOf, sessionImages } from './lightbox';
+import { imageLabel, type ShownImage } from '@plugin/native/turnRenderer';
+import type { ImageEntry } from '@plugin/native/conversation';
 
 const params = new URLSearchParams(location.search);
 const format = agentFormat('claude');
@@ -133,12 +136,15 @@ async function startLive(port: BridgePort): Promise<void> {
 	const model = new LiveSession({ claude: format!, codex: CODEX_VOCABULARY });
 	let restorePosition: (() => void) | undefined;
 	let othersDone: ((addr: string, name: string) => void) | undefined;
+	// The image viewer (ADR-0018); Back from the app closes it.
+	const lightbox = new Lightbox({ overlay: (open) => bridge.post({ v: 1, t: 'overlay', open }) });
 	const bridge = new BridgeClient(port, (m) => {
 		if (m.t === 'finished') othersDone?.(m.addr, m.name);
 		else if (m.t === 'markdown.closed') {
 			restorePosition?.();
 			restorePosition = undefined;
-		} else model.receive(m);
+		} else if (m.t === 'back') lightbox.close();
+		else model.receive(m);
 	});
 	const requests = new SessionRequests(bridge, model);
 	const senders = new LiveSenders(requests, model);
@@ -201,6 +207,19 @@ async function startLive(port: BridgePort): Promise<void> {
 		voice.changed();
 		if (wasConnected) void loadSpeech();
 	});
+	// The session's images (ADR-0018): thumbnails by the URLs the shell serves, and full screen through every
+	// image of the turns the page holds.
+	const images = {
+		imageUrl: (entry: ImageEntry) => imageUrl(model.view?.sessionKey ?? '', entry),
+		openImage: (_shown: ShownImage, entry: ImageEntry) => {
+			const sessionKey = model.view?.sessionKey ?? '';
+			const all = sessionImages(model.state.turns).flatMap((image) => {
+				const src = imageUrl(sessionKey, image);
+				return src ? [{ src, label: imageLabel(image), entry: image }] : [];
+			});
+			void lightbox.open(all, placeOf(all.map((image) => image.entry), entry));
+		},
+	};
 	// The surface finds the reader by its app (`readAloudOf`): this exact object.
 	const liveApp = { ...app, openMarkdownFile } as App;
 	provideReadAloud(liveApp, reader);
@@ -217,6 +236,7 @@ async function startLive(port: BridgePort): Promise<void> {
 		sessionSettings: () => senders.settings(),
 		openInTerminal: () => bridge.post({ v: 1, t: 'terminal' }),
 		vaultPath: () => model.view?.info.cwd ?? '',
+		...images,
 	});
 	await surface.attach(host);
 	watchAutoRead({ status: () => model.agentStatus, on: (l) => model.on(l), root: host, mode: () => autoRead(localStorage), queue: readings });

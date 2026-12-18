@@ -109,6 +109,7 @@ class Link3 internal constructor(
         private val PAGE_REQUESTS = mapOf(
             "term.mark" to "ack", "term.start" to "term.started", "term.stop" to "ack",
             "session.answer" to "session.answered", "session.readMarkdown" to "session.markdown",
+            "session.readImage" to "session.image",
             "session.complete" to "session.completions", "session.item" to "session.itemData",
         )
         /** v1 messages protocol 3 carries as they are (messages.ts `SHELL_FROM_CLIENT`). */
