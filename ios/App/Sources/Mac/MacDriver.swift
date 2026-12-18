@@ -60,6 +60,7 @@ final class MacDriver {
             case "copy": UIPasteboard.general.string = s["text"] as? String
             case "state": note("state: center=\(model.center?.key ?? "-") terminal=\(model.showTerminal) overlay=\(model.overlay?.rawValue ?? "-") settings=\(model.settingsOpen) scale=\(model.prefs.int("scale")) theme=\(model.resolved.theme) link=\(model.client.link.rawValue) active=\(UIApplication.shared.applicationState.rawValue) decidable=\(model.decidable?.requestId ?? "-")")
             case "window": window(s["act"] as? String ?? "")
+            case "resize": resize(s["frame"] as? [Double] ?? [])
             case "request":
                 let rep = await model.client.subs.request(JSON.text(s["body"]), timeout: 35)
                 note("request: \(rep.code ?? "ok") \(rep.body)")
@@ -143,10 +144,14 @@ final class MacDriver {
         note("app active=\(app?.value(forKey: "isActive") ?? "?")")
         for w in app?.value(forKey: "windows") as? [NSObject] ?? [] {
             note("ns \(Swift.type(of: w)) #\(w.value(forKey: "windowNumber") ?? "?") visible=\(w.value(forKey: "isVisible") ?? "?") key=\(w.value(forKey: "isKeyWindow") ?? "?") frame=\(w.value(forKey: "frame") ?? "?") sheets=\((w.value(forKey: "sheets") as? [Any])?.count ?? 0)")
+            note("   styleMask=\(w.value(forKey: "styleMask") ?? "?") resizable=\(w.value(forKey: "isResizable") ?? "?") movable=\(w.value(forKey: "isMovable") ?? "?") min=\(w.value(forKey: "minSize") ?? "?") max=\(w.value(forKey: "maxSize") ?? "?") contentMin=\(w.value(forKey: "contentMinSize") ?? "?") contentMax=\(w.value(forKey: "contentMaxSize") ?? "?") behavior=\(w.value(forKey: "collectionBehavior") ?? "?")")
         }
         for w in windows {
             let p = w.rootViewController?.presentedViewController
             note("ui \(Swift.type(of: w)) key=\(w.isKeyWindow) root=\(w.rootViewController.map { "\(Swift.type(of: $0))" } ?? "-") presented=\(p.map { "\(Swift.type(of: $0)) style=\($0.modalPresentationStyle.rawValue) window=\($0.viewIfLoaded?.window.map { "\(Swift.type(of: $0)) \($0 === w)" } ?? "none") frame=\($0.viewIfLoaded?.frame ?? .zero) alpha=\($0.viewIfLoaded?.alpha ?? -1) transition=\($0.isBeingPresented) super=\($0.viewIfLoaded?.superview?.frame ?? .zero)" } ?? "-")")
+        }
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            note("scene min=\(scene.sizeRestrictions?.minimumSize ?? .zero) max=\(scene.sizeRestrictions?.maximumSize ?? .zero) fullscreen=\(String(describing: scene.sizeRestrictions?.allowsFullScreen))")
         }
         note("settings page window=\(host("settings")?.webView.window != nil)")
     }
@@ -247,6 +252,15 @@ final class MacDriver {
         if let k = no[c] { for part in k.split(separator: " ") { await key(String(part)) }; return }
         let low = String(c).lowercased()
         await key(String(c) == low ? low : "shift-" + low)
+    }
+
+    /** [x, y, width, height], as a window manager sets it: what the window made of it. */
+    private func resize(_ f: [Double]) {
+        guard f.count == 4, let w = (app?.value(forKey: "windows") as? [NSObject])?.first(where: { "\(Swift.type(of: $0))" == "UINSWindow" }) else { return note("no window") }
+        typealias Set = @convention(c) (NSObject, Selector, CGRect, Bool) -> Void
+        let sel = NSSelectorFromString("setFrame:display:")
+        unsafeBitCast(w.method(for: sel), to: Set.self)(w, sel, CGRect(x: f[0], y: f[1], width: f[2], height: f[3]), true)
+        note("resize to \(f): \(w.value(forKey: "frame") ?? "?") page \(windows.first?.bounds.size ?? .zero)")
     }
 
     private func window(_ act: String) {

@@ -20,6 +20,9 @@ struct GjetrApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(model)
+                #if targetEnvironment(macCatalyst)
+                .frame(minWidth: MacWindow.least.width, maxWidth: .infinity, minHeight: MacWindow.least.height, maxHeight: .infinity)
+                #endif
                 // Only the background drops the link: a system prompt, Control Center or the app switcher only
                 // make the app inactive for a moment.
                 .onChange(of: phase) { _, p in
@@ -35,7 +38,9 @@ struct GjetrApp: App {
         }
         #if targetEnvironment(macCatalyst)
         .commands { MacCommands(model: model) }
-        .defaultSize(width: 1280, height: 820)
+        // No defaultSize: under Catalyst SwiftUI makes it the largest size too, and only full screen goes past it.
+        // MacWindow.dress() gives the first window its size.
+        .windowResizability(.contentMinSize)
         #endif
     }
 }

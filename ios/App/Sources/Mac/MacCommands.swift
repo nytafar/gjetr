@@ -204,9 +204,18 @@ extension AppModel {
 
 /** The window: its least size, and the app's own bar in the title bar's place. */
 enum MacWindow {
+    static let least = CGSize(width: 480, height: 400)
+
     @MainActor static func dress() {
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
-            scene.sizeRestrictions?.minimumSize = CGSize(width: 480, height: 400)
+            scene.sizeRestrictions?.minimumSize = least
+            scene.sizeRestrictions?.maximumSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+            // Once: after that macOS remembers where the window was.
+            if !UserDefaults.standard.bool(forKey: "windowSized") {
+                UserDefaults.standard.set(true, forKey: "windowSized")
+                let at = scene.effectiveGeometry.systemFrame.origin
+                scene.requestGeometryUpdate(.Mac(systemFrame: CGRect(origin: at, size: CGSize(width: 1280, height: 852))))
+            }
             scene.titlebar?.titleVisibility = .hidden
             scene.titlebar?.toolbar = nil
         }
