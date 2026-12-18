@@ -14,6 +14,8 @@
 //   the keys themselves), above the rail with it down (the finger steers by how far it has moved).
 // - Enter sends Enter and leaves the keyboard as it is; the keyboard key shows and hides it.
 // Every key acts without taking the focus, so the keyboard stays up.
+// The rail keeps its own look whatever the font and shape settings say (design 13): the keys' labels are in the
+// system's monospace and their corners are the fixed 8 dp. Its colours follow the theme.
 package no.nyta.gjetrlive.phone
 
 import androidx.compose.animation.core.LinearEasing
@@ -77,7 +79,7 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import no.nyta.gjetrlive.phone.theme.LocalGjFonts
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -97,7 +99,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import no.nyta.gjetrlive.phone.theme.GjIcons
 import no.nyta.gjetrlive.phone.theme.GjPalette
-import no.nyta.gjetrlive.phone.theme.GjScaled
 import no.nyta.gjetrlive.phone.theme.GjTokens
 import no.nyta.gjetrlive.phone.theme.LocalGj
 
@@ -231,12 +232,12 @@ private fun px(v: Int): TextUnit = with(LocalDensity.current) { v.dp.toSp() }
 
 @Composable
 private fun WordFace(text: String, color: Color) {
-    Text(text, color = color, fontFamily = LocalGjFonts.current.mono, fontSize = px(11), maxLines = 1, softWrap = false)
+    Text(text, color = color, fontFamily = FontFamily.Monospace, fontSize = px(11), maxLines = 1, softWrap = false)
 }
 
 @Composable
 private fun CharFace(text: String, gj: GjPalette, color: Color) {
-    Text(text, color = color, fontFamily = LocalGjFonts.current.mono, fontSize = px(15), maxLines = 1, softWrap = false)
+    Text(text, color = color, fontFamily = FontFamily.Monospace, fontSize = px(15), maxLines = 1, softWrap = false)
 }
 
 /** Three dots in the corner: hold this key for more. */
@@ -272,7 +273,7 @@ private fun RailKey(
     val tap by rememberUpdatedState(onTap)
     val hold by rememberUpdatedState(onHold)
     val holdEnd by rememberUpdatedState(onHoldEnd)
-    val shape = RoundedCornerShape(GjScaled.radiusS)
+    val shape = RoundedCornerShape(GjTokens.radiusS)
     val bg = when {
         look == KeyLook.HELD -> gj.accent
         pressed -> gj.borderStrong
@@ -330,7 +331,7 @@ private suspend fun AwaitPointerEventScope.waitUp(first: PointerInputChange): Po
 /** Ctrl, Alt or Shift: quiet until set; once is outlined with a dot, locked is filled with a bar. */
 @Composable
 private fun LatchKey(modifier: Modifier, word: String?, name: String, latch: Latch, gj: GjPalette, onTap: () -> Unit) {
-    val shape = RoundedCornerShape(GjScaled.radiusS)
+    val shape = RoundedCornerShape(GjTokens.radiusS)
     val onTapNow by rememberUpdatedState(onTap)
     val fg = when (latch) {
         Latch.OFF -> gj.textMuted
@@ -399,7 +400,7 @@ private fun DirectionKey(modifier: Modifier, cross: CrossState, keyboardUp: Bool
     val density = LocalDensity.current
     val pitch = with(density) { (CELL + GjTokens.railGap).toPx() }
     val up by rememberUpdatedState(keyboardUp)
-    val shape = RoundedCornerShape(GjScaled.radiusS)
+    val shape = RoundedCornerShape(GjTokens.radiusS)
     Box(
         modifier
             .clip(shape)
@@ -510,7 +511,7 @@ private class CrossPosition(private val around: Boolean, private val lift: Int) 
 /** The cross: five cells by three, PgUp ↑ Home / ⇤ ← ● → ⇥ / PgDn ↓ End. */
 @Composable
 private fun Cross(cross: CrossState, input: RailInput, gj: GjPalette) {
-    val outer = RoundedCornerShape(GjScaled.radiusS + 6.dp)
+    val outer = RoundedCornerShape(GjTokens.radiusS + 6.dp)
     Column(
         Modifier
             .shadow(14.dp, outer)
@@ -533,7 +534,7 @@ private fun Cross(cross: CrossState, input: RailInput, gj: GjPalette) {
 @Composable
 private fun CrossCell(k: CrossKey, modifier: Modifier, cross: CrossState, input: RailInput, gj: GjPalette) {
     val haptics = LocalHapticFeedback.current
-    val shape: Shape = if (k == CrossKey.MID) CircleShape else RoundedCornerShape(GjScaled.radiusS)
+    val shape: Shape = if (k == CrossKey.MID) CircleShape else RoundedCornerShape(GjTokens.radiusS)
     val active = cross.active == k && k != CrossKey.MID
     val drag = !cross.pinned
     var pressed by remember { mutableStateOf(false) }
