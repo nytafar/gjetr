@@ -67,7 +67,11 @@ final class KeyboardSplit {
             const left=p.left+parseFloat(cs.paddingLeft),right=p.right-parseFloat(cs.paddingRight);
             s.setProperty('--gj-kb-ml',(\(gap.left)-under-left)+'px');
             s.setProperty('--gj-kb-mr',(right-(innerWidth-\(gap.right))-under)+'px');
-            s.setProperty('--gj-kb-mb',(box.getBoundingClientRect().bottom-innerHeight)+'px');})()
+            s.setProperty('--gj-kb-mb',(box.getBoundingClientRect().bottom-innerHeight)+'px');
+            // The buttons' middle on the lowest row's: what the layout misses, the foot's padding takes up.
+            const send=box.querySelector('.herdr-native-prompt-send');if(!send)return;
+            const b=send.getBoundingClientRect(),off=(innerHeight-\(gap.foot))-(b.top+b.height/2);
+            s.setProperty('--gj-kb-foot',(\(gap.foot)-off)+'px');})()
             """
         } else {
             js = "(()=>{const r=document.documentElement;delete r.dataset.kb;['--gj-kb-height','--gj-kb-foot','--gj-kb-ml','--gj-kb-mr','--gj-kb-mb'].forEach(n=>r.style.removeProperty(n))})()"

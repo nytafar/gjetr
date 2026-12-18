@@ -252,7 +252,10 @@ struct TopBar: View {
                     }
                 }
             }
-            barButton("gearshape", "settings.open") { model.settingsOpen = true }
+            // The workspace panel's foot has Settings; the bar has it only while that panel is not docked.
+            if !layout.workspace.isDocked {
+                barButton("gearshape", "settings.open") { model.settingsOpen = true }
+            }
             if !layout.agents.isDocked {
                 barButton("person.2", "panel.agents") { model.togglePanel(.agents, width: width) }
             }

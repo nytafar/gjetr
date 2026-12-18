@@ -5102,7 +5102,8 @@ html[data-loading] .herdr-native-prompt-hint {
 }
 
 :root[data-kb='split'] .herdr-native-prompt-box .herdr-native-prompt-toolbar {
-	align-content: stretch;
+	/* The text's line at the top, the controls' line at the foot: the room between is the text's. */
+	align-content: space-between;
 	flex: 1 1 auto;
 	flex-wrap: wrap;
 	padding-bottom: max(4px, calc(var(--gj-kb-foot) - var(--herdr-round-button, 40px) / 2));
@@ -5115,6 +5116,7 @@ html[data-loading] .herdr-native-prompt-hint {
 	height: auto;
 	margin-inline: 0;
 	max-height: none;
+	min-height: calc(var(--gj-kb-height) - var(--gj-kb-foot) - var(--herdr-round-button, 40px) / 2 - 16px);
 	width: 100%;
 }
 
@@ -5125,7 +5127,7 @@ html[data-loading] .herdr-native-prompt-hint {
 }
 
 :root[data-kb='split'] .herdr-native-prompt-box .herdr-native-prompt-bar-slot {
-	flex: 1 1 0;
+	flex: 1 0 auto;
 }
 
 :root[data-kb='split'] .herdr-native-prompt-box :is(.herdr-native-session-value, .herdr-native-session-short, .herdr-native-session-effort-word, .herdr-native-session-chevron, .herdr-native-session-tokens, .herdr-native-session-sep, .herdr-native-session-percent, .herdr-native-session-mode) {
