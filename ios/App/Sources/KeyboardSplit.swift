@@ -9,6 +9,7 @@ final class KeyboardSplit {
     /** The halves' widths, measured on the 10.2-inch iPad (the same in both orientations). */
     static let leftHalf: CGFloat = 266
     static let rightHalf: CGFloat = 288
+    static let halfHeight: CGFloat = 271
 
     /** Where the gap is in the page, in its CSS pixels (points): from its left and right edges, and how tall. */
     struct Gap: Equatable {
@@ -63,8 +64,9 @@ final class KeyboardSplit {
         guard let window = web.window, let box = web.superview else { return nil }
         let screen = window.bounds
         let kb = frame
-        // Up, full width, reaching the bottom: a docked or a split keyboard (a floating one is narrower).
-        guard kb.height > 120, kb.width >= screen.width - 1, kb.maxY >= screen.maxY - 12, kb.minY < screen.maxY - 120 else { return nil }
+        // Up and full width: a docked or a split keyboard (a floating one is narrower). Where iOS puts a split one
+        // varies (its frame's top was 760, 797 and 808 in portrait for the same halves), so only its size counts.
+        guard kb.height > 120, kb.width >= screen.width - 1, kb.minY < screen.maxY else { return nil }
         // The guide raised: docked, and the page already ends above it.
         let guide = box.keyboardLayoutGuide.layoutFrame
         if guide.height > box.safeAreaInsets.bottom + 1 { return nil }
@@ -72,7 +74,9 @@ final class KeyboardSplit {
         let gapFrom = Self.leftHalf, gapTo = screen.width - Self.rightHalf
         let left = max(0, gapFrom - page.minX), right = max(0, page.maxX - gapTo)
         if left + right >= page.width - 120 { return nil }
-        return Gap(left: Int(left.rounded()), right: Int(right.rounded()), height: Int((page.maxY - kb.minY).rounded()))
+        // The halves stand on the screen's bottom, 271 pt tall on the 10.2-inch (iOS says 268 or 271).
+        let tall = max(kb.height, Self.halfHeight)
+        return Gap(left: Int(left.rounded()), right: Int(right.rounded()), height: Int((tall - (screen.maxY - page.maxY)).rounded()))
     }
 
     #if DEBUG
