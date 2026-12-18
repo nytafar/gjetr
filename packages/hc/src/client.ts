@@ -560,8 +560,11 @@ export function hcClient(opts: HcClientOptions): HcClient {
 			subs.clear();
 			const c = conn;
 			if (!c) return;
+			// End stdin; kill only if herdr-core is still there after the grace. Its exit cancels the kill, so a host
+			// that closes its link does not wait out the grace to exit.
+			const cancelKill = clock.after(CLOSE_GRACE_MS, () => { try { c.proc.kill(); } catch { /* gone */ } });
+			c.proc.onExit(() => cancelKill());
 			try { c.proc.end(); } catch { /* gone */ }
-			clock.after(CLOSE_GRACE_MS, () => { try { c.proc.kill(); } catch { /* gone */ } });
 			ended(c, 'closed');
 		},
 	};

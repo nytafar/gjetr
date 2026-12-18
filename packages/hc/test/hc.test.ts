@@ -185,3 +185,29 @@ describe('HcClient', () => {
 		expect(hc.state).toBe('closed');
 	});
 });
+
+describe('close', () => {
+	it('leaves no timer once herdr-core has exited, so the host can exit at once', async () => {
+		const { hc, clock } = await open();
+		hc.close();
+		await flush();
+		expect(clock.pending()).toBe(0);
+	});
+
+	it('kills herdr-core if it is still there after the grace', async () => {
+		let killed = 0;
+		const spawn: HcSpawn = (argv) => {
+			const p = core.spawn(argv);
+			return { ...p, end() { /* stays */ }, kill() { killed++; p.kill(); } };
+		};
+		const core = fakeCore({ terminals: [term('t1')] });
+		const clock = fakeClock();
+		const hc = hcClient({ spawn, clock });
+		await flush();
+		hc.close();
+		clock.advance(999);
+		expect(killed).toBe(0);
+		clock.advance(1);
+		expect(killed).toBe(1);
+	});
+});
