@@ -365,6 +365,12 @@ final class AppModel: ObservableObject {
 
     // ---------- the pages ----------
 
+    /** The sessions' images (ADR-0018), kept across pages. An image may be a megabyte over a slow link. */
+    private lazy var images = HostImages { [weak client] ref in
+        guard let rep = await client?.subs.request(ref.request, timeout: 15), rep.code == nil else { return nil }
+        return HostImage(answer: rep.body)
+    }
+
     func sessionPage(_ addr: String) -> SessionPage {
         if let p = pages[addr] {
             pageOrder.removeAll { $0 == addr }
@@ -372,7 +378,7 @@ final class AppModel: ObservableObject {
             return p
         }
         drawn = (resolved, prefs.int("scale"))
-        let p = SessionPage(addr: addr, client: client, theme: resolved, scale: prefs.int("scale"), background: background)
+        let p = SessionPage(addr: addr, client: client, images: images, theme: resolved, scale: prefs.int("scale"), background: background)
         p.onTerminal = { [weak self] in self?.showTerminal[addr] = true }
         p.onReady = { [weak self] in
             self?.split.forget()
