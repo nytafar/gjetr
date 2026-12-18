@@ -59,6 +59,8 @@ class SessionProtocolTest {
         assertRoundTripHost("""{"v":1,"t":"session.answered","reqId":"r3","ok":true,"sent":"Allow (accept)","outcome":"sent"}""")
         assertRoundTripHost("""{"v":1,"t":"session.answered","reqId":"r3","ok":false,"outcome":"gone","error":"request-gone"}""")
         assertRoundTripHost("""{"v":1,"t":"host.settings","requireTap":true}""")
+        assertRoundTripHost("""{"v":1,"t":"session.image","reqId":"r5","mediaType":"image/png","data":"iVBORw=="}""")
+        rejected { host("""{"v":1,"t":"session.image","reqId":"r5","mediaType":"","data":"iVBORw=="}""") }
         rejected { host("""{"v":1,"t":"host.settings","requireTap":"yes"}""") }
         assertRoundTripHost("""{"v":1,"t":"term.started","reqId":"r4","addr":"t12","lineId":"hc:t12"}""")
         assertRoundTripHost("""{"v":1,"t":"term.started","reqId":"r4","addr":"t12"}""")
@@ -67,6 +69,9 @@ class SessionProtocolTest {
     @Test
     fun `client messages`() {
         assertRoundTripClient("""{"v":1,"t":"session.readMarkdown","reqId":"r","sessionKey":"k","reference":"notes/a.md"}""")
+        assertRoundTripClient("""{"v":1,"t":"session.readImage","reqId":"r","sessionKey":"k","record":"u-1","index":0}""")
+        rejected { client("""{"v":1,"t":"session.readImage","reqId":"r","sessionKey":"k","record":"","index":0}""") }
+        rejected { client("""{"v":1,"t":"session.readImage","reqId":"r","sessionKey":"k","record":"u-1","index":-1}""") }
         assertRoundTripClient("""{"v":1,"t":"term.decide","reqId":"r","addr":"t7","requestId":"b:1:r7","decision":"approve"}""")
         rejected { client("""{"v":1,"t":"term.decide","reqId":"r","addr":"t7","requestId":"b:1:r7","decision":"maybe"}""") }
         assertRoundTripClient("""{"v":1,"t":"host.setting","reqId":"r","requireTap":false}""")
