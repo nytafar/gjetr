@@ -32,6 +32,7 @@ const E = {
 	'mellow-standard': 'skin=mellow&dens=standard',
 	'zenbones-standard': 'skin=zenbones&dens=standard',
 	'forestbones-standard': 'skin=forestbones&dens=standard',
+	'kanagawabones-standard': 'skin=kanagawabones&dens=standard',
 	'default-square': 'skin=default&dens=standard&shape=square', 'default-airy-round': 'skin=default&dens=airy&shape=round', 'default-compact-read18': 'skin=default&dens=compact&read=l',
 };
 // The single looks are shot in dark only.

@@ -225,6 +225,23 @@ const forestbones: ThemeSource = {
 	},
 };
 
+// The light companion uses Lotus ink on a paler paper.
+const kanagawabones: ThemeSource = {
+	id: 'kanagawabones',
+	name: 'Kanagawabones',
+	credit: 'Kanagawabones by Michael Chris Lopez (zenbones-theme/zenbones.nvim), MIT (dark), original light adaptation after Kanagawa Lotus by Tommaso Laurenzi (rebelot/kanagawa.nvim), MIT',
+	dark: {
+		seeds: { ground: '#211f24', ink: '#ddd8bb', accent: '#e6e0c2', tint: '#a9a48d', red: '#e46a78', amber: '#e5c283', green: '#98bc6d', blue: '#7eb3c9', magenta: '#957fb8', cyan: '#7aa89f' },
+		mix: { muted: 68 },
+		roles: { 'term-bg': '#1f1f28', 'term-fg': '#ddd8bb', 'term-cursor': '#e6e0c2', 'term-selection': '#49473e' },
+		ansi: ['#1f1f28', '#e46a78', '#98bc6d', '#e5c283', '#7eb3c9', '#957fb8', '#7eb3c9', '#ddd8bb', '#49495e', '#ec818c', '#9ec967', '#f1c982', '#7bc2df', '#a98fd2', '#7bc2df', '#a8a48d'],
+	},
+	light: {
+		seeds: { ground: '#f6f1db', ink: '#3c3c50', accent: '#343445', tint: '#9592ab', red: '#b03849', amber: '#8e5b26', green: '#536e39', blue: '#48648b', magenta: '#784984', cyan: '#3d726a' },
+		mix: { muted: 75, faint: 60 },
+	},
+};
+
 /** The themes in the repo, the default first. */
 export const THEMES: readonly ThemeSource[] = [
 	standard, melange, miasma, claude,
@@ -238,6 +255,7 @@ export const THEMES: readonly ThemeSource[] = [
 	mellow,
 	zenbones,
 	forestbones,
+	kanagawabones,
 ];
 export const DEFAULT_THEME = 'default';
 /** The id of the theme that follows the host (Omarchy). Its seeds arrive at runtime. */

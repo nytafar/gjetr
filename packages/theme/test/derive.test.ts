@@ -27,6 +27,7 @@ describe('the themes in the repo', () => {
 			'mellow dark', 'mellow dark oled',
 			'zenbones dark', 'zenbones dark oled', 'zenbones light',
 			'forestbones dark', 'forestbones dark oled', 'forestbones light',
+			'kanagawabones dark', 'kanagawabones dark oled', 'kanagawabones light',
 		]);
 	});
 
