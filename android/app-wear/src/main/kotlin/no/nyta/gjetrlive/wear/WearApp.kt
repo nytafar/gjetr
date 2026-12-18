@@ -34,6 +34,8 @@ class WearApp : Application() {
     override fun onCreate() {
         super.onCreate()
         CallNotifications.ensureChannels(this)
+        // Before the graph, so the first connection already goes through the phone.
+        PhoneRoute(this).start()
         graph = WearGraph(this)
     }
 }
