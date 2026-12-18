@@ -763,6 +763,22 @@ describe('SessionService: Claude transcript', () => {
 		expect(p.snaps()).toEqual([]);
 	});
 
+	// It goes as the read ends, not on a later tick of a poll (finding F1: every cold open cost up to 100 ms more).
+	it('sends the first snapshot as soon as a slow transcript is read', async () => {
+		// Read at 230 ms and shown at 260 ms; a 100 ms poll showed it at 300 ms.
+		const file = [userLine('u1', null, 'first question'), replyLine('a1', 'u1', 'm1', 'first answer')];
+		const t = await setup([claudeTerm(42, 42)], { file, readMs: 230 });
+		const phone = t.link('phone');
+		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
+		let at = 0;
+		while (!phone.snaps().length && at < 1000) {
+			await t.step(5);
+			at += 5;
+		}
+		expect(phone.snaps()).toHaveLength(1);
+		expect(at).toBeLessThan(290);
+	});
+
 	// The tail of a long answer begins in the middle of its turn: that turn has a temporary id until the whole
 	// file is read. Asked for the turns before it meanwhile, the host has no turn of that name afterwards.
 	it('answers earlier for a turn the whole read renamed with no turns and the count its snapshot gave', async () => {

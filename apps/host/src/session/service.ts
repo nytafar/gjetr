@@ -182,6 +182,8 @@ interface Sess {
 	movedTo?: Sess;
 	/** Its protocol 3 subscribers' epoch, rev and diff base (design 11). */
 	track3: Track3;
+	/** Who waits for its source to load or fail (onLoaded), called from its change or its drop. */
+	loadWaiters: Set<() => void>;
 }
 
 interface LinkState {
@@ -362,10 +364,13 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		s = {
 			key, target: tg, conv: null, sentPending: 'null',
 			rows: [], rowTimers: new Map(), links: new Set(), timer: null, linger: null, codexSent: new Map(), removed: new Set(), track3: new Track3(),
+			loadWaiters: new Set(),
 		};
 		sessions.set(key, s);
 		const sess = s;
 		const changed = (c: { type: string }) => {
+			// Who waits for the source hears of it once the conversation has said all it says now.
+			if (sess.loadWaiters.size && sess.conv && (sess.conv.loaded || sess.conv.problem)) queueMicrotask(() => settled(sess));
 			if (c.type === 'replaced') {
 				// Rows that landed in what was read go before the snapshot shows them twice.
 				landRows(sess);
@@ -447,6 +452,22 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		});
 	}
 
+	/** Calls `fn` once `s`'s source has loaded or failed, or it is dropped, or after `ms` at the latest. */
+	function onLoaded(s: Sess, ms: number, fn: () => void): void {
+		let cancel = (): void => {};
+		const fire = (): void => {
+			if (!s.loadWaiters.delete(fire)) return;
+			cancel();
+			fn();
+		};
+		s.loadWaiters.add(fire);
+		cancel = d.clock.after(ms, fire);
+	}
+
+	function settled(s: Sess): void {
+		for (const w of [...s.loadWaiters]) w();
+	}
+
 	/** The session `s` is now: itself, or the one it moved to while a call awaited. */
 	function current(s: Sess): Sess {
 		let c = s;
@@ -455,6 +476,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	}
 
 	function drop(s: Sess): void {
+		settled(s);
 		s.conv?.close();
 		s.timer?.();
 		s.linger?.();
@@ -888,18 +910,14 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			// brings them. The link joins only then, so no patch reaches it before its snapshot.
 			ls.open.add(s.key);
 			if (s.conv instanceof TranscriptConversation) s.conv.setLive(true);
-			const end = d.clock.now() + READY_MS;
-			const wait = (): void => {
+			const join = (): void => {
 				if (!ls.open.has(s.key)) return; // closed meanwhile
 				// Released by its last other viewer meanwhile: open it again.
 				if (sessions.get(s.key) !== s) return openSession(ls, reqId, addr);
-				if (s.conv && !s.conv.loaded && !s.conv.problem && d.clock.now() < end) {
-					d.clock.after(100, wait);
-					return;
-				}
 				joinSession(ls, reqId, s);
 			};
-			wait();
+			if (s.conv.problem) join();
+			else onLoaded(s, READY_MS, join);
 			return;
 		}
 		joinSession(ls, reqId, s);
@@ -1180,8 +1198,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	/** Waits (up to READY_MS) for a borrowed session's source to load, and a moment more for a replayed request. */
 	async function ready(s: Sess): Promise<void> {
 		if (!s.conv || s.conv.loaded) return;
-		const end = d.clock.now() + READY_MS;
-		while (!s.conv.loaded && d.clock.now() < end) await new Promise((r) => d.clock.after(100, () => r(undefined)));
+		await new Promise<void>((r) => onLoaded(s, READY_MS, r));
 		// Codex replays a waiting request right after thread/resume answers.
 		await new Promise((r) => d.clock.after(200, () => r(undefined)));
 	}
