@@ -1,9 +1,10 @@
 // Shared by the host runtime benchmark (bench.ts) and the parity check (parity.ts): how a host under test is
 // started in its own sandbox, how a client reaches it, and what /proc says about it. Linux only.
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { wsConnect3, type Client3, type Got3 } from '@gjetr-live/transport';
+import { DeviceRegistry } from '../../apps/host/src/devices.ts';
 
 export interface Mode {
 	name: string;
@@ -56,6 +57,16 @@ export function sandbox(cfg: BenchConfig, mode: Mode, o: { freshCache?: boolean 
 	return { dir, token, endpoint: `ws://127.0.0.1:${mode.port}/v1#${token}`, env };
 }
 
+/**
+ * `n` paired devices in the sandbox, one endpoint each. The host keeps one link per device and closes the older
+ * one (engine.ts, 'replaced'), so clients that should all stay connected need a device each, as phones have.
+ */
+export function addDevices(sb: Sandbox, n: number): string[] {
+	const reg = new DeviceRegistry(join(sb.env.GJETR_LIVE_STATE_DIR!, 'devices.json'));
+	const base = sb.endpoint.replace(/#.*/, '');
+	return Array.from({ length: n }, (_, i) => `${base}#${encodeURIComponent(reg.add(`bench-${i}`, 'phone').token)}`);
+}
+
 export interface Started {
 	child: ChildProcess;
 	pid: number;
@@ -66,11 +77,29 @@ export interface Started {
 	exited: Promise<{ code: number | null; signal: string | null; at: number }>;
 }
 
+/** Every host this process started and has not seen exit: killed if this process ends first. */
+const live = new Set<ChildProcess>();
+const killAll = () => {
+	for (const c of live) c.kill('SIGKILL');
+};
+process.on('exit', killAll);
+for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => (killAll(), process.exit(130)));
+process.on('uncaughtException', (e) => (console.error(e), killAll(), process.exit(1)));
+
+/** Throws when something already listens on the port: the client would measure that instead. */
+export function assertPortFree(port: number): void {
+	const out = execFileSync('ss', ['-ltnH', `sport = :${port}`], { encoding: 'utf8' }).trim();
+	if (out) throw new Error(`port ${port} is taken: ${out}`);
+}
+
 export function startHost(cfg: BenchConfig, mode: Mode, sb: Sandbox, args: string[] = ['serve', '--fake']): Started {
+	if (args[0] === 'serve') assertPortFree(mode.port);
 	const argv = [...(cfg.hostCpus ? ['taskset', '-c', cfg.hostCpus] : []), ...mode.cmd, ...args];
 	const t0 = performance.now();
 	// taskset execs the host in place, so the pid is the host's.
 	const child = spawn(argv[0]!, argv.slice(1), { env: sb.env, cwd: sb.dir, stdio: ['ignore', 'pipe', 'pipe'] });
+	live.add(child);
+	child.on('exit', () => live.delete(child));
 	let endpointAt: number | null = null;
 	let out = '';
 	let err = '';
@@ -100,7 +129,10 @@ export async function waitReady(h: Started, endpoint: string, limitMs = 30_000):
 		if (performance.now() - h.t0 > limitMs) throw new Error(`host not ready in ${limitMs} ms: ${h.stderr().slice(-2000)}`);
 		try {
 			const link = await connect(endpoint, 'bench', 2000);
-			return { link, readyMs: performance.now() - h.t0 };
+			const readyMs = performance.now() - h.t0;
+			// Ours, not another process on the port: ours is still running.
+			if (exited || h.child.exitCode !== null) throw new Error(`host exited, yet something answered on its port: ${h.stderr().slice(-2000)}`);
+			return { link, readyMs };
 		} catch {
 			await sleep(2);
 		}

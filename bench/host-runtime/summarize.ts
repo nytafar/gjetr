@@ -29,10 +29,10 @@ if (st.length) {
 		if (!modes.some((m) => sel(m).length)) continue;
 		p(`### Start, ${fresh ? 'fresh cache (executables unpack, Bun from source compiles)' : 'warm cache'}`);
 		p();
-		p(table(['mode', 'n', 'ready p50', 'ready p90', 'ready max', 'endpoint line p50', 'CPU to ready p50', 'PSS at ready MB', 'workspace snap ms', 'stop ms p50'], modes.filter((m) => sel(m).length).map((m) => {
+		p(table(['mode', 'n', 'ready p50', 'ready p90', 'ready max', 'endpoint line p50', 'CPU to ready p50', 'USS at ready MB', 'RSS at ready MB', 'PSS at ready MB', 'workspace snap ms', 'stop ms p50'], modes.filter((m) => sel(m).length).map((m) => {
 			const s = sel(m);
 			const ready = stats(s.map((r) => r.readyMs));
-			return [m, String(s.length), f(ready.p50, 0), f(ready.p90, 0), f(ready.max, 0), f(stats(s.map((r) => r.endpointMs)).p50, 0), f(stats(s.map((r) => r.cpuReadyMs)).p50, 0), mb(stats(s.map((r) => r.memReady.pssKb)).p50), f(stats(s.map((r) => r.workspaceMs)).p50, 1), f(stats(s.map((r) => r.stop.stopMs)).p50, 0)];
+			return [m, String(s.length), f(ready.p50, 0), f(ready.p90, 0), f(ready.max, 0), f(stats(s.map((r) => r.endpointMs)).p50, 0), f(stats(s.map((r) => r.cpuReadyMs)).p50, 0), mb(stats(s.map((r) => r.memReady.privateKb)).p50), mb(stats(s.map((r) => r.memReady.rssKb)).p50), mb(stats(s.map((r) => r.memReady.pssKb)).p50), f(stats(s.map((r) => r.workspaceMs)).p50, 1), f(stats(s.map((r) => r.stop.stopMs)).p50, 0)];
 		})));
 		p();
 	}
@@ -52,9 +52,9 @@ const sd = rows.filter((r) => r.phase === 'steady' && !r.error);
 if (sd.length) {
 	p('### Idle (20 s, no client, after 5 s settle)');
 	p();
-	p(table(['mode', 'rounds', 'PSS MB', 'RSS MB', 'threads', 'CPU %'], modes.map((m) => {
+	p(table(['mode', 'rounds', 'USS MB', 'RSS MB', 'PSS MB', 'threads', 'CPU %'], modes.map((m) => {
 		const s = sd.filter((r) => r.mode === m);
-		return [m, String(s.length), mb(stats(s.map((r) => r.idle.pssKb.p50)).p50), mb(stats(s.map((r) => r.idle.rssKb.p50)).p50), String(s.map((r) => r.idle.threads).join('/')), f(stats(s.map((r) => r.idle.cpuPct)).p50, 2)];
+		return [m, String(s.length), s[0]?.idle.ussKb ? mb(stats(s.map((r) => r.idle.ussKb.p50)).p50) : '–', mb(stats(s.map((r) => r.idle.rssKb.p50)).p50), mb(stats(s.map((r) => r.idle.pssKb.p50)).p50), String(s.map((r) => r.idle.threads).join('/')), f(stats(s.map((r) => r.idle.cpuPct)).p50, 2)];
 	})));
 	p();
 	p('### One client, sequential requests (ms; rounds pooled)');
@@ -71,16 +71,19 @@ const ld = rows.filter((r) => r.phase === 'load' && !r.error);
 if (ld.length) {
 	p(`### Load (${ld[0].clients} clients in 2 processes, closed loop, ${ld[0].secs} s; each holds 2 sessions and one terminal stream)`);
 	p();
-	p(table(['mode', 'rounds', 'ops/s', 'errors', 'CPU %', 'PSS mean MB', 'PSS max MB', 'PSS drift KB/min', 'threads', 'PSS 15 s after MB'], modes.map((m) => {
+	p(table(['mode', 'rounds', 'ops/s', 'errors', 'CPU %', 'USS mean MB', 'USS max MB', 'USS drift KB/min', 'RSS max MB', 'threads', 'USS 15 s after MB'], modes.map((m) => {
 		const s = ld.filter((r) => r.mode === m);
 		const med = (g: (r: (typeof s)[0]) => number) => stats(s.map(g)).p50;
-		return [m, String(s.length), f(med((r) => r.opsPerSec), 0), String(s.reduce((n, r) => n + r.errors, 0)), f(med((r) => r.load.cpuPct), 0), mb(med((r) => r.load.pssKb.mean)), mb(med((r) => r.load.pssKb.max)), f(med((r) => r.load.pssSlopeKbPerMin), 0), String(s.map((r) => r.load.threads).join('/')), mb(med((r) => r.after.pssKb.p50))];
+		return [m, String(s.length), f(med((r) => r.opsPerSec), 0), String(s.reduce((n, r) => n + r.errors, 0)), f(med((r) => r.load.cpuPct), 0), mb(med((r) => r.load.ussKb.mean)), mb(med((r) => r.load.ussKb.max)), f(med((r) => r.load.ussSlopeKbPerMin), 0), mb(med((r) => r.load.rssKb.max)), String(s.map((r) => r.load.threads).join('/')), mb(med((r) => r.after.ussKb.p50))];
 	})));
 	p();
 	const ops = Object.keys(ld[0].lat);
-	p(table(['op under load', ...modes.flatMap((m) => [`${m} p50`, 'p99', 'p99.9'])], ops.map((op) => [op, ...modes.flatMap((m) => {
-		const s = stats(ld.filter((r) => r.mode === m).flatMap((r) => r.lat[op] ?? []));
-		return [f(s.p50, 2), f(s.p99, 2), f(s.p999, 2)];
+	p('Latency under load from a uniform sample of at most 20,000 answers per op and process; n is every answer, max is exact.');
+	p();
+	p(table(['op under load', ...modes.flatMap((m) => [`${m} n`, 'p50', 'p99', 'p99.9', 'max'])], ops.map((op) => [op, ...modes.flatMap((m) => {
+		const rs = ld.filter((r) => r.mode === m);
+		const s = stats(rs.flatMap((r) => r.lat[op] ?? []));
+		return [String(rs.reduce((n, r) => n + (r.count?.[op] ?? 0), 0)), f(s.p50, 2), f(s.p99, 2), f(s.p999, 2), f(Math.max(...rs.map((r) => r.max?.[op] ?? NaN)), 1)];
 	})])));
 	p();
 }
