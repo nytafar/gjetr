@@ -14,7 +14,7 @@ settings:
     # with a free Personal Team use dev.kaupang.gjetr.dev (scripts/install-ipad.sh), so the clean one is
     # never registered by the wrong team.
     GJETR_BUNDLE_ID: dev.kaupang.gjetr
-    MARKETING_VERSION: "0.4.0"
+    MARKETING_VERSION: "0.4.1"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
     SUPPORTS_MACCATALYST: YES
