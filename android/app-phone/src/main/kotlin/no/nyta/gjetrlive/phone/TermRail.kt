@@ -59,6 +59,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -284,7 +288,17 @@ private fun RailKey(
         modifier
             .clip(shape)
             .background(bg)
-            .then(if (look == KeyLook.ON) Modifier.drawBehind { drawRect(gj.accent, Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx())) } else Modifier)
+            // On: the accent along the bottom edge, following the corners a little way up (the gallery's
+            // inset shadow, .gj-key[data-on]): the key's shape less the same shape moved up by the line's width.
+            .then(
+                if (look == KeyLook.ON) Modifier.drawBehind {
+                    val line = 2.dp.toPx()
+                    val r = CornerRadius(GjTokens.radiusS.toPx())
+                    val key = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, r)) }
+                    val lifted = Path().apply { addRoundRect(RoundRect(0f, -line, size.width, size.height - line, r)) }
+                    drawPath(Path.combine(PathOperation.Difference, key, lifted), gj.accent)
+                } else Modifier,
+            )
             .semantics {
                 role = Role.Button
                 contentDescription = label
