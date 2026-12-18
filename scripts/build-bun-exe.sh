@@ -1,15 +1,53 @@
 #!/bin/sh
-# The host as one standalone Bun executable: build/gjetr-live-bun (and, with --bytecode, also
-# build/gjetr-live-bun-bytecode). Bun's own runtime and the host's code and files are inside; it needs
-# no Bun, Node or repo where it runs.
+# The host as one standalone Bun executable (ADR-0019). Bun's own runtime and the host's code and files are inside;
+# it needs no Bun, Node or repo where it runs.
 #
-#   scripts/build-bun-exe.sh [--bytecode]
+#   scripts/build-bun-exe.sh [--bytecode] [--target T]... [--version V] [--out DIR]
+#
+# Without --version: build/gjetr-live-bun for this machine (with --bytecode also build/gjetr-live-bun-bytecode, to
+# compare). With --version V: release files in DIR (default build/release), one per --target (default: both
+# release targets), named gjetr-host-V-<target>, built with bytecode and V as the host's version, and their
+# sums in DIR/SHA256SUMS.host. Targets: linux-x64, darwin-arm64 (any Bun target name without the bun- prefix).
+# The Bun that builds is the Bun inside, so it must be the pinned one: BUN_VERSION below; GJETR_ANY_BUN=1 skips the check.
 set -eu
 cd "$(dirname "$0")/.."
+BUN_VERSION=1.4.5
+bytecode=; version=; out=; targets=
+while [ $# -gt 0 ]; do
+	case $1 in
+	--bytecode) bytecode=1 ;;
+	--target) targets="$targets $2"; shift ;;
+	--version) version=$2; shift ;;
+	--out) out=$2; shift ;;
+	*) echo "build-bun-exe.sh: unknown argument $1" >&2; exit 2 ;;
+	esac
+	shift
+done
+have=$(bun --version)
+if [ "$have" != "$BUN_VERSION" ] && [ -z "${GJETR_ANY_BUN:-}" ]; then
+	echo "build-bun-exe.sh: Bun $have here, $BUN_VERSION pinned (set GJETR_ANY_BUN=1 to build anyway)" >&2
+	exit 1
+fi
 node packages/plugin/build.mjs
 node scripts/pack-assets.mjs build/assets.pack
-bun build --compile apps/host/bin/bun-main.ts --outfile build/gjetr-live-bun
-if [ "${1:-}" = "--bytecode" ]; then
-	bun build --compile --bytecode --format=esm apps/host/bin/bun-main.ts --outfile build/gjetr-live-bun-bytecode
+
+if [ -z "$version" ]; then
+	[ -z "$targets" ] || { echo "build-bun-exe.sh: --target goes with --version" >&2; exit 2; }
+	bun build --compile apps/host/bin/bun-main.ts --outfile build/gjetr-live-bun
+	[ -z "$bytecode" ] || bun build --compile --bytecode --format=esm apps/host/bin/bun-main.ts --outfile build/gjetr-live-bun-bytecode
+	ls -l build/gjetr-live-bun*
+	exit 0
 fi
-ls -l build/gjetr-live-bun*
+
+case $version in *[!0-9A-Za-z.+-]* | '') echo "build-bun-exe.sh: version '$version' is not a version" >&2; exit 2 ;; esac
+out=${out:-build/release}
+mkdir -p "$out"
+: > "$out/SHA256SUMS.host"
+for t in ${targets:-linux-x64 darwin-arm64}; do
+	f="gjetr-host-$version-$t"
+	bun build --compile --target="bun-$t" --bytecode --format=esm --define "GJETR_HOST_VERSION=\"$version\"" \
+		apps/host/bin/bun-main.ts --outfile "$out/$f"
+	(cd "$out" && sha256sum "$f" >> SHA256SUMS.host)
+done
+cat "$out/SHA256SUMS.host"
+ls -l "$out"

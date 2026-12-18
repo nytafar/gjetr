@@ -11,6 +11,8 @@ export interface Mode {
 	/** argv before the CLI's own arguments: [runtime, script] from source, [executable] standalone. */
 	cmd: string[];
 	port: number;
+	/** The version this mode should report (a release executable has its own); parity checks it, then compares as equal. */
+	version?: string;
 }
 
 export interface BenchConfig {
