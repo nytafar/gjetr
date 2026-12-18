@@ -129,12 +129,21 @@ public final class Link3 {
 
     // ---------- sending ----------
 
+    /**
+     * One message's parts (FLAG_MORE) or one frame's pieces go out back to back: callers on other threads wait.
+     * NWConnection keeps the order of the sends, so holding the lock across the enqueues is enough.
+     */
+    private let sendLock = NSLock()
+
     /** One control message, in parts when it is long. Any thread. */
     @discardableResult
     public func put(_ header: [String: Any], _ body: String?) -> Bool {
         guard let c = conn, !ended else { return false }
         do {
-            for p in try Wire3.controlParts(header, body: Data((body ?? "").utf8)) { sendBinary(c, p) }
+            let parts = try Wire3.controlParts(header, body: Data((body ?? "").utf8))
+            sendLock.lock()
+            defer { sendLock.unlock() }
+            for p in parts { sendBinary(c, p) }
             return true
         } catch {
             return false
@@ -144,6 +153,8 @@ public final class Link3 {
     /** A terminal frame (`[streamId][kind][payload]`, without the type byte), in pieces when it is long. */
     public func sendTerm(_ frame: Data) {
         guard let c = conn, !ended else { return }
+        sendLock.lock()
+        defer { sendLock.unlock() }
         let h = 5
         if frame.count <= h + Self.maxTermData {
             sendBinary(c, Data([Wire3.typeTerm]) + frame)
