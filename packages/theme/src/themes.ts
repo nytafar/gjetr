@@ -133,12 +133,24 @@ const srcery: ThemeSource = {
 	},
 };
 
+const kanagawaDragon: ThemeSource = {
+	id: 'kanagawa-dragon',
+	name: 'Kanagawa Dragon',
+	credit: 'Kanagawa Dragon by Tommaso Laurenzi (rebelot/kanagawa.nvim), MIT',
+	dark: {
+		seeds: { ground: '#181616', ink: '#ced2cc', accent: '#c4b28a', tint: '#b09d80', red: '#c4746e', amber: '#e6b978', green: '#91a87d', blue: '#85adbf', magenta: '#a292a3', cyan: '#8ea4a2' },
+		roles: { 'term-bg': '#181616', 'term-fg': '#c5c9c5', 'term-cursor': '#c8c093' },
+		ansi: ['#0d0c0c', '#c4746e', '#8a9a7b', '#c4b28a', '#8ba4b0', '#a292a3', '#8ea4a2', '#c8c093', '#a6a69c', '#e46876', '#87a987', '#e6c384', '#7fb4ca', '#938aa9', '#7aa89f', '#c5c9c5'],
+	},
+};
+
 /** The themes in the repo, the default first. */
 export const THEMES: readonly ThemeSource[] = [
 	standard, melange, miasma, claude,
 	gruvboxMaterial,
 	everforest,
 	srcery,
+	kanagawaDragon,
 ];
 export const DEFAULT_THEME = 'default';
 /** The id of the theme that follows the host (Omarchy). Its seeds arrive at runtime. */

@@ -20,6 +20,7 @@ describe('the themes in the repo', () => {
 			'gruvbox-material dark', 'gruvbox-material dark oled', 'gruvbox-material light',
 			'everforest dark', 'everforest dark oled', 'everforest light',
 			'srcery dark', 'srcery dark oled',
+			'kanagawa-dragon dark', 'kanagawa-dragon dark oled',
 		]);
 	});
 
