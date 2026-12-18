@@ -1,0 +1,101 @@
+// The app's ends of the page bridges against fixtures/bridge, the files the pages' tests (apps/ui) and the
+// Android app's (SessionBridge3Test, ShellBridgeTest) read.
+import XCTest
+@testable import GjetrCore
+
+final class BridgeTests: XCTestCase {
+    private func fixture(_ name: String) throws -> Any { try Fixtures.json("bridge/\(name).json") }
+    private func shell(_ name: String) throws -> Any { try Fixtures.json("bridge/shell/\(name).json") }
+    private func parsed(_ s: String) -> Any? { JSON.parse(s) }
+
+    func testSubscriptionMessagesGoToThePageAsTheHostSentThem() throws {
+        let snap = try fixture("app.sub.snap") as! [String: Any]
+        let m = snap["m"] as! [String: Any]
+        let msg = Subs3.Message(t: "sub.snap", epoch: m["epoch"] as? String, rev: JSON.int64(m["rev"]), code: nil, body: JSON.text(m["body"]))
+        XCTAssertTrue(JSON.equal(parsed(SessionCodec.sub(msg)), snap))
+
+        let end = try fixture("app.sub.end") as! [String: Any]
+        let e = Subs3.Message(t: "sub.end", epoch: nil, rev: nil, code: "exited", body: "{}")
+        XCTAssertTrue(JSON.equal(parsed(SessionCodec.sub(e)), end))
+        // An empty body is null, so the page still reads one message.
+        let empty = Subs3.Message(t: "sub.end", epoch: nil, rev: nil, code: "host", body: "")
+        XCTAssertEqual((parsed(SessionCodec.sub(empty)) as? [String: Any])?["m"].map { ($0 as! [String: Any])["body"] is NSNull }, true)
+    }
+
+    func testStateTermAndReplies() throws {
+        XCTAssertTrue(JSON.equal(parsed(SessionCodec.term(attention: "working", link: true, name: "t7")), try fixture("app.term")))
+        var state = try fixture("app.state.failed") as! [String: Any]
+        state.removeValue(forKey: "loadingEarlier")
+        XCTAssertTrue(JSON.equal(parsed(SessionCodec.state("failed", code: "no-session", message: "The session hook is not installed.")), state))
+        XCTAssertTrue(JSON.equal(parsed(SessionCodec.reply(id: "w9", Subs3.Rep(code: nil, body: #"{"ok":true,"outcome":"sent"}"#))), try fixture("app.reply.body")))
+        XCTAssertTrue(JSON.equal(parsed(SessionCodec.reply(id: "w5", Subs3.Rep(code: "busy", body: #"{"message":"The agent is working."}"#))), try fixture("app.reply.error")))
+        // The phase from a subscription's end.
+        let ended = SessionCodec.phase(Subs3.Message(t: "sub.end", epoch: nil, rev: nil, code: "unknown-terminal", body: "{}"))
+        XCTAssertEqual((parsed(ended!) as? [String: Any])?["phase"] as? String, "failed")
+        XCTAssertNil(SessionCodec.phase(Subs3.Message(t: "rep", epoch: nil, rev: nil, code: nil, body: "")))
+    }
+
+    func testThePagesMessagesRead() throws {
+        for name in try Fixtures.files("bridge").filter({ $0.hasPrefix("page.") }) {
+            let text = try Fixtures.text("bridge/\(name)")
+            XCTAssertNotNil(SessionCodec.decode(text), name)
+        }
+        XCTAssertEqual(ShellCodec.decode(try Fixtures.text("bridge/shell/page.ready.json")), .ready)
+        XCTAssertEqual(ShellCodec.decode(try Fixtures.text("bridge/shell/page.open.json")), .open(key: "term:t7"))
+        XCTAssertEqual(ShellCodec.decode(try Fixtures.text("bridge/shell/page.call.json")), .call(lineId: "cos"))
+        XCTAssertEqual(ShellCodec.decode(try Fixtures.text("bridge/shell/page.pin.json")), .pin)
+        XCTAssertEqual(ShellCodec.decode(try Fixtures.text("bridge/shell/page.go.json")).map { if case .go = $0 { true } else { false } }, true)
+        guard case .req(let id, let body, let t)? = ShellCodec.decode(try Fixtures.text("bridge/shell/page.req.term-mark.json")) else { return XCTFail("req") }
+        XCTAssertFalse(id.isEmpty)
+        XCTAssertEqual(t, "term.mark")
+        XCTAssertEqual((parsed(body) as? [String: Any])?["t"] as? String, "term.mark")
+        for name in try Fixtures.files("bridge/shell").filter({ $0.hasPrefix("page.") }) {
+            XCTAssertNotNil(ShellCodec.decode(try Fixtures.text("bridge/shell/\(name)")), name)
+        }
+    }
+
+    func testTheWorldIsTheAppsPart() throws {
+        let lines = (try Fixtures.json("protocol/valid/host.lines.rich.json") as! [String: Any])["lines"] as! [[String: Any]]
+        let now: Int64 = 1_797_080_520_000 // 2026-12-12T13:02:00Z
+        let world = ShellCodec.world(link: .up, host: "desktop", current: "term:t7", lines: lines, now: now)
+        let want = try shell("app.world.base")
+        XCTAssertTrue(JSON.equal(parsed(world), want), "\(world)")
+    }
+
+    func testPrefsCarryEveryNameThePagesRead() throws {
+        let store = UserDefaults(suiteName: "test.prefs.\(UUID().uuidString)")!
+        let p = ShellPrefs(store: store)
+        XCTAssertTrue(p.set("scale", "115"))
+        XCTAssertTrue(p.set("theme", "dag"))
+        XCTAssertFalse(p.set("theme", "neon"))
+        XCTAssertFalse(p.set("notify", "1"))
+        XCTAssertTrue(p.set("machine", "desktop"))
+        let msg = parsed(p.message(systemDark: true, version: "v", canNotify: true, requireTap: true, parkAfter: nil, hostVersion: "0.1.0")) as! [String: Any]
+        let want = try shell("app.prefs") as! [String: Any]
+        XCTAssertEqual(Set(msg.keys), Set(want.keys), "names differ")
+        func kind(_ x: Any?) -> String {
+            switch x {
+            case is NSNull: "null"
+            case let n as NSNumber: JSON.isBool(n) ? "bool" : "number"
+            case is String: "string"
+            case is [Any]: "array"
+            case is [String: Any]: "object"
+            default: "?"
+            }
+        }
+        for (k, v) in want where !(v is NSNull) && !(msg[k] is NSNull) {
+            XCTAssertEqual(kind(msg[k]), kind(v), "same JSON type for \(k)")
+        }
+        XCTAssertEqual(msg["scale"] as? Int, 115)
+        XCTAssertEqual(msg["resolved"] as? String, "dag")
+        XCTAssertEqual(msg["machine"] as? String, "desktop")
+    }
+
+    func testPanelAndBack() throws {
+        XCTAssertTrue(JSON.equal(parsed(ShellCodec.back()), try shell("app.back")))
+        let panel = try shell("app.panel") as! [String: Any]
+        if panel["voice"] is NSNull {
+            XCTAssertTrue(JSON.equal(parsed(ShellCodec.panel(pin: panel["pin"] as? String)), panel))
+        }
+    }
+}

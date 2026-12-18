@@ -1,0 +1,136 @@
+// Notifications while the app is open (ADR-0017: no APNs in this version, so nothing reaches the device
+// while the app is in the background). The shell follows the host's alert set (design 11, section 6) and
+// notifies on ids it has not seen, and takes back notifications whose ids left the set, as android
+// AgentAlerter/AlertSetRules do. Allow and Deny on a permission go back as `term.decide`.
+import Foundation
+import GjetrCore
+import os
+import UIKit
+import UserNotifications
+
+@MainActor
+final class Alerts: NSObject, UNUserNotificationCenterDelegate {
+    private static let log = Logger(subsystem: "dev.kaupang.gjetr", category: "alerts")
+    private static let category = "permission"
+    private let client: HostClient
+    private var release: (() -> Void)?
+    private var seen: Set<String>?
+    private(set) var allowed = false
+    /** The terminal in the middle with the app in front: nothing for what the reader is looking at. */
+    var onScreen: (() -> String?)?
+    /** Whether a kind is on in the settings (permission, question, error, done). */
+    var wants: ((String) -> Bool)?
+
+    init(client: HostClient) {
+        self.client = client
+        super.init()
+    }
+
+    func start() {
+        let center = UNUserNotificationCenter.current()
+        center.delegate = self
+        let allow = UNNotificationAction(identifier: "approve", title: "Allow", options: [.authenticationRequired])
+        let deny = UNNotificationAction(identifier: "deny", title: "Deny", options: [.authenticationRequired, .destructive])
+        center.setNotificationCategories([UNNotificationCategory(identifier: Self.category, actions: [allow, deny], intentIdentifiers: [])])
+        // Unattended runs (`-GjetrNoNotificationPrompt YES`) cannot answer the system's question.
+        if !UserDefaults.standard.bool(forKey: "GjetrNoNotificationPrompt") {
+            center.requestAuthorization(options: [.alert, .sound, .badge]) { ok, _ in
+                Task { @MainActor in self.allowed = ok }
+            }
+        }
+        release = client.subs.subscribe(SessionCodec.whatAlerts) { [weak self] m in
+            Task { @MainActor in self?.received(m) }
+        }
+    }
+
+    func refreshPermission() {
+        UNUserNotificationCenter.current().getNotificationSettings { s in
+            let ok = s.authorizationStatus == .authorized || s.authorizationStatus == .provisional
+            Task { @MainActor in self.allowed = ok }
+        }
+    }
+
+    func openSettings() {
+        if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
+    }
+
+    private func received(_ m: Subs3.Message) {
+        guard m.t == "sub.snap" || m.t == "sub.patch" else { return }
+        guard let body = JSON.parse(m.body) as? [String: Any], let list = body["alerts"] as? [[String: Any]] else { return }
+        let ids = Set(list.compactMap { $0["id"] as? String })
+        let center = UNUserNotificationCenter.current()
+        // The first set after start is what already stood: no burst of old notifications.
+        guard let before = seen else {
+            seen = ids
+            return
+        }
+        let gone = before.subtracting(ids)
+        if !gone.isEmpty { center.removeDeliveredNotifications(withIdentifiers: Array(gone)) }
+        seen = ids
+        for a in list {
+            guard let id = a["id"] as? String, !before.contains(id), let kind = a["kind"] as? String else { continue }
+            guard ["permission", "question", "done", "error", "machine-down"].contains(kind) else { continue }
+            let pref = kind == "machine-down" ? "machineDown" : kind
+            if let wants, !wants(pref) { continue }
+            if let addr = a["addr"] as? String, addr == onScreen?() { continue }
+            post(id: id, kind: kind, a)
+        }
+    }
+
+    private func post(id: String, kind: String, _ a: [String: Any]) {
+        let c = UNMutableNotificationContent()
+        let name = (a["name"] as? String) ?? (a["addr"] as? String) ?? "An agent"
+        let request = a["request"] as? [String: Any]
+        switch kind {
+        case "permission":
+            c.title = "\(name) needs your permission"
+            c.body = (request?["summary"] as? String) ?? "Open it to answer."
+            if (a["actions"] as? [String])?.contains("approve") == true, (request?["decidable"] as? Bool) == true {
+                c.categoryIdentifier = Self.category
+            }
+        case "question":
+            c.title = "\(name) has a question"
+            c.body = (request?["summary"] as? String) ?? "Open it to answer."
+        case "done":
+            c.title = "\(name) is done"
+            c.body = (a["last"] as? String) ?? ""
+        case "error":
+            c.title = "\(name) stopped on an error"
+            c.body = (a["message"] as? String) ?? ""
+        default:
+            c.title = "\(a["machine"] as? String ?? "A machine") is down"
+        }
+        c.sound = .default
+        var info: [String: Any] = ["kind": kind]
+        if let addr = a["addr"] { info["addr"] = addr }
+        if let rid = request?["id"] { info["requestId"] = rid }
+        c.userInfo = info
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: c, trigger: nil))
+    }
+
+    // ---------- delegate ----------
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+        done([.banner, .list, .sound])
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
+        let info = response.notification.request.content.userInfo
+        let action = response.actionIdentifier
+        let addr = info["addr"] as? String
+        let requestId = info["requestId"] as? String
+        Task { @MainActor in
+            if (action == "approve" || action == "deny"), let addr, let requestId {
+                let ok = self.client.send("term.decide", ["reqId": "ios-d\(Int.random(in: 1000...999_999))", "addr": addr, "requestId": requestId, "decision": action])
+                Self.log.info("decide \(action, privacy: .public) on \(addr, privacy: .public): \(ok)")
+            } else if let addr {
+                NotificationCenter.default.post(name: .gjetrOpen, object: "term:\(addr)")
+            }
+            done()
+        }
+    }
+}
+
+extension Notification.Name {
+    static let gjetrOpen = Notification.Name("gjetr.open")
+}

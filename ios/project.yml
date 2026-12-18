@@ -1,0 +1,123 @@
+# Gjetr for iPadOS and iOS (ADR-0017): a Swift shell around the TypeScript pages in apps/ui.
+# Generate the Xcode project with `xcodegen` here (ios/scripts/gen.sh builds the web bundle first);
+# Gjetr.xcodeproj is not checked in.
+name: Gjetr
+options:
+  bundleIdPrefix: dev.kaupang
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+settings:
+  base:
+    # The one bundle id setting: dev.kaupang.gjetr is the clean id a paid team signs later; builds signed
+    # with a free Personal Team use dev.kaupang.gjetr.dev (scripts/install-ipad.sh), so the clean one is
+    # never registered by the wrong team.
+    GJETR_BUNDLE_ID: dev.kaupang.gjetr
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    CODE_SIGN_STYLE: Automatic
+    DEAD_CODE_STRIPPING: YES
+packages:
+  GhosttyTerminal:
+    url: https://github.com/Lakr233/libghostty-spm.git
+    exactVersion: "2.2.2026121401"
+targets:
+  GjetrCore:
+    type: framework
+    platform: iOS
+    sources:
+      - path: Core/Sources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(GJETR_BUNDLE_ID).core
+        GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES
+
+  GjetrCoreTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Core/Tests
+    dependencies:
+      - target: GjetrCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(GJETR_BUNDLE_ID).core-tests
+        GENERATE_INFOPLIST_FILE: YES
+
+  Gjetr:
+    type: application
+    platform: iOS
+    sources:
+      - path: App/Sources
+      - path: App/Web
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - target: GjetrCore
+      - package: GhosttyTerminal
+        product: GhosttyTerminal
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Gjetr
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen:
+          UIColorName: ""
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSMicrophoneUsageDescription: Gjetr records your voice for dictation into an agent's prompt.
+        NSLocalNetworkUsageDescription: Gjetr connects to your Gjetr host on your network.
+        CFBundleURLTypes:
+          - CFBundleURLName: dev.kaupang.gjetr
+            CFBundleURLSchemes: [gjetr]
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(GJETR_BUNDLE_ID)
+        PRODUCT_NAME: Gjetr
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_PREVIEWS: YES
+
+  GjetrTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: App/Tests
+    dependencies:
+      - target: Gjetr
+      - target: GjetrCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(GJETR_BUNDLE_ID).tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Gjetr.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Gjetr
+        BUNDLE_LOADER: $(TEST_HOST)
+
+schemes:
+  Gjetr:
+    build:
+      targets:
+        Gjetr: all
+        GjetrCore: all
+    test:
+      gatherCoverageData: false
+      targets:
+        - GjetrCoreTests
+        - GjetrTests
+    run:
+      config: Debug

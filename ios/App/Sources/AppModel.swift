@@ -1,0 +1,345 @@
+// The app's state: the pairing, the link, the pages, what is in the middle, and the frame's picks. One per
+// app, on the main thread.
+import Combine
+import GjetrCore
+import os
+import Security
+import SwiftUI
+import UIKit
+
+/** The token lives in the Keychain; the rest of the endpoint with it, so one read gives the pairing. */
+enum Pairing {
+    private static let service = "dev.kaupang.gjetr.endpoint"
+    private static let log = Logger(subsystem: "dev.kaupang.gjetr", category: "pairing")
+
+    static func load() -> String? {
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecReturnData as String: true]
+        var out: CFTypeRef?
+        if SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data { return String(decoding: d, as: UTF8.self) }
+        return UserDefaults.standard.string(forKey: "pairing.fallback")
+    }
+
+    static func save(_ endpoint: String?) {
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]
+        SecItemDelete(q as CFDictionary)
+        UserDefaults.standard.removeObject(forKey: "pairing.fallback")
+        guard let endpoint else { return }
+        var add = q
+        add[kSecValueData as String] = Data(endpoint.utf8)
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        let status = SecItemAdd(add as CFDictionary, nil)
+        if status != errSecSuccess {
+            // An unsigned simulator build has no Keychain entitlement (-34018): keep it in the defaults there.
+            log.error("Keychain refused the pairing (\(status)); kept in the app's defaults")
+            UserDefaults.standard.set(endpoint, forKey: "pairing.fallback")
+        }
+    }
+}
+
+/** What is in the middle: an agent's terminal (by address), or a line the host sends without a terminal. */
+enum Center: Equatable {
+    case terminal(addr: String)
+    case line(id: String)
+
+    var key: String {
+        switch self {
+        case .terminal(let a): "term:\(a)"
+        case .line(let id): "line:\(id)"
+        }
+    }
+
+    static func of(key: String) -> Center? {
+        if key.hasPrefix("term:") { return .terminal(addr: String(key.dropFirst(5))) }
+        if key.hasPrefix("line:") {
+            let id = String(key.dropFirst(5))
+            // A session line is its terminal (`hc:<addr>`).
+            if id.hasPrefix("hc:") { return .terminal(addr: String(id.dropFirst(3))) }
+            return .line(id: id)
+        }
+        return nil
+    }
+}
+
+@MainActor
+final class AppModel: ObservableObject {
+    static let log = Logger(subsystem: "dev.kaupang.gjetr", category: "app")
+    let client: HostClient
+    let prefs = ShellPrefs()
+
+    @Published var endpoint: String?
+    @Published var center: Center?
+    /** Per terminal, the terminal rather than the session view. */
+    @Published var showTerminal: [String: Bool] = [:]
+    @Published var frame = FramePrefs()
+    /** The panel sliding over the middle now, if any. */
+    @Published var overlay: Side?
+    @Published var settingsOpen = false
+    @Published var pairingOpen = false
+    @Published var prefsTick = 0
+    /** The facts of the terminal in the middle (term.info). */
+    @Published var termInfo: [String: Any] = [:]
+    @Published var systemDark = false
+
+    private var pages: [String: SessionPage] = [:]
+    private var pageOrder: [String] = []
+    private(set) var workspacePage: ShellPage!
+    private(set) var agentsPage: ShellPage!
+    private(set) var settingsPage: ShellPage!
+    private var bag = Set<AnyCancellable>()
+    private var unwatch: (() -> Void)?
+    private var ageTimer: Timer?
+    let alerts: Alerts
+
+    var version: String { (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0" }
+
+    init() {
+        let name = UIDevice.current.name
+        client = HostClient(device: DeviceInfo(kind: "phone", name: name, appName: "gjetr-ios", appVersion: (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0"))
+        alerts = Alerts(client: client)
+        AppModelRef.client = client
+        systemDark = UITraitCollection.current.userInterfaceStyle == .dark
+        frame = Self.loadFrame()
+        let bg = background
+        workspacePage = ShellPage(page: "workspace", client: client, background: bg)
+        agentsPage = ShellPage(page: "agents", client: client, background: bg)
+        settingsPage = ShellPage(page: "settings", client: client, background: bg)
+        for p in [workspacePage!, agentsPage!, settingsPage!] {
+            p.current = { [weak self, weak p] in
+                guard let self, let p else { return [:] }
+                var m = ["world": self.world(), "prefs": self.prefsMessage()]
+                if let panel = self.panelMessage(p.page) { m["panel"] = panel }
+                return m
+            }
+            p.onMessage = { [weak self, weak p] m in
+                guard let self, let p else { return }
+                self.shell(m, from: p.page)
+            }
+        }
+
+        // Unattended runs: an endpoint in the launch arguments (`-GjetrEndpoint ws://…#token`) pairs.
+        if let e = UserDefaults.standard.string(forKey: "GjetrEndpoint"), Endpoint.parseOrNil(e) != nil, e != Pairing.load() {
+            Pairing.save(e)
+        }
+        endpoint = Pairing.load()
+        client.setEndpoint(endpoint.flatMap(Endpoint.parseOrNil))
+        if let key = UserDefaults.standard.string(forKey: "GjetrOpen") ?? UserDefaults.standard.string(forKey: "center") {
+            center = Center.of(key: key)
+        }
+
+        client.objectWillChange.sink { [weak self] _ in DispatchQueue.main.async { self?.pushWorld() } }.store(in: &bag)
+        $center.dropFirst().sink { [weak self] c in DispatchQueue.main.async { self?.centerChanged(c) } }.store(in: &bag)
+        ageTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in Task { @MainActor in self?.pushWorld() } }
+        centerChanged(center)
+        alerts.start()
+    }
+
+    var background: UIColor { systemDark ? UIColor(red: 0x18 / 255, green: 0x19 / 255, blue: 0x1c / 255, alpha: 1) : UIColor(red: 0xf8 / 255, green: 0xf7 / 255, blue: 0xf3 / 255, alpha: 1) }
+    var dark: Bool { prefs.resolved(systemDark: systemDark) == "natt" }
+    var theme: String { prefs.resolved(systemDark: systemDark) }
+
+    // ---------- pairing ----------
+
+    func pair(_ text: String) -> String? {
+        guard let e = Endpoint.parseOrNil(text) else { return "That is not an endpoint: it looks like ws://100.x.y.z:7421/v1#token." }
+        guard e.scheme == "ws" || e.scheme == "wss" else { return "Only ws:// and wss:// endpoints." }
+        Pairing.save(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        endpoint = Pairing.load()
+        center = nil
+        pages.values.forEach { $0.stop() }
+        pages.removeAll()
+        pageOrder.removeAll()
+        client.setEndpoint(e)
+        pairingOpen = false
+        return nil
+    }
+
+    func unpair() {
+        Pairing.save(nil)
+        endpoint = nil
+        center = nil
+        client.setEndpoint(nil)
+    }
+
+    // ---------- the pages ----------
+
+    func sessionPage(_ addr: String) -> SessionPage {
+        if let p = pages[addr] {
+            pageOrder.removeAll { $0 == addr }
+            pageOrder.append(addr)
+            return p
+        }
+        let p = SessionPage(addr: addr, client: client, theme: theme, scale: prefs.int("scale"), background: background)
+        p.onTerminal = { [weak self] in self?.showTerminal[addr] = true }
+        pages[addr] = p
+        pageOrder.append(addr)
+        // At most four sessions open at once (each page is its own web content process).
+        while pageOrder.count > 4 {
+            let old = pageOrder.removeFirst()
+            pages.removeValue(forKey: old)?.stop()
+        }
+        return p
+    }
+
+    private func centerChanged(_ c: Center?) {
+        unwatch?()
+        unwatch = nil
+        termInfo = [:]
+        if let c { UserDefaults.standard.set(c.key, forKey: "center") }
+        if case .terminal(let addr)? = c {
+            unwatch = client.subs.watchTerm(addr) { [weak self] info in
+                DispatchQueue.main.async {
+                    guard let self, case .terminal(let a)? = self.center, a == addr else { return }
+                    self.termInfo = info
+                    self.pages[addr]?.term(attention: info["attention"] as? String, link: self.client.link == .up, name: info["name"] as? String)
+                }
+            }
+        }
+        overlay = nil
+        pushWorld()
+    }
+
+    /** Whether the middle shows the terminal for [addr] (the reader's pick, else the session view when the host offers one). */
+    func terminalShown(_ addr: String) -> Bool {
+        if let pick = showTerminal[addr] { return pick }
+        if termInfo["addr"] as? String == addr {
+            if termInfo["session"] == nil || termInfo["session"] is NSNull { return true }
+            let agent = (termInfo["agent"] as? String) ?? ""
+            let pick = agent.contains("codex") ? prefs.string("viewCodex") : prefs.string("viewClaude")
+            return pick == "terminal"
+        }
+        return false
+    }
+
+    // ---------- the shell pages ----------
+
+    func world() -> String {
+        ShellCodec.world(link: client.link, host: client.hostName, current: center?.key, lines: client.lines, now: Int64(Date().timeIntervalSince1970 * 1000))
+    }
+
+    func prefsMessage() -> String {
+        prefs.message(systemDark: systemDark, version: version, canNotify: alerts.allowed, requireTap: client.requireTap, parkAfter: client.parkAfter, hostVersion: client.hostVersion)
+    }
+
+    func layout(width: CGFloat) -> FrameLayout { FrameLayout.of(windowWidth: Int(width), prefs: frame) }
+
+    private var lastWidth: CGFloat = 1000
+    func widthChanged(_ w: CGFloat) {
+        if abs(w - lastWidth) < 1 { return }
+        lastWidth = w
+        pushPanels()
+    }
+
+    func panelMessage(_ page: String) -> String? {
+        guard let side = Side(rawValue: page) else { return nil }
+        return ShellCodec.panel(pin: layout(width: lastWidth).pinOffer(side))
+    }
+
+    func pushWorld() {
+        let w = world()
+        let p = prefsMessage()
+        for page in [workspacePage!, agentsPage!, settingsPage!] {
+            page.send("world", w)
+            page.send("prefs", p)
+        }
+        if case .terminal(let addr)? = center, let page = pages[addr] {
+            page.term(attention: termInfo["attention"] as? String, link: client.link == .up, name: termInfo["name"] as? String)
+        }
+    }
+
+    func pushPanels() {
+        for page in [workspacePage!, agentsPage!] {
+            if let m = panelMessage(page.page) { page.send("panel", m) }
+        }
+    }
+
+    private func shell(_ m: ShellMessage, from page: String) {
+        switch m {
+        case .open(let key):
+            if let c = Center.of(key: key) { center = c }
+            if page == "settings" { settingsOpen = false }
+        case .set(let name, let value):
+            let themeBefore = theme
+            let scaleBefore = prefs.int("scale")
+            if prefs.set(name, value) {
+                prefsTick += 1
+                pushWorld()
+                if theme != themeBefore || prefs.int("scale") != scaleBefore {
+                    pages.values.forEach { $0.reload(theme: theme, scale: prefs.int("scale")) }
+                }
+            }
+        case .go(let to):
+            switch to {
+            case "settings": settingsOpen = true
+            case "back": settingsOpen = false
+            case "pair": settingsOpen = false; pairingOpen = true
+            case "androidNotifications": alerts.openSettings()
+            default: Self.log.info("go \(to, privacy: .public): not on iOS")
+            }
+        case .pin:
+            guard let side = Side(rawValue: page) else { return }
+            frame = layout(width: lastWidth).pin(frame, side)
+            saveFrame()
+            if !layout(width: lastWidth).place(side).isDocked { overlay = nil }
+            pushPanels()
+        case .depth(let d):
+            settingsDepth = d
+        case .call:
+            Self.log.info("call: calls are not in this version")
+        default:
+            break
+        }
+    }
+
+    var settingsDepth = 0
+
+    func backInSettings() -> Bool {
+        if settingsDepth > 0 {
+            settingsPage.event(ShellCodec.back())
+            return true
+        }
+        return false
+    }
+
+    func togglePanel(_ side: Side, width: CGFloat) {
+        let l = layout(width: width)
+        if l.place(side).isDocked { return }
+        overlay = overlay == side ? nil : side
+    }
+
+    // ---------- the frame's picks ----------
+
+    private static func loadFrame() -> FramePrefs {
+        let d = UserDefaults.standard
+        var f = FramePrefs()
+        if d.object(forKey: "frame.dockWorkspace") != nil { f.dockWorkspace = d.bool(forKey: "frame.dockWorkspace") }
+        if d.object(forKey: "frame.dockAgents") != nil { f.dockAgents = d.bool(forKey: "frame.dockAgents") }
+        if let last = d.string(forKey: "frame.last").flatMap(Side.init(rawValue:)) { f.last = last }
+        return f
+    }
+
+    private func saveFrame() {
+        let d = UserDefaults.standard
+        d.set(frame.dockWorkspace, forKey: "frame.dockWorkspace")
+        d.set(frame.dockAgents, forKey: "frame.dockAgents")
+        d.set(frame.last.rawValue, forKey: "frame.last")
+    }
+
+    // ---------- the scene ----------
+
+    func active(_ yes: Bool) {
+        if yes {
+            client.start()
+            client.retryNow()
+            alerts.refreshPermission()
+        } else {
+            client.stop()
+        }
+    }
+
+    func traitsChanged(dark: Bool) {
+        if dark == systemDark { return }
+        systemDark = dark
+        pushWorld()
+        if prefs.string("theme") == "system" { pages.values.forEach { $0.reload(theme: theme, scale: prefs.int("scale")) } }
+    }
+}

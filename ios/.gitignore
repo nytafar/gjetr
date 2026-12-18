@@ -1,0 +1,7 @@
+Gjetr.xcodeproj/
+App/Web/
+build/
+DerivedData/
+*.xcresult
+.DS_Store
+App/Info.plist
