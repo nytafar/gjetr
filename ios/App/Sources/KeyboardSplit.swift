@@ -2,7 +2,7 @@
 // as a docked one, but the keyboard layout guide stays down (it follows only a docked keyboard). The session page
 // then gets the gap between the halves, and its prompt box fits into it at the keyboard's height (ui.css,
 // `:root[data-kb='split']`): the box stays at the bottom and the halves type around it. The terminal gets the same
-// gap, and puts its key bar there on the same line (TerminalPane.swift).
+// gap, and puts its keys there on two rows (TerminalPane.swift).
 import UIKit
 
 @MainActor

@@ -51,6 +51,97 @@ final class KeyedTerminalView: UITerminalView {
     var bar: UIView? { super.inputAccessoryView }
 }
 
+/** The library's keys on two rows, for the gap between the split keyboard's halves: a row for each of the keyboard's
+ *  two lowest. The keys are the library's own buttons, borrowed from its bar and given back. What is used most comes
+ *  first in each row, so a narrow gap (upright) shows it without scrolling. */
+final class SplitKeyBar: UIView {
+    /** From one keyboard row's middle to the next (the 10.2-inch). */
+    static let pitch: CGFloat = 51
+    private static let key: CGFloat = 36
+    /** Over the upper row's keys and under the lower's. */
+    private static let pad: CGFloat = 8
+    static let height = pitch + key + 2 * pad
+    /** From the lower row's middle to the bar's bottom. */
+    static let below = key / 2 + pad
+
+    private let glass: UIVisualEffectView
+    private let rows = [UIStackView(), UIStackView()]
+    private weak var home: UIStackView?
+    private var taken: [UIView] = []
+
+    init() {
+        if #available(iOS 26, *) {
+            let e = UIGlassEffect(style: .regular)
+            e.isInteractive = true
+            glass = UIVisualEffectView(effect: e)
+        } else {
+            glass = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
+        }
+        super.init(frame: .zero)
+        glass.clipsToBounds = true
+        glass.layer.cornerRadius = 26
+        glass.layer.cornerCurve = .continuous
+        let scroll = UIScrollView()
+        scroll.showsHorizontalScrollIndicator = false
+        let both = UIStackView(arrangedSubviews: rows)
+        both.axis = .vertical
+        both.spacing = Self.pitch - Self.key
+        for row in rows {
+            row.spacing = 8
+            row.distribution = .equalSpacing
+        }
+        addSubview(glass)
+        glass.contentView.addSubview(scroll)
+        scroll.addSubview(both)
+        for v in [glass, scroll, both] { v.translatesAutoresizingMaskIntoConstraints = false }
+        let content = scroll.contentLayoutGuide, frame = scroll.frameLayoutGuide
+        NSLayoutConstraint.activate([
+            glass.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            glass.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            glass.topAnchor.constraint(equalTo: topAnchor),
+            glass.bottomAnchor.constraint(equalTo: bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: glass.contentView.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: glass.contentView.trailingAnchor),
+            scroll.topAnchor.constraint(equalTo: glass.contentView.topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: glass.contentView.bottomAnchor),
+            both.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 10),
+            both.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -10),
+            both.topAnchor.constraint(equalTo: content.topAnchor, constant: Self.pad),
+            both.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -Self.pad),
+            both.widthAnchor.constraint(greaterThanOrEqualTo: frame.widthAnchor, constant: -20),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    /** Takes the keys out of the library's [bar]: the arrows and then the signs above, Escape, Tab and the modifiers
+     *  and then the rest below. */
+    func take(from bar: UIView) {
+        guard taken.isEmpty, let stack = Self.stack(in: bar) else { return }
+        home = stack
+        taken = stack.arrangedSubviews
+        taken.forEach { stack.removeArrangedSubview($0); $0.removeFromSuperview() }
+        // The library's order: escape to command (5), the arrows (4), the signs, paste; dots between the groups.
+        let keys = taken.filter { $0 is UIButton }
+        let held = keys.prefix(5), rest = keys.dropFirst(5)
+        let upper = rest.prefix((keys.count + 1) / 2)
+        upper.forEach(rows[0].addArrangedSubview)
+        (Array(held) + rest.dropFirst(upper.count)).forEach(rows[1].addArrangedSubview)
+    }
+
+    func giveBack() {
+        for row in rows {
+            row.arrangedSubviews.forEach { row.removeArrangedSubview($0); $0.removeFromSuperview() }
+        }
+        taken.forEach { home?.addArrangedSubview($0) }
+        taken = []
+    }
+
+    private static func stack(in v: UIView) -> UIStackView? {
+        (v as? UIStackView) ?? v.subviews.lazy.compactMap(stack(in:)).first
+    }
+}
+
 final class TerminalHost: UIView, TermSink, TerminalSurfaceResizeDelegate {
     let addr: String
     private weak var client: HostClient?
@@ -61,7 +152,7 @@ final class TerminalHost: UIView, TermSink, TerminalSurfaceResizeDelegate {
     private let label = UILabel()
     private var bottom: NSLayoutConstraint!
     /** Where the key bar sits while the keyboard is split. */
-    private let slot = UIView()
+    private let slot = SplitKeyBar()
     private var gap: KeyboardSplit.Gap?
     // Credit held while the emulator is behind.
     private let creditLock = NSLock()
@@ -127,20 +218,16 @@ final class TerminalHost: UIView, TermSink, TerminalSurfaceResizeDelegate {
 
     // ---------- the split keyboard ----------
 
-    /** The keyboard split (its gap in this view), or not: the key bar moves between its halves, on the lowest
-     *  row's line, and back over the keyboard. */
+    /** The keyboard split (its gap in this view), or not: the keys move between its halves, on the two
+     *  lowest rows' lines, and back over the keyboard. */
     func split(_ g: KeyboardSplit.Gap?) {
         guard g != gap else { return }
         let moved = (g == nil) != (gap == nil)
         gap = g
         if moved {
-            if g == nil { view.bar?.removeFromSuperview() }
+            if g == nil { slot.giveBack() } else if let bar = view.bar { slot.take(from: bar) }
             view.barBelow = g != nil
             view.reloadInputViews()
-            if g != nil, let bar = view.bar {
-                bar.translatesAutoresizingMaskIntoConstraints = true
-                slot.addSubview(bar)
-            }
             slot.isHidden = g == nil
         }
         setNeedsLayout()
@@ -148,12 +235,10 @@ final class TerminalHost: UIView, TermSink, TerminalSurfaceResizeDelegate {
     }
 
     override func layoutSubviews() {
-        if let gap, let bar = view.bar {
-            let h = bar.intrinsicContentSize.height
-            // The keys' middle on the lowest row's: the glass bar is 52 pt, at the top of its view.
-            let top = bounds.height - CGFloat(gap.foot) - Self.keys / 2
-            slot.frame = CGRect(x: CGFloat(gap.left), y: top, width: bounds.width - CGFloat(gap.left + gap.right), height: h)
-            bar.frame = slot.bounds
+        if let gap {
+            // The lower row's middle on the keyboard's lowest row's, the upper one on the row over it.
+            let top = bounds.height - CGFloat(gap.foot) + SplitKeyBar.below - SplitKeyBar.height
+            slot.frame = CGRect(x: CGFloat(gap.left), y: top, width: bounds.width - CGFloat(gap.left + gap.right), height: SplitKeyBar.height)
             // Down to the bar where the panels end at the halves; where the halves cover the terminal's sides,
             // it ends at the keyboard's top, so no text is under the keys.
             let covered = max(gap.left, gap.right) > Self.slack
@@ -164,8 +249,6 @@ final class TerminalHost: UIView, TermSink, TerminalSurfaceResizeDelegate {
         super.layoutSubviews()
     }
 
-    /** The library's bar height (TerminalInputAccessoryView.barHeight). */
-    private static let keys: CGFloat = 52
     /** How far a half may reach in over the terminal's side before its text would be covered. */
     private static let slack = 4
 
