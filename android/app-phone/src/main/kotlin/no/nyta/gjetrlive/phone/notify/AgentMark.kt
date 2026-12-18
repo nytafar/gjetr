@@ -3,7 +3,6 @@
 package no.nyta.gjetrlive.phone.notify
 
 import android.content.Context
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Matrix
@@ -13,14 +12,14 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.PathParser
 import androidx.core.graphics.createBitmap
 import no.nyta.gjetrlive.phone.theme.GjPaths
-import no.nyta.gjetrlive.phone.theme.GjTokens
+import no.nyta.gjetrlive.phone.theme.ThemeResolver
 
 object AgentMark {
     private const val SIZE_DP = 48
 
     fun bitmap(context: Context, agent: String?, state: NoteState): Bitmap {
-        val night = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        val p = if (night) GjTokens.Night else GjTokens.Day
+        // The shade follows the phone's dark mode, so the theme the reader picked for that mode.
+        val p = ThemeResolver.forSystem(context)
         val (ring, soft) = when (state) {
             NoteState.BLOCKED -> p.blocked to p.blockedSoft
             NoteState.ERROR -> p.error to p.errorSoft

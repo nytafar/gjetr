@@ -9811,6 +9811,107 @@
             "accounts"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
+              "const": "host.theme"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "modes": {
+              "minItems": 1,
+              "maxItems": 3,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "theme": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9-]{0,39}$"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "light",
+                      "dark"
+                    ]
+                  },
+                  "oled": {
+                    "type": "boolean"
+                  },
+                  "colors": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9-]{0,39}$"
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"
+                    }
+                  },
+                  "ansi": {
+                    "minItems": 16,
+                    "maxItems": 16,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"
+                    }
+                  },
+                  "elev": {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "type": "string",
+                        "maxLength": 300,
+                        "pattern": "^(?:none|(?:inset\\s+)?-?\\d{1,3}(?:\\.\\d{1,3})?(?:px)?(?:\\s+-?\\d{1,3}(?:\\.\\d{1,3})?(?:px)?){1,3}\\s+(?:rgba\\(\\s*\\d{1,3}\\s*,\\s*\\d{1,3}\\s*,\\s*\\d{1,3}\\s*,\\s*[\\d.]{1,5}\\s*\\)|#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?)(?:\\s*,\\s*(?:inset\\s+)?-?\\d{1,3}(?:\\.\\d{1,3})?(?:px)?(?:\\s+-?\\d{1,3}(?:\\.\\d{1,3})?(?:px)?){1,3}\\s+(?:rgba\\(\\s*\\d{1,3}\\s*,\\s*\\d{1,3}\\s*,\\s*\\d{1,3}\\s*,\\s*[\\d.]{1,5}\\s*\\)|#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?)){0,3})$"
+                      },
+                      {
+                        "type": "string",
+                        "maxLength": 300,
+                        "pattern": "^(?:none|(?:inset\\s+)?-?\\d{1,3}(?:\\.\\d{1,3})?(?:px)?(?:\\s+-?\\d{1,3}(?:\\.\\d{1,3})?(?:px)?){1,3}\\s+(?:rgba\\(\\s*\\d{1,3}\\s*,\\s*\\d{1,3}\\s*,\\s*\\d{1,3}\\s*,\\s*[\\d.]{1,5}\\s*\\)|#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?)(?:\\s*,\\s*(?:inset\\s+)?-?\\d{1,3}(?:\\.\\d{1,3})?(?:px)?(?:\\s+-?\\d{1,3}(?:\\.\\d{1,3})?(?:px)?){1,3}\\s+(?:rgba\\(\\s*\\d{1,3}\\s*,\\s*\\d{1,3}\\s*,\\s*\\d{1,3}\\s*,\\s*[\\d.]{1,5}\\s*\\)|#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?)){0,3})$"
+                      },
+                      {
+                        "type": "string",
+                        "maxLength": 300,
+                        "pattern": "^(?:none|(?:inset\\s+)?-?\\d{1,3}(?:\\.\\d{1,3})?(?:px)?(?:\\s+-?\\d{1,3}(?:\\.\\d{1,3})?(?:px)?){1,3}\\s+(?:rgba\\(\\s*\\d{1,3}\\s*,\\s*\\d{1,3}\\s*,\\s*\\d{1,3}\\s*,\\s*[\\d.]{1,5}\\s*\\)|#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?)(?:\\s*,\\s*(?:inset\\s+)?-?\\d{1,3}(?:\\.\\d{1,3})?(?:px)?(?:\\s+-?\\d{1,3}(?:\\.\\d{1,3})?(?:px)?){1,3}\\s+(?:rgba\\(\\s*\\d{1,3}\\s*,\\s*\\d{1,3}\\s*,\\s*\\d{1,3}\\s*,\\s*[\\d.]{1,5}\\s*\\)|#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?)){0,3})$"
+                      }
+                    ],
+                    "items": false,
+                    "minItems": 3,
+                    "maxItems": 3
+                  }
+                },
+                "required": [
+                  "theme",
+                  "mode",
+                  "oled",
+                  "colors",
+                  "ansi",
+                  "elev"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "name",
+            "modes"
+          ],
+          "additionalProperties": false
         }
       ]
     }

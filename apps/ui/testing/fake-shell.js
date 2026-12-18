@@ -38,6 +38,12 @@
 		} else if (m.t === 'set') {
 			prefs = { ...prefs, [m.name]: m.value };
 			if (m.name === 'theme') prefs.resolved = m.value === 'system' ? 'natt' : m.value;
+			// The app resolves the appearance into the mode it sends back (auto is dark here: no phone to follow).
+			if (m.name === 'appearance') {
+				prefs.mode = m.value === 'light' ? 'light' : 'dark';
+				prefs.resolved = prefs.mode === 'light' ? 'dag' : 'natt';
+				prefs.theme = prefs.mode === 'light' ? prefs.lightTheme : prefs.darkTheme;
+			}
 			send(prefs);
 		}
 	}

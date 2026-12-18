@@ -5,6 +5,10 @@
 import { fromWorld, type ListData } from './model.ts';
 import { NOTIFY_FLAGS, ShellClient, type PanelMessage, type PrefsMessage, type SetName, type ShellAppMessage, type ShellPageMessage, type ShellPort, type ShellRequest, type WorldMessage } from './bridge.ts';
 import { WorkspaceCopy, worldWith } from './workspace.ts';
+import { FONT_ATTRS, FONT_CHOICES, type FontRole } from '../../../../packages/theme/src/fonts.ts';
+
+/** The font settings by their pref names (`fontUi` …) and the role each is. */
+const FONT_PREFS = new Map(Object.entries(FONT_ATTRS).map(([role, a]) => [a.pref, role as FontRole]));
 
 export interface Live {
 	data: ListData | null;
@@ -19,7 +23,7 @@ export interface Live {
 }
 
 /** The app's own choices that are on or off, beside what is sent (NOTIFY_FLAGS). */
-const APP_FLAGS = ['holdMusic', 'holdMusicWorking'] as const;
+const APP_FLAGS = ['holdMusic', 'holdMusicWorking', 'oledBlack'] as const;
 const isFlag = (name: string): name is (typeof NOTIFY_FLAGS)[number] | (typeof APP_FLAGS)[number] =>
 	(NOTIFY_FLAGS as readonly string[]).includes(name) || (APP_FLAGS as readonly string[]).includes(name);
 
@@ -33,7 +37,23 @@ export function prefValue(prefs: PrefsMessage, name: string): string | undefined
 			return prefs.lock;
 		case 'machine':
 			return prefs.machine ?? 'all';
+		case 'oled':
+			return prefs.oled ? '1' : '0';
 		case 'theme':
+		case 'mode':
+		case 'dens':
+		case 'shape':
+		case 'read':
+		case 'appearance':
+		case 'lightTheme':
+		case 'darkTheme':
+		case 'densityAxis':
+		case 'shapeAxis':
+		case 'readingSize':
+		case 'termColors':
+		case 'fontUi':
+		case 'fontRead':
+		case 'fontMono':
 		case 'scale':
 		case 'lines':
 		case 'ind':
@@ -78,7 +98,23 @@ export function setMessage(name: string, value: string): Extract<ShellPageMessag
 			return value.trim() ? { v: 1, t: 'set', name, value: value.trim() } : null;
 		case 'machine':
 			return { v: 1, t: 'set', name, value: value === 'all' ? null : value };
-		case 'theme':
+		case 'appearance':
+			return ['auto', 'light', 'dark'].includes(value) ? { v: 1, t: 'set', name, value } : null;
+		case 'densityAxis':
+			return ['auto', 'compact', 'standard', 'airy'].includes(value) ? { v: 1, t: 'set', name, value } : null;
+		case 'shapeAxis':
+			return ['auto', 'square', 'soft', 'round'].includes(value) ? { v: 1, t: 'set', name, value } : null;
+		case 'readingSize':
+			return ['follow', 's', 'm', 'l'].includes(value) ? { v: 1, t: 'set', name, value } : null;
+		case 'termColors':
+			return ['theme', 'dark', 'light'].includes(value) ? { v: 1, t: 'set', name, value } : null;
+		case 'fontUi':
+		case 'fontRead':
+		case 'fontMono':
+			return FONT_CHOICES[FONT_PREFS.get(name)!].some((c) => c.id === value) ? { v: 1, t: 'set', name, value } : null;
+		case 'lightTheme':
+		case 'darkTheme':
+			return /^[a-z][a-z0-9-]{0,39}$/.test(value) ? { v: 1, t: 'set', name, value } : null;
 		case 'lines':
 		case 'ind':
 		case 'density':
@@ -102,9 +138,38 @@ export function setMessage(name: string, value: string): Extract<ShellPageMessag
 /** The same change in the page's copy, so it redraws at once; the app's next `prefs` has the last word. */
 export function applySet(prefs: PrefsMessage, m: Extract<ShellPageMessage, { t: 'set' }>): PrefsMessage {
 	const next = { ...prefs, [m.name]: m.value } as PrefsMessage;
-	if (m.name === 'theme' && m.value !== 'system') next.resolved = m.value as PrefsMessage['resolved'];
 	if (m.name === 'notify' && m.value === true) next.muteUntil = null;
+	// The theme's choices, resolved as far as the page can: auto (the phone's dark mode, its size) and whether a
+	// theme has the mode are the app's to say.
+	if (m.name === 'appearance' && (m.value === 'light' || m.value === 'dark')) {
+		next.mode = m.value;
+		next.resolved = m.value === 'dark' ? 'natt' : 'dag';
+		next.theme = m.value === 'dark' ? next.darkTheme : next.lightTheme;
+		next.oled = m.value === 'dark' && next.oledBlack;
+	}
+	if ((m.name === 'lightTheme' && next.mode === 'light') || (m.name === 'darkTheme' && next.mode === 'dark')) next.theme = String(m.value);
+	if (m.name === 'oledBlack') next.oled = m.value === true && next.mode === 'dark';
+	if (m.name === 'densityAxis' && m.value !== 'auto') next.dens = m.value as PrefsMessage['dens'];
+	if (m.name === 'shapeAxis' && m.value !== 'auto') next.shape = m.value as PrefsMessage['shape'];
+	if (m.name === 'readingSize') next.read = m.value as PrefsMessage['read'];
 	return next;
+}
+
+/**
+ * The host's theme as a sheet on the page (`<style id="gj-host-theme">`, the id the app's session view uses
+ * too), or none. The text is the app's, built from tables it has checked; it is set as text, never as markup.
+ */
+export function applyHostSheet(doc: Document, css: string | null | undefined): void {
+	const old = doc.getElementById('gj-host-theme');
+	if (!css) {
+		old?.remove();
+		return;
+	}
+	if (old?.textContent === css) return;
+	const style = old ?? doc.createElement('style');
+	style.id = 'gj-host-theme';
+	style.textContent = css;
+	if (!old) doc.head.appendChild(style);
 }
 
 /**
@@ -141,7 +206,10 @@ export function startLive(onChange: (kind: Exclude<ShellAppMessage['t'], 'back' 
 			base = m;
 			live.data = fromWorld(worldWith(m, ws.view));
 		} else if (m.t === 'panel') live.panel = m;
-		else live.prefs = m;
+		else {
+			live.prefs = m;
+			applyHostSheet(document, m.hostTheme?.css);
+		}
 		onChange(m.t);
 	});
 	client.ready();

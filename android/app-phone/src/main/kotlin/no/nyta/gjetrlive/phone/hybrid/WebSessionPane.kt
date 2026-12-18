@@ -6,7 +6,6 @@
 package no.nyta.gjetrlive.phone.hybrid
 
 import android.annotation.SuppressLint
-import androidx.compose.foundation.isSystemInDarkTheme
 import kotlin.math.roundToInt
 import no.nyta.gjetrlive.phone.graph
 import androidx.compose.ui.platform.LocalContext
@@ -42,6 +41,8 @@ import no.nyta.gjetrlive.core.CallClient
 import no.nyta.gjetrlive.core.ClientState
 import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.phone.R
+import no.nyta.gjetrlive.phone.theme.GjThemes
+import no.nyta.gjetrlive.phone.theme.LocalGjTheme
 
 /** The page's end of the listener: the name the page finds on `window`, and the one origin it answers. */
 private const val BRIDGE_NAME = "gjetrBridge"
@@ -76,10 +77,13 @@ fun WebSessionPane(
     val alerter = LocalContext.current.graph.alerter
     val graphScope = LocalContext.current.graph.scope
 
-    // The new interface (F3a) has its own night and day, and its own text size on top of the system's.
-    val ui = LocalContext.current.graph.settings.ui.collectAsState().value
-    val systemDark = isSystemInDarkTheme()
-    val dark = ui.dark(systemDark)
+    // The new interface (F3a) has its own theme (ADR-0016), and its own text size on top of the system's.
+    val settings = LocalContext.current.graph.settings
+    val ui = settings.ui.collectAsState().value
+    val theme = LocalGjTheme.current
+    // The host's theme has no bundled sheet: the page gets its values before it paints.
+    val host = settings.hostTheme.collectAsState().value
+    val sheet = host?.css?.takeIf { theme.theme == GjThemes.HOST }
     val textScale = ui.textScale
     val scope = rememberCoroutineScope()
     val current by rememberUpdatedState(state)
@@ -108,10 +112,11 @@ fun WebSessionPane(
         bridge.start()
         onDispose { bridge.stop() }
     }
-    // The page takes its theme and its agent from the URL: a new theme or another agent is a new page.
-    key(dark, addr) { AndroidView(
+    // The page takes its theme, its fonts and its agent from the URL: a change to any of them, new host values or
+    // another agent is a new page.
+    key(HybridPages.themeQuery(theme), sheet, addr) { AndroidView(
         factory = { context ->
-            hybridWebView(context, HybridPages.session(dark, addr), if (dark) SURFACE_NATT else SURFACE_DAG, null, "session") {
+            hybridWebView(context, HybridPages.session(theme, addr), theme.palette.surface, null, "session", sheet = sheet) {
                 WebViewCompat.addWebMessageListener(this, BRIDGE_NAME, BRIDGE_ORIGINS) { _, message, _, isMainFrame, proxy ->
                     if (!isMainFrame) return@addWebMessageListener
                     link.proxy = proxy
@@ -124,7 +129,7 @@ fun WebSessionPane(
         onRelease = { it.destroy() },
     ) }
     markdown?.let { file ->
-        MarkdownDocument(client::readMarkdown, file, dark, textScale, onClose = {
+        MarkdownDocument(client::readMarkdown, file, theme, sheet, textScale, onClose = {
             markdown = null
             link.post(BridgeCodec.markdownClosed())
         })

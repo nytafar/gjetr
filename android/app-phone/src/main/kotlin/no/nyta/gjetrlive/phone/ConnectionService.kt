@@ -224,7 +224,7 @@ class ConnectionService : LifecycleService() {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         if (v.state == StatusState.LINK_DOWN) {
-            b.setColor(no.nyta.gjetrlive.phone.theme.GjTokens.Night.error.toArgb())
+            b.setColor(no.nyta.gjetrlive.phone.theme.ThemeResolver.forSystem(this).error.toArgb())
         }
         v.downSince?.let { b.setWhen(it).setShowWhen(true) } ?: b.setShowWhen(false)
         for (a in v.actions) {

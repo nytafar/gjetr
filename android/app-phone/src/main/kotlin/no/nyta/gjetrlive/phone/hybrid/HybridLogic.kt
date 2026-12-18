@@ -2,6 +2,7 @@
 // Compose panel frame and the WebView under it, where a released panel settles, and the pages' URLs.
 package no.nyta.gjetrlive.phone.hybrid
 
+import no.nyta.gjetrlive.phone.theme.ResolvedTheme
 import java.net.URI
 import java.net.URLEncoder
 import kotlin.math.abs
@@ -35,14 +36,22 @@ object HybridPages {
     const val HOST = "appassets.androidplatform.net"
     private const val BASE = "https://$HOST/assets/ui/"
 
-    private fun theme(dark: Boolean) = if (dark) "natt" else "dag"
+    /**
+     * What applies, as the pages read it from their address (theme-attrs.js `themeChoicesFromQuery`, and the
+     * pre-paint script in apps/ui/build.mjs): the theme and its axes, and the three fonts.
+     */
+    fun themeQuery(t: ResolvedTheme): String =
+        "theme=${enc(t.theme)}&mode=${t.mode}&oled=${if (t.oled) 1 else 0}&dens=${t.density}&shape=${t.shape}&read=${t.reading}" +
+            "&fontUi=${enc(t.fonts.ui)}&fontRead=${enc(t.fonts.read)}&fontMono=${enc(t.fonts.mono)}"
+
+    private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 
     /** The plugin's native view on one agent's session from the host, through the app's bridge (F2). */
-    fun session(dark: Boolean, addr: String): String =
-        "${BASE}native.html?embed=1&live=1&theme=${theme(dark)}&addr=${URLEncoder.encode(addr, "UTF-8")}"
+    fun session(theme: ResolvedTheme, addr: String): String =
+        "${BASE}native.html?embed=1&live=1&${themeQuery(theme)}&addr=${enc(addr)}"
 
-    fun document(dark: Boolean): String =
-        "${BASE}native.html?embed=1&document=1&theme=${theme(dark)}"
+    fun document(theme: ResolvedTheme): String =
+        "${BASE}native.html?embed=1&document=1&${themeQuery(theme)}"
 
     /** A shell page of the new interface (F3a): `agents`, `workspace` or `settings`, drawn from the app's bridge. */
     fun shell(page: String): String = "${BASE}$page.html?embed=1&live=1"

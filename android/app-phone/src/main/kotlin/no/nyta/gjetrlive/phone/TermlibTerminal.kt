@@ -23,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
 import no.nyta.gjetrlive.core.TermOutput
+import no.nyta.gjetrlive.phone.theme.LocalGjFonts
+import no.nyta.gjetrlive.phone.theme.LocalGjTheme
 import org.connectbot.terminal.ModifierManager
 import org.connectbot.terminal.Terminal
 import org.connectbot.terminal.TerminalEmulator
@@ -34,9 +36,6 @@ private const val MOD_SHIFT = 1
 private const val MOD_ALT = 2
 private const val MOD_CTRL = 4
 
-private val FOREGROUND = Color(0xFFE6E6E6)
-private val BACKGROUND = Color(0xFF101010)
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TermlibTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
@@ -47,13 +46,18 @@ fun TermlibTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
     val currentOnGrid by rememberUpdatedState(props.onGrid)
     // The grid the host announced for this observer (RESIZE), which wins over the workspace's size.
     var announced by remember(stream) { mutableStateOf<Pair<Int, Int>?>(null) }
+    // The theme's terminal colours (Settings → Terminal colours): the emulator starts with them, and takes a
+    // change while it runs (applyColorScheme, below).
+    val palette = LocalGjTheme.current.terminal
+    val colors = TerminalColors.of(palette)
+    val currentColors by rememberUpdatedState(colors)
 
     val emulator: TerminalEmulator = remember {
         TerminalEmulatorFactory.create(
             initialRows = 24,
             initialCols = 80,
-            defaultForeground = FOREGROUND,
-            defaultBackground = BACKGROUND,
+            defaultForeground = Color(colors.foreground),
+            defaultBackground = Color(colors.background),
             // Keys and the emulator's own replies both come out here; termlib doesn't tell them apart,
             // so all of it is DATA (spec 04, 4.4 allows that when AUTOMATIC_INPUT isn't sent).
             onKeyboardInput = { bytes -> if (!currentObserve) currentStream?.input(bytes) },
@@ -61,6 +65,7 @@ fun TermlibTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
         )
     }
     DisposableEffect(emulator) { onDispose { emulator.close() } }
+    LaunchedEffect(emulator, colors) { emulator.applyColorScheme(colors.ansi.toIntArray(), colors.foreground, colors.background) }
 
     // The latch applies to the keyboard's keys as well; termlib spends a Once latch after a key.
     val modifiers = remember(latches) {
@@ -109,7 +114,11 @@ fun TermlibTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
         val s = stream ?: return@LaunchedEffect
         s.output.collect { out ->
             when (out) {
-                is TermOutput.Start -> emulator.writeInput(TERMINAL_RESET)
+                is TermOutput.Start -> {
+                    emulator.writeInput(TERMINAL_RESET)
+                    // A reset may take the palette back to libvterm's own: the theme's again.
+                    currentColors.let { c -> emulator.applyColorScheme(c.ansi.toIntArray(), c.foreground, c.background) }
+                }
                 is TermOutput.Resize -> {
                     emulator.resize(out.rows, out.cols)
                     announced = out.rows to out.cols
@@ -134,9 +143,13 @@ fun TermlibTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
         Terminal(
             terminalEmulator = emulator,
             modifier = Modifier.fillMaxSize(),
+            // Settings → Mono font (GjTypefaces, one instance per font): termlib measures its cells with it, and a
+            // change of cell size resizes the emulator, which reports the new grid (onResize).
+            typeface = LocalGjFonts.current.terminal,
             initialFontSize = LocalContext.current.graph.settings.ui.collectAsState().value.termFont.sp,
-            backgroundColor = BACKGROUND,
-            foregroundColor = FOREGROUND,
+            backgroundColor = palette.termBg,
+            foregroundColor = palette.termFg,
+            selectionBackgroundColor = palette.termSelection,
             keyboardEnabled = props.keyboard && !props.observe,
             showSoftKeyboard = keyboardShown,
             onTerminalTap = props.onTap,

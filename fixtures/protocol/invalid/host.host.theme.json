@@ -1,0 +1,71 @@
+{
+  "v": 1,
+  "t": "host.theme",
+  "name": "Miasma",
+  "modes": [
+    {
+      "theme": "omarchy",
+      "mode": "dark",
+      "oled": false,
+      "colors": {
+        "canvas": "#191919",
+        "surface": "#222222",
+        "surface-raised": "#272727",
+        "surface-high": "#2c2c2c",
+        "surface-top": "#343432",
+        "border": "#373735",
+        "border-strong": "#4d4d49",
+        "text": "#c2c2b0",
+        "text-muted": "#8e8e81",
+        "text-faint": "#70706f",
+        "accent": "#78824b",
+        "on-accent": "#131313",
+        "link": "#4490e4",
+        "tint": "#666666",
+        "danger": "#cc3a38",
+        "warning": "#b36d43",
+        "success": "#5f875f",
+        "info": "#317dd0",
+        "focus": "#317dd0",
+        "selection": "#317dd04d",
+        "blocked": "#b36d43",
+        "done": "#5f875f",
+        "working": "#317dd0",
+        "idle": "#70706f",
+        "error": "#cc3a38",
+        "call": "#5f875f",
+        "hangup": "#cc3a38",
+        "on-signal": "#ffffff",
+        "term-bg": "#222222",
+        "term-fg": "#c2c2b0",
+        "term-cursor": "#78824b",
+        "term-selection": "#383838",
+        "scrim": "#0000008c",
+        "press": "#ffffff12"
+      },
+      "ansi": [
+        "#222222",
+        "#685742",
+        "#5f875f",
+        "#b36d43",
+        "#78824b",
+        "#bb7744",
+        "#c9a554",
+        "#c2c2b0",
+        "#666666",
+        "#685742",
+        "#5f875f",
+        "#b36d43",
+        "#78824b",
+        "#bb7744",
+        "#c9a554",
+        "#c2c2b0"
+      ],
+      "elev": [
+        "none",
+        "0 8px 28px red} body{background:url(x)",
+        "none"
+      ]
+    }
+  ]
+}

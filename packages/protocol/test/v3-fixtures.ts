@@ -265,7 +265,7 @@ export function buildV3Fixtures(v1: (name: string) => Record<string, unknown>) {
 	valid['host.rep.error'] = { dir: 'host', opens: 'pages', header: { t: 'rep', rid: 'p1-9', code: 'request-gone' }, body: { message: 'The request was answered elsewhere.' } };
 
 	// ---- calls, lines, terminals, usage: v1's content (section 8) ----
-	for (const n of ['lines', 'snapshot', 'event.attention', 'call.accepted', 'call.ended', 'term.attached', 'term.closed', 'usage', 'host.settings', 'session.answered']) {
+	for (const n of ['lines', 'snapshot', 'event.attention', 'call.accepted', 'call.ended', 'term.attached', 'term.closed', 'usage', 'host.settings', 'host.theme', 'session.answered']) {
 		const m = v1(`host.${n}.json`);
 		valid[`host.${n}`] = { dir: 'host', opens: 'shell', header: { t: String(m.t) }, body: strip(m) };
 	}

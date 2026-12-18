@@ -90,6 +90,7 @@ import no.nyta.gjetrlive.phone.shell.ShellPage
 import no.nyta.gjetrlive.phone.shell.VoiceAct
 import no.nyta.gjetrlive.phone.shell.ZoneRect
 import no.nyta.gjetrlive.phone.shell.rememberShellFeed
+import no.nyta.gjetrlive.phone.theme.GjScaled
 import no.nyta.gjetrlive.phone.theme.GjTokens
 import no.nyta.gjetrlive.phone.theme.LocalGj
 
@@ -311,13 +312,13 @@ fun NewScaffold(
                 if (paneVoice != null && !twoLines) CaptionLine(paneVoice.caption, paneVoice.line)
                 val dialError by graph.dialError.collectAsState()
                 (dialError ?: state.lastError?.message)?.let {
-                    Text(it, color = gj.error, fontSize = GjTokens.textXs, modifier = Modifier.fillMaxWidth().padding(horizontal = GjTokens.space5, vertical = 2.dp))
+                    Text(it, color = gj.error, fontSize = GjScaled.textXs, modifier = Modifier.fillMaxWidth().padding(horizontal = GjScaled.space5, vertical = 2.dp))
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (center) {
                         is Center.Cos -> CosPane(client, state, center.lineId, shown = cosShown ?: CosTab.MESSAGES)
                         is Center.Terminal -> AgentPane(client, state, center.addr, center.lineId, tabButtons = false)
-                        null -> Text(linkLabel(state, graph.pairing.pairing.value?.address ?: ""), color = gj.textMuted, modifier = Modifier.padding(GjTokens.space5))
+                        null -> Text(linkLabel(state, graph.pairing.pairing.value?.address ?: ""), color = gj.textMuted, modifier = Modifier.padding(GjScaled.space5))
                     }
                 }
             }

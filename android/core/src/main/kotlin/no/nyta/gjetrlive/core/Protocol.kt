@@ -816,6 +816,20 @@ sealed interface HostMessage {
         init { parkAfterSec?.let(::requireParkAfter) }
     }
 
+    /**
+     * ADR-0016 (feature `theme`): the host's own theme (Omarchy's current one), derived on the host: its name and
+     * the modes it has. Right after `welcome` and when it changes; a host without one sends nothing. Input from
+     * outside, so every value is checked here (HostThemeRules) before anything draws with it.
+     */
+    @Serializable @SerialName("host.theme")
+    data class HostTheme(val name: String, val modes: List<ThemeTable>) : HostMessage {
+        init {
+            require(name.isNotEmpty() && name.length <= 100 && name.none { it.isISOControl() }) { "theme name" }
+            require(modes.size in 1..3) { "1 to 3 modes" }
+            require(modes.map { it.mode to it.oled }.toSet().size == modes.size) { "each mode once" }
+        }
+    }
+
     /** Answer to `term.start`. */
     @Serializable @SerialName("term.started")
     data class TermStarted(val reqId: String, val addr: String, val lineId: String? = null) : HostMessage {
@@ -920,4 +934,39 @@ object Protocol {
             throw ProtocolException("bad-message", "$t: ${e.message}", e)
         }
     }
+}
+
+/** A mode of a theme, finished (packages/theme `Derived`): the roles, the terminal's sixteen and the three elevations. */
+@Serializable
+data class ThemeTable(
+    val theme: String,
+    val mode: ThemeMode,
+    @Serializable(with = StrictBoolean::class) val oled: Boolean,
+    val colors: Map<String, String>,
+    val ansi: List<String>,
+    val elev: List<String>,
+) {
+    init {
+        require(HostThemeRules.ID.matches(theme)) { "theme id" }
+        require(!oled || mode == ThemeMode.DARK) { "OLED black is a dark mode's" }
+        require(colors.size <= HostThemeRules.MAX_COLORS) { "too many colours" }
+        require(colors.all { (k, v) -> HostThemeRules.ID.matches(k) && HostThemeRules.COLOR.matches(v) }) { "a colour that is not #rrggbb or #rrggbbaa" }
+        require(ansi.size == 16 && ansi.all { HostThemeRules.COLOR.matches(it) }) { "16 terminal colours" }
+        require(elev.size == 3 && elev.all { it.length <= 300 && HostThemeRules.SHADOW.matches(it) }) { "3 plain box-shadows" }
+    }
+}
+
+@Serializable
+enum class ThemeMode { @SerialName("light") LIGHT, @SerialName("dark") DARK }
+
+/** What a theme table may hold (messages.ts `ThemeTable`, the same patterns). */
+object HostThemeRules {
+    const val MAX_COLORS = 80
+    val ID = Regex("^[a-z][a-z0-9-]{0,39}$")
+    val COLOR = Regex("^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")
+    private const val NUM = """-?\d{1,3}(?:\.\d{1,3})?(?:px)?"""
+    private const val SHADE = """(?:rgba\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*[\d.]{1,5}\s*\)|#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?)"""
+    private const val ONE = """(?:inset\s+)?$NUM(?:\s+$NUM){1,3}\s+$SHADE"""
+    /** `none`, or up to four plain shadows: nothing that could close a CSS value. */
+    val SHADOW = Regex("""^(?:none|$ONE(?:\s*,\s*$ONE){0,3})$""")
 }

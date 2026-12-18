@@ -1,0 +1,108 @@
+/*
+ * A · Grid. Today's look on a strict 4 px grid, every value written out.
+ *
+ *   Names     the issue's list as it stands: bg, surface-0…3, text, text-muted, text-faint, accent, on-accent,
+ *             danger, warning, success, info, border, border-strong, focus, selection. An agent's state
+ *             (blocked, done, working, error) becomes a component token that points at one of them.
+ *   Space     a step is its multiple of 4 px: space-1 is 4, space-3 is 12, space-4 is 16 (today space-3 is 8).
+ *             Half a step (2 px) is `space-0-5`. No other value.
+ *   Radius    4 · 8 · 12 · 16 · 24 · pill, as today.
+ *   Type      11 · 12 · 13 · 15 · 17 · 20, as today.
+ *   Shadow    two levels: what floats (menu, prompt, jump), and a sheet. Cards have none.
+ *   Density   two written tables, roomy and tight, per component. No knob.
+ *   Surfaces  told apart by fill in dark and light (four steps); OLED swaps the fills for hairlines and a wash.
+ */
+
+:root[data-alt='a'] {
+	/* Scales. The proposed space names (space-N is N × 4 px) collide with today's (space-3 is 8 px), which
+	   the sheets still read, so the lab keeps today's numbering below and the proposal is the table in
+	   the header: 2 · 4 · 8 · 12 · 16 · 20 · 24 · 32 · 40 · 48. */
+	--gj-elev-float: 0 8px 28px rgba(0, 0, 0, 0.5);
+	--gj-elev-sheet: 0 -4px 24px rgba(0, 0, 0, 0.4);
+
+	/* An agent's state points at a semantic colour. */
+	--gj-blocked: var(--gj-warning);
+	--gj-done: var(--gj-success);
+	--gj-working: var(--gj-info);
+	--gj-error: var(--gj-danger);
+	--gj-idle: var(--gj-text-faint);
+	--gj-call: var(--gj-success);
+	--gj-hangup: var(--gj-danger);
+
+	/* The bridge: today's names onto these. Today's space steps keep their pixel values, so nothing moves
+	   that was on the grid already; what is off it is listed in the inventory. */
+	--gj-canvas: var(--gj-bg);
+	--gj-surface: var(--gj-surface-0);
+	--gj-surface-raised: var(--gj-surface-1);
+	--gj-surface-high: var(--gj-surface-2);
+	--gj-shadow: var(--gj-elev-float);
+}
+
+:root[data-alt='a'][data-mode='dark'] {
+	--gj-bg: #111113;
+	--gj-surface-0: #18191c;
+	--gj-surface-1: #202125;
+	--gj-surface-2: #2a2c31;
+	--gj-surface-3: #34363d;
+	--gj-border: #2e3036;
+	--gj-border-strong: #474a53;
+	--gj-text: #e7e7ea;
+	--gj-text-muted: #a2a4ad;
+	--gj-text-faint: #7b7e89;
+	--gj-accent: #ecebe5;
+	--gj-on-accent: #17181a;
+	--gj-link: #8fb8ff;
+	--gj-danger: #ff6b63;
+	--gj-warning: #f5a623;
+	--gj-success: #4ccb8c;
+	--gj-info: #5ea9ff;
+	--gj-focus: #8fb8ff;
+	--gj-selection: rgba(143, 184, 255, 0.3);
+}
+
+:root[data-alt='a'][data-mode='light'] {
+	--gj-bg: #eceae3;
+	--gj-surface-0: #f8f7f3;
+	--gj-surface-1: #ffffff;
+	--gj-surface-2: #eae8e1;
+	--gj-surface-3: #ffffff;
+	--gj-border: #dddbd2;
+	--gj-border-strong: #b9b7ae;
+	--gj-text: #1c1c1f;
+	--gj-text-muted: #595b63;
+	--gj-text-faint: #74767f;
+	--gj-accent: #1c1c1f;
+	--gj-on-accent: #f8f7f3;
+	--gj-link: #1d5fd3;
+	--gj-danger: #c42f28;
+	--gj-warning: #a35c00;
+	--gj-success: #117a45;
+	--gj-info: #1564d1;
+	--gj-focus: #1d5fd3;
+	--gj-selection: rgba(29, 95, 211, 0.22);
+	--gj-elev-float: 0 8px 28px rgba(28, 28, 31, 0.16);
+	--gj-elev-sheet: 0 -4px 24px rgba(28, 28, 31, 0.12);
+}
+
+/* OLED: every ground is black. A raised surface is black with a hairline; what is chosen or pressed is a
+   wash of the theme's tint (Natt's cool grey-blue), and the hairlines carry the same tint. */
+:root[data-alt='a'][data-mode='dark'][data-oled] {
+	--gj-tint: #8fa6d6;
+	--gj-bg: #000000;
+	--gj-surface-0: #000000;
+	--gj-surface-1: #000000;
+	--gj-surface-2: color-mix(in srgb, var(--gj-tint) 15%, #000000);
+	--gj-surface-3: #000000;
+	--gj-border: color-mix(in srgb, var(--gj-tint) 24%, #000000);
+	--gj-border-strong: color-mix(in srgb, var(--gj-tint) 42%, #000000);
+	--gj-text: #e2e2e6;
+	--gj-text-faint: #7f828d;
+}
+
+/* The native view: today's shapes, on the grid. */
+:root[data-alt='a'] {
+	--k-gutter: 16px;
+	--k-turn-gap: 24px;
+	--k-block-gap: 12px;
+	--k-code-pad: 12px;
+}

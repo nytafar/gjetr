@@ -1,0 +1,238 @@
+/*
+ * B · Rule. Lines, not fills. Dense, small corners, mono for facts: kin to the terminal beside it.
+ *
+ *   Names     by what a thing is, not how high it sits: ground, panel, field, overlay; line, line-strong;
+ *             ink, ink-muted, ink-faint; accent, on-accent; danger, warning, success, info; focus, selection.
+ *             There are two fills (ground and field) and two lines. Nothing is numbered.
+ *   Space     2 · 4 · 6 · 8 · 12 · 16 · 20 · 24. The half step at 6 is what a dense layout needs.
+ *   Radius    2 · 4 · 6 · 8 · 10, and round only for what is a dot or a ring.
+ *   Type      11 · 12 · 13 · 14 · 16 · 18: names and prose at 14. Times, counts, machines and paths are mono.
+ *   Shadow    none, in any mode. What floats has a strong line and the scrim.
+ *   Density   tight is the default; roomy is the setting.
+ *   Surfaces  told apart by lines in every mode, so OLED black is the dark mode with a black ground:
+ *             no second expression to design or to test.
+ */
+
+:root[data-alt='b'] {
+	/* Today's names, one notch tighter. */
+	--gj-space-1: 2px;
+	--gj-space-2: 4px;
+	--gj-space-3: 6px;
+	--gj-space-4: 8px;
+	--gj-space-5: 12px;
+	--gj-space-6: 16px;
+	--gj-space-7: 20px;
+	--gj-space-8: 24px;
+
+	--gj-radius-xs: 2px;
+	--gj-radius-s: 4px;
+	--gj-radius-m: 6px;
+	--gj-radius-l: 8px;
+	--gj-radius-xl: 10px;
+
+	--gj-text-2xs: 0.6875rem;
+	--gj-text-xs: 0.75rem;
+	--gj-text-sm: 0.8125rem;
+	--gj-text-base: 0.875rem;
+	--gj-text-lg: 1rem;
+	--gj-text-xl: 1.125rem;
+	--gj-leading: 1.45;
+
+	--gj-row-roomy: 52px;
+	--gj-row-tight: 36px;
+	--gj-bar: 46px;
+	--gj-strip: 40px;
+	--gj-avatar: 30px;
+	--gj-avatar-s: 22px;
+	--gj-icon: 18px;
+
+	--gj-blocked: var(--gj-warning);
+	--gj-done: var(--gj-success);
+	--gj-working: var(--gj-info);
+	--gj-error: var(--gj-danger);
+	--gj-idle: var(--gj-ink-faint);
+	--gj-call: var(--gj-success);
+	--gj-hangup: var(--gj-danger);
+
+	/* The bridge. Panel and ground are one fill: the line between them does the work. */
+	--gj-canvas: var(--gj-ground);
+	--gj-surface: var(--gj-panel);
+	--gj-surface-raised: var(--gj-panel);
+	--gj-surface-high: var(--gj-field);
+	--gj-border: var(--gj-line);
+	--gj-border-strong: var(--gj-line-strong);
+	--gj-text: var(--gj-ink);
+	--gj-text-muted: var(--gj-ink-muted);
+	--gj-text-faint: var(--gj-ink-faint);
+	--gj-shadow: none;
+
+	--k-gutter: 12px;
+	--k-control: 30px;
+	--k-chip: 28px;
+	--k-turn-gap: 16px;
+	--k-block-gap: 10px;
+	--k-prose: var(--gj-text-base);
+	--k-prose-leading: 1.5;
+	--k-code-pad: 8px 12px;
+	--k-elev-2: none;
+}
+
+:root[data-alt='b'][data-mode='dark'] {
+	--gj-ground: #121214;
+	--gj-panel: #121214;
+	--gj-field: #1c1d21;
+	--gj-overlay: #17181b;
+	--gj-line: #2a2c32;
+	--gj-line-strong: #4a4d57;
+	--gj-ink: #e4e4e8;
+	--gj-ink-muted: #a2a4ad;
+	--gj-ink-faint: #7b7e89;
+	--gj-accent: #ecebe5;
+	--gj-on-accent: #17181a;
+	--gj-link: #8fb8ff;
+	--gj-danger: #ff6b63;
+	--gj-warning: #f5a623;
+	--gj-success: #4ccb8c;
+	--gj-info: #5ea9ff;
+	--gj-focus: #8fb8ff;
+	--gj-selection: rgba(143, 184, 255, 0.3);
+	--gj-term-bg: #121214;
+}
+
+:root[data-alt='b'][data-mode='light'] {
+	--gj-ground: #f8f7f3;
+	--gj-panel: #f8f7f3;
+	--gj-field: #edebe4;
+	--gj-overlay: #ffffff;
+	--gj-line: #d6d3c9;
+	--gj-line-strong: #a3a097;
+	--gj-ink: #1c1c1f;
+	--gj-ink-muted: #595b63;
+	--gj-ink-faint: #74767f;
+	--gj-accent: #1c1c1f;
+	--gj-on-accent: #f8f7f3;
+	--gj-link: #1d5fd3;
+	--gj-danger: #c42f28;
+	--gj-warning: #a35c00;
+	--gj-success: #117a45;
+	--gj-info: #1564d1;
+	--gj-focus: #1d5fd3;
+	--gj-selection: rgba(29, 95, 211, 0.22);
+	--gj-term-bg: #f8f7f3;
+}
+
+/* OLED: the same lines on black. The lines take the theme's tint; the one fill becomes a wash of it. */
+:root[data-alt='b'][data-mode='dark'][data-oled] {
+	--gj-tint: #8fa6d6;
+	--gj-ground: #000000;
+	--gj-panel: #000000;
+	--gj-overlay: #000000;
+	--gj-field: color-mix(in srgb, var(--gj-tint) 13%, #000000);
+	--gj-line: color-mix(in srgb, var(--gj-tint) 26%, #000000);
+	--gj-line-strong: color-mix(in srgb, var(--gj-tint) 46%, #000000);
+	--gj-ink: #e2e2e6;
+}
+
+/* Facts are mono: a time, a count, a machine, a path. */
+:root[data-alt='b'] :is(.gj-row-time, .gj-row-meta, .gj-group-count, .gj-bar-sub, .gj-n, .gj-set-value, .gj-strip-time, .herdr-native-turn-meta, .herdr-native-session-header-lines) {
+	font-family: var(--gj-font-mono);
+	letter-spacing: -0.01em;
+}
+
+/* Square shapes: a chip is a small box, a card is a ruled block. */
+:root[data-alt='b'] :is(.gj-chip, .gj-waiting, .gj-tag) {
+	border-radius: var(--gj-radius-m);
+}
+
+:root[data-alt='b'] .gj-waiting {
+	background: none;
+	border: var(--k-hair) solid var(--gj-line);
+}
+
+:root[data-alt='b'] .gj-seg {
+	padding: 2px;
+}
+
+:root[data-alt='b'] .gj-seg > button {
+	border-radius: var(--gj-radius-s);
+}
+
+:root[data-alt='b'] :is(.gj-set-card, .gj-cos) {
+	background: none;
+}
+
+:root[data-alt='b'] .gj-set-row {
+	padding-block: var(--gj-space-4);
+}
+
+:root[data-alt='b'] .gj-group-head {
+	border-bottom: var(--k-hair) solid var(--gj-line);
+	min-height: 32px;
+}
+
+:root[data-alt='b'] .gj-callbtn {
+	height: 32px;
+	width: 32px;
+}
+
+/* The native view as a log: a rule above each turn, the prompt a ruled block, code from edge to edge. */
+:root[data-alt='b'] .herdr-native-turn {
+	border-top: var(--k-hair) solid var(--gj-line);
+	padding-top: var(--gj-space-4);
+}
+
+:root[data-alt='b'] .herdr-native-prompt {
+	border-left-width: 2px;
+	font-weight: var(--gj-weight-medium);
+}
+
+:root[data-alt='b'] :is(.herdr-native-tools, .herdr-native-thinking) {
+	margin-block: var(--gj-space-2);
+}
+
+:root[data-alt='b'] :is(.herdr-native-tools-summary, .herdr-native-thinking-summary, .herdr-native-change) {
+	font-family: var(--gj-font-mono);
+	font-size: var(--gj-text-xs);
+}
+
+:root[data-alt='b'] .herdr-native-turn .markdown-rendered pre:not(.herdr-native-session-header-mascot),
+:root[data-alt='b'] .herdr-native-turn pre:not(.herdr-native-session-header-mascot) {
+	background: var(--gj-field);
+	border-block: var(--k-hair) solid var(--gj-line);
+	border-radius: 0;
+	margin-inline: calc(-1 * var(--k-gutter));
+	max-width: none;
+	padding-inline: var(--k-gutter);
+}
+
+:root[data-alt='b'] .markdown-rendered code {
+	border-radius: var(--gj-radius-xs);
+}
+
+:root[data-alt='b'] .markdown-rendered :is(th, td) {
+	border-inline: 0;
+	padding: 4px 12px 4px 0;
+}
+
+/* The prompt: a field on the bottom edge, not a pill that floats. */
+:root[data-alt='b'] .herdr-prompt-style-rounded,
+:root[data-alt='b'] .herdr-native-view.herdr-native-overlay {
+	--herdr-round-button: 30px;
+	--herdr-round-inset: 5px;
+}
+
+:root[data-alt='b'] .herdr-prompt-style-rounded .herdr-native-prompt-card {
+	background: var(--gj-field);
+	border-color: var(--gj-line-strong);
+	border-radius: var(--gj-radius-l);
+}
+
+:root[data-alt='b'] .herdr-native-prompt-box.herdr-prompt-style-rounded :is(button.herdr-native-prompt-attach, button.herdr-native-prompt-send, button.herdr-native-prompt-stop),
+:root[data-alt='b'] .herdr-native-view.herdr-native-overlay .herdr-native-jump {
+	border-radius: var(--gj-radius-m);
+}
+
+/* The header's mascot is drawn with block characters, which need the size they were drawn for. */
+:root[data-alt='b'] .herdr-native-view .herdr-native-session-header-mascot {
+	font-size: 0.9375rem;
+}

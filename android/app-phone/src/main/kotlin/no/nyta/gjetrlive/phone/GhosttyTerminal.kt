@@ -34,11 +34,14 @@ import androidx.compose.ui.platform.LocalContext
 import io.github.sagernet.libghostty.GhosttyExtraKeysState
 import io.github.sagernet.libghostty.GhosttyTerminalSession
 import io.github.sagernet.libghostty.GhosttyTerminalView
+import io.github.sagernet.libghostty.GhosttyTheme
 import io.github.sagernet.libghostty.compose.GhosttyTerminal as LibGhosttyTerminal
 import io.github.sagernet.libghostty.compose.rememberGhosttyTerminalState
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import no.nyta.gjetrlive.core.TermOutput
+import no.nyta.gjetrlive.phone.theme.LocalGjFonts
+import no.nyta.gjetrlive.phone.theme.LocalGjTheme
 
 /** A Ghostty sticky-modifier state at [ctrl]/[alt]; two quick toggles lock (its double-tap rule). */
 private fun stickyState(ctrl: Latch, alt: Latch): GhosttyExtraKeysState = GhosttyExtraKeysState().apply {
@@ -57,6 +60,22 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
     val latches = props.latches
     // Settings → Terminal font size (F3a; 11 sp, as before, until changed).
     val fontSp = context.graph.settings.ui.collectAsState().value.termFont.toFloat()
+    // Settings → Mono font: one Typeface per font (GjTypefaces), so a change is a new instance and the view lays
+    // its grid out again and reports the new columns and rows (setTypeface → the session's sendResize).
+    val typeface = LocalGjFonts.current.terminal
+    // The theme's terminal colours (Settings → Terminal colours); a change is pushed to the live session.
+    val colors = TerminalColors.of(LocalGjTheme.current.terminal)
+    val theme = remember(colors) {
+        GhosttyTheme(
+            foreground = colors.foreground,
+            background = colors.background,
+            cursorColor = colors.cursor,
+            selectionBackground = colors.selection,
+            selectionForeground = null,
+            palette = colors.palette256,
+        )
+    }
+    val currentTheme by rememberUpdatedState(theme)
     val state = rememberGhosttyTerminalState()
     var announced by remember(stream) { mutableStateOf<Pair<Int, Int>?>(null) }
 
@@ -176,6 +195,8 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
                 is TermOutput.Start -> {
                     paste.reset()
                     session.feedOutput(TERMINAL_RESET)
+                    // Should the reset take the colours back to the library's own, the theme's again.
+                    session.setTheme(currentTheme)
                 }
                 is TermOutput.Resize -> announced = out.cols to out.rows
                 is TermOutput.Data -> {
@@ -190,12 +211,13 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
     // Observing: fit the terminal's own grid to the view (font size), then hold the session at that grid.
     // Ghostty has no fixed-grid mode, so a later layout of the view can undo this until the next fit.
     val observedGrid = if (props.observe) announced ?: props.remoteSize?.let { it.cols to it.rows } else null
-    LaunchedEffect(observedGrid, state.view, fontSp) {
+    LaunchedEffect(observedGrid, state.view, fontSp, typeface) {
         val view = state.view ?: return@LaunchedEffect
         if (observedGrid == null) {
             view.fontSizeSp = fontSp
             return@LaunchedEffect
         }
+        view.typeface = typeface
         fitGrid(view, session, observedGrid.first, observedGrid.second)
     }
 
@@ -237,7 +259,10 @@ fun GhosttyTerminal(props: TerminalProps, modifier: Modifier = Modifier) {
         session = session,
         state = state,
         modifier = modifier.fillMaxSize(),
-        darkColorScheme = true,
+        theme = theme,
+        // What the library falls back to where the theme leaves a colour unset: the theme's own mode.
+        darkColorScheme = LocalGjTheme.current.terminal.isDark,
+        typeface = typeface,
         fontSizeSp = fontSp,
         focusOnAttach = false,
         configure = { view ->

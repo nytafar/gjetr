@@ -1,5 +1,9 @@
 package no.nyta.gjetrlive.phone.hybrid
 
+import no.nyta.gjetrlive.phone.Appearance
+import no.nyta.gjetrlive.phone.ReadingPick
+import no.nyta.gjetrlive.phone.UiPrefs
+import no.nyta.gjetrlive.phone.theme.ThemeResolver
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -48,9 +52,21 @@ class HybridLogicTest {
     }
 
     @Test
-    fun `pages load from the app's own origin, in the system's theme`() {
-        assertEquals("https://appassets.androidplatform.net/assets/ui/native.html?embed=1&live=1&theme=natt&addr=t7", HybridPages.session(dark = true, addr = "t7"))
-        assertEquals("https://appassets.androidplatform.net/assets/ui/native.html?embed=1&live=1&theme=dag&addr=a%26b", HybridPages.session(dark = false, addr = "a&b"))
+    fun `pages load from the app's own origin, in the theme that applies`() {
+        val night = ThemeResolver.resolve(UiPrefs(), systemDark = false, tablet = false, host = null)
+        assertEquals(
+            "https://appassets.androidplatform.net/assets/ui/native.html?embed=1&live=1&theme=default&mode=dark&oled=0&dens=standard&shape=soft&read=follow&fontUi=geist&fontRead=ui&fontMono=adwaita&addr=t7",
+            HybridPages.session(night, addr = "t7"),
+        )
+        val tablet = ThemeResolver.resolve(UiPrefs(appearance = Appearance.LIGHT, lightTheme = "claude", readingSize = ReadingPick.L, fontUi = "space", fontRead = "newsreader", fontMono = "iosevka"), systemDark = true, tablet = true, host = null)
+        assertEquals(
+            "https://appassets.androidplatform.net/assets/ui/native.html?embed=1&live=1&theme=claude&mode=light&oled=0&dens=airy&shape=round&read=l&fontUi=space&fontRead=newsreader&fontMono=iosevka&addr=a%26b",
+            HybridPages.session(tablet, addr = "a&b"),
+        )
+        assertEquals(
+            "https://appassets.androidplatform.net/assets/ui/native.html?embed=1&document=1&theme=default&mode=dark&oled=0&dens=standard&shape=soft&read=follow&fontUi=geist&fontRead=ui&fontMono=adwaita",
+            HybridPages.document(night),
+        )
         assertTrue(HybridPages.isOwn("https://appassets.androidplatform.net/assets/ui/app.js"))
         assertFalse(HybridPages.isOwn("https://example.com/design"))
         assertFalse(HybridPages.isOwn("https://appassets.androidplatform.net.evil.example/assets/ui/native.html"))

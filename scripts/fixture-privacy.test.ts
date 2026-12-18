@@ -22,6 +22,11 @@ const MACHINES = new Set([
 const HOMES = new Set(['user', 'u', 'x', 'dev', 'proj']);
 const EMAIL_OK = /@(example\.(com|org|net|invalid)|[a-z0-9-]+\.invalid|users\.noreply\.github\.com)$/i;
 const BINARY = /\.(png|webp|jpe?g|gif|ico|wav|mp3|ogg|jar|keystore|jks|so|aar|woff2?|ttf|otf|zip|gz)$/i;
+/**
+ * Third parties' licence texts, carried word for word as their licence requires (the fonts' OFL notices name
+ * their authors' addresses): the email rule does not apply to them, the others do.
+ */
+const UPSTREAM_LICENCE = /^packages\/theme\/fonts\/[^/]+\.txt$/;
 /** Words a name list may hold that are not anyone's name (a bot, the product an agent runs on). */
 const NOT_NAMES = /^(bot|github|actions|claude|codex|noreply|dependabot)$/i;
 
@@ -56,7 +61,7 @@ function problems(file: string, text: string, words: RegExp | null): string[] {
 	}
 	for (const m of text.matchAll(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/g)) {
 		if (m[0].startsWith('this@')) continue; // Kotlin's labelled this
-		if (!EMAIL_OK.test(m[0])) out.push(`email ${m[0]}`);
+		if (!EMAIL_OK.test(m[0]) && !UPSTREAM_LICENCE.test(file)) out.push(`email ${m[0]}`);
 	}
 	if (/^(fixtures|android\/.*\/test|apps\/.*\/test|packages\/.*\/test|apps\/host\/src\/fake|apps\/ui\/)/.test(file)) {
 		const machine = /["']?machine["']?\s*[:=]\s*["']([^"'$]+)["']|Machine\(\s*"([^"]+)"|"name":\s*"([^"]+)",\s*"state":\s*"(?:local|connected|unreachable)"|\{\s*name:\s*'([^']+)',\s*state:\s*'(?:local|connected|unreachable)'|"(?:addr|address|terminal|parent)":\s*"([^"/]+)\/t\d+"/g;
