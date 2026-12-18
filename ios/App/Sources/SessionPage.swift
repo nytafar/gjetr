@@ -21,10 +21,10 @@ final class SessionPage {
     /** "Open in terminal" from the page. */
     var onTerminal: (() -> Void)?
 
-    init(addr: String, client: HostClient, theme: ResolvedTheme, scale: Int, background: UIColor) {
+    init(addr: String, client: HostClient, images: HostImages, theme: ResolvedTheme, scale: Int, background: UIColor) {
         self.addr = addr
         self.client = client
-        host = PageHost(name: "session:\(addr)", url: Pages.session(addr: addr, theme: theme, scale: scale), background: background, pinsDocument: true)
+        host = PageHost(name: "session:\(addr)", url: Pages.session(addr: addr, theme: theme, scale: scale), background: background, pinsDocument: true, images: images)
         host.onMessage = { [weak self] in self?.receive($0) }
     }
 

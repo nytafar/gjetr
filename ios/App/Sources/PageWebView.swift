@@ -30,16 +30,42 @@ enum Pages {
     static let webRoot: URL? = Bundle.main.resourceURL?.appendingPathComponent("Web")
 }
 
-/** Answers `gjetr://app/<path>` from the bundled pages; 404 for anything else. */
+/** Answers `gjetr://app/<path>` from the bundled pages, and `/gjetr-image/…` from [images]; 404 for anything else. */
 final class PageSchemeHandler: NSObject, WKURLSchemeHandler {
     static let types: [String: String] = [
         "html": "text/html", "js": "text/javascript", "mjs": "text/javascript", "css": "text/css", "svg": "image/svg+xml",
         "json": "application/json", "woff2": "font/woff2", "woff": "font/woff", "png": "image/png", "wasm": "application/wasm",
     ]
 
+    /** Where the page's image URLs are answered from (the session page's, ADR-0018); nil answers them 404. */
+    private let images: HostImages?
+    /** The image requests still waited for: WebKit throws at an answer to one it has stopped. */
+    private var waiting = Set<ObjectIdentifier>()
+
+    init(images: HostImages? = nil) { self.images = images }
+
+    private func image(_ path: String, _ url: URL, _ task: WKURLSchemeTask) {
+        guard let images, task.request.httpMethod ?? "GET" == "GET", let ref = ImageRef(encodedPath: path) else { return fail(task, 404) }
+        let id = ObjectIdentifier(task)
+        waiting.insert(id)
+        Task { @MainActor in
+            let image = await images.get(ref)
+            // [task] is held by this closure, so its id is not another's.
+            guard self.waiting.remove(id) != nil else { return }
+            guard let image else { return self.fail(task, 404) }
+            let headers = ["Content-Type": image.mediaType, "Content-Length": String(image.bytes.count), "Cache-Control": "max-age=86400, immutable", "X-Content-Type-Options": "nosniff"]
+            task.didReceive(HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!)
+            task.didReceive(image.bytes)
+            task.didFinish()
+        }
+    }
+
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         guard let url = task.request.url, Pages.isOwn(url), let root = Pages.webRoot else {
             return fail(task, 404)
+        }
+        if let encoded = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedPath, encoded.hasPrefix(ImageRef.prefix) {
+            return image(encoded, url, task)
         }
         var path = url.path
         if path.isEmpty || path == "/" { path = "/index.html" }
@@ -55,7 +81,7 @@ final class PageSchemeHandler: NSObject, WKURLSchemeHandler {
         task.didFinish()
     }
 
-    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) { waiting.remove(ObjectIdentifier(task)) }
 
     private func fail(_ task: WKURLSchemeTask, _ status: Int) {
         let response = HTTPURLResponse(url: task.request.url ?? URL(string: Pages.base)!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: [:])!
@@ -76,7 +102,6 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
 /** One page in a WKWebView, with the bridge. Main thread only. */
 class PageHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, UIScrollViewDelegate {
     static let log = Logger(subsystem: "dev.kaupang.gjetr", category: "page")
-    private static let handler = PageSchemeHandler()
 
     let name: String
     let webView: WKWebView
@@ -118,12 +143,12 @@ class PageHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDele
      */
     private let pinsDocument: Bool
 
-    init(name: String, url: URL, background: UIColor, pinsDocument: Bool = false) {
+    init(name: String, url: URL, background: UIColor, pinsDocument: Bool = false, images: HostImages? = nil) {
         self.name = name
         self.pinsDocument = pinsDocument
         self.url = url
         let config = WKWebViewConfiguration()
-        config.setURLSchemeHandler(Self.handler, forURLScheme: Pages.scheme)
+        config.setURLSchemeHandler(PageSchemeHandler(images: images), forURLScheme: Pages.scheme)
         // Reading an answer aloud when its turn ends (design 12) starts audio without a tap.
         config.mediaTypesRequiringUserActionForPlayback = []
         config.allowsInlineMediaPlayback = true
