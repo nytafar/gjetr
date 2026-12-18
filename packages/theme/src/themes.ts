@@ -272,7 +272,7 @@ const ristretto: ThemeSource = {
 	},
 };
 
-// The look of iPadOS and iOS (Lasse, 2026-12-18: "a light/dark theme that vibes even better with ipados/ios"): the
+// The look of iPadOS and iOS (asked for on 2026-12-18, a light and dark theme that sits well on an iPad): the
 // system's greys, grounds and separators, and its blue for what acts. Original values after Apple's published
 // system colours; the light mode's state hues are the darker, accessible ones, readable as text on white.
 const cupertino: ThemeSource = {
