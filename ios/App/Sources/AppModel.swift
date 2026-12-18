@@ -176,6 +176,13 @@ final class AppModel: ObservableObject {
                 """
                 if let ok = try? await p.host.webView.callAsyncJavaScript(js, arguments: ["t": text], in: nil, contentWorld: .page) as? Bool, ok {
                     Self.log.error("debug prompt sent")
+                    // `-GjetrLeave <s>`: leave the agent after that long, so its alerts are not held back as on screen.
+                    let leave = UserDefaults.standard.double(forKey: "GjetrLeave")
+                    if leave > 0 {
+                        try? await Task.sleep(for: .seconds(leave))
+                        self.center = nil
+                        Self.log.error("debug left the agent")
+                    }
                     return
                 }
             }

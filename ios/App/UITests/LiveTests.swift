@@ -54,4 +54,25 @@ final class LiveTests: XCTestCase {
         sleep(12)
         shot("ui-04-answered")
     }
+
+    /**
+     * Notifications while open: the agent is sent a prompt that takes a while, the app leaves it (alerts for the
+     * agent on screen are held back), and its "done" shows as a banner over the app. GJETR_ALERT_AGENT is the
+     * test agent's address; skipped without it (it runs a prompt in that agent).
+     */
+    func testADoneAgentShowsABannerWhileOpen() throws {
+        guard let addr = env["GJETR_ALERT_AGENT"] else { throw XCTSkip("GJETR_ALERT_AGENT not set") }
+        app.terminate()
+        app.launchArguments = ["-GjetrEndpoint", env["GJETR_ENDPOINT"] ?? "", "-GjetrOpen", "term:\(addr)", "-GjetrLeave", "3",
+                               "-GjetrPrompt", "Run sleep 12 with the Bash tool, then reply with one word: done"]
+        app.launch()
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = springboard.buttons.matching(NSPredicate(format: "label IN %@", ["Allow", "Tillat"])).firstMatch
+        if allow.waitForExistence(timeout: 8) { allow.tap() }
+        let banner = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'is done'")).firstMatch
+        let seen = banner.waitForExistence(timeout: 90)
+        shot("ui-05-banner")
+        if !seen, let dir = env["SHOTS_DIR"] { try? springboard.debugDescription.write(toFile: dir + "/sb.txt", atomically: true, encoding: .utf8) }
+        XCTAssertTrue(seen, "a banner over the app when the agent is done")
+    }
 }

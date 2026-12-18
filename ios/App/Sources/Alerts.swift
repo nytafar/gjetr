@@ -38,6 +38,9 @@ final class Alerts: NSObject, UNUserNotificationCenterDelegate {
                 Task { @MainActor in self.allowed = ok }
             }
         }
+        center.getNotificationSettings { s in
+            Self.log.info("notifications: authorization \(s.authorizationStatus.rawValue, privacy: .public), alerts \(s.alertSetting.rawValue, privacy: .public)")
+        }
         release = client.subs.subscribe(SessionCodec.whatAlerts) { [weak self] m in
             Task { @MainActor in self?.received(m) }
         }
@@ -58,6 +61,7 @@ final class Alerts: NSObject, UNUserNotificationCenterDelegate {
         guard m.t == "sub.snap" || m.t == "sub.patch" else { return }
         guard let body = JSON.parse(m.body) as? [String: Any], let list = body["alerts"] as? [[String: Any]] else { return }
         let ids = Set(list.compactMap { $0["id"] as? String })
+        Self.log.info("alerts \(m.t, privacy: .public): \(ids.sorted().joined(separator: ","), privacy: .public)")
         let center = UNUserNotificationCenter.current()
         // The first set after start is what already stood: no burst of old notifications.
         guard let before = seen else {
@@ -71,7 +75,7 @@ final class Alerts: NSObject, UNUserNotificationCenterDelegate {
             guard let id = a["id"] as? String, !before.contains(id), let kind = a["kind"] as? String else { continue }
             guard ["permission", "question", "done", "error", "machine-down"].contains(kind) else { continue }
             let pref = kind == "machine-down" ? "machineDown" : kind
-            if let wants, !wants(pref) { continue }
+            if let wants, !wants(pref) { Self.log.info("alert \(id, privacy: .public): \(pref, privacy: .public) is off"); continue }
             if let addr = a["addr"] as? String, addr == onScreen?() { continue }
             post(id: id, kind: kind, a)
         }
@@ -105,7 +109,9 @@ final class Alerts: NSObject, UNUserNotificationCenterDelegate {
         if let addr = a["addr"] { info["addr"] = addr }
         if let rid = request?["id"] { info["requestId"] = rid }
         c.userInfo = info
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: c, trigger: nil))
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: c, trigger: nil)) { error in
+            Self.log.info("alert \(id, privacy: .public) posted: \(error.map { "\($0)" } ?? "ok", privacy: .public)")
+        }
     }
 
     // ---------- delegate ----------
