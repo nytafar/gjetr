@@ -48,11 +48,11 @@ class ThemeResolverTest {
 
     @Test
     fun `a theme without the mode, or the host's before it has sent one, falls back to the default theme`() {
-        // Claude has no dark mode, Miasma no light one; a stored pick that no longer fits shows the default.
-        assertEquals(GjThemes.DEFAULT, ThemeResolver.resolve(UiPrefs(appearance = Appearance.DARK, darkTheme = "claude"), false, false, null).theme)
+        // Kanagawa Lotus is light only and Miasma is dark only.
+        assertEquals(GjThemes.DEFAULT, ThemeResolver.resolve(UiPrefs(appearance = Appearance.DARK, darkTheme = "kanagawa-lotus"), false, false, null).theme)
         assertEquals(GjThemes.DEFAULT, ThemeResolver.resolve(UiPrefs(appearance = Appearance.LIGHT, lightTheme = "miasma"), false, false, null).theme)
         assertEquals(GjThemes.DEFAULT, ThemeResolver.resolve(UiPrefs(darkTheme = GjThemes.HOST), false, false, null).theme)
-        assertNull(GjThemes.palette("claude", dark = true))
+        assertNull(GjThemes.palette("kanagawa-lotus", dark = true))
     }
 
     @Test
@@ -146,7 +146,7 @@ class ThemeResolverTest {
         // Always light while the app is dark and black: the picked light theme. There is no black light mode.
         assertSame(GjThemes.palette("claude", false), ThemeResolver.resolve(ui.copy(appearance = Appearance.DARK, oledBlack = true, termColors = TermColors.LIGHT), false, false, null).terminal)
         // A picked theme without that mode falls back to the default theme's.
-        assertSame(GjTokens.Night, ThemeResolver.resolve(ui.copy(darkTheme = "claude", termColors = TermColors.DARK), false, false, null).terminal)
+        assertSame(GjTokens.Night, ThemeResolver.resolve(ui.copy(darkTheme = "kanagawa-lotus", termColors = TermColors.DARK), false, false, null).terminal)
     }
 
     @Test
@@ -177,7 +177,8 @@ class ThemeResolverTest {
 
     @Test
     fun `settings take a theme only for a mode it has`() {
-        assertNull(UiPrefs().with("darkTheme", "claude"))
+        assertNull(UiPrefs().with("darkTheme", "kanagawa-lotus"))
+        assertEquals("claude", UiPrefs().with("darkTheme", "claude")?.darkTheme)
         assertNull(UiPrefs().with("lightTheme", "miasma"))
         assertNull(UiPrefs().with("lightTheme", "nonsense"))
         assertEquals("melange", UiPrefs().with("lightTheme", "melange")?.lightTheme)

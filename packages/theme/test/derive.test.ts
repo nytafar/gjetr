@@ -16,7 +16,8 @@ describe('the themes in the repo', () => {
 		expect(all.map(label)).toEqual([
 			'default dark', 'default dark oled', 'default light',
 			'melange dark', 'melange dark oled', 'melange light',
-			'miasma dark', 'miasma dark oled', 'claude light',
+			'miasma dark', 'miasma dark oled',
+			'claude dark', 'claude dark oled', 'claude light',
 			'gruvbox-material dark', 'gruvbox-material dark oled', 'gruvbox-material light',
 			'everforest dark', 'everforest dark oled', 'everforest light',
 			'srcery dark', 'srcery dark oled',

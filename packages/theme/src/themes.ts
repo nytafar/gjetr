@@ -73,15 +73,19 @@ bright_magenta = "#bb7744"
 `;
 const miasma = fromOmarchy('miasma', 'Miasma', parseColorsToml(MIASMA), 'Miasma by xero (xero/miasma.nvim, CC0), as shipped with Omarchy');
 
-// A light look after Claude's apps: a cream ground, near-black ink and a clay accent, picked by eye. The
-// name says what it resembles; it is not an Anthropic theme.
+// A clay accent on warm paper or charcoal. Both modes use the same hues for agent states.
 const claude: ThemeSource = {
 	id: 'claude',
 	name: 'Claude',
-	credit: "After the look of Anthropic's Claude apps, picked by eye; not affiliated",
+	credit: "Original colours inspired by Anthropic's Claude apps (November 2026), unaffiliated",
+	dark: {
+		seeds: { ground: '#262624', ink: '#f0eee6', accent: '#e89171', onAccent: '#241a16', tint: '#ba9787', red: '#ee8382', amber: '#dfb26d', green: '#91bd98', blue: '#89b3dc', magenta: '#c293b5', cyan: '#80bdb7' },
+		mix: { canvas: 16, border: 12, borderStrong: 25 },
+	},
 	light: {
-		seeds: { ground: '#faf9f5', ink: '#141413', accent: '#d97757', tint: '#b0aea5', red: '#b3402e', amber: '#b7791f', green: '#788c5d', blue: '#6a9bcc', magenta: '#a8689a', cyan: '#4f8f8b' },
-		roles: { canvas: '#f0eee6', 'surface-raised': '#ffffff', 'surface-high': '#e8e6dc', 'surface-top': '#dedcd1' },
+		seeds: { ground: '#faf9f6', ink: '#1e1e1c', accent: '#b34e30', onAccent: '#ffffff', red: '#b13e32', amber: '#905a1c', green: '#496f50', blue: '#426a90', magenta: '#895078', cyan: '#346e70' },
+		mix: { muted: 67 },
+		roles: { canvas: '#f3f2ee', 'surface-raised': '#ffffff', 'surface-high': '#efeee9', 'surface-top': '#e6e5df', border: '#e4e3de', 'border-strong': '#c6c5bf' },
 	},
 };
 
