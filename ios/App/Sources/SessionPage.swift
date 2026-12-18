@@ -19,7 +19,7 @@ final class SessionPage {
     /** "Open in terminal" from the page. */
     var onTerminal: (() -> Void)?
 
-    init(addr: String, client: HostClient, theme: String, scale: Int, background: UIColor) {
+    init(addr: String, client: HostClient, theme: ResolvedTheme, scale: Int, background: UIColor) {
         self.addr = addr
         self.client = client
         host = PageHost(name: "session:\(addr)", url: Pages.session(addr: addr, theme: theme, scale: scale), background: background, pinsDocument: true)
@@ -39,7 +39,7 @@ final class SessionPage {
         if ready && other != addr { host.post(SessionCodec.finished(addr: other, name: name)) }
     }
 
-    func reload(theme: String, scale: Int) {
+    func reload(theme: ResolvedTheme, scale: Int) {
         ready = false
         host.load(Pages.session(addr: addr, theme: theme, scale: scale))
     }

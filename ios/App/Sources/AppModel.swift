@@ -64,7 +64,7 @@ enum Center: Equatable {
 final class AppModel: ObservableObject {
     static let log = Logger(subsystem: "dev.kaupang.gjetr", category: "app")
     let client: HostClient
-    let prefs = ShellPrefs()
+    let prefs = ShellPrefs(tables: AppModel.tables)
 
     @Published var endpoint: String?
     @Published var center: Center?
@@ -216,9 +216,21 @@ final class AppModel: ObservableObject {
     }
     #endif
 
-    var background: UIColor { systemDark ? UIColor(red: 0x18 / 255, green: 0x19 / 255, blue: 0x1c / 255, alpha: 1) : UIColor(red: 0xf8 / 255, green: 0xf7 / 255, blue: 0xf3 / 255, alpha: 1) }
-    var dark: Bool { prefs.resolved(systemDark: systemDark) == "natt" }
-    var theme: String { prefs.resolved(systemDark: systemDark) }
+    /** The theme tables from the bundle (scripts/gen-themes.mjs). */
+    static let tables: ThemeTables = Pages.webRoot
+        .flatMap { try? Data(contentsOf: $0.appendingPathComponent("themes.json")) }
+        .flatMap { ThemeTables(json: $0) } ?? .fallback
+
+    var resolved: ResolvedTheme {
+        ResolvedTheme.resolve(prefs, systemDark: systemDark, tablet: UIDevice.current.userInterfaceIdiom == .pad, tables: Self.tables)
+    }
+    /** The page's surface in the theme that applies (`--gj-surface`), behind the bars so the edges match. */
+    var background: UIColor {
+        let r = resolved
+        return Self.tables.colors(r.theme, dark: r.dark, oled: r.oled)?["surface"].flatMap(UIColor.init(hex:))
+            ?? (r.dark ? UIColor(red: 0x18 / 255, green: 0x19 / 255, blue: 0x1c / 255, alpha: 1) : UIColor(red: 0xf8 / 255, green: 0xf7 / 255, blue: 0xf3 / 255, alpha: 1))
+    }
+    var dark: Bool { resolved.dark }
 
     // ---------- pairing ----------
 
@@ -251,7 +263,7 @@ final class AppModel: ObservableObject {
             pageOrder.append(addr)
             return p
         }
-        let p = SessionPage(addr: addr, client: client, theme: theme, scale: prefs.int("scale"), background: background)
+        let p = SessionPage(addr: addr, client: client, theme: resolved, scale: prefs.int("scale"), background: background)
         p.onTerminal = { [weak self] in self?.showTerminal[addr] = true }
         pages[addr] = p
         pageOrder.append(addr)
@@ -300,7 +312,7 @@ final class AppModel: ObservableObject {
     }
 
     func prefsMessage() -> String {
-        prefs.message(systemDark: systemDark, version: version, canNotify: alerts.allowed, requireTap: client.requireTap, parkAfter: client.parkAfter, hostVersion: client.hostVersion)
+        prefs.message(theme: resolved, version: version, canNotify: alerts.allowed, requireTap: client.requireTap, parkAfter: client.parkAfter, hostVersion: client.hostVersion)
     }
 
     func layout(width: CGFloat) -> FrameLayout { FrameLayout.of(windowWidth: Int(width), prefs: frame) }
@@ -341,13 +353,13 @@ final class AppModel: ObservableObject {
             if let c = Center.of(key: key) { center = c }
             if page == "settings" { settingsOpen = false }
         case .set(let name, let value):
-            let themeBefore = theme
+            let themeBefore = resolved
             let scaleBefore = prefs.int("scale")
             if prefs.set(name, value) {
                 prefsTick += 1
                 pushWorld()
-                if theme != themeBefore || prefs.int("scale") != scaleBefore {
-                    pages.values.forEach { $0.reload(theme: theme, scale: prefs.int("scale")) }
+                if resolved != themeBefore || prefs.int("scale") != scaleBefore {
+                    pages.values.forEach { $0.reload(theme: resolved, scale: prefs.int("scale")) }
                 }
             }
         case .go(let to):
@@ -423,6 +435,18 @@ final class AppModel: ObservableObject {
         if dark == systemDark { return }
         systemDark = dark
         pushWorld()
-        if prefs.string("theme") == "system" { pages.values.forEach { $0.reload(theme: theme, scale: prefs.int("scale")) } }
+        if prefs.string("appearance") == "auto" { pages.values.forEach { $0.reload(theme: resolved, scale: prefs.int("scale")) } }
+    }
+}
+
+extension UIColor {
+    /** `#rrggbb` or `#rrggbbaa`. */
+    convenience init?(hex: String) {
+        var h = hex
+        if h.hasPrefix("#") { h.removeFirst() }
+        guard h.count == 6 || h.count == 8, let v = UInt64(h, radix: 16) else { return nil }
+        let a = h.count == 8 ? CGFloat(v & 0xff) / 255 : 1
+        let rgb = h.count == 8 ? v >> 8 : v
+        self.init(red: CGFloat((rgb >> 16) & 0xff) / 255, green: CGFloat((rgb >> 8) & 0xff) / 255, blue: CGFloat(rgb & 0xff) / 255, alpha: a)
     }
 }

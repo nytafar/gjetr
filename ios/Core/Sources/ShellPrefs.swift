@@ -6,7 +6,11 @@ import Foundation
 public final class ShellPrefs {
     /** Each setting a page may set, and its default. */
     public static let defaults: [String: Any] = [
-        "theme": "system", "scale": 100, "lines": "two", "ind": "ring", "density": "roomy", "preset": "needs",
+        // The theme's axes (ADR-0016); `appearance` follows the device by default (Android's is dark).
+        "appearance": "auto", "lightTheme": "default", "darkTheme": "default", "oledBlack": false,
+        "densityAxis": "auto", "shapeAxis": "auto", "readingSize": "follow", "termColors": "theme",
+        "fontUi": "geist", "fontRead": "ui", "fontMono": "adwaita",
+        "scale": 100, "lines": "two", "ind": "ring", "density": "roomy", "preset": "needs",
         "viewClaude": "native", "viewCodex": "native", "termFont": 13, "railKeys": 11,
         "usageSide": "workspace", "usageDock": "line", "usageNote": "always", "usageDockLayout": "stacked",
         "meter": "bar", "usageDensity": "roomy", "usageDetail": "auto", "usageWhich": "use",
@@ -20,7 +24,9 @@ public final class ShellPrefs {
 
     /** The values a string setting may take (bridge.ts `PrefsMessage`); a name not here takes any string. */
     public static let choices: [String: Set<String>] = [
-        "theme": ["natt", "dag", "system"], "lines": ["two", "one"], "ind": ["ring", "dot", "edge", "tag"],
+        "appearance": ["auto", "light", "dark"], "densityAxis": ["auto", "compact", "standard", "airy"],
+        "shapeAxis": ["auto", "square", "soft", "round"], "readingSize": ["follow", "s", "m", "l"],
+        "termColors": ["theme", "dark", "light"], "lines": ["two", "one"], "ind": ["ring", "dot", "edge", "tag"],
         "density": ["roomy", "tight"], "preset": ["needs", "space", "machine", "recent"],
         "viewClaude": ["native", "terminal"], "viewCodex": ["native", "terminal"],
         "usageSide": ["workspace", "agents"], "usageDock": ["off", "line", "lines", "open"],
@@ -35,9 +41,20 @@ public final class ShellPrefs {
     /** The machine chips' selection; nil is All. */
     public private(set) var machine: String?
 
-    public init(store: UserDefaults = .standard) {
+    /** The theme tables, for what a theme or font setting may take; nil takes any id. */
+    public var tables: ThemeTables?
+
+    public init(store: UserDefaults = .standard, tables: ThemeTables? = nil) {
         self.store = store
+        self.tables = tables
         machine = store.string(forKey: prefix + "machine")
+        // The one setting before the axes (natt, dag, system) becomes the appearance.
+        if let old = store.string(forKey: prefix + "theme") {
+            if store.object(forKey: prefix + "appearance") == nil {
+                store.set(["natt": "dark", "dag": "light"][old] ?? "auto", forKey: prefix + "appearance")
+            }
+            store.removeObject(forKey: prefix + "theme")
+        }
     }
 
     public func value(_ name: String) -> Any? { store.object(forKey: prefix + name) ?? Self.defaults[name] }
@@ -55,6 +72,16 @@ public final class ShellPrefs {
             return true
         }
         guard let def = Self.defaults[name], let text else { return false }
+        if let tables {
+            switch name {
+            case "lightTheme", "darkTheme":
+                guard tables.has(text, dark: name == "darkTheme") else { return false }
+            case "fontUi", "fontRead", "fontMono":
+                let role = ["fontUi": "ui", "fontRead": "read", "fontMono": "mono"][name]!
+                guard tables.fontChoices[role]?.contains(text) == true else { return false }
+            default: break
+            }
+        }
         if let n = def as? NSNumber, JSON.isBool(n) {
             guard text == "true" || text == "false" else { return false }
             store.set(text == "true", forKey: prefix + name)
@@ -68,20 +95,23 @@ public final class ShellPrefs {
         return true
     }
 
-    /** The theme that applies now: night or day. */
-    public func resolved(systemDark: Bool) -> String {
-        switch string("theme") {
-        case "natt": "natt"
-        case "dag": "dag"
-        default: systemDark ? "natt" : "dag"
-        }
-    }
-
     /** The `prefs` message as it stands. */
-    public func message(systemDark: Bool, version: String, canNotify: Bool, requireTap: Bool?, parkAfter: Int?, hostVersion: String?) -> String {
+    public func message(theme: ResolvedTheme, version: String, canNotify: Bool, requireTap: Bool?, parkAfter: Int?, hostVersion: String?) -> String {
         var o: [String: Any] = ["v": bridgeVersion, "t": "prefs"]
         for (k, _) in Self.defaults { o[k] = value(k) }
-        o["resolved"] = resolved(systemDark: systemDark)
+        // What applies, resolved (the pages set these on <html>, theme-attrs.js); `resolved` is the older natt/dag.
+        o["theme"] = theme.theme
+        o["mode"] = theme.mode
+        o["oled"] = theme.oled
+        o["dens"] = theme.density
+        o["shape"] = theme.shape
+        o["read"] = theme.reading
+        o["resolved"] = theme.legacy
+        o["fontUi"] = theme.fontUi
+        o["fontRead"] = theme.fontRead
+        o["fontMono"] = theme.fontMono
+        // The host's own theme (host.theme) is not taken on iOS yet.
+        o["hostTheme"] = NSNull()
         o["machine"] = machine as Any? ?? NSNull()
         o["version"] = version
         o["muteUntil"] = NSNull()

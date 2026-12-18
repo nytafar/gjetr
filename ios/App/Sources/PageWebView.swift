@@ -14,13 +14,12 @@ enum Pages {
     static let host = "app"
     static let base = "\(scheme)://\(host)/"
 
-    static func session(addr: String, theme: String, scale: Int) -> URL {
+    static func session(addr: String, theme: ResolvedTheme, scale: Int) -> URL {
         var c = URLComponents(string: base + "native.html")!
         c.queryItems = [
             .init(name: "embed", value: "1"), .init(name: "live", value: "1"),
-            .init(name: "theme", value: theme), .init(name: "scale", value: String(scale)),
-            .init(name: "addr", value: addr),
-        ]
+            .init(name: "scale", value: String(scale)), .init(name: "addr", value: addr),
+        ] + theme.query.map { URLQueryItem(name: $0.0, value: $0.1) }
         return c.url!
     }
 

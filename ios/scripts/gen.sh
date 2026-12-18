@@ -13,5 +13,6 @@ if [ ! -d "$ROOT/node_modules" ]; then
 fi
 rm -rf App/Web
 node "$ROOT/apps/ui/build.mjs" --app --out "$PWD/App/Web"
+node "$ROOT/ios/scripts/gen-themes.mjs" "$PWD/App/Web/themes.json"
 xcodegen generate --quiet
 echo "generated ios/Gjetr.xcodeproj with the pages in ios/App/Web"

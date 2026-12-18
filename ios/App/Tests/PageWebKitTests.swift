@@ -41,7 +41,7 @@ final class PageWebKitTests: XCTestCase {
     }
 
     func testTheSessionPageDrawsAHostSnapshot() async throws {
-        let host = PageHost(name: "test.session", url: Pages.session(addr: "t7", theme: "natt", scale: 100), background: .black, pinsDocument: true)
+        let host = PageHost(name: "test.session", url: Pages.session(addr: "t7", theme: ResolvedTheme.resolve(ShellPrefs(store: UserDefaults(suiteName: "t.\(UUID())")!), systemDark: true, tablet: false, tables: AppModel.tables), scale: 100), background: .black, pinsDocument: true)
         var posted: [String] = []
         load(host) { posted.append($0) }
         await waitFor("ready") { posted.contains { $0.contains(#""t":"ready""#) } }

@@ -66,11 +66,12 @@ final class BridgeTests: XCTestCase {
         let store = UserDefaults(suiteName: "test.prefs.\(UUID().uuidString)")!
         let p = ShellPrefs(store: store)
         XCTAssertTrue(p.set("scale", "115"))
-        XCTAssertTrue(p.set("theme", "dag"))
-        XCTAssertFalse(p.set("theme", "neon"))
+        XCTAssertTrue(p.set("appearance", "light"))
+        XCTAssertFalse(p.set("appearance", "neon"))
+        XCTAssertFalse(p.set("theme", "dag"), "the old setting is gone")
         XCTAssertFalse(p.set("notify", "1"))
         XCTAssertTrue(p.set("machine", "desktop"))
-        let msg = parsed(p.message(systemDark: true, version: "v", canNotify: true, requireTap: true, parkAfter: nil, hostVersion: "0.1.0")) as! [String: Any]
+        let msg = parsed(p.message(theme: ResolvedTheme.resolve(p, systemDark: true, tablet: false, tables: .fallback), version: "v", canNotify: true, requireTap: true, parkAfter: nil, hostVersion: "0.1.0")) as! [String: Any]
         let want = try shell("app.prefs") as! [String: Any]
         XCTAssertEqual(Set(msg.keys), Set(want.keys), "names differ")
         func kind(_ x: Any?) -> String {
@@ -88,6 +89,8 @@ final class BridgeTests: XCTestCase {
         }
         XCTAssertEqual(msg["scale"] as? Int, 115)
         XCTAssertEqual(msg["resolved"] as? String, "dag")
+        XCTAssertEqual(msg["mode"] as? String, "light")
+        XCTAssertEqual(msg["dens"] as? String, "standard")
         XCTAssertEqual(msg["machine"] as? String, "desktop")
     }
 
@@ -97,5 +100,21 @@ final class BridgeTests: XCTestCase {
         if panel["voice"] is NSNull {
             XCTAssertTrue(JSON.equal(parsed(ShellCodec.panel(pin: panel["pin"] as? String)), panel))
         }
+    }
+
+    func testThemeResolvesAsAndroid() {
+        let store = UserDefaults(suiteName: "test.theme.\(UUID().uuidString)")!
+        store.set("natt", forKey: "prefs.theme")
+        let p = ShellPrefs(store: store, tables: .fallback)
+        XCTAssertEqual(p.string("appearance"), "dark", "the old natt becomes dark")
+        XCTAssertFalse(p.set("darkTheme", "nope"), "a theme the tables lack")
+        p.set("oledBlack", "true")
+        var r = ResolvedTheme.resolve(p, systemDark: false, tablet: true, tables: .fallback)
+        XCTAssertEqual([r.theme, r.mode, r.density, r.shape, r.legacy], ["default", "dark", "airy", "round", "natt"])
+        XCTAssertTrue(r.oled)
+        p.set("appearance", "auto")
+        r = ResolvedTheme.resolve(p, systemDark: false, tablet: false, tables: .fallback)
+        XCTAssertEqual([r.mode, r.density, r.shape], ["light", "standard", "soft"])
+        XCTAssertFalse(r.oled, "OLED black is a dark mode's only")
     }
 }
