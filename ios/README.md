@@ -52,6 +52,23 @@ Then, each time:
 The first time, the app does not open until the iPad trusts the developer: Settings → General → VPN &
 Device Management → the Apple ID → Trust. A free profile lasts 7 days; run the script again after that.
 
+## On the Mac (trial, branch `mac-catalyst`)
+
+The same app through Mac Catalyst, in the Mac idiom. `scripts/mac.sh` builds it signed and starts it (step 1
+above first). Pair it as the iPad: `gjetr-live pair --name mac --json` on the host, the endpoint on the pairing
+screen. The link stays up while the app runs, also hidden or minimised.
+
+- `~/.config/gjetr/settings.json`: the settings, the docked panels and the host's address (the token is in the
+  Keychain). Changes apply at once, both ways; keys the app does not know are kept. A file that does not parse is
+  left alone.
+- `~/.config/gjetr/keys.json`: shortcuts over the defaults, as Herdr's: `{"global": {"cmd-e": "focus.agents",
+  "cmd-k": null}}`. `null` takes a default away. Every chord needs `cmd`. The actions and defaults are in
+  `Core/Sources/KeyMap.swift` and in the menus.
+- In the terminal the left Option is Meta, the right one writes the layout's characters (`@ $ | [ ] { }`).
+
+Without a certificate: `scripts/mac-test-build.sh` builds (`… test` runs the tests), and `scripts/mac-drive.sh
+<folder>` plays a `steps.json` of keys in that build against a real host (`App/Sources/Mac/MacDriver.swift`).
+
 ## Debug launch arguments (Debug builds)
 
 | Argument | Does |

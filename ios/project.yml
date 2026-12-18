@@ -17,8 +17,6 @@ settings:
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
-    # The Mac (Catalyst, the trial of plans/mac-v1.md) is family 6: the Mac idiom, "Optimize for Mac".
-    TARGETED_DEVICE_FAMILY: "1,2,6"
     SUPPORTS_MACCATALYST: YES
     SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
     DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
@@ -96,6 +94,9 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(GJETR_BUNDLE_ID)
         PRODUCT_NAME: Gjetr
+        # Family 6 is the Mac idiom ("Optimize for Mac"); without it Catalyst draws everything at 77 %, blurred.
+        # On the target, as XcodeGen's own preset for it wins over the project's settings.
+        TARGETED_DEVICE_FAMILY: "1,2,6"
         # The Mac app is not in a sandbox: its settings are ~/.config/gjetr. The Keychain needs a signed build
         # with a profile (scripts/mac.sh); GJETR_MAC_ENTITLEMENTS= (empty) builds without one, for the tests.
         GJETR_MAC_ENTITLEMENTS: App/Mac.entitlements

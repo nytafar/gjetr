@@ -389,7 +389,16 @@ final class AppModel: ObservableObject {
             unwatch = client.subs.watchTerm(addr) { [weak self] info in
                 DispatchQueue.main.async {
                     guard let self, case .terminal(let a)? = self.center, a == addr else { return }
+                    #if targetEnvironment(macCatalyst)
+                    let was = self.terminalShown(addr)
                     self.termInfo = info
+                    // The session came (or went) while the terminal (or the session) had the keyboard: it follows.
+                    if self.overlay == nil, !self.settingsOpen {
+                        if self.terminalShown(addr) != was { self.focusMiddle() } else { self.followPrompt(addr) }
+                    }
+                    #else
+                    self.termInfo = info
+                    #endif
                     self.pages[addr]?.term(attention: info["attention"] as? String, link: self.client.link == .up, name: info["name"] as? String)
                 }
             }

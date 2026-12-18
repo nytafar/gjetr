@@ -166,10 +166,13 @@ class PageHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDele
         ) { _ in }
     }
 
+    /** Whether this page has the keyboard. */
+    var hasFocus: Bool { webView.isFirstResponder || webView.scrollView.subviews.contains { $0.isFirstResponder } }
+
     /** The keyboard goes to this page; false while it is not in a window. */
     func takeFocus() -> Bool {
         guard webView.window != nil else { return false }
-        return webView.scrollView.subviews.contains { $0.isFirstResponder } || webView.becomeFirstResponder()
+        return hasFocus || webView.becomeFirstResponder()
     }
 
     /** Runs [js] in the page and returns its value (tests and the unattended runs). */

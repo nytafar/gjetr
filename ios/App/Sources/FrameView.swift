@@ -124,16 +124,33 @@ struct ResizeHandle: View {
     }
 }
 
+#if targetEnvironment(macCatalyst)
+private struct FittedSheet: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) { content.presentationSizing(.fitted) } else { content }
+    }
+}
+#endif
+
 struct SettingsSheet: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
+        #if targetEnvironment(macCatalyst)
+        // The page has its own title and arrow back, and Escape closes: no bar above it.
+        PageView(host: model.settingsPage.host)
+            .frame(minWidth: 420, idealWidth: 640, minHeight: 360, idealHeight: 720)
+            .modifier(FittedSheet())
+            .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { _ = model.settingsPage.host.takeFocus() } }
+        #else
+        bar
+        #endif
+    }
+
+    private var bar: some View {
         NavigationStack {
             PageView(host: model.settingsPage.host)
                 .ignoresSafeArea(edges: .bottom)
-                #if targetEnvironment(macCatalyst)
-                .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { _ = model.settingsPage.host.takeFocus() } }
-                #endif
                 .navigationTitle("Settings")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

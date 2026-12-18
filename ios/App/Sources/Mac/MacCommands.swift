@@ -103,7 +103,7 @@ extension AppModel {
         let page: ShellPage = side == .workspace ? workspacePage : agentsPage
         seekFocus {
             // Over the middle it is in the window only once SwiftUI has placed it.
-            guard page.host.takeFocus() else { return false }
+            guard page.host.takeFocus(), (try? await page.host.eval("return document.documentElement.dataset.ready === '1'")) as? Bool == true else { return false }
             page.event(ShellCodec.focus(what))
             return true
         }
@@ -124,6 +124,21 @@ extension AppModel {
             at?.focus({ focusVisible: true });
             return !!at;
             """)) as? Bool ?? false
+        }
+    }
+
+    /** The prompt box is back after a question had its place: the keyboard, which was nowhere, is in it again.
+     *  Never the other way: somebody typing when a question comes would press its button with the next space, and
+     *  answer it with the Return after that. ⌘L goes to the question. */
+    func followPrompt(_ addr: String) {
+        let page = sessionPage(addr)
+        guard !terminalShown(addr), page.host.hasFocus else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(400))
+            _ = try? await page.host.eval("""
+            const box = document.querySelector('textarea.herdr-native-prompt-input');
+            if (document.activeElement === document.body && box && !box.disabled && box.getClientRects().length > 0) box.focus();
+            """)
         }
     }
 

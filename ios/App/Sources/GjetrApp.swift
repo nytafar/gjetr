@@ -9,6 +9,13 @@ struct GjetrApp: App {
     @StateObject private var model = AppModel()
     @Environment(\.scenePhase) private var phase
 
+    #if targetEnvironment(macCatalyst)
+    init() {
+        // A held key repeats, as in every terminal, instead of offering accents.
+        UserDefaults.standard.register(defaults: ["ApplePressAndHoldEnabled": false])
+    }
+    #endif
+
     var body: some Scene {
         WindowGroup {
             RootView()

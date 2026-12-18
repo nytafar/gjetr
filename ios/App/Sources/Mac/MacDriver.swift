@@ -34,13 +34,21 @@ final class MacDriver {
 
     private func run() async {
         while model.client.link != .up { try? await Task.sleep(for: .milliseconds(200)) }
+        // The clipboard is the user's: back as it was at the end.
+        let clipboard = UIPasteboard.general.items
+        defer { if steps.contains(where: { $0["do"] as? String == "copy" }) { UIPasteboard.general.items = clipboard } }
         for s in steps {
+            viewing = s["view"] as? Bool == true
+            if stopped { break }
             let what = s["do"] as? String ?? ""
             switch what {
             case "wait": try? await Task.sleep(for: .milliseconds(JSON.int(s["ms"]) ?? 500))
-            case "key": await key(s["key"] as? String ?? "")
+            case "until": await until(s)
+            case "views": views()
+            // ⌘. cannot be played: AppKit reads that event again, and one made here has not what it reads. Its action can.
+            case "perform": if mayPost(), let a = KeyAction(rawValue: s["action"] as? String ?? "") { model.perform(a) }
+            case "key": await key(s["key"] as? String ?? "", repeats: JSON.int(s["repeats"]) ?? 0, hold: JSON.int(s["hold"]) ?? 0)
             case "type": for c in (s["text"] as? String ?? "") { await type(c) }
-            case "mouse": await drag(s["from"] as? [Double] ?? [], s["to"] as? [Double] ?? [])
             case "open": model.center = Center.of(key: s["key"] as? String ?? "")
             case "shot": shot(s["name"] as? String ?? "shot")
             case "focus": note("focus \(s["is"] as? String ?? ""): \(await focus())")
@@ -52,7 +60,7 @@ final class MacDriver {
             case "request":
                 let rep = await model.client.subs.request(JSON.text(s["body"]), timeout: 35)
                 note("request: \(rep.code ?? "ok") \(rep.body)")
-                if s["open"] as? Bool == true, let a = (JSON.parse(rep.body) as? [String: Any])?["addr"] as? String { model.center = .terminal(addr: a) }
+                if s["open"] as? Bool == true, let a = (JSON.parse(rep.body) as? [String: Any])?["addr"] as? String { only.insert(a); model.center = .terminal(addr: a) }
             default: note("no step \(what)")
             }
         }
@@ -67,10 +75,14 @@ final class MacDriver {
         return nil
     }
 
-    private var windows: [UIWindow] { UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows) }
+    /** The scene's, and a sheet's: on the Mac that is a window of its own which the scene does not list. */
+    private var windows: [UIWindow] {
+        let all = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        return all + all.compactMap { $0.rootViewController?.presentedViewController?.viewIfLoaded?.window }.filter { !all.contains($0) }
+    }
 
     private func focus() async -> String {
-        guard let r = windows.filter(\.isKeyWindow).compactMap({ responder($0) }).first else { return "nothing (key windows: \(windows.filter(\.isKeyWindow).count))" }
+        guard let r = windows.reversed().compactMap({ responder($0) }).first else { return "nothing (key windows: \(windows.filter(\.isKeyWindow).count))" }
         var v: UIView? = r
         while let x = v, x.accessibilityIdentifier == nil { v = x.superview }
         let name = v?.accessibilityIdentifier ?? "\(Swift.type(of: r))"
@@ -93,11 +105,41 @@ final class MacDriver {
         do { return "\(try await h.eval(js) ?? "nil")" } catch { return "\(error)" }
     }
 
+    /** Waits until [js] is true in a page, or the focus is at [focus]; says so when it never was. */
+    private func until(_ s: [String: Any]) async {
+        let end = Date().addingTimeInterval(Double(JSON.int(s["ms"]) ?? 15000) / 1000)
+        while Date() < end {
+            if let js = s["js"] as? String, await eval(s["page"] as? String ?? "session", js) == "1" { return }
+            if let f = s["focus"] as? String, await focus().contains(f) { return }
+            if let d = s["decidable"] as? Bool, (model.decidable != nil) == d { return }
+            if let t = s["theme"] as? String, model.resolved.theme == t { return }
+            if stopped { return }
+            if let t = s["settings"] as? Bool, model.settingsOpen == t, (windows.first?.rootViewController?.presentedViewController != nil) == t { return }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        note("NEVER: \(s["js"] ?? s["theme"] ?? s["decidable"] ?? s["focus"] ?? s["settings"] ?? "") (focus \(await focus()), presented \(String(describing: windows.first?.rootViewController?.presentedViewController)))")
+    }
+
+    /** The windows, AppKit's and UIKit's, and what is presented. */
+    private func views() {
+        note("app active=\(app?.value(forKey: "isActive") ?? "?")")
+        for w in app?.value(forKey: "windows") as? [NSObject] ?? [] {
+            note("ns \(Swift.type(of: w)) #\(w.value(forKey: "windowNumber") ?? "?") visible=\(w.value(forKey: "isVisible") ?? "?") key=\(w.value(forKey: "isKeyWindow") ?? "?") frame=\(w.value(forKey: "frame") ?? "?") sheets=\((w.value(forKey: "sheets") as? [Any])?.count ?? 0)")
+        }
+        for w in windows {
+            let p = w.rootViewController?.presentedViewController
+            note("ui \(Swift.type(of: w)) key=\(w.isKeyWindow) root=\(w.rootViewController.map { "\(Swift.type(of: $0))" } ?? "-") presented=\(p.map { "\(Swift.type(of: $0)) style=\($0.modalPresentationStyle.rawValue) window=\($0.viewIfLoaded?.window.map { "\(Swift.type(of: $0)) \($0 === w)" } ?? "none") frame=\($0.viewIfLoaded?.frame ?? .zero) alpha=\($0.viewIfLoaded?.alpha ?? -1) transition=\($0.isBeingPresented) super=\($0.viewIfLoaded?.superview?.frame ?? .zero)" } ?? "-")")
+        }
+        note("settings page window=\(host("settings")?.webView.window != nil)")
+    }
+
     private func shot(_ name: String) {
-        guard let w = windows.first(where: \.isKeyWindow) ?? windows.first else { return note("shot: no window") }
-        let png = UIGraphicsImageRenderer(bounds: w.bounds).pngData { _ in w.drawHierarchy(in: w.bounds, afterScreenUpdates: false) }
-        try? png.write(to: out.appendingPathComponent("\(name).png"))
-        note("shot \(name): \(Int(w.bounds.width))x\(Int(w.bounds.height)) @\(w.screen.scale)")
+        // A sheet is a window of its own on the Mac: each is a picture.
+        for (i, w) in windows.filter({ !$0.isHidden && $0.bounds.width > 1 }).enumerated() {
+            let png = UIGraphicsImageRenderer(bounds: w.bounds).pngData { _ in w.drawHierarchy(in: w.bounds, afterScreenUpdates: false) }
+            try? png.write(to: out.appendingPathComponent(i == 0 ? "\(name).png" : "\(name)-\(i).png"))
+            note("shot \(name) \(i): \(Int(w.bounds.width))x\(Int(w.bounds.height)) @\(w.screen.scale) key=\(w.isKeyWindow) \(Swift.type(of: w))")
+        }
     }
 
     // ---------- events ----------
@@ -107,12 +149,29 @@ final class MacDriver {
         "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23, "9": 25, "7": 26, "8": 28, "0": 29, "o": 31, "u": 32, "i": 34, "p": 35, "l": 37, "j": 38,
         "k": 40, "n": 45, "m": 46, "enter": 36, "tab": 48, "space": 49, "backspace": 51, "escape": 53, "left": 123, "right": 124, "down": 125, "up": 126,
         // By place, named as a US keyboard prints them (a Norwegian one has other signs there).
-        "us-minus": 27, "us-equal": 24, "us-[": 33, "us-]": 30, "us-;": 41, "us-'": 39, "us-\\": 42, ",": 43, ".": 47, "us-/": 44, "us-`": 50, "iso": 10,
+        "us-minus": 27, "us-equal": 24, "us-[": 33, "us-]": 30, "us-;": 41, "us-'": 39, "us-\\": 42, ",": 43, ".": 47, "us-/": 44, "us-`": 50, "iso": 10, "+": 27, "-": 44,
     ]
 
     private let app: NSObject? = (NSClassFromString("NSApplication") as? NSObject.Type)?.value(forKey: "sharedApplication") as? NSObject
 
+    /** The agents a run may write to (`-GjetrOnly t1,t2`, and those it starts). Somebody may be using the app
+     *  meanwhile: with any other agent in the middle the run ends there, and nothing more is typed. */
+    private lazy var only = Set((UserDefaults.standard.string(forKey: "GjetrOnly") ?? "").split(separator: ",").map(String.init))
+    private var stopped = false
+    /** A step with `view: true` may look at other agents, with the keys that only move about. */
+    private var viewing = false
+
+    private func mayPost() -> Bool {
+        if stopped { return false }
+        if case .terminal(let a)? = model.center, !only.contains(a), !viewing {
+            stopped = true
+            note("STOPPED: \(a) is in the middle and is not this run's")
+        }
+        return !stopped
+    }
+
     private func post(_ e: CGEvent) {
+        guard mayPost() else { return }
         guard let cls = NSClassFromString("NSEvent") as? NSObject.Type,
               let ev = cls.perform(NSSelectorFromString("eventWithCGEvent:"), with: e)?.takeUnretainedValue(), let app else { return note("no NSEvent") }
         typealias Post = @convention(c) (NSObject, Selector, AnyObject, Bool) -> Void
@@ -121,7 +180,7 @@ final class MacDriver {
     }
 
     /** `cmd-shift-up`, `lalt-b`, `ralt-2`, `ctrl-c`: the modifiers go down and up as keys of their own. */
-    private func key(_ text: String) async {
+    private func key(_ text: String, repeats: Int = 0, hold: Int = 0) async {
         let mods: [String: (code: CGKeyCode, flags: UInt64)] = [
             "cmd": (55, CGEventFlags.maskCommand.rawValue | 0x8), "shift": (56, CGEventFlags.maskShift.rawValue | 0x2),
             "ctrl": (59, CGEventFlags.maskControl.rawValue | 0x1), "lalt": (58, CGEventFlags.maskAlternate.rawValue | 0x20),
@@ -146,6 +205,14 @@ final class MacDriver {
         }
         for h in held { flags |= h.flags; await send(h.code, true, modifier: true) }
         await send(code, true, modifier: false)
+        for _ in 0..<repeats {
+            guard let e = CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: true) else { break }
+            e.flags = CGEventFlags(rawValue: flags)
+            e.setIntegerValueField(.keyboardEventAutorepeat, value: 1)
+            post(e)
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        if hold > 0 { try? await Task.sleep(for: .milliseconds(hold)) }
         await send(code, false, modifier: false)
         for h in held.reversed() { flags &= ~h.flags; await send(h.code, false, modifier: true) }
     }
@@ -153,35 +220,15 @@ final class MacDriver {
     /** One character, by the key that writes it on a Norwegian keyboard. */
     private func type(_ c: Character) async {
         let no: [Character: String] = [
-            "@": "ralt-2", "$": "ralt-4", "|": "ralt-7", "[": "ralt-8", "]": "ralt-9", "{": "ralt-shift-8", "}": "ralt-shift-9", "\\": "ralt-shift-7",
+            "@": "us-\\", "$": "shift-4", "€": "ralt-4", "|": "ralt-7", "[": "ralt-8", "]": "ralt-9", "{": "ralt-shift-8", "}": "ralt-shift-9", "\\": "ralt-shift-7",
             " ": "space", "\n": "enter", "æ": "us-'", "ø": "us-;", "å": "us-[", "-": "us-/", "+": "us-minus", "=": "shift-0", "?": "shift-us-minus",
             "!": "shift-1", "\"": "shift-2", "#": "shift-3", "%": "shift-5", "&": "shift-6", "/": "shift-7", "(": "shift-8", ")": "shift-9",
-            ";": "shift-,", ":": "shift-.", "_": "shift-us-/", "'": "us-\\", "*": "shift-us-\\",
+            ";": "shift-,", ":": "shift-.", "_": "shift-us-/", "*": "shift-us-\\", "ü": "us-] u", "é": "us-equal e", "~": "ralt-us-] space", "^": "shift-us-] space",
+            "Æ": "shift-us-'", "Ø": "shift-us-;", "Å": "shift-us-[",
         ]
-        if let k = no[c] { return await key(k) }
+        if let k = no[c] { for part in k.split(separator: " ") { await key(String(part)) }; return }
         let low = String(c).lowercased()
         await key(String(c) == low ? low : "shift-" + low)
-    }
-
-    /** A drag with the left button, from and to in the window's points from its top left. */
-    private func drag(_ a: [Double], _ b: [Double]) async {
-        guard a.count == 2, b.count == 2, let cls = NSClassFromString("NSEvent") as? NSObject.Type, let app,
-              let win = app.value(forKey: "keyWindow") as? NSObject, let number = win.value(forKey: "windowNumber") as? Int,
-              let h = windows.first(where: \.isKeyWindow)?.bounds.height else { return note("no key window for the mouse") }
-        typealias Make = @convention(c) (AnyObject, Selector, UInt, CGPoint, UInt, TimeInterval, Int, AnyObject?, Int, Int, Float) -> AnyObject?
-        typealias Post = @convention(c) (NSObject, Selector, AnyObject, Bool) -> Void
-        let make = NSSelectorFromString("mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:")
-        let postSel = NSSelectorFromString("postEvent:atStart:")
-        guard let m = class_getClassMethod(cls, make) else { return note("no mouse event") }
-        let f = unsafeBitCast(method_getImplementation(m), to: Make.self)
-        func send(_ type: UInt, _ x: Double, _ y: Double) async {
-            guard let e = f(cls, make, type, CGPoint(x: x, y: h - y), 0, ProcessInfo.processInfo.systemUptime, number, nil, 1, 1, type == 2 ? 0 : 1) else { return }
-            unsafeBitCast(app.method(for: postSel), to: Post.self)(app, postSel, e, false)
-            try? await Task.sleep(for: .milliseconds(30))
-        }
-        await send(1, a[0], a[1])
-        for i in 1...8 { let t = Double(i) / 8; await send(6, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) }
-        await send(2, b[0], b[1])
     }
 
     private func window(_ act: String) {
@@ -190,6 +237,10 @@ final class MacDriver {
         case "hide": _ = app.perform(NSSelectorFromString("hide:"), with: nil)
         case "unhide": _ = app.perform(NSSelectorFromString("unhide:"), with: nil)
         case "minimize": _ = (app.value(forKey: "keyWindow") as? NSObject)?.perform(NSSelectorFromString("miniaturize:"), with: nil)
+        case "maximize":
+            for w in app.value(forKey: "windows") as? [NSObject] ?? [] where (w.value(forKey: "isVisible") as? Bool) == true && (w.value(forKey: "isZoomed") as? Bool) != true {
+                _ = w.perform(NSSelectorFromString("zoom:"), with: nil)
+            }
         case "activate":
             typealias Act = @convention(c) (NSObject, Selector, Bool) -> Void
             let sel = NSSelectorFromString("activateIgnoringOtherApps:")
