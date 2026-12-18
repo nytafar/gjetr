@@ -1979,7 +1979,7 @@ html:has(.gj-page) {
  * Two tiers (#10), by the page's own width: stacked when narrow (the list of sections, then one section over
  * it with its title in the header), two panes from 600 px (the list beside the section). The script reads
  * `--gj-tiers` to know which, so 600 is written only here; it is layout.ts's LIMITS.dockFrom, and a test
- * holds the two together. `?layout=column` is every section in one column, the way it was.
+ * holds the two together. A screen under 481 px high stays stacked whatever its width. `?layout=column` is every section in one column, the way it was.
  */
 .gj-set {
 	container: gj-settings / inline-size;
@@ -2075,60 +2075,63 @@ html:has(.gj-page) {
 	display: block;
 }
 
-/* Two panes. `[data-view]` lifts these over the stacked rules above whatever view the page is in. */
-@container gj-settings (min-width: 600px) {
-	.gj-set[data-layout='tiers'][data-view] .gj-set-tiers {
-		--gj-tiers: two;
-		flex-direction: row;
-	}
+/* Two panes. `[data-view]` lifts these over the stacked rules above whatever view the page is in. Not on a
+   screen too low for them (a phone on its side): there the page stays stacked, one section with Back. */
+@media (min-height: 481px) {
+	@container gj-settings (min-width: 600px) {
+		.gj-set[data-layout='tiers'][data-view] .gj-set-tiers {
+			--gj-tiers: two;
+			flex-direction: row;
+		}
 
-	.gj-set[data-layout='tiers'][data-view] .gj-set-top {
-		display: inline;
-	}
+		.gj-set[data-layout='tiers'][data-view] .gj-set-top {
+			display: inline;
+		}
 
-	.gj-set[data-layout='tiers'][data-view] .gj-set-deep {
-		display: none;
-	}
+		.gj-set[data-layout='tiers'][data-view] .gj-set-deep {
+			display: none;
+		}
 
-	.gj-set[data-layout='tiers'][data-view] .gj-set-nav {
-		align-self: flex-start;
-		border-inline-end: 1px solid var(--gj-border);
-		display: flex;
-		flex: none;
-		max-height: 100vh;
-		overflow-y: auto;
-		position: sticky;
-		top: 0;
-		width: 300px;
-	}
+		.gj-set[data-layout='tiers'][data-view] .gj-set-nav {
+			align-self: flex-start;
+			border-inline-end: 1px solid var(--gj-border);
+			display: flex;
+			flex: none;
+			max-height: 100vh;
+			overflow-y: auto;
+			position: sticky;
+			top: 0;
+			width: 300px;
+		}
 
-	.gj-set[data-layout='tiers'][data-view] .gj-set-body {
-		display: block;
-		max-width: 720px;
-	}
+		.gj-set[data-layout='tiers'][data-view] .gj-set-body {
+			display: block;
+			max-width: 720px;
+		}
 
-	.gj-set-tab[aria-current='true'] {
-		background: var(--gj-surface-high);
-	}
+		.gj-set-tab[aria-current='true'] {
+			background: var(--gj-surface-high);
+		}
 
-	.gj-set-tab[aria-current='true'] > .gj-ico:first-child {
-		color: var(--gj-accent);
-	}
+		.gj-set-tab[aria-current='true'] > .gj-ico:first-child {
+			color: var(--gj-accent);
+		}
 
-	.gj-set[data-layout='tiers'][data-view] .gj-set-sec > .gj-set-h:first-child {
-		display: block;
-	}
+		.gj-set[data-layout='tiers'][data-view] .gj-set-sec > .gj-set-h:first-child {
+			display: block;
+		}
 
-	/* The page under a section has its own way back, in its pane. */
-	.gj-set[data-layout='tiers'][data-view='sub'] .gj-set-subhead {
-		align-items: center;
-		display: flex;
-		gap: var(--gj-space-2);
-		margin: var(--gj-space-3) 0 0 calc(var(--gj-space-2) * -1);
-	}
+		/* The page under a section has its own way back, in its pane. */
+		.gj-set[data-layout='tiers'][data-view='sub'] .gj-set-subhead {
+			align-items: center;
+			display: flex;
+			gap: var(--gj-space-2);
+			margin: var(--gj-space-3) 0 0 calc(var(--gj-space-2) * -1);
+		}
 
-	.gj-set-subhead > .gj-iconbtn {
-		color: var(--gj-text);
+		.gj-set-subhead > .gj-iconbtn {
+			color: var(--gj-text);
+		}
 	}
 }
 
@@ -5043,3 +5046,26 @@ html[data-loading] .herdr-native-prompt-hint {
 .gj-ap-term [data-a='8'] { color: var(--gj-ansi-8); }
 .gj-ap-term [data-a='9'] { color: var(--gj-ansi-9); }
 .gj-ap-term [data-sel] { background: var(--gj-term-selection); }
+
+/* A phone on its side: the canvas stands beside the settings instead of over them, and stays as they scroll. */
+@media (orientation: landscape) and (max-height: 480px) {
+	.gj-set-sec[data-section='appearance'][data-current] {
+		column-gap: var(--gj-space-5);
+		display: grid;
+		grid-template-columns: minmax(0, 46%) minmax(0, 1fr);
+	}
+
+	.gj-set-sec[data-section='appearance'] > * {
+		grid-column: 2;
+		min-width: 0;
+	}
+
+	.gj-set-sec[data-section='appearance'] > .gj-ap-canvas {
+		align-self: start;
+		border: 1px solid var(--gj-border);
+		border-radius: var(--gj-radius-l, 12px);
+		grid-column: 1;
+		grid-row: 1 / span 16;
+		max-height: calc(100vh - var(--gj-space-3));
+	}
+}
