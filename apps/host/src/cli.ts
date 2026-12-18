@@ -105,13 +105,10 @@ export async function main(argv: string[]): Promise<number> {
 			const { localSettingsIo, runStatuslineCommand } = await import('./session/statusline.ts');
 			return runStatuslineCommand(rest, { io: localSettingsIo(join(stateDir(), 'statusline')) });
 		}
-		case '__hc-guard': {
-			// The CoS's hc guard (session/hcGuard.ts), through the wrapper cosHcWrapper() writes. Not in the help.
-			const [realHc, settingsPath, cliJson, sep, ...args] = rest;
-			if (!realHc || !settingsPath || cliJson === undefined || sep !== '--') return usage('__hc-guard <real hc> <settings> <cli json> -- <hc args>');
-			const { hcGuard } = await import('./session/hcGuard.ts');
-			return hcGuard(args, { realHc, settingsPath, cli: JSON.parse(cliJson) as string[] | null });
-		}
+		case '__hc-guard':
+			// The CoS's hc guard (session/hcGuard.ts). The entry points answer it before loading the rest; this is
+			// for a caller that comes in through main(). Not in the help.
+			return (await import('./session/hcGuard.ts')).hcGuardMain(rest);
 		case undefined:
 		case '-h':
 		case '--help':

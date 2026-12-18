@@ -79,3 +79,13 @@ export function hcGuard(args: string[], o: HcGuardOptions): number {
 	}
 	return pass();
 }
+
+/** `__hc-guard <real hc> <settings> <cli json> -- <hc args>`: the exit code, 2 for a malformed call. */
+export function hcGuardMain(argv: string[]): number {
+	const [realHc, settingsPath, cliJson, sep, ...args] = argv;
+	if (!realHc || !settingsPath || cliJson === undefined || sep !== '--') {
+		process.stderr.write('gjetr-live __hc-guard <real hc> <settings> <cli json> -- <hc args>\n');
+		return 2;
+	}
+	return hcGuard(args, { realHc, settingsPath, cli: JSON.parse(cliJson) as string[] | null });
+}
