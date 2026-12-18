@@ -26,6 +26,11 @@ public struct FramePrefs: Equatable {
 
     public func dock(_ s: Side) -> Bool { s == .workspace ? dockWorkspace : dockAgents }
     public func width(_ s: Side) -> Int { s == .workspace ? widthWorkspace : widthAgents }
+    public func withWidth(_ s: Side, _ w: Int) -> FramePrefs {
+        var p = self
+        if s == .workspace { p.widthWorkspace = w } else { p.widthAgents = w }
+        return p
+    }
     public func withDock(_ s: Side, _ on: Bool) -> FramePrefs {
         var p = self
         if s == .workspace { p.dockWorkspace = on } else { p.dockAgents = on }
@@ -40,6 +45,25 @@ public enum FrameLimits {
     public static let maxPanel = 480
     public static let overlayMax = 400
     public static let overlayGutter = 48
+    /** Where a dragged width settles when it comes near (android FrameLimits.SNAPS). */
+    public static let snaps = [280, 340, 420]
+    public static let snapReach = 16
+}
+
+/** A docked panel's width while its seam is dragged, and whether it has settled on a snap. */
+public struct DragWidth: Equatable {
+    public let width: Int
+    public let snapped: Bool
+    public init(width: Int, snapped: Bool) { self.width = width; self.snapped = snapped }
+
+    /** [width] in bounds, settled on the nearest of the snaps (and [extra], the shell's own: a keyboard half's
+     *  width) within reach, and at most [max]. */
+    public static func of(_ width: Double, extra: [Int] = [], max: Int = FrameLimits.maxPanel) -> DragWidth {
+        let w = Swift.min(Swift.max(Int(width.rounded()), FrameLimits.minPanel), FrameLimits.maxPanel)
+        let snap = (extra + FrameLimits.snaps).filter { abs($0 - w) <= FrameLimits.snapReach }.min { abs($0 - w) < abs($1 - w) }
+        let d = snap.map { DragWidth(width: $0, snapped: true) } ?? DragWidth(width: w, snapped: false)
+        return d.width > max ? DragWidth(width: max, snapped: false) : d
+    }
 }
 
 public enum PanelPlace: Equatable {
@@ -98,6 +122,12 @@ public struct FrameLayout: Equatable {
             workspace: place(.workspace, ws), agents: place(.agents, ag),
             middle: windowWidth - (ws ?? 0) - (ag ?? 0), canDock: true, settings: "two-pane"
         )
+    }
+
+    /** The widest [s] can be dragged to now, with the other side as it is (android maxDockWidth). */
+    public func maxDockWidth(windowWidth: Int, _ s: Side) -> Int {
+        let taken = place(s.other).isDocked ? place(s.other).width : 0
+        return Swift.min(Swift.max(windowWidth - FrameLimits.minMiddle - taken, FrameLimits.minPanel), FrameLimits.maxPanel)
     }
 
     /** Where a call's controls sit for a Chief of Staff (`chief`) or an agent's line: `pane` or `agents-panel`. */

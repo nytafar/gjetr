@@ -73,7 +73,9 @@ final class BridgeTests: XCTestCase {
         XCTAssertTrue(p.set("machine", "desktop"))
         let msg = parsed(p.message(theme: ResolvedTheme.resolve(p, systemDark: true, tablet: false, tables: .fallback), version: "v", canNotify: true, requireTap: true, parkAfter: nil, hostVersion: "0.1.0")) as! [String: Any]
         let want = try shell("app.prefs") as! [String: Any]
-        XCTAssertEqual(Set(msg.keys), Set(want.keys), "names differ")
+        // keepAwake is optional in bridge.ts, sent only by an app that can keep the screen on (this one).
+        XCTAssertEqual(Set(msg.keys).subtracting(["keepAwake"]), Set(want.keys), "names differ")
+        XCTAssertEqual(msg["keepAwake"] as? String, "charging")
         func kind(_ x: Any?) -> String {
             switch x {
             case is NSNull: "null"
@@ -136,5 +138,15 @@ final class BridgeTests: XCTestCase {
         p.set("termColors", "light")
         t = TerminalPalette.of(p, shown: shown, tables: tables)!
         XCTAssertEqual(t.background, "#fafafa", "always the light theme")
+    }
+
+    func testADraggedWidthSnaps() {
+        XCTAssertEqual(DragWidth.of(330), DragWidth(width: 340, snapped: true))
+        XCTAssertEqual(DragWidth.of(300), DragWidth(width: 300, snapped: false))
+        XCTAssertEqual(DragWidth.of(100), DragWidth(width: 240, snapped: false), "never under the least")
+        XCTAssertEqual(DragWidth.of(270, extra: [266]), DragWidth(width: 266, snapped: true), "the nearer snap: a keyboard half")
+        XCTAssertEqual(DragWidth.of(420, max: 400), DragWidth(width: 400, snapped: false), "never over what the window leaves")
+        let l = FrameLayout.of(windowWidth: 1080, prefs: FramePrefs())
+        XCTAssertEqual(l.maxDockWidth(windowWidth: 1080, .workspace), 1080 - 320 - 340)
     }
 }

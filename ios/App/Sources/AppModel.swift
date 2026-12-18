@@ -76,6 +76,10 @@ final class AppModel: ObservableObject {
     /** Per terminal, the terminal rather than the session view. */
     @Published var showTerminal: [String: Bool] = [:]
     @Published var frame = FramePrefs()
+    /** A docked panel's seam being dragged: the side and the width it would have. */
+    @Published var dragging: (side: Side, width: DragWidth)?
+    /** The window is wider than tall: the panels' widths are kept for each orientation. */
+    private(set) var landscape = true
     /** The panel sliding over the middle now, if any. */
     @Published var overlay: Side?
     @Published var settingsOpen = false
@@ -123,6 +127,9 @@ final class AppModel: ObservableObject {
             }
         }
 
+        #if DEBUG
+        KeyboardLog.start()
+        #endif
         // Unattended runs: an endpoint in the launch arguments (`-GjetrEndpoint ws://…#token`) pairs.
         if let e = UserDefaults.standard.string(forKey: "GjetrEndpoint"), Endpoint.parseOrNil(e) != nil, e != Pairing.load() {
             Pairing.save(e)
@@ -357,12 +364,46 @@ final class AppModel: ObservableObject {
         prefs.message(theme: resolved, version: version, canNotify: alerts.allowed, requireTap: client.requireTap, parkAfter: client.parkAfter, hostVersion: client.hostVersion)
     }
 
-    func layout(width: CGFloat) -> FrameLayout { FrameLayout.of(windowWidth: Int(width), prefs: frame) }
+    func layout(width: CGFloat) -> FrameLayout {
+        var f = frame
+        if let d = dragging { f = f.withWidth(d.side, d.width.width) }
+        return FrameLayout.of(windowWidth: Int(width), prefs: f)
+    }
 
     private var lastWidth: CGFloat = 1000
-    func widthChanged(_ w: CGFloat) {
+    func widthChanged(_ w: CGFloat, height h: CGFloat) {
+        let wide = w > h
+        if wide != landscape {
+            landscape = wide
+            frame = Self.loadWidths(frame, landscape: wide)
+        }
         if abs(w - lastWidth) < 1 { return }
         lastWidth = w
+        pushPanels()
+    }
+
+    // ---------- resizing a docked panel ----------
+
+    /** The split keyboard's halves on an iPad (measured on the 10.2-inch: 266 pt on the left, 288 on the right),
+     *  as snaps, so a panel can end where the keyboard does and the middle is the gap between them. */
+    func keyboardSnap(_ side: Side) -> [Int] {
+        UIDevice.current.userInterfaceIdiom == .pad ? [side == .workspace ? 266 : 288] : []
+    }
+
+    func drag(_ side: Side, to width: Double, windowWidth: CGFloat) {
+        let max = FrameLayout.of(windowWidth: Int(windowWidth), prefs: frame).maxDockWidth(windowWidth: Int(windowWidth), side)
+        let d = DragWidth.of(width, extra: keyboardSnap(side), max: max)
+        if d.snapped, dragging?.width.snapped != true || dragging?.width.width != d.width {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+        dragging = (side, d)
+    }
+
+    func dragEnd() {
+        guard let d = dragging else { return }
+        dragging = nil
+        frame = frame.withWidth(d.side, d.width.width)
+        saveFrame()
         pushPanels()
     }
 
@@ -404,6 +445,7 @@ final class AppModel: ObservableObject {
                     pages.values.forEach { $0.reload(theme: resolved, scale: prefs.int("scale")) }
                 }
                 themeTerminal()
+                keepAwake()
             }
         case .go(let to):
             switch to {
@@ -452,6 +494,19 @@ final class AppModel: ObservableObject {
         if d.object(forKey: "frame.dockWorkspace") != nil { f.dockWorkspace = d.bool(forKey: "frame.dockWorkspace") }
         if d.object(forKey: "frame.dockAgents") != nil { f.dockAgents = d.bool(forKey: "frame.dockAgents") }
         if let last = d.string(forKey: "frame.last").flatMap(Side.init(rawValue:)) { f.last = last }
+        return loadWidths(f, landscape: true)
+    }
+
+    private static func widthKey(_ s: Side, landscape: Bool) -> String { "frame.width.\(s.rawValue).\(landscape ? "landscape" : "portrait")" }
+
+    /** [f] with the widths kept for that orientation (the defaults where none is). */
+    private static func loadWidths(_ f: FramePrefs, landscape: Bool) -> FramePrefs {
+        var f = f
+        let def = FramePrefs()
+        for s in Side.allCases {
+            let w = UserDefaults.standard.integer(forKey: widthKey(s, landscape: landscape))
+            f = f.withWidth(s, w >= FrameLimits.minPanel && w <= FrameLimits.maxPanel ? w : def.width(s))
+        }
         return f
     }
 
@@ -460,6 +515,7 @@ final class AppModel: ObservableObject {
         d.set(frame.dockWorkspace, forKey: "frame.dockWorkspace")
         d.set(frame.dockAgents, forKey: "frame.dockAgents")
         d.set(frame.last.rawValue, forKey: "frame.last")
+        for s in Side.allCases { d.set(frame.width(s), forKey: Self.widthKey(s, landscape: landscape)) }
     }
 
     // ---------- the scene ----------
@@ -467,8 +523,30 @@ final class AppModel: ObservableObject {
     /** The app is in front (scene active). */
     private(set) var inFront = true
 
+    /** The screen stays on while the app is open: never, while charging, or always (`keepAwake`). */
+    func keepAwake() {
+        let device = UIDevice.current
+        device.isBatteryMonitoringEnabled = true
+        let charging = device.batteryState == .charging || device.batteryState == .full
+        let on = switch prefs.string("keepAwake") {
+        case "on": true
+        case "charging": charging
+        default: false
+        }
+        UIApplication.shared.isIdleTimerDisabled = on
+    }
+    private var batteryWatch: NSObjectProtocol?
+
     func active(_ yes: Bool) {
         inFront = yes
+        if yes {
+            keepAwake()
+            if batteryWatch == nil {
+                batteryWatch = NotificationCenter.default.addObserver(forName: UIDevice.batteryStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.keepAwake() }
+                }
+            }
+        }
         if yes {
             client.start()
             client.retryNow()
@@ -498,3 +576,43 @@ extension UIColor {
         self.init(red: CGFloat((rgb >> 16) & 0xff) / 255, green: CGFloat((rgb >> 8) & 0xff) / 255, blue: CGFloat(rgb & 0xff) / 255, alpha: a)
     }
 }
+
+#if DEBUG
+/** What iOS says about the keyboard, to Documents/keyboard.log (`devicectl device copy from`): for laying out
+ *  around the split keyboard, which only the device shows. */
+@MainActor
+enum KeyboardLog {
+    private static var watches: [NSObjectProtocol] = []
+    static func start() {
+        let names: [(Notification.Name, String)] = [
+            (UIResponder.keyboardWillShowNotification, "willShow"), (UIResponder.keyboardDidShowNotification, "didShow"),
+            (UIResponder.keyboardWillHideNotification, "willHide"), (UIResponder.keyboardDidHideNotification, "didHide"),
+            (UIResponder.keyboardWillChangeFrameNotification, "willChange"), (UIResponder.keyboardDidChangeFrameNotification, "didChange"),
+        ]
+        for (n, word) in names {
+            watches.append(NotificationCenter.default.addObserver(forName: n, object: nil, queue: .main) { note in
+                let i = note.userInfo ?? [:]
+                let end = (i[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect).map { NSCoder.string(for: $0) } ?? "-"
+                let begin = (i[UIResponder.keyboardFrameBeginUserInfoKey] as? CGRect).map { NSCoder.string(for: $0) } ?? "-"
+                let local = i[UIResponder.keyboardIsLocalUserInfoKey] as? Bool
+                MainActor.assumeIsolated { write("\(word) end=\(end) begin=\(begin) local=\(String(describing: local))") }
+            })
+        }
+        write("start")
+    }
+
+    static func write(_ line: String) {
+        let screen = UIScreen.main.bounds.size
+        let text = "\(Date().timeIntervalSince1970) screen=\(Int(screen.width))x\(Int(screen.height)) \(line)\n"
+        guard let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let url = dir.appendingPathComponent("keyboard.log")
+        if let h = try? FileHandle(forWritingTo: url) {
+            h.seekToEndOfFile()
+            h.write(Data(text.utf8))
+            try? h.close()
+        } else {
+            try? Data(text.utf8).write(to: url)
+        }
+    }
+}
+#endif

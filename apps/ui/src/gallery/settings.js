@@ -113,6 +113,7 @@ const SAMPLE = {
 	assist: 'callCos',
 	assistant: true,
 	terminalEngine: 'ghostty',
+	keepAwake: 'charging',
 	requireTap: false,
 	parkAfter: 15,
 	hostVersion: '0.3.0-alpha.6',
@@ -121,7 +122,7 @@ const SAMPLE = {
 /** The app's values of these, or the gallery's sample. */
 const app = () => (isLive ? live.prefs : SAMPLE);
 /** The choices here the page sets (`set`); the host's two go as a request instead. */
-const APP_SET = new Set(['holdStream', 'assist', 'terminalEngine']);
+const APP_SET = new Set(['holdStream', 'assist', 'terminalEngine', 'keepAwake']);
 const APP_SWITCH = new Set(['holdMusic', 'holdMusicWorking']);
 /** A request for the host's settings on its way, and what went wrong with the last. */
 const hostAsk = { busy: false, error: '' };
@@ -541,7 +542,11 @@ function mainSections() {
 					seg('termColors', [['theme', 'Theme'], ['dark', 'Always dark'], ['light', 'Always light']], pick('termColors', 'theme')),
 					' data-stack',
 				) +
-				item('Terminal engine', 'Ghostty handles Claude Code’s synchronized redraws. termlib is kept for comparison', seg('terminalEngine', [['ghostty', 'Ghostty'], ['termlib', 'termlib']], app().terminalEngine)),
+				item('Terminal engine', 'Ghostty handles Claude Code’s synchronized redraws. termlib is kept for comparison', seg('terminalEngine', [['ghostty', 'Ghostty'], ['termlib', 'termlib']], app().terminalEngine)) +
+				// Only an app that can keep the screen on sends keepAwake (iOS).
+				(app().keepAwake === undefined
+					? ''
+					: item('Keep the screen on', 'While the app is open', seg('keepAwake', [['off', 'Off'], ['charging', 'While charging'], ['on', 'Always']], app().keepAwake), ' data-stack')),
 			'The view an agent opens in the first time. After that it opens in the view you left it in. A shell is always a terminal.',
 		),
 		voiceTier(),

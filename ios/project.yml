@@ -57,6 +57,7 @@ targets:
       - path: App/Web
         type: folder
         buildPhase: resources
+      - path: App/Assets.xcassets
     dependencies:
       - target: GjetrCore
       - package: GhosttyTerminal

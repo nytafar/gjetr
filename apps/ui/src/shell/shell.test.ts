@@ -91,6 +91,8 @@ describe('shell bridge', () => {
 		expect(setMessage('assist', 'dance')).toBeNull();
 		expect(setMessage('terminalEngine', 'termlib')).toEqual(fixture('page.set.terminal-engine'));
 		expect(setMessage('terminalEngine', 'xterm')).toBeNull();
+		expect(setMessage('keepAwake', 'charging')).toEqual({ v: 1, t: 'set', name: 'keepAwake', value: 'charging' });
+		expect(setMessage('keepAwake', 'sometimes')).toBeNull();
 		// What the host stores goes as a request, so a refusal can say so: never a set.
 		expect(setMessage('requireTap', 'on')).toBeNull();
 		expect(setMessage('parkAfter', '30')).toBeNull();

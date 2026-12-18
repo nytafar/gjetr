@@ -28,6 +28,14 @@ struct FrameView: View {
                             .frame(width: CGFloat(layout.agents.width))
                     }
                 }
+                // A seam on each docked panel's inner edge, over the pages so a touch on it reaches it first.
+                ForEach(Side.allCases, id: \.self) { side in
+                    if layout.place(side).isDocked {
+                        let w = CGFloat(layout.place(side).width)
+                        ResizeHandle(side: side, width: layout.place(side).width, windowWidth: geo.size.width)
+                            .offset(x: side == .workspace ? w - ResizeHandle.grab / 2 : geo.size.width - w - ResizeHandle.grab / 2)
+                    }
+                }
                 if let side = model.overlay, !layout.place(side).isDocked {
                     Color.black.opacity(0.35)
                         .ignoresSafeArea()
@@ -48,7 +56,7 @@ struct FrameView: View {
             .ignoresSafeArea(.keyboard)
             .animation(.easeOut(duration: 0.2), value: model.overlay)
             .onAppear {
-                model.widthChanged(geo.size.width)
+                model.widthChanged(geo.size.width, height: geo.size.height)
                 // On a phone (no room to dock) with nothing open, the agents panel is where to start.
                 if let side = UserDefaults.standard.string(forKey: "GjetrPanel").flatMap(Side.init(rawValue:)) {
                     model.overlay = side
@@ -56,7 +64,7 @@ struct FrameView: View {
                     model.overlay = .agents
                 }
             }
-            .onChange(of: geo.size.width) { _, w in model.widthChanged(w) }
+            .onChange(of: geo.size) { _, z in model.widthChanged(z.width, height: z.height) }
         }
         .sheet(isPresented: $model.settingsOpen) {
             SettingsSheet().environmentObject(model)
@@ -64,6 +72,55 @@ struct FrameView: View {
         .sheet(isPresented: $model.pairingOpen) {
             PairingView().environmentObject(model)
         }
+    }
+}
+
+/** The seam on a docked panel's inner edge (android Docks.kt ResizeHandle): dragged, it sets the panel's width,
+ *  settling on the snaps (and the split keyboard's halves); its grip stands out while held, with the width. */
+struct ResizeHandle: View {
+    static let grab: CGFloat = 24
+    @EnvironmentObject var model: AppModel
+    let side: Side
+    let width: Int
+    let windowWidth: CGFloat
+    @State private var start: Int?
+
+    var body: some View {
+        let held = model.dragging?.side == side
+        ZStack {
+            Color.clear.contentShape(Rectangle())
+            Capsule()
+                .fill(held ? (model.color("accent").map(Color.init) ?? .accentColor) : (model.color("border").map(Color.init) ?? .gray))
+                .frame(width: 6, height: held ? 64 : 40)
+            if held, let d = model.dragging?.width {
+                Text(d.snapped ? "\(d.width) pt · snapped" : "\(d.width) pt")
+                    .font(.footnote)
+                    .foregroundStyle(model.color("text").map(Color.init) ?? .primary)
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(Capsule().fill(model.color("surface-raised").map(Color.init) ?? Color(.secondarySystemBackground)))
+                    .fixedSize()
+                    .offset(y: -56)
+            }
+        }
+        .frame(width: Self.grab)
+        .frame(maxHeight: .infinity)
+        .animation(.easeOut(duration: 0.15), value: held)
+        .gesture(
+            DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                .onChanged { g in
+                    let from = start ?? width
+                    if start == nil { start = width }
+                    // Toward the middle widens: rightward for the workspace, leftward for the agents.
+                    let dx = side == .workspace ? g.translation.width : -g.translation.width
+                    model.drag(side, to: Double(from) + dx, windowWidth: windowWidth)
+                }
+                .onEnded { _ in
+                    start = nil
+                    model.dragEnd()
+                }
+        )
+        .accessibilityLabel(side == .workspace ? "Resize the workspace" : "Resize the agents")
+        .accessibilityIdentifier("resize.\(side.rawValue)")
     }
 }
 

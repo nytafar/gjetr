@@ -272,6 +272,8 @@ export interface PrefsMessage {
 	assistant: boolean;
 	/** Which renderer draws terminals. */
 	terminalEngine: 'ghostty' | 'termlib';
+	/** Whether the screen stays on while the app is open: never, while charging, or always. Only from an app that can (iOS). */
+	keepAwake?: 'off' | 'charging' | 'on';
 	/** The host's "Require a tap to approve"; null until the host has said. Read only: set with a `host.setting` request. */
 	requireTap: boolean | null;
 	/** The host's "Park the call after", in seconds (0: never); null from a host that does not park. Read only, as requireTap. */
