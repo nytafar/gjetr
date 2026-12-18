@@ -21,6 +21,7 @@ describe('the themes in the repo', () => {
 			'everforest dark', 'everforest dark oled', 'everforest light',
 			'srcery dark', 'srcery dark oled',
 			'kanagawa-dragon dark', 'kanagawa-dragon dark oled',
+			'kanagawa-wave dark', 'kanagawa-wave dark oled',
 		]);
 	});
 

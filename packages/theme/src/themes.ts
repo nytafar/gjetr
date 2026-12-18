@@ -144,6 +144,17 @@ const kanagawaDragon: ThemeSource = {
 	},
 };
 
+const kanagawaWave: ThemeSource = {
+	id: 'kanagawa-wave',
+	name: 'Kanagawa Wave',
+	credit: 'Kanagawa Wave by Tommaso Laurenzi (rebelot/kanagawa.nvim), MIT',
+	dark: {
+		seeds: { ground: '#1f1f28', ink: '#dcd7ba', accent: '#7fb4ca', tint: '#809cce', red: '#e46876', amber: '#e6c384', green: '#98bb6c', blue: '#7e9cd8', magenta: '#957fb8', cyan: '#7aa89f' },
+		roles: { 'term-bg': '#1f1f28', 'term-fg': '#dcd7ba', 'term-cursor': '#dcd7ba' },
+		ansi: ['#090618', '#c34043', '#76946a', '#c0a36e', '#7e9cd8', '#957fb8', '#6a9589', '#c8c093', '#727169', '#e82424', '#98bb6c', '#e6c384', '#7fb4ca', '#938aa9', '#7aa89f', '#dcd7ba'],
+	},
+};
+
 /** The themes in the repo, the default first. */
 export const THEMES: readonly ThemeSource[] = [
 	standard, melange, miasma, claude,
@@ -151,6 +162,7 @@ export const THEMES: readonly ThemeSource[] = [
 	everforest,
 	srcery,
 	kanagawaDragon,
+	kanagawaWave,
 ];
 export const DEFAULT_THEME = 'default';
 /** The id of the theme that follows the host (Omarchy). Its seeds arrive at runtime. */
