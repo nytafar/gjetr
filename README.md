@@ -215,6 +215,13 @@ A new theme is one entry in [`packages/theme/src/themes.ts`](packages/theme/src/
 
 Design notes, plans and findings live outside the repo, in the maintainer's vault.
 
+## Licence
+
+Gjetr Live is free software under the [GNU Affero General Public License, version 3](LICENSE). You may
+use, change and share it; if you share a changed version, or run one as a service for others, you share
+your changes under the same licence. The Obsidian plugin it builds on is in `vendor/obsidian-herdr`
+under its own licence.
+
 ## Credits
 
 The colour schemes belong to their authors: Melange (Sergio Alejandro Vargas), Gruvbox Material and
