@@ -351,6 +351,11 @@ final class AppModel: ObservableObject {
             unwatch = client.subs.watchTerm(addr) { [weak self] info in
                 DispatchQueue.main.async {
                     guard let self, case .terminal(let a)? = self.center, a == addr else { return }
+                    if let next = ShellCodec.movedTo(from: addr, info) {
+                        self.showTerminal[next] = self.showTerminal[addr]
+                        self.center = .terminal(addr: next)
+                        return
+                    }
                     self.termInfo = info
                     self.pages[addr]?.term(attention: info["attention"] as? String, link: self.client.link == .up, name: info["name"] as? String)
                 }
