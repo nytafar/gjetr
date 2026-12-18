@@ -284,6 +284,8 @@ export const SessionComplete = m('session.complete', { reqId: id, sessionKey, tr
 /** Phase 3: the full text of an item → session.itemData. */
 export const SessionItem = m('session.item', { reqId: id, sessionKey, turnId: id, key: id, callId: id.optional() });
 export const SessionReadMarkdown = m('session.readMarkdown', { reqId: id, sessionKey, reference: z.string().min(1).max(4096) });
+/** An image of the session's transcript, by its record and its place among that record's images (ADR-0018) → session.image. */
+export const SessionReadImage = m('session.readImage', { reqId: id, sessionKey, record: z.string().min(1).max(200), index: z.number().int().nonnegative().max(10_000) });
 /** From a notification's Approve/Deny → session.answered | error{request-gone}. */
 export const TermDecide = m('term.decide', { reqId: id, addr, requestId: z.string().min(1).max(300), decision: z.enum(['approve', 'deny']) });
 /** What waits on an answer (the CLI's `gjetr-live pending`): one terminal, or every one → term.waiting. */
@@ -369,6 +371,8 @@ export const SessionCompletions = m('session.completions', {
 });
 export const SessionItemData = m('session.itemData', { reqId: id, text: z.string(), cut: Cut.optional() });
 export const SessionMarkdown = m('session.markdown', { reqId: id, name: z.string().min(1).max(4096), text: z.string() });
+/** The image's bytes, base64. Protocol 3 carries a body this long in parts; a v1 link has no room for most. */
+export const SessionImage = m('session.image', { reqId: id, mediaType: z.string().min(1).max(100), data: z.string().min(1) });
 /** At welcome (feature session) and on every change. */
 export const HostSettings = m('host.settings', { requireTap: z.boolean(), parkAfterSec: ParkAfterSec.optional() });
 // ---------- ADR-0016: the host's own theme (feature `theme`) ----------
@@ -485,12 +489,12 @@ export const ClientMessage = z.discriminatedUnion('t', [
 	Hello, Sync, CallStart, CallStateMsg, CallEnd, CallResume, LineSend, LineRead, LineHistoryRequest, LineHeard,
 	WorkspaceSync, TermLooking, TermMark, TermAttach, TermDetach,
 	SessionOpen, SessionClose, SessionEarlier, SessionPrompt, SessionQueue, SessionAnswer, SessionInterrupt, SessionSetting,
-	SessionComplete, SessionItem, SessionReadMarkdown, TermDecide, TermPending, TermAnswer, HostSetting, TermStart, TermStop, UiFocus, ClaudeHook,
+	SessionComplete, SessionItem, SessionReadMarkdown, SessionReadImage, TermDecide, TermPending, TermAnswer, HostSetting, TermStart, TermStop, UiFocus, ClaudeHook,
 ]);
 export const HostMessage = z.discriminatedUnion('t', [
 	Welcome, SnapshotMsg, Lines, CallAccepted, CallRejected, CallEnded, CallParked, CallWake, CallResumed, EventMsg, ErrorMsg, LineScreen, LineHistory,
 	Ack, Workspace, WorkspacePatch, TermAttached, TermClosed,
-	SessionSnapshot, SessionPatch, SessionPage, SessionAnswered, SessionClosed, SessionCompletions, SessionItemData, SessionMarkdown,
+	SessionSnapshot, SessionPatch, SessionPage, SessionAnswered, SessionClosed, SessionCompletions, SessionItemData, SessionMarkdown, SessionImage,
 	HostSettings, TermWaiting, TermStarted, ClaudeHookState, Usage, HostTheme,
 ]);
 

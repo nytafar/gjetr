@@ -1031,6 +1031,28 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		ls.link.send({ t: 'ack', reqId: m.reqId });
 	}
 
+	/**
+	 * An image of the session (ADR-0018), for the URL the shell serves the page: only one the session's
+	 * turns name, read from its transcript, so a request can reach no other part of the file.
+	 */
+	async function readImage(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.readImage' }>): Promise<void> {
+		const s = sessionFor(ls, m.reqId, m.sessionKey);
+		if (!s) return;
+		if (!(s.conv instanceof TranscriptConversation)) return err(ls, m.reqId, 'unsupported', 'This session’s images cannot be read.');
+		const named = s.conv.pluginTurns.some((turn) => turn.entries.some((e) => e.kind === 'image' && e.record === m.record && e.index === m.index));
+		if (!named) return err(ls, m.reqId, 'image-not-found', 'The session has no such image.');
+		let bytes: { mediaType: string; data: string } | null;
+		try {
+			bytes = await s.conv.readImage(m.record, m.index);
+		} catch {
+			bytes = null;
+		}
+		if (!bytes) return err(ls, m.reqId, 'image-not-found', 'The image could not be read from the transcript.');
+		const mediaType = bytes.mediaType || sniffedImageType(bytes.data);
+		if (!mediaType) return err(ls, m.reqId, 'image-not-found', 'The image is of no known type.');
+		if (ls.open.has(s.key) && sessions.get(s.key) === s) ls.link.send({ t: 'session.image', reqId: m.reqId, mediaType, data: bytes.data });
+	}
+
 	async function readMarkdown(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.readMarkdown' }>): Promise<void> {
 		const s = sessionFor(ls, m.reqId, m.sessionKey);
 		if (!s) return;
@@ -1301,6 +1323,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 							return run(onSetting(ls, m));
 						case 'session.readMarkdown':
 							return run(readMarkdown(ls, m));
+						case 'session.readImage':
+							return run(readImage(ls, m));
 						case 'session.complete':
 						case 'session.item':
 							return err(ls, m.reqId, 'unsupported', 'Not supported yet');
@@ -1428,4 +1452,13 @@ export function answerLineOf(t: Turn | undefined): string | null {
 		.replace(/[*_`~]+/g, '');
 	const line = firstLine(words, 400).trim();
 	return line || null;
+}
+
+/** An image's type by how its base64 starts, for one the transcript gave none: the types a shell serves. */
+export function sniffedImageType(base64: string): string | null {
+	if (base64.startsWith('iVBORw0KGgo')) return 'image/png';
+	if (base64.startsWith('/9j/')) return 'image/jpeg';
+	if (base64.startsWith('R0lGOD')) return 'image/gif';
+	if (base64.startsWith('UklGR')) return 'image/webp';
+	return null;
 }

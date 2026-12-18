@@ -224,6 +224,39 @@ describe('SessionService: linked Markdown', () => {
 	});
 });
 
+describe('SessionService: images (ADR-0018)', () => {
+	const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+	const transcript = [
+		userLine('u1', null, 'Look at it'),
+		JSON.stringify({ type: 'assistant', uuid: 'a1', parentUuid: 'u1', message: { id: 'm1', role: 'assistant', content: [{ type: 'tool_use', id: 'tr1', name: 'Read', input: { file_path: '/tmp/a.png' } }] }, timestamp: '2026-12-12T10:00:01Z', sessionId: 'cs1' }),
+		JSON.stringify({ type: 'user', uuid: 'r1', parentUuid: 'a1', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tr1', content: [
+			{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: PIXEL } },
+			{ type: 'image', source: { type: 'base64', data: '/9j/AAAA' } },
+		] }] }, timestamp: '2026-12-12T10:00:02Z', sessionId: 'cs1' }),
+	];
+
+	it('serves an image the session names, from its transcript, and nothing else', async () => {
+		const host = await setup([claudeTerm(42, 42)], { file: transcript });
+		const phone = host.link();
+		const ask = { t: 'session.readImage', sessionKey: 'claude:cs1', record: 'r1', index: 0 } as const;
+		await phone.send({ ...ask, reqId: 'closed' });
+		expect(phone.of('error').at(-1)).toMatchObject({ reqId: 'closed', code: 'stale' });
+		await phone.send({ t: 'session.open', reqId: 'open', addr: 't3' });
+		await host.step();
+		await phone.send({ ...ask, reqId: 'png' });
+		await micro();
+		expect(phone.of('session.image').at(-1)).toEqual({ v: 1, t: 'session.image', reqId: 'png', mediaType: 'image/png', data: PIXEL });
+		// No media type in the transcript: told by its bytes.
+		await phone.send({ ...ask, reqId: 'jpeg', index: 1 });
+		await micro();
+		expect(phone.of('session.image').at(-1)).toMatchObject({ reqId: 'jpeg', mediaType: 'image/jpeg', data: '/9j/AAAA' });
+		await phone.send({ ...ask, reqId: 'none', index: 2 });
+		expect(phone.of('error').at(-1)).toMatchObject({ reqId: 'none', code: 'image-not-found' });
+		await phone.send({ ...ask, reqId: 'prompt', record: 'u1' });
+		expect(phone.of('error').at(-1)).toMatchObject({ reqId: 'prompt', code: 'image-not-found' });
+	});
+});
+
 describe('targets', () => {
 	const parse = (t: unknown) => parseTerminal(t)!;
 	it('reads the source of each kind of terminal', () => {
