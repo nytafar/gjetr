@@ -1,0 +1,94 @@
+# The app for iPad, iPhone and Mac (ios/, ADR-0017): generate the project as ios/scripts/gen.sh does (the pages
+# from apps/ui, the themes, xcodegen), then run its tests on an iPad and an iPhone simulator, and build and test
+# the Mac Catalyst app without a certificate (ios/scripts/mac-test-build.sh). Nothing is signed for a device
+# and nothing is published. The live UI tests (scheme GjetrLive) need a real host and are not run here.
+name: apple
+
+on:
+  push:
+    branches: ["**"]
+    paths: ["ios/**", "apps/ui/**", "packages/theme/**", "packages/conversation/**", "fixtures/**", "vendor/**", "package-lock.json", ".github/workflows/apple.yml"]
+  pull_request:
+    paths: ["ios/**", "apps/ui/**", "packages/theme/**", "packages/conversation/**", "fixtures/**", "vendor/**", "package-lock.json", ".github/workflows/apple.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: apple-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    name: iPad and iPhone (simulators)
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: 26, cache: npm }
+      - uses: maxim-lobanov/setup-xcode@v1
+        with: { xcode-version: latest-stable }
+      - run: brew install xcodegen
+      - run: npm ci
+      - name: generate (pages, themes, project)
+        run: ios/scripts/gen.sh
+      - name: pick simulators
+        id: sim
+        run: |
+          # The newest iOS runtime's first iPad and first iPhone, by id: the names change with each Xcode.
+          xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          d = json.load(sys.stdin)["devices"]
+          rts = sorted((k for k in d if "iOS" in k), key=lambda k: [int(x) for x in k.split("iOS-")[1].split("-")])
+          devs = d[rts[-1]]
+          pick = lambda kind: next(x for x in devs if x["name"].startswith(kind))
+          ipad, iphone = pick("iPad"), pick("iPhone")
+          print("ipad=" + ipad["udid"])
+          print("iphone=" + iphone["udid"])
+          print("names=" + ipad["name"] + " and " + iphone["name"] + " (" + rts[-1] + ")")
+          ' >> "$GITHUB_OUTPUT"
+      - name: test on ${{ steps.sim.outputs.names }}
+        working-directory: ios
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild -project Gjetr.xcodeproj -scheme Gjetr \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.ipad }}" \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.iphone }}" \
+            -derivedDataPath build/dd -resultBundlePath build/ios-tests.xcresult \
+            test CODE_SIGN_IDENTITY=- 2>&1 | tee build/ios.log | grep -E "error:|Test Suite .* (passed|failed)|Executed|\*\* "
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ios-test-results
+          path: |
+            ios/build/ios.log
+            ios/build/ios-tests.xcresult
+          retention-days: 7
+
+  mac:
+    name: Mac (Catalyst)
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: 26, cache: npm }
+      - uses: maxim-lobanov/setup-xcode@v1
+        with: { xcode-version: latest-stable }
+      - run: brew install xcodegen
+      - run: npm ci
+      - name: generate (pages, themes, project)
+        run: ios/scripts/gen.sh
+      - name: build and test the Mac app, unsigned
+        run: ios/scripts/mac-test-build.sh test
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: mac-test-log
+          path: ios/build/mac.log
+          retention-days: 7
