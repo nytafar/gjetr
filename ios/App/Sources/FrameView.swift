@@ -44,8 +44,18 @@ struct FrameView: View {
                     .transition(.move(edge: side == .workspace ? .leading : .trailing))
                 }
             }
+            // The keyboard is each pane's own (PageView and the terminal follow keyboardLayoutGuide), not SwiftUI's.
+            .ignoresSafeArea(.keyboard)
             .animation(.easeOut(duration: 0.2), value: model.overlay)
-            .onAppear { model.widthChanged(geo.size.width) }
+            .onAppear {
+                model.widthChanged(geo.size.width)
+                // On a phone (no room to dock) with nothing open, the agents panel is where to start.
+                if let side = UserDefaults.standard.string(forKey: "GjetrPanel").flatMap(Side.init(rawValue:)) {
+                    model.overlay = side
+                } else if model.center == nil, !layout.agents.isDocked {
+                    model.overlay = .agents
+                }
+            }
             .onChange(of: geo.size.width) { _, w in model.widthChanged(w) }
         }
         .sheet(isPresented: $model.settingsOpen) {
@@ -94,6 +104,14 @@ struct MiddleView: View {
         VStack(spacing: 0) {
             TopBar(layout: layout, width: width)
             Divider()
+            if client.link != .up, model.center != nil, let problem = client.problem {
+                Text(problem)
+                    .font(.footnote)
+                    .frame(maxWidth: .infinity)
+                    .padding(8)
+                    .background(Color.orange.opacity(0.15))
+                    .accessibilityIdentifier("link.problem")
+            }
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -231,7 +249,14 @@ struct PageView: UIViewRepresentable {
             host.webView.leadingAnchor.constraint(equalTo: box.leadingAnchor),
             host.webView.trailingAnchor.constraint(equalTo: box.trailingAnchor),
             host.webView.topAnchor.constraint(equalTo: box.topAnchor),
-            host.webView.bottomAnchor.constraint(equalTo: box.bottomAnchor),
+            // The page ends at the keyboard's top when the keyboard covers it, else at the box's bottom.
+            host.webView.bottomAnchor.constraint(lessThanOrEqualTo: box.bottomAnchor),
+            host.webView.bottomAnchor.constraint(lessThanOrEqualTo: box.keyboardLayoutGuide.topAnchor),
+            {
+                let fill = host.webView.bottomAnchor.constraint(equalTo: box.bottomAnchor)
+                fill.priority = .defaultHigh
+                return fill
+            }(),
         ])
     }
 }

@@ -141,6 +141,12 @@ public final class HostClient: ObservableObject {
         }
         guard running else { return }
         if end == .notPaired { return } // waits for a new pairing
+        // Another link with this pairing took over (4030): retrying would take it back, and the two would
+        // push each other off. Wait until this app comes to the front again (retryNow).
+        if case .closed(let code, _) = end, code == Close3.replaced {
+            main { self.problem = "Another device with this pairing connected. Open the app again to take over." }
+            return
+        }
         let delay = Self.retryDelays[min(attempt, Self.retryDelays.count - 1)]
         attempt += 1
         let work = DispatchWorkItem { [weak self] in self?.connect() }

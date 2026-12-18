@@ -182,8 +182,19 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /** `-GjetrFocus YES`: focuses the middle page's prompt box (the keyboard comes up), for a screenshot. */
+    private func debugFocus() {
+        guard UserDefaults.standard.bool(forKey: "GjetrFocus") else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(6))
+            guard case .terminal(let addr)? = center, let p = pages[addr] else { return }
+            _ = try? await p.host.eval("document.querySelector('textarea.herdr-native-prompt-input')?.focus(); return true")
+        }
+    }
+
     private func debugStart() {
         debugDump()
+        debugFocus()
         debugPrompt()
         guard let spec = UserDefaults.standard.string(forKey: "GjetrStart") else { return }
         let parts = spec.split(separator: ":", maxSplits: 2).map(String.init)

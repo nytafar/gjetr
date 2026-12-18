@@ -108,7 +108,30 @@ targets:
         TEST_HOST: $(BUILT_PRODUCTS_DIR)/Gjetr.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Gjetr
         BUNDLE_LOADER: $(TEST_HOST)
 
+  GjetrUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: App/UITests
+    dependencies:
+      - target: Gjetr
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(GJETR_BUNDLE_ID).uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Gjetr
+
 schemes:
+  GjetrLive:
+    build:
+      targets:
+        Gjetr: all
+        GjetrUITests: [test]
+    test:
+      gatherCoverageData: false
+      targets:
+        - GjetrUITests
+
   Gjetr:
     build:
       targets:

@@ -22,7 +22,7 @@ final class SessionPage {
     init(addr: String, client: HostClient, theme: String, scale: Int, background: UIColor) {
         self.addr = addr
         self.client = client
-        host = PageHost(name: "session:\(addr)", url: Pages.session(addr: addr, theme: theme, scale: scale), background: background)
+        host = PageHost(name: "session:\(addr)", url: Pages.session(addr: addr, theme: theme, scale: scale), background: background, pinsDocument: true)
         host.onMessage = { [weak self] in self?.receive($0) }
     }
 

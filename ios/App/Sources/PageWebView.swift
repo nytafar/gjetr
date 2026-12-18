@@ -75,7 +75,7 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
 }
 
 /** One page in a WKWebView, with the bridge. Main thread only. */
-class PageHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
+class PageHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, UIScrollViewDelegate {
     static let log = Logger(subsystem: "dev.kaupang.gjetr", category: "page")
     private static let handler = PageSchemeHandler()
 
@@ -101,13 +101,27 @@ class PageHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDele
         const o = console[k].bind(console);
         console[k] = (...a) => { try { log.postMessage(k + ': ' + text(a)); } catch {} o(...a); };
       }
+      // App pages, not documents: no zoom, so iOS does not zoom in on a focused box with a small font.
+      const noZoom = () => {
+        const m = document.querySelector('meta[name=viewport]');
+        if (m && !/maximum-scale/.test(m.content)) m.content += ', maximum-scale=1, user-scalable=no';
+      };
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', noZoom); else noZoom();
       addEventListener('error', (e) => log.postMessage('error: ' + e.message + ' at ' + e.filename + ':' + e.lineno));
       addEventListener('unhandledrejection', (e) => log.postMessage('error: unhandled ' + (e.reason && (e.reason.stack || e.reason))));
     })();
     """
 
-    init(name: String, url: URL, background: UIColor) {
+    /**
+     * The session page lays itself out in the viewport (100dvh) and scrolls inside: the document itself never
+     * scrolls. With the keyboard up the frame already shrinks to the keyboard's top, so WebKit's own scroll to
+     * reveal the focused box would move the page a second time (seen on the iPhone: a blank page). Pinned here.
+     */
+    private let pinsDocument: Bool
+
+    init(name: String, url: URL, background: UIColor, pinsDocument: Bool = false) {
         self.name = name
+        self.pinsDocument = pinsDocument
         self.url = url
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(Self.handler, forURLScheme: Pages.scheme)
@@ -135,6 +149,8 @@ class PageHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDele
         webView.isInspectable = true
         #endif
         webView.accessibilityIdentifier = "page.\(name)"
+        if pinsDocument { webView.scrollView.delegate = self }
+        FormBar.hide(in: webView)
         webView.load(URLRequest(url: url))
     }
 
@@ -154,6 +170,12 @@ class PageHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDele
     /** Runs [js] in the page and returns its value (tests and the unattended runs). */
     func eval(_ js: String) async throws -> Any? {
         try await webView.callAsyncJavaScript(js, arguments: [:], in: nil, contentWorld: .page)
+    }
+
+    func viewForZooming(in scrollView: UIScrollView) -> UIView? { nil }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        if pinsDocument, scrollView.contentOffset != .zero { scrollView.contentOffset = .zero }
     }
 
     // ---------- WKScriptMessageHandler ----------
@@ -220,5 +242,34 @@ class PageHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDele
         var top = scene?.windows.first { $0.isKeyWindow }?.rootViewController
         while let p = top?.presentedViewController { top = p }
         return top
+    }
+}
+
+/**
+ * WebKit's form bar (previous, next, done) over the keyboard: the pages have their own controls, and the bar
+ * covers the prompt box's line. Hidden by giving the web view's content view a subclass whose
+ * `inputAccessoryView` is nil (the way Capacitor's keyboard plugin and others do it).
+ */
+enum FormBar {
+    private static var made: AnyClass?
+
+    static func hide(in webView: WKWebView) {
+        guard let content = webView.scrollView.subviews.first(where: { String(describing: type(of: $0)).hasPrefix("WKContent") }) else { return }
+        if made == nil {
+            let base: AnyClass = type(of: content)
+            let name = "\(base)_GjetrNoFormBar"
+            if let existing = NSClassFromString(name) {
+                made = existing
+            } else if let sub = objc_allocateClassPair(base, name, 0) {
+                let block: @convention(block) (AnyObject) -> AnyObject? = { _ in nil }
+                let sel = #selector(getter: UIResponder.inputAccessoryView)
+                if let m = class_getInstanceMethod(UIView.self, sel) {
+                    class_addMethod(sub, sel, imp_implementationWithBlock(block), method_getTypeEncoding(m))
+                }
+                objc_registerClassPair(sub)
+                made = sub
+            }
+        }
+        if let made { object_setClass(content, made) }
     }
 }
