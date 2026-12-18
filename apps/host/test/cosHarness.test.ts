@@ -8,8 +8,8 @@ import { connectAppServer } from '@gjetr-live/codex';
 import { fakeAppServer } from '@gjetr-live/codex/testing';
 import { DEFAULT_CONFIG } from '../src/config.ts';
 import { renderTemplate, trustFolder, trustLine, writeHarness } from '../src/cosInit.ts';
-import { cosSession, terminalName, COS_FIRST_MESSAGE, readCosState, writeCosState } from '../src/session/cosSession.ts';
-import type { ManagedBinding, ManagedCodex } from '../src/session/managed.ts';
+import { cosSession, cosWorkspaceLineId, terminalName, COS_FIRST_MESSAGE, readCosState, writeCosState } from '../src/session/cosSession.ts';
+import { L, type ManagedBinding, type ManagedCodex } from '../src/session/managed.ts';
 
 const realClock = { now: () => Date.now(), after: (ms: number, fn: () => void) => { const t = setTimeout(fn, ms); return () => clearTimeout(t); } };
 const tmp = () => mkdtempSync(join(tmpdir(), 'gjetr-cos-'));
@@ -96,7 +96,7 @@ describe('the CoS session', () => {
 			file, managed, clock: realClock, connect: async () => ({ close() {} }) as never,
 			bindings: () => new Map(live ? [[live.bindingId, live]] : []),
 		});
-		return { cs, calls, file, drop: () => (live = null) };
+		return { cs, calls, file, setLive: (next: ManagedBinding | null) => (live = next) };
 	}
 	const LIVE: ManagedBinding = { bindingId: 'b1', gen: 1, sock: '/run/b1.sock', bin: '/bin/codex', version: '0.178.0', scope: 'cwd:/h/chief', thread: 'th-1', server: 'srv', tui: 'tui', name: 'cos', cwd: '/h/chief', local: true, cos: '/h/chief' };
 
@@ -106,6 +106,23 @@ describe('the CoS session', () => {
 		expect(t.calls).toEqual([]);
 		expect(readCosState(t.file)?.threadId).toBe('th-1');
 		expect(t.cs.binding()).toBe(LIVE);
+	});
+
+	it('publishes the stable CoS line on the configured fused TUI as its binding changes', () => {
+		const t = rig({ live: { ...LIVE, tui: null } });
+		const terminal = (address: string, role = 'tui') => ({ address, labels: { [L.role]: role, [L.cos]: '/h/chief' } });
+		const lineFor = (addr: string, role?: string) => cosWorkspaceLineId(terminal(addr, role), t.cs, 'chief');
+		expect(lineFor('srv', 'server')).toBeNull();
+		expect(lineFor('tui')).toBeNull();
+		t.setLive(LIVE);
+		expect(lineFor('tui')).toBe('chief');
+		expect(lineFor('other-tui')).toBeNull();
+		expect(cosWorkspaceLineId(terminal('tui'), null, 'chief')).toBeNull();
+		t.setLive({ ...LIVE, server: 'new-srv', tui: 'new-tui' });
+		expect(lineFor('tui')).toBeNull();
+		expect(lineFor('new-tui')).toBe('chief');
+		t.setLive(null);
+		expect(lineFor('new-tui')).toBeNull();
 	});
 
 	it('starts it with keep on and makes the thread with a first message when there is none', async () => {
