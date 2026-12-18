@@ -17,6 +17,7 @@ import { derive } from '../../../../packages/theme/src/derive.ts';
 import { cssVars } from '../../../../packages/theme/src/emit.ts';
 import { AXIS_DEFAULTS } from '../../../../packages/theme/src/scales.ts';
 import { FONT_CHOICES, FONT_DEFAULTS, fontFamily } from '../../../../packages/theme/src/fonts.ts';
+import { keepFocus, pageKeys } from './keys.js';
 import { confirmSheet } from './sheets.js';
 import { startLive } from '../shell/live.ts';
 import { hasUsage, usageButton, usageScene } from './usageKit.js';
@@ -113,6 +114,7 @@ const SAMPLE = {
 	assist: 'callCos',
 	assistant: true,
 	terminalEngine: 'ghostty',
+	keepAwake: 'charging',
 	requireTap: false,
 	parkAfter: 15,
 	hostVersion: '0.3.0-alpha.6',
@@ -121,7 +123,7 @@ const SAMPLE = {
 /** The app's values of these, or the gallery's sample. */
 const app = () => (isLive ? live.prefs : SAMPLE);
 /** The choices here the page sets (`set`); the host's two go as a request instead. */
-const APP_SET = new Set(['holdStream', 'assist', 'terminalEngine']);
+const APP_SET = new Set(['holdStream', 'assist', 'terminalEngine', 'keepAwake']);
 const APP_SWITCH = new Set(['holdMusic', 'holdMusicWorking']);
 /** A request for the host's settings on its way, and what went wrong with the last. */
 const hostAsk = { busy: false, error: '' };
@@ -311,7 +313,7 @@ function usageTier() {
 	const preview =
 		'<div class="gj-set-usage-preview">' +
 		usageDockFrom(p, { usage, link: wire }) +
-		`<footer class="gj-panel-foot"><button class="gj-cta" data-new-agent>${icon('plus', 's')}New agent</button>${usageButton(p.usageDock === 'off', usage)}` +
+		`<footer class="gj-panel-foot"><button class="gj-cta" data-new-agent aria-label="New agent">${icon('plus', 's')}<span>New agent</span></button>${usageButton(p.usageDock === 'off', usage)}` +
 		`<span class="gj-iconbtn">${icon('bell')}</span><span class="gj-iconbtn">${icon('settings')}</span></footer></div>`;
 	const groups = USAGE_GROUPS.map(([g, title, foot]) =>
 		section(
@@ -519,6 +521,10 @@ function mainSections() {
 			'<div class="gj-set-row" data-stack><span class="gj-set-text"><span class="gj-set-name">State indicator</span></span>' +
 				`<div class="gj-tiles">${IND.map(([v, text]) => `<button class="gj-tile" data-set="ind" data-value="${v}" aria-pressed="${String(v === ind)}" data-ind="${v}"><span class="gj-tile-demo">${ringAvatar(sample)}${v === 'tag' ? '<span class="gj-tag" style="display:inline-block;--state:var(--gj-blocked);--state-soft:var(--gj-blocked-soft)">Waiting</span>' : ''}</span>${text}</button>`).join('')}</div></div>` +
 				item('Density', '', seg('density', [['roomy', 'Roomy'], ['tight', 'Compact']], density)) +
+				// Only an app that keeps it sends filters (iOS); elsewhere the panels are on auto.
+				(isLive && live.prefs?.filters === undefined
+					? ''
+					: item('Machines and arrange', 'Chips, or two menus. Auto: menus where a panel is narrow', seg('filters', [['auto', 'Auto'], ['menus', 'Menus'], ['chips', 'Chips']], pick('filters', 'auto')), ' data-stack')) +
 				`<div class="gj-set-preview" data-ind="${ind}" data-density="${density}">${row(find('t12'))}${row(find('t32'))}${row(find('t41'))}</div>`,
 			'The list of agents. The workspace panel is always compact.',
 		),
@@ -541,7 +547,15 @@ function mainSections() {
 					seg('termColors', [['theme', 'Theme'], ['dark', 'Always dark'], ['light', 'Always light']], pick('termColors', 'theme')),
 					' data-stack',
 				) +
-				item('Terminal engine', 'Ghostty handles Claude Code’s synchronized redraws. termlib is kept for comparison', seg('terminalEngine', [['ghostty', 'Ghostty'], ['termlib', 'termlib']], app().terminalEngine)),
+				// Only an app with both sends termKeys (iOS).
+				(isLive && live.prefs?.termKeys === undefined
+					? ''
+					: item('Terminal keys', 'What the keys say. They send the same', seg('termKeys', [['text', 'Ctrl, Alt'], ['mac', 'Mac symbols']], pick('termKeys', 'text')), ' data-stack')) +
+				item('Terminal engine', 'Ghostty handles Claude Code’s synchronized redraws. termlib is kept for comparison', seg('terminalEngine', [['ghostty', 'Ghostty'], ['termlib', 'termlib']], app().terminalEngine)) +
+				// Only an app that can keep the screen on sends keepAwake (iOS).
+				(app().keepAwake === undefined
+					? ''
+					: item('Keep the screen on', 'While the app is open', seg('keepAwake', [['off', 'Off'], ['charging', 'While charging'], ['on', 'Always']], app().keepAwake), ' data-stack')),
 			'The view an agent opens in the first time. After that it opens in the view you left it in. A shell is always a terminal.',
 		),
 		voiceTier(),
@@ -594,9 +608,9 @@ const dot = (state) => `<i class="gj-set-dot" data-state="${state}"></i>`;
 function notificationsPage() {
 	const notify = pick('notify', 'on') !== 'off';
 	const muted = mutedUntil();
-	// In the app: Android may block notifications altogether; say so where it can be fixed.
+	// In the app: the system may block notifications altogether; say so where it can be fixed.
 	const blocked = isLive && live.prefs.canNotify === false
-		? `<div class="gj-set-card">${link('Android blocks notifications', 'Nothing arrives until they are allowed for Gjetr', 'Allow').replace('role="button"', 'role="button" data-go="androidNotifications"')}</div>`
+		? `<div class="gj-set-card">${link('Notifications are blocked', 'Nothing arrives until they are allowed for Gjetr', '<span class="gj-set-act">Allow</span>').replace('role="button"', 'role="button" data-go="androidNotifications"')}</div>`
 		: '';
 	const goLink = (title, value, to) => link(title, '', value).replace('role="button"', `role="button" data-go="${to}"`);
 	return (
@@ -631,7 +645,7 @@ function notificationsPage() {
 			// In the app only Allow and Deny exist (a Codex command): the host cannot take a reply yet.
 			item('Answer from the notification', isLive ? 'Allow and Deny without opening the app. Asks for unlock first' : 'Allow, Deny and Reply without opening the app. Asks for unlock first', sw('actions', 'Answer from the notification')) +
 				item('On the lock screen', '', seg('lock', [['all', 'Show all'], ['hide', 'Hide what it asks']], get('lock')), ' data-stack') +
-				goLink('Sound and vibration', 'Android settings', 'androidNotifications'),
+				goLink('Sound and vibration', 'System settings', 'androidNotifications'),
 		) +
 		'</div>' +
 		section(
@@ -685,7 +699,9 @@ export function settingsPage(stage) {
 		const kept = f && { key: f.dataset.keep, value: f.value, from: f.selectionStart, to: f.selectionEnd };
 		if (current === 'connection' || layout === 'column') checkHooks(draw);
 		const strips = [...stage.querySelectorAll('.gj-ap-strip')].map((x) => x.scrollLeft);
-		stage.innerHTML = tiersPage(view, current, layout);
+		keepFocus(stage, () => {
+			stage.innerHTML = tiersPage(view, current, layout);
+		});
 		stage.querySelectorAll('.gj-ap-strip').forEach((x, i) => {
 			if (strips[i] !== undefined) x.scrollLeft = strips[i];
 			else x.scrollLeft = Math.max(0, (x.querySelector('[aria-pressed="true"]')?.offsetLeft ?? 0) - x.offsetLeft - 16);
@@ -844,7 +860,8 @@ export function settingsPage(stage) {
 	new ResizeObserver(() => tellDepth()).observe(stage);
 
 	if (isLive) {
-		live = startLive(() => {
+		live = startLive((kind) => {
+			if (kind === 'focus' || kind === 'step') return;
 			if (!live.data || !live.prefs) return;
 			document.getElementById('gal')?.remove();
 			draw();
@@ -855,6 +872,7 @@ export function settingsPage(stage) {
 			if (!back()) live.post({ v: 1, t: 'go', to: 'back' });
 		};
 		useLive(live);
+		pageKeys(stage, { back: () => live.onBack?.() });
 		return;
 	}
 	redraw = galleryBar(

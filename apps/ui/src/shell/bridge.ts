@@ -272,6 +272,12 @@ export interface PrefsMessage {
 	assistant: boolean;
 	/** Which renderer draws terminals. */
 	terminalEngine: 'ghostty' | 'termlib';
+	/** Whether the screen stays on while the app is open: never, while charging, or always. Only from an app that can (iOS). */
+	keepAwake?: 'off' | 'charging' | 'on';
+	/** The panels' header: machine chips and the arrange row, two menus, or auto (menus where a panel is narrow). Only from an app that keeps it (iOS). */
+	filters?: 'auto' | 'menus' | 'chips';
+	/** What the terminal's keys say: Ctrl, Alt, Esc, or the Mac's signs (⌃ ⌥ ⎋). What they send is the same. Only from an app that has both (iOS). */
+	termKeys?: 'text' | 'mac';
 	/** The host's "Require a tap to approve"; null until the host has said. Read only: set with a `host.setting` request. */
 	requireTap: boolean | null;
 	/** The host's "Park the call after", in seconds (0: never); null from a host that does not park. Read only, as requireTap. */
@@ -311,6 +317,21 @@ export interface BackMessage {
 	t: 'back';
 }
 
+/** App → panel page: the reader's key put the focus here: in the list, or in the agents panel's search. Only from an app with shortcuts (iOS, Mac). */
+export interface FocusMessage {
+	v: 1;
+	t: 'focus';
+	what: 'list' | 'find';
+}
+
+/** App → agents panel: open the row before or after the one in the middle, in the list's own order; [waiting]: among those that need the reader, round and round. */
+export interface StepMessage {
+	v: 1;
+	t: 'step';
+	by: 1 | -1;
+	waiting: boolean;
+}
+
 /**
  * App → page (protocol 3): a message of the page's workspace subscription, as the host sent it: the header's
  * fields and the body, unread by the app, in `m` (as the native view's bridge has it). The page keeps the
@@ -330,7 +351,7 @@ export type ReplyMessage =
 	| { v: 1; t: 'reply'; id: string; ok: true; body?: unknown }
 	| { v: 1; t: 'reply'; id: string; ok: false; code: string; message: string };
 
-export type ShellAppMessage = WorldMessage | PrefsMessage | PanelMessage | BackMessage | SubMessage | ReplyMessage;
+export type ShellAppMessage = WorldMessage | PrefsMessage | PanelMessage | BackMessage | FocusMessage | StepMessage | SubMessage | ReplyMessage;
 
 /**
  * What a page may ask the host through the app (protocol 3's `req`): v1's request without `v` and `reqId`.
@@ -441,6 +462,14 @@ export function parseShellMessage(data: unknown): ShellAppMessage | null {
 		return value as PanelMessage;
 	}
 	if (m.t === 'back') return value as BackMessage;
+	if (m.t === 'focus') {
+		const f = value as Partial<FocusMessage>;
+		return f.what === 'list' || f.what === 'find' ? (value as FocusMessage) : null;
+	}
+	if (m.t === 'step') {
+		const s = value as Partial<StepMessage>;
+		return (s.by === 1 || s.by === -1) && typeof s.waiting === 'boolean' ? (value as StepMessage) : null;
+	}
 	if (m.t === 'reply') {
 		const r = value as Partial<ReplyMessage> & { code?: unknown; message?: unknown };
 		if (typeof r.id !== 'string' || typeof r.ok !== 'boolean') return null;

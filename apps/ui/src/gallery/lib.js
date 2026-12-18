@@ -255,7 +255,9 @@ export function row(agent, opts = {}) {
 		if (state === 'working' && agent.msg) parts.push(agent.msg);
 		if (opts.parentName) parts.push(`↳ ${opts.parentName}`);
 		if (!(state === 'working' && agent.msg)) parts.push(opts.where === false ? (opts.fallback ?? '') : whereOf(agent));
-		sub = `<span>${esc(parts.filter(Boolean).join(' · '))}</span>`;
+		const text = parts.filter(Boolean).join(' · ');
+		// Nothing to say under the name (the workspace's quiet rows): no line, and the name takes the room.
+		sub = text ? `<span>${esc(text)}</span>` : '';
 	}
 	const tag = agent.offline ? '' : state === 'working' && agent.progress ? `${agent.progress[0]}/${agent.progress[1]}` : TAG[state];
 	const meta =
@@ -269,6 +271,7 @@ export function row(agent, opts = {}) {
 		(opts.selected ? ' data-selected' : '') +
 		(p !== null && !agent.offline ? ` data-progress style="--p:${p.toFixed(3)}"` : '') +
 		(agent.offline ? ' data-offline' : '') +
+		(sub ? '' : ' data-nosub') +
 		(opts.child ? ' data-child' : '');
 	return (
 		`<button class="gj-row" ${attrs}>` +
@@ -277,7 +280,7 @@ export function row(agent, opts = {}) {
 		'<span class="gj-row-main">' +
 		`<span class="gj-row-name">${esc(agent.name)}</span>` +
 		`<span class="gj-row-time">${agent.offline ? '' : fmtAge(agent.min)}</span>` +
-		`<span class="gj-row-sub">${sub}</span>` +
+		(sub ? `<span class="gj-row-sub">${sub}</span>` : '') +
 		`<span class="gj-row-meta">${meta}</span>` +
 		'</span>' +
 		(p !== null && !agent.offline ? '<span class="gj-progress"></span>' : '') +

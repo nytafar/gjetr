@@ -10,6 +10,7 @@
 import { AGENTS, FOCUSED } from './fixture.js';
 import { icon } from './icons.js';
 import { applyTheme, esc, galleryBar, pick, row, topBar, useLive } from './lib.js';
+import { pageKeys } from './keys.js';
 import { notification, shade } from './notifications.js';
 import { cap, note } from './pages.js';
 import { startLive } from '../shell/live.ts';
@@ -178,7 +179,7 @@ function panelFoot(dockLook) {
 		'<div class="gj-use-frame gj-use-foot">' +
 		'<div class="gj-use-fake-list"></div>' +
 		usageDockFrom({ ...prefs(), usageDock: dockLook }, { usage }) +
-		`<footer class="gj-panel-foot"><button class="gj-cta" data-new-agent>${icon('plus', 's')}New agent</button>${usageButton(dockLook === 'off', usage)}` +
+		`<footer class="gj-panel-foot"><button class="gj-cta" data-new-agent aria-label="New agent">${icon('plus', 's')}<span>New agent</span></button>${usageButton(dockLook === 'off', usage)}` +
 		`<button class="gj-iconbtn gj-bell" role="switch" aria-checked="true" aria-label="Notifications">${icon('bell')}</button>` +
 		`<a class="gj-iconbtn" href="settings.html" aria-label="Settings">${icon('settings')}</a></footer>` +
 		'</div>'
@@ -226,6 +227,7 @@ function livePage(stage) {
 	});
 	if (!live) return;
 	useLive(live);
+	pageKeys(stage, { back: () => live.post({ v: 1, t: 'go', to: 'back' }) });
 	stage.addEventListener(
 		'click',
 		(e) => {

@@ -101,6 +101,26 @@ export function agentRows(d: Pick<ListData, 'agents' | 'cos'>): ListEntry[] {
 	return cosLines.size ? d.agents.filter((x) => x.lineId === undefined || !cosLines.has(x.lineId)) : d.agents;
 }
 
+/** The agents whose name, place, machine or space has every word of [text], the most urgent first (the panel's search). */
+export function findAgents(d: ListData, text: string): ListEntry[] {
+	const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+	const space = new Map(d.spaces.map((s) => [s.id, s.name]));
+	const hay = (x: ListEntry) => [x.name, x.machine, x.where, x.cwd, x.agent, x.space && space.get(x.space)].filter(Boolean).join(' ').toLowerCase();
+	const named = (x: ListEntry) => Number(!words.every((w) => x.name.toLowerCase().includes(w)));
+	return d.agents
+		.filter((x) => words.every((w) => hay(x).includes(w)))
+		.sort(SORTERS.attention)
+		.sort((x, y) => named(x) - named(y));
+}
+
+/** The key [by] places from [current] in [keys]: stops at the ends, or goes round; null when there is nowhere to go. */
+export function stepFrom(keys: string[], current: string | null, by: 1 | -1, round = false): string | null {
+	const at = current === null ? -1 : keys.indexOf(current);
+	const to = at < 0 ? (by > 0 ? 0 : keys.length - 1) : round ? (at + by + keys.length) % keys.length : at + by;
+	const key = keys[to];
+	return key === undefined || key === current ? null : key;
+}
+
 const RANK: Record<RowState, number> = { blocked: 0, error: 1, done: 2, working: 3, idle: 4 };
 export const rank = (x: ListEntry): number => (x.offline ? 5 : RANK[x.state]);
 const cmp = (a: number, b: number) => (a === b ? 0 : a < b ? -1 : 1);

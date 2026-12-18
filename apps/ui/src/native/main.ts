@@ -262,6 +262,9 @@ async function startLive(port: BridgePort): Promise<void> {
 	loading.setAttribute('role', 'status');
 	loading.textContent = 'Loading the session…';
 	const showLoading = () => {
+		// Which agent this is (`claude-code`, `codex`): the split keyboard's box shows its mark for the model picker (ui.css).
+		const agent = model.view?.agent;
+		if (agent) root.dataset.agent = agent;
 		if (model.loading) root.dataset.loading = '1';
 		else delete root.dataset.loading;
 		if (model.loaded && !root.dataset.snapshotMs) root.dataset.snapshotMs = String(Math.round(performance.now()));
