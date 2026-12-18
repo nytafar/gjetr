@@ -1,0 +1,6 @@
+{ "sandboxRoot": "/home/USER/scratch/gjetr-host-exp/bench-sandbox",
+  "hostCpus": "6,7,16,17",
+  "modes": [
+    { "name": "node-src", "port": 7531, "cmd": ["/home/USER/.local/share/mise/installs/node/26.13.0/bin/node", "/home/USER/code/worktrees/gjetr-host-node/apps/host/bin/gjetr-live.mjs"] },
+    { "name": "node-bin", "port": 7532, "cmd": ["/home/USER/scratch/gjetr-host-exp/bin/gjetr-live-node"] }
+  ] }
