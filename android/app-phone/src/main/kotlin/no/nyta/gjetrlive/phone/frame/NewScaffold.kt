@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import no.nyta.gjetrlive.core.CallClient
@@ -59,8 +60,10 @@ import no.nyta.gjetrlive.phone.BackStep
 import no.nyta.gjetrlive.phone.BarLines
 import no.nyta.gjetrlive.phone.Center
 import no.nyta.gjetrlive.phone.CosPane
-import no.nyta.gjetrlive.phone.CosTab
-import no.nyta.gjetrlive.phone.cosTab
+import no.nyta.gjetrlive.phone.CosViews
+import no.nyta.gjetrlive.phone.PaneView
+import no.nyta.gjetrlive.phone.cosLine
+import no.nyta.gjetrlive.phone.cosViews
 import no.nyta.gjetrlive.phone.Dialer
 import no.nyta.gjetrlive.phone.DrawerSide
 import no.nyta.gjetrlive.core.Focus
@@ -75,6 +78,7 @@ import no.nyta.gjetrlive.phone.edgeSwipes
 import no.nyta.gjetrlive.phone.focusedLine
 import no.nyta.gjetrlive.phone.withInfoLine
 import no.nyta.gjetrlive.phone.rememberTermInfo
+import no.nyta.gjetrlive.phone.rememberWorkspaceLines
 import no.nyta.gjetrlive.phone.movedTerminal
 import no.nyta.gjetrlive.phone.graph
 import no.nyta.gjetrlive.phone.linkLabel
@@ -129,31 +133,54 @@ fun NewScaffold(
     val home = assistTarget(state.lines)?.let { Center.Cos(it.id) }
     val nav = rememberMainNav(home) { panels.close() }
     val center = nav.center
+    val sessionFeature = Feature.SESSION.wire in state.hostFeatures
+    val termFeature = Feature.TERM.wire in state.hostFeatures
+    // Like the panels, take the protocol 3 workspace from Subs3. The phone does not opt into v1 workspace messages.
+    val workspaceLines = rememberWorkspaceLines(graph.subs, termFeature)
+    val cosCenter = center as? Center.Cos
+    val cosAddr = cosCenter?.let { c ->
+        focusedLine(c, state)?.takeIf { it.kind == LineKind.COS }?.let { line ->
+            workspaceLines.entries.firstOrNull { it.value == line.id }?.key
+        }
+    }
+    val webSession = remember { WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) }
+    var cosPicked by rememberSaveable { mutableStateOf<PaneView?>(null) }
+    val cosViews = cosCenter?.let { cosViews(sessionFeature && webSession, cosAddr != null, cosPicked) }
+
+    fun show(c: Center, side: DrawerSide? = null) {
+        val cos = (c as? Center.Terminal)?.cosLine(state, workspaceLines)
+        if (cos != null) cosPicked = PaneView.TERMINAL
+        nav.show(cos ?: c, side)
+    }
+
     // A Codex Gjetr started moves from its server terminal to its TUI at the first turn: follow it.
     val centerInfo = rememberTermInfo((center as? Center.Terminal)?.addr)
     val moved = movedTerminal(center, centerInfo)
     // A terminal opened from a panel row or by address has no line until term.info names it (a managed
     // Codex TUI's line is its server's, not hc:<its addr>): the strip, the bar and focus use the named one.
     val lined = withInfoLine(center, centerInfo)
-    LaunchedEffect(moved) { moved?.let(nav::replace) }
+    val linkedCos = (lined as? Center.Terminal)?.cosLine(state, workspaceLines)
+    LaunchedEffect(moved, linkedCos) {
+        if (linkedCos != null) {
+            cosPicked = PaneView.TERMINAL
+            nav.replace(linkedCos)
+        } else moved?.let(nav::replace)
+    }
     LaunchedEffect(drawerAsk) {
         val side = drawerAsk ?: return@LaunchedEffect
         onDrawerAsked()
         openPanel(side)
     }
-    HandleUiRequests(client, dialer, requests, consumed, onOpenCall) { nav.show(it) }
+    HandleUiRequests(client, dialer, requests, consumed, onOpenCall) { c, request ->
+        if (c is Center.Cos && request is UiRequest.OpenLine) cosPicked = PaneView.MESSAGES
+        show(c)
+    }
     BackHandler(enabled = panels.open != null) { panels.close() }
 
-    val sessionFeature = Feature.SESSION.wire in state.hostFeatures
     val addr = (center as? Center.Terminal)?.addr
     val term = centerInfo
     val defaultTab = ui.defaultTab(term?.session)
     val centerTab = addr?.let { agentTab(term?.session, graph.tabs.tab(it), sessionFeature, defaultTab) }
-    // CoS opens on the shared native view (its own Codex thread), as an agent does. CoS has no terminal (its
-    // Codex runs on the host's App Server, not in hc), so until the voice strip's conversation view comes, the
-    // top bar's one view icon leads to the old Messages list instead: a temporary entry, not a second toggle.
-    var cosPicked by rememberSaveable { mutableStateOf<CosTab?>(null) }
-    val cosShown = (center as? Center.Cos)?.let { cosTab(sessionFeature, cosPicked ?: CosTab.SESSION) }
     val back = backStep(center, centerTab, sessionOffered = sessionFeature && term?.session != null, nav.from, nav.history, home, defaultTab)
     fun goBack(step: BackStep) {
         when (step) {
@@ -180,7 +207,7 @@ fun NewScaffold(
 
     val summary by graph.alerter.summary.collectAsState()
     val focused = focusedLine(lined, state)
-    val bar = barOf(state, lined, term, centerTab, sessionFeature, WaitCounts(summary?.needs ?: 0, summary?.done ?: 0), cosShown)
+    val bar = barOf(state, lined, term, centerTab, sessionFeature, WaitCounts(summary?.needs ?: 0, summary?.done ?: 0), cosViews)
     val call = state.call
     val connectedAt by graph.connectedAt.collectAsState()
     val elapsed = rememberElapsed(connectedAt)
@@ -222,7 +249,7 @@ fun NewScaffold(
         when (m) {
             ShellMessage.Ready, ShellMessage.Resync -> Unit
             // Picked from a docked panel, the middle does not count as picked from a panel Back would reopen.
-            is ShellMessage.Open -> ShellCodec.center(m.key, state)?.let { nav.show(it, side.takeIf { s -> s in overlaid }) }
+            is ShellMessage.Open -> ShellCodec.center(m.key, state)?.let { show(it, side.takeIf { s -> s in overlaid }) }
             is ShellMessage.Call -> dialLine(m.lineId)
             is ShellMessage.Set -> graph.settings.applyShellSet(m.name, m.value)
             is ShellMessage.Go -> {
@@ -252,7 +279,7 @@ fun NewScaffold(
     }
     fun panelMessage(side: DrawerSide): String = ShellCodec.panel(pinOffer(layout, side)?.wire, rowVoice.takeIf { side == DrawerSide.AGENTS })
 
-    val swipeOpens = center !is Center.Terminal || centerTab == AgentTab.SESSION
+    val swipeOpens = if (cosViews != null) cosViews.shown != PaneView.TERMINAL else center !is Center.Terminal || centerTab == AgentTab.SESSION
     var picking by remember { mutableStateOf(false) }
     val callTarget = focused ?: assistTarget(state.lines)
 
@@ -297,9 +324,10 @@ fun NewScaffold(
                     pillVoice = paneVoice.takeIf { !twoLines },
                     onWaiting = { openPanel(DrawerSide.AGENTS) },
                     onToggleView = {
-                        if (cosShown != null) cosPicked = if (cosShown == CosTab.SESSION) CosTab.MESSAGES else CosTab.SESSION
+                        cosViews?.switchTo?.let { cosPicked = it }
                         addr?.let { a -> graph.tabs.setTab(a, if (centerTab == AgentTab.SESSION) AgentTab.TERMINAL else AgentTab.SESSION) }
                     },
+                    onShowMessages = if (cosViews?.offerMessages == true) ({ cosPicked = PaneView.MESSAGES }) else null,
                     onCall = if (call == null && state.link == LinkState.UP && callTarget != null) ({ dialer.dial(callTarget) }) else null,
                     onPickLine = { picking = true },
                     onMute = { call?.let { client.setMuted(!it.muted) } },
@@ -317,7 +345,9 @@ fun NewScaffold(
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (center) {
-                        is Center.Cos -> CosPane(client, state, center.lineId, shown = cosShown ?: CosTab.MESSAGES)
+                        is Center.Cos -> CosPane(client, state, center.lineId, cosViews?.shown ?: PaneView.MESSAGES, cosAddr) {
+                            cosPicked = if (cosAddr != null) PaneView.TERMINAL else PaneView.MESSAGES
+                        }
                         is Center.Terminal -> AgentPane(client, state, center.addr, center.lineId, tabButtons = false)
                         null -> Text(linkLabel(state, graph.pairing.pairing.value?.address ?: ""), color = gj.textMuted, modifier = Modifier.padding(GjScaled.space5))
                     }
@@ -336,7 +366,7 @@ private fun barOf(
     tab: AgentTab?,
     sessionFeature: Boolean,
     counts: WaitCounts,
-    cosShown: CosTab?,
+    cosViews: CosViews?,
 ): BarUi {
     val graph = LocalContext.current.graph
     val link = if (state.link != LinkState.UP) linkLabel(state, graph.pairing.pairing.value?.address ?: "") else null
@@ -348,7 +378,9 @@ private fun barOf(
             agent = term.agent,
             look = rowLook(term),
             counts = counts,
-            nativeShowing = if (term.isAgent && sessionFeature && term.session != null) tab == AgentTab.SESSION else null,
+            switchTo = if (term.isAgent && sessionFeature && term.session != null) {
+                if (tab == AgentTab.SESSION) PaneView.TERMINAL else PaneView.SESSION
+            } else null,
         )
         line != null -> BarUi(
             title = line.title,
@@ -360,8 +392,7 @@ private fun barOf(
             agent = if (line.kind == LineKind.COS) "cos" else line.agent,
             look = rowLook(line),
             counts = counts,
-            nativeShowing = if (line.kind == LineKind.COS && sessionFeature) cosShown == CosTab.SESSION else null,
-            otherIsMessages = line.kind == LineKind.COS,
+            switchTo = cosViews?.switchTo,
         )
         else -> BarUi(
             title = (center as? Center.Terminal)?.addr ?: stringResource(R.string.app_name),
@@ -369,7 +400,6 @@ private fun barOf(
             agent = null,
             look = RowLook.IDLE,
             counts = counts,
-            nativeShowing = null,
         )
     }
 }

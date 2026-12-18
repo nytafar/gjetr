@@ -88,7 +88,7 @@ fun HandleUiRequests(
     requests: StateFlow<UiRequest?>,
     consumed: (UiRequest) -> Unit,
     onOpenCall: () -> Unit,
-    show: (Center?) -> Unit,
+    show: (Center, UiRequest) -> Unit,
 ) {
     val context = LocalContext.current
     val graph = context.graph
@@ -110,9 +110,9 @@ fun HandleUiRequests(
                 is UiRequest.OpenLine -> {
                     // On a cold start the lines arrive with welcome; the kind picks the middle.
                     withTimeoutOrNull(5_000) { client.state.first { s -> s.lines.any { it.id == r.lineId } } }
-                    currentShow(Center.ofLine(r.lineId, client.state.value))
+                    currentShow(Center.ofLine(r.lineId, client.state.value), r)
                 }
-                is UiRequest.OpenTerm -> currentShow(Center.Terminal(r.addr, r.lineId))
+                is UiRequest.OpenTerm -> currentShow(Center.Terminal(r.addr, r.lineId), r)
                 is UiRequest.OpenUsage -> Unit
                 is UiRequest.DialLine -> {
                     val line = withTimeoutOrNull(5_000) { client.state.first { s -> s.lines.any { it.id == r.lineId } } }

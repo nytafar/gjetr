@@ -75,6 +75,7 @@ import no.nyta.gjetrlive.phone.theme.GjPalette
 import no.nyta.gjetrlive.phone.theme.GjScaled
 import no.nyta.gjetrlive.phone.theme.GjTokens
 import no.nyta.gjetrlive.phone.theme.LocalGj
+import no.nyta.gjetrlive.phone.PaneView
 
 /** What the strip shows of the voice session. [time]: m:ss, or null while there is none. */
 data class VoiceUi(
@@ -92,10 +93,7 @@ data class BarUi(
     val agent: String?,
     val look: RowLook,
     val counts: WaitCounts,
-    /** The switch to the other view: true while the native view shows, false on the terminal, null for none. */
-    val nativeShowing: Boolean?,
-    /** The other view is messages, not a terminal (CoS). */
-    val otherIsMessages: Boolean = false,
+    val switchTo: PaneView? = null,
 )
 
 private val GjBold = FontWeight(GjTokens.weightBold)
@@ -256,6 +254,7 @@ fun TopBar(
     pillVoice: VoiceUi?,
     onWaiting: () -> Unit,
     onToggleView: () -> Unit,
+    onShowMessages: (() -> Unit)?,
     onCall: (() -> Unit)?,
     onPickLine: (() -> Unit)?,
     onMute: () -> Unit,
@@ -277,23 +276,8 @@ fun TopBar(
             }
         }
         if (bar.counts.any) WaitingPill(bar.counts, onWaiting)
-        bar.nativeShowing?.let { native ->
-            BarIcon(
-                when {
-                    !native -> GjIcons.MessageSquareText
-                    bar.otherIsMessages -> GjIcons.AudioLines
-                    else -> GjIcons.SquareTerminal
-                },
-                stringResource(
-                    when {
-                        !native -> R.string.show_native
-                        bar.otherIsMessages -> R.string.show_messages
-                        else -> R.string.show_terminal
-                    },
-                ),
-                onToggleView,
-            )
-        }
+        onShowMessages?.let { ViewIcon(PaneView.MESSAGES, it) }
+        bar.switchTo?.let { ViewIcon(it, onToggleView) }
         when {
             pillVoice != null -> CallPill(pillVoice, onMute, onOpenCall, onHangUp)
             onCall != null -> Box {
@@ -307,6 +291,16 @@ fun TopBar(
             }
         }
     }
+}
+
+@Composable
+private fun ViewIcon(view: PaneView, onClick: () -> Unit) {
+    val (icon, label) = when (view) {
+        PaneView.SESSION -> GjIcons.MessageSquareText to R.string.show_native
+        PaneView.TERMINAL -> GjIcons.SquareTerminal to R.string.show_terminal
+        PaneView.MESSAGES -> GjIcons.AudioLines to R.string.show_messages
+    }
+    BarIcon(icon, stringResource(label), onClick)
 }
 
 @Composable
