@@ -16,7 +16,8 @@ const p = (s = '') => out.push(s);
 const errs = rows.filter((r) => r.error);
 p(`Run ${meta.started}, client Node ${meta.node}, ${meta.cpu} (${meta.cpus} threads), ${f(meta.memGb, 0)} GB. Records ${rows.length}, errors ${errs.length}.`);
 for (const e of errs) p(`- error ${e.phase} ${e.mode} round ${e.round}: ${String(e.error).slice(0, 200)}`);
-const loads = rows.map((r) => r.load?.[0]).filter((x: unknown) => typeof x === 'number');
+// Load average: `loadavg` (later runs), or `load` when it is the array (earlier runs; a load record's `load` is its window).
+const loads = rows.map((r) => (r.loadavg ?? (Array.isArray(r.load) ? r.load : null))?.[0]).filter((x: unknown) => typeof x === 'number');
 p(`Load average (1 min) during the run: min ${f(Math.min(...loads), 2)}, median ${f(stats(loads).p50, 2)}, max ${f(Math.max(...loads), 2)}.`);
 p();
 p('Sizes on disk: ' + modes.map((m) => `${m} ${meta.sizes[m] ? f(meta.sizes[m] / 1e6, 1) + ' MB' : '(runtime + source tree)'}`).join(', ') + '.');
@@ -29,10 +30,10 @@ if (st.length) {
 		if (!modes.some((m) => sel(m).length)) continue;
 		p(`### Start, ${fresh ? 'fresh cache (executables unpack, Bun from source compiles)' : 'warm cache'}`);
 		p();
-		p(table(['mode', 'n', 'ready p50', 'ready p90', 'ready max', 'endpoint line p50', 'CPU to ready p50', 'USS at ready MB', 'RSS at ready MB', 'PSS at ready MB', 'workspace snap ms', 'stop ms p50'], modes.filter((m) => sel(m).length).map((m) => {
+		p(table(['mode', 'n', 'ready p50', 'ready p90', 'ready max', 'endpoint line p50', 'CPU to ready p50', 'RSS at ready MB', 'anon at ready MB', 'PSS at ready MB*', 'workspace snap ms', 'stop ms p50'], modes.filter((m) => sel(m).length).map((m) => {
 			const s = sel(m);
 			const ready = stats(s.map((r) => r.readyMs));
-			return [m, String(s.length), f(ready.p50, 0), f(ready.p90, 0), f(ready.max, 0), f(stats(s.map((r) => r.endpointMs)).p50, 0), f(stats(s.map((r) => r.cpuReadyMs)).p50, 0), mb(stats(s.map((r) => r.memReady.privateKb)).p50), mb(stats(s.map((r) => r.memReady.rssKb)).p50), mb(stats(s.map((r) => r.memReady.pssKb)).p50), f(stats(s.map((r) => r.workspaceMs)).p50, 1), f(stats(s.map((r) => r.stop.stopMs)).p50, 0)];
+			return [m, String(s.length), f(ready.p50, 0), f(ready.p90, 0), f(ready.max, 0), f(stats(s.map((r) => r.endpointMs)).p50, 0), f(stats(s.map((r) => r.cpuReadyMs)).p50, 0), mb(stats(s.map((r) => r.memReady.rssKb)).p50), s[0].memReady.anonKb !== undefined ? mb(stats(s.map((r) => r.memReady.anonKb)).p50) : '–', mb(stats(s.map((r) => r.memReady.pssKb)).p50), f(stats(s.map((r) => r.workspaceMs)).p50, 1), f(stats(s.map((r) => r.stop.stopMs)).p50, 0)];
 		})));
 		p();
 	}
@@ -52,9 +53,10 @@ const sd = rows.filter((r) => r.phase === 'steady' && !r.error);
 if (sd.length) {
 	p('### Idle (20 s, no client, after 5 s settle)');
 	p();
-	p(table(['mode', 'rounds', 'USS MB', 'RSS MB', 'PSS MB', 'threads', 'CPU %'], modes.map((m) => {
+	p(table(['mode', 'rounds', 'RSS MB', 'anon MB', 'USS MB*', 'PSS MB*', 'threads', 'CPU %'], modes.map((m) => {
 		const s = sd.filter((r) => r.mode === m);
-		return [m, String(s.length), s[0]?.idle.ussKb ? mb(stats(s.map((r) => r.idle.ussKb.p50)).p50) : '–', mb(stats(s.map((r) => r.idle.rssKb.p50)).p50), mb(stats(s.map((r) => r.idle.pssKb.p50)).p50), String(s.map((r) => r.idle.threads).join('/')), f(stats(s.map((r) => r.idle.cpuPct)).p50, 2)];
+		const opt = (k: string) => (s[0]?.idle[k] ? mb(stats(s.map((r) => r.idle[k].p50)).p50) : '–');
+		return [m, String(s.length), mb(stats(s.map((r) => r.idle.rssKb.p50)).p50), opt('anonKb'), opt('ussKb'), mb(stats(s.map((r) => r.idle.pssKb.p50)).p50), String(s.map((r) => r.idle.threads).join('/')), f(stats(s.map((r) => r.idle.cpuPct)).p50, 2)];
 	})));
 	p();
 	p('### One client, sequential requests (ms; rounds pooled)');
@@ -71,10 +73,15 @@ const ld = rows.filter((r) => r.phase === 'load' && !r.error);
 if (ld.length) {
 	p(`### Load (${ld[0].clients} clients in 2 processes, closed loop, ${ld[0].secs} s; each holds 2 sessions and one terminal stream)`);
 	p();
-	p(table(['mode', 'rounds', 'ops/s', 'errors', 'CPU %', 'USS mean MB', 'USS max MB', 'USS drift KB/min', 'RSS max MB', 'threads', 'USS 15 s after MB'], modes.map((m) => {
+	p(table(['mode', 'rounds', 'ops/s mean (per round; * host CPU < 90 %)', 'uncontended mean', 'errors', 'CPU %', 'RSS mean MB', 'RSS max MB', 'RSS drift MB/min', 'anon max MB', 'threads', 'RSS 15 s after MB', 'anon 15 s after MB'], modes.map((m) => {
 		const s = ld.filter((r) => r.mode === m);
-		const med = (g: (r: (typeof s)[0]) => number) => stats(s.map(g)).p50;
-		return [m, String(s.length), f(med((r) => r.opsPerSec), 0), String(s.reduce((n, r) => n + r.errors, 0)), f(med((r) => r.load.cpuPct), 0), mb(med((r) => r.load.ussKb.mean)), mb(med((r) => r.load.ussKb.max)), f(med((r) => r.load.ussSlopeKbPerMin), 0), mb(med((r) => r.load.rssKb.max)), String(s.map((r) => r.load.threads).join('/')), mb(med((r) => r.after.ussKb.p50))];
+		// Few rounds: the mean, and each round's throughput as it was.
+		const med = (g: (r: (typeof s)[0]) => number) => stats(s.map(g)).mean;
+		// A closed loop keeps the host's one JS thread busy (95–98 % CPU) unless something else takes its core: a round
+		// under 90 % was contended (marked *), and the uncontended mean leaves it out.
+		const ok = s.filter((r) => r.load.cpuPct >= 90);
+		const per = s.map((r) => f(r.opsPerSec, 0) + (r.load.cpuPct < 90 ? '*' : '')).join(' / ');
+		return [m, String(s.length), `${f(med((r) => r.opsPerSec), 0)} (${per})`, ok.length ? `${f(stats(ok.map((r) => r.opsPerSec)).mean, 0)} (n ${ok.length})` : '–', String(s.reduce((n, r) => n + r.errors, 0)), f(med((r) => r.load.cpuPct), 0), mb(med((r) => r.load.rssKb.mean)), mb(med((r) => r.load.rssKb.max)), f(med((r) => r.load.rssSlopeKbPerMin ?? NaN) / 1024, 1), s[0]?.load.anonKb ? mb(med((r) => r.load.anonKb.max)) : '–', String(s.map((r) => r.load.threads).join('/')), mb(med((r) => r.after.rssKb.p50)), s[0]?.after.anonKb ? mb(med((r) => r.after.anonKb.p50)) : '–'];
 	})));
 	p();
 	const ops = Object.keys(ld[0].lat);
@@ -87,4 +94,5 @@ if (ld.length) {
 	})])));
 	p();
 }
+p('*PSS and USS depend on what else maps the same files: a binary\'s pages are shared with every other process running it (the production node, the client, other test hosts), so they move with the machine. RSS (every page touched) and anon (heaps, stacks) do not.');
 console.log(out.join('\n'));

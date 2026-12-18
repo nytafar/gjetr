@@ -187,14 +187,17 @@ export function tree(pid: number): number[] {
 export interface Mem {
 	pssKb: number;
 	rssKb: number;
+	/** Private_Clean + Private_Dirty. Clean file pages count as private only while no other process maps the file. */
 	privateKb: number;
+	/** Anonymous memory (heaps, stacks): the same whatever else maps the binary. */
+	anonKb: number;
 	threads: number;
 	procs: number;
 }
 
 /** PSS, RSS and private memory (smaps_rollup) and threads, summed over the tree. */
 export function mem(pid: number): Mem {
-	const m: Mem = { pssKb: 0, rssKb: 0, privateKb: 0, threads: 0, procs: 0 };
+	const m: Mem = { pssKb: 0, rssKb: 0, privateKb: 0, anonKb: 0, threads: 0, procs: 0 };
 	for (const p of tree(pid)) {
 		try {
 			const r = readFileSync(`/proc/${p}/smaps_rollup`, 'utf8');
@@ -202,6 +205,7 @@ export function mem(pid: number): Mem {
 			m.pssKb += kb('Pss');
 			m.rssKb += kb('Rss');
 			m.privateKb += kb('Private_Clean') + kb('Private_Dirty');
+			m.anonKb += kb('Anonymous');
 			m.threads += Number(/^Threads:\s+(\d+)/m.exec(readFileSync(`/proc/${p}/status`, 'utf8'))?.[1] ?? 0);
 			m.procs++;
 		} catch {
@@ -238,7 +242,13 @@ export function pct(xs: number[], p: number): number {
 
 export function stats(xs: number[]) {
 	const mean = xs.reduce((a, b) => a + b, 0) / (xs.length || 1);
-	return { n: xs.length, mean, p50: pct(xs, 50), p90: pct(xs, 90), p99: pct(xs, 99), p999: pct(xs, 99.9), max: xs.length ? Math.max(...xs) : NaN, min: xs.length ? Math.min(...xs) : NaN };
+	// A loop, not Math.max(...xs): a load run's samples are more than the call stack takes as arguments.
+	let max = -Infinity, min = Infinity;
+	for (const x of xs) {
+		if (x > max) max = x;
+		if (x < min) min = x;
+	}
+	return { n: xs.length, mean, p50: pct(xs, 50), p90: pct(xs, 90), p99: pct(xs, 99), p999: pct(xs, 99.9), max: xs.length ? max : NaN, min: xs.length ? min : NaN };
 }
 
 export const exists = existsSync;
