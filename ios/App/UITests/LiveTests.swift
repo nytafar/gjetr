@@ -94,8 +94,8 @@ final class LiveTests: XCTestCase {
     func testImagesOpenSwipeAndZoom() throws {
         guard let addr = env["GJETR_IMAGES"] else { throw XCTSkip("GJETR_IMAGES not set") }
         app.terminate()
-        // No docked panels: a pinch starts at the page's edges, where a finger would take a panel's divider.
-        app.launchArguments += ["-GjetrOpen", "term:" + addr, "-frame.dockAgents", "NO", "-frame.dockWorkspace", "NO"]
+        // The panels docked, where there is room: a pinch starts at the page's edges, and must not take their seams.
+        app.launchArguments += ["-GjetrOpen", "term:" + addr, "-frame.dockAgents", "YES", "-frame.dockWorkspace", "YES"]
         app.launch()
         let thumbs = app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show image'"))
         XCTAssertTrue(thumbs.firstMatch.waitForExistence(timeout: 30), "the thumbnails")

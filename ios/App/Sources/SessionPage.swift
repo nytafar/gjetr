@@ -18,6 +18,8 @@ final class SessionPage {
     private var release: (() -> Void)?
     /** The dictations this page started on the host and has not finished or cancelled. */
     private var takes = Set<String>()
+    /** The page's image viewer opened or closed (ADR-0018). */
+    var onViewer: ((Bool) -> Void)?
     /** "Open in terminal" from the page. */
     var onTerminal: (() -> Void)?
 
@@ -82,6 +84,8 @@ final class SessionPage {
         switch t {
         case "ready", "resync":
             ready = true
+            // A new page has no viewer open, whatever the last one had.
+            if t == "ready" { onViewer?(false) }
             onReady?()
             if let term = lastTerm { host.post(term) }
             follow()
@@ -101,6 +105,8 @@ final class SessionPage {
                     self.host.post(SessionCodec.error(id: id, code: "unreachable", message: error.localizedDescription))
                 }
             }
+        case "overlay":
+            onViewer?(o["open"] as? Bool == true)
         case "terminal":
             onTerminal?()
         case "markdown":

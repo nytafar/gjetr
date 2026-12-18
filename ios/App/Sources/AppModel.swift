@@ -93,6 +93,12 @@ final class AppModel: ObservableObject {
     @Published var frame = FramePrefs()
     /** A docked panel's seam being dragged: the side and the width it would have. */
     @Published var dragging: (side: Side, width: DragWidth)?
+    /** The sessions whose image viewer is open. A finger at the image's edge is then the image's, not the seam's. */
+    @Published private var viewers = Set<String>()
+    var viewerOpen: Bool {
+        if case .terminal(let addr)? = center { return viewers.contains(addr) && !terminalShown(addr) }
+        return false
+    }
     /** The window is wider than tall: the panels' widths are kept for each orientation. */
     private(set) var landscape = true
     /** The panel sliding over the middle now, if any. */
@@ -379,6 +385,10 @@ final class AppModel: ObservableObject {
         }
         drawn = (resolved, prefs.int("scale"))
         let p = SessionPage(addr: addr, client: client, images: images, theme: resolved, scale: prefs.int("scale"), background: background)
+        p.onViewer = { [weak self] open in
+            guard let self, self.viewers.contains(addr) != open else { return }
+            if open { self.viewers.insert(addr) } else { self.viewers.remove(addr) }
+        }
         p.onTerminal = { [weak self] in self?.showTerminal[addr] = true }
         p.onReady = { [weak self] in
             self?.split.forget()
@@ -390,6 +400,7 @@ final class AppModel: ObservableObject {
         while pageOrder.count > 4 {
             let old = pageOrder.removeFirst()
             pages.removeValue(forKey: old)?.stop()
+            if viewers.contains(old) { DispatchQueue.main.async { self.viewers.remove(old) } }
         }
         return p
     }

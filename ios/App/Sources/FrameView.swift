@@ -34,6 +34,7 @@ struct FrameView: View {
                         let w = CGFloat(layout.place(side).width)
                         ResizeHandle(side: side, width: layout.place(side).width, windowWidth: geo.size.width)
                             .offset(x: side == .workspace ? w - ResizeHandle.grab / 2 : geo.size.width - w - ResizeHandle.grab / 2)
+                            .allowsHitTesting(!model.viewerOpen)
                     }
                 }
                 if let side = model.overlay, !layout.place(side).isDocked {
