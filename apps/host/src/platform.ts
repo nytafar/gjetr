@@ -17,6 +17,13 @@ export function stateDir(): string {
 	return join(process.env.XDG_STATE_HOME ?? join(homedir(), '.local', 'state'), 'gjetr-live');
 }
 
+/** Where a standalone executable unpacks its files (assets.ts); safe to delete. */
+export function cacheDir(): string {
+	if (process.env.GJETR_LIVE_CACHE_DIR) return process.env.GJETR_LIVE_CACHE_DIR;
+	if (mac) return join(homedir(), 'Library', 'Caches', 'gjetr-live');
+	return join(process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'gjetr-live');
+}
+
 export function runtimeDir(): string {
 	if (process.env.GJETR_LIVE_RUNTIME_DIR) return process.env.GJETR_LIVE_RUNTIME_DIR;
 	if (!mac && process.env.XDG_RUNTIME_DIR) return join(process.env.XDG_RUNTIME_DIR, 'gjetr-live');
