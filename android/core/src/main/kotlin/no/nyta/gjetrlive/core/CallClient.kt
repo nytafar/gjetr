@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import java.io.IOException
 import java.util.UUID
 import kotlin.coroutines.ContinuationInterceptor
 
@@ -125,6 +126,9 @@ class CallClient(
         /** An image may be a megabyte over a slow link. */
         const val IMAGE_TIMEOUT_MS = 15_000L
         const val FOCUS_QUIET_MS = 300L
+        private const val OFFER_TIMEOUT_MS = 25_000L
+        private const val EMPTY_ICE_RETRY_MS = 500L
+        private const val OFFER_LINK_LOST = "lost the host while preparing the call"
         /** [ClientState.lastError] code: a resume never reached the host and the call is parked again. */
         const val RESUME_FAILED = "resume-failed"
     }
@@ -147,6 +151,8 @@ class CallClient(
     private var retryJob: Job? = null
     private var graceJob: Job? = null
     private var mediaGen = 0
+    /** Media preparation can be abandoned on link loss while the host has no offer in flight. */
+    private var preparingOffer = false
     /** Open requests by reqId; answered by the host message with the same reqId, failed when the link goes. */
     private val pending = HashMap<String, CompletableDeferred<HostMessage>>()
     /** The terminal in the middle (`term.looking`), sent again after each welcome. */
@@ -242,6 +248,7 @@ class CallClient(
                 set { copy(link = LinkState.DOWN) }
                 failPending("link-lost", "lost the host")
                 terms.linkLost()
+                if (preparingOffer) failOffer(ClientError("link-lost", OFFER_LINK_LOST))
                 if (state.value.call != null) startGrace()
                 scheduleRetry()
             }
@@ -292,10 +299,15 @@ class CallClient(
 
     // ---------- calls ----------
 
-    private fun endLocally(error: ClientError?) {
+    private fun dropMedia() {
+        preparingOffer = false
         mediaGen++
         media?.close()
         media = null
+    }
+
+    private fun endLocally(error: ClientError?) {
+        dropMedia()
         set { copy(call = null, lastError = error ?: lastError) }
     }
 
@@ -373,14 +385,15 @@ class CallClient(
                 val call = state.value.call
                 if (call == null || call.callId != m.callId || (call.phase != CallPhase.ACTIVE && call.phase != CallPhase.CONNECTING)) return
                 // The peer goes without a word to the host: its states are not about the call any more.
-                mediaGen++
-                media?.close()
-                media = null
+                dropMedia()
                 set { copy(call = call.copy(phase = CallPhase.PARKED)) }
             }
             is HostMessage.CallWake -> {
                 val call = state.value.call
-                if (call != null && call.callId == m.callId) resumeHere(ResumeWhy.WAKE)
+                if (call != null && call.callId == m.callId) {
+                    // Preparing media can suspend. Keep receiving call.ended and link changes meanwhile.
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) { resumeHere(ResumeWhy.WAKE) }
+                }
             }
             is HostMessage.CallResumed -> {
                 val call = state.value.call
@@ -400,25 +413,13 @@ class CallClient(
     suspend fun dial(lineId: String) = scope.async { dialHere(lineId) }.await()
 
     private suspend fun dialHere(lineId: String) {
+        val target = link
         val plan = plan
-        if (!ready || plan == null) throw IllegalStateException("not connected to the host")
+        if (!ready || target == null || plan == null) throw IllegalStateException("not connected to the host")
         if (state.value.call != null) hangUpHere()
-        val callId = newId()
-        val gen = ++mediaGen
-        val peer = mediaFactory()
-        media = peer
-        set { copy(call = CallView(callId, lineId, CallPhase.STARTING, muted = false), lastError = null) }
-        watch(peer, gen, callId)
-        val offer = try {
-            peer.offer(plan)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (gen == mediaGen) endLocally(ClientError("bad-media", e.message ?: e.toString()))
-            return
-        }
-        if (gen != mediaGen) return
-        send(ClientMessage.CallStart(callId, lineId, offer))
+        val call = CallView(newId(), lineId, CallPhase.STARTING, muted = false)
+        set { copy(call = call, lastError = null) }
+        offerAndSend(call, target, plan)
     }
 
     private fun acceptAnswer(peer: MediaPeer, callId: String, answer: MediaAnswer) {
@@ -449,47 +450,103 @@ class CallClient(
 
     private suspend fun resumeHere(why: ResumeWhy): Boolean {
         val call = state.value.call ?: return false
+        val target = link
         val plan = plan
-        if (call.phase != CallPhase.PARKED || call.held || !ready || plan == null) return false
-        val gen = ++mediaGen
-        val peer = mediaFactory()
-        media = peer
-        if (call.muted) peer.setMuted(true)
+        if (call.phase != CallPhase.PARKED || call.held || !ready || target == null || plan == null) return false
         set { copy(call = call.copy(phase = CallPhase.RESUMING)) }
-        watch(peer, gen, call.callId)
-        val offer = try {
-            peer.offer(plan)
-        } catch (e: TimeoutCancellationException) {
-            // ICE gathering gave up: a failure of this peer, not a cancellation of the client.
-            if (gen == mediaGen) parkAgain(call.callId, e)
-            return false
-        } catch (e: CancellationException) {
-            throw e
+        return offerAndSend(call, target, plan, why)
+    }
+
+    /** Only retry an empty local offer, before a call request could have reached the host. */
+    private suspend fun offerAndSend(call: CallView, target: HostLink, plan: MediaPlan, why: ResumeWhy? = null): Boolean {
+        val gen = ++mediaGen
+        preparingOffer = true
+        try {
+            val offer = gatherOffer(target, plan, gen) ?: return false
+            checkOfferLink(target)
+            if (why != null && state.value.call?.held == true) {
+                parkAgain(call.callId)
+                return false
+            }
+            val peer = checkNotNull(media)
+            val initialState = peer.state.value
+            if (initialState == MediaState.FAILED || initialState == MediaState.CLOSED) {
+                throw IllegalStateException("media failed while preparing the offer")
+            }
+            val message = if (why == null) ClientMessage.CallStart(call.callId, call.lineId, offer)
+                else ClientMessage.CallResume(call.callId, offer, why)
+            preparingOffer = false
+            try {
+                target.send(message)
+            } catch (e: IOException) {
+                throw offerLinkLost()
+            }
+            if (gen == mediaGen) {
+                set { copy(lastError = lastError?.takeUnless { it.code == RESUME_FAILED }) }
+                watch(peer, gen, call.callId, initialState)
+            }
+            return true
         } catch (e: Exception) {
-            if (gen == mediaGen) parkAgain(call.callId, e)
+            if (e is CancellationException) currentCoroutineContext().ensureActive()
+            if (gen != mediaGen) return false
+            val detail = if (e is TimeoutCancellationException) "timed out preparing the media offer" else e.message ?: e.toString()
+            failOffer(ClientError((e as? RequestException)?.code ?: "bad-media", detail))
             return false
         }
-        if (gen != mediaGen) return false
-        set { copy(lastError = lastError?.takeUnless { it.code == RESUME_FAILED }) }
-        send(ClientMessage.CallResume(call.callId, offer, why))
-        return true
+    }
+
+    private suspend fun gatherOffer(target: HostLink, plan: MediaPlan, gen: Int): MediaOffer? {
+        var retried = false
+        while (gen == mediaGen) {
+            checkOfferLink(target)
+            val call = state.value.call ?: return null
+            val peer = mediaFactory()
+            media = peer
+            if (call.muted) peer.setMuted(true)
+            if (call.held) peer.setHeld(true)
+            try {
+                val offer = withTimeout(OFFER_TIMEOUT_MS) { peer.offer(plan) }
+                return offer.takeIf { gen == mediaGen }
+            } catch (e: NoCandidatesException) {
+                if (gen != mediaGen) return null
+                if (retried) throw e
+                retried = true
+                media = null
+                peer.close()
+                clock.sleep(EMPTY_ICE_RETRY_MS)
+            }
+        }
+        return null
+    }
+
+    private fun checkOfferLink(target: HostLink) {
+        if (!ready || link !== target) throw offerLinkLost()
+    }
+
+    private fun offerLinkLost() = RequestException("link-lost", OFFER_LINK_LOST)
+
+    private fun failOffer(error: ClientError) {
+        val call = state.value.call ?: return
+        if (call.phase == CallPhase.RESUMING) parkAgain(call.callId, error.message)
+        else endLocally(error)
     }
 
     /** A resume that never reached the host: drop its peer and stay parked (the host still is). */
-    private fun parkAgain(callId: String, e: Exception) {
-        mediaGen++
-        media?.close()
-        media = null
+    private fun parkAgain(callId: String, detail: String? = null) {
+        dropMedia()
         set {
             val c = call
             if (c == null || c.callId != callId || c.phase != CallPhase.RESUMING) this
-            else copy(call = c.copy(phase = CallPhase.PARKED), lastError = ClientError(RESUME_FAILED, "could not bring the voice back: ${e.message ?: e}"))
+            else copy(
+                call = c.copy(phase = CallPhase.PARKED),
+                lastError = detail?.let { ClientError(RESUME_FAILED, "could not bring the voice back: $it") } ?: lastError,
+            )
         }
     }
 
     /** Reports every state change of [peer] after its initial value, while it is the current peer. */
-    private fun watch(peer: MediaPeer, gen: Int, callId: String) {
-        var last = peer.state.value
+    private fun watch(peer: MediaPeer, gen: Int, callId: String, initial: MediaState) {
+        var last = initial
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             peer.state.collect { s ->
                 if (s == last) return@collect
@@ -498,6 +555,7 @@ class CallClient(
                 val call = state.value.call
                 if (call == null || call.callId != callId) return@collect
                 send(ClientMessage.CallState(callId, media = s))
+                if (gen != mediaGen) return@collect
                 if (s == MediaState.CONNECTED) {
                     set { copy(call = this.call?.let { if (it.callId == callId) it.copy(phase = CallPhase.ACTIVE) else it }) }
                 } else if (s == MediaState.FAILED) {
@@ -694,9 +752,7 @@ class CallClient(
         CoroutineScope(confined).launch {
             retryJob?.cancel()
             graceJob?.cancel()
-            mediaGen++
-            media?.close()
-            media = null
+            dropMedia()
             link?.close()
             link = null
             failPending("closed", "the client was closed")

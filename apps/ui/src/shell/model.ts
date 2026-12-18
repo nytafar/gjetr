@@ -66,17 +66,39 @@ export function fromWorld(w: WorldMessage): ListData {
 	const machines: WorldMachine[] = w.machines.length
 		? w.machines
 		: [...new Set([...w.agents, ...w.cos].map((x) => x.machine).filter(Boolean))].map((name) => ({ name, state: name === w.host ? 'local' : 'connected' }));
+	const agents = w.agents.map(entry);
 	return {
 		machines,
 		spaces,
-		agents: w.agents.map(entry),
+		agents,
 		shells: w.shells.map(entry),
-		cos: w.cos.map((e) => ({ ...entry(e), cos: true })),
+		cos: w.cos.map((e) => withTerminal({ ...entry(e), cos: true }, agents)),
 		current: w.current,
 		host: w.host,
 		link: w.link,
 		usage: w.usage,
 	};
+}
+
+/**
+ * A Chief of Staff's spot with what its terminal shows: the host puts the fused CoS's TUI on the CoS line
+ * (`lineId`), so a turn typed there or an approval it waits on shows on the one CoS row. The line's own state
+ * stays when it is the more urgent.
+ */
+function withTerminal(c: ListEntry, agents: ListEntry[]): ListEntry {
+	const t = agents.find((x) => x.lineId !== undefined && x.lineId === c.lineId);
+	if (!t || RANK[t.state] >= RANK[c.state]) return c;
+	const { kind: _kind, msg: _msg, ...rest } = c;
+	return { ...rest, state: t.state, min: t.min, ...(t.kind !== undefined ? { kind: t.kind } : {}), ...(t.msg !== undefined ? { msg: t.msg } : {}) };
+}
+
+/**
+ * The agents panel's rows: the agents but a terminal on a Chief of Staff's line, which that line's spot at the
+ * head stands for. The workspace panel still lists it in its tab, and the app still opens it by address.
+ */
+export function agentRows(d: Pick<ListData, 'agents' | 'cos'>): ListEntry[] {
+	const cosLines = new Set(d.cos.map((c) => c.lineId).filter((id): id is string => id !== undefined));
+	return cosLines.size ? d.agents.filter((x) => x.lineId === undefined || !cosLines.has(x.lineId)) : d.agents;
 }
 
 const RANK: Record<RowState, number> = { blocked: 0, error: 1, done: 2, working: 3, idle: 4 };

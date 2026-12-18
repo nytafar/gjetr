@@ -1,0 +1,138 @@
+[
+  {
+    "v": 1,
+    "t": "sub",
+    "m": {
+      "t": "sub.snap",
+      "epoch": "e1",
+      "rev": 0,
+      "body": {
+        "machines": [
+          {
+            "name": "desktop",
+            "state": "local"
+          }
+        ],
+        "spaces": [],
+        "terms": [
+          {
+            "addr": "srv",
+            "machine": "desktop",
+            "agent": "codex",
+            "isAgent": true,
+            "cwd": "/h/chief",
+            "attention": "idle",
+            "turn": 0,
+            "pinned": false,
+            "lineId": "hc:srv"
+          },
+          {
+            "addr": "t7",
+            "machine": "desktop",
+            "name": "parser",
+            "agent": "claude",
+            "isAgent": true,
+            "cwd": "/w",
+            "attention": "idle",
+            "turn": 1,
+            "pinned": false,
+            "lineId": "hc:t7"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "v": 1,
+    "t": "sub",
+    "m": {
+      "t": "sub.patch",
+      "epoch": "e1",
+      "rev": 1,
+      "body": {
+        "terms": [
+          {
+            "addr": "tui",
+            "machine": "desktop",
+            "name": "pernille",
+            "agent": "codex",
+            "isAgent": true,
+            "cwd": "/h/chief",
+            "status": {
+              "state": "blocked",
+              "kind": "approval",
+              "msg": "Run npm test?"
+            },
+            "attention": "blocked",
+            "turn": 3,
+            "pinned": false,
+            "statusAt": "2026-12-18T12:00:00.000Z",
+            "lineId": "cos"
+          }
+        ],
+        "removed": [
+          "srv"
+        ]
+      }
+    }
+  },
+  {
+    "v": 1,
+    "t": "sub",
+    "m": {
+      "t": "sub.patch",
+      "epoch": "e1",
+      "rev": 2,
+      "body": {
+        "terms": [
+          {
+            "addr": "tui2",
+            "machine": "desktop",
+            "name": "pernille",
+            "agent": "codex",
+            "isAgent": true,
+            "cwd": "/h/chief",
+            "status": {
+              "state": "working"
+            },
+            "attention": "working",
+            "turn": 3,
+            "pinned": false,
+            "statusAt": "2026-12-18T12:00:00.000Z",
+            "lineId": "cos"
+          }
+        ],
+        "removed": [
+          "tui"
+        ]
+      }
+    }
+  },
+  {
+    "v": 1,
+    "t": "sub",
+    "m": {
+      "t": "sub.patch",
+      "epoch": "e1",
+      "rev": 3,
+      "body": {
+        "terms": [
+          {
+            "addr": "srv2",
+            "machine": "desktop",
+            "agent": "codex",
+            "isAgent": true,
+            "cwd": "/h/chief",
+            "attention": "idle",
+            "turn": 0,
+            "pinned": false,
+            "lineId": "hc:srv2"
+          }
+        ],
+        "removed": [
+          "tui2"
+        ]
+      }
+    }
+  }
+]

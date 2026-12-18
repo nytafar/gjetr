@@ -8,7 +8,8 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import type { AppServer } from '@gjetr-live/codex';
 import type { Clock } from '@gjetr-live/protocol';
-import type { ManagedBinding, ManagedCodex } from './managed.ts';
+import type { HerdrTerminal } from '@gjetr-live/herdr';
+import { L, type ManagedBinding, type ManagedCodex } from './managed.ts';
 
 export interface CosSessionState {
 	/** The harness folder. */
@@ -62,6 +63,25 @@ export interface CosSession {
 	binding(): ManagedBinding | null;
 	/** The CoS's binding with a thread: found, or started. `broken`: a socket that did not answer. */
 	ensure(broken?: string): Promise<ManagedBinding>;
+}
+
+/** Only the configured fused CoS's interactive terminal carries the stable CoS line in the workspace. */
+export function cosWorkspaceLineId(
+	t: Pick<HerdrTerminal, 'address' | 'labels'>,
+	fused: Pick<CosSession, 'binding'> | null,
+	lineId: string,
+): string | null {
+	if (!fused || !t.labels[L.cos] || t.labels[L.role] !== 'tui') return null;
+	return fused.binding()?.tui === t.address ? lineId : null;
+}
+
+/** The workspace's line of each terminal: the fused CoS's TUI on the stable CoS line, the others as [base] has them. */
+export function cosLineIdOf(
+	base: (t: HerdrTerminal) => string | null,
+	fused: Pick<CosSession, 'binding'> | null,
+	lineId: string,
+): (t: HerdrTerminal) => string | null {
+	return (t) => cosWorkspaceLineId(t, fused, lineId) ?? base(t);
 }
 
 export function cosSession(d: CosSessionDeps): CosSession {

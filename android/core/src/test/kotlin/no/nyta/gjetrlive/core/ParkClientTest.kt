@@ -1,5 +1,6 @@
 package no.nyta.gjetrlive.core
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -40,8 +41,8 @@ class ParkClientTest {
         var nextOffer: (suspend () -> Unit)? = null
     }
 
-    /** A connected call on cos. */
-    private fun TestScope.rig(): Rig {
+    /** A connected call on cos, or an idle link for tests of the first dial. */
+    private fun TestScope.rig(dial: Boolean = true): Rig {
         val conn = FakeConnector()
         val peers = mutableListOf<FakeMediaPeer>()
         var n = 0
@@ -55,6 +56,7 @@ class ParkClientTest {
         assertEquals(ClientMessage.Hello(listOf(1), AppInfo("test", "0"), listOf("session", "park")), conn.sent.first())
         conn.deliver(welcome)
         runCurrent()
+        if (!dial) return Rig(conn, client, peers).also { rig = it; conn.sent.clear() }
         launch { client.dial("cos") }
         runCurrent()
         conn.deliver(HostMessage.CallAccepted("id1", answer))
@@ -63,6 +65,108 @@ class ParkClientTest {
         runCurrent()
         conn.sent.clear()
         return Rig(conn, client, peers).also { rig = it }
+    }
+
+    @Test
+    fun `wake retries a complete offer without candidates before it resumes the same call`() = runTest {
+        val r = rig()
+        r.conn.deliver(HostMessage.CallParked("id1"))
+        r.nextOffer = { CompleteOffer().apply { gathered() }.await({ "" }) }
+        r.conn.deliver(HostMessage.CallWake("id1"))
+        advanceTimeBy(2_000)
+        runCurrent()
+        assertEquals(r.client.state.value.lastError?.message, CallPhase.RESUMING, r.call?.phase)
+        assertEquals(3, r.peers.size)
+        assertTrue(r.peers[1].closed)
+        assertEquals(listOf<ClientMessage>(ClientMessage.CallResume("id1", offer, ResumeWhy.WAKE)), r.conn.sent.toList())
+        assertEquals(null, r.client.state.value.lastError)
+    }
+
+    @Test
+    fun `a first dial that times out leaves the call screen and permits another dial`() = runTest {
+        val r = rig(dial = false)
+        r.nextOffer = { withTimeout(25_000) { awaitCancellation() } }
+        val first = async { runCatching { r.client.dial("cos") } }
+        runCurrent()
+        assertEquals(CallPhase.STARTING, r.call?.phase)
+        advanceTimeBy(25_001)
+        runCurrent()
+        assertEquals(null, r.call)
+        assertEquals("bad-media", r.client.state.value.lastError?.code)
+        assertTrue(r.peers.single().closed)
+        assertEquals(emptyList<ClientMessage>(), r.conn.sent.toList())
+        assertTrue(first.await().isSuccess)
+        r.client.dial("cos")
+        assertEquals(listOf<ClientMessage>(ClientMessage.CallStart("id2", "cos", offer)), r.conn.sent.toList())
+    }
+
+    @Test
+    fun `the host can end a parked call while a wake offer is gathering`() = runTest {
+        val r = rig()
+        r.conn.deliver(HostMessage.CallParked("id1"))
+        r.nextOffer = { withTimeout(25_000) { awaitCancellation() } }
+        r.conn.deliver(HostMessage.CallWake("id1"))
+        runCurrent()
+        r.conn.deliver(HostMessage.CallEnded("id1", EndReason.IDLE))
+        runCurrent()
+        assertEquals(null, r.call)
+        assertEquals("idle", r.client.state.value.lastError?.code)
+        assertTrue(r.peers.last().closed)
+        assertEquals(emptyList<ClientMessage>(), r.conn.sent.toList())
+    }
+
+    @Test
+    fun `losing the link during a wake returns to parked so the new link can wake it`() = runTest {
+        val r = rig()
+        val finishGathering = CompletableDeferred<Unit>()
+        r.nextOffer = { finishGathering.await() }
+        r.conn.deliver(HostMessage.CallParked("id1"))
+        r.conn.deliver(HostMessage.CallWake("id1"))
+        runCurrent()
+        r.conn.drop()
+        runCurrent()
+        assertEquals(CallPhase.PARKED, r.call?.phase)
+        assertTrue(r.peers.last().closed)
+        assertEquals("resume-failed", r.client.state.value.lastError?.code)
+
+        r.conn.up = true
+        advanceTimeBy(1_100)
+        runCurrent()
+        r.conn.deliver(welcome.copy(snapshot = Snapshot(emptyList(), listOf(CallInfo("id1", "cos", "d", CallInfoState.ACTIVE, "t")))))
+        r.conn.deliver(HostMessage.CallWake("id1"))
+        runCurrent()
+        finishGathering.complete(Unit)
+        runCurrent()
+        assertEquals(listOf<ClientMessage>(ClientMessage.CallResume("id1", offer, ResumeWhy.WAKE)),
+            r.conn.sent.filterIsInstance<ClientMessage.CallResume>())
+        assertEquals(null, r.client.state.value.lastError)
+    }
+
+    @Test
+    fun `redial after a first offer without candidates sends one call start`() = runTest {
+        val r = rig(dial = false)
+        r.nextOffer = { CompleteOffer().apply { gathered() }.await({ "" }) }
+        r.client.dial("cos")
+        assertEquals(2, r.peers.size)
+        assertTrue(r.peers.first().closed)
+        assertEquals(listOf<ClientMessage>(ClientMessage.CallStart("id1", "cos", offer)), r.conn.sent.toList())
+        assertEquals(null, r.client.state.value.lastError)
+    }
+
+    @Test
+    fun `an empty offer on both attempts stays parked and reports the error`() = runTest {
+        val r = rig()
+        r.conn.deliver(HostMessage.CallParked("id1"))
+        runCurrent()
+        val empty: suspend () -> Unit = { CompleteOffer().apply { gathered() }.await({ "" }) }
+        r.nextOffer = { r.nextOffer = empty; empty() }
+        assertEquals(false, r.client.resume(ResumeWhy.TAP))
+        assertEquals(CallPhase.PARKED, r.call?.phase)
+        assertEquals(ClientError("resume-failed", "could not bring the voice back: the offer has no ICE candidates"),
+            r.client.state.value.lastError)
+        assertEquals(3, r.peers.size)
+        assertTrue(r.peers.all { it.closed })
+        assertEquals(emptyList<ClientMessage>(), r.conn.sent.toList())
     }
 
     @Test

@@ -20,7 +20,7 @@ import { randomUUID } from 'node:crypto';
 import { unixSocketChannel } from './session/codexSocket.ts';
 import { claudeHook } from './session/hook.ts';
 import { COS_STATE_FILE } from './cosCommand.ts';
-import { cosSession } from './session/cosSession.ts';
+import { cosLineIdOf, cosSession } from './session/cosSession.ts';
 import { fusedBindingFor } from './session/liveChoice.ts';
 import { ManagedCodex, readBindings, type ManagedBinding } from './session/managed.ts';
 import { createSessionService } from './session/service.ts';
@@ -216,7 +216,10 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 			accounts: accounts.session,
 			...(only.length ? { allow: (t) => only.some((dir) => t.cwd === dir || t.cwd.startsWith(`${dir}/`)) } : {}),
 		});
-		herdr = herdrFeatures({ hub: h, clock: systemClock, hostName: hostName(), lineIdOf: workspaceLineIdOf(h.state), log, session, accounts: accounts.term });
+		herdr = herdrFeatures({
+			hub: h, clock: systemClock, hostName: hostName(), log, session, accounts: accounts.term,
+			lineIdOf: cosLineIdOf(workspaceLineIdOf(h.state), fusedCos ? cosSess : null, cos.lineId),
+		});
 	}
 	return {
 		voice,

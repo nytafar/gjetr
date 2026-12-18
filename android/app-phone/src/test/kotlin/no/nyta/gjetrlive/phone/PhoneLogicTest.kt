@@ -9,8 +9,13 @@ import no.nyta.gjetrlive.core.LineInfo
 import no.nyta.gjetrlive.core.LineKind
 import no.nyta.gjetrlive.core.LineSort
 import no.nyta.gjetrlive.core.LineState
+import no.nyta.gjetrlive.core.Subs3
 import no.nyta.gjetrlive.core.Term
 import no.nyta.gjetrlive.core.TermAttention
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -105,10 +110,71 @@ class PhoneLogicTest {
     }
 
     @Test
-    fun `cos opens on Messages, the native view only from a host with session`() {
-        assertEquals(CosTab.MESSAGES, cosTab(sessionFeature = true, picked = null))
-        assertEquals(CosTab.SESSION, cosTab(sessionFeature = true, picked = CosTab.SESSION))
-        assertEquals(CosTab.MESSAGES, cosTab(sessionFeature = false, picked = CosTab.SESSION))
+    fun `fused CoS switches between native and terminal with separate Messages access`() {
+        assertEquals(CosViews(PaneView.SESSION, PaneView.TERMINAL, true), cosViews(native = true, terminal = true, picked = null))
+        assertEquals(CosViews(PaneView.TERMINAL, PaneView.SESSION, true), cosViews(native = true, terminal = true, picked = PaneView.TERMINAL))
+        assertEquals(CosViews(PaneView.MESSAGES, PaneView.SESSION, false), cosViews(native = true, terminal = true, picked = PaneView.MESSAGES))
+    }
+
+    @Test
+    fun `CoS retains Messages while a TUI or native view is unavailable`() {
+        assertEquals(CosViews(PaneView.SESSION, PaneView.MESSAGES, false), cosViews(native = true, terminal = false, picked = null))
+        assertEquals(CosViews(PaneView.MESSAGES, PaneView.SESSION, false), cosViews(native = true, terminal = false, picked = PaneView.TERMINAL))
+        assertEquals(CosViews(PaneView.MESSAGES, null, false), cosViews(native = false, terminal = false, picked = PaneView.SESSION))
+        assertEquals(CosViews(PaneView.TERMINAL, PaneView.MESSAGES, false), cosViews(native = false, terminal = true, picked = PaneView.TERMINAL))
+    }
+
+    @Test
+    fun `the host's CoS TUI sequence gives the pane its terminal by address, and the fallback without one`() {
+        // apps/host cosWorkspace.test.ts writes this; the pages' shell.test.ts reads it too.
+        val bridge = java.io.File(System.getProperty("gjetr.bridgeFixtures") ?: "../../fixtures/bridge")
+        val steps = kotlinx.serialization.json.Json.parseToJsonElement(java.io.File(bridge, "shell/app.sub.workspace.cos.json").readText())
+            .jsonArray.map { it.jsonObject.getValue("m").jsonObject }
+            .map { m -> Subs3.Message(m.getValue("t").jsonPrimitive.content, m["epoch"]?.jsonPrimitive?.content, m["rev"]?.jsonPrimitive?.long, null, m.getValue("body").toString()) }
+        val chief = line("cos", LineKind.COS, pinned = true)
+        val state = ClientState(lines = listOf(chief, line("hc:t7")))
+        var lines = emptyMap<String, String>()
+        val seen = steps.map { m ->
+            lines = workspaceLines(lines, m)
+            val addr = cosTerminalAddr(chief.id, state, lines)
+            Triple(addr, cosViews(native = true, terminal = addr != null, picked = PaneView.TERMINAL).shown, addr?.let { Center.Terminal(it, null).cosLine(state, lines) })
+        }
+        assertEquals(
+            listOf(
+                Triple(null, PaneView.MESSAGES, null),
+                Triple("tui", PaneView.TERMINAL, Center.Cos(chief.id)),
+                Triple("tui2", PaneView.TERMINAL, Center.Cos(chief.id)),
+                Triple(null, PaneView.MESSAGES, null),
+            ),
+            seen,
+        )
+        // A session line is never a CoS terminal, even with a workspace entry on it.
+        assertNull(cosTerminalAddr("hc:t7", state, lines))
+    }
+
+    @Test
+    fun `CoS home line notification and workspace TUI keep the same call target through a replacement`() {
+        val chief = line("chief", LineKind.COS, pinned = true)
+        val state = ClientState(lines = listOf(chief, line("hc:other")))
+        val home = Center.Cos(assistTarget(state.lines)!!.id)
+        assertEquals(home, Center.ofLine(chief.id, state))
+        val snapshot = Subs3.Message("sub.snap", "workspace", 1, null,
+            """{"terms":[{"addr":"srv","lineId":"hc:srv"},{"addr":"tui","lineId":"chief"},{"addr":"other","lineId":"hc:other"}]}""")
+        val first = workspaceLines(emptyMap(), snapshot)
+        assertEquals(home, Center.Terminal("tui", null).cosLine(state, first))
+        assertNull(Center.Terminal("srv", null).cosLine(state, first))
+        assertNull(Center.Terminal("other", null).cosLine(state, first))
+        val replaced = workspaceLines(first, Subs3.Message("sub.patch", "workspace", 2, null,
+            """{"removed":["srv","tui"],"terms":[{"addr":"new-tui","lineId":"chief"}]}"""))
+        assertEquals("new-tui", replaced.entries.single { it.value == chief.id }.key)
+        assertNull(Center.Terminal("tui", null).cosLine(state, replaced))
+        // A notification may still contain the previous address, but names the stable line.
+        assertEquals(home, Center.Terminal("tui", chief.id).cosLine(state, replaced))
+        assertEquals(chief, focusedLine(home, state))
+        val ended = workspaceLines(replaced, Subs3.Message("sub.patch", "workspace", 3, null,
+            """{"terms":[{"addr":"new-tui"}]}"""))
+        assertEquals(mapOf("other" to "hc:other"), ended)
+        assertEquals(emptyMap<String, String>(), workspaceLines(replaced, Subs3.Message("sub.end", null, null, "unsupported", "")))
     }
 
     @Test

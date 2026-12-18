@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseShellMessage, ShellClient, ShellRequestError, type PanelMessage, type PrefsMessage, type ShellPageMessage, type ShellRequest, type WorldMessage } from './bridge.ts';
 import { applyHostSheet, applySet, prefValue, setMessage } from './live.ts';
-import { fromWorld, groupsOf, orderRows, PRESETS, presetFor, type ListEntry } from './model.ts';
+import { agentRows, fromWorld, groupsOf, orderRows, PRESETS, presetFor, type ListEntry } from './model.ts';
 import { USAGE_PREFS } from '../gallery/usagePrefs.js';
 import { WorkspaceCopy, worldWith, type Term } from './workspace.ts';
 import type { SubMessage } from './bridge.ts';
@@ -282,6 +282,57 @@ describe('the page’s own workspace (protocol 3)', () => {
 		expect(ws.apply({ t: 'sub.patch', epoch: 'other', rev: head.rev! + 1 }, {})).toBe('resync');
 		expect(ws.apply({ t: 'sub.end', code: 'host' }, null)).toBe('ok');
 		expect(ws.view).toBeNull();
+	});
+});
+
+describe('the fused Chief of Staff’s TUI (the host’s sequence, apps/host cosWorkspace.test.ts)', () => {
+	const steps = () => (fixture('app.sub.workspace.cos') as unknown[]).map((m) => parseShellMessage(m) as SubMessage);
+	const base = (cos: Partial<WorldMessage['cos'][number]> = {}): WorldMessage => {
+		const b = parseShellMessage(fixture('app.world.base')) as WorldMessage;
+		return { ...b, cos: b.cos.map((c) => ({ ...c, state: 'idle', ...cos })) };
+	};
+	/** The agents panel after each message: its rows, the CoS spot, and what the workspace panel lists. */
+	const panels = (b: WorldMessage) => {
+		const ws = new WorkspaceCopy();
+		return steps().map((m) => {
+			expect(ws.apply(m.m, m.m.body)).toBe('ok');
+			const d = fromWorld(worldWith(b, ws.view));
+			const spot = d.cos[0];
+			return { rows: agentRows(d).map((x) => x.addr), spot: spot && [spot.key, spot.state, spot.msg], terminals: d.agents.map((x) => x.addr) };
+		});
+	};
+
+	it('shows the CoS once in the agents panel while its TUI keeps its address in the workspace', () => {
+		expect(panels(base())).toEqual([
+			// No TUI yet: nothing is on the CoS line, so nothing changes (the server is its own terminal).
+			{ rows: ['srv', 't7'], spot: ['line:cos', 'idle', undefined], terminals: ['srv', 't7'] },
+			// The TUI waits on an approval: the CoS row says so, and the TUI is no row of its own.
+			{ rows: ['t7'], spot: ['line:cos', 'blocked', 'Run npm test?'], terminals: ['t7', 'tui'] },
+			// A new address on the same line: still the one row.
+			{ rows: ['t7'], spot: ['line:cos', 'working', undefined], terminals: ['t7', 'tui2'] },
+			// The TUI is gone: the CoS row is the line's own again.
+			{ rows: ['t7', 'srv2'], spot: ['line:cos', 'idle', undefined], terminals: ['t7', 'srv2'] },
+		]);
+	});
+
+	it('still names the TUI as the parent of an agent the CoS started from it', () => {
+		const ws = new WorkspaceCopy();
+		for (const m of steps().slice(0, 2)) ws.apply(m.m, m.m.body);
+		const view = ws.view!;
+		const worker: Term = { ...view.terms.find((t) => t.addr === 't7')!, addr: 't8', parent: 'tui' };
+		const d = fromWorld(worldWith(base(), { ...view, terms: [...view.terms, worker] }));
+		const rows = agentRows(d);
+		expect(rows.map((x) => x.addr)).toEqual(['t7', 't8']);
+		expect(orderRows(rows, 'attention', d.agents).find((r) => r.entry.addr === 't8')).toMatchObject({ child: false, parentName: 'pernille' });
+	});
+
+	it('keeps the line’s own state when it is the more urgent', () => {
+		expect(panels(base({ state: 'blocked', msg: 'Answer the delegation' }))[2]!.spot).toEqual(['line:cos', 'blocked', 'Answer the delegation']);
+	});
+
+	it('leaves a terminal on a line the app does not list as a CoS as a row of its own', () => {
+		expect(panels({ ...base(), cos: [] })[1]!.rows).toEqual(['t7', 'tui']);
+		expect(panels(base({ lineId: 'other', key: 'line:other' }))[1]!.rows).toEqual(['t7', 'tui']);
 	});
 });
 

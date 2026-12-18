@@ -18,7 +18,7 @@ fun assistTarget(lines: List<LineInfo>): LineInfo? =
         ?: lines.firstOrNull { it.kind == LineKind.COS }
         ?: lines.firstOrNull(LineOrder::isPinned)
 
-/** What is in the middle (spec 04, ch. 2): CoS's messages, or a terminal (by address, by line, or both). */
+/** What is in the middle: a CoS line, or another session (by address, by line, or both). */
 sealed interface Center {
     data class Cos(val lineId: String) : Center
     data class Terminal(val addr: String?, val lineId: String?) : Center {
@@ -41,7 +41,7 @@ sealed interface Center {
             }
         }
 
-        /** Where a line leads (a notification, the assistant): CoS's log, else its terminal if the workspace knows it. */
+        /** Where a line leads: CoS stays on its line, while other sessions open by address when known. */
         fun ofLine(lineId: String, state: ClientState): Center {
             val line = state.lines.firstOrNull { it.id == lineId }
             if (line?.kind == LineKind.COS) return Cos(lineId)
@@ -63,6 +63,22 @@ fun focusedLine(center: Center?, state: ClientState): LineInfo? {
         null -> null
     } ?: return null
     return state.lines.firstOrNull { it.id == id }
+}
+
+/** A workspace row or terminal notification for CoS should follow its line after the address changes. */
+internal fun Center.Terminal.cosLine(state: ClientState, workspaceLines: Map<String, String>): Center.Cos? {
+    val line = focusedLine(this, state)
+        ?: state.lines.firstOrNull { it.id == workspaceLines[addr] }
+    return line?.takeIf { it.kind == LineKind.COS }?.let { Center.Cos(it.id) }
+}
+
+/**
+ * The Codex TUI on a CoS line, by its address now: the host puts the fused CoS's TUI on the CoS line in the
+ * workspace (apps/host cosSession.ts). Null while there is none, and the pane keeps Native View and Messages.
+ */
+internal fun cosTerminalAddr(lineId: String, state: ClientState, workspaceLines: Map<String, String>): String? {
+    val line = state.lines.firstOrNull { it.id == lineId }?.takeIf { it.kind == LineKind.COS } ?: return null
+    return workspaceLines.entries.firstOrNull { it.value == line.id }?.key
 }
 
 /** The terminal of an hc line (`hc:<terminal>`, apps/host real.ts); null for another kind of line. */
@@ -123,12 +139,29 @@ fun formatAt(iso: String, zone: ZoneId = ZoneId.systemDefault(), today: java.tim
 fun sessionDetail(line: LineInfo): String =
     listOfNotNull(line.where ?: line.subtitle, line.machine, line.agent).filter { it.isNotBlank() }.joinToString(" · ")
 
-/** The tabs of CoS's pane: what it said (line history) and its Codex session (The native view). */
-enum class CosTab { MESSAGES, SESSION }
+enum class PaneView { MESSAGES, SESSION, TERMINAL }
 
-/** The native view only from a host with `session`; otherwise what was picked, Messages at first. */
-fun cosTab(sessionFeature: Boolean, picked: CosTab?): CosTab =
-    if (!sessionFeature) CosTab.MESSAGES else picked ?: CosTab.MESSAGES
+/** Keep Messages available for the call transcript and unread results, even on a fused line. */
+internal data class CosViews(val shown: PaneView, val switchTo: PaneView?, val offerMessages: Boolean)
+
+internal fun cosViews(native: Boolean, terminal: Boolean, picked: PaneView?): CosViews {
+    val shown = when {
+        picked == PaneView.MESSAGES -> PaneView.MESSAGES
+        picked == PaneView.TERMINAL -> if (terminal) PaneView.TERMINAL else PaneView.MESSAGES
+        native -> PaneView.SESSION
+        else -> PaneView.MESSAGES
+    }
+    val switchTo = when (shown) {
+        PaneView.SESSION -> if (terminal) PaneView.TERMINAL else PaneView.MESSAGES
+        PaneView.TERMINAL, PaneView.MESSAGES -> when {
+            native -> PaneView.SESSION
+            shown == PaneView.TERMINAL -> PaneView.MESSAGES
+            terminal -> PaneView.TERMINAL
+            else -> null
+        }
+    }
+    return CosViews(shown, switchTo, offerMessages = shown != PaneView.MESSAGES && switchTo != PaneView.MESSAGES)
+}
 
 /** The two side panels: the workspace on the left, the agents on the right. */
 enum class DrawerSide { WORKSPACE, AGENTS }

@@ -35,6 +35,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,7 +60,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import no.nyta.gjetrlive.core.CallClient
 import no.nyta.gjetrlive.core.ClientState
-import no.nyta.gjetrlive.core.Feature
 import no.nyta.gjetrlive.core.HistoryItem
 import no.nyta.gjetrlive.core.HistoryKind
 import no.nyta.gjetrlive.core.LineInfo
@@ -191,18 +191,15 @@ fun SendField(client: CallClient, line: LineInfo, enabled: Boolean, onSent: () -
     }
 }
 
-/**
- * CoS in the middle, as the frame's one view icon in the top bar picks it ([shown]): what it said (line
- * history, Messages), or its own Codex thread in the native view (what it ran and answered), read-only as a
- * thread. Both write to CoS's queue (`line.send`), so a request becomes CoS's next turn there.
- */
+/** Native View and Messages send prompts to the CoS line. The terminal takes Codex TUI input. */
 @Composable
-fun CosPane(client: CallClient, state: ClientState, lineId: String, shown: CosTab) {
-    val line = lineOf(state, lineId, LineKind.COS)
-    if (cosTab(Feature.SESSION.wire in state.hostFeatures, shown) == CosTab.SESSION) {
-        WebSessionPane(client, state, lineId, onOpenTerminal = {}, sendPrompt = { client.sendText(lineId, it) })
-    } else {
-        CosMessages(client, state, line, lineId)
+fun CosPane(client: CallClient, state: ClientState, lineId: String, shown: PaneView, terminalAddr: String?, onOpenTerminal: () -> Unit) {
+    key(lineId) {
+        when (shown) {
+            PaneView.SESSION -> WebSessionPane(client, state, lineId, onOpenTerminal = onOpenTerminal, sendPrompt = { client.sendText(lineId, it) })
+            PaneView.TERMINAL -> key(terminalAddr) { TerminalPane(client, state, requireNotNull(terminalAddr), lineId) }
+            PaneView.MESSAGES -> CosMessages(client, state, lineOf(state, lineId, LineKind.COS), lineId)
+        }
     }
 }
 
