@@ -146,7 +146,7 @@ const cfg: BenchConfig = loadConfig(a.config!);
 const out = a.out!;
 mkdirSync(out, { recursive: true });
 const raw = join(out, 'raw.jsonl');
-const rec = (r: Record<string, unknown>) => appendFileSync(raw, JSON.stringify({ at: new Date().toISOString(), load: loadavg(), ...r }) + '\n');
+const rec = (r: Record<string, unknown>) => appendFileSync(raw, JSON.stringify({ at: new Date().toISOString(), loadavg: loadavg(), ...r }) + '\n');
 const phases = new Set(a.phases!.split(','));
 
 const size = (m: Mode) => {
@@ -192,19 +192,23 @@ function sampler(h: Started, everyMs = 500) {
 	return { stop: () => (clearInterval(i), tick(), samples) };
 }
 
-const window_ = (s: Array<{ t: number; cpuMs: number; pssKb: number; rssKb: number; privateKb: number; threads: number }>) => {
+const window_ = (s: Array<{ t: number; cpuMs: number; pssKb: number; rssKb: number; privateKb: number; anonKb: number; threads: number }>) => {
 	const first = s[0]!, last = s[s.length - 1]!;
 	return {
 		secs: (last.t - first.t) / 1000,
 		cpuPct: ((last.cpuMs - first.cpuMs) / (last.t - first.t)) * 100,
 		pssKb: stats(s.map((x) => x.pssKb)),
 		rssKb: stats(s.map((x) => x.rssKb)),
-		// USS: memory only this process holds (what stopping it frees); unlike PSS, not split with other processes mapping the same binary.
+		// USS (private): what only this process maps. Its clean file pages turn shared when another process maps the same binary.
 		ussKb: stats(s.map((x) => x.privateKb)),
+		// Anonymous: heaps and stacks, the same whatever else maps the binary. RSS: every page touched, shared or not.
+		anonKb: stats(s.map((x) => x.anonKb)),
 		threads: last.threads,
 		// Memory drift over the window, KB per minute (least squares on PSS).
 		pssSlopeKbPerMin: slope(s.map((x) => [x.t / 60_000, x.pssKb] as const)),
 		ussSlopeKbPerMin: slope(s.map((x) => [x.t / 60_000, x.privateKb] as const)),
+		rssSlopeKbPerMin: slope(s.map((x) => [x.t / 60_000, x.rssKb] as const)),
+		anonSlopeKbPerMin: slope(s.map((x) => [x.t / 60_000, x.anonKb] as const)),
 	};
 };
 
@@ -223,6 +227,17 @@ async function steadySample(m: Mode, round: number): Promise<void> {
 		const { link } = await waitReady(h, sb.endpoint);
 		link.close('idle');
 		await sleep(5000);
+		if (phases.has('steady')) await idleAndLatency(h, sb, m, round);
+		if (phases.has('load')) await loadSample(h, sb, m, round);
+		await stopHost(h);
+	} catch (e) {
+		await stopHost(h);
+		rec({ phase: 'steady', mode: m.name, round, error: String(e), stderr: h.stderr().slice(-1500) });
+	}
+}
+
+async function idleAndLatency(h: Started, sb: ReturnType<typeof sandbox>, m: Mode, round: number): Promise<void> {
+	{
 		const idle = sampler(h);
 		await sleep(20_000);
 		const idleWin = window_(idle.stop());
@@ -242,8 +257,11 @@ async function steadySample(m: Mode, round: number): Promise<void> {
 		for (let i = 0; i < 30; i++) lat.attach!.push(await attach(c, i % 2 ? 't1' : 't2'));
 		c.close('done');
 		rec({ phase: 'steady', mode: m.name, round, idle: idleWin, lat: Object.fromEntries(Object.entries(lat).map(([k, v]) => [k, v])) });
+	}
+}
 
-		if (phases.has('load')) {
+async function loadSample(h: Started, sb: ReturnType<typeof sandbox>, m: Mode, round: number): Promise<void> {
+		{
 			const procs = Number(a.procs), clients = Number(a.clients), secs = Number(a['load-secs']);
 			const s = sampler(h);
 			const eps = addDevices(sb, clients);
@@ -274,11 +292,6 @@ async function steadySample(m: Mode, round: number): Promise<void> {
 			const ops = Object.values(count).reduce((n, v) => n + v, 0);
 			rec({ phase: 'load', mode: m.name, round, clients, secs, ops, opsPerSec: ops / secs, errors, count, max, load: loadWin, after: afterWin, lat: lat2 });
 		}
-		await stopHost(h);
-	} catch (e) {
-		await stopHost(h);
-		rec({ phase: 'steady', mode: m.name, round, error: String(e), stderr: h.stderr().slice(-1500) });
-	}
 }
 
 function loadProc(endpoints: string[], secs: number): Promise<{ lat: Record<string, number[]>; count: Record<string, number>; max: Record<string, number>; errors: number }> {
@@ -312,7 +325,7 @@ if (phases.has('startup')) {
 		process.stderr.write(`startup round ${r + 1}/${n}\n`);
 	}
 }
-if (phases.has('steady')) {
+if (phases.has('steady') || phases.has('load')) {
 	for (let r = 0; r < Number(a.rounds); r++) {
 		for (const m of rotate(modes, r)) {
 			process.stderr.write(`steady ${m.name} round ${r + 1}\n`);
