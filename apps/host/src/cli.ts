@@ -6,8 +6,8 @@ import type { DeviceKind } from '@gjetr-live/protocol';
 import { formatEndpoint } from '@gjetr-live/transport';
 import { loadConfig } from './config.ts';
 import { DeviceRegistry } from './devices.ts';
-import { resolveHosts, serve, VERSION } from './serve.ts';
-import { stateDir } from './platform.ts';
+import { resolveHosts, stateDir } from './platform.ts';
+import { VERSION } from './version.ts';
 
 const HELP = `gjetr-live ${VERSION}
 
@@ -39,7 +39,9 @@ export async function main(argv: string[]): Promise<number> {
 	switch (cmd) {
 		case 'serve': {
 			const { values } = parseArgs({ args: rest, options: { fake: { type: 'boolean' }, port: { type: 'string' }, host: { type: 'string', multiple: true } } });
-			const { realComposition } = await import('./real.ts').catch(() => ({ realComposition: undefined }));
+			// The host's modules load only here, and real.ts only for a real host: the other commands start quicker.
+			const { serve } = await import('./serve.ts');
+			const { realComposition } = values.fake ? { realComposition: undefined } : await import('./real.ts').catch(() => ({ realComposition: undefined }));
 			const host = await serve({
 				fake: values.fake ?? false,
 				...(values.port ? { port: Number(values.port) } : {}),

@@ -10,7 +10,7 @@ import { loadConfig } from './config.ts';
 import { configDir, runtimeDir } from './platform.ts';
 
 const TESTED_CODEX = '0.174';
-import { VERSION } from './serve.ts';
+import { VERSION } from './version.ts';
 
 function localEndpoint(): string {
 	const f = join(runtimeDir(), 'local.endpoint');

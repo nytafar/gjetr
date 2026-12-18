@@ -52,3 +52,15 @@ export function hostName(): string {
 		return 'host';
 	}
 }
+
+/** The listen hosts, with `tailscale` resolved to this machine's tailnet address (left out when it has none). */
+export function resolveHosts(hosts: string[]): string[] {
+	const out: string[] = [];
+	for (const h of hosts) {
+		if (h === 'tailscale') {
+			const ip = tailscaleIp();
+			if (ip) out.push(ip);
+		} else out.push(h);
+	}
+	return [...new Set(out)];
+}

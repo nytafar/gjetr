@@ -9,13 +9,14 @@ import { wsHostTransport, type HostTransport } from '@gjetr-live/transport/ws-ho
 import { systemClock } from './clock.ts';
 import { loadConfig, loadPrompt, type HostConfig } from './config.ts';
 import { DeviceRegistry } from './devices.ts';
-import { fakeComposition } from './fake.ts';
 import { fileLineStore } from './fileLineStore.ts';
 import { authorizeLocal, createLocalToken } from './localToken.ts';
-import { hostName, runtimeDir, stateDir, tailscaleIp } from './platform.ts';
+import { hostName, resolveHosts, runtimeDir, stateDir } from './platform.ts';
 import { serveLink3 } from './v3/link3.ts';
 
-export const VERSION = '0.1.0';
+import { VERSION } from './version.ts';
+export { VERSION };
+export { resolveHosts };
 
 export interface ServeOptions {
 	fake?: boolean;
@@ -46,17 +47,6 @@ export interface RunningHost {
 	stop(): Promise<void>;
 }
 
-export function resolveHosts(hosts: string[]): string[] {
-	const out: string[] = [];
-	for (const h of hosts) {
-		if (h === 'tailscale') {
-			const ip = tailscaleIp();
-			if (ip) out.push(ip);
-		} else out.push(h);
-	}
-	return [...new Set(out)];
-}
-
 export async function serve(opts: ServeOptions = {}): Promise<RunningHost> {
 	const cfg = opts.config ?? loadConfig();
 	const log = opts.log ?? ((level, msg) => console.error(`[${level}] ${msg}`));
@@ -66,6 +56,8 @@ export async function serve(opts: ServeOptions = {}): Promise<RunningHost> {
 
 	let composition: Composed;
 	if (opts.fake) {
+		// Loaded only for a fake host, so a real one does not carry the fixtures' composition.
+		const { fakeComposition } = await import('./fake.ts');
 		const f = fakeComposition(systemClock, { hostName: hostName() });
 		composition = { ...f, close: async () => f.close() };
 	} else {
