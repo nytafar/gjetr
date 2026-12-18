@@ -1,8 +1,8 @@
-# Gjetr Live
+# Gjetr
 
 Your coding agents in your pocket, and a Chief of Staff you can call.
 
-Gjetr Live is a [herdr](https://github.com/herdrdev/herdr-core) client for Android and Wear OS, and for iPad,
+Gjetr is a [herdr](https://github.com/herdrdev/herdr-core) client for Android and Wear OS, and for iPad,
 iPhone and Mac. Every
 Claude Code and Codex agent on every machine is in one list. Open one as its live terminal
 or as a native view that renders the session as Markdown. Answer its questions and permissions from a
@@ -109,7 +109,7 @@ Live's native view *is* that plugin's code (see below), so an agent's session lo
 - **Or one agent that does both.** A Codex session can take the call itself: GPT-Live runs on the
   session's own thread, the session does the work, and its final answers are spoken (working notes
   are shown, not spoken). This is how managed Codex sessions on the host's machine answer a call, and
-  how the Chief of Staff runs once you give it a harness folder: `gjetr-live cos init <folder>` writes
+  how the Chief of Staff runs once you give it a harness folder: `gjetr cos init <folder>` writes
   its instructions (`AGENTS.md`), voice (`voice.md`), Codex settings and an `hc` skill there, trusts
   the folder in Codex and starts it in herdr. The folder is yours to edit. Claude Code, plain Codex
   and agents on other machines keep the two-agent call.
@@ -121,7 +121,7 @@ Live's native view *is* that plugin's code (see below), so an agent's session lo
 - **The app owns no harness.** Agents run in herdr with your own CLIs, flags, hooks and config, and keep
   running when the phone is off. Gjetr is a window and a voice, not another agent runtime.
 - **Approvals go through the host, never through keystrokes.** The CoS answers a waiting agent with
-  `gjetr-live answer`, which refuses if the agent has moved on to another request. Approve means the
+  `gjetr answer`, which refuses if the agent has moved on to another request. Approve means the
   lasting choice (Codex's *Allow always*) unless you say "just this once". The setting *Require tap for
   approval* takes the CoS out of it entirely.
 - **One native view, shared with Obsidian.** The phone's native view is the Obsidian plugin's own
@@ -137,7 +137,7 @@ Live's native view *is* that plugin's code (see below), so an agent's session lo
 - **English app, your language on the call.** The app is English. The voice and the CoS speak
   `voice.language` from the config (a language code, English by default); where voice settings live may
   still change. Every prompt is a file in [`prompts/`](prompts/) written for any user (`{{user}}`,
-  `{{language}}`). A file `<name>.extra.md` in `~/.config/gjetr-live/prompts/` adds your own rules to a
+  `{{language}}`). A file `<name>.extra.md` in `~/.config/gjetr-host/prompts/` adds your own rules to a
   prompt, and a file of the same name replaces it.
 
 ## Agents
@@ -167,28 +167,33 @@ More agents are coming. herdr already runs them; each needs a transcript parser 
 **The host,** as one executable (no Node, no checkout):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/nytafar/gjetr-live/main/scripts/install-linux.sh | sh -s -- --release 0.4.0
-systemctl --user enable --now gjetr-live
-gjetr-live pair --name "Pixel" --kind phone   # an endpoint and a QR code for the phone
+curl -fsSL https://raw.githubusercontent.com/nytafar/gjetr/main/scripts/install-linux.sh | sh -s -- --release 0.4.1
+systemctl --user enable --now gjetr
+gjetr pair --name "Pixel" --kind phone   # an endpoint and a QR code for the phone
 ```
 
-- The installer downloads `gjetr-host-0.4.0-linux-x64` from the release and checks it against the release's
+- The installer downloads `gjetr-host-0.4.1-linux-x64` from the release and checks it against the release's
   `SHA256SUMS`.
-- It installs the file as `~/.local/bin/gjetr-live` and writes a systemd user unit.
+- It installs the file as `~/.local/bin/gjetr` (with `gjetr-live`, the name before 0.4.1, as a link to it) and writes a systemd user unit.
 - To upgrade, run it again with the new version, then `systemctl --user daemon-reload && systemctl --user restart
-  gjetr-live`.
+  gjetr`.
 - `--exe <file>` installs a file you already have.
+- **From 0.4.0 or older** (when it was called gjetr-live): the unit is now `gjetr.service`. Run
+  `systemctl --user disable --now gjetr-live && systemctl --user enable --now gjetr`. On its first start the host
+  moves `~/.config/gjetr-live` and `~/.local/state/gjetr-live` to `gjetr-host` and leaves a link at each old
+  path; it refuses to start, and says why, if both names exist. The Android app's id is now `no.kaupang.gjetr`:
+  uninstall the old app, install the new one on phone and watch, and pair again.
 
 **The host from a checkout** (Node 24 or newer):
 
 ```sh
-git clone --recurse-submodules https://github.com/nytafar/gjetr-live && cd gjetr-live
+git clone --recurse-submodules https://github.com/nytafar/gjetr && cd gjetr
 npm ci
-./scripts/install-linux.sh                  # ~/.local/bin/gjetr-live as a shim to the checkout, and the unit
-systemctl --user enable --now gjetr-live
+./scripts/install-linux.sh                  # ~/.local/bin/gjetr as a shim to the checkout, and the unit
+systemctl --user enable --now gjetr
 ```
 
-**Phone and watch:** install the APKs from [Releases](https://github.com/nytafar/gjetr-live/releases), or point
+**Phone and watch:** install the APKs from [Releases](https://github.com/nytafar/gjetr/releases), or point
 [Obtainium](https://github.com/ImranR98/Obtainium) at this repo. Then paste the endpoint into Settings → Host. The
 watch gets its own pairing (`--kind watch`), sent from the phone.
 
@@ -196,12 +201,12 @@ watch gets its own pairing (`--kind watch`), sent from the phone.
 [`ios/README.md`](ios/README.md) describes.
 - `ios/scripts/install-ipad.sh` puts it on your own iPad or iPhone with a free Apple account.
 - `ios/scripts/mac.sh` builds the Mac app.
-- Pair it as a phone (`gjetr-live pair --name ipad --kind phone`) and paste the endpoint into its pairing screen.
+- Pair it as a phone (`gjetr pair --name ipad --kind phone`) and paste the endpoint into its pairing screen.
 
 **The host on macOS** (Apple silicon) is not released yet, because the executable is not signed with a Developer
 ID. To run it now, either:
-- build it with Bun 1.4.5 (`scripts/build-bun-exe.sh --version 0.4.0 --target darwin-arm64`), then install
-  `build/release/gjetr-host-0.4.0-darwin-arm64` with `./scripts/install-macos.sh --exe <file>`; or
+- build it with Bun 1.4.5 (`scripts/build-bun-exe.sh --version 0.4.1 --target darwin-arm64`), then install
+  `build/release/gjetr-host-0.4.1-darwin-arm64` with `./scripts/install-macos.sh --exe <file>`; or
 - run it from a checkout with `./scripts/install-macos.sh`.
 
 Both write a LaunchAgent.
@@ -209,19 +214,19 @@ Both write a LaunchAgent.
 ## Use
 
 ```sh
-gjetr-live ask "how many terminals are running?" # text to the CoS, answer printed
-gjetr-live pending [t7]                          # what agents wait on
-gjetr-live answer t7 <requestId> approve         # --once for just this time; deny to refuse
-gjetr-live status
-gjetr-live cos init ~/cos/chief --name Robin      # the Chief of Staff as a Codex session in that folder
+gjetr ask "how many terminals are running?" # text to the CoS, answer printed
+gjetr pending [t7]                          # what agents wait on
+gjetr answer t7 <requestId> approve         # --once for just this time; deny to refuse
+gjetr status
+gjetr cos init ~/cos/chief --name Robin      # the Chief of Staff as a Codex session in that folder
 ```
 
-Config is `~/.config/gjetr-live/config.json` (`listen`, `codex`, `cos`, `policy`, `user`, `voice`):
+Config is `~/.config/gjetr-host/config.json` (`listen`, `codex`, `cos`, `policy`, `user`, `voice`):
 `"user": {"name": "Kari"}` lets the prompts use your name instead of "the user", and
 `"voice": {"language": "nb"}` sets the call's language (provisional, see above). The CoS runs on
 `gpt-6.2-sol` at `medium` effort; `cos.model`, `cos.effort` and `cos.serviceTier: "priority"` (Codex's
 Fast mode) change that (`cos init` copies them into the folder's `.codex/config.toml`).
-`"live": {"cos": "mediated", "sessions": "mediated"}` (or `GJETR_LIVE_PROVIDER=mediated`) is a
+`"live": {"cos": "mediated", "sessions": "mediated"}` (or `GJETR_PROVIDER=mediated`) is a
 developer switch back to the two-agent call.
 
 ## Inside
@@ -231,10 +236,10 @@ every implementation is tested against.
 
 | Path | What |
 |---|---|
-| `apps/host` | `gjetr-live`: the CLI, the host, the herdr front, and `serve --fake` with a made-up workspace; built into one executable with Bun (`scripts/build-bun-exe.sh`) |
+| `apps/host` | `gjetr`: the CLI, the host, the herdr front, and `serve --fake` with a made-up workspace; built into one executable with Bun (`scripts/build-bun-exe.sh`) |
 | `packages/engine` | `LiveEngine`: calls, lines, handoffs, parking and the speech queue, behind ports for the voice, the targets and the log |
 | `packages/codex` | the `codex app-server` client, the mediated GPT-Live voice and the fused provider (GPT-Live on a Codex session's own thread) |
-| `harness/cos` | the template `gjetr-live cos init` writes into a Chief of Staff's harness folder |
+| `harness/cos` | the template `gjetr cos init` writes into a Chief of Staff's harness folder |
 | `packages/conversation` | Claude Code and Codex transcripts parsed into one session model, sent as patches |
 | `packages/protocol` | the wire protocol: protocol 3's framing and messages (`src/v3`) on v1's vocabulary (zod schema, JSON Schema in `schema/`) |
 | `packages/hc`, `herdr`, `targets-hc` | herdr-core: workspace, terminal streams, agents as call targets |
@@ -248,7 +253,7 @@ every implementation is tested against.
 
 ```sh
 npm run check        # typecheck and unit and contract tests (no quota)
-npm run test:cross   # the Kotlin client against `gjetr-live serve --fake`
+npm run test:cross   # the Kotlin client against `gjetr serve --fake`
 npm run test:live    # one real Codex usage probe (spends one read of the ChatGPT budget)
 cd android && ./gradlew :core:test :app-phone:testDebugUnitTest
 scripts/build-bun-exe.sh --version 0.4.0   # the host as one executable per target, with Bun 1.4.5
@@ -266,7 +271,7 @@ Design notes, plans and findings live outside the repo, in the maintainer's vaul
 
 ## Licence
 
-Gjetr Live is free software under the [GNU Affero General Public License, version 3](LICENSE). You may
+Gjetr is free software under the [GNU Affero General Public License, version 3](LICENSE). You may
 use, change and share it; if you share a changed version, or run one as a service for others, you share
 your changes under the same licence. The Obsidian plugin it builds on is in `vendor/obsidian-herdr`
 under its own licence.
