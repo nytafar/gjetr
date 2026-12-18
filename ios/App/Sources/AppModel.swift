@@ -131,7 +131,29 @@ final class AppModel: ObservableObject {
         ageTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in Task { @MainActor in self?.pushWorld() } }
         centerChanged(center)
         alerts.start()
+        #if DEBUG
+        debugStart()
+        #endif
     }
+
+    #if DEBUG
+    /**
+     * Unattended runs: `-GjetrStart claude:<cwd>:<name>` starts an agent of the run's own through the same
+     * `term.start` the New agent page sends, and opens it once the host answers.
+     */
+    private func debugStart() {
+        guard let spec = UserDefaults.standard.string(forKey: "GjetrStart") else { return }
+        let parts = spec.split(separator: ":", maxSplits: 2).map(String.init)
+        guard parts.count == 3 else { return }
+        Task { @MainActor in
+            while client.link != .up { try? await Task.sleep(for: .milliseconds(300)) }
+            let body = JSON.text(["t": "term.start", "agent": parts[0], "cwd": parts[1], "name": parts[2]])
+            let rep = await client.subs.request(body, timeout: 35)
+            Self.log.info("debug start: \(rep.code ?? "ok", privacy: .public) \(rep.body, privacy: .public)")
+            if let addr = (JSON.parse(rep.body) as? [String: Any])?["addr"] as? String { center = .terminal(addr: addr) }
+        }
+    }
+    #endif
 
     var background: UIColor { systemDark ? UIColor(red: 0x18 / 255, green: 0x19 / 255, blue: 0x1c / 255, alpha: 1) : UIColor(red: 0xf8 / 255, green: 0xf7 / 255, blue: 0xf3 / 255, alpha: 1) }
     var dark: Bool { prefs.resolved(systemDark: systemDark) == "natt" }

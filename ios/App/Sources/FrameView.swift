@@ -81,8 +81,14 @@ struct SettingsSheet: View {
 
 struct MiddleView: View {
     @EnvironmentObject var model: AppModel
+    @ObservedObject private var client: HostClient = AppModelRef.client
     let layout: FrameLayout
     let width: CGFloat
+
+    init(layout: FrameLayout, width: CGFloat) {
+        self.layout = layout
+        self.width = width
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -102,11 +108,11 @@ struct MiddleView: View {
                 PageView(host: model.sessionPage(addr).host).id("session:" + addr)
             }
         case .line(let id)?:
-            Placeholder(title: model.client.lines.first { $0["id"] as? String == id }?["title"] as? String ?? id,
+            Placeholder(title: client.lines.first { $0["id"] as? String == id }?["title"] as? String ?? id,
                         text: "This line has no terminal here. Calls to the Chief of Staff are not in this version of the app.")
         case nil:
-            Placeholder(title: model.client.link == .up ? "Pick an agent" : "Connecting…",
-                        text: model.client.problem ?? (model.client.link == .up ? "Open one from the agents panel." : "Waiting for the host at \(model.endpoint.flatMap { Endpoint.parseOrNil($0)?.address } ?? "?")."))
+            Placeholder(title: client.link == .up ? "Pick an agent" : "Connecting…",
+                        text: client.problem ?? (client.link == .up ? "Open one from the agents panel." : "Waiting for the host at \(model.endpoint.flatMap { Endpoint.parseOrNil($0)?.address } ?? "?")."))
         }
     }
 }
