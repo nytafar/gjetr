@@ -488,6 +488,17 @@ sealed interface ClientMessage {
         }
     }
 
+    /** An image of the session's transcript (ADR-0018): the record that holds it and its place among the record's images. */
+    @Serializable @SerialName("session.readImage")
+    data class SessionReadImage(val reqId: String, val sessionKey: String, val record: String, val index: Int) : ClientMessage {
+        init {
+            requireId("reqId", reqId)
+            requireId("sessionKey", sessionKey)
+            require(record.length in 1..200) { "record must be 1..200 characters" }
+            require(index >= 0) { "index must be 0 or more" }
+        }
+    }
+
     /** Godkjenn/Avslå from the notification (spec 05, 4.8). */
     @Serializable @SerialName("term.decide")
     data class TermDecide(val reqId: String, val addr: String, val requestId: String, val decision: Decision) : ClientMessage {
@@ -804,6 +815,15 @@ sealed interface HostMessage {
         init {
             requireId("reqId", reqId)
             require(name.length in 1..4096)
+        }
+    }
+
+    /** The answer to `session.readImage`: the image's media type and its bytes in base64. */
+    @Serializable @SerialName("session.image")
+    data class SessionImage(val reqId: String, val mediaType: String, val data: String) : HostMessage {
+        init {
+            requireId("reqId", reqId)
+            require(mediaType.length in 1..100) { "mediaType must be 1..100 characters" }
         }
     }
 

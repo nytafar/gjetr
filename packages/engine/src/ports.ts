@@ -143,7 +143,7 @@ export type FeatureMessage = Extract<ClientMessage, { t: (typeof FEATURE_MESSAGE
 export const FEATURE_MESSAGE_TYPES = [
 	'workspace.sync', 'term.looking', 'term.mark', 'term.attach', 'term.detach',
 	'session.open', 'session.close', 'session.earlier', 'session.prompt', 'session.queue', 'session.answer', 'session.interrupt', 'session.setting',
-	'session.complete', 'session.item', 'session.readMarkdown', 'term.decide', 'term.pending', 'term.answer', 'host.setting', 'term.start', 'term.stop', 'ui.focus', 'claude.hook',
+	'session.complete', 'session.item', 'session.readMarkdown', 'session.readImage', 'term.decide', 'term.pending', 'term.answer', 'host.setting', 'term.start', 'term.stop', 'ui.focus', 'claude.hook',
 ] as const;
 export const FEATURE_MESSAGES: ReadonlySet<string> = new Set(FEATURE_MESSAGE_TYPES);
 

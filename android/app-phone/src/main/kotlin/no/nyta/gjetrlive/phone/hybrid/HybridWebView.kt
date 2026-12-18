@@ -20,7 +20,13 @@ import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewClientCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import java.io.ByteArrayInputStream
 import kotlin.math.roundToInt
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import no.nyta.gjetrlive.core.CallClient
+import no.nyta.gjetrlive.core.HostImages
+import no.nyta.gjetrlive.core.ImageRef
 
 private const val TAG = "HybridWebView"
 
@@ -48,12 +54,39 @@ internal class FirstFrames {
     }
 }
 
+/** How long a page's image request waits for the host, a little over [CallClient.IMAGE_TIMEOUT_MS]. */
+private const val IMAGE_WAIT_MS = CallClient.IMAGE_TIMEOUT_MS + 1_000
+
+/**
+ * The answer to a page's `/gjetr-image/…` request (ADR-0018): the image from [images], or a 404 with no body
+ * when there is none to give (no host, a malformed path, an error, a timeout). Runs on the WebView's own
+ * background thread, so it may block.
+ */
+private fun imageResponse(images: HostImages?, ref: ImageRef?): WebResourceResponse {
+    val image = if (images == null || ref == null) null else try {
+        runBlocking { withTimeoutOrNull(IMAGE_WAIT_MS) { images.get(ref) } }
+    } catch (e: Exception) {
+        Log.w(TAG, "image ${ref.record}#${ref.index}: ${e.message}")
+        null
+    }
+    return if (image == null) {
+        WebResourceResponse("text/plain", null, 404, "Not Found", mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(ByteArray(0)))
+    } else {
+        WebResourceResponse(
+            image.mediaType, null, 200, "OK",
+            mapOf("Cache-Control" to "max-age=86400, immutable", "X-Content-Type-Options" to "nosniff"),
+            ByteArrayInputStream(image.bytes),
+        )
+    }
+}
+
 /**
  * A WebView on one of the bundled pages. Requests to the app's own origin are answered from the APK's
  * assets; a link anywhere else opens in a Custom Tab. [offscreen]: the view starts outside the screen
  * (the drawer) and rasters anyway, so it is drawn when it slides in.
  *
  * [before] runs on the new view before the page loads (the session pane adds its bridge there).
+ * [images]: where the page's `/gjetr-image/` URLs are answered from (the session pane's); null answers them 404.
  */
 @SuppressLint("SetJavaScriptEnabled")
 internal fun hybridWebView(
@@ -66,6 +99,7 @@ internal fun hybridWebView(
     localResourcesOnly: Boolean = false,
     /** A sheet the page gets before it paints (the host's theme); null for none. */
     sheet: String? = null,
+    images: HostImages? = null,
     before: WebView.() -> Unit = {},
 ): WebView {
     val early = sheet != null && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
@@ -95,6 +129,10 @@ internal fun hybridWebView(
             private var reported = false
 
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val url = request.url
+                if (url.host == HybridPages.HOST && url.encodedPath?.startsWith(ImageRef.PREFIX) == true) {
+                    return imageResponse(images, if (request.method == "GET") ImageRef.parse(url.encodedPath) else null)
+                }
                 val asset = assets.shouldInterceptRequest(request.url)
                 return asset ?: if (localResourcesOnly) WebResourceResponse("text/plain", "UTF-8", 403, "Forbidden", emptyMap(), null) else null
             }
