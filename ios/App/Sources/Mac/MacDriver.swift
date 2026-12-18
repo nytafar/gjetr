@@ -6,6 +6,7 @@
 import CoreGraphics
 import GjetrCore
 import UIKit
+import UserNotifications
 
 @MainActor
 final class MacDriver {
@@ -33,6 +34,7 @@ final class MacDriver {
     }
 
     private func run() async {
+        if let e = ProcessInfo.processInfo.environment["GJETR_PAIR"], !e.isEmpty { note("pair: \(model.pair(e) ?? "ok, kept in the Keychain")") }
         while model.client.link != .up { try? await Task.sleep(for: .milliseconds(200)) }
         // The clipboard is the user's: back as it was at the end.
         let clipboard = UIPasteboard.general.items
@@ -45,6 +47,7 @@ final class MacDriver {
             case "wait": try? await Task.sleep(for: .milliseconds(JSON.int(s["ms"]) ?? 500))
             case "until": await until(s)
             case "views": views()
+            case "notifications": await notifications(s)
             // ⌘. cannot be played: AppKit reads that event again, and one made here has not what it reads. Its action can.
             case "perform": if mayPost(), let a = KeyAction(rawValue: s["action"] as? String ?? "") { model.perform(a) }
             case "key": await key(s["key"] as? String ?? "", repeats: JSON.int(s["repeats"]) ?? 0, hold: JSON.int(s["hold"]) ?? 0)
@@ -118,6 +121,21 @@ final class MacDriver {
             try? await Task.sleep(for: .milliseconds(100))
         }
         note("NEVER: \(s["js"] ?? s["theme"] ?? s["decidable"] ?? s["focus"] ?? s["settings"] ?? "") (focus \(await focus()), presented \(String(describing: windows.first?.rootViewController?.presentedViewController)))")
+    }
+
+    /** Waits until the user has answered for [allowed], or until a notification with [text] has come. */
+    private func notifications(_ s: [String: Any]) async {
+        let center = UNUserNotificationCenter.current()
+        let end = Date().addingTimeInterval(Double(JSON.int(s["ms"]) ?? 60000) / 1000)
+        var seen: [String] = []
+        repeat {
+            let status = await center.notificationSettings().authorizationStatus
+            seen = await center.deliveredNotifications().map { "\($0.request.content.title) / \($0.request.content.body)" }
+            if s["allowed"] as? Bool == true, status != .notDetermined { return note("notifications allowed: \(status == .authorized)") }
+            if let t = s["text"] as? String, seen.contains(where: { $0.contains(t) }) { return note("notification came: \(seen.filter { $0.contains(t) })") }
+            try? await Task.sleep(for: .milliseconds(250))
+        } while Date() < end
+        note("NEVER: \(s["text"] ?? "an answer") (\(seen.count) others)")
     }
 
     /** The windows, AppKit's and UIKit's, and what is presented. */

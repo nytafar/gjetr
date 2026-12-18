@@ -10,9 +10,19 @@ cd "${0:A:h}/.."
 DIR=${1:A}
 WAIT=${WAIT:-120}
 rm -f "$DIR/log.txt"
-GJETR_ENDPOINT=$(security find-generic-password -s gjetr-mac-trial -w) GJETR_CONFIG_DIR="$DIR/config" \
-  build/dd/Build/Products/Debug-maccatalyst/Gjetr.app/Contents/MacOS/Gjetr \
-  -GjetrScript "$DIR/steps.json" -GjetrOnly "${ONLY:-}" -GjetrNoNotificationPrompt YES "${@:2}" >"$DIR/app.log" 2>&1 &
+BIN=build/dd/Build/Products/Debug-maccatalyst/Gjetr.app/Contents/MacOS/Gjetr
+ENV=(GJETR_CONFIG_DIR="$DIR/config")
+FLAGS=(-GjetrNoNotificationPrompt YES)
+# SIGNED=1: the app scripts/mac.sh built, with its own Keychain, its real settings and notifications; PAIR=1 pairs it first.
+if [[ -n "${SIGNED:-}" ]]; then
+  BIN=build/mac/Build/Products/Debug-maccatalyst/Gjetr.app/Contents/MacOS/Gjetr
+  ENV=(); FLAGS=()
+  [[ -z "${PAIR:-}" ]] || ENV=(GJETR_PAIR="$(security find-generic-password -s gjetr-mac-trial -w)")
+else
+  ENV+=(GJETR_ENDPOINT="$(security find-generic-password -s gjetr-mac-trial -w)")
+fi
+[[ ${#ENV} == 0 ]] || export "${ENV[@]}"
+"$BIN" -GjetrScript "$DIR/steps.json" -GjetrOnly "${ONLY:-}" "${FLAGS[@]}" "${@:2}" >"$DIR/app.log" 2>&1 &
 APP=$!
 trap 'kill $APP 2>/dev/null || true' EXIT
 for _ in $(seq $((WAIT * 2))); do
