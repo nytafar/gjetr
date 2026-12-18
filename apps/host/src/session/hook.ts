@@ -5,11 +5,12 @@
 // edited only when it reads cleanly; anything else is refused with the reason, never repaired.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { assetPath } from '../assets.ts';
 
 export const HOOK_FILE = 'obsidian-herdr-session.sh';
 export const HOOK_VERSION = 1;
 export const HOOK_MATCHER = '^(startup|resume|clear|compact|fork)$';
-export const HOOK_SCRIPT = readFileSync(join(import.meta.dirname, 'claude-session-hook.sh'), 'utf8');
+export const HOOK_SCRIPT = readFileSync(assetPath('apps/host/src/session/claude-session-hook.sh'), 'utf8');
 
 type Request = <T = unknown>(method: string, params?: Record<string, unknown>, opts?: { timeoutMs?: number }) => Promise<T>;
 export type HookState = { machine: string; state: 'installed' | 'outdated' | 'missing' | 'refused' | 'unavailable'; settingsPath?: string; scriptPath?: string; why?: string };

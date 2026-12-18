@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEFAULT_LANGUAGE, DEFAULT_POLICY, type EnginePolicy } from '@gjetr-live/engine';
 import { configDir } from './platform.ts';
+import { assetPath } from './assets.ts';
 
 export interface HostConfig {
 	listen: { hosts: Array<'tailscale' | string>; port: number };
@@ -69,14 +70,12 @@ export function loadConfig(dir = configDir()): HostConfig {
 	};
 }
 
-const REPO_PROMPTS = new URL('../../../prompts/', import.meta.url).pathname;
-
 /**
  * Prompt text: `<configDir>/prompts/<name>` replaces the repo's `prompts/<name>`, and
  * `<configDir>/prompts/<name minus .md>.extra.md` is appended to whichever is used, so the user's own
  * rules stay theirs while the shipped prompt keeps getting fixes.
  */
-export function loadPrompt(name: string, dir = configDir(), repo = REPO_PROMPTS): string {
+export function loadPrompt(name: string, dir = configDir(), repo = assetPath('prompts')): string {
 	const override = join(dir, 'prompts', name);
 	const base = readFileSync(existsSync(override) ? override : join(repo, name), 'utf8').trim();
 	const extra = join(dir, 'prompts', name.replace(/\.md$/, '') + '.extra.md');

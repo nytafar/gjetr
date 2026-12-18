@@ -6,9 +6,10 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { languageName } from '@gjetr-live/engine';
 import type { AppServer } from '@gjetr-live/codex';
 import type { HostConfig } from './config.ts';
+import { assetPath } from './assets.ts';
 import { readCosState, writeCosState } from './session/cosSession.ts';
 
-export const COS_TEMPLATE = new URL('../../../harness/cos/', import.meta.url).pathname;
+export const cosTemplate = (): string => assetPath('harness/cos/');
 /** The voice's name when none is given. */
 export const DEFAULT_COS_NAME = 'Gjetr';
 
@@ -46,7 +47,7 @@ export function renderTemplate(text: string, vars: Record<string, string>): stri
 /** Writes the harness folder. Returns what it wrote and what it left. */
 export function writeHarness(o: CosInitOptions): { folder: string; written: string[]; kept: string[] } {
 	const folder = resolve(o.folder);
-	const template = o.template ?? COS_TEMPLATE;
+	const template = o.template ?? cosTemplate();
 	const vars: Record<string, string> = {
 		name: o.name?.trim() || DEFAULT_COS_NAME,
 		language: languageName(o.language),

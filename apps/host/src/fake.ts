@@ -17,6 +17,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { assetPath } from './assets.ts';
 import type { Clock } from '@gjetr-live/protocol';
 import { combineFeatures, combineTargets, type Features, type Targets, type VoiceProvider } from '@gjetr-live/engine';
 import { echoTargets, fakeVoiceProvider } from '@gjetr-live/engine/testing';
@@ -86,7 +87,7 @@ export const FAKE_ACCOUNTS: Record<string, string> = {
 };
 
 /** fixtures/terminal/<name>.{bin,json} as paced frames, or none when the files are not there. */
-export function loadRecording(name: string, dir = join(import.meta.dirname, '../../../fixtures/terminal')): RecordedFrame[] {
+export function loadRecording(name: string, dir = assetPath('fixtures/terminal')): RecordedFrame[] {
 	const bin = join(dir, `${name}.bin`);
 	if (!existsSync(bin)) return [];
 	const meta = JSON.parse(readFileSync(join(dir, `${name}.json`), 'utf8')) as { timesMs?: number[] };

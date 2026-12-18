@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { chmod, mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { assetPath } from '../assets.ts';
 import { shellQuote } from './hook.ts';
 
 export const STATUSLINE_VERSION = 1;
@@ -19,7 +20,7 @@ export const CHAIN_JSON = 'statusline-chain.json';
 /** Its command, as a file the script runs with `sh`. Empty when there was none. */
 export const CHAIN_SH = 'statusline-chain.sh';
 
-const TEMPLATE = readFileSync(join(import.meta.dirname, 'claude-statusline.sh'), 'utf8');
+const TEMPLATE = readFileSync(assetPath('apps/host/src/session/claude-statusline.sh'), 'utf8');
 
 export interface StatuslineState {
 	state: 'installed' | 'outdated' | 'missing' | 'refused' | 'unavailable';

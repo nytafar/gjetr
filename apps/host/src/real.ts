@@ -11,6 +11,7 @@ import { hcSessionTargets, workspaceLineIdOf } from '@gjetr-live/targets-hc';
 import { realHcCli } from '@gjetr-live/targets-hc/node';
 import { execFileSync } from 'node:child_process';
 import { systemClock } from './clock.ts';
+import { selfCommand } from './assets.ts';
 import { loadPrompt, type HostConfig } from './config.ts';
 import { herdrFeatures } from './herdr/front.ts';
 import { startHerdr, type HerdrHub } from './herdr/hub.ts';
@@ -71,7 +72,7 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 	const realHc = withHc ? which('hc') : null;
 	const cosEnv = realHc ? { ...process.env, PATH: `${join(state, 'cos-bin')}:${process.env.PATH ?? ''}` } : undefined;
 	// Its check asks this host (gjetr-live pending) as well as hc; the CLI finds the host through the inherited runtime dir.
-	if (realHc) cosHcWrapper(join(state, 'cos-bin'), realHc, settings.path, [process.execPath, join(import.meta.dirname, '../bin/gjetr-live.mjs')]);
+	if (realHc) cosHcWrapper(join(state, 'cos-bin'), realHc, settings.path, selfCommand());
 
 	async function start(): Promise<void> {
 		const as = await connectAppServer(

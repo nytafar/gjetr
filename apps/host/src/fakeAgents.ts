@@ -9,10 +9,11 @@
 //   waits for an answer; after the answer the rest plays at a walking pace.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { assetPath } from './assets.ts';
 import type { Clock } from '@gjetr-live/protocol';
 import type { MessageChannel } from '@gjetr-live/codex';
 
-const FIXTURES = join(import.meta.dirname, '../../../fixtures/conversation');
+const FIXTURES = assetPath('fixtures/conversation');
 
 /** The managed Codex binding on t2 (server t11), and the thread of the recording it replays. */
 export const FAKE_CODEX = {
