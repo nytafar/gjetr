@@ -22,6 +22,7 @@ const pickAlts = args.filter((a, i) => !a.startsWith('--') && (outAt < 0 || i !=
 const E = {
 	'default-compact': 'skin=default&dens=compact', 'default-standard': 'skin=default&dens=standard', 'default-airy': 'skin=default&dens=airy',
 	'melange-standard': 'skin=melange&dens=standard', 'miasma-standard': 'skin=miasma&dens=standard', 'claude-standard': 'skin=claude&dens=standard', 'omarchy-standard': 'skin=omarchy&dens=standard',
+	'gruvbox-material-standard': 'skin=gruvbox-material&dens=standard',
 	'default-square': 'skin=default&dens=standard&shape=square', 'default-airy-round': 'skin=default&dens=airy&shape=round', 'default-compact-read18': 'skin=default&dens=compact&read=l',
 };
 // The single looks are shot in dark only.

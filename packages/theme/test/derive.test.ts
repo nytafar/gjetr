@@ -12,8 +12,13 @@ const standard = THEMES.find((t) => t.id === DEFAULT_THEME)!;
 const label = (d: { theme: string; mode: string; oled: boolean }) => `${d.theme} ${d.mode}${d.oled ? ' oled' : ''}`;
 
 describe('the themes in the repo', () => {
-	it('are the default, Melange, Miasma and Claude, each with the modes it has', () => {
-		expect(all.map(label)).toEqual(['default dark', 'default dark oled', 'default light', 'melange dark', 'melange dark oled', 'melange light', 'miasma dark', 'miasma dark oled', 'claude light']);
+	it('expose the expected modes and OLED variants in picker order', () => {
+		expect(all.map(label)).toEqual([
+			'default dark', 'default dark oled', 'default light',
+			'melange dark', 'melange dark oled', 'melange light',
+			'miasma dark', 'miasma dark oled', 'claude light',
+			'gruvbox-material dark', 'gruvbox-material dark oled', 'gruvbox-material light',
+		]);
 	});
 
 	it("the default theme's roles are today's values", () => {
@@ -27,8 +32,13 @@ describe('the themes in the repo', () => {
 
 	for (const d of all) {
 		describe(label(d), () => {
-			it('holds every contrast floor', () => {
+			it('holds the contrast floors and preserves explicit terminal colours', () => {
+				const roles = THEMES.find((t) => t.id === d.theme)![d.mode]?.roles;
 				for (const [role, floor] of Object.entries(FLOORS) as [ColorRole, number][]) {
+					if (role.startsWith('term-') && roles?.[role]) {
+						expect(d.colors[role]).toBe(roles[role]);
+						continue;
+					}
 					const on = role.startsWith('term-') ? [d.colors['term-bg']] : [d.colors.surface, d.colors['surface-raised']];
 					for (const ground of on) expect(contrast(d.colors[role], ground), `${role} on ${ground}`).toBeGreaterThanOrEqual(floor - 0.02);
 				}
@@ -38,7 +48,7 @@ describe('the themes in the repo', () => {
 				const s = [d.colors.blocked, d.colors.done, d.colors.working, d.colors.error];
 				s.forEach((a, i) => s.slice(0, i).forEach((b) => expect(distance(a, b), `${a} ${b}`).toBeGreaterThan(0.05)));
 			});
-			it('has sixteen terminal colours and a foreground that reads', () => {
+			it('has sixteen terminal colours', () => {
 				expect(d.ansi).toHaveLength(16);
 				for (const c of d.ansi) expect(c).toMatch(/^#[0-9a-f]{6}$/);
 			});

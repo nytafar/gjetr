@@ -85,8 +85,30 @@ const claude: ThemeSource = {
 	},
 };
 
+// Medium ground, with orange for actions and a cooler blue to separate work from completion.
+const gruvboxMaterial: ThemeSource = {
+	id: 'gruvbox-material',
+	name: 'Gruvbox Material',
+	credit: 'Gruvbox Material by sainnhe (sainnhe/gruvbox-material), MIT',
+	dark: {
+		seeds: { ground: '#282828', ink: '#e3cda7', accent: '#e78a4e', tint: '#c59b76', red: '#ef796f', amber: '#d8a657', green: '#a9b665', blue: '#83b5bf', magenta: '#d3869b', cyan: '#89b482' },
+		mix: { muted: 72, faint: 57 },
+		roles: { 'term-bg': '#282828', 'term-fg': '#d4be98', 'term-cursor': '#d4be98' },
+		ansi: ['#282828', '#ea6962', '#a9b665', '#d8a657', '#7daea3', '#d3869b', '#89b482', '#d4be98', '#7c6f64', '#ea6962', '#a9b665', '#d8a657', '#7daea3', '#d3869b', '#89b482', '#ddc7a1'],
+	},
+	light: {
+		seeds: { ground: '#fbf1c7', ink: '#543c2c', accent: '#a54717', tint: '#b68b5e', red: '#b33838', amber: '#915800', green: '#617126', blue: '#396979', magenta: '#945e80', cyan: '#4c7a5d' },
+		mix: { muted: 77, faint: 61 },
+		roles: { 'term-bg': '#fbf1c7', 'term-fg': '#654735', 'term-cursor': '#654735' },
+		ansi: ['#fbf1c7', '#c14a4a', '#6c782e', '#b47109', '#45707a', '#945e80', '#4c7a5d', '#654735', '#a89984', '#c14a4a', '#6c782e', '#b47109', '#45707a', '#945e80', '#4c7a5d', '#4f3829'],
+	},
+};
+
 /** The themes in the repo, the default first. */
-export const THEMES: readonly ThemeSource[] = [standard, melange, miasma, claude];
+export const THEMES: readonly ThemeSource[] = [
+	standard, melange, miasma, claude,
+	gruvboxMaterial,
+];
 export const DEFAULT_THEME = 'default';
 /** The id of the theme that follows the host (Omarchy). Its seeds arrive at runtime. */
 export const HOST_THEME = 'omarchy';
