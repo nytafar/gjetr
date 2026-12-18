@@ -3,8 +3,9 @@
 # the same as the host from source on Node (bench/host-runtime/parity.ts), and Bun's WebSocket under the transport
 # (scripts/runtime-probe/ws-*.ts). darwin-arm64 is cross-built here and not run.
 #
-# A published release (made by hand with `gh release create`, beside the APKs) gets the two executables, and their
-# sums go into its SHA256SUMS. Without a release the files are a workflow artifact, versioned 0.0.0-ci.<run>.
+# The files are a workflow artifact, versioned 0.0.0-ci.<run>. A release gets the linux-x64 executable by hand,
+# built at the tagged commit into the release folder beside the APKs (findings/host-bun-release, option B); the
+# darwin-arm64 one waits for Developer ID signing (ADR-0019). Nothing here writes to a release.
 name: host-exe
 
 on:
@@ -13,13 +14,11 @@ on:
     paths: ["apps/host/**", "packages/**", "fixtures/**", "prompts/**", "harness/**", "vendor/**", "bench/host-runtime/**", "scripts/build-bun-exe.sh", "scripts/pack-assets.mjs", "scripts/runtime-probe/**", "package-lock.json", ".github/workflows/host-exe.yml"]
   pull_request:
     paths: ["apps/host/**", "packages/**", "fixtures/**", "prompts/**", "harness/**", "vendor/**", "bench/host-runtime/**", "scripts/build-bun-exe.sh", "scripts/pack-assets.mjs", "scripts/runtime-probe/**", "package-lock.json", ".github/workflows/host-exe.yml"]
-  release:
-    types: [published]
   workflow_dispatch:
 
 concurrency:
   group: host-exe-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'release' }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -28,8 +27,6 @@ jobs:
   host-exe:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    permissions:
-      contents: write # gh release upload, on a release only
     steps:
       - uses: actions/checkout@v4
         with: { submodules: true }
@@ -42,7 +39,7 @@ jobs:
       - name: version
         id: v
         run: |
-          if [ "${{ github.event_name }}" = release ]; then v="${GITHUB_REF_NAME#v}"; else v="0.0.0-ci.${{ github.run_number }}"; fi
+          v="0.0.0-ci.${{ github.run_number }}"
           echo "version=$v" >> "$GITHUB_OUTPUT"
       - name: build (linux-x64, darwin-arm64)
         run: scripts/build-bun-exe.sh --version "${{ steps.v.outputs.version }}" --out build/release
@@ -78,15 +75,3 @@ jobs:
           name: host-exe-checks
           path: ${{ runner.temp }}/parity
           retention-days: 7
-      # Beside the APKs: the two executables, and their sums merged into the release's SHA256SUMS.
-      - name: attach to the release
-        if: github.event_name == 'release'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag="${GITHUB_REF_NAME}"
-          cd build/release
-          gh release download "$tag" -p SHA256SUMS -O sums.before 2>/dev/null || : > sums.before
-          { grep -v ' gjetr-host-' sums.before || true; cat SHA256SUMS.host; } > SHA256SUMS
-          gh release upload "$tag" gjetr-host-* SHA256SUMS --clobber
-          cat SHA256SUMS
