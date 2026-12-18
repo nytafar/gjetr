@@ -9,10 +9,12 @@
 // says how deep the reader is (`depth`), so Android's Back steps out of a section before it leaves the page.
 // `?section=<id>` opens a section, `?layout=column` draws every section in one column (the mock-up's
 // alternatives).
-import { AGENTS } from './fixture.js';
+import { AGENTS, FOCUSED } from './fixture.js';
 import { agentMark, icon } from './icons.js';
-import { applyTheme, esc, galleryBar, pick, ringAvatar, row, setPick, toggleSwitch, useLive } from './lib.js';
+import { applyTheme, esc, galleryBar, pick, ringAvatar, row, setPick, toggleSwitch, topBar, useLive } from './lib.js';
 import { THEMES } from '../../../../packages/theme/src/themes.ts';
+import { derive } from '../../../../packages/theme/src/derive.ts';
+import { cssVars } from '../../../../packages/theme/src/emit.ts';
 import { AXIS_DEFAULTS } from '../../../../packages/theme/src/scales.ts';
 import { FONT_CHOICES, FONT_DEFAULTS, fontFamily } from '../../../../packages/theme/src/fonts.ts';
 import { confirmSheet } from './sheets.js';
@@ -335,10 +337,21 @@ function usageTier() {
  */
 function toGallery(name, value) {
 	if (isLive) return;
+	// The gallery wears one theme (`skin`): the one picked for the mode it shows.
+	const skinOf = (mode) => {
+		const id = pick(mode === 'light' ? 'lightTheme' : 'darkTheme', 'default');
+		return THEMES.find((t) => t.id === id)?.[mode] ? id : 'default';
+	};
+	if (name === 'appearance') {
+		setPick('theme', { auto: 'system', light: 'dag', dark: 'natt' }[value] ?? 'natt');
+		setPick('skin', skinOf(shownMode()));
+		return void applyTheme();
+	}
+	if (name === 'lightTheme' || name === 'darkTheme') {
+		setPick('skin', skinOf(shownMode()));
+		return void applyTheme();
+	}
 	const to = {
-		appearance: ['theme', { auto: 'system', light: 'dag', dark: 'natt' }[value]],
-		lightTheme: ['skin', value],
-		darkTheme: ['skin', value],
 		oledBlack: ['oled', value === 'on' ? '1' : '0'],
 		densityAxis: ['dens', value === 'auto' ? AXIS_DEFAULTS.phone.density : value],
 		shapeAxis: ['shape', value === 'auto' ? AXIS_DEFAULTS.phone.shape : value],
@@ -361,9 +374,87 @@ function themeChoices() {
 	const host = isLive ? live?.prefs?.hostTheme : null;
 	return [
 		...THEMES.map((t) => ({ id: t.id, name: t.name, light: !!t.light, dark: !!t.dark, credit: t.credit })),
-		...(host ? [{ id: host.id, name: `Current Omarchy theme (${host.name})`, light: host.light, dark: host.dark, credit: '' }] : []),
+		...(host ? [{ id: host.id, name: `Current Omarchy theme (${host.name})`, short: host.name, light: host.light, dark: host.dark, credit: '', css: host.css }] : []),
 	];
 }
+
+// The appearance section's preview (design 13): a canvas of the app's own parts in what is set, and each theme
+// as a small screen. Both take a theme's colours as custom properties on themselves, so each shows its own
+// theme whatever the page around it wears.
+
+/** The mode the app shows: the app's own answer, or in the gallery the appearance setting (Auto as the device says). */
+function shownMode() {
+	if (isLive) return live?.prefs?.mode === 'light' ? 'light' : 'dark';
+	const a = pick('appearance', 'dark');
+	return a === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : a === 'light' ? 'light' : 'dark';
+}
+
+const DECLARATION = /^--gj-[a-z0-9-]+: [#a-zA-Z0-9(),.% -]+;$/;
+/** The host theme's custom properties for a mode, out of the sheet the app built: only lines that are one. */
+function hostVars(css, mode, oled) {
+	for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+		if (m[1].includes(`[data-mode='${mode}']`) && m[1].includes('[data-oled]') === oled) return m[2].split('\n').map((l) => l.trim()).filter((l) => DECLARATION.test(l)).join('');
+	}
+	return '';
+}
+const themeVars = new Map();
+/** A theme's colours in a mode as an inline style. */
+function varsOf(t, mode, oled) {
+	const black = oled && mode === 'dark';
+	const key = `${t.id} ${mode} ${black} ${t.css?.length ?? ''}`;
+	if (!themeVars.has(key)) {
+		const own = THEMES.find((x) => x.id === t.id);
+		themeVars.set(key, own?.[mode] ? cssVars(derive(own, mode, black)).map(([k, v]) => `--gj-${k}:${v}`).join(';') : t.css ? hostVars(t.css, mode, black) : '');
+	}
+	return themeVars.get(key);
+}
+
+// The canvas shows the mode the app shows, or the other one for as long as that mode's themes are being picked.
+let peek = null;
+
+const CANVAS_TERM = [
+	'<span data-a="8">~/code/app</span> <span data-a="4">main</span> <span data-a="3">±2</span> <span data-a="2">❯</span> git status --short',
+	' <span data-a="1">M</span> src/theme.ts   <span data-a="2">A </span> notes.md',
+	'<span data-a="9">error</span>: <span data-sel>æøå</span>  <span data-a="3">warning</span>: 2 skipped  <span data-a="2">✓</span> 1107 passed',
+];
+
+function appearanceCanvas(themes, ids, oled) {
+	const mode = peek ?? shownMode();
+	const theme = themes.find((t) => t.id === ids[mode] && t[mode]) ?? themes[0];
+	const rows = [AGENTS.find((a) => a.state === 'blocked') ?? AGENTS[1], AGENTS.find((a) => a.state === 'done') ?? AGENTS[2]];
+	return (
+		`<section class="gj-ap-canvas" data-mode="${mode}" style="${varsOf(theme, mode, oled)}" aria-label="Preview" inert>` +
+		`<div class="gj-ap-top">${topBar({ agent: FOCUSED, lines: 'one' })}</div>` +
+		'<div class="gj-ap-body">' +
+		`<div class="gal-list" data-ind="${esc(pick('ind', 'ring'))}" data-density="${esc(pick('density', 'roomy'))}">${rows.map((a) => row(a)).join('')}</div>` +
+		'<div class="gj-ap-prose"><h3>Heading sizes</h3><p>On a phone an <code>h1</code> took three lines. See <a>the design note</a>; the <strong>prose size</strong> now leads.</p></div>' +
+		`<pre class="gj-ap-term">${CANVAS_TERM.join('\n')}</pre>` +
+		'</div>' +
+		`<p class="gj-ap-tag">${peek ? 'Preview' : 'Now'} · ${esc(theme.short ?? theme.name)} · ${mode}${oled && mode === 'dark' ? ' · OLED black' : ''}</p>` +
+		'</section>'
+	);
+}
+
+/** A theme as a small screen: a top bar with the action, three agent rows, a few lines of an answer, a terminal. */
+function themeMini(t, mode, on, oled) {
+	return (
+		`<button class="gj-ap-mini" data-set="${mode}Theme" data-value="${esc(t.id)}" data-ap-mode="${mode}" aria-pressed="${String(on)}" style="${varsOf(t, mode, oled)}">` +
+		'<span class="gj-ap-screen" aria-hidden="true">' +
+		'<span class="gj-ap-bar"><i class="gj-ap-ring" data-s="working"></i><b></b><i class="gj-ap-pill"></i></span>' +
+		'<span class="gj-ap-row"><i class="gj-ap-ring" data-s="blocked"></i><span><b></b><em data-s="blocked"></em></span></span>' +
+		'<span class="gj-ap-row"><i class="gj-ap-ring" data-s="done"></i><span><b></b><em></em></span></span>' +
+		'<span class="gj-ap-row"><i class="gj-ap-ring" data-s="error"></i><span><b></b><em data-s="error"></em></span></span>' +
+		'<span class="gj-ap-lines"><b></b><em></em><em data-s="link"></em></span>' +
+		`<span class="gj-ap-termbox">${[1, 2, 3, 4, 5, 6].map((n) => `<i style="background:var(--gj-ansi-${n})"></i>`).join('')}<b></b></span>` +
+		'</span>' +
+		`<span class="gj-ap-name">${esc(t.short ?? t.name)}</span>` +
+		'</button>'
+	);
+}
+
+const themeStrip = (themes, mode, title, id, oled) =>
+	`<h2 class="gj-set-h gj-ap-h">${title}<span>${esc(themes.find((t) => t.id === id)?.name ?? id)}</span></h2>` +
+	`<div class="gj-ap-strip" data-mode="${mode}" role="group" aria-label="${title}">${themes.filter((t) => t[mode]).map((t) => themeMini(t, mode, t.id === id, oled)).join('')}</div>`;
 
 /** The main page's sections, in order. */
 function mainSections() {
@@ -379,7 +470,7 @@ function mainSections() {
 	const darkTheme = pick('darkTheme', 'default');
 	const APPEARANCE = { auto: 'Auto', light: 'Light', dark: 'Dark' };
 	const shown = appearance === 'light' ? nameOf(lightTheme) : appearance === 'dark' ? nameOf(darkTheme) : `${nameOf(lightTheme)} and ${nameOf(darkTheme)}`;
-	const pickerOf = (name, mode, value) => seg(name, themes.filter((t) => t[mode]).map((t) => [t.id, esc(t.name)]), value);
+	const oledOn = pick('oledBlack', 'off') === 'on';
 	const credits = themes.filter((t) => t.credit && (t.id === lightTheme || t.id === darkTheme)).map((t) => esc(t.credit));
 	const device = (axis, names) => `Auto: ${names[AXIS_DEFAULTS.phone[axis]]} on a phone, ${names[AXIS_DEFAULTS.tablet[axis]]} on a tablet`;
 	const DENS = { compact: 'Compact', standard: 'Standard', airy: 'Airy' };
@@ -394,6 +485,7 @@ function mainSections() {
 			pick(name, FONT_DEFAULTS[role]),
 		).replace('class="gj-seg"', FONT_CHOICES[role].length > 3 ? 'class="gj-seg" data-wrap' : 'class="gj-seg"');
 	const SHAPE = { square: 'Square', soft: 'Soft', round: 'Round' };
+	const canvas = appearanceCanvas(themes, { light: lightTheme, dark: darkTheme }, oledOn);
 	return [
 		tier(
 			'appearance',
@@ -401,9 +493,9 @@ function mainSections() {
 			'palette',
 			`${APPEARANCE[appearance] ?? 'Dark'} · ${shown} · ${scale} % · ${pick('lines', 'two') === 'one' ? 'one-line' : 'two-line'} top bar`,
 			item('Appearance', 'Auto follows the phone', seg('appearance', [['auto', 'Auto', 'monitor'], ['light', 'Light', 'sun'], ['dark', 'Dark', 'moon']], appearance), ' data-stack') +
-				item('Light theme', '', pickerOf('lightTheme', 'light', lightTheme), ' data-stack') +
-				item('Dark theme', '', pickerOf('darkTheme', 'dark', darkTheme), ' data-stack') +
-				item('OLED black', 'Black grounds for the dark theme', toggleSwitch(pick('oledBlack', 'off') === 'on', 'OLED black', 'oledBlack')) +
+				item('OLED black', 'Black grounds for the dark theme', toggleSwitch(oledOn, 'OLED black', 'oledBlack')) +
+				// The themes are small screens to pick from, between the section's two cards.
+				`</div>${themeStrip(themes, 'light', 'Light theme', lightTheme, oledOn)}${themeStrip(themes, 'dark', 'Dark theme', darkTheme, oledOn)}<div class="gj-set-card">` +
 				item('Density', device('density', DENS), seg('densityAxis', [['auto', 'Auto'], ...Object.entries(DENS)], pick('densityAxis', 'auto')), ' data-stack') +
 				item('Shape', device('shape', SHAPE), seg('shapeAxis', [['auto', 'Auto'], ...Object.entries(SHAPE)], pick('shapeAxis', 'auto')), ' data-stack') +
 				item('Reading size', 'The native view’s text', seg('readingSize', [['follow', 'Density’s'], ['s', 'S'], ['m', 'M'], ['l', 'L']], pick('readingSize', 'follow')), ' data-stack') +
@@ -471,7 +563,7 @@ function mainSections() {
 				callsTier(),
 				connectionTier(),
 			]),
-	];
+	].map((t) => (t.id === 'appearance' ? { ...t, html: canvas + t.html } : t));
 }
 
 /**
@@ -592,7 +684,15 @@ export function settingsPage(stage) {
 		const f = document.activeElement?.matches?.('[data-keep]') ? document.activeElement : null;
 		const kept = f && { key: f.dataset.keep, value: f.value, from: f.selectionStart, to: f.selectionEnd };
 		if (current === 'connection' || layout === 'column') checkHooks(draw);
+		const strips = [...stage.querySelectorAll('.gj-ap-strip')].map((x) => x.scrollLeft);
 		stage.innerHTML = tiersPage(view, current, layout);
+		stage.querySelectorAll('.gj-ap-strip').forEach((x, i) => {
+			if (strips[i] !== undefined) x.scrollLeft = strips[i];
+			else x.scrollLeft = Math.max(0, (x.querySelector('[aria-pressed="true"]')?.offsetLeft ?? 0) - x.offsetLeft - 16);
+		});
+		// The canvas is held under whatever is held above it (the gallery's bar, the page's head).
+		const held = [...document.querySelectorAll('.gal, .gj-set-head')].filter((x) => getComputedStyle(x).position === 'sticky').reduce((h, x) => h + x.getBoundingClientRect().height, 0);
+		stage.querySelector('.gj-ap-canvas')?.style.setProperty('--gj-ap-held', `${Math.round(held)}px`);
 		document.scrollingElement.scrollTop = scroll;
 		if (kept) {
 			const el = stage.querySelector(`[data-keep="${kept.key}"]`);
@@ -682,6 +782,8 @@ export function settingsPage(stage) {
 		const t = e.target.closest('[data-set], [data-switch], [data-step], [data-stream-use], [data-hook]');
 		// A tap on a disabled control's inside still bubbles here (the host's settings while it has not said).
 		if (!t || t.disabled) return;
+		if (t.dataset.apMode) peek = t.dataset.apMode === shownMode() ? null : t.dataset.apMode;
+		else if (t.dataset.set === 'appearance') peek = null;
 		if (t.dataset.streamUse !== undefined) return useStream();
 		if (t.dataset.hook) return void installHook(t.dataset.hook);
 		if (t.dataset.set === 'autoRead') {

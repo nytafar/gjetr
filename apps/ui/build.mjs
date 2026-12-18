@@ -137,7 +137,6 @@ const PAGES = [
 	['usage-lab', 'Usage lab', false, true],
 	['designs', 'Design system alternatives', false, true],
 	['fonts', 'Font candidates', false, true],
-	['appearance', 'Appearance settings (sketch)', false, true],
 ];
 for (const [page, title, panel, lab] of PAGES) {
 	if (app && lab) continue;

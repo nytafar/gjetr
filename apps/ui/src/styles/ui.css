@@ -4772,3 +4772,274 @@ html[data-loading] .herdr-native-prompt-hint {
 /* The panels in the app (lists.js): a long press opens a row's menu, so the lists do not select text. */
 .gj-press { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .gj-press input, .gj-press textarea { -webkit-user-select: text; user-select: text; }
+
+/* The appearance settings' preview (design 13): a held canvas of the app's own parts in what is set, and each
+   theme as a small screen in a row that scrolls sideways. Both wear a theme's colours as their own custom
+   properties (settings.js). */
+
+
+/* The canvas: the app's own parts in the theme, mode and axes that are set. It wears its own colours. */
+.gj-ap-canvas {
+	background: var(--gj-surface);
+	margin: 0 calc(-1 * var(--gj-ap-bleed, 0px));
+	position: sticky;
+	top: var(--gj-ap-held, 0px);
+	border-bottom: 1px solid var(--gj-border);
+	color: var(--gj-text);
+	overflow: hidden;
+	pointer-events: none;
+	z-index: 3;
+}
+
+
+.gj-ap-body {
+	display: grid;
+	gap: var(--gj-space-3);
+	padding: var(--gj-space-2) var(--gj-space-4) var(--gj-space-3);
+}
+
+.gj-ap-prose {
+	font-family: var(--gj-font-read);
+	font-size: calc(var(--gj-prose-size, var(--gj-text-base)) * var(--gj-read-scale, 1));
+	line-height: 1.45;
+}
+
+.gj-ap-prose h3 {
+	font-size: 1.125em;
+	font-weight: 650;
+	margin: 0 0 2px;
+}
+
+.gj-ap-prose p {
+	margin: 0;
+}
+
+.gj-ap-prose a {
+	color: var(--gj-link);
+}
+
+.gj-ap-prose code {
+	background: var(--gj-surface-high);
+	border-radius: 4px;
+	font-family: var(--gj-font-mono);
+	font-size: 0.87em;
+	padding: 0 0.3em;
+}
+
+.gj-ap-term {
+	font-size: 11px;
+	margin: 0;
+	overflow: hidden;
+	padding: 6px 8px;
+	white-space: pre;
+}
+
+.gj-ap-tag {
+	color: var(--gj-text-faint);
+	font-family: var(--gj-font-mono);
+	font-size: var(--gj-text-2xs);
+	margin: 0;
+	padding: 0 var(--gj-space-4) var(--gj-space-2);
+	text-align: right;
+}
+
+/* A setting's heading with what is picked beside it. */
+
+/* The row of small screens: scrolls sideways, snaps, and bleeds to the page's edges. */
+.gj-ap-strip {
+	display: flex;
+	margin-bottom: var(--gj-space-4);
+	gap: var(--gj-space-3);
+	overflow-x: auto;
+	padding: 4px 4px var(--gj-space-3);
+	scroll-snap-type: x proximity;
+	scrollbar-width: none;
+}
+
+
+.gj-ap-mini {
+	background: none;
+	border: 0;
+	color: inherit;
+	cursor: pointer;
+	display: grid;
+	flex: 0 0 96px;
+	font: inherit;
+	gap: 6px;
+	padding: 0;
+	scroll-snap-align: start;
+	text-align: center;
+}
+
+
+.gj-ap-screen {
+	aspect-ratio: 3 / 4;
+	background: var(--gj-surface);
+	border: 1px solid var(--gj-border-strong);
+	border-radius: var(--gj-radius);
+	display: grid;
+	gap: 5px;
+	grid-template-rows: auto auto auto auto 1fr auto;
+	overflow: hidden;
+	padding: 0 0 6px;
+	transition: transform var(--gj-dur-spring, 200ms) var(--gj-ease-spring, ease);
+}
+
+.gj-ap-mini:active .gj-ap-screen {
+	transform: scale(var(--gj-press-scale, 0.97));
+}
+
+/* What is picked: a ring in the page's own focus colour, outside the small screen's colours. */
+.gj-ap-mini[aria-pressed='true'] .gj-ap-screen {
+	outline: 2px solid var(--gj-ap-ring);
+	outline-offset: 2px;
+}
+
+.gj-ap-strip {
+	--gj-ap-ring: var(--gj-text);
+	--gj-ap-name: var(--gj-text-muted);
+}
+
+.gj-ap-name {
+	color: var(--gj-ap-name);
+	font-size: var(--gj-text-xs);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+
+.gj-ap-mini[aria-pressed='true'] .gj-ap-name {
+	color: var(--gj-ap-ring);
+	font-weight: 600;
+}
+
+.gj-ap-screen b,
+.gj-ap-screen em {
+	border-radius: 2px;
+	display: block;
+	height: 3px;
+}
+
+.gj-ap-screen b {
+	background: var(--gj-text);
+	width: 62%;
+}
+
+.gj-ap-screen em {
+	background: var(--gj-text-muted);
+	width: 84%;
+}
+
+.gj-ap-screen em[data-s='blocked'] { background: var(--gj-blocked); }
+.gj-ap-screen em[data-s='error'] { background: var(--gj-error); }
+.gj-ap-screen em[data-s='link'] { background: var(--gj-link); width: 40%; }
+
+.gj-ap-bar {
+	align-items: center;
+	background: var(--gj-surface-raised);
+	border-bottom: 1px solid var(--gj-border);
+	display: flex;
+	gap: 5px;
+	padding: 5px 6px;
+}
+
+.gj-ap-bar b {
+	flex: 1;
+}
+
+.gj-ap-pill {
+	background: var(--gj-accent);
+	border-radius: 99px;
+	height: 8px;
+	width: 14px;
+}
+
+.gj-ap-row {
+	align-items: center;
+	display: flex;
+	gap: 5px;
+	padding: 0 6px;
+}
+
+.gj-ap-row > span {
+	display: grid;
+	flex: 1;
+	gap: 3px;
+}
+
+.gj-ap-ring {
+	border: 2px solid var(--gj-text-faint);
+	border-radius: 50%;
+	flex: none;
+	height: 10px;
+	width: 10px;
+}
+
+.gj-ap-ring[data-s='working'] { border-color: var(--gj-working); }
+.gj-ap-ring[data-s='blocked'] { border-color: var(--gj-blocked); }
+.gj-ap-ring[data-s='done'] { border-color: var(--gj-done); }
+.gj-ap-ring[data-s='error'] { border-color: var(--gj-error); }
+
+.gj-ap-lines {
+	align-content: center;
+	display: grid;
+	gap: 3px;
+	padding: 0 6px;
+}
+
+.gj-ap-termbox {
+	align-items: center;
+	background: var(--gj-term-bg);
+	border: 1px solid var(--gj-border);
+	border-radius: 3px;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 3px;
+	margin: 0 6px;
+	padding: 4px;
+}
+
+.gj-ap-termbox i {
+	border-radius: 50%;
+	height: 5px;
+	width: 5px;
+}
+
+.gj-ap-termbox b {
+	background: var(--gj-term-fg);
+	flex-basis: 100%;
+	width: auto;
+}
+
+
+/* A theme row's heading, with what is picked at its end. */
+.gj-ap-h {
+	display: flex;
+	justify-content: space-between;
+}
+
+.gj-ap-h span {
+	color: var(--gj-text-muted);
+	font-weight: 400;
+	letter-spacing: 0;
+	text-transform: none;
+}
+
+/* The canvas's terminal: three lines in the theme's sixteen. */
+.gj-ap-term {
+	background: var(--gj-term-bg);
+	border: 1px solid var(--gj-border);
+	border-radius: var(--gj-radius-s);
+	color: var(--gj-term-fg);
+	font-family: var(--gj-font-mono);
+	line-height: 1.35;
+}
+
+.gj-ap-term [data-a='1'] { color: var(--gj-ansi-1); }
+.gj-ap-term [data-a='2'] { color: var(--gj-ansi-2); }
+.gj-ap-term [data-a='3'] { color: var(--gj-ansi-3); }
+.gj-ap-term [data-a='4'] { color: var(--gj-ansi-4); }
+.gj-ap-term [data-a='8'] { color: var(--gj-ansi-8); }
+.gj-ap-term [data-a='9'] { color: var(--gj-ansi-9); }
+.gj-ap-term [data-sel] { background: var(--gj-term-selection); }
