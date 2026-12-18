@@ -2,8 +2,8 @@
 // subprotocol; one that asks for none (an app from before protocol 3) is closed at once, and one that asks
 // only for another is refused in the handshake.
 import { WebSocketServer, type WebSocket } from 'ws';
-import { MAX_MESSAGE_BYTES, type Device } from '@gjetr-live/protocol';
-import { CLOSE, SUBPROTOCOL_3 } from '@gjetr-live/protocol/v3';
+import { MAX_MESSAGE_BYTES, type Device } from '@gjetr/protocol';
+import { CLOSE, SUBPROTOCOL_3 } from '@gjetr/protocol/v3';
 import type { AuthFrame } from './endpoint.ts';
 import { accept3, type ServerLink3 } from './ws-host3.ts';
 

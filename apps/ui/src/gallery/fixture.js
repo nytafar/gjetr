@@ -8,7 +8,7 @@ export const MACHINES = [
 ];
 
 export const SPACES = [
-	{ id: 'gjetr-live', machine: 'xl', folder: '~/code/gjetr-live', tabs: ['design', 'device', 'host', 'release', ''] },
+	{ id: 'gjetr', machine: 'xl', folder: '~/code/gjetr', tabs: ['design', 'device', 'host', 'release', ''] },
 	{ id: 'kaupang', machine: 'xl', folder: '~/code/kaupang', tabs: ['fiken', 'lean-cart', 'subscriptions', 'review'] },
 	{ id: 'shop.example', machine: 'xl', folder: '~/sites/shop.example', tabs: ['copy', 'theme'] },
 	{ id: 'vault', machine: 'xl', folder: '~/vault', tabs: ['log', 'desk'] },
@@ -29,12 +29,12 @@ export const COS = {
 };
 
 export const AGENTS = [
-	a('t7', 'xl', 'design round 2', 'claude-code', 'gjetr-live', 'design', 'working', 0, { progress: [3, 7], msg: 'drawing the key rail' }),
-	a('t13', 'xl', 'gallery: screenshots', 'claude-code', 'gjetr-live', 'design', 'working', 0, { parent: 't7', msg: 'running shot.mjs' }),
-	a('t14', 'xl', 'tokens: day theme', 'codex', 'gjetr-live', 'design', 'done', 4, { parent: 't7' }),
-	a('t12', 'xl', 'device proof WebView', 'claude-code', 'gjetr-live', 'device', 'blocked', 1, { kind: 'permission', msg: 'Bash: adb install -r app-phone-debug.apk' }),
-	a('t21', 'xl', 'host: two links', 'codex', 'gjetr-live', 'host', 'idle', 38),
-	a('t3', 'xl', 'release alpha.6', 'claude-code', 'gjetr-live', 'release', 'done', 12, { pinned: true }),
+	a('t7', 'xl', 'design round 2', 'claude-code', 'gjetr', 'design', 'working', 0, { progress: [3, 7], msg: 'drawing the key rail' }),
+	a('t13', 'xl', 'gallery: screenshots', 'claude-code', 'gjetr', 'design', 'working', 0, { parent: 't7', msg: 'running shot.mjs' }),
+	a('t14', 'xl', 'tokens: day theme', 'codex', 'gjetr', 'design', 'done', 4, { parent: 't7' }),
+	a('t12', 'xl', 'device proof WebView', 'claude-code', 'gjetr', 'device', 'blocked', 1, { kind: 'permission', msg: 'Bash: adb install -r app-phone-debug.apk' }),
+	a('t21', 'xl', 'host: two links', 'codex', 'gjetr', 'host', 'idle', 38),
+	a('t3', 'xl', 'release alpha.6', 'claude-code', 'gjetr', 'release', 'done', 12, { pinned: true }),
 
 	a('t31', 'xl', 'fiken reconciliation', 'claude-code', 'kaupang', 'fiken', 'blocked', 6, { kind: 'question', msg: 'Which period should I reconcile?' }),
 	a('t32', 'xl', 'lean-cart checkout', 'claude-code', 'kaupang', 'lean-cart', 'working', 2, { progress: [9, 14], msg: 'running e2e' }),
@@ -65,8 +65,8 @@ export const AGENTS = [
 
 // Terminals that are not agents: only the workspace shows them.
 export const SHELLS = [
-	a('t8', 'xl', 'serve', 'bash', 'gjetr-live', 'host', 'idle', 44),
-	a('t9', 'xl', 'gradle', 'bash', 'gjetr-live', '', 'idle', 9),
+	a('t8', 'xl', 'serve', 'bash', 'gjetr', 'host', 'idle', 44),
+	a('t9', 'xl', 'gradle', 'bash', 'gjetr', '', 'idle', 9),
 	a('t35', 'xl', 'wp-env', 'bash', 'kaupang', 'lean-cart', 'idle', 200),
 	a('t20', 'mac', 'esbuild watch', 'sh', 'obsidian-herdr', 'relay', 'idle', 15),
 ];

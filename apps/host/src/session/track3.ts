@@ -4,8 +4,8 @@
 //
 // The rev is the state's version, not a count of patches sent: with no subscriber a change still moves it
 // (`dirty`), so a page that resumes with an older epoch and rev gets the whole session again.
-import { utf8Length, type PendingRequest, type PromptRow, type SessionInfo } from '@gjetr-live/conversation';
-import { diffTurn3, type SessionPatch3, type SessionSnap3, type Turn3, type TurnPatch3 } from '@gjetr-live/protocol/v3';
+import { utf8Length, type PendingRequest, type PromptRow, type SessionInfo } from '@gjetr/conversation';
+import { diffTurn3, type SessionPatch3, type SessionSnap3, type Turn3, type TurnPatch3 } from '@gjetr/protocol/v3';
 
 /** What the service knows of a session now, for protocol 3. */
 export interface View3 {

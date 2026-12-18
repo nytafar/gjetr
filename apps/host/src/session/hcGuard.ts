@@ -1,4 +1,4 @@
-// CoS's hc guard (04 §6), run as `gjetr-live __hc-guard <real hc> <settings> <cli json> -- <hc args>` by the
+// CoS's hc guard (04 §6), run as `gjetr __hc-guard <real hc> <settings> <cli json> -- <hc args>` by the
 // small wrapper cosHcWrapper() writes first on the PATH of the host's own App Server. It is the host's own code,
 // so it runs the same from source and from the standalone executable, which has no interpreter to hand a script.
 // What it refuses, and why it is a guard against mistakes and not isolation: settings.ts, cosHcWrapper().
@@ -74,7 +74,7 @@ export function hcGuard(args: string[], o: HcGuardOptions): number {
 				// not JSON: cannot be checked
 			}
 			if (!Array.isArray(waiting)) return refuse(`${target} cannot be checked with the host.`);
-			if (waiting.length) return refuse(`${target} is waiting on an answer (${String(waiting[0]!.request?.id)}); use gjetr-live answer.`);
+			if (waiting.length) return refuse(`${target} is waiting on an answer (${String(waiting[0]!.request?.id)}); use gjetr answer.`);
 		}
 	}
 	return pass();
@@ -84,7 +84,7 @@ export function hcGuard(args: string[], o: HcGuardOptions): number {
 export function hcGuardMain(argv: string[]): number {
 	const [realHc, settingsPath, cliJson, sep, ...args] = argv;
 	if (!realHc || !settingsPath || cliJson === undefined || sep !== '--') {
-		process.stderr.write('gjetr-live __hc-guard <real hc> <settings> <cli json> -- <hc args>\n');
+		process.stderr.write('gjetr __hc-guard <real hc> <settings> <cli json> -- <hc args>\n');
 		return 2;
 	}
 	return hcGuard(args, { realHc, settingsPath, cli: JSON.parse(cliJson) as string[] | null });

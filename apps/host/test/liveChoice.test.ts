@@ -1,6 +1,6 @@
 // Which lines the fused provider takes (design 09, ADR-0003).
 import { describe, expect, it } from 'vitest';
-import { HerdrState } from '@gjetr-live/herdr';
+import { HerdrState } from '@gjetr/herdr';
 import { fusedBindingFor } from '../src/session/liveChoice.ts';
 import { readBindings } from '../src/session/managed.ts';
 

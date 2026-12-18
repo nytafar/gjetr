@@ -8,8 +8,8 @@
 //   an older one changes nothing, and requests of an older connection are dropped at a new snapshot (the
 //   server delivers what is still pending again, U70).
 // - A call a request is open on is `pending` in the draft until the request resolves.
-import type { ConversationState, DraftTurn, Facts } from '@gjetr-live/conversation';
-import { codex, codexWire, type codex as CodexTypes } from '@gjetr-live/plugin/turns';
+import type { ConversationState, DraftTurn, Facts } from '@gjetr/conversation';
+import { codex, codexWire, type codex as CodexTypes } from '@gjetr/plugin/turns';
 import { Drafts } from './fromPlugin.ts';
 
 const { eventThreadId, parseNotification, parseThread, parseTurnsPageResult } = codexWire;

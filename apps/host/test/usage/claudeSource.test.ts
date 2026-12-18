@@ -1,9 +1,9 @@
 import { chmodSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fakeClock } from '@gjetr-live/protocol';
-import { accountId, createUsage, ReadError, type Identity, type Sighting, type UsageAccount } from '@gjetr-live/usage';
-import { fakeSource, memoryStore } from '@gjetr-live/usage/testing';
-import type { FakeClock } from '@gjetr-live/protocol';
+import { fakeClock } from '@gjetr/protocol';
+import { accountId, createUsage, ReadError, type Identity, type Sighting, type UsageAccount } from '@gjetr/usage';
+import { fakeSource, memoryStore } from '@gjetr/usage/testing';
+import type { FakeClock } from '@gjetr/protocol';
 import { describe, expect, it } from 'vitest';
 import { claudeSource, keychainStamp, OAUTH_BETA, parseSpool, retryAfterMs, USAGE_URL, usageSighting, type Keychain } from '../../src/usage/claudeSource.ts';
 import type { Login } from '../../src/usage/logins.ts';
@@ -177,7 +177,7 @@ describe('claudeSource: the direct read', () => {
 	it('sends one GET with the stored token and the beta header, and maps the answer as cswap does', async () => {
 		const { src, offer, f, home } = await offered([json(JSON.parse(fixture('claude/usage.json')))]);
 		const out = await src.read(offer, signal);
-		expect(f.calls).toEqual([{ url: USAGE_URL, headers: { Authorization: `Bearer ${SECRETS[0]}`, 'anthropic-beta': OAUTH_BETA, Accept: 'application/json', 'User-Agent': 'gjetr-live' } }]);
+		expect(f.calls).toEqual([{ url: USAGE_URL, headers: { Authorization: `Bearer ${SECRETS[0]}`, 'anthropic-beta': OAUTH_BETA, Accept: 'application/json', 'User-Agent': 'gjetr' } }]);
 		expect(out).toEqual([{
 			identity: A, provider: 'claude', local: home, home,
 			windows: [

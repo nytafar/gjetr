@@ -1,9 +1,9 @@
 // The host's view of herdr (design 04, 5): one hc connection, one event subscription, the
 // herdr-app document and the machine list, all kept in one HerdrState. Everything else reads the
 // state: the workspace feed, the hc lines (targets-hc), the seen writer, the terminal relay.
-import type { Clock } from '@gjetr-live/protocol';
-import { hcClient, type HcClient, type HcSpawn } from '@gjetr-live/hc';
-import { HERDR_APP_DOC, HerdrState } from '@gjetr-live/herdr';
+import type { Clock } from '@gjetr/protocol';
+import { hcClient, type HcClient, type HcSpawn } from '@gjetr/hc';
+import { HERDR_APP_DOC, HerdrState } from '@gjetr/herdr';
 
 export interface HerdrHub {
 	readonly hc: HcClient;

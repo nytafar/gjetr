@@ -1,20 +1,20 @@
 #!/bin/sh
-# Installs gjetr-live for this user on macOS. Idempotent.
+# Installs gjetr for this user on macOS. Idempotent.
 #
 #   scripts/install-macos.sh                     the host from this checkout (needs node; a shim to its CLI)
 #   scripts/install-macos.sh --exe <file>        the host as one executable (gjetr-host-<version>-darwin-arm64)
 #   scripts/install-macos.sh --release <version> that executable from the GitHub release (0.3.2 or v0.3.2),
 #                                                checked against the release's SHA256SUMS
 #
-#   1. ~/.local/bin/gjetr-live: the shim, or the executable itself (a link to the local-mode client from an
+#   1. ~/.local/bin/gjetr: the shim, or the executable itself (a link to the local-mode client from an
 #      earlier install goes: the desktop clients went with protocol v1)
 #   2. a LaunchAgent for the host, written but not loaded:
-#        launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/no.nyta.gjetr-live.plist
+#        launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/no.nyta.gjetr.plist
 #
 # The executable is signed ad hoc (by Bun), not with a Developer ID, and not notarized: macOS kills it if it carries
 # the quarantine mark a browser or AirDrop puts on a download. curl does not set that mark, and --exe takes it off.
 set -eu
-REPO_SLUG=nytafar/gjetr-live
+REPO_SLUG=nytafar/gjetr
 repo=$(cd "$(dirname "$0")/.." && pwd -P)
 bin="$HOME/.local/bin"
 mode=source; exe=
@@ -38,15 +38,16 @@ if [ "$mode" = release ]; then
 fi
 
 if [ "$mode" = source ]; then
-	printf '#!/bin/sh\nexec node "%s/apps/host/bin/gjetr-live.mjs" "$@"\n' "$repo" > "$bin/.gjetr-live.new"
+	printf '#!/bin/sh\nexec node "%s/apps/host/bin/gjetr.mjs" "$@"\n' "$repo" > "$bin/.gjetr.new"
 else
 	[ -f "$exe" ] || { echo "no such file: $exe" >&2; exit 1; }
-	cp "$exe" "$bin/.gjetr-live.new"
-	xattr -d com.apple.quarantine "$bin/.gjetr-live.new" 2>/dev/null || true
+	cp "$exe" "$bin/.gjetr.new"
+	xattr -d com.apple.quarantine "$bin/.gjetr.new" 2>/dev/null || true
 fi
-chmod +x "$bin/.gjetr-live.new"
-mv -f "$bin/.gjetr-live.new" "$bin/gjetr-live"
-if [ "$mode" = source ]; then echo "shim: $bin/gjetr-live"; else echo "executable: $bin/gjetr-live ($("$bin/gjetr-live" --version))"; fi
+chmod +x "$bin/.gjetr.new"
+mv -f "$bin/.gjetr.new" "$bin/gjetr"
+if [ "$mode" = source ]; then echo "shim: $bin/gjetr"; else echo "executable: $bin/gjetr ($("$bin/gjetr" --version))"; fi
+ln -sfn gjetr "$bin/gjetr-live" # the name before the rename stays callable
 case "$(readlink "$bin/gjetr-live-local" 2>/dev/null)" in "$repo"/*) rm -f "$bin/gjetr-live-local" ;; esac
 
 # The host starts codex, hc and claude by name: the agent's PATH has the folders they are in now.
@@ -56,22 +57,22 @@ for c in codex hc claude; do
 	case ":$path:" in *":$d:"*) ;; *) path="$path:$d" ;; esac
 done
 if [ "$mode" = source ]; then
-	args="<string>$(command -v node)</string><string>$repo/apps/host/bin/gjetr-live.mjs</string><string>serve</string>"
+	args="<string>$(command -v node)</string><string>$repo/apps/host/bin/gjetr.mjs</string><string>serve</string>"
 	path="$path:$(dirname "$(command -v node)")"
 else
-	args="<string>$bin/gjetr-live</string><string>serve</string>"
+	args="<string>$bin/gjetr</string><string>serve</string>"
 fi
 for d in /opt/homebrew/bin /usr/local/bin /usr/bin /bin; do case ":$path:" in *":$d:"*) ;; *) path="$path:$d" ;; esac; done
 
-logs="$HOME/Library/Logs/gjetr-live"
+logs="$HOME/Library/Logs/gjetr"
 mkdir -p "$logs" "$HOME/Library/LaunchAgents"
-plist="$HOME/Library/LaunchAgents/no.nyta.gjetr-live.plist"
+plist="$HOME/Library/LaunchAgents/no.nyta.gjetr.plist"
 cat > "$plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>Label</key><string>no.nyta.gjetr-live</string>
+  <key>Label</key><string>no.nyta.gjetr</string>
   <key>ProgramArguments</key>
   <array>$args</array>
   <key>EnvironmentVariables</key>
@@ -84,3 +85,8 @@ cat > "$plist" <<PLIST
 </plist>
 PLIST
 echo "LaunchAgent: $plist (not loaded)"
+old="$HOME/Library/LaunchAgents/no.nyta.gjetr-live.plist"
+if [ -e "$old" ]; then
+	echo "the LaunchAgent from before the rename is still there: launchctl bootout gui/$(id -u) $old && rm $old,"
+	echo "  then load the new one. Its first start moves ~/Library/Application Support/gjetr-live over."
+fi

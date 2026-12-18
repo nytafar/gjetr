@@ -1,10 +1,10 @@
-// processAccounts, the text-file store and `gjetr-live usage`.
+// processAccounts, the text-file store and `gjetr usage`.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { parseTerminal } from '@gjetr-live/herdr';
-import { fakeClock } from '@gjetr-live/protocol';
-import { accountId, type Identity, type LoginRef, type UsageBody } from '@gjetr-live/usage';
-import { fakeSource, memoryStore } from '@gjetr-live/usage/testing';
+import { parseTerminal } from '@gjetr/herdr';
+import { fakeClock } from '@gjetr/protocol';
+import { accountId, type Identity, type LoginRef, type UsageBody } from '@gjetr/usage';
+import { fakeSource, memoryStore } from '@gjetr/usage/testing';
 import { describe, expect, it } from 'vitest';
 import { masker, runUsageCommand, tracker } from '../../src/usage/command.ts';
 import type { Login, Logins } from '../../src/usage/logins.ts';
@@ -130,7 +130,7 @@ describe('textFile', () => {
 	});
 });
 
-describe('gjetr-live usage', () => {
+describe('gjetr usage', () => {
 	const A: Identity = { provider: 'claude', user: 'acc-a', org: 'org-1' };
 	const C: Identity = { provider: 'codex', user: 'acc-c', org: 'acct-c' };
 

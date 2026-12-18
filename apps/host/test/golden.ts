@@ -3,9 +3,9 @@
 // projection (src/session/fromPlugin.ts) makes the draft, and project() the wire's turns.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { project, type ConversationState } from '@gjetr-live/conversation';
-import { agentFormat } from '@gjetr-live/plugin/session';
-import { claude, turnWindow } from '@gjetr-live/plugin/turns';
+import { project, type ConversationState } from '@gjetr/conversation';
+import { agentFormat } from '@gjetr/plugin/session';
+import { claude, turnWindow } from '@gjetr/plugin/turns';
 import { CodexThread, type ThreadChange } from '../src/session/codexThread.ts';
 import { claudeFacts, Drafts, TitleReader } from '../src/session/fromPlugin.ts';
 import { claudePending } from '../src/session/view.ts';

@@ -2,20 +2,20 @@
 // The child is restarted when it dies; calls fail with provider-unavailable in between.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { combineFeatures, combineTargets, promptVars, renderPrompt, VoiceOpenError, type Features, type LiveProvider, type Targets, type VoiceProvider } from '@gjetr-live/engine';
-import type { LineInfo } from '@gjetr-live/protocol';
-import { spawnHc } from '@gjetr-live/hc/node';
-import { codexFusedProvider, codexRealtimeProvider, connectAppServer, cosTargets, type AppServer, type CodexFusedProvider } from '@gjetr-live/codex';
-import { stdioChannel } from '@gjetr-live/codex/appserver/node';
-import { hcSessionTargets, workspaceLineIdOf } from '@gjetr-live/targets-hc';
-import { realHcCli } from '@gjetr-live/targets-hc/node';
+import { combineFeatures, combineTargets, promptVars, renderPrompt, VoiceOpenError, type Features, type LiveProvider, type Targets, type VoiceProvider } from '@gjetr/engine';
+import type { LineInfo } from '@gjetr/protocol';
+import { spawnHc } from '@gjetr/hc/node';
+import { codexFusedProvider, codexRealtimeProvider, connectAppServer, cosTargets, type AppServer, type CodexFusedProvider } from '@gjetr/codex';
+import { stdioChannel } from '@gjetr/codex/appserver/node';
+import { hcSessionTargets, workspaceLineIdOf } from '@gjetr/targets-hc';
+import { realHcCli } from '@gjetr/targets-hc/node';
 import { execFileSync } from 'node:child_process';
 import { systemClock } from './clock.ts';
 import { selfCommand } from './assets.ts';
 import { loadPrompt, type HostConfig } from './config.ts';
 import { herdrFeatures } from './herdr/front.ts';
 import { startHerdr, type HerdrHub } from './herdr/hub.ts';
-import { configDir, hostName, stateDir } from './platform.ts';
+import { configDir, env, hostName, stateDir } from './platform.ts';
 import { randomUUID } from 'node:crypto';
 import { unixSocketChannel } from './session/codexSocket.ts';
 import { claudeHook } from './session/hook.ts';
@@ -24,9 +24,9 @@ import { cosLineIdOf, cosSession } from './session/cosSession.ts';
 import { fusedBindingFor } from './session/liveChoice.ts';
 import { ManagedCodex, readBindings, type ManagedBinding } from './session/managed.ts';
 import { createSessionService } from './session/service.ts';
-import { LocalTranscriptSource } from '@gjetr-live/plugin/transcripts-node';
+import { LocalTranscriptSource } from '@gjetr/plugin/transcripts-node';
 import { cosHcWrapper, fileSettings } from './session/settings.ts';
-import { usageFeatures } from '@gjetr-live/usage';
+import { usageFeatures } from '@gjetr/usage';
 import { hostUsage } from './usage/hostUsage.ts';
 import { hostThemeFeatures } from './theme/hostTheme.ts';
 import { dictationFolder, hostDictation, type Dictations } from './voice/dictation.ts';
@@ -63,7 +63,7 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 	let current: AppServer | null = null;
 	let stopped = false;
 	let restartMs = 1000;
-	const debug = !!process.env.GJETR_LIVE_DEBUG;
+	const debug = !!env('DEBUG');
 	const settings = fileSettings(state, log);
 	// The prompts' {{user}} and {{language}}, from the config (see HostConfig.voice: provisional).
 	const vars = () => promptVars(cfg.user, cfg.voice.language);
@@ -71,12 +71,14 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 	// CoS's hc goes through a guard that honours requireTap (design 05, 04 §6).
 	const realHc = withHc ? which('hc') : null;
 	const cosEnv = realHc ? { ...process.env, PATH: `${join(state, 'cos-bin')}:${process.env.PATH ?? ''}` } : undefined;
-	// Its check asks this host (gjetr-live pending) as well as hc; the CLI finds the host through the inherited runtime dir.
+	// Its check asks this host (gjetr pending) as well as hc; the CLI finds the host through the inherited runtime dir.
 	if (realHc) cosHcWrapper(join(state, 'cos-bin'), realHc, settings.path, selfCommand());
 
 	async function start(): Promise<void> {
 		const as = await connectAppServer(
 			() => stdioChannel([cfg.codex.bin, ...cfg.codex.args], { cwd: scratch, ...(cosEnv ? { env: cosEnv } : {}), ...(debug ? { stderr: (l) => log('info', `[codex] ${l}`) } : {}) }),
+			// Codex's client names (here and elsewhere) keep the name from before the rename on purpose: Codex
+			// may record them, and the CoS's threads were started under them.
 			{ client: { name: 'gjetr_live', title: 'gjetr-live', version: '0.1.0' }, clock: systemClock },
 		);
 		current = as;
@@ -156,7 +158,7 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 
 		// Design 09 (ADR-0001..0003): the fused provider, GPT-Live on the Codex session's own thread,
 		// for the CoS (a managed Codex in its harness folder) and for local managed Codex sessions.
-		const forced = process.env.GJETR_LIVE_PROVIDER === 'mediated';
+		const forced = env('PROVIDER') === 'mediated';
 		const fusedCos = !forced && cfg.live.cos === 'fused';
 		const fusedSessions = !forced && cfg.live.sessions === 'fused';
 		// herdr's first snapshot: until then every binding looks gone.
@@ -201,8 +203,8 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 		};
 		if (fusedCos && cosSess.state()) void cosSess.ensure().catch((e: unknown) => log('warn', `Chief of Staff session: ${String(e)}`));
 
-		// GJETR_LIVE_SESSION_ONLY: folders the session view may open (a check against a live core keeps to its own).
-		const only = (process.env.GJETR_LIVE_SESSION_ONLY ?? '').split(':').filter(Boolean);
+		// GJETR_SESSION_ONLY: folders the session view may open (a check against a live core keeps to its own).
+		const only = (env('SESSION_ONLY') ?? '').split(':').filter(Boolean);
 		const accounts = usage.accounts();
 		session = createSessionService({
 			herdr: h.state, request, clock: systemClock, hostId: hostName(), connectCodex, settings, log, localTranscripts: new LocalTranscriptSource(), trace: debug,

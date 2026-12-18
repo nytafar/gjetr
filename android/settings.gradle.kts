@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "gjetr-live-android"
+rootProject.name = "gjetr-android"
 include(":core", ":android-call", ":usage-widget", ":app-phone", ":app-wear")

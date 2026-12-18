@@ -4,8 +4,8 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { SessionSnap3 } from '@gjetr-live/protocol/v3';
-import { formatEndpoint, wsConnect3 } from '@gjetr-live/transport';
+import { SessionSnap3 } from '@gjetr/protocol/v3';
+import { formatEndpoint, wsConnect3 } from '@gjetr/transport';
 import { DEFAULT_CONFIG } from '../src/config.ts';
 import { DeviceRegistry } from '../src/devices.ts';
 import { serve, type RunningHost } from '../src/serve.ts';
@@ -13,10 +13,10 @@ import { serve, type RunningHost } from '../src/serve.ts';
 let host: RunningHost | null = null;
 let state: string;
 beforeEach(() => {
-	state = mkdtempSync(join(tmpdir(), 'gjetr-live-fake-'));
-	process.env.GJETR_LIVE_STATE_DIR = state;
-	process.env.GJETR_LIVE_RUNTIME_DIR = join(state, 'run');
-	process.env.GJETR_LIVE_CONFIG_DIR = join(state, 'config');
+	state = mkdtempSync(join(tmpdir(), 'gjetr-fake-'));
+	process.env.GJETR_STATE_DIR = state;
+	process.env.GJETR_RUNTIME_DIR = join(state, 'run');
+	process.env.GJETR_CONFIG_DIR = join(state, 'config');
 });
 afterEach(async () => {
 	await host?.stop();

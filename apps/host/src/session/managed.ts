@@ -5,8 +5,8 @@
 //
 // Invariants: `thread/start` goes once per server process; a thread is adopted only from the answer
 // to our own call; no thread is made without a prompt from the user.
-import type { AppServer } from '@gjetr-live/codex';
-import type { HerdrTerminal } from '@gjetr-live/herdr';
+import type { AppServer } from '@gjetr/codex';
+import type { HerdrTerminal } from '@gjetr/herdr';
 
 export const L = {
 	id: 'gjetr.codex',

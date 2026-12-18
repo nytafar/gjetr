@@ -1,5 +1,5 @@
 // Fakes for the ledger's ports (design 10, 3.2). Core: no host APIs; time comes from a Clock.
-import type { Clock, FakeClock } from '@gjetr-live/protocol';
+import type { Clock, FakeClock } from '@gjetr/protocol';
 import { ReadError, type Discovery, type Identity, type Provider, type ReadOffer, type Sighting, type UsageSource, type UsageStore } from '../types.ts';
 
 type Answer = Sighting[] | Error | ((offer: ReadOffer, signal: AbortSignal) => Sighting[] | Promise<Sighting[]>);

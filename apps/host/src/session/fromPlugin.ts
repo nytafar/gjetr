@@ -1,4 +1,4 @@
-// The plugin's turn model (the Gjetr plugin's native/conversation.ts, through @gjetr-live/plugin) as this
+// The plugin's turn model (the Gjetr plugin's native/conversation.ts, through @gjetr/plugin) as this
 // host's draft turns (ADR-0009, plan samling step 1.5): plugin Turn → DraftTurn → project(), so grouping,
 // keys and wire cuts stay in the one place protocol v1 has them (packages/conversation/src/project.ts).
 // Temporary: it goes when protocol 3 carries the plugin's model itself.
@@ -10,12 +10,12 @@
 //   kinds. Titles are v1's: which field of a call's input says what it is about, by v1 kind.
 // - Keys follow this repo's conventions where the plugin has an id; where it has none (steer, notice,
 //   compaction, shell) the key is the entry's position among the turn's entries.
-import { emptyBase, WIRE_LIMITS, type ConversationState, type DraftCall, type DraftTurn, type Entry, type Facts, type ToolKind, type ToolStatus } from '@gjetr-live/conversation';
-import { codexVocabulary } from '@gjetr-live/plugin/turns';
+import { emptyBase, WIRE_LIMITS, type ConversationState, type DraftCall, type DraftTurn, type Entry, type Facts, type ToolKind, type ToolStatus } from '@gjetr/conversation';
+import { codexVocabulary } from '@gjetr/plugin/turns';
 
 const { CODEX_VOCABULARY } = codexVocabulary;
-import { agentFormat } from '@gjetr-live/plugin/session';
-import type { ConversationState as PluginState, SessionInfo as PluginInfo, ToolEntry, ToolKind as PluginKind, Turn as PluginTurn, TurnEntry } from '@gjetr-live/plugin/turns';
+import { agentFormat } from '@gjetr/plugin/session';
+import type { ConversationState as PluginState, SessionInfo as PluginInfo, ToolEntry, ToolKind as PluginKind, Turn as PluginTurn, TurnEntry } from '@gjetr/plugin/turns';
 
 /** Claude's tool kinds, from the plugin's format. */
 const CLAUDE_KINDS: Readonly<Record<string, PluginKind>> = agentFormat('claude')?.toolKinds ?? {};
@@ -90,7 +90,7 @@ function diffCounts(diff: string): { added: number; removed: number } {
 	return { added, removed };
 }
 
-/** One plugin tool entry as gjetr-live draft entries (a Codex fileChange is one per file). */
+/** One plugin tool entry as gjetr draft entries (a Codex fileChange is one per file). */
 function toolEntries(e: ToolEntry, agent: Agent, turnId: string): Entry[] {
 	const status = statusOf(e, agent);
 	const name = e.name;
@@ -161,7 +161,7 @@ function toolEntries(e: ToolEntry, agent: Agent, turnId: string): Entry[] {
 			if (result !== null) call.raw = result;
 		} else if (kind === 'command' && result !== null) call.output = result;
 	} else {
-		// A background launch's notice is no output: its notification says how it ended (gjetr-live does the same).
+		// A background launch's notice is no output: its notification says how it ended (gjetr does the same).
 		const launch = result !== null && LAUNCH.test(result.trimStart());
 		if ((kind === 'command' || kind === 'other' || kind === 'mcp') && result !== null && !launch) call.output = result;
 		if (e.notification?.exitCode !== undefined) call.exitCode = e.notification.exitCode;
@@ -232,7 +232,7 @@ function entriesOf(t: PluginTurn, agent: Agent): Entry[] {
 
 /**
  * The turn's prompt. The plugin's "" means no prompt, but an image-only prompt and a bash-mode command
- * open a turn with "" too: those are a prompt of their images, and `! <command>` (gjetr-live's form).
+ * open a turn with "" too: those are a prompt of their images, and `! <command>` (gjetr's form).
  */
 function promptOf(t: PluginTurn, images: number): DraftTurn['prompt'] {
 	const facts = { ...(t.promptFacts?.spoken ? { spoken: true } : {}), ...(t.promptFacts?.mode ? { mode: t.promptFacts.mode } : {}) };
@@ -243,7 +243,7 @@ function promptOf(t: PluginTurn, images: number): DraftTurn['prompt'] {
 	return null;
 }
 
-/** One plugin turn as a gjetr-live draft turn. */
+/** One plugin turn as a gjetr draft turn. */
 export function draftTurn(t: PluginTurn, agent: Agent, newest: boolean): DraftTurn {
 	const entries = entriesOf(t, agent);
 	let images = 0;

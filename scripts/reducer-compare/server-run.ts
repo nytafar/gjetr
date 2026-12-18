@@ -105,7 +105,7 @@ function compareCut(full: readonly PluginTurn[], cut: readonly PluginTurn[]) {
 	const cp = projectPluginTurns(cut, 'claude-code');
 	const sigs: Record<string, number> = {};
 	for (const d of diffTurns(fp, cp).diffs) {
-		const sig = d.sig.replaceAll('gjetr-live', 'full').replaceAll('plugin', 'cut');
+		const sig = d.sig.replaceAll('gjetr', 'full').replaceAll('plugin', 'cut');
 		sigs[sig] = (sigs[sig] ?? 0) + 1;
 	}
 	return { cutTurns: cut.length, notInFull: cut.length - sameId, sameId, sameContent, orderOk, sigs };

@@ -1,7 +1,7 @@
 // processAccounts (design 10, 1.4): the account of the agent with a pid, for the workspace's `Term.account`.
 // The only place that knows about pids.
-import type { Clock } from '@gjetr-live/protocol';
-import type { LoginRef, Usage } from '@gjetr-live/usage';
+import type { Clock } from '@gjetr/protocol';
+import type { LoginRef, Usage } from '@gjetr/usage';
 import type { Logins } from './logins.ts';
 
 export interface ProcessAccounts {

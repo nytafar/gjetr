@@ -18,7 +18,7 @@ const { values } = parseArgs({ options: { serial: { type: 'string' }, port: { ty
 const sdk = process.env.ANDROID_HOME ?? join(process.env.HOME ?? '', 'Android/Sdk');
 const adbBin = existsSync(join(sdk, 'platform-tools/adb')) ? join(sdk, 'platform-tools/adb') : 'adb';
 const adb = (...args) => execFileSync(adbBin, [...(values.serial ? ['-s', values.serial] : []), ...args], { encoding: 'utf8' }).trim();
-const PKG = 'no.nyta.gjetrlive';
+const PKG = 'no.kaupang.gjetr'; // the applicationId (the Kotlin packages keep no.nyta.gjetrlive)
 const port = Number(values.port);
 
 const pid = adb('shell', 'pidof', PKG);

@@ -3,8 +3,8 @@
 // handoffs, every Codex turn on the voice thread interrupted, answers spoken with appendSpeech.
 // Ported rules: lockdown and ticketed open from LiveBridge RealtimeSession.swift:84-211, 266-327
 // (MIT); refusal kinds from seira server/drivers/codex-live.ts (Apache-2.0).
-import type { Clock, MediaPlan } from '@gjetr-live/protocol';
-import { MAX_SDP_BYTES } from '@gjetr-live/protocol';
+import type { Clock, MediaPlan } from '@gjetr/protocol';
+import { MAX_SDP_BYTES } from '@gjetr/protocol';
 import {
 	VoiceOpenError,
 	type OpenErrorCode,
@@ -13,7 +13,7 @@ import {
 	type VoiceOpenRequest,
 	type VoiceProvider,
 	type VoiceSession,
-} from '@gjetr-live/engine';
+} from '@gjetr/engine';
 import { RpcCallError, type AppServer } from '../appserver/index.ts';
 import { decodeRealtime, encodeStart, type RealtimeDecoder } from './dialect.ts';
 

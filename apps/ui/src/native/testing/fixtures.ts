@@ -5,8 +5,8 @@
 //   v1's and are cut down to their heads (id, number, whether live, the prompt), with no entries.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { PendingRequest, PromptRow, SessionInfo } from '@gjetr-live/conversation';
-import type { SessionSnap3, Turn3 } from '@gjetr-live/protocol/v3';
+import type { PendingRequest, PromptRow, SessionInfo } from '@gjetr/conversation';
+import type { SessionSnap3, Turn3 } from '@gjetr/protocol/v3';
 import type { SubMessage } from '../hostSession3';
 
 const P3 = join(import.meta.dirname, '../../../../../fixtures/protocol3/valid');

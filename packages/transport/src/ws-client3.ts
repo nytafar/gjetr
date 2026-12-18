@@ -14,7 +14,7 @@ import {
 	type Header,
 	type PageRequest,
 	type What,
-} from '@gjetr-live/protocol/v3';
+} from '@gjetr/protocol/v3';
 import { parseEndpoint } from './endpoint.ts';
 
 type Welcome = import('zod').infer<typeof WelcomeBody>;

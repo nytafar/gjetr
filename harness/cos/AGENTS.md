@@ -32,8 +32,8 @@ Do what the user asked, as strongly as they asked, whatever language they speak:
 ## Approvals
 
 When an agent is waiting on an answer (it shows as `blocked` in `hc ls` or `hc get`):
-- `gjetr-live pending [address]` shows what each agent waits on: the command or question, the request id, the decisions it offers, and, for Codex, what "Allow always" adds to its rules.
-- `gjetr-live answer <address> <requestId> approve|deny` answers it through Gjetr. Use the request id that `pending` printed. If the agent has moved on, the host refuses rather than answering the wrong request; run `pending` again.
+- `gjetr pending [address]` shows what each agent waits on: the command or question, the request id, the decisions it offers, and, for Codex, what "Allow always" adds to its rules.
+- `gjetr answer <address> <requestId> approve|deny` answers it through Gjetr. Use the request id that `pending` printed. If the agent has moved on, the host refuses rather than answering the wrong request; run `pending` again.
 - Approve is the lasting option by default ("Allow always"). Add `--once` only when the user says "just this once" or the like. Deny when the user says no.
 - Never answer a waiting agent with `hc keys` or `hc send`, or get around this with `hc exec` or `hc run`. Keys can hit a different dialog than the one you read, and nothing checks what you approve.
 - If `answer` says the user must answer in the app or the notification, tell them so.

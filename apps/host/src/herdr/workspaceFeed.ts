@@ -2,8 +2,8 @@
 // links: a link joins with the whole workspace at the current rev and then gets every patch, each
 // exactly one above the last. Patches carry the whole Term of each changed terminal and go out at
 // most every 250 ms. A reset in hc (a new snapshot, `missed`) sends the whole workspace again.
-import type { Clock, HostBody, Machine, Space, Term } from '@gjetr-live/protocol';
-import { agentOf, isAgentTerminal, machineOf, seenTurn, type HerdrState, type HerdrTerminal } from '@gjetr-live/herdr';
+import type { Clock, HostBody, Machine, Space, Term } from '@gjetr/protocol';
+import { agentOf, isAgentTerminal, machineOf, seenTurn, type HerdrState, type HerdrTerminal } from '@gjetr/herdr';
 
 export const PATCH_EVERY_MS = 250;
 /** Above this, `workspace` goes without `title` and `where`. */

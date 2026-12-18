@@ -46,6 +46,7 @@ public enum Transport3 {
 }
 
 public enum Wire3 {
+    /// A wire constant: it keeps the name from before the rename, as in packages/protocol (SUBPROTOCOL_3).
     public static let subprotocol = "gjetr-live.3"
     public static let typeControl: UInt8 = 0x00
     public static let typeTerm: UInt8 = 0x01

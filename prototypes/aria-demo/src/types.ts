@@ -1,4 +1,4 @@
-// A copy of the wire turn model's shapes (gjetr-live packages/conversation/src/model.ts), loose where
+// A copy of the wire turn model's shapes (gjetr packages/conversation/src/model.ts), loose where
 // the demo does not care. The data in public/data/*.json is that model, written by scripts/export-turns.ts.
 export type ToolKind = 'read' | 'search' | 'edit' | 'write' | 'command' | 'web' | 'agent' | 'todo' | 'question' | 'mcp' | 'other'
 export type ToolStatus = 'pending' | 'running' | 'done' | 'error' | 'declined' | 'unknown' | 'lost'

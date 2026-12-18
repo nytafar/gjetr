@@ -1,7 +1,7 @@
 // LineStore adapter: one JSONL file per line per day, mode 0600 (design 02, 4.5).
 import { appendFile, mkdir, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { LineStore, LogEntry } from '@gjetr-live/engine';
+import type { LineStore, LogEntry } from '@gjetr/engine';
 
 const safe = (lineId: string) => lineId.replace(/[^A-Za-z0-9._-]/g, '_');
 

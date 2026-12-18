@@ -1,6 +1,6 @@
 import { rmSync, statSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
-import { fakeClock } from '@gjetr-live/protocol';
+import { fakeClock } from '@gjetr/protocol';
 import { describe, expect, it } from 'vitest';
 import { agentOf, createLogins, type Login } from '../../src/usage/logins.ts';
 import { fakeProcesses, parsePsEnv, procfs, psTable } from '../../src/usage/processTable.ts';

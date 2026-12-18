@@ -17,9 +17,9 @@ export function strClass(a: string, b: string): string {
 	const n = (s: string) => s.replace(/\s+/g, ' ').trim();
 	if (n(a) === n(b)) return 'whitespace';
 	if (b.startsWith(a) || n(b).startsWith(n(a))) return 'plugin longer';
-	if (a.startsWith(b) || n(a).startsWith(n(b))) return 'gjetr-live longer';
-	if (b.includes(a)) return 'plugin contains gjetr-live';
-	if (a.includes(b)) return 'gjetr-live contains plugin';
+	if (a.startsWith(b) || n(a).startsWith(n(b))) return 'gjetr longer';
+	if (b.includes(a)) return 'plugin contains gjetr';
+	if (a.includes(b)) return 'gjetr contains plugin';
 	return 'differs';
 }
 
@@ -45,7 +45,7 @@ function cmpFields(out: Difference[], turn: number, prefix: string, a: Record<st
 			continue;
 		}
 		if (Array.isArray(x) && Array.isArray(y)) {
-			out.push({ sig: `${prefix}.${k}: ${x.length === y.length ? 'same length, differs' : `length ${x.length < y.length ? 'plugin more' : 'gjetr-live more'}`}`, turn, a: x, b: y });
+			out.push({ sig: `${prefix}.${k}: ${x.length === y.length ? 'same length, differs' : `length ${x.length < y.length ? 'plugin more' : 'gjetr more'}`}`, turn, a: x, b: y });
 			continue;
 		}
 		out.push({ sig: `${prefix}.${k}: ${valueClass(k, x, y)}`, turn, a: x, b: y });
@@ -138,7 +138,7 @@ function diffTurn(out: Difference[], n: number, a: Turn, b: Turn): void {
 		}
 		left = next;
 	}
-	for (const x of left) out.push({ sig: `item only in gjetr-live: ${itemShape(x)}`, turn: n, a: x });
+	for (const x of left) out.push({ sig: `item only in gjetr: ${itemShape(x)}`, turn: n, a: x });
 	for (const y of restB) out.push({ sig: `item only in plugin: ${itemShape(y)}`, turn: n, b: y });
 	for (const [x, y] of pairs) cmpFields(out, n, `item.${x.t}`, x as unknown as Record<string, unknown>, y as unknown as Record<string, unknown>, ['key', 't']);
 	// Calls, wherever they are grouped.
@@ -147,7 +147,7 @@ function diffTurn(out: Difference[], n: number, a: Turn, b: Turn): void {
 	for (const [id, x] of ac) {
 		const y = bc.get(id);
 		if (!y) {
-			out.push({ sig: `call only in gjetr-live (gjetr-live item: ${x.call.kind})`, turn: n, a: x.call });
+			out.push({ sig: `call only in gjetr (gjetr item: ${x.call.kind})`, turn: n, a: x.call });
 			continue;
 		}
 		cmpFields(out, n, `call[${x.call.kind}]`, x.call as unknown as Record<string, unknown>, y.call as unknown as Record<string, unknown>, ['id']);
@@ -193,7 +193,7 @@ export function diffTurns(a: readonly Turn[], b: readonly Turn[]): TurnAlign {
 			i++;
 			j++;
 		}
-		for (; i < ie; i++) out.push({ sig: `turn only in gjetr-live (prompt ${a[i]!.prompt ? 'set' : 'null'})`, turn: i + 1, a: a[i]!.id });
+		for (; i < ie; i++) out.push({ sig: `turn only in gjetr (prompt ${a[i]!.prompt ? 'set' : 'null'})`, turn: i + 1, a: a[i]!.id });
 		for (; j < je; j++) out.push({ sig: `turn only in plugin (prompt ${b[j]!.prompt ? 'set' : 'null'})`, turn: j + 1, b: b[j]!.id });
 	};
 	for (const [x, y] of pairs) {

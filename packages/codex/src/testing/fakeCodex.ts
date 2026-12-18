@@ -2,7 +2,7 @@
 // stdio process (bin/fake-codex.mjs) by the sim tests. Wire shapes follow the recordings in
 // fixtures/codex-0.174. Design from seira server/testing/fake-codex-app-server.ts (Apache-2.0)
 // and hangar test_support.rs (MIT): modes for the open failures, a recorded call log, push helpers.
-import type { Clock } from '@gjetr-live/protocol';
+import type { Clock } from '@gjetr/protocol';
 import type { ChannelEnd, MessageChannel } from '../appserver/index.ts';
 
 export type FakeCodexMode = 'answer' | 'silent' | 'error' | 'not-logged-in';

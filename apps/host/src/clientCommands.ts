@@ -3,8 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import type { HostMessage, LineInfo } from '@gjetr-live/protocol';
-import { wsConnect3, type Client3 } from '@gjetr-live/transport';
+import type { HostMessage, LineInfo } from '@gjetr/protocol';
+import { wsConnect3, type Client3 } from '@gjetr/transport';
 import { systemClock } from './clock.ts';
 import { loadConfig } from './config.ts';
 import { configDir, runtimeDir } from './platform.ts';
@@ -14,15 +14,15 @@ import { VERSION } from './version.ts';
 
 function localEndpoint(): string {
 	const f = join(runtimeDir(), 'local.endpoint');
-	if (!existsSync(f)) throw new Error('no host running here (start `gjetr-live serve`)');
+	if (!existsSync(f)) throw new Error('no host running here (start `gjetr serve`)');
 	return readFileSync(f, 'utf8').trim();
 }
 
 /** Connects over protocol 3 with the local token; resolves once welcomed. */
 function connectHost(): Promise<Client3> {
 	return wsConnect3(localEndpoint(), {
-		device: { kind: 'cli', name: 'gjetr-live cli' },
-		app: { name: 'gjetr-live-cli', version: VERSION },
+		device: { kind: 'cli', name: 'gjetr cli' },
+		app: { name: 'gjetr-cli', version: VERSION },
 		caps: ['calls'],
 		after: systemClock.after,
 		timeoutMs: 5000,
@@ -35,7 +35,7 @@ async function ask(args: string[]): Promise<number> {
 	const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { line: { type: 'string', default: 'cos' }, timeout: { type: 'string', default: '300' } } });
 	const text = positionals.join(' ').trim();
 	if (!text) {
-		console.error('usage: gjetr-live ask [--line cos] <text>');
+		console.error('usage: gjetr ask [--line cos] <text>');
 		return 2;
 	}
 	const link = await connectHost();
@@ -72,7 +72,7 @@ function printWaiting(w: Waiting): void {
 		console.log(`  decisions: ${r.decisions.join(', ')}${r.state !== 'open' ? `  (${r.state})` : ''}`);
 		if (r.amendment) console.log(`  approve adds to Codex's rules (Allow always): ${r.amendment}`);
 	}
-	if (r.answerable.now === 'yes') console.log(`  answer: gjetr-live answer ${w.addr} ${r.id} approve|deny [--once]`);
+	if (r.answerable.now === 'yes') console.log(`  answer: gjetr answer ${w.addr} ${r.id} approve|deny [--once]`);
 	else console.log(`  answer in the terminal${r.answerable.why ? ` (${r.answerable.why})` : ''}`);
 }
 
@@ -104,7 +104,7 @@ async function answer(args: string[]): Promise<number> {
 	const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { once: { type: 'boolean' } } });
 	const [addr, requestId, what] = positionals;
 	if (!addr || !requestId || (what !== 'approve' && what !== 'deny')) {
-		console.error('usage: gjetr-live answer <addr> <requestId> approve|deny [--once]');
+		console.error('usage: gjetr answer <addr> <requestId> approve|deny [--once]');
 		return 2;
 	}
 	const link = await connectHost();
@@ -171,7 +171,7 @@ function warnings(): string[] {
 	}
 	try {
 		const v = execFileSync(loadConfig().codex.bin, ['--version'], { encoding: 'utf8', timeout: 5000 }).trim();
-		if (!v.includes(TESTED_CODEX)) out.push(`Codex is ${v}; gjetr-live is tested with ${TESTED_CODEX}`);
+		if (!v.includes(TESTED_CODEX)) out.push(`Codex is ${v}; gjetr is tested with ${TESTED_CODEX}`);
 	} catch {
 		out.push('Codex not found on PATH');
 	}

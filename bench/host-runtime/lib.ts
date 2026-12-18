@@ -3,7 +3,7 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { wsConnect3, type Client3, type Got3 } from '@gjetr-live/transport';
+import { wsConnect3, type Client3, type Got3 } from '@gjetr/transport';
 import { DeviceRegistry } from '../../apps/host/src/devices.ts';
 
 export interface Mode {
@@ -49,10 +49,10 @@ export function sandbox(cfg: BenchConfig, mode: Mode, o: { freshCache?: boolean 
 		PATH: '/usr/bin:/bin',
 		LANG: 'C.UTF-8',
 		...cfg.env,
-		GJETR_LIVE_CONFIG_DIR: join(dir, 'config'),
-		GJETR_LIVE_STATE_DIR: join(dir, 'state'),
-		GJETR_LIVE_RUNTIME_DIR: join(dir, 'run'),
-		GJETR_LIVE_CACHE_DIR: join(dir, 'cache', 'gjetr-live'),
+		GJETR_CONFIG_DIR: join(dir, 'config'),
+		GJETR_STATE_DIR: join(dir, 'state'),
+		GJETR_RUNTIME_DIR: join(dir, 'run'),
+		GJETR_CACHE_DIR: join(dir, 'cache', 'gjetr-host'),
 		XDG_CACHE_HOME: join(dir, 'cache'),
 		BUN_RUNTIME_TRANSPILER_CACHE_PATH: join(dir, 'cache', 'bun-transpiler'),
 	};
@@ -64,7 +64,7 @@ export function sandbox(cfg: BenchConfig, mode: Mode, o: { freshCache?: boolean 
  * one (engine.ts, 'replaced'), so clients that should all stay connected need a device each, as phones have.
  */
 export function addDevices(sb: Sandbox, n: number): string[] {
-	const reg = new DeviceRegistry(join(sb.env.GJETR_LIVE_STATE_DIR!, 'devices.json'));
+	const reg = new DeviceRegistry(join(sb.env.GJETR_STATE_DIR!, 'devices.json'));
 	const base = sb.endpoint.replace(/#.*/, '');
 	return Array.from({ length: n }, (_, i) => `${base}#${encodeURIComponent(reg.add(`bench-${i}`, 'phone').token)}`);
 }

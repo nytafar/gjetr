@@ -3,7 +3,7 @@
 // handshake, frames, credit on the event channel, early-frame buffering, the heartbeat watchdog
 // and reconnecting with backoff stay in here (design 04, 7). Contract: herdr-core
 // schema/README.md. No Node: the process comes in through HcSpawn, time through a Clock.
-import type { Clock } from '@gjetr-live/protocol';
+import type { Clock } from '@gjetr/protocol';
 import { encodeHcFrame, HcFrameDecoder, HcFrameKind, LineSplitter, text, u32, utf8, type HcFrame } from './frames.ts';
 
 /** The child process (or what stands in for one), as far as the connection needs it. */

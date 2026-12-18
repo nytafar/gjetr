@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fakeClock } from '@gjetr-live/protocol';
+import { fakeClock } from '@gjetr/protocol';
 import { encodeHcFrame, HcFrameDecoder, HcFrameKind, hcClient, HcError, type HcEvent, type HcSpawn } from '../src/index.ts';
 import { fakeCore, parseRecording } from '../src/testing/index.ts';
 

@@ -26,7 +26,7 @@ echo "hidden: node=\$(command -v node || echo none) bun=\$(command -v bun || ech
 exec "\$@"
 HIDE
 chmod +x "$box/hide.sh"
-run() { (cd "$box" && unshare --user --map-root-user --mount env -i HOME="$box/home" PATH=/usr/bin:/bin GJETR_LIVE_CONFIG_DIR="$box/config" GJETR_LIVE_STATE_DIR="$box/state" GJETR_LIVE_RUNTIME_DIR="$box/run" XDG_CACHE_HOME="$box/cache" "$box/hide.sh" "$bin" "$@"); }
+run() { (cd "$box" && unshare --user --map-root-user --mount env -i HOME="$box/home" PATH=/usr/bin:/bin GJETR_CONFIG_DIR="$box/config" GJETR_STATE_DIR="$box/state" GJETR_RUNTIME_DIR="$box/run" XDG_CACHE_HOME="$box/cache" "$box/hide.sh" "$bin" "$@"); }
 
 run serve --fake > "$box/out" 2> "$box/err" &
 i=0; while [ ! -f "$box/run/local.endpoint" ] && [ $i -lt 200 ]; do sleep 0.05; i=$((i + 1)); done
@@ -49,6 +49,6 @@ echo "== devices ls"; run devices ls 2>/dev/null | grep standalone-check || fail
 echo "== status"; run status 2>/dev/null | head -4 || fail "status"
 echo "== devices rm"; run devices rm standalone-check 2>/dev/null || fail "devices rm"
 kill "$pid"; wait
-echo "== unpacked: $(ls "$box/cache/gjetr-live/assets")  sandbox: $box"
+echo "== unpacked: $(ls "$box/cache/gjetr-host/assets")  sandbox: $box"
 [ "$failed" = 0 ] && echo "standalone: ok" || echo "standalone: FAILED"
 exit "$failed"

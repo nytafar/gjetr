@@ -3,7 +3,7 @@
 // put back together and every message goes to the link's handler. Deflate is not offered, so a flagged
 // message ends the link.
 import type { WebSocket } from 'ws';
-import type { Device } from '@gjetr-live/protocol';
+import type { Device } from '@gjetr/protocol';
 import {
 	bodyJson,
 	CLOSE,
@@ -17,7 +17,7 @@ import {
 	WireError,
 	type Header,
 	type Transport,
-} from '@gjetr-live/protocol/v3';
+} from '@gjetr/protocol/v3';
 import type { AuthFrame } from './endpoint.ts';
 
 type HelloBody = import('zod').infer<typeof HelloBody>;

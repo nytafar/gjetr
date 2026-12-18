@@ -2,10 +2,10 @@
 // account of each agent for the workspace (`Term.account`) and the session view (`SessionInfo.account`).
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import type { AppServer } from '@gjetr-live/codex';
-import { machineOf, type HerdrTerminal } from '@gjetr-live/herdr';
-import type { Clock } from '@gjetr-live/protocol';
-import { createUsage, type Usage } from '@gjetr-live/usage';
+import type { AppServer } from '@gjetr/codex';
+import { machineOf, type HerdrTerminal } from '@gjetr/herdr';
+import type { Clock } from '@gjetr/protocol';
+import { createUsage, type Usage } from '@gjetr/usage';
 import type { TermAccounts } from '../herdr/front.ts';
 import type { SessionAccounts } from '../session/service.ts';
 import { realCodex } from './codexSource.ts';

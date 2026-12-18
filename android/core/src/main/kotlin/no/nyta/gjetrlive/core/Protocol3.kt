@@ -37,6 +37,7 @@ sealed interface Transport3 {
 }
 
 object Wire3 {
+    /** A wire constant: it keeps the name from before the rename, as in packages/protocol (SUBPROTOCOL_3). */
     const val SUBPROTOCOL = "gjetr-live.3"
     const val T_CONTROL = 0x00
     const val T_TERM = 0x01

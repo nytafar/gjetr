@@ -3,7 +3,7 @@
 // plugin's `Turn` or one of its entries, they fail here, and the schema follows the plugin.
 import { describe, expectTypeOf, it } from 'vitest';
 import type { z } from 'zod';
-import type { Turn as PluginTurn, TurnEntry as PluginEntry } from '@gjetr-live/plugin/turns';
+import type { Turn as PluginTurn, TurnEntry as PluginEntry } from '@gjetr/plugin/turns';
 import type { Entry3, Turn3 } from '../src/v3/session.ts';
 
 type Wire<E> = Omit<E, 'key' | 'cuts'>;

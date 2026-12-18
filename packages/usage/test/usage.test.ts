@@ -1,4 +1,4 @@
-import { fakeClock, parseHostMessage, type FakeClock } from '@gjetr-live/protocol';
+import { fakeClock, parseHostMessage, type FakeClock } from '@gjetr/protocol';
 import { describe, expect, it } from 'vitest';
 import { fnv1a64 } from '../src/id.ts';
 import { accountId, createUsage, ReadError, type Identity, type Sighting, type UsageBody, type UsagePolicy } from '../src/index.ts';

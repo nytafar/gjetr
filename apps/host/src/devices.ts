@@ -2,7 +2,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import type { Device, DeviceKind } from '@gjetr-live/protocol';
+import type { Device, DeviceKind } from '@gjetr/protocol';
 
 export interface DeviceRecord extends Device {
 	tokenHash: string;

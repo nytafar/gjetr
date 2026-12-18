@@ -9,7 +9,7 @@ function setup(settings?: string) {
 	const root = mkdtempSync(join(tmpdir(), 'gjetr-statusline-'));
 	const home = join(root, 'home');
 	const configDir = join(home, '.claude');
-	const spoolDir = join(root, 'state', 'gjetr-live', 'statusline');
+	const spoolDir = join(root, 'state', 'gjetr-host', 'statusline');
 	mkdirSync(configDir, { recursive: true });
 	if (settings !== undefined) writeFileSync(join(configDir, 'settings.json'), settings);
 	const env = { HOME: home } as NodeJS.ProcessEnv;

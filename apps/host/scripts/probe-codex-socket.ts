@@ -1,7 +1,7 @@
 // Probe: connects to a managed Codex App Server's unix socket and prints what `initialize` and
 // `thread/start` answer. For checking a Codex version by hand; not part of any test.
 //   node apps/host/scripts/probe-codex-socket.ts <sock> <cwd>
-import { connectAppServer } from '@gjetr-live/codex';
+import { connectAppServer } from '@gjetr/codex';
 import { systemClock } from '../src/clock.ts';
 import { unixSocketChannel } from '../src/session/codexSocket.ts';
 

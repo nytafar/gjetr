@@ -8,14 +8,14 @@
 //   node scripts/time-session-open.ts --endpoint 'ws://127.0.0.1:4711/v1#<token>' [addr ...]
 //
 // Without --endpoint it connects to the host running here, with the host-local token (its runtime dir,
-// which GJETR_LIVE_RUNTIME_DIR moves).
+// which GJETR_RUNTIME_DIR moves).
 //
 // A session another device has open (or had, within the host's linger) is warm; the column says
 // which a run was only by its time, so run it twice a minute apart to see both.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Term } from '@gjetr-live/protocol';
-import { wsConnect3, type Got3 } from '@gjetr-live/transport';
+import type { Term } from '@gjetr/protocol';
+import { wsConnect3, type Got3 } from '@gjetr/transport';
 import { systemClock } from '../apps/host/src/clock.ts';
 import { runtimeDir } from '../apps/host/src/platform.ts';
 
@@ -25,7 +25,7 @@ const at = args.indexOf('--endpoint');
 const given = at >= 0 ? args.splice(at, 2)[1] : undefined;
 const only = new Set(args);
 const endpointFile = join(runtimeDir(), 'local.endpoint');
-if (!given && !existsSync(endpointFile)) throw new Error('no host running here (start `gjetr-live serve`, or pass --endpoint)');
+if (!given && !existsSync(endpointFile)) throw new Error('no host running here (start `gjetr serve`, or pass --endpoint)');
 
 // Protocol 3: the workspace and each session are subscriptions; a session's body is opened here as the page does.
 const link = await wsConnect3(given ?? readFileSync(endpointFile, 'utf8').trim(), {

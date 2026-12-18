@@ -1,6 +1,6 @@
-import { clientMessage, fakeClock, linkPair, type HostMessage } from '@gjetr-live/protocol';
-import { combineFeatures, createLiveEngine, DEFAULT_POLICY } from '@gjetr-live/engine';
-import { fakeTargets, fakeVoiceProvider, memoryLineStore } from '@gjetr-live/engine/testing';
+import { clientMessage, fakeClock, linkPair, type HostMessage } from '@gjetr/protocol';
+import { combineFeatures, createLiveEngine, DEFAULT_POLICY } from '@gjetr/engine';
+import { fakeTargets, fakeVoiceProvider, memoryLineStore } from '@gjetr/engine/testing';
 import { describe, expect, it } from 'vitest';
 import { createUsage, usageFeatures, type Identity } from '../src/index.ts';
 import { advance, fakeSource, memoryStore, settle } from '../src/testing/index.ts';

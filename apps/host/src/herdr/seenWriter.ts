@@ -1,8 +1,8 @@
 // SeenWriter: `term.looking` and `term.mark` → the shared labels (design 04, 4.3; herdr-app
 // docs/labels.md). One SeenTracker per terminal, looking while at least one link looks; it hears
 // every change of that terminal from HerdrState and writes `herdr.seen` with `terminal.label`.
-import type { HcClient } from '@gjetr-live/hc';
-import { LABEL_PINNED, LABEL_SEEN, SeenTracker, type HerdrState } from '@gjetr-live/herdr';
+import type { HcClient } from '@gjetr/hc';
+import { LABEL_PINNED, LABEL_SEEN, SeenTracker, type HerdrState } from '@gjetr/herdr';
 
 export class UnknownTerminal extends Error {
 	constructor(addr: string) {

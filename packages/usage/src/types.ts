@@ -1,5 +1,5 @@
 // The ledger's interface (design 10, 1.2) and the UsageSource seam (1.3).
-import type { Clock, UsageAccount, UsageBody, UsageWindow } from '@gjetr-live/protocol';
+import type { Clock, UsageAccount, UsageBody, UsageWindow } from '@gjetr/protocol';
 
 export type Provider = 'claude' | 'codex';
 

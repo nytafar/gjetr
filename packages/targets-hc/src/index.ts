@@ -4,9 +4,9 @@
 // is idle, waits for the turn, and answers with the agent's last message from its transcript; the
 // screen is a marked low-fidelity fallback. Sending, waiting and reading stay on the hc CLI in
 // phase 1 (HcCli: real adapter in ./node, fake in tests).
-import type { Clock, LineActivity, LineInfo } from '@gjetr-live/protocol';
-import { DEFAULT_PROMPT_VARS, NotATerminal, renderPrompt, type DelegationEvent, type DelegationRequest, type PromptVars, type Targets } from '@gjetr-live/engine';
-import { agentOf, attentionOf, machineOf, type Attention, type HerdrState, type HerdrTerminal } from '@gjetr-live/herdr';
+import type { Clock, LineActivity, LineInfo } from '@gjetr/protocol';
+import { DEFAULT_PROMPT_VARS, NotATerminal, renderPrompt, type DelegationEvent, type DelegationRequest, type PromptVars, type Targets } from '@gjetr/engine';
+import { agentOf, attentionOf, machineOf, type Attention, type HerdrState, type HerdrTerminal } from '@gjetr/herdr';
 
 export interface HcSendResult {
 	started: boolean;

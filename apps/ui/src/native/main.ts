@@ -39,7 +39,7 @@ const app = {
 		offref: () => {},
 		getLeaf: () => null,
 	},
-	vault: { getName: () => 'gjetr-live', getConfig: () => true, on: () => ({}), offref: () => {}, getAbstractFileByPath: () => null },
+	vault: { getName: () => 'gjetr', getConfig: () => true, on: () => ({}), offref: () => {}, getAbstractFileByPath: () => null },
 	metadataCache: { getFirstLinkpathDest: () => null, getFileCache: () => null },
 	loadLocalStorage: (key: string) => localStorage.getItem(key),
 	saveLocalStorage: (key: string, value: unknown) => (value == null ? localStorage.removeItem(key) : localStorage.setItem(key, String(value))),
@@ -117,7 +117,7 @@ async function startFixture(): Promise<void> {
 			setMode: async (_pane, value) => void new Notice(`Mode → ${value}`),
 		}),
 		openInTerminal: () => new Notice('Would switch to Terminal'),
-		vaultPath: () => '/home/dev/code/gjetr-live',
+		vaultPath: () => '/home/dev/code/gjetr',
 	});
 	await surface.attach(host);
 	// The whole file first, as a first read; `?stream=1` holds the last lines back and adds them as a tail.

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "gjetr-live wire protocol v1",
+  "title": "gjetr wire protocol v1",
   "$defs": {
     "ClientMessage": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",

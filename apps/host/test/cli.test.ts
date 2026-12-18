@@ -6,14 +6,14 @@ import { runClientCommand } from '../src/clientCommands.ts';
 import { DEFAULT_CONFIG } from '../src/config.ts';
 import { serve, type RunningHost } from '../src/serve.ts';
 import { DeviceRegistry } from '../src/devices.ts';
-import { formatEndpoint, wsConnect3 } from '@gjetr-live/transport';
+import { formatEndpoint, wsConnect3 } from '@gjetr/transport';
 
 let host: RunningHost | null = null;
 beforeEach(() => {
-	const state = mkdtempSync(join(tmpdir(), 'gjetr-live-cli-'));
-	process.env.GJETR_LIVE_STATE_DIR = state;
-	process.env.GJETR_LIVE_RUNTIME_DIR = join(state, 'run');
-	process.env.GJETR_LIVE_CONFIG_DIR = join(state, 'config');
+	const state = mkdtempSync(join(tmpdir(), 'gjetr-cli-'));
+	process.env.GJETR_STATE_DIR = state;
+	process.env.GJETR_RUNTIME_DIR = join(state, 'run');
+	process.env.GJETR_CONFIG_DIR = join(state, 'config');
 });
 afterEach(async () => {
 	await host?.stop();
@@ -28,7 +28,7 @@ function capture() {
 	return out;
 }
 
-describe('gjetr-live cli', () => {
+describe('gjetr cli', () => {
 	it('ask prints the answer from the line', async () => {
 		host = await serve({ fake: true, hosts: ['127.0.0.1'], port: 0, config: DEFAULT_CONFIG, log: () => {} });
 		const out = capture();
@@ -55,7 +55,7 @@ describe('gjetr-live cli', () => {
 		expect(await runClientCommand('pending', ['t2'])).toBe(0);
 		const id = '6f1c2d3e-0000-4000-8000-00000000c0de:1:0';
 		expect(out[0]).toBe(`t2 (api)  ${id}  codex-command: /usr/bin/bash -lc 'echo amend >> /rig/count && echo 42'`);
-		expect(out.join('\n')).toContain(`answer: gjetr-live answer t2 ${id} approve|deny [--once]`);
+		expect(out.join('\n')).toContain(`answer: gjetr answer t2 ${id} approve|deny [--once]`);
 		vi.restoreAllMocks();
 		out = capture();
 		expect(await runClientCommand('pending', ['--json'])).toBe(0);
@@ -66,7 +66,7 @@ describe('gjetr-live cli', () => {
 		expect(await runClientCommand('answer', ['t2', id, 'maybe'])).toBe(2);
 		expect(await runClientCommand('answer', ['t2', id, 'approve'])).toBe(0);
 		expect(await runClientCommand('answer', ['t2', id, 'deny'])).toBe(1);
-		expect(out).toEqual(['ERR Already answered', 'ERR usage: gjetr-live answer <addr> <requestId> approve|deny [--once]', 'sent: Allow always (acceptWithExecpolicyAmendment)', 'ERR Already answered']);
+		expect(out).toEqual(['ERR Already answered', 'ERR usage: gjetr answer <addr> <requestId> approve|deny [--once]', 'sent: Allow always (acceptWithExecpolicyAmendment)', 'ERR Already answered']);
 	});
 
 	// A fresh fake host replays the same request: --once and deny each get their own.
@@ -81,7 +81,7 @@ describe('gjetr-live cli', () => {
 	});
 
 	it('answer exits 3 when requireTap is on: only a paired phone or watch answers then', async () => {
-		const { token } = new DeviceRegistry(join(process.env.GJETR_LIVE_STATE_DIR!, 'devices.json')).add('Test phone', 'phone');
+		const { token } = new DeviceRegistry(join(process.env.GJETR_STATE_DIR!, 'devices.json')).add('Test phone', 'phone');
 		host = await serve({ fake: true, hosts: ['127.0.0.1'], port: 0, config: DEFAULT_CONFIG, log: () => {} });
 		const phone = await wsConnect3(formatEndpoint(host.endpoints[0]!, token), { device: { kind: 'phone', name: 'p' }, app: { name: 't', version: '0' }, caps: ['calls'] });
 		const set = phone.next((m) => m.header.t === 'ack', 5000);

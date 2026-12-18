@@ -20,7 +20,7 @@ export function indexPage(stage) {
 		['usage.html', '10 · Usage', 'How much of each Claude and Codex account is spent: widget, notification line, usage page, session sheet, list badge.', 'bar · ring · old picture'],
 		['usage-lab.html', '10b · Usage lab', 'Layout options for the open dock at the foot of a side panel and for the widget at 4 × 3 and 4 × 4 cells: table, bands, lead, columns, dials.', 'roomy · tight · live · trouble · no link'],
 	];
-	galleryBar('gjetr-live · design round 2', []);
+	galleryBar('gjetr · design round 2', []);
 	stage.innerHTML =
 		note('Real HTML and CSS with made-up data. The theme switches at the top right of every page. What you pick on the Settings page (indicator, density, top bar lines, notifications) follows you to the other pages, as it will in the app.', true) +
 		`<div class="gal-cards">${pages.map(([href, title, text, variants]) => `<a class="gal-card" href="${href}"><b>${title}</b><span>${text}</span><small>${variants}</small></a>`).join('')}</div>`;
@@ -50,7 +50,7 @@ export function tokensPage(stage) {
 				)
 				.join('') +
 			'<h2 class="gal-h">State in use</h2><div class="gal-list" data-ind="ring" data-density="tight">' +
-			states.map(([s, label]) => row({ addr: s, machine: 'xl', name: label, agent: 'claude-code', state: s, min: 3, kind: 'permission', msg: s === 'blocked' ? 'Bash: npm run check' : s === 'error' ? 'API error 529' : s === 'working' ? 'running the tests' : '', space: 'gjetr-live', tab: 'design' })).join('') +
+			states.map(([s, label]) => row({ addr: s, machine: 'xl', name: label, agent: 'claude-code', state: s, min: 3, kind: 'permission', msg: s === 'blocked' ? 'Bash: npm run check' : s === 'error' ? 'API error 529' : s === 'working' ? 'running the tests' : '', space: 'gjetr', tab: 'design' })).join('') +
 			'</div>' +
 			'<h2 class="gal-h">Type</h2>' +
 			sizes.map((s) => `<div class="gal-spec"><code>--gj-text-${s}</code><span style="font-size:var(--gj-text-${s})">The agent is waiting for you</span></div>`).join('') +
@@ -105,9 +105,9 @@ const MOCK_NATIVE =
 const MOCK_TERM =
 	'<pre class="gj-term" style="min-height:96px"><span class="t-dim">●</span> Drawing the key rail on one row\n  <span class="t-dim">⎿</span> <span class="t-green">Write</span> apps/ui/src/gallery/terminal.js\n\n<span class="t-blue">✻</span> Drawing… <span class="t-dim">(42s · esc to interrupt)</span></pre>';
 const MOCK_COS =
-	'<div class="gj-mock"><p>Three are waiting for you. The first is a permission in gjetr-live: the device proof wants to install the debug build.</p><p class="gj-mock-prompt">Allow it, and read me the question from fiken.</p></div>';
+	'<div class="gj-mock"><p>Three are waiting for you. The first is a permission in gjetr: the device proof wants to install the debug build.</p><p class="gj-mock-prompt">Allow it, and read me the question from fiken.</p></div>';
 
-const SAYS = '<b>CoS</b> Three are waiting for you. The first is a permission in gjetr-live.';
+const SAYS = '<b>CoS</b> Three are waiting for you. The first is a permission in gjetr.';
 const YOU = '<b>You</b> Allow it, and read me the question from fiken.';
 const call = (state, more = {}) => ({ mode: 'call', line: 'CoS', time: '02:14', state, elsewhere: true, ...more });
 

@@ -14,8 +14,8 @@ Do what {{user}} asked, as strongly as they asked, whatever language they speak:
 - If you can't tell which session they mean, ask one short question naming the candidates.
 
 Approvals (an agent waiting on an answer: `blocked` in `hc ls`/`hc get`):
-- `gjetr-live pending [address]` shows what each agent waits on: the command or question, the request id, the decisions it offers, and for Codex what "Allow always" adds to its rules.
-- `gjetr-live answer <address> <requestId> approve|deny` answers it through the host. Use the request id `pending` printed: if the agent has moved on to another request, the host refuses (already answered) instead of answering the wrong one, so read it again with `pending`.
+- `gjetr pending [address]` shows what each agent waits on: the command or question, the request id, the decisions it offers, and for Codex what "Allow always" adds to its rules.
+- `gjetr answer <address> <requestId> approve|deny` answers it through the host. Use the request id `pending` printed: if the agent has moved on to another request, the host refuses (already answered) instead of answering the wrong one, so read it again with `pending`.
 - Approve is the lasting option by default ("Allow always": Codex adds the command to its rules, or allows it for the session). Add `--once` only when {{user}} says "just this once" or the like. Deny when {{user}} says no.
 - Never answer a waiting agent with `hc keys` or `hc send` (or `hc exec`/`run` to get around it). Keys can hit a different dialog than the one you read, and nothing checks what you approve.
 - If `answer` says {{user}} must answer in the app or the notification ("Require tap for approval" is on), tell them that; don't try another way.

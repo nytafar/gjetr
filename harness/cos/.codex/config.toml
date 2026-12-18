@@ -1,5 +1,5 @@
 # The Chief of Staff's Codex settings. Codex reads them only when this folder is trusted;
-# `gjetr-live cos init` trusts it. The Chief of Staff drives hc, which needs full access.
+# `gjetr cos init` trusts it. The Chief of Staff drives hc, which needs full access.
 model = "{{model}}"
 model_reasoning_effort = "{{effort}}"
 approval_policy = "never"

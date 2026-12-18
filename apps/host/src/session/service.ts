@@ -5,29 +5,29 @@
 // answers requests under the approval rule. The workspace reads Term.session/sessionWhy/request
 // from it.
 import { posix } from 'node:path';
-import type { FeatureLink, FeatureMessage } from '@gjetr-live/engine';
-import type { HerdrState, HerdrTerminal } from '@gjetr-live/herdr';
-import type { Clock, HostBody } from '@gjetr-live/protocol';
-import { MAX_MESSAGE_BYTES } from '@gjetr-live/protocol';
+import type { FeatureLink, FeatureMessage } from '@gjetr/engine';
+import type { HerdrState, HerdrTerminal } from '@gjetr/herdr';
+import type { Clock, HostBody } from '@gjetr/protocol';
+import { MAX_MESSAGE_BYTES } from '@gjetr/protocol';
 import {
 	emptyBase, firstLine, markdownFileReferences, project, utf8Length, WIRE_LIMITS,
 	type CodexDecision, type ConversationState, type Item, type PendingRequest, type PromptRow, type SessionInfo, type Turn, type WaitingAnswer,
-} from '@gjetr-live/conversation';
+} from '@gjetr/conversation';
 import type { SessionFeature } from '../herdr/front.ts';
 import type { TermExtras } from '../herdr/workspaceFeed.ts';
 import { readBindings, type ManagedBinding, type ManagedCodex } from './managed.ts';
-import { PromptHeldBack, PromptUnconfirmed } from '@gjetr-live/plugin/queue';
+import { PromptHeldBack, PromptUnconfirmed } from '@gjetr/plugin/queue';
 import { HostQueues, type AgentStatus } from './queue.ts';
 import type { CodexRequest } from './codexThread.ts';
 import { createTranscriptSources } from './sources.ts';
-import type { TranscriptSource } from '@gjetr-live/plugin/transcripts';
+import type { TranscriptSource } from '@gjetr/plugin/transcripts';
 import { ThreadConversation } from './thread.ts';
 import { Track3, type View3 } from './track3.ts';
 import { turns3 } from './turns3.ts';
-import { MAX_SESSION_SUBS, type SubEndCode, type Turn3 } from '@gjetr-live/protocol/v3';
+import { MAX_SESSION_SUBS, type SubEndCode, type Turn3 } from '@gjetr/protocol/v3';
 import { TranscriptConversation, type OpenTiming } from './transcript.ts';
 import { claudeCard, codexCard, CODEX_MODES, codexReply, decidable, DECISION_TEXT, denyDecision, lastingDecision, recentTexts, sameWords, sessionInfo, summaryOf, type CodexModels, type CodexSent } from './view.ts';
-import type { AppServer, CosThreadSource } from '@gjetr-live/codex';
+import type { AppServer, CosThreadSource } from '@gjetr/codex';
 
 export const CLAUDE_LABEL = 'obsidian-herdr.session';
 export const PATCH_EVERY_MS = 150;
@@ -122,7 +122,7 @@ export interface SessionDeps {
 	focus?: (device: FeatureLink['device'], m: Extract<FeatureMessage, { t: 'ui.focus' }>) => void;
 	hook?: (machine: string | null, action: 'check' | 'install') => Promise<Omit<Extract<HostBody, { t: 'claude.hook.state' }>, 't' | 'reqId'>>;
 	log?: (level: 'info' | 'warn', msg: string) => void;
-	/** Logs one line per cold `session.open` of a transcript: how long its tail and the whole file took (GJETR_LIVE_DEBUG). */
+	/** Logs one line per cold `session.open` of a transcript: how long its tail and the whole file took (GJETR_DEBUG). */
 	trace?: boolean;
 	/** Terminals the session view may open at all (default: every one). The real check narrows it to its temp folders. */
 	allow?: (t: HerdrTerminal) => boolean;
@@ -1359,10 +1359,10 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 							return run(onAnswer(ls, m.reqId, s, m.requestId, { t: 'codex', decision }).finally(() => giveBack(s)));
 						}
 						case 'term.pending':
-							// The CLI's `gjetr-live pending` (CoS reads what it would approve).
+							// The CLI's `gjetr pending` (CoS reads what it would approve).
 							return run(engineWaiting(m.addr).then((waiting) => ls.link.send({ t: 'term.waiting', reqId: m.reqId, waiting })));
 						case 'term.answer':
-							// The CLI's `gjetr-live answer`: the engine's way, with its gate, claim and lasting option.
+							// The CLI's `gjetr answer`: the engine's way, with its gate, claim and lasting option.
 							return run(engineAnswer(m.addr, m.requestId, m.answer, `${link.device.kind} ${link.device.name}`, m.once === true).then((r) => {
 								if (r.outcome === 'sent') return ls.link.send({ t: 'session.answered', reqId: m.reqId, ok: true, outcome: 'sent', ...(r.sent ? { sent: r.sent } : {}) });
 								if (r.code === 'request-gone' || r.outcome === 'gone') return ls.link.send({ t: 'session.answered', reqId: m.reqId, ok: false, outcome: 'gone', error: r.error ?? 'Already answered' });

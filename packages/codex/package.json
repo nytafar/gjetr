@@ -1,5 +1,5 @@
 {
-  "name": "@gjetr-live/codex",
+  "name": "@gjetr/codex",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -12,5 +12,5 @@
   },
   "bin": { "fake-codex": "./bin/fake-codex.mjs" },
   "scripts": { "test": "vitest run --root ../.. packages/codex" },
-  "dependencies": { "@gjetr-live/engine": "0.1.0", "@gjetr-live/protocol": "0.1.0" }
+  "dependencies": { "@gjetr/engine": "0.1.0", "@gjetr/protocol": "0.1.0" }
 }

@@ -1,9 +1,9 @@
 // Bundles the reducer-compare script with esbuild (the plugin's source has extensionless imports and
 // parameter properties, which plain `node file.ts` cannot load) and runs it.
 //   node scripts/reducer-compare/run.mjs server <transcript.jsonl>... (server-run.ts)
-// `compare` and `explain` set the plugin's reducers beside gjetr-live's own; those are removed (issue
+// `compare` and `explain` set the plugin's reducers beside gjetr's own; those are removed (issue
 // #30), so there is nothing left to compare. What they found is the finding `reducer-comparison`.
-// GJETR_ROOT: the gjetr-live checkout (default: two folders up).
+// GJETR_ROOT: the gjetr checkout (default: two folders up).
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mkdtempSync } from 'node:fs';
@@ -16,7 +16,7 @@ const root = resolve(process.env.GJETR_ROOT ?? join(here, '../..'));
 const { build } = await import(createRequire(join(root, 'package.json')).resolve('esbuild'));
 const [which = 'server', ...rest] = process.argv.slice(2);
 if (which !== 'server') {
-	console.error(`reducer-compare ${which}: gone. gjetr-live's own transcript reducers are removed (issue #30); the host reads with the plugin's. Their differences as they stood are in the finding reducer-comparison. \`server\` still runs: the plugin's parser opened tail first, as the host opens it.`);
+	console.error(`reducer-compare ${which}: gone. gjetr's own transcript reducers are removed (issue #30); the host reads with the plugin's. Their differences as they stood are in the finding reducer-comparison. \`server\` still runs: the plugin's parser opened tail first, as the host opens it.`);
 	process.exit(1);
 }
 const entry = join(here, 'server-run.ts');
@@ -35,7 +35,7 @@ await build({
 		'@repo': root,
 		'@plugin': join(root, 'vendor/obsidian-herdr/src'),
 		'@plugin-tests': join(root, 'vendor/obsidian-herdr/tests'),
-		'@gjetr-live/conversation': join(root, 'packages/conversation/src/index.ts'),
+		'@gjetr/conversation': join(root, 'packages/conversation/src/index.ts'),
 		obsidian: join(root, 'apps/ui/src/native/obsidian-shim.ts'),
 	},
 	banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },

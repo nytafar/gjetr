@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DEFAULT_LANGUAGE, DEFAULT_POLICY, type EnginePolicy } from '@gjetr-live/engine';
+import { DEFAULT_LANGUAGE, DEFAULT_POLICY, type EnginePolicy } from '@gjetr/engine';
 import { configDir } from './platform.ts';
 import { assetPath } from './assets.ts';
 
@@ -36,7 +36,7 @@ export interface HostConfig {
 	 * Developer switch (design 09, ADR-0001): which live provider carries the CoS line and managed
 	 * Codex sessions on this machine. `fused` (the default) runs GPT-Live on the Codex session's own
 	 * thread; `mediated` is the old voice-plus-target pair. Claude Code, plain Codex and managed
-	 * Codex on other machines are always mediated. GJETR_LIVE_PROVIDER=mediated forces both.
+	 * Codex on other machines are always mediated. GJETR_PROVIDER=mediated forces both.
 	 */
 	live: { cos: LiveChoice; sessions: LiveChoice };
 }

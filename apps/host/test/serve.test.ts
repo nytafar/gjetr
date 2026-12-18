@@ -1,7 +1,7 @@
 import { mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { formatEndpoint, wsConnect3, type Got3 } from '@gjetr-live/transport';
+import { formatEndpoint, wsConnect3, type Got3 } from '@gjetr/transport';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG } from '../src/config.ts';
 import { DeviceRegistry } from '../src/devices.ts';
@@ -11,10 +11,10 @@ import { serve, type RunningHost } from '../src/serve.ts';
 let host: RunningHost | null = null;
 let state: string;
 beforeEach(() => {
-	state = mkdtempSync(join(tmpdir(), 'gjetr-live-host-'));
-	process.env.GJETR_LIVE_STATE_DIR = state;
-	process.env.GJETR_LIVE_RUNTIME_DIR = join(state, 'run');
-	process.env.GJETR_LIVE_CONFIG_DIR = join(state, 'config');
+	state = mkdtempSync(join(tmpdir(), 'gjetr-host-'));
+	process.env.GJETR_STATE_DIR = state;
+	process.env.GJETR_RUNTIME_DIR = join(state, 'run');
+	process.env.GJETR_CONFIG_DIR = join(state, 'config');
 });
 afterEach(async () => {
 	await host?.stop();
@@ -32,7 +32,7 @@ async function until<T>(f: () => T | undefined | null, ms = 5000): Promise<T> {
 	}
 }
 
-describe('gjetr-live serve --fake', () => {
+describe('gjetr serve --fake', () => {
 	const connect = (token: string, kind = 'phone') =>
 		wsConnect3(formatEndpoint(host!.endpoints[0]!, token), { device: { kind, name: 'x' }, app: { name: 'test', version: '0' }, caps: ['calls', 'subs', 'term'] });
 

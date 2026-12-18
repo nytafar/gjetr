@@ -13,7 +13,7 @@ describe('assets', () => {
 
 	it('reads from the repo when run from source', () => {
 		expect(readFileSync(assetPath('prompts/voice.md'), 'utf8').length).toBeGreaterThan(0);
-		expect(selfCommand()[1]).toMatch(/apps\/host\/bin\/gjetr-live\.mjs$/);
+		expect(selfCommand()[1]).toMatch(/apps\/host\/bin\/gjetr\.mjs$/);
 	});
 
 	it('unpacks the pack once and reads the same files from it', () => {

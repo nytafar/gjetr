@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import type { Client3, Got3 } from '@gjetr-live/transport';
+import type { Client3, Got3 } from '@gjetr/transport';
 import { connect, loadConfig, sandbox, sleep, startHost, stopHost, until, waitReady, type Mode, type Sandbox } from './lib.ts';
 
 const { values: a } = parseArgs({ options: { config: { type: 'string' }, out: { type: 'string' } } });

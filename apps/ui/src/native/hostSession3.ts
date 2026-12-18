@@ -5,10 +5,10 @@
 // Turns are the plugin's own (Turn3 is the plugin's Turn with keys, cuts, a number and `live`), so making
 // them the plugin's again is taking those off; a cut becomes a line saying how much the phone does not show.
 //
-// The session's info, the waiting request and the queue's rows keep v1's shapes (`@gjetr-live/conversation`);
+// The session's info, the waiting request and the queue's rows keep v1's shapes (`@gjetr/conversation`);
 // `pluginInfo` reads the plugin's `SessionInfo` out of the info.
-import type { PendingRequest, PromptRow, SessionInfo as HostInfo } from '@gjetr-live/conversation';
-import type { Entry3, SessionPage3, SessionPatch3, SessionSnap3, Turn3 } from '@gjetr-live/protocol/v3';
+import type { PendingRequest, PromptRow, SessionInfo as HostInfo } from '@gjetr/conversation';
+import type { Entry3, SessionPage3, SessionPatch3, SessionSnap3, Turn3 } from '@gjetr/protocol/v3';
 import type { SessionInfo, Turn, TurnEntry } from '@plugin/native/conversation';
 import { applyTurnPatch3 } from '../../../../packages/protocol/src/v3/turnPatch.ts';
 

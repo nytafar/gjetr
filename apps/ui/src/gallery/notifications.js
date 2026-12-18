@@ -31,10 +31,10 @@ export function notification({ state = '', where = '', time = '', title, text = 
 export const shade = (inner, attrs = '') => `<div class="gj-shade"${attrs}>${inner}</div>`;
 const group = (inner) => `<div class="gj-note-group">${inner}</div>`;
 
-const PERMISSION = { state: 'blocked', where: 'xl · gjetr-live', time: 'now', title: 'device proof WebView needs permission', text: 'Bash: adb install -r app-phone-debug.apk', agent: find('t12'), actions: [['Allow', 'primary'], ['Deny'], ['Open']] };
+const PERMISSION = { state: 'blocked', where: 'xl · gjetr', time: 'now', title: 'device proof WebView needs permission', text: 'Bash: adb install -r app-phone-debug.apk', agent: find('t12'), actions: [['Allow', 'primary'], ['Deny'], ['Open']] };
 const QUESTION = { state: 'blocked', where: 'xl · kaupang', time: '6 m', title: 'fiken reconciliation asks', text: 'Which period should I reconcile?', agent: find('t31'), actions: [['Reply', 'primary'], ['Open']] };
 const ERROR = { state: 'error', where: 'xl · kaupang', time: '18 m', title: 'attribute suite review stopped', text: 'API error 529: overloaded', agent: find('t34'), actions: [['Retry', 'primary'], ['Open']] };
-const DONE = { state: 'done', where: 'xl · gjetr-live', time: '12 m', title: 'release alpha.6 is done', text: 'Published v0.3.0-alpha.6 with both APKs and the checksums.', agent: find('t3'), actions: [['Open'], ['Mark seen']] };
+const DONE = { state: 'done', where: 'xl · gjetr', time: '12 m', title: 'release alpha.6 is done', text: 'Published v0.3.0-alpha.6 with both APKs and the checksums.', agent: find('t3'), actions: [['Open'], ['Mark seen']] };
 const STATUS = { where: 'Connected', title: '4 need you · 5 done · 6 working', text: 'xl and mac connected · vps unreachable', call: true, actions: [['Mute 1 h'], ['Disconnect']] };
 
 export function notificationsPage(stage) {
@@ -78,7 +78,7 @@ export function notificationsPage(stage) {
 		cap('muted for an hour', 'the bell, from here') +
 		shade(notification({ where: 'Muted until 14:20', title: '4 need you · 5 done · 6 working', text: 'Nothing is sent until then', call: true, actions: [['Unmute'], ['Disconnect']] })) +
 		cap('on a call', 'it becomes the call: Android’s own call style, green, with the time') +
-		shade(notification({ state: 'call', where: 'On a call · 02:14', title: 'Chief of Staff', text: 'Three are waiting for you. The first is a permission in gjetr-live.', actions: [['Hang up', 'danger'], ['Mute'], ['Open']] })) +
+		shade(notification({ state: 'call', where: 'On a call · 02:14', title: 'Chief of Staff', text: 'Three are waiting for you. The first is a permission in gjetr.', actions: [['Hang up', 'danger'], ['Mute'], ['Open']] })) +
 
 		'<h2 class="gal-h">On the lock screen</h2>' +
 		cap('Show all', 'Allow asks for the unlock, then answers') +

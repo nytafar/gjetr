@@ -5,10 +5,10 @@ import { appendFileSync, mkdtempSync, readdirSync, readFileSync, renameSync, wri
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { fakeClock } from '@gjetr-live/protocol';
+import { fakeClock } from '@gjetr/protocol';
 import { systemClock } from '../src/clock.ts';
-import { HerdrState } from '@gjetr-live/herdr';
-import { LocalTranscriptSource } from '@gjetr-live/plugin/transcripts-node';
+import { HerdrState } from '@gjetr/herdr';
+import { LocalTranscriptSource } from '@gjetr/plugin/transcripts-node';
 import { createTranscriptSources } from '../src/session/sources.ts';
 import { claudeHook, HOOK_SCRIPT, hookEntry, hookStatus, withHook } from '../src/session/hook.ts';
 import { cosHcWrapper, fileSettings } from '../src/session/settings.ts';
@@ -278,8 +278,8 @@ describe("CoS's hc guard", () => {
 		const fake = join(dir, 'real-hc');
 		// hc get --json <t>: tb is blocked, tz does not exist, the rest are idle. Anything else prints what ran.
 		writeFileSync(fake, '#!/bin/sh\nif [ "$1" = get ]; then case $3 in tb) echo \'{"address":"tb","state":"live","status":{"app":"codex","state":"blocked"}}\';; tz) echo \'{"error":{"kind":"not_found"}}\'; exit 3;; *) echo "{\\"address\\":\\"$3\\",\\"state\\":\\"live\\",\\"status\\":{\\"app\\":\\"codex\\",\\"state\\":\\"idle\\"}}";; esac; exit 0; fi\necho "ran $*"\n', { mode: 0o755 });
-		// The host's view (gjetr-live pending <addr> --json): tc has a card though hc says idle; th fails.
-		const cli = join(dir, 'gjetr-live');
+		// The host's view (gjetr pending <addr> --json): tc has a card though hc says idle; th fails.
+		const cli = join(dir, 'gjetr');
 		writeFileSync(cli, '#!/bin/sh\ncase $2 in tc) echo \'[{"addr":"tc","request":{"id":"b:1:0"}}]\';; th) exit 1;; *) echo \'[]\';; esac\n', { mode: 0o755 });
 		const settings = fileSettings(dir);
 		const hc = cosHcWrapper(join(dir, 'bin'), fake, settings.path, [cli]);

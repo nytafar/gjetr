@@ -5,7 +5,7 @@ Real Gjetr turns drawn with shadcn/ui on the **React Aria** base (`shadcn init -
 against today's native view. It has no host connection and no AI SDK. Markdown goes through `marked` +
 DOMPurify, as in the app's shim, not Streamdown.
 
-Background: `~/hvelv/repos/gjetr-live/research/ai-elements-react-aria-ui-sdk.md`.
+Background: `~/hvelv/repos/gjetr/research/ai-elements-react-aria-ui-sdk.md`.
 
 ## Run
 
@@ -21,7 +21,7 @@ URL parameters: `?data=this|long`, `?theme=natt|nova|ledger`, `?waiting=0` hides
 
 ## What is real and what is fake
 
-- **Real:** the turns. `scripts/export-turns.ts` runs gjetr-live's own pipeline, the host's golden path
+- **Real:** the turns. `scripts/export-turns.ts` runs gjetr's own pipeline, the host's golden path
   (`apps/host/test/golden.ts` `ClaudeFold`, so plugin reducers → host drafts → `project()`), on two Claude Code
   transcripts:
   - `this-session.json`: the conversation that asked for this demo, 6 turns.
@@ -39,7 +39,7 @@ A theme only sets CSS variables on `<html data-theme>`: shadcn's colour variable
 v4's `--spacing` unit, and two font variables (`--app-font`, `--app-mono`) that `@theme inline` now points
 at. It also sets `.dark` for dark themes. See the end of `src/index.css`.
 
-- **Natt** is mapped one-to-one from gjetr-live `apps/ui/src/styles/tokens.css` (natt), with comments
+- **Natt** is mapped one-to-one from gjetr `apps/ui/src/styles/tokens.css` (natt), with comments
   naming each `--gj-*` source.
 - **Nova** is shadcn's default.
 - **Ledger** is made up to test more than colour: square corners, a tighter spacing unit, and serif text.

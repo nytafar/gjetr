@@ -6,10 +6,10 @@
 // Codex refreshes its own token under its own lock when it must; this sends no token anywhere.
 import { open, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { connectAppServer, PeerClosedError, RpcCallError, RpcTimeoutError, type AppServer, type MessageChannel } from '@gjetr-live/codex';
-import { stdioChannel } from '@gjetr-live/codex/appserver/node';
-import type { Clock } from '@gjetr-live/protocol';
-import { ReadError, type BlockedBy, type Discovery, type ReadOffer, type Sighting, type SightingWindow, type UsageSource } from '@gjetr-live/usage';
+import { connectAppServer, PeerClosedError, RpcCallError, RpcTimeoutError, type AppServer, type MessageChannel } from '@gjetr/codex';
+import { stdioChannel } from '@gjetr/codex/appserver/node';
+import type { Clock } from '@gjetr/protocol';
+import { ReadError, type BlockedBy, type Discovery, type ReadOffer, type Sighting, type SightingWindow, type UsageSource } from '@gjetr/usage';
 import type { Login, Logins } from './logins.ts';
 import { onPath } from './cswapSource.ts';
 

@@ -2,10 +2,10 @@
 import type { Dictations } from './voice/dictation.ts';
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createLiveEngine, promptVars, type Features, type LiveEngine, type LiveProvider, type Targets, type VoiceProvider } from '@gjetr-live/engine';
-import type { LineInfo } from '@gjetr-live/protocol';
-import { formatEndpoint } from '@gjetr-live/transport';
-import { wsHostTransport, type HostTransport } from '@gjetr-live/transport/ws-host';
+import { createLiveEngine, promptVars, type Features, type LiveEngine, type LiveProvider, type Targets, type VoiceProvider } from '@gjetr/engine';
+import type { LineInfo } from '@gjetr/protocol';
+import { formatEndpoint } from '@gjetr/transport';
+import { wsHostTransport, type HostTransport } from '@gjetr/transport/ws-host';
 import { systemClock } from './clock.ts';
 import { loadConfig, loadPrompt, type HostConfig } from './config.ts';
 import { DeviceRegistry } from './devices.ts';

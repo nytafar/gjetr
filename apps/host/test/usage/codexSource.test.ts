@@ -1,10 +1,10 @@
 import { appendFileSync, chmodSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { connectAppServer, type AppServer } from '@gjetr-live/codex';
-import { fakeAppServer, type FakeAppServer } from '@gjetr-live/codex/testing';
-import { fakeClock } from '@gjetr-live/protocol';
-import { createUsage, type Identity, type ReadOffer, type Sighting } from '@gjetr-live/usage';
-import { advance, memoryStore } from '@gjetr-live/usage/testing';
+import { connectAppServer, type AppServer } from '@gjetr/codex';
+import { fakeAppServer, type FakeAppServer } from '@gjetr/codex/testing';
+import { fakeClock } from '@gjetr/protocol';
+import { createUsage, type Identity, type ReadOffer, type Sighting } from '@gjetr/usage';
+import { advance, memoryStore } from '@gjetr/usage/testing';
 import { describe, expect, it } from 'vitest';
 import { codexSource, probeHomes, realCodex, type Probe } from '../../src/usage/codexSource.ts';
 import type { Login } from '../../src/usage/logins.ts';

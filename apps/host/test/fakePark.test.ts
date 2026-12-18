@@ -1,8 +1,8 @@
 // The fake host parks (design 06): `serve --fake`'s composition behind the real engine, on a fake clock.
 // Kotlin's cross test drives the same over a WebSocket in real time.
-import { clientMessage, fakeClock, linkPair, type ClientBody, type HostMessage } from '@gjetr-live/protocol';
-import { createLiveEngine, DEFAULT_POLICY } from '@gjetr-live/engine';
-import { memoryLineStore } from '@gjetr-live/engine/testing';
+import { clientMessage, fakeClock, linkPair, type ClientBody, type HostMessage } from '@gjetr/protocol';
+import { createLiveEngine, DEFAULT_POLICY } from '@gjetr/engine';
+import { memoryLineStore } from '@gjetr/engine/testing';
 import { describe, expect, it } from 'vitest';
 import { DEMO_ANSWER_PREFIX, DEMO_UTTERANCE, FAKE_SLOW_MS, fakeComposition, SLOW_LINE } from '../src/fake.ts';
 

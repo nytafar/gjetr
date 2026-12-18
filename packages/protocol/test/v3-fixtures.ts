@@ -137,7 +137,7 @@ export function buildV3Fixtures(v1: (name: string) => Record<string, unknown>) {
 		body: {
 			token: 'dev-token-1',
 			device: { kind: 'phone', name: 'Pixel' },
-			app: { name: 'gjetr-live-android', version: '0.4.0' },
+			app: { name: 'gjetr-android', version: '0.4.0' },
 			caps: ['calls', 'alerts', 'subs', 'term', 'usage', 'park', 'session-markdown'],
 			subs: [
 				{ sub: 1, what: { kind: 'alerts' }, epoch: 'h7-alerts', rev: 12 },
@@ -149,7 +149,7 @@ export function buildV3Fixtures(v1: (name: string) => Record<string, unknown>) {
 		dir: 'client',
 		opens: 'shell',
 		header: { t: 'hello' },
-		body: { token: 'dev-token-2', device: { kind: 'watch', name: 'Watch' }, app: { name: 'gjetr-live-wear', version: '0.4.0' }, caps: ['calls', 'park'] },
+		body: { token: 'dev-token-2', device: { kind: 'watch', name: 'Watch' }, app: { name: 'gjetr-wear', version: '0.4.0' }, caps: ['calls', 'park'] },
 	};
 	valid['host.welcome'] = { dir: 'host', opens: 'shell', header: { t: 'welcome' }, body: { ...strip(welcome, 'features', 'protocol'), caps: ['calls', 'alerts', 'subs', 'term', 'usage', 'park', 'session-markdown'] } };
 	valid['host.error'] = { dir: 'host', opens: 'shell', header: { t: 'error' }, body: strip(v1('host.error.json')) };

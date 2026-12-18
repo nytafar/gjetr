@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">gjetr-live</string>
+    <string name="app_name">gjetr</string>
     <string name="unpaired">Pair from the phone app: Watch, paste the endpoint, Send.</string>
     <string name="offline">Cannot reach %1$s</string>
     <string name="unheard">Waiting: %1$d</string>

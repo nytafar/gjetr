@@ -4,9 +4,9 @@
 //
 // What v1's projection adds and protocol 3 does not: the call a request waits on (the page reads it off
 // `pending`), the grouping of calls into runs and v1's own entry kinds (the page draws the plugin's).
-import { cutText, headBytes, WIRE_LIMITS } from '@gjetr-live/conversation';
-import type { Turn as PluginTurn, TurnEntry } from '@gjetr-live/plugin/turns';
-import type { Cut3, Entry3, Turn3 } from '@gjetr-live/protocol/v3';
+import { cutText, headBytes, WIRE_LIMITS } from '@gjetr/conversation';
+import type { Turn as PluginTurn, TurnEntry } from '@gjetr/plugin/turns';
+import type { Cut3, Entry3, Turn3 } from '@gjetr/protocol/v3';
 
 /** What one turn may hold before its long strings are cut harder (bytes of JSON). */
 export const TURN_SOFT_BYTES = 384 * 1024;

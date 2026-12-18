@@ -1,5 +1,5 @@
 // Fakes for the engine's ports. Core: no host APIs (time comes from a Clock).
-import type { Clock, DelegationOutcome, LineInfo, MediaPlan } from '@gjetr-live/protocol';
+import type { Clock, DelegationOutcome, LineInfo, MediaPlan } from '@gjetr/protocol';
 import {
 	VoiceOpenError,
 	type DelegationEvent,

@@ -5,17 +5,17 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { connectAppServer, type MessageChannel } from '@gjetr-live/codex';
-import { fakeClock } from '@gjetr-live/protocol';
-import type { FeatureMessage } from '@gjetr-live/engine';
-import { HerdrState, parseTerminal } from '@gjetr-live/herdr';
+import { connectAppServer, type MessageChannel } from '@gjetr/codex';
+import { fakeClock } from '@gjetr/protocol';
+import type { FeatureMessage } from '@gjetr/engine';
+import { HerdrState, parseTerminal } from '@gjetr/herdr';
 import { readBindings } from '../src/session/managed.ts';
 import type { ManagedCodex } from '../src/session/managed.ts';
-import type { TranscriptSource } from '@gjetr-live/plugin/transcripts';
+import type { TranscriptSource } from '@gjetr/plugin/transcripts';
 import { createSessionService, LINGER_MS, resolveTarget, WHY, type SessionAccounts } from '../src/session/service.ts';
 import { shellLine } from '../src/session/view.ts';
 import { pageLink, type DeviceKind } from './pageLink.ts';
-import { SessionPage3, SessionSnap3 } from '@gjetr-live/protocol/v3';
+import { SessionPage3, SessionSnap3 } from '@gjetr/protocol/v3';
 
 const micro = async (n = 30) => {
 	for (let i = 0; i < n; i++) await Promise.resolve();

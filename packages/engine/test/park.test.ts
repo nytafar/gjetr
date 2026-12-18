@@ -1,6 +1,6 @@
 // Design 06: call parking. The voice session is stopped while a delegation runs and brought back
 // when there is something to say, the user taps, or they start to talk; the call itself goes on.
-import { clientMessage, fakeClock, linkPair, type ClientBody, type HostMessage } from '@gjetr-live/protocol';
+import { clientMessage, fakeClock, linkPair, type ClientBody, type HostMessage } from '@gjetr/protocol';
 import { describe, expect, it } from 'vitest';
 import { createLiveEngine, DEFAULT_POLICY, type EngineConfig, type EnginePolicy } from '../src/index.ts';
 import { fakeTargets, fakeVoiceProvider, memoryLineStore } from '../src/testing/index.ts';

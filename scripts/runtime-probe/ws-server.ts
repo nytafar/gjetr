@@ -4,7 +4,7 @@
 //   bun scripts/runtime-probe/ws-server.ts <port>     (or node)
 // Prints `ready <port> <runtime> <ws impl>` once both listen.
 import { createRequire } from 'node:module';
-import { wsHostTransport } from '@gjetr-live/transport/ws-host';
+import { wsHostTransport } from '@gjetr/transport/ws-host';
 
 const port = Number(process.argv[2] ?? 7551);
 const t = wsHostTransport({

@@ -2,7 +2,7 @@
 // JSON text messages. Every message has `v: 1` and `t`. Unknown `t` and unknown fields are
 // ignored by receivers, so additions do not bump the version.
 import { z } from 'zod';
-import { Cut, PendingRequest, PromptRow, RequestKind, SessionInfo, Turn, TurnPatch, WaitingAnswer } from '@gjetr-live/conversation';
+import { Cut, PendingRequest, PromptRow, RequestKind, SessionInfo, Turn, TurnPatch, WaitingAnswer } from '@gjetr/conversation';
 
 export const PROTOCOL = 1;
 export const MAX_MESSAGE_BYTES = 256 * 1024;
@@ -288,10 +288,10 @@ export const SessionReadMarkdown = m('session.readMarkdown', { reqId: id, sessio
 export const SessionReadImage = m('session.readImage', { reqId: id, sessionKey, record: z.string().min(1).max(200), index: z.number().int().nonnegative().max(10_000) });
 /** From a notification's Approve/Deny → session.answered | error{request-gone}. */
 export const TermDecide = m('term.decide', { reqId: id, addr, requestId: z.string().min(1).max(300), decision: z.enum(['approve', 'deny']) });
-/** What waits on an answer (the CLI's `gjetr-live pending`): one terminal, or every one → term.waiting. */
+/** What waits on an answer (the CLI's `gjetr pending`): one terminal, or every one → term.waiting. */
 export const TermPending = m('term.pending', { reqId: id, addr: addr.optional() });
 /**
- * The CLI's `gjetr-live answer` (voice and CoS, 05 §7): approve or deny the request shown now, through the
+ * The CLI's `gjetr answer` (voice and CoS, 05 §7): approve or deny the request shown now, through the
  * host's engine with its claim, request-id check and "Require a tap" gate. approve is the lasting option
  * when Codex offers one, unless `once`. → session.answered | error{request-gone | tap-required | unsupported | unavailable}.
  */

@@ -98,7 +98,7 @@ struct PairingView: View {
             Form {
                 Section {
                     Text("Pair with your Gjetr host. On the host, run:")
-                    Text("gjetr-live pair --name \(Self.deviceName)").font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                    Text("gjetr pair --name \(Self.deviceName)").font(.system(.body, design: .monospaced)).textSelection(.enabled)
                     Text("and paste the endpoint it prints (ws://…#token). The host must be on your tailnet, with Tailscale on here.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }

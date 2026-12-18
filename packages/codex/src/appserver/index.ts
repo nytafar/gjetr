@@ -1,7 +1,7 @@
 // JSON-RPC client for `codex app-server` (design 02, 4.6). Core: no host APIs; time via Clock.
 // Ported from Gjetr src/codex/rpc.ts (ours): no `jsonrpc` field, ids keep their type, unknown
 // fields ignored. A server request without a handler gets -32601, or nothing with `unhandled: 'leave'`.
-import type { Clock } from '@gjetr-live/protocol';
+import type { Clock } from '@gjetr/protocol';
 
 export interface ChannelEnd {
 	reason: string;

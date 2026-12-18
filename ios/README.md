@@ -26,7 +26,7 @@ at its terminal; with `TEST_RUNNER_GJETR_ALERT_AGENT=<addr>` also a "done" banne
     TEST_RUNNER_SHOTS_DIR=<dir> xcodebuild -project Gjetr.xcodeproj -scheme GjetrLive \
       -destination 'platform=iOS Simulator,name=iPhone 17' test CODE_SIGN_IDENTITY=-
 
-Pair a simulator: `gjetr-live pair --name ios-sim --json` on the host, then pass its `endpoint` with
+Pair a simulator: `gjetr pair --name ios-sim --json` on the host, then pass its `endpoint` with
 `-GjetrEndpoint` (what `sim.sh` does), or open the `gjetr://pair?e=…` link, or paste it on the pairing screen.
 
 ## Bundle ID
@@ -42,7 +42,7 @@ Once:
    Certificates…", + → Apple Development.
 2. Connect the iPad by cable, unlock it, and tap "Trust This Computer".
 3. On the iPad: Settings → Privacy & Security → Developer Mode → on. It restarts; confirm.
-4. Pair it with the host: `ssh <host> 'gjetr-live pair --name ipad --json'` and open the link on the iPad
+4. Pair it with the host: `ssh <host> 'gjetr pair --name ipad --json'` and open the link on the iPad
    (or paste the endpoint on the pairing screen).
 
 Then, each time:
@@ -55,7 +55,7 @@ Device Management → the Apple ID → Trust. A free profile lasts 7 days; run t
 ## On the Mac (Mac Catalyst)
 
 The same app through Mac Catalyst, in the Mac idiom. `scripts/mac.sh` builds it signed, puts it in
-`/Applications` and starts it (step 1 above first). Pair it as the iPad: `gjetr-live pair --name mac --json` on the host, the endpoint on the pairing
+`/Applications` and starts it (step 1 above first). Pair it as the iPad: `gjetr pair --name mac --json` on the host, the endpoint on the pairing
 screen. The link stays up while the app runs, also hidden or minimised.
 
 - `~/.config/gjetr/settings.json`: the settings, the docked panels and the host's address (the token is in the

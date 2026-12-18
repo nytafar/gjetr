@@ -9,10 +9,10 @@
 // the plugin's shape (which file a terminal's session label names, and whether its agent works, pace the
 // polling), and a signal when hc says a terminal's status moved.
 import { stat } from 'node:fs/promises';
-import type { HerdrState, HerdrTerminal } from '@gjetr-live/herdr';
-import type { Clock } from '@gjetr-live/protocol';
-import { HcError } from '@gjetr-live/plugin/hc';
-import { HcTranscriptCache, HcTranscriptSource, type TranscriptSource } from '@gjetr-live/plugin/transcripts';
+import type { HerdrState, HerdrTerminal } from '@gjetr/herdr';
+import type { Clock } from '@gjetr/protocol';
+import { HcError } from '@gjetr/plugin/hc';
+import { HcTranscriptCache, HcTranscriptSource, type TranscriptSource } from '@gjetr/plugin/transcripts';
 
 type Request = <T = unknown>(method: string, params?: Record<string, unknown>, opts?: { timeoutMs?: number }) => Promise<T>;
 type HcTerminal = ReturnType<ConstructorParameters<typeof HcTranscriptSource>[1]['terminals']>[number];

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ReadError, type Sighting } from '@gjetr-live/usage';
+import { ReadError, type Sighting } from '@gjetr/usage';
 import { describe, expect, it } from 'vitest';
 import { cswapDataDir, cswapSource, parseCswapList, slotIds } from '../../src/usage/cswapSource.ts';
 import { put, tempDir } from './homes.ts';

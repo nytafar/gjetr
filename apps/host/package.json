@@ -1,9 +1,10 @@
 {
-  "name": "@gjetr-live/host",
+  "name": "@gjetr/host",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "bin": {
+    "gjetr": "./bin/gjetr.mjs",
     "gjetr-live": "./bin/gjetr-live.mjs"
   },
   "exports": {
@@ -14,18 +15,18 @@
     "test": "vitest run --root ../.. apps/host"
   },
   "dependencies": {
-    "@gjetr-live/engine": "0.1.0",
-    "@gjetr-live/protocol": "0.1.0",
-    "@gjetr-live/transport": "0.1.0",
-    "@gjetr-live/codex": "0.1.0",
-    "@gjetr-live/targets-hc": "0.1.0",
-    "@gjetr-live/hc": "0.1.0",
-    "@gjetr-live/herdr": "0.1.0",
-    "@gjetr-live/conversation": "0.1.0",
-    "@gjetr-live/usage": "0.1.0",
-    "@gjetr-live/theme": "0.1.0",
+    "@gjetr/engine": "0.1.0",
+    "@gjetr/protocol": "0.1.0",
+    "@gjetr/transport": "0.1.0",
+    "@gjetr/codex": "0.1.0",
+    "@gjetr/targets-hc": "0.1.0",
+    "@gjetr/hc": "0.1.0",
+    "@gjetr/herdr": "0.1.0",
+    "@gjetr/conversation": "0.1.0",
+    "@gjetr/usage": "0.1.0",
+    "@gjetr/theme": "0.1.0",
     "ws": "^8.23.2",
-    "@gjetr-live/plugin": "0.1.0"
+    "@gjetr/plugin": "0.1.0"
   },
   "devDependencies": {
     "@types/ws": "^8.18.2"

@@ -42,7 +42,7 @@ const W = 38;
 const pad = (s, n) => s + ' '.repeat(Math.max(0, n - [...s].length));
 const box = (lines) => [`╭${'─'.repeat(W - 2)}╮`, ...lines.map((l) => `│${pad(l, W - 2)}│`), `╰${'─'.repeat(W - 2)}╯`];
 const TERM = [
-	...box([' ✻ Welcome back', '   cwd: ~/code/gjetr-live']),
+	...box([' ✻ Welcome back', '   cwd: ~/code/gjetr']),
 	'❯ run the tests and fix what fails',
 	'',
 	'● Bash(npm test)',

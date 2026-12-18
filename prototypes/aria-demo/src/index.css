@@ -136,7 +136,7 @@
  * The picker sets data-theme on <html> (and .dark for dark themes, which shadcn's dark: utilities read).
  * ------------------------------------------------------------------------------------------------- */
 
-/* Gjetr natt: mapped from gjetr-live apps/ui/src/styles/tokens.css (natt). */
+/* Gjetr natt: mapped from gjetr apps/ui/src/styles/tokens.css (natt). */
 :root[data-theme='natt'] {
     color-scheme: dark;
     --background: #111113;          /* --gj-canvas */

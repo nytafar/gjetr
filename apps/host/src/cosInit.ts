@@ -1,10 +1,10 @@
-// `gjetr-live cos init <folder>` (design 09, ADR-0002): makes a harness folder for a Chief of Staff
+// `gjetr cos init <folder>` (design 09, ADR-0002): makes a harness folder for a Chief of Staff
 // from the repo's template, trusts it in Codex, records it as this host's CoS, and starts it as a
 // managed Codex in herdr. Files that are already there are left as they are: the folder is the user's.
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
-import { languageName } from '@gjetr-live/engine';
-import type { AppServer } from '@gjetr-live/codex';
+import { languageName } from '@gjetr/engine';
+import type { AppServer } from '@gjetr/codex';
 import type { HostConfig } from './config.ts';
 import { assetPath } from './assets.ts';
 import { readCosState, writeCosState } from './session/cosSession.ts';

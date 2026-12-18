@@ -5,7 +5,7 @@ import { ClientMessage, HostMessage, PROTOCOL } from '../src/messages.ts';
 
 const schema = {
 	$schema: 'https://json-schema.org/draft/2020-12/schema',
-	title: `gjetr-live wire protocol v${PROTOCOL}`,
+	title: `gjetr wire protocol v${PROTOCOL}`,
 	$defs: {
 		ClientMessage: z.toJSONSchema(ClientMessage, { target: 'draft-2020-12' }),
 		HostMessage: z.toJSONSchema(HostMessage, { target: 'draft-2020-12' }),

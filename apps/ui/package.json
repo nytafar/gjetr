@@ -1,5 +1,5 @@
 {
-  "name": "@gjetr-live/ui",
+  "name": "@gjetr/ui",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -10,7 +10,7 @@
     "live": "node build.mjs && node live.mjs && node shell-live.mjs"
   },
   "devDependencies": {
-    "@gjetr-live/conversation": "0.1.0",
+    "@gjetr/conversation": "0.1.0",
     "@xterm/addon-unicode11": "0.8.0",
     "dompurify": "^3.5.1",
     "esbuild": "*",

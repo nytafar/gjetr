@@ -75,5 +75,5 @@ export function useAssetPack(pack: Uint8Array, cacheDir: string): string {
 
 /** How to run this host's own CLI again: the executable alone, or the runtime with the bin script. */
 export function selfCommand(): string[] {
-	return standalone ? [process.execPath] : [process.execPath, join(SOURCE_ROOT, 'apps/host/bin/gjetr-live.mjs')];
+	return standalone ? [process.execPath] : [process.execPath, join(SOURCE_ROOT, 'apps/host/bin/gjetr.mjs')];
 }

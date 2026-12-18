@@ -2,7 +2,7 @@
 // in-memory model of terminals, documents and machines, and replays recorded attach streams under
 // credit. Tests drive it (emit, kill, inspect what was written); the fake host runs on it.
 // No Node: output is delivered on the microtask queue, paced replay on a Clock.
-import type { Clock } from '@gjetr-live/protocol';
+import type { Clock } from '@gjetr/protocol';
 import type { HcProcess, HcSpawn } from '../client.ts';
 import { encodeHcFrame, HcFrameDecoder, HcFrameKind, readU32, text, u32, utf8 } from '../frames.ts';
 

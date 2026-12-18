@@ -1,6 +1,6 @@
 // The plugin's turns as protocol v1 turns, for the comparison scripts: the host's own projection
 // (apps/host/src/session/fromPlugin.ts: plugin Turn → DraftTurn) and then projectTurn().
-import type { Turn as PluginTurn } from '@gjetr-live/plugin/turns';
+import type { Turn as PluginTurn } from '@gjetr/plugin/turns';
 import type { Turn } from '@repo/packages/conversation/src/model.ts';
 import { projectTurn, type ProjectOptions } from '@repo/packages/conversation/src/project.ts';
 import { draftTurn, type Agent } from '@repo/apps/host/src/session/fromPlugin.ts';

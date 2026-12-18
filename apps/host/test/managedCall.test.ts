@@ -1,7 +1,7 @@
 // A call to an empty managed Codex (design 09, ADR-0003): the call starts its thread without a turn,
 // and the thread label and the TUI follow its first turn.
 import { describe, expect, it } from 'vitest';
-import type { AppServer } from '@gjetr-live/codex';
+import type { AppServer } from '@gjetr/codex';
 import { hcName, ManagedCodex, type ManagedBinding } from '../src/session/managed.ts';
 
 const micro = async (n = 30) => {

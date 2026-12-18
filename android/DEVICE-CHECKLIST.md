@@ -9,8 +9,8 @@ services, the Data Layer) are checked by hand against a real host. Drive the pho
    Both APKs must be signed with the same key (debug builds from one machine are).
 2. Install: `adb install -r app-phone/build/outputs/apk/debug/app-phone-debug.apk`, and the watch APK
    on the watch (`adb -s <watch> install -r app-wear/build/outputs/apk/debug/app-wear-debug.apk`).
-3. Host: `gjetr-live serve` (or `serve --fake` for the signaling items only) on a machine the phone
-   reaches over Tailscale. Pair: `gjetr-live pair --name phone`; paste the endpoint in the app.
+3. Host: `gjetr serve` (or `serve --fake` for the signaling items only) on a machine the phone
+   reaches over Tailscale. Pair: `gjetr pair --name phone`; paste the endpoint in the app.
 
 Note for each item: pass/fail, device, Android version, and `adb logcat -s GjetrMedia GjetrTelecom GjetrCallService`
 on failure.
@@ -37,7 +37,7 @@ on failure.
 - [ ] **Host idle**: stay silent for 2 minutes; the host ends the call (idle) and the app says so.
 - [ ] **Link drop**: toggle airplane mode for 10 s mid-call; the call survives (grace 30 s). For
       longer than 30 s, the app ends the call with "lost the host".
-- [ ] **Attention**: with no call open, send `gjetr-live ask "…"`; when the answer is waiting, a
+- [ ] **Attention**: with no call open, send `gjetr ask "…"`; when the answer is waiting, a
       notification names the line (not the content).
 
 ## Phone, round 2 (spec 03-telefon-ux)
@@ -82,7 +82,7 @@ host the lists still work, the terminal and message screens show an error, and h
       ours on its own (`onSetActive`) or you have to tap Resume.
 - [ ] **Hold in the system UI**: if the dialer or a car/watch shows our call, its hold button holds and
       resumes it (`setInactive`/`setActive` accepted; `adb logcat -s GjetrTelecom` shows no "telecom refused").
-- [ ] **Assistant entry**: Settings → Apps → Default apps → Digital assistant app lists gjetr-live and it
+- [ ] **Assistant entry**: Settings → Apps → Default apps → Digital assistant app lists gjetr and it
       can be chosen. Settings in the app says "Gjetr is the digital assistant."
 - [ ] **Assistant gesture, "Call Chief of Staff directly"**: with the app killed, long-press power (or swipe
       from the corner). The app opens and calls CoS once the host is connected (within 10 s). With a call
@@ -96,7 +96,7 @@ strip on top below); the items on CoS messages, sending text, notifications, hol
 
 ## Phone, round 3 (spec 04, herdr client phase 1)
 
-Needs a host with `workspace` and `term` (`herdr-client-host`). `gjetr-live serve --fake` gives 3 machines
+Needs a host with `workspace` and `term` (`herdr-client-host`). `gjetr serve --fake` gives 3 machines
 (one unreachable), 2 spaces and 6 terminals: `t1` replays a Claude Code recording, `t2` a Codex one and flips
 working/done every 10 s, keys are echoed. Then repeat the terminal items against a real hc host.
 Logs: `adb logcat -s GjetrMedia GjetrTelecom GjetrCallService` plus the host's.
@@ -147,7 +147,7 @@ Terminal
 - [ ] **Credit**: `cat` a big file (or `yes | head -c 20M`) on mobile data. The screen keeps up or catches up
       with a repaint; no growing lag, no crash. Switch Wi-Fi → mobile mid-stream.
 - [ ] **Terminal ends**: `exit` in a shell; "Terminal closed: <reason>" shows.
-- [ ] **Older host** (main's `gjetr-live serve`): the drawer on the right lists lines; a session opens the
+- [ ] **Older host** (main's `gjetr serve`): the drawer on the right lists lines; a session opens the
       2-second `line.read` view with "The host does not stream terminals; …".
 - [ ] **Seen**: with a done agent in the middle, screen on and the app in front, herdr-app marks it seen
       (`herdr.seen`). With the screen off or the app in the background it is not marked.
@@ -275,9 +275,9 @@ Sending
       turn ends the prompt is sent all the same (the terminal on another machine shows it), and the row is
       gone when the phone is opened again.
 - [ ] **Every device shows the same rows**: with a second device on the same session (the tablet, or
-      `gjetr-live` on another phone), a prompt queued on one shows on the other, and Discard on either
+      `gjetr` on another phone), a prompt queued on one shows on the other, and Discard on either
       removes it on both.
-- [ ] **A restart keeps them**: queue a prompt, restart the host (`systemctl --user restart gjetr-live`),
+- [ ] **A restart keeps them**: queue a prompt, restart the host (`systemctl --user restart gjetr`),
       and the row is back when the link returns; it goes when the turn ends.
 - [ ] **Stop**: while the agent works, the stop button interrupts it.
 - [ ] **Keyboard**: the prompt box stays above the keyboard; the turns are not hidden behind it.
@@ -530,7 +530,7 @@ the picker, the setup screen and the notification have not run on a phone.
 
 ## Watch (same Wi-Fi as the host, or tailnet through the phone: A6)
 
-- [ ] **Pairing push**: `gjetr-live pair --name klokke --kind watch`; paste it in the phone app's
+- [ ] **Pairing push**: `gjetr pair --name klokke --kind watch`; paste it in the phone app's
       Watch field and tap Send. The watch app shows the host's lines.
 - [ ] **Call connects**: tap a line on the watch; the watch's own speaker and mic carry the call.
 - [ ] **Ongoing activity**: the call shows as an ongoing activity on the watch face.

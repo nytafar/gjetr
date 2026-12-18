@@ -55,7 +55,7 @@ export function fileSettings(stateDir: string, log: (level: 'warn', msg: string)
  * (or its file unreadable) it refuses:
  * - `connect`, `exec`, `run` and `attach`, the ways around the checks below;
  * - `keys`, `send` and `interrupt` to a terminal that waits on an answer: hc's own status says
- *   `blocked`, or the host's session view has a card for it (`gjetr-live pending <addr>`, the
+ *   `blocked`, or the host's session view has a card for it (`gjetr pending <addr>`, the
  *   service's view of blocked()); and to any terminal it cannot check (hc get or the host failing,
  *   or no terminal named).
  * Global flags before the subcommand are skipped, and hc's real arguments are parsed, with the
@@ -66,10 +66,10 @@ export function fileSettings(stateDir: string, log: (level: 'warn', msg: string)
  */
 export function cosHcWrapper(dir: string, realHc: string, settingsPath: string, cli: readonly string[] | null = null, self: readonly string[] = selfCommand()): string {
 	mkdirSync(dir, { recursive: true });
-	// The guard itself is the host's (hcGuard.ts, `gjetr-live __hc-guard`): this file only hands hc's arguments to it.
+	// The guard itself is the host's (hcGuard.ts, `gjetr __hc-guard`): this file only hands hc's arguments to it.
 	const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 	const script = `#!/bin/sh
-# gjetr-live: CoS's hc (apps/host/src/session/settings.ts). Generated; do not edit.
+# gjetr: CoS's hc (apps/host/src/session/settings.ts). Generated; do not edit.
 exec ${self.map(q).join(' ')} __hc-guard ${q(realHc)} ${q(settingsPath)} ${q(JSON.stringify(cli))} -- "$@"
 `;
 	const file = join(dir, 'hc');

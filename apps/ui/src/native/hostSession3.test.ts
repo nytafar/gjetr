@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CLAUDE_FORMAT } from '@plugin/agents/claude/format';
 import { CODEX_VOCABULARY } from '@plugin/agents/codex/vocabulary';
-import type { Turn3 } from '@gjetr-live/protocol/v3';
+import type { Turn3 } from '@gjetr/protocol/v3';
 import { BridgeClient, type AppMessage, type BridgePort, type PageMessage } from './bridge';
 import { HostSession3, pluginInfo, pluginTurn3, type SubMessage } from './hostSession3';
 import { LiveSenders, LiveSession, SessionRequests } from './live';

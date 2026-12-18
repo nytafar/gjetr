@@ -1,7 +1,7 @@
 // The ledger's store port (design 10, 4) as one text file: mode 0600, written to a temp file and renamed.
 import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import type { UsageStore } from '@gjetr-live/usage';
+import type { UsageStore } from '@gjetr/usage';
 
 let seq = 0;
 

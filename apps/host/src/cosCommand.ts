@@ -1,12 +1,12 @@
-// `gjetr-live cos init <folder> [--name NAME] [--language CODE] [--no-start]`.
+// `gjetr cos init <folder> [--name NAME] [--language CODE] [--no-start]`.
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
-import { connectAppServer } from '@gjetr-live/codex';
-import { stdioChannel } from '@gjetr-live/codex/appserver/node';
-import { hcClient } from '@gjetr-live/hc';
-import { spawnHc } from '@gjetr-live/hc/node';
-import { HerdrState } from '@gjetr-live/herdr';
+import { connectAppServer } from '@gjetr/codex';
+import { stdioChannel } from '@gjetr/codex/appserver/node';
+import { hcClient } from '@gjetr/hc';
+import { spawnHc } from '@gjetr/hc/node';
+import { HerdrState } from '@gjetr/herdr';
 import { systemClock } from './clock.ts';
 import { loadConfig } from './config.ts';
 import { trustFolder, trustLine, writeHarness } from './cosInit.ts';
@@ -20,7 +20,7 @@ export const COS_STATE_FILE = 'cos-session.json';
 export async function runCos(args: string[]): Promise<number> {
 	const [sub, ...rest] = args;
 	if (sub !== 'init') {
-		console.error('usage: gjetr-live cos init <folder> [--name NAME] [--language CODE] [--no-start]');
+		console.error('usage: gjetr cos init <folder> [--name NAME] [--language CODE] [--no-start]');
 		return 2;
 	}
 	const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { name: { type: 'string' }, language: { type: 'string' }, 'no-start': { type: 'boolean' } } });

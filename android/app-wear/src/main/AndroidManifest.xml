@@ -54,7 +54,7 @@
                 <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
                 <data
                     android:host="*"
-                    android:pathPrefix="/gjetr-live/pairing"
+                    android:pathPrefix="/gjetr/pairing"
                     android:scheme="wear" />
             </intent-filter>
         </service>

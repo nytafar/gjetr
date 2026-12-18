@@ -1,7 +1,7 @@
 // The fake host carries usage (design 10): `serve --fake`'s composition behind the real engine, on a fake clock.
-import { clientMessage, fakeClock, linkPair, type HostMessage } from '@gjetr-live/protocol';
-import { createLiveEngine, DEFAULT_POLICY } from '@gjetr-live/engine';
-import { memoryLineStore } from '@gjetr-live/engine/testing';
+import { clientMessage, fakeClock, linkPair, type HostMessage } from '@gjetr/protocol';
+import { createLiveEngine, DEFAULT_POLICY } from '@gjetr/engine';
+import { memoryLineStore } from '@gjetr/engine/testing';
 import { describe, expect, it } from 'vitest';
 import { FAKE_ACCOUNTS, fakeComposition } from '../src/fake.ts';
 

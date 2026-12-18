@@ -1,6 +1,6 @@
 // Several Targets behind one: lines are listed from all of them, a delegation goes to the one that
 // listed its line. A failing source does not hide the others' lines.
-import type { LineInfo } from '@gjetr-live/protocol';
+import type { LineInfo } from '@gjetr/protocol';
 import { NotATerminal, type DelegationEvent, type Features, type FeatureSession, type Targets } from './ports.ts';
 
 /**

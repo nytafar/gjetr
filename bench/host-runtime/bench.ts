@@ -12,7 +12,7 @@ import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from
 import { cpus, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import type { Client3 } from '@gjetr-live/transport';
+import type { Client3 } from '@gjetr/transport';
 import { addDevices, connect, cpuMs, loadavg, loadConfig, mem, sandbox, sleep, startHost, stats, stopHost, until, waitReady, type BenchConfig, type Mode, type Started } from './lib.ts';
 
 const { values: a } = parseArgs({

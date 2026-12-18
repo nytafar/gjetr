@@ -15,8 +15,8 @@ import {
 	decodeTermFrame,
 	type ClientMessage,
 	type HostBody,
-} from '@gjetr-live/protocol';
-import { HcError, HcFrameKind, type HcClient, type HcStream } from '@gjetr-live/hc';
+} from '@gjetr/protocol';
+import { HcError, HcFrameKind, type HcClient, type HcStream } from '@gjetr/hc';
 
 type Attach = Extract<ClientMessage, { t: 'term.attach' }>;
 type Detach = Extract<ClientMessage, { t: 'term.detach' }>;

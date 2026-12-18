@@ -3,8 +3,8 @@
 // time in arrival order; a request that arrives while a turn runs waits for it (steering would merge
 // two answers into one; deferred until we see that queueing is too slow in use).
 // Commentary messages become progress, the final answer becomes the result.
-import type { DelegationOutcome, LineInfo } from '@gjetr-live/protocol';
-import { DEFAULT_PROMPT_VARS, renderPrompt, type DelegationEvent, type DelegationRequest, type PromptVars, type Targets } from '@gjetr-live/engine';
+import type { DelegationOutcome, LineInfo } from '@gjetr/protocol';
+import { DEFAULT_PROMPT_VARS, renderPrompt, type DelegationEvent, type DelegationRequest, type PromptVars, type Targets } from '@gjetr/engine';
 import type { AppServer } from '../appserver/index.ts';
 
 export interface CosOptions {

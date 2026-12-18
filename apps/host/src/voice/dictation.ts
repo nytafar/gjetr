@@ -1,9 +1,9 @@
 // Dictation through the host (design 12): a page records and sends 16 kHz PCM; this module runs Claude Code in
 // voice mode in a hidden hc terminal (the plugin's `claudeVoiceBackend`) and answers with the text. A take
 // belongs to the link that started it, and ends with it.
-import { claudeVoiceBackend, claudeVoiceLacks, VoiceError, type BackendTake, type DictationHost, type VoiceBackend } from '@gjetr-live/plugin/voice';
-import { agentOf, type HerdrTerminal } from '@gjetr-live/herdr';
-import type { VoiceProgress, VoiceRequest } from '@gjetr-live/protocol/v3';
+import { claudeVoiceBackend, claudeVoiceLacks, VoiceError, type BackendTake, type DictationHost, type VoiceBackend } from '@gjetr/plugin/voice';
+import { agentOf, type HerdrTerminal } from '@gjetr/herdr';
+import type { VoiceProgress, VoiceRequest } from '@gjetr/protocol/v3';
 import type { SpeechConfig } from './speech.ts';
 
 /** What a voice request comes to: a `rep`'s code (none when it went well) and body. */

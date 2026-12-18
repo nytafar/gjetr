@@ -2,7 +2,7 @@
 // `--listen unix://<sock>` and speaks WebSocket over that socket, one JSON-RPC message per text
 // frame. Node only.
 import WebSocket from 'ws';
-import type { ChannelEnd, MessageChannel } from '@gjetr-live/codex';
+import type { ChannelEnd, MessageChannel } from '@gjetr/codex';
 
 /** Opens the socket's WebSocket. Rejects when the socket is not there or refuses. */
 export function unixSocketChannel(sock: string, opts: { openTimeoutMs?: number } = {}): Promise<MessageChannel> {

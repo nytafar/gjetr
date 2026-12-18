@@ -5,8 +5,8 @@ build reference: design round 2 settled one design per screen, in English, and w
 (theme, text size, top bar lines, row indicator, density, the bell) is a choice the gallery remembers across pages.
 
 ```sh
-npm run build -w @gjetr-live/ui     # dist/ (open dist/index.html, or serve the folder)
-npm run shot -w @gjetr-live/ui      # build, then a screenshot of every page and variant into shots/ (needs chromium)
+npm run build -w @gjetr/ui     # dist/ (open dist/index.html, or serve the folder)
+npm run shot -w @gjetr/ui      # build, then a screenshot of every page and variant into shots/ (needs chromium)
 node apps/ui/build.mjs --app --out <dir>   # what the phone app bundles (Gradle runs it): minified, no maps
 ```
 
