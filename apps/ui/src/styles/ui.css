@@ -5264,3 +5264,28 @@ html[data-loading] .herdr-native-prompt-hint {
 		display: none;
 	}
 }
+
+/* The image viewer's controls (PhotoSwipe, white) on a dark ground of their own, so they show over a light image
+   zoomed in under them. The discs sit on the icons' centres; on the viewer's black they do not show. */
+.pswp__button::before {
+	content: '';
+	position: absolute;
+	top: 30px;
+	left: 25px;
+	width: 40px;
+	height: 40px;
+	margin: -20px 0 0 -20px;
+	border-radius: 50%;
+	background: rgb(0 0 0 / 0.6);
+	pointer-events: none;
+}
+.pswp__button--arrow::before { top: 50px; left: 28px; }
+.pswp__button--arrow--next::before { left: 42px; }
+.pswp .pswp__counter {
+	height: 30px;
+	margin-inline-start: 10px;
+	padding: 0 12px;
+	border-radius: 15px;
+	background: rgb(0 0 0 / 0.6);
+	opacity: 1;
+}
