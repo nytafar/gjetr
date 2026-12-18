@@ -315,6 +315,17 @@ describe('the fused Chief of Staff’s TUI (the host’s sequence, apps/host cos
 		]);
 	});
 
+	it('still names the TUI as the parent of an agent the CoS started from it', () => {
+		const ws = new WorkspaceCopy();
+		for (const m of steps().slice(0, 2)) ws.apply(m.m, m.m.body);
+		const view = ws.view!;
+		const worker: Term = { ...view.terms.find((t) => t.addr === 't7')!, addr: 't8', parent: 'tui' };
+		const d = fromWorld(worldWith(base(), { ...view, terms: [...view.terms, worker] }));
+		const rows = agentRows(d);
+		expect(rows.map((x) => x.addr)).toEqual(['t7', 't8']);
+		expect(orderRows(rows, 'attention', d.agents).find((r) => r.entry.addr === 't8')).toMatchObject({ child: false, parentName: 'pernille' });
+	});
+
 	it('keeps the line’s own state when it is the more urgent', () => {
 		expect(panels(base({ state: 'blocked', msg: 'Answer the delegation' }))[2]!.spot).toEqual(['line:cos', 'blocked', 'Answer the delegation']);
 	});

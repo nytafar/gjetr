@@ -274,6 +274,7 @@ export function agentsPage(stage) {
 	const draw = () => {
 		const d = data();
 		const w = world(d);
+		// The CoS's TUI is no row of its own (its spot stands for it), but stays a parent its workers name.
 		const all = agentRows(d);
 		const list = all.filter(w.inView);
 		// By machine only makes sense under All; with one machine in view the panel falls back to Needs me.
@@ -288,7 +289,7 @@ export function agentsPage(stage) {
 		const groups = groupsOf(list, group, d)
 			.map((g) => {
 				const isCollapsed = collapsed.has(g.key);
-				const rows = isCollapsed ? '' : orderRows(g.items, sort, all).map((p) => row(p.entry, { ...rowOpts, badge: badge(p.entry), child: p.child, parentName: p.parentName, selected: p.entry.key === d.current })).join('');
+				const rows = isCollapsed ? '' : orderRows(g.items, sort, d.agents).map((p) => row(p.entry, { ...rowOpts, badge: badge(p.entry), child: p.child, parentName: p.parentName, selected: p.entry.key === d.current })).join('');
 				return (g.title === null ? '' : groupHead(g, isCollapsed, group !== 'state')) + rows;
 			})
 			.join('');
