@@ -222,8 +222,19 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /** `-GjetrKill <addr>`: kills (and removes) the run's own test agent through term.stop. Never someone else's. */
+    private func debugKill() {
+        guard let addr = UserDefaults.standard.string(forKey: "GjetrKill") else { return }
+        Task { @MainActor in
+            while client.link != .up { try? await Task.sleep(for: .milliseconds(300)) }
+            let rep = await client.subs.request(JSON.text(["t": "term.stop", "addr": addr, "how": "kill"]), timeout: 20)
+            Self.log.error("debug kill \(addr, privacy: .public): \(rep.code ?? "ok", privacy: .public) \(rep.body, privacy: .public)")
+        }
+    }
+
     private func debugStart() {
         debugDump()
+        debugKill()
         debugFocus()
         debugPrompt()
         guard let spec = UserDefaults.standard.string(forKey: "GjetrStart") else { return }

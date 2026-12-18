@@ -7,7 +7,7 @@ workspace, agents and settings panels are `apps/ui` built into `App/Web` and sho
 
 ## Build
 
-    scripts/gen.sh                   # apps/ui → App/Web, then xcodegen (Gjetr.xcodeproj is not committed)
+    scripts/gen.sh                   # apps/ui → App/Web (+ themes.json from packages/theme), then xcodegen (Gjetr.xcodeproj is not committed)
     scripts/sim.sh <sim-udid>        # build, install and launch on a simulator, paired from
                                      # ~/scratch/ios-v1/pair-sim.json (ENDPOINT=… for another file)
 
@@ -19,7 +19,8 @@ Tests (no host needed):
 - `GjetrCoreTests`: wire, bridges, frame layout and store against the shared `fixtures/`.
 - `GjetrTests`: the bundled pages in WebKit, fed through the bridge from the fixtures.
 
-Against a real host (scheme `GjetrLive`, real taps: open an agent from the panel, type in its box, send):
+Against a real host (scheme `GjetrLive`, real taps: open an agent from the panel, type in its box, send, look
+at its terminal; with `TEST_RUNNER_GJETR_ALERT_AGENT=<addr>` also a "done" banner while the app is open):
 
     TEST_RUNNER_GJETR_ENDPOINT=<endpoint url> TEST_RUNNER_GJETR_AGENT=<agent name> \
     TEST_RUNNER_SHOTS_DIR=<dir> xcodebuild -project Gjetr.xcodeproj -scheme GjetrLive \
@@ -62,4 +63,6 @@ Device Management → the Apple ID → Trust. A free profile lasts 7 days; run t
 | `-GjetrTermType '<text>'` | types into the terminal once (`\e`, `\r` escapes) |
 | `-GjetrDump YES` | logs the middle page's text every 5 s |
 | `-GjetrFocus YES` | focuses the prompt box (the keyboard comes up) |
+| `-GjetrLeave <s>` | leaves the agent that long after `-GjetrPrompt` (its alerts are not held back) |
+| `-GjetrKill <addr>` | kills and removes that agent (`term.stop how=kill`): only the run's own |
 | `-GjetrNoNotificationPrompt YES` | does not ask for notifications |
