@@ -5,7 +5,8 @@ measures all four. Every host runs `serve --fake` (the real engine, herdr front 
 repo's fixtures; no hc, no codex, no network beyond 127.0.0.1) in its own sandbox: its own config, state, runtime
 and cache folders, its own port, local token and paired devices. Linux only (/proc, taskset, ss).
 
-The files here are the same on exp/host-node-sea and exp/host-bun.
+They began the same on exp/host-node-sea and exp/host-bun; host-bun has since added an expected version per mode
+(`version` in a mode, checked by parity.ts), for release builds that carry their own version.
 
 ## Build the four
 
