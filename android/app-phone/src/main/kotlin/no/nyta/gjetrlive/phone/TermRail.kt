@@ -276,7 +276,8 @@ private fun RailKey(
     val tap by rememberUpdatedState(onTap)
     val hold by rememberUpdatedState(onHold)
     val holdEnd by rememberUpdatedState(onHoldEnd)
-    val shape = RoundedCornerShape(GjScaled.radiusS)
+    val radius = GjScaled.radiusS
+    val shape = RoundedCornerShape(radius)
     val bg = when {
         look == KeyLook.HELD -> gj.accent
         pressed -> gj.borderStrong
@@ -292,7 +293,7 @@ private fun RailKey(
             .then(
                 if (look == KeyLook.ON) Modifier.drawBehind {
                     val line = 2.dp.toPx()
-                    val r = CornerRadius(GjTokens.radiusS.toPx())
+                    val r = CornerRadius(radius.toPx())
                     val key = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, r)) }
                     val lifted = Path().apply { addRoundRect(RoundRect(0f, -line, size.width, size.height - line, r)) }
                     drawPath(Path.combine(PathOperation.Difference, key, lifted), gj.accent)

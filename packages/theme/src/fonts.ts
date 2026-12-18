@@ -86,6 +86,7 @@ export const FONTS: readonly FontFamilyDef[] = [
 		],
 	},
 	{
+		// Committed whole: its licence reserves the name "Plex", and a cut font is a modified version that may not carry it.
 		id: 'plex',
 		role: 'ui',
 		family: 'IBM Plex Sans',
@@ -94,8 +95,8 @@ export const FONTS: readonly FontFamilyDef[] = [
 		home: 'https://github.com/IBM/plex',
 		licence: { file: 'IBM-Plex-Sans-OFL.txt', from: `${NPM('@ibm/plex-sans-variable', '1.0.0')}!package/LICENSE.txt`, sha256: '7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da' },
 		faces: [
-			{ file: 'IBMPlexSans-Variable.ttf', weight: [100, 700], from: `${NPM('@ibm/plex-sans-variable', '1.0.0')}!package/fonts/complete/ttf/IBM Plex Sans Var-Roman.ttf`, original: '9f48cc6cb70120b9951d554c60efa51d77c93baf792761fe2e46d9d7fd2c73cc', sha256: '636a9a2e96d51eb916ed73f1625f7e11a440f3ec581b5b2414f6470f3a071a77' },
-			{ file: 'IBMPlexSans-Italic-Variable.ttf', weight: [100, 700], italic: true, from: `${NPM('@ibm/plex-sans-variable', '1.0.0')}!package/fonts/complete/ttf/IBM Plex Sans Var-Italic.ttf`, original: '64532d1c847f76181289688ced05985fff336d26be01cb8bb982c2a37f424388', sha256: 'cf5729806bd4b722b617627c19c16fe7e7f74f87461cd339195af59f5569d6c2' },
+			{ file: 'IBMPlexSans-Variable.ttf', weight: [100, 700], from: `${NPM('@ibm/plex-sans-variable', '1.0.0')}!package/fonts/complete/ttf/IBM Plex Sans Var-Roman.ttf`, sha256: '9f48cc6cb70120b9951d554c60efa51d77c93baf792761fe2e46d9d7fd2c73cc' },
+			{ file: 'IBMPlexSans-Italic-Variable.ttf', weight: [100, 700], italic: true, from: `${NPM('@ibm/plex-sans-variable', '1.0.0')}!package/fonts/complete/ttf/IBM Plex Sans Var-Italic.ttf`, sha256: '64532d1c847f76181289688ced05985fff336d26be01cb8bb982c2a37f424388' },
 		],
 	},
 	{

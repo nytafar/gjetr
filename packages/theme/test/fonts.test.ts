@@ -24,8 +24,15 @@ describe('the font table', () => {
 		expect(fontFamily('read', READ_SAME)).toBeNull();
 	});
 
-	it('pins the original of every face it cut down, and no settings font is committed whole', () => {
-		for (const f of FONTS.filter((x) => x.role !== 'symbols')) for (const face of f.faces) expect(face.original, face.file).toMatch(/^[0-9a-f]{64}$/);
+	it('pins the original of every face it cut down, and cuts no font whose licence reserves its name', () => {
+		// Whole: the symbols, and a family whose licence reserves its name (a cut font is a modified version).
+		const reserved = (f: { licence: { file: string } }): boolean => /with Reserved Font Name/.test(readFileSync(join(dir, f.licence.file), 'utf8'));
+		for (const f of FONTS.filter((x) => x.role !== 'symbols')) {
+			for (const face of f.faces) {
+				if (reserved(f)) expect(face.original, `${face.file} is cut, and its licence reserves the name`).toBeUndefined();
+				else expect(face.original, face.file).toMatch(/^[0-9a-f]{64}$/);
+			}
+		}
 		// Iosevka whole is 8.5 MB a face.
 		for (const f of FONTS.filter((x) => x.role === 'mono')) for (const face of f.faces) expect(statSync(join(dir, face.file)).size, face.file).toBeLessThan(600_000);
 	});
