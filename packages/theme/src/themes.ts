@@ -258,6 +258,16 @@ const flexoki: ThemeSource = {
 	},
 };
 
+// Coffee brown with a coral accent. The terminal derives its colours from these seeds too.
+const ristretto: ThemeSource = {
+	id: 'ristretto',
+	name: 'Ristretto',
+	credit: 'Original colours inspired by Monokai Pro Ristretto by Wimer Hazenberg (Monokai, proprietary)',
+	dark: {
+		seeds: { ground: '#271e1b', ink: '#f6e6dc', accent: '#ff9075', tint: '#d48d77', red: '#ff7082', amber: '#ffc566', green: '#b3d86a', blue: '#91bafa', magenta: '#c29ded', cyan: '#75d6bf' },
+	},
+};
+
 /** The themes in the repo, the default first. */
 export const THEMES: readonly ThemeSource[] = [
 	standard, melange, miasma, claude,
@@ -273,6 +283,7 @@ export const THEMES: readonly ThemeSource[] = [
 	forestbones,
 	kanagawabones,
 	flexoki,
+	ristretto,
 ];
 export const DEFAULT_THEME = 'default';
 /** The id of the theme that follows the host (Omarchy). Its seeds arrive at runtime. */
