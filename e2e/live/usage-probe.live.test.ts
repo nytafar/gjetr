@@ -17,7 +17,7 @@ const authOf = () => {
 	return { mtime: statSync(p).mtimeMs, hash: createHash('sha256').update(readFileSync(p)).digest('hex') };
 };
 
-describe.runIf(process.env.GJETR_LIVE_E2E === '1')('live: a Codex usage probe', () => {
+describe.runIf(process.env.GJETR_E2E === '1')('live: a Codex usage probe', () => {
 	it('reads the limits of the login in CODEX_HOME through a short-lived app-server', async () => {
 		const bin = await realCodex();
 		expect(bin, 'a codex binary on PATH').toBeTruthy();

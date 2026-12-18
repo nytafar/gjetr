@@ -2,9 +2,9 @@
 // by a subscription (`sub.snap`, `sub.patch`, `sub.end`), `session.earlier` is answered with a `rep`, and the
 // rest of what the service says goes through `send` as v1's bodies (link3.ts turns those into `rep`s and
 // shell messages on the wire). The session tests drive the service through it.
-import { hostMessage, parseHostMessage, type HostBody, type HostMessage } from '@gjetr-live/protocol';
-import type { FeatureMessage, FeatureSession } from '@gjetr-live/engine';
-import { applyTurnPatch3, SessionPage3, SessionPatch3, SessionSnap3, type Turn3 } from '@gjetr-live/protocol/v3';
+import { hostMessage, parseHostMessage, type HostBody, type HostMessage } from '@gjetr/protocol';
+import type { FeatureMessage, FeatureSession } from '@gjetr/engine';
+import { applyTurnPatch3, SessionPage3, SessionPatch3, SessionSnap3, type Turn3 } from '@gjetr/protocol/v3';
 import type { SessionFeature } from '../src/herdr/front.ts';
 
 type FeatureBody = FeatureMessage extends infer M ? (M extends unknown ? Omit<M, 'v'> : never) : never;

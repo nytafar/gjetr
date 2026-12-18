@@ -1,12 +1,12 @@
-// Real check of Codex approvals through the host (design 05 §7 and §11): a real `gjetr-live serve` on a
+// Real check of Codex approvals through the host (design 05 §7 and §11): a real `gjetr serve` on a
 // spare port with a temp state dir (the systemd host is left alone, the native view limited to the temp folder), a
 // throwaway managed Codex App Server in a herdr terminal in a temp folder, with a scratch CODEX_HOME
 // whose only provider is a local Responses stub (no account, nothing written to the real Codex home):
-// - `gjetr-live pending` shows the request with "Always allow" and the rule it adds;
-// - `gjetr-live answer … approve` sends the lasting option (the exec policy amendment): the command
+// - `gjetr pending` shows the request with "Always allow" and the rule it adds;
+// - `gjetr answer … approve` sends the lasting option (the exec policy amendment): the command
 //   runs once, the rule lands in the scratch CODEX_HOME, and the same command then runs without asking;
 // - with "Require a tap to approve" set from a paired phone, `answer` is refused (exit 3);
-// - `gjetr-live answer … deny` on 0.174 sends decline: nothing runs, the turn goes on.
+// - `gjetr answer … deny` on 0.174 sends decline: nothing runs, the turn goes on.
 //   node scripts/check-approvals.ts
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -14,8 +14,8 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { connectAppServer, type AppServer } from '@gjetr-live/codex';
-import { formatEndpoint, wsConnect3 } from '@gjetr-live/transport';
+import { connectAppServer, type AppServer } from '@gjetr/codex';
+import { formatEndpoint, wsConnect3 } from '@gjetr/transport';
 import { systemClock } from '../apps/host/src/clock.ts';
 import { unixSocketChannel } from '../apps/host/src/session/codexSocket.ts';
 import { startStub, stubConfig } from './lib/responsesStub.ts';
@@ -54,8 +54,8 @@ const rules = () => (existsSync(join(home, 'rules/default.rules')) ? readFileSyn
 // The host.
 const port = await new Promise<number>((r) => { const s = createServer().listen(0, '127.0.0.1', () => { const p = (s.address() as { port: number }).port; s.close(() => r(p)); }); });
 const state = join(rig, 'state');
-const env = { ...process.env, GJETR_LIVE_STATE_DIR: state, GJETR_LIVE_RUNTIME_DIR: join(state, 'run'), GJETR_LIVE_CONFIG_DIR: join(state, 'config'), GJETR_LIVE_SESSION_ONLY: work };
-const cli = join(root, 'apps/host/bin/gjetr-live.mjs');
+const env = { ...process.env, GJETR_STATE_DIR: state, GJETR_RUNTIME_DIR: join(state, 'run'), GJETR_CONFIG_DIR: join(state, 'config'), GJETR_SESSION_ONLY: work };
+const cli = join(root, 'apps/host/bin/gjetr.mjs');
 const gl = (...args: string[]) => spawnSync('node', [cli, ...args], { env, encoding: 'utf8', timeout: 60_000 });
 const paired = JSON.parse(execFileSync('node', [cli, 'pair', '--name', 'approvals-check', '--kind', 'phone', '--host', '127.0.0.1', '--json'], { env, encoding: 'utf8' })) as { endpoint: string };
 const token = decodeURIComponent(paired.endpoint.split('#')[1]!);
@@ -101,7 +101,7 @@ try {
 			if (r.status !== 0) return null;
 			const w = JSON.parse(r.stdout) as Waiting;
 			return w.find((x) => x.request.command?.includes(` ${label} `)) ?? null;
-		}, 30_000, `gjetr-live pending shows ${label}`);
+		}, 30_000, `gjetr pending shows ${label}`);
 
 	// 1. approve: the lasting option.
 	const t1 = await turn('amend');
@@ -109,7 +109,7 @@ try {
 	say(`pending: ${p1.request.id} ${p1.request.kind} decisions=${JSON.stringify(p1.request.decisions)} amendment=${p1.request.amendment}`);
 	check(p1.request.decisions?.includes('acceptWithExecpolicyAmendment') === true && !!p1.request.amendment, 'the card offers Allow always with the rule it adds');
 	const a1 = gl('answer', addr, p1.request.id, 'approve');
-	say(`gjetr-live answer approve: exit ${a1.status} ${a1.stdout.trim()}${a1.stderr.trim()}`);
+	say(`gjetr answer approve: exit ${a1.status} ${a1.stdout.trim()}${a1.stderr.trim()}`);
 	check(a1.status === 0 && a1.stdout.includes('Allow always (acceptWithExecpolicyAmendment)'), 'approve went as the lasting option');
 	await until(() => completed.get(t1), 30_000, 'the amend turn');
 	check(runs('amend') >= 1 && items.some((i) => i.type === 'commandExecution' && String(i.command).includes(' amend ') && i.status === 'completed'), `the command ran (${runs('amend')}x in the turn)`);
@@ -135,7 +135,7 @@ try {
 	};
 	await setTap(true, 's1');
 	const refused = gl('answer', addr, p2.request.id, 'deny');
-	check(refused.status === 3, `with requireTap on, gjetr-live answer is refused (exit ${refused.status}: ${refused.stderr.trim()})`);
+	check(refused.status === 3, `with requireTap on, gjetr answer is refused (exit ${refused.status}: ${refused.stderr.trim()})`);
 	// CoS's hc (the wrapper this host wrote): hc says the server terminal is not blocked, the host's card says it waits.
 	const cosHc = join(state, 'cos-bin/hc');
 	const keys = spawnSync(cosHc, ['--json', 'keys', addr, 'esc'], { env, encoding: 'utf8', timeout: 60_000 });
@@ -147,7 +147,7 @@ try {
 
 	// 3. deny on 0.174: decline.
 	const a2 = gl('answer', addr, p2.request.id, 'deny');
-	say(`gjetr-live answer deny: exit ${a2.status} ${a2.stdout.trim()}${a2.stderr.trim()}`);
+	say(`gjetr answer deny: exit ${a2.status} ${a2.stdout.trim()}${a2.stderr.trim()}`);
 	check(a2.status === 0 && a2.stdout.includes('Deny (decline)'), 'deny went as decline');
 	const done = await until(() => completed.get(t2), 30_000, 'the deny turn');
 	const declined = items.find((i) => i.type === 'commandExecution' && String(i.command).includes(' deny '));

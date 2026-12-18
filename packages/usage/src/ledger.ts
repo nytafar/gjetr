@@ -1,7 +1,7 @@
 // The ledger (design 10, 1.2 and 3.1): pacing, single-flight, backoff, the ownership rule, merging,
 // persistence and the send rules, behind createUsage. Sources only answer "what is there?" and "read
 // this"; all time is here, through the injected Clock, and one wake-up timer drives everything.
-import type { Clock } from '@gjetr-live/protocol';
+import type { Clock } from '@gjetr/protocol';
 import { accountId, unprovenId } from './id.ts';
 import {
 	MAX_ACCOUNTS,

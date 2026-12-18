@@ -1,4 +1,5 @@
 // :app-phone: Compose UI, CallService, TelecomCallSurface, pairing (design 02, 4.8 and K3).
+import java.io.File
 import java.util.Properties
 import javax.inject.Inject
 import org.gradle.process.ExecOperations
@@ -101,7 +102,9 @@ val hybridPluginDir: File = if (hybridPlugin.isNotEmpty()) {
 // the Wearable Data Layer requires.
 val signingFile = (findProperty("gjetr.signing") as String?)
     ?: System.getenv("GJETR_SIGNING")
-    ?: "${System.getProperty("user.home")}/.config/gjetr-live-android/sideload.properties"
+    ?: listOf("gjetr-android", "gjetr-live-android") // the folder's name before the rename still works
+        .map { "${System.getProperty("user.home")}/.config/$it/sideload.properties" }
+        .let { paths -> paths.firstOrNull { File(it).exists() } ?: paths.first() }
 val signingProps = Properties().apply {
     val f = file(signingFile)
     if (f.exists()) f.inputStream().use { load(it) }
@@ -114,7 +117,8 @@ android {
     }
 
     defaultConfig {
-        applicationId = "no.nyta.gjetrlive"
+        // The Kotlin packages and namespace keep no.nyta.gjetrlive: only the installed id moved (0.4.1).
+        applicationId = "no.kaupang.gjetr"
         minSdk = 30
         targetSdk = 35
         versionCode = (findProperty("gjetr.versionCode") as String?)?.toInt() ?: 1

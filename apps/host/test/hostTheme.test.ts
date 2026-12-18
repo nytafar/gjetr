@@ -3,8 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { HostTheme } from '@gjetr-live/protocol';
-import type { FeatureLink } from '@gjetr-live/engine';
+import { HostTheme } from '@gjetr/protocol';
+import type { FeatureLink } from '@gjetr/engine';
 import { hostThemeFeatures, readOmarchyTheme, themeName } from '../src/theme/hostTheme.ts';
 
 const RISTRETTO = `

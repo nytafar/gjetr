@@ -13,11 +13,11 @@ They began the same on exp/host-node-sea and exp/host-bun; host-bun has since ad
     # either worktree, once
     npm ci && git submodule update --init && node packages/plugin/build.mjs
     # Node worktree (exp/host-node-sea)
-    node scripts/build-node-sea.mjs                 # → build/gjetr-live-node
-    node scripts/build-node-sea.mjs --code-cache    # → build/gjetr-live-node-codecache
+    node scripts/build-node-sea.mjs                 # → build/gjetr-node
+    node scripts/build-node-sea.mjs --code-cache    # → build/gjetr-node-codecache
     # Bun worktree (exp/host-bun)
-    scripts/build-bun-exe.sh                        # → build/gjetr-live-bun
-    scripts/build-bun-exe.sh --bytecode             # → build/gjetr-live-bun-bytecode
+    scripts/build-bun-exe.sh                        # → build/gjetr-bun
+    scripts/build-bun-exe.sh --bytecode             # → build/gjetr-bun-bytecode
 
 Copy the executables out of the repo before measuring them, so nothing can reach back into a checkout.
 

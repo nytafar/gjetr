@@ -1,4 +1,4 @@
-import type { DelegationEvent, PromptVars } from '@gjetr-live/engine';
+import type { DelegationEvent, PromptVars } from '@gjetr/engine';
 import { describe, expect, it } from 'vitest';
 import { connectAppServer } from '../src/index.ts';
 import { cosTargets } from '../src/cos/index.ts';

@@ -4,7 +4,7 @@
 // ran 81 turns for 6 requests, and the host spoke 47 results, most of them the same status.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { clientMessage, fakeClock, linkPair, type HostMessage } from '@gjetr-live/protocol';
+import { clientMessage, fakeClock, linkPair, type HostMessage } from '@gjetr/protocol';
 import { describe, expect, it } from 'vitest';
 import { createLiveEngine, DEFAULT_POLICY } from '../src/index.ts';
 import { nearlySame } from '../src/same.ts';

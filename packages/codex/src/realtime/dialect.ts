@@ -4,7 +4,7 @@
 // Transcript source: `thread/realtime/transcript/{delta,done}` (role + text). Codex 0.174 sometimes
 // also sends `thread/realtime/item/*`, and sometimes only the former (research/a1-probe.md), so the
 // adapter reads only `transcript/*` and ignores `item/*`. Otherwise every line would be doubled.
-import type { VoiceEvent, VoiceOpenRequest } from '@gjetr-live/engine';
+import type { VoiceEvent, VoiceOpenRequest } from '@gjetr/engine';
 
 /**
  * Params for thread/realtime/start in the mediated topology.

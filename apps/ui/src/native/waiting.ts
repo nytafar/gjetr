@@ -1,9 +1,9 @@
 // What the agent is doing and what it waits for, in the plugin's terms: its status from the session, the
 // terminal and the link; the waiting card's facts for the host's pending request; the card's answer back in the
-// host's terms. The request keeps v1's shape in protocol 3 (`PendingRequest` of `@gjetr-live/conversation`).
+// host's terms. The request keeps v1's shape in protocol 3 (`PendingRequest` of `@gjetr/conversation`).
 //
 // Pure: no DOM, no bridge.
-import type { PendingRequest as HostRequest, WaitingAnswer as HostAnswer } from '@gjetr-live/conversation';
+import type { PendingRequest as HostRequest, WaitingAnswer as HostAnswer } from '@gjetr/conversation';
 import type { ToolEntry, Turn } from '@plugin/native/conversation';
 import type { PendingQuestion, PendingRequest, WaitingAnswer } from '@plugin/native/pendingRequest';
 import type { BlockKind } from '@plugin/native/sessionWatcher';

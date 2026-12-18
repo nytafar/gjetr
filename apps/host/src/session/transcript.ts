@@ -10,12 +10,12 @@
 //
 // What the plugin's model does not hold is kept here: the session's title (read off the lines as they
 // pass), and when each prompt in Claude's own queue was first seen.
-import '@gjetr-live/plugin/transcripts-node';
-import type { ConversationState } from '@gjetr-live/conversation';
-import type { Clock } from '@gjetr-live/protocol';
-import { agentFormat, TranscriptConversation as PluginConversation } from '@gjetr-live/plugin/session';
-import type { TranscriptSource } from '@gjetr-live/plugin/transcripts';
-import { earlierUnread, type Turn as PluginTurn } from '@gjetr-live/plugin/turns';
+import '@gjetr/plugin/transcripts-node';
+import type { ConversationState } from '@gjetr/conversation';
+import type { Clock } from '@gjetr/protocol';
+import { agentFormat, TranscriptConversation as PluginConversation } from '@gjetr/plugin/session';
+import type { TranscriptSource } from '@gjetr/plugin/transcripts';
+import { earlierUnread, type Turn as PluginTurn } from '@gjetr/plugin/turns';
 import { claudeFacts, Drafts, TitleReader } from './fromPlugin.ts';
 import type { Changed } from './thread.ts';
 

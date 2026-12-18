@@ -1,4 +1,4 @@
-// Screenshots of the built demo in headless Chromium over CDP (gjetr-live's apps/ui/cdp.mjs), plus a
+// Screenshots of the built demo in headless Chromium over CDP (gjetr's apps/ui/cdp.mjs), plus a
 // short keyboard walk: what Tab lands on. Needs `npm run preview` running on :5310.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { openChromium, sleep } from '../../../apps/ui/cdp.mjs'

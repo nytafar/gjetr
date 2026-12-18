@@ -10,10 +10,10 @@ import {
 	TermFrameKind,
 	type HostBody,
 	type HostMessage,
-} from '@gjetr-live/protocol';
-import type { FeatureMessage } from '@gjetr-live/engine';
-import { fakeCore } from '@gjetr-live/hc/testing';
-import { lineIdOf } from '@gjetr-live/targets-hc';
+} from '@gjetr/protocol';
+import type { FeatureMessage } from '@gjetr/engine';
+import { fakeCore } from '@gjetr/hc/testing';
+import { lineIdOf } from '@gjetr/targets-hc';
 import { fakeWorkspaceCore } from '../src/fake.ts';
 import { herdrFeatures } from '../src/herdr/front.ts';
 import { startHerdr } from '../src/herdr/hub.ts';

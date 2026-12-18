@@ -4,8 +4,8 @@
 import { readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-import type { Clock } from '@gjetr-live/protocol';
-import type { Identity, LoginRef, Provider } from '@gjetr-live/usage';
+import type { Clock } from '@gjetr/protocol';
+import type { Identity, LoginRef, Provider } from '@gjetr/usage';
 import type { ProcessTable, ProcInfo } from './processTable.ts';
 
 export interface Login extends LoginRef {

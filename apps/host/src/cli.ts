@@ -1,15 +1,15 @@
-// gjetr-live command line.
+// gjetr command line.
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import type { DeviceKind } from '@gjetr-live/protocol';
-import { formatEndpoint } from '@gjetr-live/transport';
+import type { DeviceKind } from '@gjetr/protocol';
+import { formatEndpoint } from '@gjetr/transport';
 import { loadConfig } from './config.ts';
 import { DeviceRegistry } from './devices.ts';
-import { resolveHosts, stateDir } from './platform.ts';
+import { resolveHosts, stateDir, takeOverOldDirs } from './platform.ts';
 import { VERSION } from './version.ts';
 
-const HELP = `gjetr-live ${VERSION}
+const HELP = `gjetr ${VERSION}
 
   serve [--fake] [--port N] [--host ADDR]...   run the host
   pair --name NAME [--kind phone|watch] [--host ADDR] [--json]
@@ -39,6 +39,14 @@ export async function main(argv: string[]): Promise<number> {
 	switch (cmd) {
 		case 'serve': {
 			const { values } = parseArgs({ args: rest, options: { fake: { type: 'boolean' }, port: { type: 'string' }, host: { type: 'string', multiple: true } } });
+			// The folders from before the rename (gjetr-live) become this host's, before anything reads them.
+			// Anything unclear stops here: a host that started empty would look like lost pairings.
+			const taken = await takeOverOldDirs();
+			if (!taken.ok) {
+				console.error(`gjetr: not started: ${taken.why}`);
+				return 78; // EX_CONFIG: the unit's RestartPreventExitStatus keeps systemd from retrying it
+			}
+			for (const m of taken.moved) console.error(`gjetr: moved ${m} (a link stays at the old path)`);
 			// The host's modules load only here, and real.ts only for a real host: the other commands start quicker.
 			const { serve } = await import('./serve.ts');
 			const { realComposition } = values.fake ? { realComposition: undefined } : await import('./real.ts').catch(() => ({ realComposition: undefined }));

@@ -18,23 +18,23 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /**
- * Protocol 3 (design 11) from :core against `gjetr-live serve --fake` over a real WebSocket, run by
+ * Protocol 3 (design 11) from :core against `gjetr serve --fake` over a real WebSocket, run by
  * `npm run test:cross`: CallClient on Link3 (a call, a terminal
  * stream, a request that goes as `req`), and the shell's store (the workspace, the alert set, a page's request).
  */
 class Protocol3CrossTest {
-    private val endpoint = System.getenv("GJETR_LIVE_ENDPOINT").orEmpty()
+    private val endpoint = System.getenv("GJETR_ENDPOINT").orEmpty()
 
     @Test
     fun `CallClient over protocol 3, and the shell's store beside it`() = runBlocking {
-        assumeTrue("GJETR_LIVE_ENDPOINT is not set", endpoint.isNotEmpty())
+        assumeTrue("GJETR_ENDPOINT is not set", endpoint.isNotEmpty())
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val subs = Subs3(scope)
         val peers = mutableListOf<FakeMediaPeer>()
         val client = CallClient(
             connector = OkHttp3Connector(subs), endpoint = endpoint, device = LocalDevice(DeviceKind.PHONE, "cross3"),
             mediaFactory = { FakeMediaPeer().also { synchronized(peers) { peers.add(it) } } }, scope = scope,
-            app = AppInfo("gjetr-live-cross", "0"), features = listOf(Feature.TERM, Feature.SESSION, Feature.USAGE),
+            app = AppInfo("gjetr-cross", "0"), features = listOf(Feature.TERM, Feature.SESSION, Feature.USAGE),
         )
         try {
             val up = withTimeout(10_000) { client.state.first { it.link == LinkState.UP } }
@@ -115,7 +115,7 @@ class Protocol3CrossTest {
             val client2 = CallClient(
                 connector = OkHttp3Connector(subs), endpoint = endpoint, device = LocalDevice(DeviceKind.PHONE, "cross3"),
                 mediaFactory = { FakeMediaPeer() }, scope = scope,
-                app = AppInfo("gjetr-live-cross", "0"), features = listOf(Feature.SESSION),
+                app = AppInfo("gjetr-cross", "0"), features = listOf(Feature.SESSION),
             )
             try {
                 withTimeout(10_000) { client2.state.first { it.link == LinkState.UP } }

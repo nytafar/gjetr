@@ -1,8 +1,8 @@
 // The plugin's turns as protocol 3 carries them (session/turns3.ts): keys that stay while a turn grows,
 // long strings cut with the cut's path, a turn past its soft size cut harder, live as v1 has it.
 import { describe, expect, it } from 'vitest';
-import type { Turn as PluginTurn } from '@gjetr-live/plugin/turns';
-import { Turn3 } from '@gjetr-live/protocol/v3';
+import type { Turn as PluginTurn } from '@gjetr/plugin/turns';
+import { Turn3 } from '@gjetr/protocol/v3';
 import { MAX_ENTRIES, turn3, turns3, TURN_SOFT_BYTES } from '../src/session/turns3.ts';
 
 const tool = (id: string, result: string) => ({ kind: 'tool' as const, id, name: 'Bash', input: { command: 'ls' }, result, status: 'done' as const, notification: null, report: null });

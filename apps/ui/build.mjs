@@ -116,7 +116,7 @@ const head = (title, sheets) =>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<title>${title} · gjetr-live</title>
+<title>${title} · gjetr</title>
 ${THEME}
 ${[...sheets.flatMap((s) => (s === 'tokens.css' ? [s, 'themes.css'] : [s])), 'axes.css', ...LAB].map((s) => `<link rel="stylesheet" href="${s}">`).join('\n')}
 </head>`;

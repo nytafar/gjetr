@@ -13,8 +13,8 @@
 // Parking is the engine's: it closes the voice session (thread/realtime/stop) and opens a new one
 // on the same thread. The work and its connection live on; a final that comes while parked is
 // delivered like any other, and the engine speaks it once the voice is back.
-import type { Clock } from '@gjetr-live/protocol';
-import { MAX_SDP_BYTES } from '@gjetr-live/protocol';
+import type { Clock } from '@gjetr/protocol';
+import { MAX_SDP_BYTES } from '@gjetr/protocol';
 import {
 	VoiceOpenError,
 	type DelegationEvent,
@@ -24,7 +24,7 @@ import {
 	type VoiceEvent,
 	type VoiceOpenRequest,
 	type VoiceSession,
-} from '@gjetr-live/engine';
+} from '@gjetr/engine';
 import { RpcCallError, type AppServer } from '../appserver/index.ts';
 import { decodeRealtime } from '../realtime/dialect.ts';
 import { CODEX_MEDIA_PLAN, classifyError } from '../realtime/index.ts';

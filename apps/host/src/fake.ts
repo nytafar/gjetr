@@ -1,4 +1,4 @@
-// The fake host (`gjetr-live serve --fake`): the real engine with a fake voice and echo targets.
+// The fake host (`gjetr serve --fake`): the real engine with a fake voice and echo targets.
 // After each call opens it plays a short script: user utterance → delegation → answer (outcome
 // `checked`) → spoken.
 // The Kotlin track and the cross-language tests run against this.
@@ -18,15 +18,15 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { assetPath } from './assets.ts';
-import type { Clock } from '@gjetr-live/protocol';
-import { combineFeatures, combineTargets, type Features, type Targets, type VoiceProvider } from '@gjetr-live/engine';
-import { echoTargets, fakeVoiceProvider } from '@gjetr-live/engine/testing';
-import { fakeCore, parseRecording, type FakeCore, type RecordedFrame } from '@gjetr-live/hc/testing';
-import { hcSessionTargets, workspaceLineIdOf, type HcCli } from '@gjetr-live/targets-hc';
-import { accountId, createUsage, usageFeatures } from '@gjetr-live/usage';
-import { demoIdentity, demoSource, memoryStore } from '@gjetr-live/usage/testing';
-import { connectAppServer } from '@gjetr-live/codex';
-import { LocalTranscriptSource } from '@gjetr-live/plugin/transcripts-node';
+import type { Clock } from '@gjetr/protocol';
+import { combineFeatures, combineTargets, type Features, type Targets, type VoiceProvider } from '@gjetr/engine';
+import { echoTargets, fakeVoiceProvider } from '@gjetr/engine/testing';
+import { fakeCore, parseRecording, type FakeCore, type RecordedFrame } from '@gjetr/hc/testing';
+import { hcSessionTargets, workspaceLineIdOf, type HcCli } from '@gjetr/targets-hc';
+import { accountId, createUsage, usageFeatures } from '@gjetr/usage';
+import { demoIdentity, demoSource, memoryStore } from '@gjetr/usage/testing';
+import { connectAppServer } from '@gjetr/codex';
+import { LocalTranscriptSource } from '@gjetr/plugin/transcripts-node';
 import { agentTerminals, claudeLabel, CODEX_TUI_LABELS, FAKE_CODEX, replayAppServer } from './fakeAgents.ts';
 import { herdrFeatures } from './herdr/front.ts';
 import { startHerdr } from './herdr/hub.ts';

@@ -8,8 +8,8 @@
 // - done is in the set from hc's status change for DONE_KEEP_MS: a turn marked unread later has none, and
 //   one marked unread sooner has the id the device has shown;
 // - a machine is in the set while it is unreachable.
-import type { Machine, Term } from '@gjetr-live/protocol';
-import type { Alert, AlertsBody } from '@gjetr-live/protocol/v3';
+import type { Machine, Term } from '@gjetr/protocol';
+import type { Alert, AlertsBody } from '@gjetr/protocol/v3';
 
 /** How long a finished turn stays in the set (provisional, design 11). */
 export const DONE_KEEP_MS = 10 * 60_000;

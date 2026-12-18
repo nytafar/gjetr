@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import no.nyta.gjetrlive.core.Endpoint
 
-/** A paired host: the endpoint string from `gjetr-live pair` (`ws://<ip>:<port>/v1#<token>`). */
+/** A paired host: the endpoint string from `gjetr pair` (`ws://<ip>:<port>/v1#<token>`). */
 data class Pairing(val endpoint: String) {
     val address: String get() = Endpoint.parse(endpoint).address
 }

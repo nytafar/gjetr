@@ -8,9 +8,9 @@
 // promptId, who queued it and when.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { Clock } from '@gjetr-live/protocol';
-import { WIRE_LIMITS, type PromptRow } from '@gjetr-live/conversation';
-import { PromptQueues, type PaneQueue, type PromptQueuesOptions, type PromptSendOptions, type QueuedPrompt, type QueueStore, type StoredPrompt } from '@gjetr-live/plugin/queue';
+import type { Clock } from '@gjetr/protocol';
+import { WIRE_LIMITS, type PromptRow } from '@gjetr/conversation';
+import { PromptQueues, type PaneQueue, type PromptQueuesOptions, type PromptSendOptions, type QueuedPrompt, type QueueStore, type StoredPrompt } from '@gjetr/plugin/queue';
 
 export type AgentStatus = 'working' | 'idle' | 'done' | 'blocked' | 'unknown';
 export type QueueAction = 'edit' | 'discard' | 'send-now' | 'retry' | 'send-anyway';

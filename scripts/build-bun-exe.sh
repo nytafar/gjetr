@@ -4,7 +4,7 @@
 #
 #   scripts/build-bun-exe.sh [--bytecode] [--target T]... [--version V] [--out DIR]
 #
-# Without --version: build/gjetr-live-bun for this machine (with --bytecode also build/gjetr-live-bun-bytecode, to
+# Without --version: build/gjetr-bun for this machine (with --bytecode also build/gjetr-bun-bytecode, to
 # compare). With --version V: release files in DIR (default build/release), one per --target (default: both
 # release targets), named gjetr-host-V-<target>, built with bytecode and V as the host's version, and their
 # sums in DIR/SHA256SUMS.host. Targets: linux-x64, darwin-arm64 (any Bun target name without the bun- prefix).
@@ -33,9 +33,9 @@ node scripts/pack-assets.mjs build/assets.pack
 
 if [ -z "$version" ]; then
 	[ -z "$targets" ] || { echo "build-bun-exe.sh: --target goes with --version" >&2; exit 2; }
-	bun build --compile apps/host/bin/bun-main.ts --outfile build/gjetr-live-bun
-	[ -z "$bytecode" ] || bun build --compile --bytecode --format=esm apps/host/bin/bun-main.ts --outfile build/gjetr-live-bun-bytecode
-	ls -l build/gjetr-live-bun*
+	bun build --compile apps/host/bin/bun-main.ts --outfile build/gjetr-bun
+	[ -z "$bytecode" ] || bun build --compile --bytecode --format=esm apps/host/bin/bun-main.ts --outfile build/gjetr-bun-bytecode
+	ls -l build/gjetr-bun*
 	exit 0
 fi
 

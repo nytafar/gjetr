@@ -2,7 +2,7 @@
 // the bridge, and the senders it acts through. The surface, the waiting card, the queue's rows and the prompt
 // box are the plugin's own; the queue itself runs on the host (ADR-0010), and `HostQueue` is its face here; what is here is the seam: `SessionModelView` over the host's session
 // (protocol 3's subscription, hostSession3.ts), and `PromptSender`, `WaitingResponder`, `KeySender` and `SessionSettingsSender` over the bridge.
-import type { PendingRequest as HostRequest, PromptRow } from '@gjetr-live/conversation';
+import type { PendingRequest as HostRequest, PromptRow } from '@gjetr/conversation';
 import type { AgentVocabulary } from '@plugin/agents/format';
 import type { ConversationState, SessionInfo, Turn } from '@plugin/native/conversation';
 import type { PendingRequest, WaitingAnswer, WaitingResponder } from '@plugin/native/pendingRequest';
@@ -15,7 +15,7 @@ import type { AgentStatus } from '@plugin/herdr/types.gen';
 import { BridgeError, type AppMessage, type Attention, type BridgeClient, type QueueAction, type Reply, type Requester, type RequestBody, type SessionPhase } from './bridge';
 import { HostSession3, pluginInfo, Turn3Cache, type HostView3 } from './hostSession3';
 import { agentStatus, hostAnswer, waitingFacts, withPendingInput, type WaitingFacts } from './waiting';
-import type { SessionPage3 } from '@gjetr-live/protocol/v3';
+import type { SessionPage3 } from '@gjetr/protocol/v3';
 
 /** The vocabulary each agent is shown with: the plugin's Claude format and its Codex vocabulary. */
 export interface Vocabularies {

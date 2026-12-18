@@ -11,7 +11,11 @@ import { SessionAnswered, SessionImage, SessionMarkdown, TermStarted, TermWaitin
 import { SessionPage3, SessionPatch3, SessionSnap3 } from './session.ts';
 
 export const PROTOCOL_3 = 3;
-/** The WebSocket subprotocol that selects protocol 3; the host refuses a socket without it (v1 is retired, #37). */
+/**
+ * The WebSocket subprotocol that selects protocol 3; the host refuses a socket without it (v1 is retired, #37).
+ * It keeps the name from before the rename (gjetr-live → gjetr): it is a wire constant that every client (this
+ * package, Android's Wire3, iOS's Wire3, the Obsidian plugin) sends, and a new protocol takes a new name.
+ */
 export const SUBPROTOCOL_3 = 'gjetr-live.3';
 
 export const CAPS = ['calls', 'alerts', 'subs', 'term', 'usage', 'park', 'session-markdown', 'hc-pipe', 'z.deflate-raw', 'voice'] as const;

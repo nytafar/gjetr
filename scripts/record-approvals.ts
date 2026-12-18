@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { connectAppServer, type AppServer, type MessageChannel } from '@gjetr-live/codex';
+import { connectAppServer, type AppServer, type MessageChannel } from '@gjetr/codex';
 import { systemClock } from '../apps/host/src/clock.ts';
 import { unixSocketChannel } from '../apps/host/src/session/codexSocket.ts';
 import { startStub, stubConfig } from './lib/responsesStub.ts';
@@ -63,7 +63,7 @@ const results: Record<string, unknown> = { version };
 let as: AppServer | null = null;
 try {
 	epoch = 1;
-	as = await connectAppServer(recorded, { client: { name: 'gjetr-live-record', version: '0' }, clock: systemClock, unhandled: 'leave' });
+	as = await connectAppServer(recorded, { client: { name: 'gjetr-record', version: '0' }, clock: systemClock, unhandled: 'leave' });
 	const requests: Req[] = [];
 	as.onServerRequest((r) => {
 		requests.push(r as Req);

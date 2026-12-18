@@ -106,7 +106,7 @@ class CallClient(
     private val mediaFactory: () -> MediaPeer,
     scope: CoroutineScope,
     private val clock: Clock = SystemClock,
-    private val app: AppInfo = AppInfo("gjetr-live-android", "0.1.0"),
+    private val app: AppInfo = AppInfo("gjetr-android", "0.1.0"),
     private val newId: () -> String = { UUID.randomUUID().toString() },
     /** What `hello` asks for (spec 04, 4.1). The watch asks for nothing, and its hello is unchanged. */
     private val features: List<Feature> = emptyList(),

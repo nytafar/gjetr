@@ -1,6 +1,6 @@
 #!/bin/sh
-# gjetr-live statusline forwarder (apps/host/src/session/statusline.ts). Written by
-# `gjetr-live statusline install`; `gjetr-live statusline remove` takes it away again. Do not edit.
+# gjetr statusline forwarder (apps/host/src/session/statusline.ts). Written by
+# `gjetr statusline install`; `gjetr statusline remove` takes it away again. Do not edit.
 # GJETR_LIVE_STATUSLINE_VERSION=1
 #
 # Copies what Claude Code sends the statusline into the host's spool, one file per config dir, and

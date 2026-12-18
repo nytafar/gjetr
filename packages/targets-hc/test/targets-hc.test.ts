@@ -1,6 +1,6 @@
-import { NotATerminal, type DelegationEvent } from '@gjetr-live/engine';
-import { HerdrState } from '@gjetr-live/herdr';
-import { fakeClock } from '@gjetr-live/protocol';
+import { NotATerminal, type DelegationEvent } from '@gjetr/engine';
+import { HerdrState } from '@gjetr/herdr';
+import { fakeClock } from '@gjetr/protocol';
 import { describe, expect, it } from 'vitest';
 import { COS_LABEL, MANAGED, workspaceLineIdOf, hcSessionTargets, lastAssistantText, lineIdOf, type HcCli, type HcSendResult } from '../src/index.ts';
 

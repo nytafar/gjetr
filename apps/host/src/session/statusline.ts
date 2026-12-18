@@ -12,7 +12,11 @@ import { assetPath } from '../assets.ts';
 import { shellQuote } from './hook.ts';
 
 export const STATUSLINE_VERSION = 1;
-/** Our files, in `<config dir>/gjetr-live/`. The script's name marks a `statusLine` as ours. */
+/**
+ * Our files, in `<config dir>/gjetr-live/`. The script's name marks a `statusLine` as ours. These names (and the
+ * GJETR_LIVE_STATUSLINE_VERSION line in the script) keep the name from before the rename: they sit in the
+ * user's Claude config, and renaming them would make an install from before look like someone else's.
+ */
 export const STATUSLINE_DIR = 'gjetr-live';
 export const STATUSLINE_FILE = 'gjetr-live-statusline.sh';
 /** The user's `statusLine` object as it was, for `remove`. */
@@ -228,7 +232,7 @@ export function localSettingsIo(spoolDir: string, env: NodeJS.ProcessEnv = proce
 	};
 }
 
-// ---------- `gjetr-live statusline check|install|remove` ----------
+// ---------- `gjetr statusline check|install|remove` ----------
 
 /** The CLI: acts on this machine's Claude config dir (CLAUDE_CONFIG_DIR, else ~/.claude). Exit 1 when refused or unavailable. */
 export async function runStatuslineCommand(args: string[], deps: { io: SettingsIo; print?: (line: string) => void }): Promise<number> {
@@ -236,7 +240,7 @@ export async function runStatuslineCommand(args: string[], deps: { io: SettingsI
 	const json = args.includes('--json');
 	const action = args.find((a) => !a.startsWith('-'));
 	if (action !== 'check' && action !== 'install' && action !== 'remove') {
-		print('usage: gjetr-live statusline check|install|remove [--json]');
+		print('usage: gjetr statusline check|install|remove [--json]');
 		return 2;
 	}
 	const r = await claudeStatusline(deps.io)(action);

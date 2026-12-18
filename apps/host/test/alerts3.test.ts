@@ -1,8 +1,8 @@
 // The alert set (design 11, section 6) against the device's v1 rules (android notify/AlertRules.kt and
 // NotifyLogicTest), case by case: what notifies there is a new id here, what clears there is an id gone.
 import { describe, expect, it } from 'vitest';
-import type { Machine, Term } from '@gjetr-live/protocol';
-import { AlertsBody } from '@gjetr-live/protocol/v3';
+import type { Machine, Term } from '@gjetr/protocol';
+import { AlertsBody } from '@gjetr/protocol/v3';
 import { alertSet, DONE_KEEP_MS } from '../src/v3/alerts.ts';
 
 const NOW = Date.parse('2026-12-16T12:00:00Z');

@@ -1,5 +1,5 @@
 {
-  "name": "gjetr-live",
+  "name": "gjetr",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -16,7 +16,7 @@
     "test": "vitest run",
     "check": "npm run typecheck && vitest run",
     "test:cross": "node scripts/test-cross.mjs",
-    "test:live": "GJETR_LIVE_E2E=1 vitest run --config e2e/vitest.live.config.ts",
+    "test:live": "GJETR_E2E=1 vitest run --config e2e/vitest.live.config.ts",
     "schema": "node packages/protocol/scripts/write-schema.ts"
   },
   "devDependencies": {

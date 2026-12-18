@@ -4,7 +4,7 @@
 import DOMPurify from 'dompurify';
 import { createElement } from 'lucide';
 import { marked } from 'marked';
-import { renderMarkdownWithFileLinks, type MarkdownFileReference } from '@gjetr-live/conversation';
+import { renderMarkdownWithFileLinks, type MarkdownFileReference } from '@gjetr/conversation';
 // Only the icons the plugin's source and ours name (build.mjs, `gjetr:icons`), not all of Lucide.
 import { icons } from 'gjetr:icons';
 

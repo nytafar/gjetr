@@ -538,7 +538,7 @@ function mainSections() {
 				item('Keys on the rail', 'Match your keyboard’s columns. Narrower keys are also shorter', seg('railKeys', [['10', '10'], ['11', '11']], pick('railKeys', '11'))) +
 				item(
 					'Terminal font size',
-					`<span class="gj-set-mono" style="font-size:${get('termFont')}px">~/code/gjetr-live $ npm run check</span>`,
+					`<span class="gj-set-mono" style="font-size:${get('termFont')}px">~/code/gjetr $ npm run check</span>`,
 					`<div class="gj-stepper"><button data-step="-1" aria-label="Smaller">${icon('minus', 's')}</button><b>${get('termFont')}</b><button data-step="1" aria-label="Larger">${icon('plus', 's')}</button></div>`,
 				) +
 				item(

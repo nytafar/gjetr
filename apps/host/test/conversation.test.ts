@@ -6,7 +6,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { project, Turn as TurnSchema } from '@gjetr-live/conversation';
+import { project, Turn as TurnSchema } from '@gjetr/conversation';
 import { ClaudeFold, claudeLines, CodexFold, codexRecording, golden, type Fold, type RecordedLine } from './golden.ts';
 
 const root = join(import.meta.dirname, '../../../fixtures/conversation');

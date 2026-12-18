@@ -1,5 +1,5 @@
 // Ports of the engine (design 02, 4.3–4.5). Adapters live in other packages; fakes in ./testing.
-import type { ClientMessage, Clock, DelegationOutcome, Device, HostBody, LineInfo, MediaAnswer, MediaOffer, MediaPlan, RejectCode } from '@gjetr-live/protocol';
+import type { ClientMessage, Clock, DelegationOutcome, Device, HostBody, LineInfo, MediaAnswer, MediaOffer, MediaPlan, RejectCode } from '@gjetr/protocol';
 
 // ---------- VoiceProvider ----------
 

@@ -2,12 +2,12 @@
 // thread/read + thread/turns/list (never thread/resume, which would load it with our settings), its
 // turns live while CoS works, read-only, and the server is CoS's: never closed by the native view.
 import { describe, expect, it } from 'vitest';
-import { connectAppServer, cosTargets, type AppServer, type CosThreadSource } from '@gjetr-live/codex';
-import { fakeAppServer } from '@gjetr-live/codex/testing';
-import type { DelegationEvent } from '@gjetr-live/engine';
-import { HerdrState } from '@gjetr-live/herdr';
-import { fakeClock } from '@gjetr-live/protocol';
-import type { Turn3 } from '@gjetr-live/protocol/v3';
+import { connectAppServer, cosTargets, type AppServer, type CosThreadSource } from '@gjetr/codex';
+import { fakeAppServer } from '@gjetr/codex/testing';
+import type { DelegationEvent } from '@gjetr/engine';
+import { HerdrState } from '@gjetr/herdr';
+import { fakeClock } from '@gjetr/protocol';
+import type { Turn3 } from '@gjetr/protocol/v3';
 import type { ManagedBinding, ManagedCodex } from '../src/session/managed.ts';
 import { createSessionService, LINGER_MS, WHY } from '../src/session/service.ts';
 import { pageLink } from './pageLink.ts';

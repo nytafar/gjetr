@@ -12,8 +12,8 @@
 // side is `android/app-phone/.../hybrid/SessionBridge.kt` and `SessionBridge3.kt`; both sides are checked against
 // `fixtures/bridge` (apps/ui/src/native/live.test.ts and hostSession3.test.ts; SessionBridgeTest.kt and
 // SessionBridge3Test.kt).
-import type { HostMessage } from '@gjetr-live/protocol';
-import type { WaitingAnswer } from '@gjetr-live/conversation';
+import type { HostMessage } from '@gjetr/protocol';
+import type { WaitingAnswer } from '@gjetr/conversation';
 import type { SubMessage } from './hostSession3';
 
 export type SessionAnswered = Extract<HostMessage, { t: 'session.answered' }>;

@@ -11,8 +11,8 @@
 import { execFile } from 'node:child_process';
 import { readdir, readFile, rm, stat } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import type { Clock } from '@gjetr-live/protocol';
-import { ReadError, type Discovery, type Identity, type ReadOffer, type Sighting, type SightingWindow, type UsageSource } from '@gjetr-live/usage';
+import type { Clock } from '@gjetr/protocol';
+import { ReadError, type Discovery, type Identity, type ReadOffer, type Sighting, type SightingWindow, type UsageSource } from '@gjetr/usage';
 import { onPath, slug } from './cswapSource.ts';
 import { readClaude, type Login, type Logins } from './logins.ts';
 
@@ -209,7 +209,7 @@ async function readDirect(
 	let res: Response;
 	try {
 		res = await o.fetchFn(USAGE_URL, {
-			headers: { Authorization: `Bearer ${cred.access}`, 'anthropic-beta': OAUTH_BETA, Accept: 'application/json', 'User-Agent': 'gjetr-live' },
+			headers: { Authorization: `Bearer ${cred.access}`, 'anthropic-beta': OAUTH_BETA, Accept: 'application/json', 'User-Agent': 'gjetr' },
 			signal: AbortSignal.any([signal, AbortSignal.timeout(o.timeoutMs)]),
 			redirect: 'error',
 		});

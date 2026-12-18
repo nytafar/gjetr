@@ -1,13 +1,13 @@
 // A session in protocol 3 (design 11, section 4.2): the plugin's turn model on the wire (ADR-0009, owner
 // 2026-12-16). Each entry is the plugin's own `TurnEntry` with a `key`, stable within its turn, and the cuts
 // the host made in it. The plugin's types live in the plugin (`native/conversation.ts`, read here through
-// `@gjetr-live/plugin/turns`); test/v3-session.types.test.ts checks that these schemas still match them, so a
+// `@gjetr/plugin/turns`); test/v3-session.types.test.ts checks that these schemas still match them, so a
 // pin move that changes the model fails `npm run check`.
 //
 // What is not the turn model keeps v1's shapes: the session's info (with its settings pickers), the waiting
 // request, the queue's rows.
 import { z } from 'zod';
-import { PendingRequest, PromptRow, SessionInfo } from '@gjetr-live/conversation';
+import { PendingRequest, PromptRow, SessionInfo } from '@gjetr/conversation';
 
 const Id = z.string().min(1).max(200);
 const iso = z.string().max(40);

@@ -3,9 +3,9 @@
 // arrived before it queued behind it, then the plugin's thread reducer's monotonic merge (./codexThread.ts
 // holds the thread). Server requests are left unanswered unless we decide them (B20); an answer goes on
 // the epoch the request came on.
-import type { AppServer } from '@gjetr-live/codex';
-import type { Clock } from '@gjetr-live/protocol';
-import type { ConversationState } from '@gjetr-live/conversation';
+import type { AppServer } from '@gjetr/codex';
+import type { Clock } from '@gjetr/protocol';
+import type { ConversationState } from '@gjetr/conversation';
 import { CodexThread, type CodexRequest, type ThreadChange } from './codexThread.ts';
 
 export const RECONNECT_MS = [1000, 2000, 5000, 15_000];

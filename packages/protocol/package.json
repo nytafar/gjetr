@@ -1,5 +1,5 @@
 {
-  "name": "@gjetr-live/protocol",
+  "name": "@gjetr/protocol",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -11,7 +11,7 @@
     "test": "vitest run --root ../.. packages/protocol"
   },
   "dependencies": {
-    "@gjetr-live/conversation": "0.1.0",
+    "@gjetr/conversation": "0.1.0",
     "zod": "^4.6.7"
   }
 }

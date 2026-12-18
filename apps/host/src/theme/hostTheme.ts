@@ -5,9 +5,9 @@
 import { readFileSync, watch, type FSWatcher } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import type { Features } from '@gjetr-live/engine';
-import { HostTheme, type HostMessage } from '@gjetr-live/protocol';
-import { HOST_THEME, deriveAll, fromOmarchy, parseColorsToml } from '@gjetr-live/theme';
+import type { Features } from '@gjetr/engine';
+import { HostTheme, type HostMessage } from '@gjetr/protocol';
+import { HOST_THEME, deriveAll, fromOmarchy, parseColorsToml } from '@gjetr/theme';
 
 /** Where Omarchy keeps what is current: `theme/colors.toml` and `theme.name`. */
 export const OMARCHY_CURRENT = join(homedir(), '.local/state/omarchy/current');

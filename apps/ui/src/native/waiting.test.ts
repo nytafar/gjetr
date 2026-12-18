@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { PendingRequest as HostRequest } from '@gjetr-live/conversation';
+import type { PendingRequest as HostRequest } from '@gjetr/conversation';
 import { CLAUDE_FORMAT } from '@plugin/agents/claude/format';
 import { CODEX_VOCABULARY } from '@plugin/agents/codex/vocabulary';
 import { waitingCard } from '@plugin/native/waitingCard';

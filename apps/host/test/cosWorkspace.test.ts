@@ -4,9 +4,9 @@
 // app's test (PhoneLogicTest.kt) read the same file, so the three ends agree on one sequence.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { fakeClock, type HostBody } from '@gjetr-live/protocol';
-import { fakeCore } from '@gjetr-live/hc/testing';
-import { workspaceLineIdOf } from '@gjetr-live/targets-hc';
+import { fakeClock, type HostBody } from '@gjetr/protocol';
+import { fakeCore } from '@gjetr/hc/testing';
+import { workspaceLineIdOf } from '@gjetr/targets-hc';
 import { startHerdr } from '../src/herdr/hub.ts';
 import { workspaceFeed } from '../src/herdr/workspaceFeed.ts';
 import { cosLineIdOf } from '../src/session/cosSession.ts';

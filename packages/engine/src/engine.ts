@@ -19,7 +19,7 @@ import {
 	type RejectCode,
 	type ServerLink,
 	type Snapshot,
-} from '@gjetr-live/protocol';
+} from '@gjetr/protocol';
 import { buildSeed, foldLine, historyItems } from './line.ts';
 import {
 	FEATURE_MESSAGES,

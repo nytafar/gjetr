@@ -21,7 +21,7 @@ import {
 	WorkspaceSnap,
 	type Header,
 	type Transport,
-} from '@gjetr-live/protocol/v3';
+} from '@gjetr/protocol/v3';
 import { DEFAULT_CONFIG } from '../src/config.ts';
 import { DeviceRegistry } from '../src/devices.ts';
 import { serve, type RunningHost } from '../src/serve.ts';
@@ -29,10 +29,10 @@ import { serve, type RunningHost } from '../src/serve.ts';
 let host: RunningHost | null = null;
 let state: string;
 beforeEach(() => {
-	state = mkdtempSync(join(tmpdir(), 'gjetr-live-v3-'));
-	process.env.GJETR_LIVE_STATE_DIR = state;
-	process.env.GJETR_LIVE_RUNTIME_DIR = join(state, 'run');
-	process.env.GJETR_LIVE_CONFIG_DIR = join(state, 'config');
+	state = mkdtempSync(join(tmpdir(), 'gjetr-v3-'));
+	process.env.GJETR_STATE_DIR = state;
+	process.env.GJETR_RUNTIME_DIR = join(state, 'run');
+	process.env.GJETR_CONFIG_DIR = join(state, 'config');
 });
 afterEach(async () => {
 	await host?.stop();
@@ -232,7 +232,7 @@ describe('protocol 3 on the host', () => {
 		expect(split.closed()!.code).toBe(4400);
 
 		// A client that asks only for another subprotocol is refused in the handshake.
-		await expect(client(url, ['gjetr-live.9'])).rejects.toThrow();
+		await expect(client(url, ['gjetr.9'])).rejects.toThrow();
 
 		// v1 is gone (#37): a socket that asks for no subprotocol, as an app from before protocol 3, is closed at once.
 		const old = await client(url, []);

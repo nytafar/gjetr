@@ -3,7 +3,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Device } from '@gjetr-live/protocol';
+import type { Device } from '@gjetr/protocol';
 import { runtimeDir } from './platform.ts';
 
 export const localTokenPath = (dir = runtimeDir()) => join(dir, 'local.token');

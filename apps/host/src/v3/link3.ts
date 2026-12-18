@@ -20,7 +20,7 @@ import {
 	type Machine,
 	type Space,
 	type Term,
-} from '@gjetr-live/protocol';
+} from '@gjetr/protocol';
 import {
 	bodyJson,
 	CLOSE,
@@ -34,9 +34,9 @@ import {
 	type AlertsBody,
 	type Header,
 	type What as WhatT,
-} from '@gjetr-live/protocol/v3';
-import { FEATURE_MESSAGES, type FeatureMessage, type Features, type FeatureSession } from '@gjetr-live/engine';
-import type { ServerLink3 } from '@gjetr-live/transport/ws-host';
+} from '@gjetr/protocol/v3';
+import { FEATURE_MESSAGES, type FeatureMessage, type Features, type FeatureSession } from '@gjetr/engine';
+import type { ServerLink3 } from '@gjetr/transport/ws-host';
 import type { Dictations } from '../voice/dictation.ts';
 import { alertSet } from './alerts.ts';
 

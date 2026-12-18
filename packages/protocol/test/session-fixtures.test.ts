@@ -3,7 +3,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { applyTurnPatch, utf8Length, WIRE_LIMITS, type Turn } from '@gjetr-live/conversation';
+import { applyTurnPatch, utf8Length, WIRE_LIMITS, type Turn } from '@gjetr/conversation';
 import { parseHostMessage, type SessionPatch, type SessionSnapshot } from '../src/index.ts';
 
 const dir = join(import.meta.dirname, '../../../fixtures/session');

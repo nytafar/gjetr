@@ -1,6 +1,6 @@
-import { clientMessage, fakeClock, linkPair, type ClientBody, type Device, type HostMessage } from '@gjetr-live/protocol';
+import { clientMessage, fakeClock, linkPair, type ClientBody, type Device, type HostMessage } from '@gjetr/protocol';
 import { describe, expect, it } from 'vitest';
-import type { LineInfo } from '@gjetr-live/protocol';
+import type { LineInfo } from '@gjetr/protocol';
 import { combineFeatures, createLiveEngine, DEFAULT_POLICY, mediatedProvider, promptVars, type EngineConfig, type LiveProvider, type FeatureLink, type Features, type LogEntry, type PromptVars, type Targets } from '../src/index.ts';
 import { ECHO_LINES, echoTargets, fakeTargets, fakeVoiceProvider, memoryLineStore } from '../src/testing/index.ts';
 

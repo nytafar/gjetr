@@ -10,8 +10,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { assetPath } from './assets.ts';
-import type { Clock } from '@gjetr-live/protocol';
-import type { MessageChannel } from '@gjetr-live/codex';
+import type { Clock } from '@gjetr/protocol';
+import type { MessageChannel } from '@gjetr/codex';
 
 const FIXTURES = assetPath('fixtures/conversation');
 

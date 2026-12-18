@@ -102,14 +102,14 @@ class NotifyLogicTest {
 
     // ---------- texts ----------
 
-    private val spaces = listOf(Space("sp1", "gjetr-live", "/home/user/code/gjetr-live", emptyList()))
+    private val spaces = listOf(Space("sp1", "gjetr", "/home/user/code/gjetr", emptyList()))
 
     @Test
     fun `a decidable command gets Allow, Deny and Open, the rest only Open`() {
         val n = NoteTexts.agent(t("a", BLOCKED, command, name = "device proof"), AlertKind.PERMISSION, spaces, answerFromNotification = true, at = 5)
         assertEquals("device proof needs permission", n.title)
         assertEquals("npm test", n.text)
-        assertEquals("xl · gjetr-live", n.where)
+        assertEquals("xl · gjetr", n.where)
         assertEquals(listOf(NoteAction.ALLOW, NoteAction.DENY, NoteAction.OPEN), n.actions)
         assertEquals("agent:a", n.tag)
         assertEquals(listOf(NoteAction.OPEN), NoteTexts.agent(t("a", BLOCKED, command), AlertKind.PERMISSION, spaces, false, 5).actions)

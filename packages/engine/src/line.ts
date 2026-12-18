@@ -2,7 +2,7 @@
 // item (what was said, what the voice said, what is open), not the raw lines: replayed `user`
 // items read as requests still to answer. Unheard results are not seeded (a seed is not spoken);
 // the engine speaks them after connect.
-import type { HistoryItem } from '@gjetr-live/protocol';
+import type { HistoryItem } from '@gjetr/protocol';
 import type { LogEntry, SeedItem } from './ports.ts';
 
 export interface LineMemory {

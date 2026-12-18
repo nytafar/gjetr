@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fakeClock } from '@gjetr-live/protocol';
+import { fakeClock } from '@gjetr/protocol';
 import { describe, expect, it } from 'vitest';
 import { connectAppServer, createAppServer, RpcCallError, RpcReplyError, RpcTimeoutError, type MessageChannel } from '../src/index.ts';
 import { stdioChannel } from '../src/appserver/node.ts';
@@ -111,9 +111,9 @@ describe('AppServer', () => {
 	});
 });
 
-describe.skipIf(!process.env.GJETR_LIVE_E2E)('real codex', () => {
+describe.skipIf(!process.env.GJETR_E2E)('real codex', () => {
 	it('initialize + account/read', async () => {
-		const server = await connectAppServer(() => stdioChannel(['codex', 'app-server']), { client: { name: 'gjetr-live-test', version: '0' }, clock: realClock });
+		const server = await connectAppServer(() => stdioChannel(['codex', 'app-server']), { client: { name: 'gjetr-test', version: '0' }, clock: realClock });
 		const acc = await server.request<{ account: { type: string } | null }>('account/read', {});
 		expect(acc.account?.type).toBe('chatgpt');
 		server.close();

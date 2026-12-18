@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { CLAUDE_FORMAT } from '@plugin/agents/claude/format';
 import { CODEX_VOCABULARY } from '@plugin/agents/codex/vocabulary';
 import type { SessionChange } from '@plugin/native/sessionModel';
-import type { SessionPatch3, Turn3 } from '@gjetr-live/protocol/v3';
+import type { SessionPatch3, Turn3 } from '@gjetr/protocol/v3';
 import { BridgeClient, parseAppMessage, type AppMessage, type BridgePort, type PageMessage } from './bridge';
 import { HostQueue, LiveSenders, LiveSession, SessionRequests } from './live';
 import { CASE_EPOCH, caseSnap } from './testing/fixtures';

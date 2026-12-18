@@ -257,7 +257,7 @@ export async function hostClaudeLacks(request: VoiceRequester): Promise<string |
  */
 export function hostVoiceService(o: { store: DeviceStore; request: VoiceRequester; connected: () => boolean; speech: () => HostSpeech | null }): VoiceService {
 	const host: DictationHost = {
-		id: 'gjetr-live-host',
+		id: 'gjetr-host',
 		cwd: '',
 		request: () => Promise.reject(new Error('The host runs Claude; the page does not reach hc.')),
 	};

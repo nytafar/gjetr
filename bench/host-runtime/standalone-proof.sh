@@ -16,6 +16,6 @@ exec bwrap --die-with-parent --ro-bind /usr /usr --symlink usr/bin /bin --symlin
   --ro-bind /dev/null /usr/bin/node --tmpfs /usr/lib/node_modules \
   --bind "$root" $H --chdir $H --clearenv \
   --setenv HOME $H --setenv PATH /usr/bin:/bin \
-  --setenv GJETR_LIVE_CONFIG_DIR $H/sb/config --setenv GJETR_LIVE_STATE_DIR $H/sb/state \
-  --setenv GJETR_LIVE_RUNTIME_DIR $H/sb/run --setenv GJETR_LIVE_CACHE_DIR $H/sb/cache/gjetr-live \
+  --setenv GJETR_CONFIG_DIR $H/sb/config --setenv GJETR_STATE_DIR $H/sb/state \
+  --setenv GJETR_RUNTIME_DIR $H/sb/run --setenv GJETR_CACHE_DIR $H/sb/cache/gjetr-host \
   $H/bin/host "${@:4}"

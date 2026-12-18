@@ -1,9 +1,9 @@
 // term.start from the phone: the host's own machine, named, is this machine (managed Codex starts
 // here); another machine still waits for ssh.
 import { describe, expect, it } from 'vitest';
-import type { FeatureMessage } from '@gjetr-live/engine';
-import { HerdrState } from '@gjetr-live/herdr';
-import { fakeClock, hostMessage, parseHostMessage, type HostBody, type HostMessage } from '@gjetr-live/protocol';
+import type { FeatureMessage } from '@gjetr/engine';
+import { HerdrState } from '@gjetr/herdr';
+import { fakeClock, hostMessage, parseHostMessage, type HostBody, type HostMessage } from '@gjetr/protocol';
 import type { ManagedCodex } from '../src/session/managed.ts';
 import { createSessionService, WHY } from '../src/session/service.ts';
 

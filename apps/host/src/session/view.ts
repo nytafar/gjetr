@@ -3,9 +3,9 @@
 import {
 	cutText, firstLine, WIRE_LIMITS,
 	type CodexDecision, type ConversationState, type PendingRequest, type Picker, type SessionInfo,
-} from '@gjetr-live/conversation';
+} from '@gjetr/conversation';
 import type { CodexRequest, CodexThread } from './codexThread.ts';
-import type { HerdrTerminal } from '@gjetr-live/herdr';
+import type { HerdrTerminal } from '@gjetr/herdr';
 import { TESTED_CODEX_VERSIONS } from './managed.ts';
 
 const PHASE3 = 'Not changeable from here yet';

@@ -1,7 +1,7 @@
 # The Android gate (design 02, ch. 6-7): :core JVM tests against the shared fixtures, then assemble,
 # lint and unit tests of the Android modules. Unsigned debug builds; JDK 21 as on the dev machine
 # (android/mise.toml). Toolchain steps follow livesync-native's android-env action, without Rust/NDK.
-# The cross-language test (npm run test:cross) also runs here, against `gjetr-live serve --fake`.
+# The cross-language test (npm run test:cross) also runs here, against `gjetr serve --fake`.
 # :app-phone bundles the web UI (apps/ui, the hybrid preview), which Gradle builds with Node from the
 # plugin submodule (vendor/obsidian-herdr): so the checkout takes submodules, and Node and npm ci come first.
 name: android

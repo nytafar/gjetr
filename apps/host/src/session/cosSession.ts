@@ -3,12 +3,12 @@
 // or brings it back: a server that is gone (or a socket that no longer answers) is replaced by a new
 // one that resumes the same thread, and the TUI is attached again.
 //
-// The state file holds the folder (written by `gjetr-live cos init`) and the thread, once there is one.
+// The state file holds the folder (written by `gjetr cos init`) and the thread, once there is one.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import type { AppServer } from '@gjetr-live/codex';
-import type { Clock } from '@gjetr-live/protocol';
-import type { HerdrTerminal } from '@gjetr-live/herdr';
+import type { AppServer } from '@gjetr/codex';
+import type { Clock } from '@gjetr/protocol';
+import type { HerdrTerminal } from '@gjetr/herdr';
 import { L, type ManagedBinding, type ManagedCodex } from './managed.ts';
 
 export interface CosSessionState {
@@ -21,7 +21,7 @@ export interface CosSessionState {
 }
 
 export const COS_FIRST_MESSAGE = 'Gjetr started this session as the Chief of Staff. Read AGENTS.md, then reply in one short line that you are ready.';
-export const COS_NOT_SET_UP = 'No Chief of Staff session is set up. Run `gjetr-live cos init <folder>` first.';
+export const COS_NOT_SET_UP = 'No Chief of Staff session is set up. Run `gjetr cos init <folder>` first.';
 
 /** A herdr terminal name for the CoS: 1-32 of a-z 0-9 - _ (hc refuses others), from the voice's name. */
 export function terminalName(name?: string): string {

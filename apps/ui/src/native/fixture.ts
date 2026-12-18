@@ -2,7 +2,7 @@
 // reducer (`agents/claude/transcript.ts`). Written for this spike; nothing here is a real session.
 
 const SESSION = 's-spike';
-const CWD = '/home/dev/code/gjetr-live';
+const CWD = '/home/dev/code/gjetr';
 let clock = Date.parse('2026-12-13T19:40:00.000Z');
 let prev: string | null = null;
 let n = 0;

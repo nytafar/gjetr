@@ -46,7 +46,7 @@ val Context.graph: WearGraph get() = (applicationContext as WearApp).graph
 class WearGraph(private val app: Application) {
     companion object {
         /** Shared with :app-phone's WatchPairing. */
-        const val PAIRING_PATH = "/gjetr-live/pairing"
+        const val PAIRING_PATH = "/gjetr/pairing"
         const val KEY_ENDPOINT = "endpoint"
     }
 
@@ -77,7 +77,7 @@ class WearGraph(private val app: Application) {
             // No Telecom on the watch: the peer takes audio focus itself; a permanent loss hangs up.
             mediaFactory = { WebRtcMediaPeer(app, ownsAudio = true).apply { onFocusLost = { scope.launch { client.hangUp("focus-lost") } } } },
             scope = scope,
-            app = AppInfo("gjetr-live-wear", BuildConfig.VERSION_NAME),
+            app = AppInfo("gjetr-wear", BuildConfig.VERSION_NAME),
         )
         return client
     }

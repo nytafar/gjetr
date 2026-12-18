@@ -8,11 +8,11 @@ import no.nyta.gjetrlive.core.Endpoint
 
 /**
  * Pushes a watch's pairing over the Wearable Data Layer (same applicationId and signing key on both
- * apps). The watch gets its own endpoint (`gjetr-live pair --kind watch`), so the host sees it as its
+ * apps). The watch gets its own endpoint (`gjetr pair --kind watch`), so the host sees it as its
  * own device; it then talks to the host directly. Path and key are shared with :app-wear.
  */
 object WatchPairing {
-    const val PATH = "/gjetr-live/pairing"
+    const val PATH = "/gjetr/pairing"
     const val KEY_ENDPOINT = "endpoint"
 
     /** Returns null on success, else why it failed. */

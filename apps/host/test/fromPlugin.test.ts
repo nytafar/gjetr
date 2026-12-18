@@ -1,7 +1,7 @@
 // The projection's own parts (src/session/fromPlugin.ts): the draft kept over a plugin state, the facts,
 // and the title. What a whole source becomes is conversation.test.ts.
 import { describe, expect, it } from 'vitest';
-import type { ConversationState as PluginState, Turn as PluginTurn } from '@gjetr-live/plugin/turns';
+import type { ConversationState as PluginState, Turn as PluginTurn } from '@gjetr/plugin/turns';
 import { claudeFacts, Drafts, draftTurn, TitleReader } from '../src/session/fromPlugin.ts';
 
 const turn = (id: string, o: Partial<PluginTurn> = {}): PluginTurn => ({ id, prompt: `prompt ${id}`, entries: [], headings: [], ...o });

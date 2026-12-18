@@ -5,13 +5,13 @@
 
     <!-- Pairing -->
     <string name="pair_title">Connect to a host</string>
-    <string name="pair_help">Run `gjetr-live pair --name phone` on the host and paste the endpoint it prints (ws://…/v1#…).</string>
+    <string name="pair_help">Run `gjetr pair --name phone` on the host and paste the endpoint it prints (ws://…/v1#…).</string>
     <string name="pair_endpoint">Endpoint</string>
     <string name="pair_action">Connect</string>
     <string name="pair_bad">Not an endpoint (ws://&lt;ip&gt;:&lt;port&gt;/v1#&lt;token&gt;)</string>
     <string name="unpair">Disconnect</string>
     <string name="unpair_confirm_title">Disconnect from this host?</string>
-    <string name="unpair_confirm_text">The phone forgets the endpoint. To connect again, run `gjetr-live pair` on the host and paste the new one.</string>
+    <string name="unpair_confirm_text">The phone forgets the endpoint. To connect again, run `gjetr pair` on the host and paste the new one.</string>
     <string name="link_up">Connected to %1$s</string>
     <string name="link_connecting">Connecting to %1$s…</string>
     <string name="link_down">Can\'t reach %1$s</string>

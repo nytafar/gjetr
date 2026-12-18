@@ -1,4 +1,4 @@
-import type { Clock } from '@gjetr-live/protocol';
+import type { Clock } from '@gjetr/protocol';
 
 export const systemClock: Clock = {
 	now: () => Date.now(),

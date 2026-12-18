@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { VoiceError, type BackendTake, type TakeContext, type VoiceBackend, type DictationHost } from '@gjetr-live/plugin/voice';
+import { VoiceError, type BackendTake, type TakeContext, type VoiceBackend, type DictationHost } from '@gjetr/plugin/voice';
 import { dictationFolder, hostDictation, pcmSamples } from '../src/voice/dictation.ts';
 import { answerTextOf } from '../src/session/service.ts';
 

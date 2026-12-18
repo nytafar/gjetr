@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { VoiceEvent } from '@gjetr-live/engine';
+import type { VoiceEvent } from '@gjetr/engine';
 import { describe, expect, it } from 'vitest';
 import { connectAppServer } from '../src/index.ts';
 import { codexRealtimeProvider, decodeRealtime, encodeStart } from '../src/realtime/index.ts';

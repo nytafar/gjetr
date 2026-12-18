@@ -1,4 +1,4 @@
-// Real check of the herdr client features (design 04, phase 1) against a real `gjetr-live serve`
+// Real check of the herdr client features (design 04, phase 1) against a real `gjetr serve`
 // on a spare port with a temp state dir (the systemd host is left alone), and the real hc:
 // - `workspace` with spaces from herdr-app's document;
 // - `term.attach` on a throwaway Claude Code terminal (started here in an empty temp folder, so no
@@ -10,15 +10,15 @@ import { mkdtempSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { creditPayload, TermFrameKind, type HostMessage } from '@gjetr-live/protocol';
-import { formatEndpoint, wsConnect3 } from '@gjetr-live/transport';
+import { creditPayload, TermFrameKind, type HostMessage } from '@gjetr/protocol';
+import { formatEndpoint, wsConnect3 } from '@gjetr/transport';
 
 const root = join(import.meta.dirname, '..');
 const say = (s: string) => console.log(s);
 const port = await new Promise<number>((r) => { const s = createServer().listen(0, '127.0.0.1', () => { const p = (s.address() as { port: number }).port; s.close(() => r(p)); }); });
-const state = mkdtempSync(join(tmpdir(), 'gjetr-live-herdr-check-'));
-const env = { ...process.env, GJETR_LIVE_STATE_DIR: state, GJETR_LIVE_RUNTIME_DIR: join(state, 'run'), GJETR_LIVE_CONFIG_DIR: join(state, 'config') };
-const cli = join(root, 'apps/host/bin/gjetr-live.mjs');
+const state = mkdtempSync(join(tmpdir(), 'gjetr-herdr-check-'));
+const env = { ...process.env, GJETR_STATE_DIR: state, GJETR_RUNTIME_DIR: join(state, 'run'), GJETR_CONFIG_DIR: join(state, 'config') };
+const cli = join(root, 'apps/host/bin/gjetr.mjs');
 const paired = JSON.parse(execFileSync('node', [cli, 'pair', '--name', 'herdr-check', '--kind', 'phone', '--host', '127.0.0.1', '--json'], { env, encoding: 'utf8' })) as { endpoint: string };
 const token = decodeURIComponent(paired.endpoint.split('#')[1]!);
 const host = spawn('node', [cli, 'serve', '--host', '127.0.0.1', '--port', String(port)], { env, stdio: ['ignore', 'pipe', 'pipe'] });

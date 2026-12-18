@@ -7,7 +7,7 @@ import { execFile } from 'node:child_process';
 import { access, constants, readdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { delimiter, isAbsolute, join } from 'node:path';
-import { ReadError, type Discovery, type Identity, type Sighting, type SightingWindow, type UsageSource } from '@gjetr-live/usage';
+import { ReadError, type Discovery, type Identity, type Sighting, type SightingWindow, type UsageSource } from '@gjetr/usage';
 
 /** Runs cswap with these arguments and environment; resolves with stdout. Rejects with `code` 'ENOENT' when there is no cswap. */
 export type RunCswap = (args: string[], env: NodeJS.ProcessEnv, signal: AbortSignal) => Promise<string>;

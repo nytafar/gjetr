@@ -2,10 +2,10 @@
 // workspace feed and one seen writer for the host, one terminal relay per link. With a session
 // feature (design 05) the links that ask for `session`/`ui` get session.*, term.start/stop/decide,
 // host.setting, claude.hook and ui.focus through it, and the workspace carries its Term fields.
-import type { Clock } from '@gjetr-live/protocol';
-import { HcError } from '@gjetr-live/hc';
-import type { FeatureLink, FeatureMessage, Features, FeatureSession } from '@gjetr-live/engine';
-import type { HerdrTerminal } from '@gjetr-live/herdr';
+import type { Clock } from '@gjetr/protocol';
+import { HcError } from '@gjetr/hc';
+import type { FeatureLink, FeatureMessage, Features, FeatureSession } from '@gjetr/engine';
+import type { HerdrTerminal } from '@gjetr/herdr';
 import type { HerdrHub } from './hub.ts';
 import { seenWriter, UnknownTerminal } from './seenWriter.ts';
 import { termRelay, type TermRelay } from './termRelay.ts';

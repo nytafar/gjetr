@@ -13,8 +13,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { encodeHcFrame, HcFrameKind, hcClient } from '@gjetr-live/hc';
-import { spawnHc } from '@gjetr-live/hc/node';
+import { encodeHcFrame, HcFrameKind, hcClient } from '@gjetr/hc';
+import { spawnHc } from '@gjetr/hc/node';
 
 const args = process.argv.slice(2);
 const agent = args[0];

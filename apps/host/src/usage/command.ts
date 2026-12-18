@@ -1,10 +1,10 @@
-// `gjetr-live usage`: builds the ledger with the real sources on this machine, waits for their first reads,
+// `gjetr usage`: builds the ledger with the real sources on this machine, waits for their first reads,
 // prints the accounts and exits. Prints no token ever, and no email unless --emails.
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import type { Clock } from '@gjetr-live/protocol';
-import { accountId, createUsage, type UsageBody, type UsageSource, type UsageStore } from '@gjetr-live/usage';
+import type { Clock } from '@gjetr/protocol';
+import { accountId, createUsage, type UsageBody, type UsageSource, type UsageStore } from '@gjetr/usage';
 import { systemClock } from '../clock.ts';
 import { stateDir } from '../platform.ts';
 import { claudeSource } from './claudeSource.ts';

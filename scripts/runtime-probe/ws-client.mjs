@@ -4,7 +4,7 @@
 //
 //   node scripts/runtime-probe/ws-client.mjs <port>
 import WebSocket from 'ws';
-import { CLOSE, decodeTransport, encodeControl, encodeJson, encodeTerm, Parts, SUBPROTOCOL_3 } from '@gjetr-live/protocol/v3';
+import { CLOSE, decodeTransport, encodeControl, encodeJson, encodeTerm, Parts, SUBPROTOCOL_3 } from '@gjetr/protocol/v3';
 
 const port = Number(process.argv[2] ?? 7551);
 const results = [];
@@ -67,7 +67,7 @@ for (const host of ['127.0.0.1', '127.0.0.2']) {
 		const body = new Uint8Array(size).map((_, i) => (i * 31) & 0xff);
 		// The client sends whole messages under maxPayload; the server answers in parts.
 		const n = c.got.length;
-		for (const p of (await import('@gjetr-live/protocol/v3')).encodeControlParts({ t: 'probe.echo' }, body)) c.ws.send(p);
+		for (const p of (await import('@gjetr/protocol/v3')).encodeControlParts({ t: 'probe.echo' }, body)) c.ws.send(p);
 		const back = await waitFor(c.got, (m) => m.header?.t === 'probe.echo', 5000, n);
 		check(`echo ${size / 1024} KB in parts`, !!back && back.body.length === size && back.body.every((v, i) => v === body[i]), back ? `${back.body.length} bytes` : 'none');
 	}

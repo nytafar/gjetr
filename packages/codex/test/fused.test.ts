@@ -1,4 +1,4 @@
-import type { DelegationEvent, VoiceEvent } from '@gjetr-live/engine';
+import type { DelegationEvent, VoiceEvent } from '@gjetr/engine';
 import { describe, expect, it } from 'vitest';
 import { codexFusedProvider, connectAppServer, delegationInput } from '../src/index.ts';
 import { fakeAppServer } from '../src/testing/fakeCodex.ts';
