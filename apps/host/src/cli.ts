@@ -46,7 +46,7 @@ export async function main(argv: string[]): Promise<number> {
 				console.error(`gjetr: not started: ${taken.why}`);
 				return 78; // EX_CONFIG: the unit's RestartPreventExitStatus keeps systemd from retrying it
 			}
-			for (const m of taken.moved) console.error(`gjetr: moved ${m} (a link stays at the old path)`);
+			for (const m of taken.moved) console.error(`gjetr: moved ${m.from} → ${m.to}${m.linked ? ' (a link stays at the old path)' : '; no link could be made at the old path, so a host from before the rename would not find these files'}`);
 			// The host's modules load only here, and real.ts only for a real host: the other commands start quicker.
 			const { serve } = await import('./serve.ts');
 			const { realComposition } = values.fake ? { realComposition: undefined } : await import('./real.ts').catch(() => ({ realComposition: undefined }));

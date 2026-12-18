@@ -17,7 +17,7 @@ export function env(name: string, e: NodeJS.ProcessEnv = process.env): string | 
 	return e[`GJETR_${name}`] || e[`GJETR_LIVE_${name}`] || undefined;
 }
 
-/** Where each folder lives under a name: the config and state folders, and what holds them on this OS. */
+/** The base folders the named folders sit in, on this OS. */
 interface Bases {
 	config: string;
 	state: string;
@@ -25,7 +25,7 @@ interface Bases {
 	runtime: string | null;
 }
 
-function bases(e: NodeJS.ProcessEnv = process.env, home = homedir(), onMac = mac): Bases {
+function bases(e: NodeJS.ProcessEnv, home: string, onMac: boolean): Bases {
 	if (onMac) return { config: join(home, 'Library', 'Application Support'), state: join(home, 'Library', 'Application Support'), cache: join(home, 'Library', 'Caches'), runtime: null };
 	return {
 		config: e.XDG_CONFIG_HOME ?? join(home, '.config'),
@@ -35,55 +35,96 @@ function bases(e: NodeJS.ProcessEnv = process.env, home = homedir(), onMac = mac
 	};
 }
 
+export interface Dirs {
+	config: string;
+	state: string;
+	cache: string;
+	runtime: string;
+}
+
 /**
- * The folders that hold what must survive (pairings, devices, CoS state, settings), new name and old.
- * On a Mac the state folder sits inside the config folder, so the config folder alone carries both.
+ * The host's folders for this environment. `fixed` (a `serve` that has taken the old folders over): the new
+ * names only. Otherwise the new folder, or the old one while only that exists, so a command beside a running
+ * 0.4.0 host (`gjetr status`, `pending`, the hc guard) reads its folders and never moves or makes anything.
+ * The runtime folder is the one whose host left an endpoint, new before old.
  */
-export function keptDirs(e: NodeJS.ProcessEnv = process.env, home = homedir(), onMac = mac): { what: string; dir: string; old: string }[] {
+export function resolveDirs(e: NodeJS.ProcessEnv, home: string, onMac: boolean, fixed: boolean): Dirs {
 	const b = bases(e, home, onMac);
-	const out: { what: string; dir: string; old: string }[] = [];
-	if (!env('CONFIG_DIR', e)) out.push({ what: 'config', dir: join(b.config, APP_DIR), old: join(b.config, OLD_APP_DIR) });
-	if (!onMac && !env('STATE_DIR', e)) out.push({ what: 'state', dir: join(b.state, APP_DIR), old: join(b.state, OLD_APP_DIR) });
-	return out;
-}
-
-/**
- * The new folder, or the old one while only that exists. Commands other than `serve` read through this and
- * never move anything, so a `gjetr status` beside a running 0.4.0 host leaves its folders where they are.
- */
-function either(base: string): string {
-	const dir = join(base, APP_DIR);
-	if (serving || existsSync(dir)) return dir;
-	const old = join(base, OLD_APP_DIR);
-	return existsSync(old) ? old : dir;
-}
-
-export function configDir(): string {
-	return env('CONFIG_DIR') ?? either(bases().config);
-}
-
-export function stateDir(): string {
-	if (env('STATE_DIR')) return env('STATE_DIR')!;
-	if (mac) return join(configDir(), 'state');
-	return either(bases().state);
-}
-
-/** Where a standalone executable unpacks its files (assets.ts); safe to delete. Never taken over: a fresh one is unpacked. */
-export function cacheDir(): string {
-	return env('CACHE_DIR') ?? join(bases().cache, APP_DIR);
-}
-
-export function runtimeDir(): string {
-	if (env('RUNTIME_DIR')) return env('RUNTIME_DIR')!;
-	const rt = bases().runtime;
-	if (!mac && rt) return either(rt);
-	return join(stateDir(), 'run');
+	const pick = (base: string) => {
+		const dir = join(base, APP_DIR);
+		if (fixed || existsSync(dir)) return dir;
+		const old = join(base, OLD_APP_DIR);
+		return existsSync(old) ? old : dir;
+	};
+	const cache = env('CACHE_DIR', e) ?? join(b.cache, APP_DIR);
+	if (onMac) {
+		// One folder holds both: config at its top, state in state/ (as in 0.4.0, also when only CONFIG_DIR is set).
+		const support = pick(b.config);
+		const state = env('STATE_DIR', e) ?? join(support, 'state');
+		return { config: env('CONFIG_DIR', e) ?? support, state, cache, runtime: env('RUNTIME_DIR', e) ?? join(state, 'run') };
+	}
+	const state = env('STATE_DIR', e) ?? pick(b.state);
+	let runtime = env('RUNTIME_DIR', e);
+	if (!runtime && b.runtime) {
+		const dir = join(b.runtime, APP_DIR);
+		const old = join(b.runtime, OLD_APP_DIR);
+		runtime = fixed || existsSync(join(dir, 'local.endpoint')) ? dir : existsSync(join(old, 'local.endpoint')) ? old : pick(b.runtime);
+	}
+	return { config: env('CONFIG_DIR', e) ?? pick(b.config), state, cache, runtime: runtime ?? join(state, 'run') };
 }
 
 /** Set once `serve` has taken the old folders over: from then on only the new names are used. */
 let serving = false;
 
-export type TakeOver = { ok: true; moved: string[] } | { ok: false; why: string };
+const dirs = () => resolveDirs(process.env, homedir(), mac, serving);
+
+export function configDir(): string {
+	return dirs().config;
+}
+
+export function stateDir(): string {
+	return dirs().state;
+}
+
+/** Where a standalone executable unpacks its files (assets.ts); safe to delete. Never taken over: a fresh one is unpacked. */
+export function cacheDir(): string {
+	return dirs().cache;
+}
+
+export function runtimeDir(): string {
+	return dirs().runtime;
+}
+
+/**
+ * The folders that hold what must survive (pairings, devices, CoS state, settings), new name and old. On a
+ * Mac one folder holds config and state, so it is taken over unless both are set by the environment.
+ */
+export function keptDirs(e: NodeJS.ProcessEnv, home: string, onMac: boolean): { what: string; dir: string; old: string }[] {
+	const b = bases(e, home, onMac);
+	const out: { what: string; dir: string; old: string }[] = [];
+	if (onMac) {
+		if (!(env('CONFIG_DIR', e) && env('STATE_DIR', e))) out.push({ what: 'config and state', dir: join(b.config, APP_DIR), old: join(b.config, OLD_APP_DIR) });
+		return out;
+	}
+	if (!env('CONFIG_DIR', e)) out.push({ what: 'config', dir: join(b.config, APP_DIR), old: join(b.config, OLD_APP_DIR) });
+	if (!env('STATE_DIR', e)) out.push({ what: 'state', dir: join(b.state, APP_DIR), old: join(b.state, OLD_APP_DIR) });
+	return out;
+}
+
+export interface Moved {
+	from: string;
+	to: string;
+	/** Whether a link to `to` now stands at `from`. */
+	linked: boolean;
+}
+
+export type TakeOver = { ok: true; moved: Moved[] } | { ok: false; why: string };
+
+export interface TakeOverOptions {
+	/** How long to wait for the old host to stop answering before refusing (a stop still under way). */
+	waitMs?: number;
+	link?: (target: string, path: string) => void;
+}
 
 /**
  * Before `serve`: moves each old-named folder (config, state) to its new name and leaves a link at the old
@@ -92,7 +133,14 @@ export type TakeOver = { ok: true; moved: string[] } | { ok: false; why: string 
  * somewhere else, or the old host still answers on its endpoint. Nothing is ever deleted except an empty
  * new folder.
  */
-export async function takeOverOldDirs(e: NodeJS.ProcessEnv = process.env, home = homedir(), onMac = mac, alive = oldHostAlive): Promise<TakeOver> {
+export async function takeOverOldDirs(
+	e: NodeJS.ProcessEnv = process.env,
+	home = homedir(),
+	onMac = mac,
+	alive = oldHostAlive,
+	opts: TakeOverOptions = {},
+): Promise<TakeOver> {
+	const { waitMs = 10_000, link = symlinkSync } = opts;
 	const todo: { what: string; dir: string; old: string }[] = [];
 	for (const k of keptDirs(e, home, onMac)) {
 		const old = lstatOrNull(k.old);
@@ -117,24 +165,38 @@ export async function takeOverOldDirs(e: NodeJS.ProcessEnv = process.env, home =
 		return { ok: true, moved: [] };
 	}
 	const at = oldEndpoint(e, home, onMac);
-	if (at && (await alive(at))) {
-		return { ok: false, why: `the host from before the rename still answers at ${at}. Stop it first (systemctl --user stop gjetr-live), then start again.` };
+	if (at) {
+		// A stop that systemd runs beside this start may still be closing the old host: give it a moment.
+		const until = Date.now() + waitMs;
+		while (await alive(at)) {
+			if (Date.now() >= until) {
+				return { ok: false, why: `the host from before the rename still answers at ${at}. Stop it first (systemctl --user stop gjetr-live), then start again.` };
+			}
+			await new Promise((r) => setTimeout(r, 500));
+		}
 	}
-	const moved: string[] = [];
+	const moved: Moved[] = [];
+	const done = () => (moved.length ? `; already moved: ${moved.map((m) => `${m.from} → ${m.to}`).join(', ')}` : '');
 	for (const k of todo) {
 		try {
 			if (existsSync(k.dir)) rmdirSync(k.dir); // empty, checked above
 			mkdirSync(dirname(k.dir), { recursive: true });
 			renameSync(k.old, k.dir);
 		} catch (err) {
-			return { ok: false, why: `could not move ${k.old} to ${k.dir} (${err instanceof Error ? err.message : String(err)})${moved.length ? `; already moved: ${moved.join(', ')}` : ''}. Check both folders before starting again.` };
+			return { ok: false, why: `could not move ${k.old} to ${k.dir} (${err instanceof Error ? err.message : String(err)})${done()}. Check both folders before starting again.` };
 		}
+		let linked = true;
 		try {
-			symlinkSync(k.dir, k.old);
+			link(k.dir, k.old);
 		} catch {
-			// The files are in place under the new name; only the link for a rollback is missing.
+			linked = false;
+			// Something made the old path again between the two steps (a 0.4.0 statusline script writing its
+			// spool, say): the files are now split. Stop rather than run beside it.
+			if (lstatOrNull(k.old)) {
+				return { ok: false, why: `moved ${k.old} to ${k.dir}, but ${k.old} was made again before the link to the new one could take its place${done()}. Move what is in ${k.old} into ${k.dir}, remove it, then start again.` };
+			}
 		}
-		moved.push(`${k.old} → ${k.dir}`);
+		moved.push({ from: k.old, to: k.dir, linked });
 	}
 	serving = true;
 	return { ok: true, moved };
@@ -156,10 +218,11 @@ function realOrNull(p: string): string | null {
 	}
 }
 
-/** The endpoint a 0.4.0 host wrote in its runtime folder, if any. */
-function oldEndpoint(e: NodeJS.ProcessEnv, home: string, onMac: boolean): string | null {
+/** The endpoint a 0.4.0 host wrote, found as 0.4.0 found its runtime folder (its environment included). */
+export function oldEndpoint(e: NodeJS.ProcessEnv, home: string, onMac: boolean): string | null {
 	const b = bases(e, home, onMac);
-	const run = !onMac && b.runtime ? join(b.runtime, OLD_APP_DIR) : join(onMac ? join(b.config, OLD_APP_DIR, 'state') : join(b.state, OLD_APP_DIR), 'run');
+	const oldState = env('STATE_DIR', e) ?? (onMac ? join(b.config, OLD_APP_DIR, 'state') : join(b.state, OLD_APP_DIR));
+	const run = env('RUNTIME_DIR', e) ?? (!onMac && b.runtime ? join(b.runtime, OLD_APP_DIR) : join(oldState, 'run'));
 	try {
 		return readFileSync(join(run, 'local.endpoint'), 'utf8').trim() || null;
 	} catch {

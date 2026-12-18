@@ -80,7 +80,7 @@ mkdir -p "$(dirname "$unit")"
 cat > "$unit" <<UNIT
 [Unit]
 Description=gjetr host (codex app-server + GPT-Live)
-After=network-online.target
+After=network-online.target gjetr-live.service
 Conflicts=gjetr-live.service
 
 [Service]
@@ -99,4 +99,12 @@ if [ -e "$HOME/.config/systemd/user/gjetr-live.service" ]; then
 	echo "gjetr-live.service from before the rename is still there: systemctl --user daemon-reload &&"
 	echo "  systemctl --user disable --now gjetr-live && systemctl --user enable --now gjetr"
 	[ -d "$HOME/.config/systemd/user/gjetr-live.service.d" ] && echo "  (its drop-ins in gjetr-live.service.d/ apply to the old unit only: move what you still want to gjetr.service.d/)"
+fi
+# Folders set in the old unit's drop-ins would not reach gjetr.service: the host would look in the default
+# places, and start without those pairings. Say so loudly; the files are the user's to move.
+old_dirs=$(grep -lsE '(GJETR_LIVE_|GJETR_)(CONFIG|STATE|RUNTIME)_DIR|XDG_(CONFIG|STATE|RUNTIME)_' "$HOME/.config/systemd/user/gjetr-live.service.d/"*.conf 2>/dev/null || true)
+if [ -n "$old_dirs" ]; then
+	echo "WARNING: these drop-ins of gjetr-live.service set the host's folders, and gjetr.service does not read them:" >&2
+	echo "$old_dirs" | sed 's/^/  /' >&2
+	echo "  Copy them to $HOME/.config/systemd/user/gjetr.service.d/ before you enable gjetr." >&2
 fi
