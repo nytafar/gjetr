@@ -179,6 +179,17 @@ const zenburn: ThemeSource = {
 	},
 };
 
+const mellow: ThemeSource = {
+	id: 'mellow',
+	name: 'Mellow',
+	credit: 'Mellow by Rohit K Viswanath (mellow-theme/mellow.nvim), MIT',
+	dark: {
+		seeds: { ground: '#161617', ink: '#d0ced4', accent: '#e29eca', tint: '#b899b9', red: '#f5a191', amber: '#ebc287', green: '#90b99f', blue: '#aca1cf', magenta: '#e29eca', cyan: '#ea83a5' },
+		roles: { 'term-bg': '#161617', 'term-fg': '#c9c7cd', 'term-cursor': '#cac9dd', 'term-selection': '#2a2a2d' },
+		ansi: ['#27272a', '#f5a191', '#90b99f', '#e6b99d', '#aca1cf', '#e29eca', '#ea83a5', '#c1c0d4', '#424246', '#ffae9f', '#9dc6ac', '#f0c5a9', '#b9aeda', '#ecaad6', '#f591b2', '#cac9dd'],
+	},
+};
+
 /** The themes in the repo, the default first. */
 export const THEMES: readonly ThemeSource[] = [
 	standard, melange, miasma, claude,
@@ -189,6 +200,7 @@ export const THEMES: readonly ThemeSource[] = [
 	kanagawaWave,
 	kanagawaLotus,
 	zenburn,
+	mellow,
 ];
 export const DEFAULT_THEME = 'default';
 /** The id of the theme that follows the host (Omarchy). Its seeds arrive at runtime. */

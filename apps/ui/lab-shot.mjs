@@ -29,6 +29,7 @@ const E = {
 	'kanagawa-wave-standard': 'skin=kanagawa-wave&dens=standard',
 	'kanagawa-lotus-standard': 'skin=kanagawa-lotus&dens=standard',
 	'zenburn-standard': 'skin=zenburn&dens=standard',
+	'mellow-standard': 'skin=mellow&dens=standard',
 	'default-square': 'skin=default&dens=standard&shape=square', 'default-airy-round': 'skin=default&dens=airy&shape=round', 'default-compact-read18': 'skin=default&dens=compact&read=l',
 };
 // The single looks are shot in dark only.
