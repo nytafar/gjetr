@@ -422,7 +422,10 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	async function loadModels(s: Sess): Promise<void> {
 		if (!(s.conv instanceof ThreadConversation)) return;
-		for (let i = 0; i < 10 && !s.conv.connected; i++) await new Promise((r) => d.clock.after(500, () => r(undefined)));
+		// Up to 5 s for the thread to connect; a drop (the session let go, the host stopping) ends the wait at once.
+		const end = d.clock.now() + 5000;
+		while (!s.conv.connected && sessions.get(s.key) === s && d.clock.now() < end) await new Promise<void>((r) => onLoaded(s, 500, r));
+		if (sessions.get(s.key) !== s) return;
 		try {
 			const r = await s.conv.request<{ data?: Array<{ id?: string; model?: string; displayName?: string; supportedReasoningEfforts?: Array<{ reasoningEffort?: string } | string> }> }>('model/list', {});
 			s.models = {

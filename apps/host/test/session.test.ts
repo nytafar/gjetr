@@ -648,6 +648,20 @@ describe('SessionService: Codex 0.174 decisions (recorded)', () => {
 		expect(t.server.replies).toEqual([amend.reply, amend.reply]);
 	});
 
+	// The model list waits up to 5 s for the thread to connect: a session let go meanwhile ends that wait, so a
+	// host stopping right after a quick open does not wait it out.
+	it('leaves no wait for the model list behind once a Codex session that never connected is let go', async () => {
+		const t = await setup(codexTerms);
+		t.server.link.refuse = true;
+		const phone = t.link('phone');
+		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
+		await t.step(100);
+		phone.close();
+		await t.step(LINGER_MS + 100);
+		await t.step(10);
+		expect(t.clock.pending()).toBe(0);
+	});
+
 	it('lets go of a session it opened for engine.* or term.decide once used', async () => {
 		const t = await setup(codexTerms);
 		// Cold: engine.pending opens the session, waits for thread/resume and the request Codex replays after it.
