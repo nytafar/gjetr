@@ -546,6 +546,10 @@ function mainSections() {
 					seg('termColors', [['theme', 'Theme'], ['dark', 'Always dark'], ['light', 'Always light']], pick('termColors', 'theme')),
 					' data-stack',
 				) +
+				// Only an app with both sends termKeys (iOS).
+				(isLive && live.prefs?.termKeys === undefined
+					? ''
+					: item('Terminal keys', 'What the keys say. They send the same', seg('termKeys', [['text', 'Ctrl, Alt'], ['mac', 'Mac symbols']], pick('termKeys', 'text')), ' data-stack')) +
 				item('Terminal engine', 'Ghostty handles Claude Code’s synchronized redraws. termlib is kept for comparison', seg('terminalEngine', [['ghostty', 'Ghostty'], ['termlib', 'termlib']], app().terminalEngine)) +
 				// Only an app that can keep the screen on sends keepAwake (iOS).
 				(app().keepAwake === undefined

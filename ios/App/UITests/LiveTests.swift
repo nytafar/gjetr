@@ -66,6 +66,28 @@ final class LiveTests: XCTestCase {
      * agent on screen are held back), and its "done" shows as a banner over the app. GJETR_ALERT_AGENT is the
      * test agent's address; skipped without it (it runs a prompt in that agent).
      */
+    /** The split keyboard's two-row keys (a forced gap over the simulator's docked keyboard) send what they say.
+     *  GJETR_TERM is a terminal of your own running `cat -v`, which shows ^B^[x^[[A^[ afterwards. */
+    func testTheSplitKeysSendControlAndAlt() throws {
+        let addr = try XCTUnwrap(env["GJETR_TERM"])
+        app.terminate()
+        app.launchArguments += ["-GjetrOpen", "term:" + addr, "-GjetrSplit", "26,48,640,400"]
+        app.launch()
+        let control = app.buttons["Control"]
+        XCTAssertTrue(control.waitForExistence(timeout: 20), "the keys")
+        XCTAssertTrue(app.keys["b"].waitForExistence(timeout: 10), "the keyboard")
+        sleep(3) // attached: keys before that go nowhere
+        control.tap()
+        shot("keys-01-control")
+        app.keys["b"].tap()
+        app.buttons["Alt"].tap()
+        app.keys["x"].tap()
+        app.buttons["Up Arrow"].tap()
+        app.buttons["Escape"].tap()
+        sleep(1)
+        shot("keys-02-sent")
+    }
+
     func testADoneAgentShowsABannerWhileOpen() throws {
         guard let addr = env["GJETR_ALERT_AGENT"] else { throw XCTSkip("GJETR_ALERT_AGENT not set") }
         app.terminate()

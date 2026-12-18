@@ -49,6 +49,41 @@ final class KeyedTerminalView: UITerminalView {
     override var inputAccessoryView: UIView? { barBelow ? nil : super.inputAccessoryView }
     /** The library's own bar (its sticky Control, Option and Command live in it). */
     var bar: UIView? { super.inputAccessoryView }
+
+    /** What the named keys say: words, as on the keyboards terminals come from, or the library's Mac signs. */
+    private static let words = ["Escape": "Esc", "Tab": "Tab", "Control": "Ctrl", "Option": "Alt", "Command": "Cmd"]
+    private static let signs = ["Escape": "escape", "Tab": "arrow.right.to.line", "Control": "control", "Option": "option", "Command": "command"]
+    private lazy var named: [(String, UIButton)] = bar.map(Self.buttons)?.compactMap { b in
+        b.accessibilityLabel.flatMap { Self.words[$0] == nil ? nil : ($0, b) }
+    } ?? []
+    private var macKeys = true
+
+    func keys(mac: Bool) {
+        guard mac != macKeys else { return }
+        macKeys = mac
+        for (name, b) in named {
+            // The colour now (a held Control is lit); the library keeps it up to date from here on.
+            let color = b.tintColor
+            if mac {
+                b.configuration = nil
+                b.setImage(UIImage(systemName: Self.signs[name] ?? ""), for: .normal)
+                b.accessibilityLabel = name
+            } else {
+                b.setImage(nil, for: .normal)
+                var c = UIButton.Configuration.plain()
+                c.contentInsets = .zero
+                c.titleLineBreakMode = .byClipping
+                c.baseForegroundColor = color
+                c.attributedTitle = AttributedString(Self.words[name] ?? name, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 13, weight: .semibold)]))
+                b.configuration = c
+                b.accessibilityLabel = name == "Option" ? "Alt" : name
+            }
+        }
+    }
+
+    private static func buttons(in v: UIView) -> [UIButton] {
+        (v as? UIButton).map { [$0] } ?? v.subviews.flatMap(buttons(in:))
+    }
 }
 
 /** The library's keys on two rows, for the gap between the split keyboard's halves: a row for each of the keyboard's
@@ -212,6 +247,8 @@ final class TerminalHost: UIView, TermSink, TerminalSurfaceResizeDelegate {
         stream = nil
     }
 
+    func keys(mac: Bool) { view.keys(mac: mac) }
+
     func focus() {
         _ = view.becomeFirstResponder()
     }
@@ -347,6 +384,7 @@ struct TerminalPane: UIViewRepresentable {
     func makeUIView(context: Context) -> TerminalHost {
         model.themeTerminal()
         let h = TerminalHost(addr: addr, client: model.client, background: background)
+        h.keys(mac: model.prefs.string("termKeys") == "mac")
         model.split.terminal = h
         DispatchQueue.main.async { h.focus() }
         // A keyboard already split (from the session view) sends no new frame.
@@ -356,6 +394,7 @@ struct TerminalPane: UIViewRepresentable {
 
     func updateUIView(_ uiView: TerminalHost, context: Context) {
         uiView.backgroundColor = background
+        uiView.keys(mac: model.prefs.string("termKeys") == "mac")
     }
 
     /** The terminal's own background, around it and behind the split keyboard's key bar. */

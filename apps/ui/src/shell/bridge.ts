@@ -276,6 +276,8 @@ export interface PrefsMessage {
 	keepAwake?: 'off' | 'charging' | 'on';
 	/** The panels' header: machine chips and the arrange row, two menus, or auto (menus where a panel is narrow). Only from an app that keeps it (iOS). */
 	filters?: 'auto' | 'menus' | 'chips';
+	/** What the terminal's keys say: Ctrl, Alt, Esc, or the Mac's signs (⌃ ⌥ ⎋). What they send is the same. Only from an app that has both (iOS). */
+	termKeys?: 'text' | 'mac';
 	/** The host's "Require a tap to approve"; null until the host has said. Read only: set with a `host.setting` request. */
 	requireTap: boolean | null;
 	/** The host's "Park the call after", in seconds (0: never); null from a host that does not park. Read only, as requireTap. */
