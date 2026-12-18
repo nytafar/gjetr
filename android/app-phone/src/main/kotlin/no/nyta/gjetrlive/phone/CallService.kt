@@ -130,6 +130,8 @@ class CallService : LifecycleService() {
         try {
             graph.dialError.value = null
             client.dial(lineId)
+            // Local setup can fail before the host gets a call. Let the service finish so Call can be tapped again.
+            if (client.state.value.call?.lineId != lineId) return
             val line = client.state.value.lines.firstOrNull { it.id == lineId }
                 ?: LineInfo(id = lineId, kind = LineKind.SESSION, title = lineId, state = LineState.IDLE, unheard = 0)
             val post: (Notification) -> Unit = { n ->

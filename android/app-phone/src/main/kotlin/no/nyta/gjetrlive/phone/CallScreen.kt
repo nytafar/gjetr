@@ -125,6 +125,9 @@ fun CallScreen(client: CallClient, state: ClientState, onMinimize: () -> Unit) {
         }
         HoldMusicRow(graph.settings)
         if (call.phase == CallPhase.PARKED && !call.held) {
+            state.lastError?.takeIf { it.code == CallClient.RESUME_FAILED }?.let {
+                Text(it.message, color = MaterialTheme.colorScheme.error)
+            }
             Spacer(Modifier.height(8.dp))
             FilledTonalButton(onClick = { scope.launch { client.resume(ResumeWhy.TAP) } }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.resume_call))

@@ -13,7 +13,9 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +27,7 @@ import no.nyta.gjetrlive.core.MediaOffer
 import no.nyta.gjetrlive.core.MediaPeer
 import no.nyta.gjetrlive.core.MediaPlan
 import no.nyta.gjetrlive.core.MediaState
+import no.nyta.gjetrlive.core.NoCandidatesException
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
 import org.webrtc.DataChannel
@@ -151,9 +154,18 @@ class WebRtcMediaPeer(context: Context, private val ownsAudio: Boolean) : MediaP
                 }
             }, constraints)
         }
-        setDescription { connection.setLocalDescription(it, offer) }
-        if (connection.iceGatheringState() == PeerConnection.IceGatheringState.COMPLETE) complete.gathered()
-        val sdp = complete.await({ connection.localDescription?.description ?: throw MediaException("no local description") }, GATHER_TIMEOUT_MS)
+        val gatheringStarted = SystemClock.elapsedRealtime()
+        val sdp = try {
+            setDescription { connection.setLocalDescription(it, offer) }
+            if (connection.iceGatheringState() == PeerConnection.IceGatheringState.COMPLETE) complete.gathered()
+            complete.await({ connection.localDescription?.description ?: throw MediaException("no local description") }, GATHER_TIMEOUT_MS)
+        } catch (e: NoCandidatesException) {
+            Log.w(TAG, "ICE completed without candidates after ${SystemClock.elapsedRealtime() - gatheringStarted} ms")
+            throw e
+        } catch (e: TimeoutCancellationException) {
+            Log.w(TAG, "Local offer timed out during ICE setup after ${SystemClock.elapsedRealtime() - gatheringStarted} ms")
+            throw e
+        }
         if (closed) throw MediaException("closed")
         if (sdp.toByteArray().size > MAX_SDP_BYTES) throw MediaException("offer is larger than $MAX_SDP_BYTES bytes")
         return MediaOffer.webrtc(sdp)
