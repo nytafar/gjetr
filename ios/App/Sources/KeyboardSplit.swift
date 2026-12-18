@@ -1,7 +1,9 @@
 // The split keyboard on an iPad (its two halves at the screen's sides): iOS reports it as a full-width keyboard,
 // as a docked one, but the keyboard layout guide stays down (it follows only a docked keyboard). The session page
 // then gets the gap between the halves, and its prompt box fits into it at the keyboard's height (ui.css,
-// `:root[data-kb='split']`): the box stays at the bottom and the halves type around it. The terminal gets the same
+// `:root[data-kb='split']`): the box stays at the bottom and the halves type around it. That is for
+// upright; held sideways there is room, and the box keeps its usual look at the bottom, in from a half that would
+// cover its end (`data-kb='inset'`). The terminal gets the same
 // gap, and puts its keys there on two rows (TerminalPane.swift).
 import UIKit
 
@@ -29,7 +31,9 @@ final class KeyboardSplit {
     private var watches: [NSObjectProtocol] = []
     /** The page to tell: the session in the middle, if there is one. */
     var page: () -> PageHost? = { nil }
-    private var told: (PageHost, Gap?)?
+    /** What a page is told: nothing, the box recomposed into the gap, or only kept clear of the halves. */
+    private enum Fit: Equatable { case usual, fill(Gap), inset(Int, Int) }
+    private var told: (PageHost, Fit)?
     /** The terminal on screen, when the middle shows one. */
     weak var terminal: TerminalHost?
 
@@ -62,10 +66,17 @@ final class KeyboardSplit {
         let box = page.webView.superview
         KeyboardLog.write("split kb=\(NSCoder.string(for: frame)) guide=\(box.map { NSCoder.string(for: $0.keyboardLayoutGuide.layoutFrame) } ?? "-") page=\(NSCoder.string(for: page.webView.convert(page.webView.bounds, to: nil))) gap=\(String(describing: gap))")
         #endif
-        if let (p, g) = told, p === page, g == gap { return }
-        told = (page, gap)
+        let window = page.webView.window?.bounds.size ?? .zero
+        let fit: Fit = switch gap {
+        case nil: .usual
+        case let g? where window.width <= window.height: .fill(g)
+        case let g?: max(g.left, g.right) > 0 ? .inset(g.left, g.right) : .usual
+        }
+        if let (p, f) = told, p === page, f == fit { return }
+        told = (page, fit)
         let js: String
-        if let gap {
+        switch fit {
+        case .fill(let gap):
             // The box reaches in under each half (its rounded corners hide behind the keys) and down to the
             // page's bottom; its margins are worked out against where its parent puts it.
             js = """
@@ -83,10 +94,20 @@ final class KeyboardSplit {
             const b=send.getBoundingClientRect(),off=(innerHeight-\(gap.foot))-(b.top+b.height/2);
             s.setProperty('--gj-kb-foot',(\(gap.foot)-off)+'px');})()
             """
-        } else {
-            js = "(()=>{const r=document.documentElement;delete r.dataset.kb;['--gj-kb-height','--gj-kb-foot','--gj-kb-ml','--gj-kb-mr','--gj-kb-mb'].forEach(n=>r.style.removeProperty(n))})()"
+        case .inset(let left, let right):
+            js = """
+            (()=>{const s=document.documentElement.style,box=document.querySelector('.herdr-native-prompt-box');if(!box)return;
+            const b=box.getBoundingClientRect(),cs=getComputedStyle(box),room=8;
+            s.setProperty('--gj-kb-ml',(parseFloat(cs.marginLeft)+Math.max(0,\(left)+room-b.left))+'px');
+            s.setProperty('--gj-kb-mr',(parseFloat(cs.marginRight)+Math.max(0,b.right-(innerWidth-\(right)-room)))+'px');
+            document.documentElement.dataset.kb='inset';})()
+            """
+        case .usual:
+            js = ""
         }
-        Task { _ = try? await page.eval(js) }
+        // From the page as it is without a split keyboard, so one fit never measures the last one's.
+        let clear = "(()=>{const r=document.documentElement;delete r.dataset.kb;['--gj-kb-height','--gj-kb-foot','--gj-kb-ml','--gj-kb-mr','--gj-kb-mb'].forEach(n=>r.style.removeProperty(n))})();"
+        Task { _ = try? await page.eval(clear + js) }
     }
 
     /** A page loaded again starts without the gap. */

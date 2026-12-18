@@ -5139,6 +5139,14 @@ html[data-loading] .herdr-native-prompt-hint {
 	width: 100%;
 }
 
+/* Held sideways: the usual box, its ends clear of the halves. */
+:root[data-kb='inset'] .herdr-native-prompt-box {
+	margin-left: var(--gj-kb-ml);
+	margin-right: var(--gj-kb-mr);
+	max-width: none;
+	width: auto;
+}
+
 /* One line of controls: nothing wraps, the session bar keeps to what it needs. */
 :root[data-kb='split'] .herdr-native-prompt-box :is(.herdr-native-prompt-bar-slot, .herdr-native-prompt-controls, .herdr-native-session-bar, .herdr-native-session-pickers) {
 	flex-wrap: nowrap;
