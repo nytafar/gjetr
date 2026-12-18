@@ -5075,3 +5075,28 @@ html[data-loading] .herdr-native-prompt-hint {
 		max-height: calc(100vh - var(--gj-space-3));
 	}
 }
+
+/*
+ * The iPad's split keyboard (the app sets data-kb='split' and the gap between the halves, ios KeyboardSplit):
+ * the prompt box fits into the gap, as tall as the keyboard, so it stays at the bottom with the halves at its
+ * sides. The text takes what the controls leave; the controls keep to the box's foot.
+ */
+:root[data-kb='split'] .herdr-native-prompt-box {
+	box-sizing: border-box;
+	margin-inline-start: max(0px, var(--gj-kb-left));
+	margin-inline-end: max(0px, var(--gj-kb-right));
+	max-width: none;
+	width: auto;
+}
+
+:root[data-kb='split'] .herdr-native-prompt-card {
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	min-height: calc(var(--gj-kb-height) - 16px);
+}
+
+:root[data-kb='split'] .herdr-native-prompt-box .herdr-native-prompt-toolbar {
+	align-content: space-between;
+	flex: 1 1 auto;
+}

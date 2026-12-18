@@ -272,9 +272,32 @@ const ristretto: ThemeSource = {
 	},
 };
 
+// The look of iPadOS and iOS (Lasse, 2026-12-18: "a light/dark theme that vibes even better with ipados/ios"): the
+// system's greys, grounds and separators, and its blue for what acts. Original values after Apple's published
+// system colours; the light mode's state hues are the darker, accessible ones, readable as text on white.
+const cupertino: ThemeSource = {
+	id: 'cupertino',
+	name: 'Cupertino',
+	credit: 'After the system colours of iPadOS and iOS, unaffiliated',
+	dark: {
+		seeds: { ground: '#1c1c1e', ink: '#ffffff', accent: '#0071eb', onAccent: '#ffffff', tint: '#98989f', red: '#ff453a', amber: '#ff9f0a', green: '#30d158', blue: '#0a84ff', magenta: '#bf5af2', cyan: '#64d2ff' },
+		roles: {
+			canvas: '#000000', 'surface-raised': '#2c2c2e', 'surface-high': '#3a3a3c', 'surface-top': '#48484a', border: '#38383a', 'border-strong': '#545458',
+			'text-muted': '#98989f', 'text-faint': '#747578', link: '#2895ff', focus: '#0a84ff', 'term-bg': '#1c1c1e', 'term-fg': '#ebebf5',
+		},
+	},
+	light: {
+		seeds: { ground: '#ffffff', ink: '#000000', accent: '#0071eb', onAccent: '#ffffff', tint: '#8e8e93', red: '#d70015', amber: '#b25000', green: '#248a3d', blue: '#0040dd', magenta: '#8944ab', cyan: '#0071a4' },
+		roles: {
+			canvas: '#f2f2f7', 'surface-raised': '#ffffff', 'surface-high': '#f2f2f7', 'surface-top': '#e5e5ea', border: '#e5e5ea', 'border-strong': '#c6c6c8',
+			'text-muted': '#6c6c70', 'text-faint': '#959498', link: '#0070f5', focus: '#007aff', 'term-bg': '#ffffff', 'term-fg': '#1c1c1e',
+		},
+	},
+};
+
 /** The themes in the repo, the default first. */
 export const THEMES: readonly ThemeSource[] = [
-	standard, melange, miasma, claude,
+	standard, melange, miasma, claude, cupertino,
 	gruvboxMaterial,
 	everforest,
 	srcery,

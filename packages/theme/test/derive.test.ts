@@ -18,6 +18,7 @@ describe('the themes in the repo', () => {
 			'melange dark', 'melange dark oled', 'melange light',
 			'miasma dark', 'miasma dark oled',
 			'claude dark', 'claude dark oled', 'claude light',
+			'cupertino dark', 'cupertino dark oled', 'cupertino light',
 			'gruvbox-material dark', 'gruvbox-material dark oled', 'gruvbox-material light',
 			'everforest dark', 'everforest dark oled', 'everforest light',
 			'srcery dark', 'srcery dark oled',

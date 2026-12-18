@@ -7,6 +7,8 @@ import GjetrCore
 import UIKit
 
 final class SessionPage {
+    /** The page is (again) ready: what the shell sets on it from outside goes again (KeyboardSplit). */
+    var onReady: (() -> Void)?
     let addr: String
     let host: PageHost
     private weak var client: HostClient?
@@ -80,6 +82,7 @@ final class SessionPage {
         switch t {
         case "ready", "resync":
             ready = true
+            onReady?()
             if let term = lastTerm { host.post(term) }
             follow()
         case "req":

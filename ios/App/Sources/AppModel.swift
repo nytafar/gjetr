@@ -72,7 +72,11 @@ final class AppModel: ObservableObject {
     let prefs = ShellPrefs(tables: AppModel.tables)
 
     @Published var endpoint: String?
-    @Published var center: Center?
+    @Published var center: Center? {
+        didSet { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.split.update() } }
+    }
+    /** The split keyboard's gap, told to the session page in the middle. */
+    let split = KeyboardSplit()
     /** Per terminal, the terminal rather than the session view. */
     @Published var showTerminal: [String: Bool] = [:]
     @Published var frame = FramePrefs()
@@ -130,6 +134,10 @@ final class AppModel: ObservableObject {
         #if DEBUG
         KeyboardLog.start()
         #endif
+        split.page = { [weak self] in
+            guard let self, case .terminal(let addr)? = self.center, !self.terminalShown(addr) else { return nil }
+            return self.pages[addr]?.host
+        }
         // Unattended runs: an endpoint in the launch arguments (`-GjetrEndpoint ws://…#token`) pairs.
         if let e = UserDefaults.standard.string(forKey: "GjetrEndpoint"), Endpoint.parseOrNil(e) != nil, e != Pairing.load() {
             Pairing.save(e)
@@ -314,6 +322,10 @@ final class AppModel: ObservableObject {
         }
         let p = SessionPage(addr: addr, client: client, theme: resolved, scale: prefs.int("scale"), background: background)
         p.onTerminal = { [weak self] in self?.showTerminal[addr] = true }
+        p.onReady = { [weak self] in
+            self?.split.forget()
+            self?.split.update()
+        }
         pages[addr] = p
         pageOrder.append(addr)
         // At most four sessions open at once (each page is its own web content process).
@@ -377,6 +389,7 @@ final class AppModel: ObservableObject {
             landscape = wide
             frame = Self.loadWidths(frame, landscape: wide)
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.split.update() }
         if abs(w - lastWidth) < 1 { return }
         lastWidth = w
         pushPanels()
@@ -405,6 +418,7 @@ final class AppModel: ObservableObject {
         frame = frame.withWidth(d.side, d.width.width)
         saveFrame()
         pushPanels()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.split.update() }
     }
 
     func panelMessage(_ page: String) -> String? {
