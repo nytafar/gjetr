@@ -17,6 +17,7 @@ import { derive } from '../../../../packages/theme/src/derive.ts';
 import { cssVars } from '../../../../packages/theme/src/emit.ts';
 import { AXIS_DEFAULTS } from '../../../../packages/theme/src/scales.ts';
 import { FONT_CHOICES, FONT_DEFAULTS, fontFamily } from '../../../../packages/theme/src/fonts.ts';
+import { keepFocus, pageKeys } from './keys.js';
 import { confirmSheet } from './sheets.js';
 import { startLive } from '../shell/live.ts';
 import { hasUsage, usageButton, usageScene } from './usageKit.js';
@@ -694,7 +695,9 @@ export function settingsPage(stage) {
 		const kept = f && { key: f.dataset.keep, value: f.value, from: f.selectionStart, to: f.selectionEnd };
 		if (current === 'connection' || layout === 'column') checkHooks(draw);
 		const strips = [...stage.querySelectorAll('.gj-ap-strip')].map((x) => x.scrollLeft);
-		stage.innerHTML = tiersPage(view, current, layout);
+		keepFocus(stage, () => {
+			stage.innerHTML = tiersPage(view, current, layout);
+		});
 		stage.querySelectorAll('.gj-ap-strip').forEach((x, i) => {
 			if (strips[i] !== undefined) x.scrollLeft = strips[i];
 			else x.scrollLeft = Math.max(0, (x.querySelector('[aria-pressed="true"]')?.offsetLeft ?? 0) - x.offsetLeft - 16);
@@ -853,7 +856,8 @@ export function settingsPage(stage) {
 	new ResizeObserver(() => tellDepth()).observe(stage);
 
 	if (isLive) {
-		live = startLive(() => {
+		live = startLive((kind) => {
+			if (kind === 'focus' || kind === 'step') return;
 			if (!live.data || !live.prefs) return;
 			document.getElementById('gal')?.remove();
 			draw();
@@ -864,6 +868,7 @@ export function settingsPage(stage) {
 			if (!back()) live.post({ v: 1, t: 'go', to: 'back' });
 		};
 		useLive(live);
+		pageKeys(stage, { back: () => live.onBack?.() });
 		return;
 	}
 	redraw = galleryBar(

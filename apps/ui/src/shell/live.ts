@@ -180,10 +180,10 @@ export function applyHostSheet(doc: Document, css: string | null | undefined): v
 
 /**
  * Connects to the app's bridge (`window.gjetrBridge`) and calls [onChange] with the kind of each message that
- * changes what the page draws (`back` goes to [Live.onBack] instead). Null, with the reason on <html
+ * changes what the page draws (`back` goes to [Live.onBack] instead), and with each `focus` and `step`. Null, with the reason on <html
  * data-error>, when the page is not in the app.
  */
-export function startLive(onChange: (kind: Exclude<ShellAppMessage['t'], 'back' | 'sub' | 'reply'>) => void): Live | null {
+export function startLive(onChange: (kind: Exclude<ShellAppMessage['t'], 'back' | 'sub' | 'reply'>, message?: ShellAppMessage) => void): Live | null {
 	const port = (window as unknown as { gjetrBridge?: ShellPort }).gjetrBridge;
 	if (!port) {
 		document.documentElement.dataset.error = 'no bridge: this page runs inside the phone app';
@@ -202,6 +202,7 @@ export function startLive(onChange: (kind: Exclude<ShellAppMessage['t'], 'back' 
 	const ws = new WorkspaceCopy();
 	const client = new ShellClient(port, (m) => {
 		if (m.t === 'back') return live.onBack?.();
+		if (m.t === 'focus' || m.t === 'step') return onChange(m.t, m);
 		if (m.t === 'sub') {
 			if (ws.apply(m.m, m.m.body) === 'resync') client.post({ v: 1, t: 'resync' });
 			if (!base) return;

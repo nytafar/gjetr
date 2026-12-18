@@ -3,6 +3,7 @@
 //
 // A sheet sits over the page, outside the panel's own markup (which is drawn again on every world), and says
 // `depth` 1 while it is open, so the app's Back closes it before it closes the panel.
+import { focusIn } from './keys.js';
 import { esc } from './lib.js';
 import { START_KINDS, folderLabel, menuFor, menuRequest, startFolders, startMachine, startMachines, startRequest } from '../shell/actions.ts';
 
@@ -19,6 +20,8 @@ function sheet(live, label, html, full = false) {
 	scrim.innerHTML = `<div class="gj-sheet" role="dialog" aria-modal="true" aria-label="${esc(label)}">${html}</div>`;
 	const el = scrim.firstElementChild;
 	const before = live.onBack;
+	// Opened from the keyboard, the focus goes in, and back to where it was when the sheet closes.
+	const from = document.activeElement?.matches?.('button:focus-visible, a:focus-visible') ? document.activeElement : null;
 	const s = {
 		el,
 		close() {
@@ -27,6 +30,7 @@ function sheet(live, label, html, full = false) {
 			scrim.remove();
 			live.onBack = before;
 			live.post({ v: 1, t: 'depth', depth: 0 });
+			if (from?.isConnected) from.focus({ focusVisible: true });
 		},
 	};
 	// A tap outside closes it; not the click that ends the long press that opened it.
@@ -38,6 +42,7 @@ function sheet(live, label, html, full = false) {
 	open = s;
 	live.onBack = () => s.close();
 	live.post({ v: 1, t: 'depth', depth: 1 });
+	if (from) focusIn(el);
 	return s;
 }
 

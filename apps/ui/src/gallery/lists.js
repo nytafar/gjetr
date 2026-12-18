@@ -12,8 +12,9 @@
 import { AGENTS, COS, MACHINES, SHELLS, SPACES } from './fixture.js';
 import { icon } from './icons.js';
 import { applyTheme, counts, esc, galleryBar, pick, row, setPick, useLive, voiceStrip } from './lib.js';
-import { NO_SPACE, PRESETS, groupsOf, machineNote, orderRows, presetFor } from '../shell/model.ts';
+import { NO_SPACE, PRESETS, findAgents, groupsOf, machineNote, orderRows, presetFor, stateKey, stepFrom } from '../shell/model.ts';
 import { startLive } from '../shell/live.ts';
+import { focusList, keepFocus, pageKeys } from './keys.js';
 import { newAgentSheet, rowMenu } from './sheets.js';
 import { badgeFor, usageButton, usageScene } from './usageKit.js';
 import { dockAfter, usageDockFrom } from './usageLayouts.js';
@@ -195,12 +196,15 @@ function foldState(name, initial) {
  * either changes. Taps on rows and buttons go to the app; a long press on a row opens its menu, and New agent
  * its sheet, both the page's own (sheets.js), asking the host through the app.
  * Returns the data source, or null in the gallery.
+ * [keys]: what the panel does with the app's `focus` and `step`, and the search Escape closes.
  */
-function connect(stage, draw, onPanel = draw) {
+function connect(stage, draw, onPanel = draw, keys = {}) {
 	if (!isLive) return null;
 	// In the app a long press is a row's menu: no text selection or callout under the finger.
 	document.documentElement.classList.add('gj-press');
-	const live = startLive((kind) => {
+	const live = startLive((kind, m) => {
+		if (kind === 'focus') return m.what === 'find' && keys.find ? keys.find.open() : void focusList(stage);
+		if (kind === 'step') return keys.step?.(m);
 		if (live.data && live.prefs) {
 			// The call's time moves every second: a page that can redraw only the call's row does.
 			if (kind === 'panel' && document.documentElement.dataset.ready === '1') return onPanel();
@@ -213,6 +217,12 @@ function connect(stage, draw, onPanel = draw) {
 	});
 	if (!live) return null;
 	useLive(live);
+	const menuOf = (key) => {
+		const d = live.data;
+		const entry = d && [...d.agents, ...d.shells, ...d.cos].find((x) => x.key === key);
+		if (entry) rowMenu(live, entry);
+	};
+	pageKeys(stage, { list: true, find: keys.find, menu: menuOf, back: () => (live.onBack ? live.onBack() : live.post({ v: 1, t: 'go', to: 'back' })) });
 	// A long press is the row's menu; the click that ends it is not also an open.
 	let timer = 0;
 	let pressed = null;
@@ -227,9 +237,7 @@ function connect(stage, draw, onPanel = draw) {
 			longPressed = true;
 			const key = pressed.key;
 			pressed = null;
-			const d = live.data;
-			const entry = d && [...d.agents, ...d.shells, ...d.cos].find((x) => x.key === key);
-			if (entry) rowMenu(live, entry);
+			menuOf(key);
 		}, 500);
 	});
 	const cancel = () => {
@@ -241,7 +249,14 @@ function connect(stage, draw, onPanel = draw) {
 	});
 	stage.addEventListener('pointerup', cancel);
 	stage.addEventListener('pointercancel', cancel);
-	stage.addEventListener('contextmenu', (e) => e.preventDefault());
+	stage.addEventListener('contextmenu', (e) => {
+		e.preventDefault();
+		// A mouse's right button; a finger's long press comes here too, and has its own timer above.
+		const t = e.pointerType === 'mouse' && e.target.closest('.gj-row[data-key]');
+		if (!t) return;
+		cancel();
+		menuOf(t.dataset.key);
+	});
 	stage.addEventListener(
 		'click',
 		(e) => {
@@ -296,9 +311,21 @@ export function agentsPage(stage) {
 	const collapsed = foldState('agents', ['idle', 'off']);
 	let live = null;
 	let drawnPin = null;
+	/** The rows as they stand, for the app's `step`: the list's order, and who in it waits for the reader. */
+	let order = { shown: [], waiting: [] };
+	/** The search (the app's `focus` `find`): null when closed, else what is typed. */
+	let finding = null;
 	const data = () => (live ? live.data : fixtureData());
 
-	const draw = () => {
+	const drawFound = (d) => {
+		const badge = badgeFor(d.usage);
+		const found = findAgents(d, finding);
+		stage.querySelector('.gj-panel-list').innerHTML = found.map((x) => row(x, { machine: d.machines.length > 1, badge: badge(x), selected: x.key === d.current })).join('') || '<div class="gj-empty">No agent by that name.</div>';
+	};
+
+	const draw = () => keepFocus(stage, () => {
+		// While searching only the rows are drawn again: the field keeps its text, its caret and an IME's marks.
+		if (finding !== null && stage.querySelector('[data-find]')) return drawFound(data());
 		const d = data();
 		const w = world(d);
 		const all = d.agents;
@@ -312,10 +339,14 @@ export function agentsPage(stage) {
 		const keys = Object.keys(PRESETS).filter((k) => k !== 'machine' || w.multi);
 		const controls = `<div class="gj-seg gj-arrange" role="group" aria-label="Arrange by">${keys.map((k) => `<button data-preset="${k}" aria-pressed="${String(preset === k)}">${PRESETS[k].label}</button>`).join('')}</div>`;
 
+		order = { shown: [], waiting: [] };
 		const groups = groupsOf(list, group, d)
 			.map((g) => {
 				const isCollapsed = collapsed.has(g.key);
-				const rows = isCollapsed ? '' : orderRows(g.items, sort, all).map((p) => row(p.entry, { ...rowOpts, badge: badge(p.entry), child: p.child, parentName: p.parentName, selected: p.entry.key === d.current })).join('');
+				const placed = orderRows(g.items, sort, all);
+				order.waiting.push(...placed.filter((p) => stateKey(p.entry) === 'wait').map((p) => p.entry.key));
+				if (!isCollapsed) order.shown.push(...placed.map((p) => p.entry.key));
+				const rows = isCollapsed ? '' : placed.map((p) => row(p.entry, { ...rowOpts, badge: badge(p.entry), child: p.child, parentName: p.parentName, selected: p.entry.key === d.current })).join('');
 				return (g.title === null ? '' : groupHead(g, isCollapsed, group !== 'state')) + rows;
 			})
 			.join('');
@@ -339,9 +370,7 @@ export function agentsPage(stage) {
 			(notifyOn() ? '' : `<span class="gj-quiet">${icon('bell-off', 'xs')}Notifications off</span>`) +
 			pinButton(panel.pin) +
 			'</header>' +
-			machineChips(w, all) +
-			controls +
-			filterMenus(w, all, { keys, preset }) +
+			(finding === null ? machineChips(w, all) + controls + filterMenus(w, all, { keys, preset }) : `<div class="gj-find"><input class="gj-set-input" data-find type="text" placeholder="Find an agent" aria-label="Find an agent" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(finding)}"></div>`) +
 			'<div class="gj-panel-list">' +
 			cos +
 			(groups || '<div class="gj-empty">No agents here.</div>') +
@@ -351,6 +380,38 @@ export function agentsPage(stage) {
 		stage.querySelector('.gj-panel-list').scrollTop = scroll;
 		const chipsNow = stage.querySelector('.gj-chips');
 		if (chipsNow) chipsNow.scrollLeft = chipScroll;
+		if (finding !== null) drawFound(d);
+	});
+
+	const find = {
+		open() {
+			finding ??= '';
+			if (!stage.querySelector('[data-find]')) draw();
+			const el = stage.querySelector('[data-find]');
+			el.focus();
+			el.select();
+		},
+		/** True when it was open. */
+		close() {
+			if (finding === null) return false;
+			finding = null;
+			draw();
+			return true;
+		},
+	};
+	stage.addEventListener('input', (e) => {
+		if (!e.target.matches('[data-find]')) return;
+		finding = e.target.value;
+		drawFound(data());
+	});
+	stage.addEventListener('keydown', (e) => {
+		if (e.key !== 'Enter' || e.isComposing || !e.target.matches('[data-find]')) return;
+		e.preventDefault();
+		stage.querySelector('.gj-panel-list .gj-row')?.click();
+	});
+	const step = (m) => {
+		const key = stepFrom(m.waiting ? order.waiting : order.shown, live.data?.current ?? null, m.by, m.waiting);
+		if (key) live.post({ v: 1, t: 'open', key });
 	};
 
 	stage.addEventListener('click', (e) => {
@@ -377,7 +438,9 @@ export function agentsPage(stage) {
 		for (const c of d.cos) stage.querySelector(`.gj-cos[data-line="${CSS.escape(c.lineId ?? '')}"]`)?.replaceWith(fragment(spot(c, d.current, panel.voice)));
 	};
 
-	live = connect(stage, draw, drawPanel);
+	live = connect(stage, draw, drawPanel, { find, step });
+	// Opening a row ends the search.
+	stage.addEventListener('click', (e) => finding !== null && e.target.closest('.gj-row[data-key]') && find.close(), true);
 	if (live) return;
 	galleryBar(
 		'Agents (right panel)',
@@ -398,7 +461,7 @@ export function workspacePage(stage) {
 	let redraw = null;
 	const data = () => (live ? live.data : fixtureData());
 
-	const draw = () => {
+	const draw = () => keepFocus(stage, () => {
 		const d = data();
 		const terminals = [...d.agents, ...d.shells];
 		const badge = badgeFor(d.usage);
@@ -473,7 +536,7 @@ export function workspacePage(stage) {
 		stage.querySelector('.gj-panel-list').scrollTop = scroll;
 		const chipsNow = stage.querySelector('.gj-chips');
 		if (chipsNow) chipsNow.scrollLeft = chipScroll;
-	};
+	});
 
 	stage.addEventListener('click', (e) => {
 		if (dockTap(e.target)) return draw();

@@ -5237,3 +5237,18 @@ html[data-loading] .herdr-native-prompt-hint {
 		display: none;
 	}
 }
+
+/* The panels from a keyboard (gallery/keys.js): the ring inside the row, which fills the list's width, and the
+   agents' search in place of the header's choices. */
+.gj-panel-list :is(.gj-row, .gj-group-head):focus-visible {
+	outline-offset: calc(-1 * var(--gj-focus-width));
+}
+
+.gj-find {
+	display: flex;
+	padding: 6px var(--gj-space-5) var(--gj-space-3);
+}
+
+.gj-find .gj-set-input {
+	min-height: 36px;
+}

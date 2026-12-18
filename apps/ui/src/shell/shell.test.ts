@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseShellMessage, ShellClient, ShellRequestError, type PanelMessage, type PrefsMessage, type ShellPageMessage, type ShellRequest, type WorldMessage } from './bridge.ts';
 import { applyHostSheet, applySet, prefValue, setMessage } from './live.ts';
-import { fromWorld, groupsOf, orderRows, PRESETS, presetFor, type ListEntry } from './model.ts';
+import { findAgents, fromWorld, groupsOf, orderRows, PRESETS, presetFor, stepFrom, type ListEntry } from './model.ts';
 import { USAGE_PREFS } from '../gallery/usagePrefs.js';
 import { WorkspaceCopy, worldWith, type Term } from './workspace.ts';
 import type { SubMessage } from './bridge.ts';
@@ -64,6 +64,9 @@ describe('shell bridge', () => {
 		expect(p).toMatchObject({ t: 'panel', pin: 'undock', voice: { lineId: 'cos', state: 'speaking', elsewhere: true } });
 		expect(parseShellMessage(fixture('app.panel.overlay'))).toEqual({ v: 1, t: 'panel', pin: 'dock', voice: null });
 		expect(parseShellMessage(fixture('app.back'))?.t).toBe('back');
+		expect(parseShellMessage(fixture('app.focus'))).toEqual({ v: 1, t: 'focus', what: 'find' });
+		expect(parseShellMessage(fixture('app.step'))).toEqual({ v: 1, t: 'step', by: -1, waiting: true });
+		expect(parseShellMessage({ v: 1, t: 'step', by: 2, waiting: true })).toBeNull();
 		expect(parseShellMessage({ v: 1, t: 'panel', pin: 'sideways', voice: null })).toBeNull();
 		expect(parseShellMessage({ v: 1, t: 'panel', pin: null, voice: { state: 'speaking' } })).toBeNull();
 	});
@@ -190,6 +193,21 @@ describe('shell bridge', () => {
 });
 
 describe('the lists from the app’s world', () => {
+	it('steps through the list from the row in the middle, and round among those that wait', () => {
+		const keys = ['a', 'b', 'c'];
+		expect([stepFrom(keys, 'a', 1), stepFrom(keys, 'c', 1), stepFrom(keys, 'a', -1)]).toEqual(['b', null, null]);
+		expect([stepFrom(keys, 'c', 1, true), stepFrom(keys, 'a', -1, true)]).toEqual(['a', 'c']);
+		expect([stepFrom(keys, null, 1), stepFrom(keys, 'x', -1), stepFrom([], 'x', 1), stepFrom(['x'], 'x', 1, true)]).toEqual(['a', 'c', null, null]);
+	});
+
+	it('finds agents by every word, on any machine', () => {
+		const d = fromWorld(world());
+		const one = d.agents.find((a) => a.machine === 'studio')!;
+		expect(findAgents(d, '')).toHaveLength(d.agents.length);
+		expect(findAgents(d, `STUDIO ${one.name.slice(0, 3)}`).map((a) => a.key)).toContain(one.key);
+		expect(findAgents(d, `${one.name} nowhere`)).toEqual([]);
+	});
+
 	it('counts ages from the app’s clock, and places every space under a machine', () => {
 		const d = fromWorld(world());
 		const t7 = d.agents.find((x) => x.key === 'term:t7')!;
