@@ -30,7 +30,8 @@ public final class HostClient: ObservableObject {
     @Published public private(set) var lines: [[String: Any]] = []
     @Published public private(set) var requireTap: Bool?
     @Published public private(set) var parkAfter: Int?
-    @Published public private(set) var usage: [String: Any]?
+    /** The host's usage message, and when it came (UsageView draws from both). */
+    @Published public private(set) var usage: (body: [String: Any], received: Date)?
     /** Why the last link ended, when it is something the reader must act on (pair again, update the host). */
     @Published public private(set) var problem: String?
     @Published public private(set) var welcomeCaps: Set<String> = []
@@ -195,7 +196,7 @@ public final class HostClient: ObservableObject {
                 if let park { self.parkAfter = park }
             }
         case "usage":
-            main { self.usage = b }
+            main { self.usage = (b, Date()) }
         case "term.attached", "term.closed":
             terms.onShell(m.t, b)
         case "error":

@@ -114,8 +114,15 @@ class PageHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDele
     /** What the page posts on the bridge. */
     var onMessage: ((String) -> Void)?
 
+    #if targetEnvironment(macCatalyst)
+    private static let platform = "mac"
+    #else
+    private static let platform = "ios"
+    #endif
     static let bridgeScript = """
     (() => {
+      // For what a pointer wants smaller than a finger (ui.css, data-platform='mac').
+      document.documentElement.dataset.platform = '\(platform)';
       const h = window.webkit && window.webkit.messageHandlers;
       if (!h || !h.gjetrBridge) return;
       window.gjetrBridge = { postMessage(s) { h.gjetrBridge.postMessage(String(s)); }, onmessage: null };
@@ -174,6 +181,11 @@ class PageHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDele
         #endif
         webView.accessibilityIdentifier = "page.\(name)"
         if pinsDocument { webView.scrollView.delegate = self }
+        // These scroll inside, not as documents: on a Mac with a mouse an empty bar would stand beside them.
+        if pinsDocument || Side(rawValue: name) != nil {
+            webView.scrollView.showsVerticalScrollIndicator = false
+            webView.scrollView.showsHorizontalScrollIndicator = false
+        }
         FormBar.hide(in: webView)
         webView.load(URLRequest(url: url))
     }

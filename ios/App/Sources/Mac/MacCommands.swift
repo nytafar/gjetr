@@ -85,7 +85,7 @@ extension AppModel {
         case .agentInterrupt: interrupt()
         case .agentApprove: decide("approve")
         case .agentDeny: decide("deny")
-        case .settings: settingsOpen = true
+        case .settings: openSettings()
         case .zoomIn: zoom(Self.scales.first { $0 > prefs.int("scale") })
         case .zoomOut: zoom(Self.scales.last { $0 < prefs.int("scale") })
         case .zoomReset: zoom(100)

@@ -110,6 +110,24 @@ final class AppModel: ObservableObject {
             #endif
         }
     }
+    /** The sheet shows the usage page (design 10) in place of the settings: from the gauge, or from the settings. */
+    @Published private(set) var usageShown = false
+    private var usageFromSettings = false
+
+    func openSettings() {
+        usageShown = false
+        settingsOpen = true
+    }
+
+    private func openUsage() {
+        usageFromSettings = settingsOpen
+        usageShown = true
+        settingsOpen = true
+    }
+
+    /** The page in the sheet. */
+    var sheetPage: ShellPage { usageShown ? usagePage : settingsPage }
+
     @Published var pairingOpen = false
     /** An endpoint from a `gjetr://pair` link, shown in the pairing view to confirm (a link never pairs alone). */
     @Published var pairDraft: String?
@@ -123,6 +141,16 @@ final class AppModel: ObservableObject {
     private(set) var workspacePage: ShellPage!
     private(set) var agentsPage: ShellPage!
     private(set) var settingsPage: ShellPage!
+    private var usageMade: ShellPage?
+    /** Made the first time it is opened: each page is a process of its own. */
+    private var usagePage: ShellPage {
+        if let usageMade { return usageMade }
+        let p = ShellPage(page: "usage", client: client, background: background)
+        wire(p)
+        usageMade = p
+        return p
+    }
+    private var shellPages: [ShellPage] { [workspacePage, agentsPage, settingsPage] + (usageMade.map { [$0] } ?? []) }
     private var bag = Set<AnyCancellable>()
     private var unwatch: (() -> Void)?
     private var ageTimer: Timer?
@@ -141,18 +169,7 @@ final class AppModel: ObservableObject {
         workspacePage = ShellPage(page: "workspace", client: client, background: bg)
         agentsPage = ShellPage(page: "agents", client: client, background: bg)
         settingsPage = ShellPage(page: "settings", client: client, background: bg)
-        for p in [workspacePage!, agentsPage!, settingsPage!] {
-            p.current = { [weak self, weak p] in
-                guard let self, let p else { return [:] }
-                var m = ["world": self.world(), "prefs": self.prefsMessage()]
-                if let panel = self.panelMessage(p.page) { m["panel"] = panel }
-                return m
-            }
-            p.onMessage = { [weak self, weak p] m in
-                guard let self, let p else { return }
-                self.shell(m, from: p.page)
-            }
-        }
+        shellPages.forEach(wire)
 
         #if DEBUG
         #if !targetEnvironment(macCatalyst)
@@ -206,7 +223,7 @@ final class AppModel: ObservableObject {
         client.onNewHost = { [weak self] in
             guard let self else { return }
             self.alerts.restart()
-            for p in [self.workspacePage!, self.agentsPage!, self.settingsPage!] { p.reload() }
+            self.shellPages.forEach { $0.reload() }
         }
         #if targetEnvironment(macCatalyst)
         alerts.onDecidable = { [weak self] in self?.decidableChanged() }
@@ -462,7 +479,7 @@ final class AppModel: ObservableObject {
     // ---------- the shell pages ----------
 
     func world() -> String {
-        ShellCodec.world(link: client.link, host: client.hostName, current: center?.key, lines: client.lines, now: Int64(Date().timeIntervalSince1970 * 1000))
+        ShellCodec.world(link: client.link, host: client.hostName, current: center?.key, lines: client.lines, now: Int64(Date().timeIntervalSince1970 * 1000), usage: client.usage.map { UsageView.of($0.body, host: client.hostName, received: $0.received) })
     }
 
     func prefsMessage() -> String {
@@ -521,10 +538,23 @@ final class AppModel: ObservableObject {
         return ShellCodec.panel(pin: layout(width: lastWidth).pinOffer(side))
     }
 
+    private func wire(_ p: ShellPage) {
+        p.current = { [weak self, weak p] in
+            guard let self, let p else { return [:] }
+            var m = ["world": self.world(), "prefs": self.prefsMessage()]
+            if let panel = self.panelMessage(p.page) { m["panel"] = panel }
+            return m
+        }
+        p.onMessage = { [weak self, weak p] m in
+            guard let self, let p else { return }
+            self.shell(m, from: p.page)
+        }
+    }
+
     func pushWorld() {
         let w = world()
         let p = prefsMessage()
-        for page in [workspacePage!, agentsPage!, settingsPage!] {
+        for page in shellPages {
             page.send("world", w)
             page.send("prefs", p)
         }
@@ -548,7 +578,10 @@ final class AppModel: ObservableObject {
             set(name, value)
         case .go(let to):
             switch to {
-            case "settings": settingsOpen = true
+            case "settings": openSettings()
+            case "usage": openUsage()
+            case "back" where page == "usage":
+                if usageFromSettings { usageShown = false } else { settingsOpen = false }
             case "back" where page != "settings":
                 // Escape in a panel: out of it, to the middle.
                 #if targetEnvironment(macCatalyst)

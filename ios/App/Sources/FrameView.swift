@@ -139,13 +139,20 @@ struct SettingsSheet: View {
     var body: some View {
         #if targetEnvironment(macCatalyst)
         // The page has its own title and arrow back, and Escape closes: no bar above it.
-        PageView(host: model.settingsPage.host)
+        PageView(host: model.sheetPage.host)
+            .id(model.sheetPage.page)
             .frame(minWidth: 420, idealWidth: 640, minHeight: 360, idealHeight: 720)
             .modifier(FittedSheet())
-            .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { _ = model.settingsPage.host.takeFocus() } }
+            .onAppear { focus() }
+            .onChange(of: model.usageShown) { _, _ in focus() }
         #else
-        bar
+        // The usage page has its own title and arrow back.
+        if model.usageShown { PageView(host: model.sheetPage.host).id("usage").ignoresSafeArea(edges: .bottom) } else { bar }
         #endif
+    }
+
+    private func focus() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { _ = model.sheetPage.host.takeFocus() }
     }
 
     private var bar: some View {
@@ -275,7 +282,7 @@ struct TopBar: View {
             }
             // The workspace panel's foot has Settings; the bar has it only while that panel is not docked.
             if !layout.workspace.isDocked {
-                barButton("gearshape", "settings.open") { model.settingsOpen = true }
+                barButton("gearshape", "settings.open") { model.openSettings() }
             }
             if !layout.agents.isDocked {
                 barButton("person.2", "panel.agents") { model.togglePanel(.agents, width: width) }

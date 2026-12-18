@@ -601,6 +601,12 @@ html:has(.gj-page) {
 	scrollbar-width: none;
 }
 
+/* On a Mac with a mouse the scroll bar always shows, whatever scrollbar-width says: the chips go on to a new line. */
+[data-platform='mac'] .gj-chips {
+	flex-wrap: wrap;
+	overflow: visible;
+}
+
 .gj-chip {
 	align-items: center;
 	border: 1px solid var(--gj-border);
@@ -620,6 +626,10 @@ html:has(.gj-page) {
 	content: '';
 	inset: -6px 0;
 	position: absolute;
+}
+
+[data-platform='mac'] .gj-chip::after {
+	inset: -3px 0;
 }
 
 .gj-chip[aria-pressed='true'] {
@@ -754,6 +764,15 @@ html:has(.gj-page) {
 
 .gj-panel-foot > .gj-cta > svg {
 	height: 100%;
+}
+
+/* On a Mac: a button the size of a button, its words' width, with the rest of the foot at the other end. */
+[data-platform='mac'] .gj-panel-foot > .gj-cta {
+	flex: 0 1 auto;
+	height: 32px;
+	margin-inline-end: auto;
+	min-width: 32px;
+	padding: 0 14px 0 10px;
 }
 
 .gj-panel-foot > .gj-cta > span {
@@ -5288,6 +5307,7 @@ html[data-loading] .herdr-native-prompt-hint {
 
 .gj-find .gj-set-input {
 	min-height: 36px;
+}
 
 /* The image viewer's controls (PhotoSwipe, white) on a dark ground of their own, so they show over a light image
    zoomed in under them. The discs sit on the icons' centres; on the viewer's black they do not show. */

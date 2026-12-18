@@ -10,6 +10,7 @@
 import { AGENTS, FOCUSED } from './fixture.js';
 import { icon } from './icons.js';
 import { applyTheme, esc, galleryBar, pick, row, topBar, useLive } from './lib.js';
+import { pageKeys } from './keys.js';
 import { notification, shade } from './notifications.js';
 import { cap, note } from './pages.js';
 import { startLive } from '../shell/live.ts';
@@ -226,6 +227,7 @@ function livePage(stage) {
 	});
 	if (!live) return;
 	useLive(live);
+	pageKeys(stage, { back: () => live.post({ v: 1, t: 'go', to: 'back' }) });
 	stage.addEventListener(
 		'click',
 		(e) => {

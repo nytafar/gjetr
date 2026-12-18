@@ -47,6 +47,7 @@ final class MacDriver {
             case "wait": try? await Task.sleep(for: .milliseconds(JSON.int(s["ms"]) ?? 500))
             case "until": await until(s)
             case "views": views()
+            case "chrome": chrome(s["name"] as? String ?? "chrome")
             case "notifications": await notifications(s)
             // ⌘. cannot be played: AppKit reads that event again, and one made here has not what it reads. Its action can.
             case "perform": if mayPost(), let a = KeyAction(rawValue: s["action"] as? String ?? "") { model.perform(a) }
@@ -99,7 +100,7 @@ final class MacDriver {
         switch page {
         case "workspace": model.workspacePage.host
         case "agents": model.agentsPage.host
-        case "settings": model.settingsPage.host
+        case "settings", "usage": model.sheetPage.host
         default: if case .terminal(let a)? = model.center { model.sessionPage(a).host } else { nil }
         }
     }
@@ -140,6 +141,27 @@ final class MacDriver {
     }
 
     /** The windows, AppKit's and UIKit's, and what is presented. */
+    /** The window with its title bar, drawn by the window itself, and its three buttons. */
+    private func chrome(_ name: String) {
+        guard let w = (app?.value(forKey: "windows") as? [NSObject])?.first(where: { "\(Swift.type(of: $0))" == "UINSWindow" }) else { return note("no window") }
+        note("chrome active=\(app?.value(forKey: "isActive") ?? "?") key=\(w.value(forKey: "isKeyWindow") ?? "?") main=\(w.value(forKey: "isMainWindow") ?? "?") canMain=\(w.value(forKey: "canBecomeMainWindow") ?? "?") look=\((w.value(forKey: "effectiveAppearance") as? NSObject)?.value(forKey: "name") ?? "?")")
+        typealias Button = @convention(c) (NSObject, Selector, Int) -> Unmanaged<NSObject>?
+        let sel = NSSelectorFromString("standardWindowButton:")
+        for i in 0..<3 {
+            guard let b = unsafeBitCast(w.method(for: sel), to: Button.self)(w, sel, i)?.takeUnretainedValue() else { note("button \(i): none"); continue }
+            note("button \(i): enabled=\(b.value(forKey: "isEnabled") ?? "?") hidden=\(b.value(forKey: "isHidden") ?? "?") alpha=\(b.value(forKey: "alphaValue") ?? "?") frame=\(b.value(forKey: "frame") ?? "?")")
+        }
+        guard let view = (w.value(forKey: "contentView") as? NSObject)?.value(forKey: "superview") as? NSObject, let bounds = view.value(forKey: "bounds") as? CGRect else { return }
+        typealias Rep = @convention(c) (NSObject, Selector, CGRect) -> Unmanaged<NSObject>?
+        typealias Cache = @convention(c) (NSObject, Selector, CGRect, NSObject) -> Void
+        typealias Data4 = @convention(c) (NSObject, Selector, UInt, NSDictionary) -> Unmanaged<NSData>?
+        let s1 = NSSelectorFromString("bitmapImageRepForCachingDisplayInRect:"), s2 = NSSelectorFromString("cacheDisplayInRect:toBitmapImageRep:"), s3 = NSSelectorFromString("representationUsingType:properties:")
+        guard let rep = unsafeBitCast(view.method(for: s1), to: Rep.self)(view, s1, bounds)?.takeUnretainedValue() else { return }
+        unsafeBitCast(view.method(for: s2), to: Cache.self)(view, s2, bounds, rep)
+        let png = unsafeBitCast(rep.method(for: s3), to: Data4.self)(rep, s3, 4, NSDictionary())?.takeUnretainedValue()
+        png?.write(to: out.appendingPathComponent("\(name).png"), atomically: true)
+    }
+
     private func views() {
         note("app active=\(app?.value(forKey: "isActive") ?? "?")")
         for w in app?.value(forKey: "windows") as? [NSObject] ?? [] {
