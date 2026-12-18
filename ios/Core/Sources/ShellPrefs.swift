@@ -149,7 +149,7 @@ public final class ShellPrefs {
     public func message(theme: ResolvedTheme, version: String, canNotify: Bool, requireTap: Bool?, parkAfter: Int?, hostVersion: String?, termKeys: Bool = true) -> String {
         var o: [String: Any] = ["v": bridgeVersion, "t": "prefs"]
         for (k, _) in Self.defaults { o[k] = value(k) }
-        // Left out, the settings page does not offer it: only the iPad has the choice.
+        // Left out, the settings page does not offer it: a Mac has no key bar.
         if !termKeys { o["termKeys"] = nil }
         // What applies, resolved (the pages set these on <html>, theme-attrs.js); `resolved` is the older natt/dag.
         o["theme"] = theme.theme

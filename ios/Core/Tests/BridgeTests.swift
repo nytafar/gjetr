@@ -35,7 +35,7 @@ final class BridgeTests: XCTestCase {
         XCTAssertNil(SessionCodec.phase(Subs3.Message(t: "rep", epoch: nil, rev: nil, code: nil, body: "")))
     }
 
-    func testOnlyTheIPadOffersTerminalKeys() {
+    func testTerminalKeysAreOfferedWhereThereIsAKeyBar() {
         let p = ShellPrefs(store: UserDefaults(suiteName: "termKeys-\(UUID().uuidString)")!)
         func keys(_ on: Bool) -> Any? {
             let theme = ResolvedTheme.resolve(p, systemDark: true, tablet: false, tables: .fallback)

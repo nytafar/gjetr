@@ -30,7 +30,7 @@ print "Building for this Mac, team $TEAM, bundle $BUNDLE_ID"
 xcodebuild -project Gjetr.xcodeproj -scheme Gjetr -configuration Debug \
   -destination 'platform=macOS,variant=Mac Catalyst,arch=arm64' -derivedDataPath build/mac \
   -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
-  GJETR_BUNDLE_ID="$BUNDLE_ID" DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development" \
+  CURRENT_PROJECT_VERSION="$(date +%Y%m%d.%H%M%S)" GJETR_BUNDLE_ID="$BUNDLE_ID" DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development" \
   build > build/mac-signed.log 2>&1 && RC=0 || RC=$?
 grep -E "error:|BUILD (SUCCEEDED|FAILED)" build/mac-signed.log | sort -u || true
 (( RC == 0 )) || { print -u2 "The build failed (above; all of it in ios/build/mac-signed.log)."; exit 1; }
@@ -49,5 +49,8 @@ for P in "$PWD/$APP" "$TO"; do pkill -TERM -f "^$P/Contents/MacOS/Gjetr" || true
 while pgrep -f "^($PWD/$APP|$TO)/Contents/MacOS/Gjetr" >/dev/null; do sleep 0.1; done
 rm -rf "$TO"
 ditto "$APP" "$TO"
+# With a version of its own for each build, so the Dock and Finder take a new icon instead of the one they keep.
+touch "$TO"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$TO"
 print "$TO"
 open "$TO"

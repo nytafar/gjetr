@@ -455,7 +455,7 @@ final class AppModel: ObservableObject {
     }
 
     func prefsMessage() -> String {
-        prefs.message(theme: resolved, version: version, canNotify: alerts.allowed, requireTap: client.requireTap, parkAfter: client.parkAfter, hostVersion: client.hostVersion, termKeys: TerminalHost.ownKeys)
+        prefs.message(theme: resolved, version: version, canNotify: alerts.allowed, requireTap: client.requireTap, parkAfter: client.parkAfter, hostVersion: client.hostVersion, termKeys: TerminalHost.hasKeyBar)
     }
 
     func layout(width: CGFloat) -> FrameLayout {

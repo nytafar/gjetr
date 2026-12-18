@@ -42,7 +42,7 @@ enum Ghostty {
     }
 }
 
-// The key bar and its split are the iPad's: a Mac has its keys.
+// The key bar (iPad and iPhone) and its split (iPad): a Mac has its keys.
 #if !targetEnvironment(macCatalyst)
 /** The terminal with its key bar where the app wants it: over the keyboard (the library's way), or handed to the
  *  app while the keyboard is split, to sit between its halves. */
@@ -183,8 +183,12 @@ final class SplitKeyBar: UIView {
 
 final class TerminalHost: UIView, TermSink, TerminalSurfaceResizeDelegate {
     let addr: String
-    /** The app's own say over the terminal keys (what they are called, and the split keyboard): the iPad only. */
-    static var ownKeys: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+    /** Whether there is a key bar to name the keys of: the iPad and the iPhone. A Mac has its own keyboard. */
+    #if targetEnvironment(macCatalyst)
+    static let hasKeyBar = false
+    #else
+    static let hasKeyBar = true
+    #endif
     private weak var client: HostClient?
     #if targetEnvironment(macCatalyst)
     private let view = MacTerminalView(frame: .zero)
@@ -406,7 +410,7 @@ struct TerminalPane: UIViewRepresentable {
         model.themeTerminal()
         let h = TerminalHost(addr: addr, client: model.client, background: background)
         #if !targetEnvironment(macCatalyst)
-        h.keys(mac: !TerminalHost.ownKeys || model.prefs.string("termKeys") == "mac")
+        h.keys(mac: model.prefs.string("termKeys") == "mac")
         #endif
         model.split.terminal = h
         DispatchQueue.main.async { h.focus() }
@@ -418,7 +422,7 @@ struct TerminalPane: UIViewRepresentable {
     func updateUIView(_ uiView: TerminalHost, context: Context) {
         uiView.backgroundColor = background
         #if !targetEnvironment(macCatalyst)
-        uiView.keys(mac: !TerminalHost.ownKeys || model.prefs.string("termKeys") == "mac")
+        uiView.keys(mac: model.prefs.string("termKeys") == "mac")
         #endif
     }
 
