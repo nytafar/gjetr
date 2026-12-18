@@ -53,7 +53,7 @@ jobs:
         run: |
           cat > "$RUNNER_TEMP/parity.json" <<EOF
           { "sandboxRoot": "$RUNNER_TEMP/parity-sandbox", "modes": [
-            { "name": "node-src", "port": 7582, "cmd": ["$(command -v node)", "$PWD/apps/host/bin/gjetr-live.mjs"], "version": "0.1.0" },
+            { "name": "node-src", "port": 7582, "cmd": ["$(command -v node)", "$PWD/apps/host/bin/gjetr-live.mjs"], "version": "$(node apps/host/bin/gjetr-live.mjs --version)" },
             { "name": "bun-exe", "port": 7583, "cmd": ["$PWD/build/release/gjetr-host-${{ steps.v.outputs.version }}-linux-x64"], "version": "${{ steps.v.outputs.version }}" } ] }
           EOF
           node bench/host-runtime/parity.ts --config "$RUNNER_TEMP/parity.json" --out "$RUNNER_TEMP/parity"
