@@ -15,7 +15,9 @@ import { authorizeLocal, createLocalToken } from './localToken.ts';
 import { hostName, runtimeDir, stateDir, tailscaleIp } from './platform.ts';
 import { serveLink3 } from './v3/link3.ts';
 
-export const VERSION = '0.1.0';
+/** Set when the release executable is built (scripts/build-bun-exe.sh --version); unset from source. */
+declare const GJETR_HOST_VERSION: string | undefined;
+export const VERSION: string = typeof GJETR_HOST_VERSION === 'string' ? GJETR_HOST_VERSION : '0.1.0';
 
 export interface ServeOptions {
 	fake?: boolean;
