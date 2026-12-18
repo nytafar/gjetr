@@ -96,6 +96,14 @@ export class TranscriptConversation {
 		}, () => {});
 	}
 
+	/**
+	 * An image's bytes from the transcript (ADR-0018): the record that carries it and its place among
+	 * that record's images, as the turns' image entries say. Null when it is not there.
+	 */
+	readImage(record: string, index: number): Promise<{ mediaType: string; data: string } | null> {
+		return this.#conv.readImage({ kind: 'image', id: `${record}#${index}`, record, index, mediaType: '' });
+	}
+
 	/** The plugin's turns, as it folded them: what protocol 3 carries (design 11). */
 	get pluginTurns(): readonly PluginTurn[] {
 		return this.#conv.state.turns;

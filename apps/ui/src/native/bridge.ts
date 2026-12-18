@@ -30,6 +30,8 @@ export type AppMessage =
 	/** The terminal as the workspace has it: attention null while it is not in the workspace. link: the host link is up. */
 	| { v: 1; t: 'term'; attention: Attention | null; link: boolean; name?: string }
 	| { v: 1; t: 'markdown.closed' }
+	/** The system's Back while the page said an overlay is open (the image viewer): close it. */
+	| { v: 1; t: 'back' }
 	/** Another agent's turn just ended: read aloud when every agent is (design 12). */
 	| { v: 1; t: 'finished'; addr: string; name: string }
 	/** Protocol 3: the session subscription's messages, as the host sent them (hostSession3.ts reads them). */
@@ -60,6 +62,8 @@ export type PageMessage =
 	/** "Open in terminal": the app switches this agent to its terminal. */
 	| { v: 1; t: 'terminal' }
 	| { v: 1; t: 'markdown'; sessionKey: string; reference: string }
+	/** An overlay over the session opened or closed (the image viewer): the app's Back closes it while open. */
+	| { v: 1; t: 'overlay'; open: boolean }
 	/** Protocol 3: a page's request (design 11, section 5: v1's request without `v` and `reqId`), sent as it is. */
 	| { v: 1; t: 'req'; id: string; body: { t: string } & Record<string, unknown> }
 	/** A speech service's HTTP request, made by the app from the phone (design 12: no CORS in the way). */
@@ -93,7 +97,7 @@ export class BridgeError extends Error {
 }
 
 const TIMEOUT_MS = 20_000;
-const KNOWN_APP = new Set(['state', 'term', 'reply', 'markdown.closed', 'sub', 'finished']);
+const KNOWN_APP = new Set(['state', 'term', 'reply', 'markdown.closed', 'back', 'sub', 'finished']);
 
 /** Reads one message from the app; null for anything that is not a v1 message this page knows. */
 export function parseAppMessage(data: unknown): AppMessage | null {

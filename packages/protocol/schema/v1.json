@@ -1136,6 +1136,48 @@
             },
             "t": {
               "type": "string",
+              "const": "session.readImage"
+            },
+            "reqId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "sessionKey": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 400
+            },
+            "record": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "reqId",
+            "sessionKey",
+            "record",
+            "index"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
               "const": "term.decide"
             },
             "reqId": {
@@ -8992,6 +9034,41 @@
             "reqId",
             "name",
             "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
+              "const": "session.image"
+            },
+            "reqId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "mediaType": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "data": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "reqId",
+            "mediaType",
+            "data"
           ],
           "additionalProperties": false
         },
