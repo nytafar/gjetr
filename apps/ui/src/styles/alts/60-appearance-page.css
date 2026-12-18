@@ -1,0 +1,280 @@
+/* The appearance settings sketch (appearance.html): a canvas, rows of small screens, the axes. Lab only. */
+body[data-page='appearance'] .ap-page {
+	margin: 0 auto;
+	max-width: 560px;
+}
+
+body[data-page='appearance'] .ap-rows {
+	padding: 0 var(--gj-space-5) var(--gj-space-8, 32px);
+}
+
+/* The canvas: the app's own parts in the theme, mode and axes that are set. It wears its own colours. */
+body[data-page='appearance'] .ap-canvas {
+	background: var(--gj-surface);
+	border-bottom: 1px solid var(--gj-border);
+	color: var(--gj-text);
+	overflow: hidden;
+	pointer-events: none;
+	z-index: 3;
+}
+
+body[data-page='appearance'] [data-canvas='top'] .ap-canvas {
+	position: sticky;
+	top: var(--ap-top, 0px);
+}
+
+body[data-page='appearance'] .ap-cv-body {
+	display: grid;
+	gap: var(--gj-space-3);
+	padding: var(--gj-space-2) var(--gj-space-4) var(--gj-space-3);
+}
+
+body[data-page='appearance'] .ap-cv-prose {
+	font-family: var(--gj-font-read);
+	font-size: calc(var(--gj-prose-size, var(--gj-text-base)) * var(--gj-read-scale, 1));
+	line-height: 1.45;
+}
+
+body[data-page='appearance'] .ap-cv-prose h3 {
+	font-size: 1.125em;
+	font-weight: 650;
+	margin: 0 0 2px;
+}
+
+body[data-page='appearance'] .ap-cv-prose p {
+	margin: 0;
+}
+
+body[data-page='appearance'] .ap-cv-prose a {
+	color: var(--gj-link);
+}
+
+body[data-page='appearance'] .ap-cv-prose code {
+	background: var(--gj-surface-high);
+	border-radius: 4px;
+	font-family: var(--gj-font-mono);
+	font-size: 0.87em;
+	padding: 0 0.3em;
+}
+
+body[data-page='appearance'] .ap-cv-term {
+	font-size: 11px;
+	margin: 0;
+	overflow: hidden;
+	padding: 6px 8px;
+	white-space: pre;
+}
+
+body[data-page='appearance'] .ap-cv-tag {
+	color: var(--gj-text-faint);
+	font-family: var(--gj-font-mono);
+	font-size: var(--gj-text-2xs);
+	margin: 0;
+	padding: 0 var(--gj-space-4) var(--gj-space-2);
+	text-align: right;
+}
+
+/* A setting's heading with what is picked beside it. */
+body[data-page='appearance'] .ap-count {
+	color: var(--gj-text-muted);
+	float: right;
+	font-weight: 400;
+	letter-spacing: 0;
+	text-transform: none;
+}
+
+/* The row of small screens: scrolls sideways, snaps, and bleeds to the page's edges. */
+body[data-page='appearance'] .ap-strip {
+	display: flex;
+	gap: var(--gj-space-3);
+	margin: 0 calc(-1 * var(--gj-space-5));
+	overflow-x: auto;
+	padding: 2px var(--gj-space-5) var(--gj-space-3);
+	scroll-padding: 0 var(--gj-space-5);
+	scroll-snap-type: x proximity;
+	scrollbar-width: none;
+}
+
+body[data-page='appearance'] .ap-strip[data-grid] {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	overflow: visible;
+}
+
+body[data-page='appearance'] .ap-mini {
+	background: none;
+	border: 0;
+	color: inherit;
+	cursor: pointer;
+	display: grid;
+	flex: 0 0 96px;
+	font: inherit;
+	gap: 6px;
+	padding: 0;
+	scroll-snap-align: start;
+	text-align: center;
+}
+
+body[data-page='appearance'] .ap-strip[data-grid] .ap-mini {
+	flex: none;
+}
+
+body[data-page='appearance'] .ap-m-screen {
+	aspect-ratio: 3 / 4;
+	background: var(--gj-surface);
+	border: 1px solid var(--gj-border-strong);
+	border-radius: var(--gj-radius);
+	display: grid;
+	gap: 5px;
+	grid-template-rows: auto auto auto auto 1fr auto;
+	overflow: hidden;
+	padding: 0 0 6px;
+	transition: transform var(--gj-dur-spring, 200ms) var(--gj-ease-spring, ease);
+}
+
+body[data-page='appearance'] .ap-mini:active .ap-m-screen {
+	transform: scale(var(--gj-press-scale, 0.97));
+}
+
+/* What is picked: a ring in the page's own focus colour, outside the small screen's colours. */
+body[data-page='appearance'] .ap-mini[aria-pressed='true'] .ap-m-screen {
+	outline: 2px solid var(--ap-ring);
+	outline-offset: 2px;
+}
+
+body[data-page='appearance'] .ap-strip {
+	--ap-ring: var(--gj-text);
+}
+
+body[data-page='appearance'] .ap-m-name {
+	color: var(--ap-name);
+	font-size: var(--gj-text-xs);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+body[data-page='appearance'] .ap-rows {
+	--ap-name: var(--gj-text-muted);
+}
+
+body[data-page='appearance'] .ap-mini[aria-pressed='true'] .ap-m-name {
+	color: var(--ap-ring);
+	font-weight: 600;
+}
+
+body[data-page='appearance'] .ap-m-screen b,
+body[data-page='appearance'] .ap-m-screen em {
+	border-radius: 2px;
+	display: block;
+	height: 3px;
+}
+
+body[data-page='appearance'] .ap-m-screen b {
+	background: var(--gj-text);
+	width: 62%;
+}
+
+body[data-page='appearance'] .ap-m-screen em {
+	background: var(--gj-text-muted);
+	width: 84%;
+}
+
+body[data-page='appearance'] .ap-m-screen em[data-s='blocked'] { background: var(--gj-blocked); }
+body[data-page='appearance'] .ap-m-screen em[data-s='error'] { background: var(--gj-error); }
+body[data-page='appearance'] .ap-m-screen em[data-s='link'] { background: var(--gj-link); width: 40%; }
+
+body[data-page='appearance'] .ap-m-bar {
+	align-items: center;
+	background: var(--gj-surface-raised);
+	border-bottom: 1px solid var(--gj-border);
+	display: flex;
+	gap: 5px;
+	padding: 5px 6px;
+}
+
+body[data-page='appearance'] .ap-m-bar b {
+	flex: 1;
+}
+
+body[data-page='appearance'] .ap-m-pill {
+	background: var(--gj-accent);
+	border-radius: 99px;
+	height: 8px;
+	width: 14px;
+}
+
+body[data-page='appearance'] .ap-m-row {
+	align-items: center;
+	display: flex;
+	gap: 5px;
+	padding: 0 6px;
+}
+
+body[data-page='appearance'] .ap-m-row > span {
+	display: grid;
+	flex: 1;
+	gap: 3px;
+}
+
+body[data-page='appearance'] .ap-m-ring {
+	border: 2px solid var(--gj-text-faint);
+	border-radius: 50%;
+	flex: none;
+	height: 10px;
+	width: 10px;
+}
+
+body[data-page='appearance'] .ap-m-ring[data-s='working'] { border-color: var(--gj-working); }
+body[data-page='appearance'] .ap-m-ring[data-s='blocked'] { border-color: var(--gj-blocked); }
+body[data-page='appearance'] .ap-m-ring[data-s='done'] { border-color: var(--gj-done); }
+body[data-page='appearance'] .ap-m-ring[data-s='error'] { border-color: var(--gj-error); }
+
+body[data-page='appearance'] .ap-m-prose {
+	align-content: center;
+	display: grid;
+	gap: 3px;
+	padding: 0 6px;
+}
+
+body[data-page='appearance'] .ap-m-term {
+	align-items: center;
+	background: var(--gj-term-bg);
+	border: 1px solid var(--gj-border);
+	border-radius: 3px;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 3px;
+	margin: 0 6px;
+	padding: 4px;
+}
+
+body[data-page='appearance'] .ap-m-term i {
+	border-radius: 50%;
+	height: 5px;
+	width: 5px;
+}
+
+body[data-page='appearance'] .ap-m-term b {
+	background: var(--gj-term-fg);
+	flex-basis: 100%;
+	width: auto;
+}
+
+/* A tablet: the canvas stands beside the settings. */
+@media (min-width: 900px) {
+	body[data-page='appearance'] .ap-page:not([data-canvas='none']) {
+		align-items: start;
+		display: grid;
+		gap: var(--gj-space-6, 24px);
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+		max-width: 1080px;
+	}
+
+	body[data-page='appearance'] .ap-canvas {
+		border: 1px solid var(--gj-border);
+		border-radius: var(--gj-radius-l, 12px);
+		position: sticky;
+		top: calc(var(--ap-top, 0px) + var(--gj-space-5));
+	}
+}
