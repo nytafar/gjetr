@@ -242,6 +242,22 @@ const kanagawabones: ThemeSource = {
 	},
 };
 
+const flexoki: ThemeSource = {
+	id: 'flexoki',
+	name: 'Flexoki',
+	credit: 'Flexoki by Steph Ango (kepano/flexoki), MIT',
+	dark: {
+		seeds: { ground: '#100f0f', ink: '#d1cfc5', accent: '#3aa99f', tint: '#75a49b', red: '#df5b4b', amber: '#d0a215', green: '#879a39', blue: '#5296ce', magenta: '#ce5d97', cyan: '#3aa99f' },
+		roles: { 'term-bg': '#100f0f', 'term-fg': '#cecdc3', 'term-cursor': '#cecdc3', 'term-selection': '#403e3c' },
+		ansi: ['#100f0f', '#d14d41', '#879a39', '#d0a215', '#4385be', '#ce5d97', '#3aa99f', '#878580', '#575653', '#af3029', '#66800b', '#ad8301', '#205ea6', '#a02f6f', '#24837b', '#cecdc3'],
+	},
+	light: {
+		seeds: { ground: '#fffcf0', ink: '#100f0f', accent: '#1c706b', tint: '#669c95', red: '#af3029', amber: '#946800', green: '#587108', blue: '#205ea6', magenta: '#a02f6f', cyan: '#24837b' },
+		roles: { 'term-bg': '#fffcf0', 'term-fg': '#100f0f', 'term-cursor': '#100f0f', 'term-selection': '#cecdc3' },
+		ansi: ['#100f0f', '#af3029', '#66800b', '#ad8301', '#205ea6', '#a02f6f', '#24837b', '#6f6e69', '#b7b5ac', '#d14d41', '#879a39', '#d0a215', '#4385be', '#ce5d97', '#3aa99f', '#cecdc3'],
+	},
+};
+
 /** The themes in the repo, the default first. */
 export const THEMES: readonly ThemeSource[] = [
 	standard, melange, miasma, claude,
@@ -256,6 +272,7 @@ export const THEMES: readonly ThemeSource[] = [
 	zenbones,
 	forestbones,
 	kanagawabones,
+	flexoki,
 ];
 export const DEFAULT_THEME = 'default';
 /** The id of the theme that follows the host (Omarchy). Its seeds arrive at runtime. */
