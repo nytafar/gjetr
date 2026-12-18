@@ -12,6 +12,10 @@ import no.nyta.gjetrlive.core.LineState
 import no.nyta.gjetrlive.core.Subs3
 import no.nyta.gjetrlive.core.Term
 import no.nyta.gjetrlive.core.TermAttention
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -118,6 +122,34 @@ class PhoneLogicTest {
         assertEquals(CosViews(PaneView.MESSAGES, PaneView.SESSION, false), cosViews(native = true, terminal = false, picked = PaneView.TERMINAL))
         assertEquals(CosViews(PaneView.MESSAGES, null, false), cosViews(native = false, terminal = false, picked = PaneView.SESSION))
         assertEquals(CosViews(PaneView.TERMINAL, PaneView.MESSAGES, false), cosViews(native = false, terminal = true, picked = PaneView.TERMINAL))
+    }
+
+    @Test
+    fun `the host's CoS TUI sequence gives the pane its terminal by address, and the fallback without one`() {
+        // apps/host cosWorkspace.test.ts writes this; the pages' shell.test.ts reads it too.
+        val bridge = java.io.File(System.getProperty("gjetr.bridgeFixtures") ?: "../../fixtures/bridge")
+        val steps = kotlinx.serialization.json.Json.parseToJsonElement(java.io.File(bridge, "shell/app.sub.workspace.cos.json").readText())
+            .jsonArray.map { it.jsonObject.getValue("m").jsonObject }
+            .map { m -> Subs3.Message(m.getValue("t").jsonPrimitive.content, m["epoch"]?.jsonPrimitive?.content, m["rev"]?.jsonPrimitive?.long, null, m.getValue("body").toString()) }
+        val chief = line("cos", LineKind.COS, pinned = true)
+        val state = ClientState(lines = listOf(chief, line("hc:t7")))
+        var lines = emptyMap<String, String>()
+        val seen = steps.map { m ->
+            lines = workspaceLines(lines, m)
+            val addr = cosTerminalAddr(chief.id, state, lines)
+            Triple(addr, cosViews(native = true, terminal = addr != null, picked = PaneView.TERMINAL).shown, addr?.let { Center.Terminal(it, null).cosLine(state, lines) })
+        }
+        assertEquals(
+            listOf(
+                Triple(null, PaneView.MESSAGES, null),
+                Triple("tui", PaneView.TERMINAL, Center.Cos(chief.id)),
+                Triple("tui2", PaneView.TERMINAL, Center.Cos(chief.id)),
+                Triple(null, PaneView.MESSAGES, null),
+            ),
+            seen,
+        )
+        // A session line is never a CoS terminal, even with a workspace entry on it.
+        assertNull(cosTerminalAddr("hc:t7", state, lines))
     }
 
     @Test

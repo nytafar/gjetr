@@ -75,6 +75,15 @@ export function cosWorkspaceLineId(
 	return fused.binding()?.tui === t.address ? lineId : null;
 }
 
+/** The workspace's line of each terminal: the fused CoS's TUI on the stable CoS line, the others as [base] has them. */
+export function cosLineIdOf(
+	base: (t: HerdrTerminal) => string | null,
+	fused: Pick<CosSession, 'binding'> | null,
+	lineId: string,
+): (t: HerdrTerminal) => string | null {
+	return (t) => cosWorkspaceLineId(t, fused, lineId) ?? base(t);
+}
+
 export function cosSession(d: CosSessionDeps): CosSession {
 	const log = d.log ?? (() => {});
 	let pending: Promise<ManagedBinding> | null = null;

@@ -72,6 +72,15 @@ internal fun Center.Terminal.cosLine(state: ClientState, workspaceLines: Map<Str
     return line?.takeIf { it.kind == LineKind.COS }?.let { Center.Cos(it.id) }
 }
 
+/**
+ * The Codex TUI on a CoS line, by its address now: the host puts the fused CoS's TUI on the CoS line in the
+ * workspace (apps/host cosSession.ts). Null while there is none, and the pane keeps Native View and Messages.
+ */
+internal fun cosTerminalAddr(lineId: String, state: ClientState, workspaceLines: Map<String, String>): String? {
+    val line = state.lines.firstOrNull { it.id == lineId }?.takeIf { it.kind == LineKind.COS } ?: return null
+    return workspaceLines.entries.firstOrNull { it.value == line.id }?.key
+}
+
 /** The terminal of an hc line (`hc:<terminal>`, apps/host real.ts); null for another kind of line. */
 fun addrOfLine(lineId: String): String? = lineId.removePrefix("hc:").takeIf { lineId.startsWith("hc:") && it.isNotEmpty() }
 

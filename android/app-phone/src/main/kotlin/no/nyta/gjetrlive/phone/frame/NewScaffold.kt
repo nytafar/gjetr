@@ -63,6 +63,7 @@ import no.nyta.gjetrlive.phone.CosPane
 import no.nyta.gjetrlive.phone.CosViews
 import no.nyta.gjetrlive.phone.PaneView
 import no.nyta.gjetrlive.phone.cosLine
+import no.nyta.gjetrlive.phone.cosTerminalAddr
 import no.nyta.gjetrlive.phone.cosViews
 import no.nyta.gjetrlive.phone.Dialer
 import no.nyta.gjetrlive.phone.DrawerSide
@@ -138,11 +139,7 @@ fun NewScaffold(
     // Like the panels, take the protocol 3 workspace from Subs3. The phone does not opt into v1 workspace messages.
     val workspaceLines = rememberWorkspaceLines(graph.subs, termFeature)
     val cosCenter = center as? Center.Cos
-    val cosAddr = cosCenter?.let { c ->
-        focusedLine(c, state)?.takeIf { it.kind == LineKind.COS }?.let { line ->
-            workspaceLines.entries.firstOrNull { it.value == line.id }?.key
-        }
-    }
+    val cosAddr = cosCenter?.let { cosTerminalAddr(it.lineId, state, workspaceLines) }
     val webSession = remember { WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) }
     var cosPicked by rememberSaveable { mutableStateOf<PaneView?>(null) }
     val cosViews = cosCenter?.let { cosViews(sessionFeature && webSession, cosAddr != null, cosPicked) }
