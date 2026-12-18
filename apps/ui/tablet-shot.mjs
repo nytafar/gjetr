@@ -84,6 +84,7 @@ for (const [name, query, act = '', size = { width: 1000, height: 600 }] of LIST)
 		await evaluate(act);
 		await sleep(900);
 	}
+	await evaluate('document.fonts.ready.then(() => true)');
 	const { data } = await page('Page.captureScreenshot', { format: 'png' });
 	const file = join(here, 'shots', `13-tablet-${name}.png`);
 	await (await import('node:fs/promises')).writeFile(file, Buffer.from(data, 'base64'));

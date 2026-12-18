@@ -29,7 +29,7 @@ const CASES = [
 		async run(t) {
 			// desktop is picked: its two agents and the Chief of Staff.
 			await t.until('the rows', 'document.querySelectorAll(".gj-panel-list .gj-row[data-key]").length === 3');
-			if ((await t.eval('document.documentElement.dataset.theme')) !== 'dag') throw new Error('the app said day');
+			if ((await t.eval('document.documentElement.dataset.mode')) !== 'light') throw new Error('the app said day');
 			if ((await t.eval('document.documentElement.style.fontSize')) !== '115%') throw new Error('text size 115 % not applied');
 			await t.until('the remembered arrangement (Space) and machine (desktop)', 'document.querySelector("[data-preset=space]").getAttribute("aria-pressed") === "true" && document.querySelector("[data-machine=desktop]").getAttribute("aria-pressed") === "true"');
 			await t.until('the row in the middle is marked', '!!document.querySelector(".gj-row[data-key=\\"term:t7\\"][data-selected]")');
@@ -91,7 +91,7 @@ const CASES = [
 		name: 'agents-lines-only',
 		page: 'agents',
 		world: () => fixture('app.world.lines'),
-		prefs: () => ({ ...fixture('app.prefs'), machine: null, preset: 'needs', resolved: 'natt', theme: 'natt', scale: 100 }),
+		prefs: () => ({ ...fixture('app.prefs'), machine: null, preset: 'needs', resolved: 'natt', theme: 'default', mode: 'dark', scale: 100 }),
 		async run(t) {
 			await t.until('the lines as rows', 'document.querySelectorAll(".gj-panel-list .gj-row[data-key]").length === 3');
 			// The lines' machines stand in for the workspace's.
@@ -101,7 +101,7 @@ const CASES = [
 	{
 		name: 'workspace',
 		page: 'workspace',
-		prefs: () => ({ ...fixture('app.prefs'), machine: null, resolved: 'natt', theme: 'natt', scale: 100 }),
+		prefs: () => ({ ...fixture('app.prefs'), machine: null, resolved: 'natt', theme: 'default', mode: 'dark', scale: 100 }),
 		async run(t) {
 			await t.until('the tree', '/vault/.test(document.querySelector(".gj-panel-list").textContent)');
 			await t.until('a tab with two terminals has a heading', '/tab 1/.test(document.querySelector(".gj-panel-list").textContent)');
@@ -137,7 +137,7 @@ const CASES = [
 		name: 'workspace-usage',
 		page: 'workspace',
 		world: () => fixture('app.world.usage'),
-		prefs: () => ({ ...fixture('app.prefs'), machine: null, resolved: 'natt', theme: 'natt', scale: 100 }),
+		prefs: () => ({ ...fixture('app.prefs'), machine: null, resolved: 'natt', theme: 'default', mode: 'dark', scale: 100 }),
 		async run(t) {
 			// The prefs: the dock is one line at the workspace panel's foot, the open dock side by side with rings.
 			await t.until('the folded dock: the three accounts in use, tightest first', 'document.querySelectorAll(".gj-dock[data-look=line] .gj-dock-part").length === 3 && document.querySelector(".gj-dock-part b").textContent === "91"');
@@ -166,7 +166,7 @@ const CASES = [
 		name: 'agents-usage',
 		page: 'agents',
 		world: () => fixture('app.world.usage'),
-		prefs: () => ({ ...fixture('app.prefs'), usageSide: 'agents', usageDock: 'lines', usageWhich: 'all', resolved: 'natt', theme: 'natt', scale: 100 }),
+		prefs: () => ({ ...fixture('app.prefs'), usageSide: 'agents', usageDock: 'lines', usageWhich: 'all', resolved: 'natt', theme: 'default', mode: 'dark', scale: 100 }),
 		async run(t) {
 			await t.until('a line per account, all five, at the agents panel’s foot', 'document.querySelectorAll(".gj-panel > .gj-dock[data-look=lines] .gj-dock-acc").length === 5');
 			await t.until('the blocked account says so', '/At the limit · usable 15:40/.test(document.querySelector(".gj-dock").textContent)');
@@ -178,7 +178,7 @@ const CASES = [
 	{
 		name: 'workspace-no-usage',
 		page: 'workspace',
-		prefs: () => ({ ...fixture('app.prefs'), machine: null, usageDock: 'off', resolved: 'natt', theme: 'natt', scale: 100 }),
+		prefs: () => ({ ...fixture('app.prefs'), machine: null, usageDock: 'off', resolved: 'natt', theme: 'default', mode: 'dark', scale: 100 }),
 		async run(t) {
 			await t.until('the tree', '/vault/.test(document.querySelector(".gj-panel-list").textContent)');
 			await t.until('no dock and the plain gauge, though the dock is off', '!document.querySelector(".gj-dock, .gj-u") && !!document.querySelector(".gj-usebtn:not([data-meter])") && !document.querySelector(".gj-usebtn .gj-chip-alert")');
@@ -190,7 +190,7 @@ const CASES = [
 		name: 'usage-page',
 		page: 'usage',
 		world: () => fixture('app.world.usage'),
-		prefs: () => ({ ...fixture('app.prefs'), resolved: 'natt', theme: 'natt', scale: 100 }),
+		prefs: () => ({ ...fixture('app.prefs'), resolved: 'natt', theme: 'default', mode: 'dark', scale: 100 }),
 		async run(t) {
 			await t.until('every account, side by side with rings, from the prefs', 'document.querySelectorAll(".gj-u[data-surface=page][data-layout=side][data-meter=ring] [data-acc]").length === 5');
 			await t.until('where and when it was read', '/from desktop · read 13:01/.test(document.querySelector(".gj-use-top").textContent)');
@@ -205,7 +205,7 @@ const CASES = [
 		name: 'usage-page-old',
 		page: 'usage',
 		world: () => fixture('app.world.usage.old'),
-		prefs: () => ({ ...fixture('app.prefs'), usageDockLayout: 'stacked', meter: 'bar', resolved: 'natt', theme: 'natt', scale: 100 }),
+		prefs: () => ({ ...fixture('app.prefs'), usageDockLayout: 'stacked', meter: 'bar', resolved: 'natt', theme: 'default', mode: 'dark', scale: 100 }),
 		async run(t) {
 			await t.until('the old picture says so', '/read 13:01 · no link to desktop/.test(document.querySelector(".gj-use-top").textContent) && !!document.querySelector(".gj-use-top > span[data-old]") && !!document.querySelector(".gj-u[data-old]")');
 			await t.until('a 5h window that has reset shows – and when', '/reset 16:30/.test(document.body.textContent)');
@@ -224,7 +224,7 @@ const CASES = [
 		name: 'settings-usage',
 		page: 'settings',
 		world: () => fixture('app.world.usage'),
-		prefs: () => ({ ...fixture('app.prefs'), resolved: 'natt', theme: 'natt', scale: 100 }),
+		prefs: () => ({ ...fixture('app.prefs'), resolved: 'natt', theme: 'default', mode: 'dark', scale: 100 }),
 		async run(t) {
 			await t.click('[data-section=usage]');
 			await t.until('Settings → Usage, the app’s choices', 'document.querySelector("[data-set=usageNote][data-value=near]")?.getAttribute("aria-pressed") === "true" && document.querySelector("[data-set=meter][data-value=ring]")?.getAttribute("aria-pressed") === "true"');
@@ -243,16 +243,28 @@ const CASES = [
 	{
 		name: 'settings',
 		page: 'settings',
-		prefs: () => ({ ...fixture('app.prefs'), resolved: 'natt', theme: 'natt', scale: 100 }),
+		prefs: () => ({ ...fixture('app.prefs'), resolved: 'natt', theme: 'default', mode: 'dark', scale: 100 }),
 		async run(t) {
 			await t.until('the page', '/Appearance/.test(document.body.textContent) && /Calls/.test(document.body.textContent)');
 			await t.until('the notifications (F3b)', '/What is sent/.test(document.body.textContent) && /Stay connected in the background/.test(document.body.textContent)');
 			await t.until('the version', '/0\\.3\\.0-alpha\\.8/.test(document.body.textContent)');
 			await t.until('Codex opens in the terminal', 'document.querySelector("[data-set=viewCodex][data-value=terminal]").getAttribute("aria-pressed") === "true"');
 			await t.shot('13-shell-settings');
-			await t.click('[data-set=theme][data-value=dag]');
-			await t.posted('Day', (m) => m.t === 'set' && m.name === 'theme' && m.value === 'dag');
-			await t.until('day applies', 'document.documentElement.dataset.theme === "dag"');
+			await t.click('[data-set=appearance][data-value=light]');
+			await t.posted('Light', (m) => m.t === 'set' && m.name === 'appearance' && m.value === 'light');
+			await t.until('day applies', 'document.documentElement.dataset.mode === "light"');
+			// The fonts: the app's prefs set them on the page (the fixture's Plex, Literata, Iosevka), and a pick
+			// applies at once; the default clears its attribute.
+			await t.until('the fonts from the prefs', '["plex", "literata", "iosevka"].join() === [document.documentElement.dataset.fontUi, document.documentElement.dataset.fontRead, document.documentElement.dataset.fontMono].join()');
+			await t.click('[data-set=fontUi][data-value=space]');
+			await t.posted('Space Grotesk', (m) => m.t === 'set' && m.name === 'fontUi' && m.value === 'space');
+			await t.until('Space Grotesk applies', 'document.documentElement.dataset.fontUi === "space" && /^["\']?Space Grotesk/.test(getComputedStyle(document.querySelector(".gj-set-name")).fontFamily)');
+			await t.click('[data-set=fontRead][data-value=ui]');
+			await t.posted('the reading font is the UI font', (m) => m.t === 'set' && m.name === 'fontRead' && m.value === 'ui');
+			await t.until('no reading font attribute', 'document.documentElement.dataset.fontRead === undefined');
+			await t.click('[data-set=fontMono][data-value=adwaita]');
+			await t.posted('Adwaita Mono', (m) => m.t === 'set' && m.name === 'fontMono' && m.value === 'adwaita');
+			await t.until('no mono font attribute', 'document.documentElement.dataset.fontMono === undefined');
 			await t.click('[data-step="1"]');
 			await t.posted('terminal font 13', (m) => m.t === 'set' && m.name === 'termFont' && m.value === 13);
 			await t.click('[data-set=railKeys][data-value="10"]');
@@ -269,7 +281,7 @@ const CASES = [
 	{
 		name: 'settings-calls',
 		page: 'settings',
-		prefs: () => ({ ...fixture('app.prefs'), resolved: 'natt', theme: 'natt', scale: 100 }),
+		prefs: () => ({ ...fixture('app.prefs'), resolved: 'natt', theme: 'default', mode: 'dark', scale: 100 }),
 		async run(t) {
 			await t.click('[data-section=calls]');
 			await t.until('the host’s and the app’s values', 'document.querySelector("[data-switch=requireTap]").getAttribute("aria-checked") === "true" && document.querySelector("[data-set=parkAfter][data-value=\\"15\\"]").getAttribute("aria-pressed") === "true" && document.querySelector("[data-set=assist][data-value=openApp]").getAttribute("aria-pressed") === "true"');
@@ -298,7 +310,7 @@ const CASES = [
 	{
 		name: 'settings-calls-unknown',
 		page: 'settings',
-		prefs: () => ({ ...fixture('app.prefs'), resolved: 'natt', theme: 'natt', scale: 100, requireTap: null, parkAfter: null }),
+		prefs: () => ({ ...fixture('app.prefs'), resolved: 'natt', theme: 'default', mode: 'dark', scale: 100, requireTap: null, parkAfter: null }),
 		async run(t) {
 			await t.click('[data-section=calls]');
 			await t.until('the host has not said: the switch is off and disabled, and no park choice', 'document.querySelector("[data-switch=requireTap]").disabled && /has not said/.test(document.body.textContent) && !document.querySelector("[data-set=parkAfter]")');
@@ -310,7 +322,7 @@ const CASES = [
 	{
 		name: 'settings-connection',
 		page: 'settings',
-		prefs: () => ({ ...fixture('app.prefs'), resolved: 'natt', theme: 'natt', scale: 100 }),
+		prefs: () => ({ ...fixture('app.prefs'), resolved: 'natt', theme: 'default', mode: 'dark', scale: 100 }),
 		async run(t) {
 			await t.click('[data-section=connection]');
 			await t.posted('Claude’s hook checked on each machine', (m) => m.t === 'req' && m.body.t === 'claude.hook' && m.body.machine === 'studio' && m.body.action === 'check');
@@ -332,7 +344,7 @@ const CASES = [
 	{
 		name: 'settings-notifications',
 		page: 'settings',
-		prefs: () => ({ ...fixture('app.prefs'), resolved: 'natt', theme: 'natt', scale: 100, notify: true }),
+		prefs: () => ({ ...fixture('app.prefs'), resolved: 'natt', theme: 'default', mode: 'dark', scale: 100, notify: true }),
 		async run(t) {
 			await t.until('the page', '/What is sent/.test(document.body.textContent)');
 			await t.until('what is sent, from the app', '/permissions, questions, errors/.test(document.querySelector("[data-subpage=notifications]").textContent)');
@@ -404,6 +416,8 @@ try {
 			},
 			async shot(name) {
 				await sleep(200);
+				// The fonts load from the bundle; font-display: block draws no text until they have.
+				await browser.evaluate('document.fonts.ready.then(() => true)');
 				const { data: png } = await browser.page('Page.captureScreenshot', { format: 'png' });
 				await writeFile(join(shots, `${name}.png`), Buffer.from(png, 'base64'));
 			},

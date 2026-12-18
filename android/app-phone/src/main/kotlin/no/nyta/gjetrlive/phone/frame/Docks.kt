@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import no.nyta.gjetrlive.phone.DrawerSide
 import no.nyta.gjetrlive.phone.R
+import no.nyta.gjetrlive.phone.theme.GjScaled
 import no.nyta.gjetrlive.phone.theme.GjTokens
 import no.nyta.gjetrlive.phone.theme.LocalGj
 
@@ -165,10 +166,10 @@ fun ResizeHandle(side: DrawerSide, width: Int, dragging: DragWidth?, onDrag: (Fl
             Text(
                 stringResource(if (dragging.snapped) R.string.resize_width_snapped else R.string.resize_width, dragging.width),
                 color = gj.text,
-                fontSize = GjTokens.textSm,
+                fontSize = GjScaled.textSm,
                 modifier = Modifier.align(Alignment.Center).wrapContentWidth(unbounded = true).offset(y = (-56).dp).zIndex(1f)
                     .clip(RoundedCornerShape(GjTokens.radiusPill)).background(gj.surfaceHigh)
-                    .padding(horizontal = GjTokens.space4, vertical = GjTokens.space2),
+                    .padding(horizontal = GjScaled.space4, vertical = GjScaled.space2),
             )
         }
     }

@@ -42,7 +42,7 @@ export function tokensPage(stage) {
 		const css = getComputedStyle(document.documentElement);
 		const val = (name) => css.getPropertyValue(`--gj-${name}`).trim();
 		stage.innerHTML =
-			note('Everything in the gallery reads these variables. A theme is one block in <code>tokens.css</code>; no other file has a colour value. The same file will generate the Kotlin tokens for the native frame.', true) +
+			note('Everything in the gallery reads these variables. A theme is a few seeds in <code>packages/theme</code>, computed into <code>themes.css</code>; no sheet has a colour value. The same file will generate the Kotlin tokens for the native frame.', true) +
 			groups
 				.map(
 					([title, names]) =>

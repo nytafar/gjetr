@@ -84,6 +84,8 @@ data class ClientState(
     val requireTap: Boolean? = null,
     /** The host's "Park the call after" in seconds, 0 = never (design 06); null from a host that does not park. */
     val parkAfterSec: Int? = null,
+    /** The host's own theme (`host.theme`, ADR-0016), the last one it sent; null from a host without one. */
+    val hostTheme: HostMessage.HostTheme? = null,
 )
 
 /** What is in the middle, for `ui.focus` (spec 04, 4.7; spec 05, 7). */
@@ -362,6 +364,7 @@ class CallClient(
             is HostMessage.ClaudeHookState -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.SessionMarkdown -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.HostSettings -> set { copy(requireTap = m.requireTap, parkAfterSec = m.parkAfterSec) }
+            is HostMessage.HostTheme -> set { copy(hostTheme = m) }
             is HostMessage.Usage -> state.value.host?.let { usage?.accept(it, m.body) }
             is HostMessage.CallParked -> {
                 val call = state.value.call

@@ -27,6 +27,7 @@ import { LocalTranscriptSource } from '@gjetr-live/plugin/transcripts-node';
 import { cosHcWrapper, fileSettings } from './session/settings.ts';
 import { usageFeatures } from '@gjetr-live/usage';
 import { hostUsage } from './usage/hostUsage.ts';
+import { hostThemeFeatures } from './theme/hostTheme.ts';
 import { dictationFolder, hostDictation, type Dictations } from './voice/dictation.ts';
 import { speechConfig } from './voice/speech.ts';
 
@@ -119,6 +120,8 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 	});
 	// Usage (design 10): outside the hc branch, since it needs none of it.
 	const usage = await hostUsage({ state, clock: systemClock, codexBin: cfg.codex.bin, server: () => current, log });
+	// The host's own theme (ADR-0016), on a host that runs Omarchy; outside the hc branch too.
+	const theme = hostThemeFeatures({ log });
 	// herdr, when hc is installed: one `hc connect` for the terminals' state (lines `hc:<terminal>`,
 	// the workspace, terminal streams, seen and pinned).
 	let targets: Targets = cos;
@@ -217,7 +220,7 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 	return {
 		voice,
 		targets,
-		features: combineFeatures([herdr, usageFeatures(usage.usage)], log),
+		features: combineFeatures([herdr, usageFeatures(usage.usage), theme], log),
 		...(provider ? { provider } : {}),
 		parkAfterMs: () => settings.get().parkAfterSec * 1000,
 		appServer: () => current,
@@ -230,6 +233,7 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 			herdr?.close();
 			session?.close();
 			hub?.close();
+			theme.close();
 			await usage.close();
 		},
 	};

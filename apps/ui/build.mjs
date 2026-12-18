@@ -42,21 +42,83 @@ await mkdir(dist, { recursive: true });
 const common = { absWorkingDir: here, bundle: true, format: 'iife', platform: 'browser', target: 'es2022', sourcemap: app ? false : 'linked', minify, logLevel: 'warning' };
 
 await build({ ...common, entryPoints: ['src/gallery/main.js'], outfile: join(dist, 'ui.js'), nodePaths: [join(root, 'node_modules')] });
-for (const sheet of ['tokens.css', 'ui.css', 'obsidian-vars.css', 'native-base.css']) await copyFile(join(here, 'src/styles', sheet), join(dist, sheet));
+for (const sheet of ['tokens.css', 'ui.css', 'axes.css', 'obsidian-vars.css', 'native-base.css']) await copyFile(join(here, 'src/styles', sheet), join(dist, sheet));
+let hostTheme = null;
+/** Where the app's fonts go in the build (not `fonts/`, the lab's candidates). */
+const TYPEFACES = 'typefaces';
+// The themes (ADR-0016): every theme, mode and OLED switch as literal custom properties, and the density,
+// shape and reading tables, computed by packages/theme. Linked right after tokens.css on every page.
+{
+	const { THEMES, DEFAULT_THEME, HOST_THEME, deriveAll, emitThemesCss, emitScalesCss, emitFontsCss, fromOmarchy, parseColorsToml } = await import('../../packages/theme/src/index.ts');
+	const themes = [...THEMES];
+	// The gallery also draws "current Omarchy theme" when the machine that builds it has one: the same
+	// reading and derivation the host does for the app. Never in the app's bundle, where it arrives at runtime.
+	const current = join(homedir(), '.local/state/omarchy/current');
+	if (!app && existsSync(join(current, 'theme/colors.toml'))) {
+		try {
+			const name = existsSync(join(current, 'theme.name')) ? (await readFile(join(current, 'theme.name'), 'utf8')).trim() : 'host';
+			const theme = fromOmarchy(HOST_THEME, `Current Omarchy theme (${name})`, parseColorsToml(await readFile(join(current, 'theme/colors.toml'), 'utf8')));
+			themes.push(theme);
+			hostTheme = { id: theme.id, name: theme.name, modes: [theme.dark ? 'dark' : '', theme.light ? 'light' : ''].filter(Boolean) };
+		} catch (e) {
+			console.warn(`apps/ui: the host's Omarchy theme was left out: ${e.message}`);
+		}
+	}
+	await writeFile(join(dist, 'themes.css'), `${emitThemesCss(themes.flatMap(deriveAll), DEFAULT_THEME)}\n${emitScalesCss()}\n${emitFontsCss(TYPEFACES)}`);
+}
+// The fonts the settings offer (packages/theme/src/fonts.ts), with their licences: in the app's bundle too, where
+// Android's Typeface and Compose read the same files from the assets (ui/typefaces/).
+{
+	const { FONTS } = await import('../../packages/theme/src/index.ts');
+	await mkdir(join(dist, TYPEFACES), { recursive: true });
+	for (const x of FONTS.flatMap((f) => [f.licence, ...f.faces])) await copyFile(join(root, 'packages/theme/fonts', x.file), join(dist, TYPEFACES, x.file));
+}
+
+// The design lab (issue #44, design pass): the design-system alternatives as one sheet, each scoped to
+// `<html data-alt>`, and the font candidates. Neither is in the app's bundle, and a page without `?alt=` is
+// drawn as before. The fonts are fetched, not checked in (`node fonts/fetch.mjs`); without them the pages
+// fall back to the system's.
+const LAB = [];
+if (!app) {
+	const altDir = join(here, 'src/styles/alts');
+	const alts = existsSync(altDir) ? (await readdir(altDir)).filter((f) => f.endsWith('.css')).sort() : [];
+	if (alts.length) {
+		await writeFile(join(dist, 'alts.css'), (await Promise.all(alts.map((f) => readFile(join(altDir, f), 'utf8')))).join('\n'));
+		LAB.push('alts.css');
+	}
+	const fontDir = join(here, 'fonts/files');
+	if (existsSync(join(fontDir, 'fonts.css'))) {
+		await mkdir(join(dist, 'fonts'), { recursive: true });
+		for (const f of await readdir(fontDir)) await copyFile(join(fontDir, f), join(dist, 'fonts', f));
+		LAB.unshift('fonts/fonts.css');
+	}
+}
 
 // The theme is set before the first paint, from the query string or the last pick. `?embed=1` is the page
 // inside the phone app: no gallery chrome, and the app draws the frame around it (ui.css, html[data-embed]).
+// The font settings' attributes take only a choice that is not the default (packages/theme/src/fonts.ts).
+const { FONT_ATTRS, FONT_CHOICES, FONT_DEFAULTS } = await import('../../packages/theme/src/index.ts');
+const FONT_PICKS = Object.fromEntries(Object.entries(FONT_ATTRS).map(([role, a]) => [a.attr, FONT_CHOICES[role].map((c) => c.id).filter((id) => id !== FONT_DEFAULTS[role])]));
 const THEME =
-	"<script>try{var q=new URLSearchParams(location.search);if(q.get('embed'))document.documentElement.dataset.embed='1';var t=q.get('theme')||localStorage.getItem('gj.theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>";
+	"<script>try{var d=document.documentElement,q=new URLSearchParams(location.search),g=function(k){return q.get(k)||localStorage.getItem('gj.'+k)};if(q.get('embed'))d.dataset.embed='1';" +
+	// `theme` is a theme's id; `natt` and `dag`, its two old values, are the default theme's modes. The gallery
+	// keeps them as its day and night switch and names the theme in `skin`.
+	"var t=g('theme'),m=q.get('mode'),s=g('skin');if(t==='natt'||t==='dag'){m=m||(t==='dag'?'light':'dark');t=s||'default'}d.dataset.theme=t||s||'default';d.dataset.mode=m==='light'?'light':'dark';" +
+	// The fonts are named by their pref names (`fontUi`, `fontRead`, `fontMono`): the lab's `ui`, `mono` and `prose` are its own.
+	`if(g('oled')==='1')d.dataset.oled='1';var x=${JSON.stringify({ dens: ['compact', 'airy'], shape: ['square', 'round'], read: ['s', 'm', 'l'], fx: ['0'], ...FONT_PICKS })};for(var k in x){var v=g(k);if(x[k].indexOf(v)>=0)d.dataset[k]=v}` +
+	// The lab's alternatives (not in the app).
+	(app ? '' : "var a=g('alt');if(a&&a!=='none')d.dataset.alt=a;var l=g('dial');if(a==='d'&&l&&l!=='default')d.dataset.dial=l;") +
+	'}catch(e){}</script>' +
+	(hostTheme ? `<script>window.__gjHostTheme=${JSON.stringify(hostTheme).replace(/</g, '\\u003c')}</script>` : '');
 const head = (title, sheets) =>
 	`<!doctype html>
-<html lang="en" data-theme="natt">
+<html lang="en" data-theme="default" data-mode="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>${title} · gjetr-live</title>
 ${THEME}
-${sheets.map((s) => `<link rel="stylesheet" href="${s}">`).join('\n')}
+${[...sheets.flatMap((s) => (s === 'tokens.css' ? [s, 'themes.css'] : [s])), 'axes.css', ...LAB].map((s) => `<link rel="stylesheet" href="${s}">`).join('\n')}
 </head>`;
 
 // `panel`: the page is one screen (a panel over the middle); the others are spec pages that scroll.
@@ -73,6 +135,8 @@ const PAGES = [
 	['settings', 'Settings', false],
 	['usage', 'Usage', false],
 	['usage-lab', 'Usage lab', false, true],
+	['designs', 'Design system alternatives', false, true],
+	['fonts', 'Font candidates', false, true],
 ];
 for (const [page, title, panel, lab] of PAGES) {
 	if (app && lab) continue;

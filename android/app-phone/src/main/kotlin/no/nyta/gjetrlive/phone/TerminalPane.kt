@@ -35,6 +35,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.awaitCancellation
+import no.nyta.gjetrlive.phone.theme.LocalGjTheme
 import no.nyta.gjetrlive.core.CallClient
 import no.nyta.gjetrlive.core.ClientState
 import no.nyta.gjetrlive.core.Feature
@@ -125,7 +126,7 @@ private fun LiveTerminal(client: CallClient, state: ClientState, addr: String, l
         // Clipped: the Ghostty view clips to its grid, not to its own bounds, and sizes the grid for the
         // height it predicts during a keyboard transition, so without this it can paint over the rail below
         // (which still takes the touches). Compose does not clip an AndroidView by itself.
-        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(Color(0xFF101010))) {
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(LocalGjTheme.current.terminal.termBg)) {
             TerminalSurface(
                 engine,
                 TerminalProps(

@@ -1,0 +1,319 @@
+/*
+ * The design lab (issue #44, the design pass): rules every alternative shares. Everything here is scoped to
+ * <html data-alt>, so a page without `?alt=` is drawn as before, and none of it is in the app's bundle.
+ *
+ * An alternative (10-a-grid.css …) is a design system proposal, not a theme: it names the semantic tokens,
+ * sets the scales, and says how surfaces are told apart. Each one carries the default theme's two modes
+ * (`data-mode='dark'` is Natt, `'light'` is Dag) and the OLED switch (`data-oled`, read by dark only).
+ *
+ * How a page follows an alternative without being rewritten:
+ *   1. The alternative defines its own token names, then bridges today's `--gj-*` names onto them. The sheets
+ *      that already read tokens (ui.css, and the plugin's through obsidian-vars.css) follow.
+ *   2. What those sheets set as raw values is overridden here, for the components the comparison is about,
+ *      through a few knobs (`--k-*`) each alternative sets. The knobs are scaffolding for the lab: in the
+ *      real move onto tokens (a later step of #44) each becomes a scale step or a component token.
+ */
+
+:root[data-alt] {
+	/* Knobs: what today's sheets set raw, and an alternative decides. */
+	--k-gutter: 16px; /* a page's side padding, and the native view's one gutter */
+	--k-control: 36px; /* a segmented control's button, an input */
+	--k-chip: 32px;
+	--k-hair: 1px;
+	--k-turn-gap: 24px; /* between two turns in the native view */
+	--k-block-gap: 12px; /* between blocks of prose */
+	--k-prose: var(--gj-text-base);
+	--k-prose-leading: 1.5;
+	--k-measure: 700px; /* the longest line of prose */
+	--k-code-pad: 10px 12px;
+	--k-focus-width: 2px;
+	--k-elev-1: none; /* a card */
+	--k-elev-2: var(--gj-shadow); /* what floats: a menu, the prompt, the jump button */
+	--k-card-border: var(--k-hair) solid var(--gj-border);
+
+	/* What obsidian-vars.css sets raw: the plugin's spacing steps follow the alternative's scale. */
+	--size-2-1: var(--gj-space-1);
+	--size-2-2: var(--gj-space-2);
+	--size-4-1: var(--gj-space-2);
+	--size-4-2: var(--gj-space-3);
+	--size-4-3: var(--gj-space-4);
+	--size-4-4: var(--gj-space-5);
+	--size-4-5: var(--gj-space-6);
+	--size-4-6: var(--gj-space-7);
+	--size-4-8: var(--gj-space-8);
+	--p-spacing: var(--k-block-gap);
+	--file-line-width: var(--k-measure);
+	--input-height: var(--k-control);
+	--shadow-s: var(--k-elev-2);
+	--line-height-normal: var(--k-prose-leading);
+}
+
+/* Focus and selection: named in every alternative, missing from today's tokens. ------------------------ */
+:root[data-alt] :focus-visible {
+	outline: var(--k-focus-width) solid var(--gj-focus);
+	outline-offset: 2px;
+}
+
+:root[data-alt] :is(textarea, input):focus-visible {
+	outline: none;
+}
+
+:root[data-alt] ::selection {
+	background: var(--gj-selection);
+}
+
+/* The shell: raw sizes onto the knobs. ------------------------------------------------------------------ */
+:root[data-alt] .gj-chip {
+	height: var(--k-chip);
+	padding-inline: var(--gj-space-4);
+}
+
+:root[data-alt] .gj-seg > button {
+	height: var(--k-control);
+}
+
+:root[data-alt] .gj-seg[data-inline] > button {
+	height: calc(var(--k-control) - 2px);
+}
+
+:root[data-alt] .gj-set-row {
+	padding-block: var(--gj-space-4);
+}
+
+:root[data-alt] .gj-set-card {
+	border: var(--k-card-border);
+	box-shadow: var(--k-elev-1);
+}
+
+:root[data-alt] .gj-cos {
+	border: var(--k-card-border);
+	box-shadow: var(--k-elev-1);
+}
+
+/* The native view: one gutter, and the alternative's rhythm. ------------------------------------------- */
+/* Today the view pads 16 px and the sizer 16 px more: 64 of a phone's 412 px are margin. One gutter here. */
+:root[data-alt] .herdr-native-view {
+	padding-inline: 0;
+}
+
+:root[data-alt] .herdr-native-view .herdr-native-sizer {
+	padding-inline: var(--k-gutter);
+}
+
+:root[data-alt] .herdr-native-view.markdown-preview-view {
+	font-size: var(--k-prose);
+	line-height: var(--k-prose-leading);
+}
+
+:root[data-alt] .herdr-native-turn {
+	margin-bottom: var(--k-turn-gap);
+}
+
+:root[data-alt] .markdown-rendered pre:not(.herdr-native-session-header-mascot) {
+	padding: var(--k-code-pad);
+}
+
+:root[data-alt] .herdr-native-view.herdr-native-overlay .herdr-native-jump,
+:root[data-alt] .herdr-prompt-style-rounded .herdr-native-prompt-card {
+	box-shadow: var(--k-elev-2);
+}
+
+/* The copy button sits on its prompt's own ground, whatever that is. */
+:root[data-alt] .herdr-native-prompt .herdr-native-copy {
+	background: none;
+}
+
+/* OLED black: shared by every alternative. No shadow anywhere, and what floats gets an edge instead. ------ */
+:root[data-alt][data-mode='dark'][data-oled] {
+	--gj-shadow: none;
+	--k-elev-1: none;
+	--k-elev-2: none;
+	--gj-scrim: rgba(0, 0, 0, 0.72);
+	--gj-term-bg: #000000;
+}
+
+:root[data-alt][data-mode='dark'][data-oled] .gj-panel {
+	border-inline: var(--k-hair) solid var(--gj-border);
+	box-shadow: none;
+}
+
+:root[data-alt][data-mode='dark'][data-oled] :is(.menu, .modal, .notice, .gj-pop, .gj-sheet) {
+	border: var(--k-hair) solid var(--gj-border-strong);
+	box-shadow: none;
+}
+
+/* The lab's own pages (designs.html): the alternatives beside each other. Not part of any design. -------- */
+.lab-wrap {
+	padding: 0 16px 48px;
+}
+
+.lab-alt {
+	border-top: 1px dashed var(--gj-border-strong);
+	margin-top: 28px;
+	padding-top: 12px;
+}
+
+.lab-alt h2 {
+	font-size: var(--gj-text-xl);
+	margin: 8px 0 4px;
+}
+
+.lab-alt p,
+.lab-alt li {
+	color: var(--gj-text-muted);
+	font-size: var(--gj-text-sm);
+	max-width: 78ch;
+}
+
+.lab-alt ul {
+	margin: 4px 0 8px;
+	padding-inline-start: 1.2em;
+}
+
+.lab-alt b {
+	color: var(--gj-text);
+}
+
+.lab-cols {
+	display: grid;
+	gap: 4px 24px;
+	grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+
+.lab-links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 8px 0;
+}
+
+.lab-links a {
+	border: 1px solid var(--gj-border);
+	border-radius: 999px;
+	color: var(--gj-text);
+	font-family: var(--gj-font-mono);
+	font-size: var(--gj-text-xs);
+	padding: 4px 10px;
+	text-decoration: none;
+}
+
+.lab-links span {
+	align-self: center;
+	color: var(--gj-text-faint);
+	font-family: var(--gj-font-mono);
+	font-size: var(--gj-text-xs);
+	min-width: 72px;
+}
+
+.lab-board {
+	display: flex;
+	gap: 12px;
+	overflow-x: auto;
+	padding: 8px 0 12px;
+}
+
+.lab-board figure {
+	flex: 0 0 auto;
+	margin: 0;
+}
+
+.lab-board figcaption {
+	color: var(--gj-text-faint);
+	font-family: var(--gj-font-mono);
+	font-size: var(--gj-text-2xs);
+	padding: 0 0 4px 2px;
+}
+
+.lab-board iframe {
+	border: 1px solid var(--gj-border-strong);
+	border-radius: 10px;
+	display: block;
+	height: 915px;
+	width: 412px;
+}
+
+.lab-table {
+	border-collapse: collapse;
+	display: block;
+	font-size: var(--gj-text-xs);
+	margin: 8px 0;
+	max-width: 100%;
+	overflow-x: auto;
+}
+
+.lab-table :is(th, td) {
+	border: 1px solid var(--gj-border);
+	padding: 4px 8px;
+	text-align: start;
+	vertical-align: top;
+	white-space: nowrap;
+}
+
+.lab-table th {
+	color: var(--gj-text-muted);
+	font-weight: var(--gj-weight-medium);
+}
+
+.lab-table td {
+	font-family: var(--gj-font-mono);
+}
+
+.lab-table i {
+	border: 1px solid var(--gj-border-strong);
+	border-radius: 3px;
+	display: inline-block;
+	height: 12px;
+	margin-inline-end: 6px;
+	vertical-align: -2px;
+	width: 20px;
+}
+
+/* The terminal palette's preview on the overview. */
+.lab-term {
+	background: var(--gj-term-bg);
+	border: 1px solid var(--gj-border);
+	border-radius: var(--gj-radius-s);
+	color: var(--gj-term-fg);
+	font-family: var(--gj-font-mono);
+	font-size: 13px;
+	line-height: 1.35;
+	margin: 8px 0;
+	max-width: 100%;
+	overflow-x: auto;
+	padding: 10px 12px;
+	white-space: pre;
+}
+
+.lab-term [data-a='1'] { color: var(--gj-ansi-1); }
+.lab-term [data-a='2'] { color: var(--gj-ansi-2); }
+.lab-term [data-a='3'] { color: var(--gj-ansi-3); }
+.lab-term [data-a='4'] { color: var(--gj-ansi-4); }
+.lab-term [data-a='5'] { color: var(--gj-ansi-5); }
+.lab-term [data-a='6'] { color: var(--gj-ansi-6); }
+.lab-term [data-a='8'] { color: var(--gj-ansi-8); }
+.lab-term [data-a='9'] { color: var(--gj-ansi-9); }
+.lab-term [data-a='10'] { color: var(--gj-ansi-10); }
+.lab-term [data-a='12'] { color: var(--gj-ansi-12); }
+.lab-term [data-a='15'] { color: var(--gj-ansi-15); font-weight: 600; }
+.lab-term [data-sel] { background: var(--gj-term-selection); }
+.lab-term [data-bg='1'] { background: color-mix(in oklab, var(--gj-ansi-1) 22%, var(--gj-term-bg)); }
+.lab-term [data-bg='2'] { background: color-mix(in oklab, var(--gj-ansi-2) 22%, var(--gj-term-bg)); }
+.lab-term .t-cursor { background: var(--gj-term-cursor); }
+
+.lab-ansi {
+	display: grid;
+	gap: 4px;
+	grid-template-columns: repeat(8, minmax(0, 1fr));
+	margin: 8px 0;
+	max-width: 560px;
+}
+
+.lab-ansi span {
+	background: var(--gj-term-bg);
+	border: 1px solid var(--gj-border);
+	border-radius: 4px;
+	font-family: var(--gj-font-mono);
+	font-size: 11px;
+	padding: 6px 2px;
+	text-align: center;
+}

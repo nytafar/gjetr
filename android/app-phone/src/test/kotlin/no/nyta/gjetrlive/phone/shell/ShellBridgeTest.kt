@@ -23,7 +23,8 @@ import no.nyta.gjetrlive.phone.HoldStreams
 import no.nyta.gjetrlive.phone.TerminalEngine
 import no.nyta.gjetrlive.phone.Center
 import no.nyta.gjetrlive.phone.ListPreset
-import no.nyta.gjetrlive.phone.ThemeChoice
+import no.nyta.gjetrlive.phone.Appearance
+import no.nyta.gjetrlive.phone.theme.ThemeResolver
 import no.nyta.gjetrlive.phone.UiPrefs
 import no.nyta.gjetrlive.phone.UsageDock
 import no.nyta.gjetrlive.phone.UsageLayout
@@ -136,9 +137,10 @@ class ShellBridgeTest {
     @Test
     fun `the prefs are what the fixture holds`() {
         val ui = UiPrefs(
-            theme = ThemeChoice.SYSTEM, textScale = 115, barLines = BarLines.TWO,
+            appearance = Appearance.AUTO, textScale = 115, barLines = BarLines.TWO,
             preset = ListPreset.SPACE, viewCodex = ViewPick.TERMINAL, termFont = 12, notifications = false,
             usageNote = UsageNoteMode.NEAR, usageDockLayout = UsageLayout.SIDE, usageMeter = UsageMeter.RING,
+            fontUi = "plex", fontRead = "literata", fontMono = "iosevka",
         )
         val notify = NotifyPrefs(done = false, quiet = true, lock = LockMode.HIDE, background = true)
         val device = DeviceNotify(canNotify = true, batteryUnrestricted = false)
@@ -149,13 +151,13 @@ class ShellBridgeTest {
         )
         assertEquals(
             json(fixture("app.prefs")),
-            json(ShellCodec.prefs(ui, "desktop", dark = false, version = "0.3.0-alpha.8", notify = notify, muteUntil = 500, device = device, now = 1_000, app = app)),
+            json(ShellCodec.prefs(ui, "desktop", ThemeResolver.resolve(ui, systemDark = false, tablet = false, host = null), version = "0.3.0-alpha.8", notify = notify, muteUntil = 500, device = device, now = 1_000, app = app)),
         )
     }
 
     @Test
     fun `notify is off while a mute runs, and the mute is sent until it is over`() {
-        val p = { muteUntil: Long? -> json(ShellCodec.prefs(UiPrefs(), null, true, "v", muteUntil = muteUntil, now = 1_000)) as kotlinx.serialization.json.JsonObject }
+        val p = { muteUntil: Long? -> json(ShellCodec.prefs(UiPrefs(), null, ThemeResolver.resolve(UiPrefs(), true, false, null), "v", muteUntil = muteUntil, now = 1_000)) as kotlinx.serialization.json.JsonObject }
         assertEquals("false", p(2_000)["notify"].toString())
         assertEquals("2000", p(2_000)["muteUntil"].toString())
         assertEquals("true", p(999)["notify"].toString())
@@ -271,7 +273,7 @@ class ShellBridgeTest {
         assertNull(prefs.with("usageWidgetLayout", "side"))
         // Every value reads back as itself.
         val all = UiPrefs(
-            theme = ThemeChoice.DAY, viewClaude = ViewPick.TERMINAL, railKeys = 10,
+            appearance = Appearance.LIGHT, lightTheme = "claude", darkTheme = "miasma", oledBlack = true, densityAxis = no.nyta.gjetrlive.phone.DensityPick.AIRY, termColors = no.nyta.gjetrlive.phone.TermColors.DARK, viewClaude = ViewPick.TERMINAL, railKeys = 10,
             usageDock = UsageDock.LINES, usageWhich = UsageWhich.ALL, usageNote = UsageNoteMode.OFF,
         )
         assertEquals(all, all.wires().entries.fold(UiPrefs()) { acc, (k, v) -> acc.with(k, v)!! })

@@ -16,8 +16,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import no.nyta.gjetrlive.phone.theme.GjTheme
+import no.nyta.gjetrlive.phone.theme.rememberResolvedTheme
 import android.graphics.Color as AndroidColor
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -99,18 +99,19 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handle(intent)
         setContent {
             val ui = graph.settings.ui.collectAsState().value
+            val theme = rememberResolvedTheme()
             val content = @Composable {
                 Surface(Modifier.fillMaxSize()) {
                     PhoneUi(requests) { done -> requests.compareAndSet(done, null) }
                 }
             }
-            // The interface has its own night and day (Settings → Theme); the bars' icons follow it.
-            val dark = ui.dark(isSystemInDarkTheme())
+            // The interface has its own light and dark (Settings → Appearance); the bars' icons follow it.
+            val dark = theme.dark
             LaunchedEffect(dark) {
                 val style = if (dark) SystemBarStyle.dark(AndroidColor.TRANSPARENT) else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
-            GjTheme(ui, content)
+            GjTheme(theme, ui.textScale, content)
         }
     }
 

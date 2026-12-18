@@ -24,9 +24,15 @@ import kotlin.math.roundToInt
 
 private const val TAG = "HybridWebView"
 
-/** The page's surface (`--gj-surface` in apps/ui tokens.css), behind the bars so the edges match the page. */
-internal val SURFACE_NATT = Color(0xFF18191C)
-internal val SURFACE_DAG = Color(0xFFF8F7F3)
+/**
+ * A sheet for a page before its first paint: the host's theme as custom properties (HostPalettes.css), which no
+ * bundled sheet has. Added at document start where the WebView can, else once the page has loaded.
+ */
+internal fun sheetScript(css: String): String {
+    val text = kotlinx.serialization.json.JsonPrimitive(css).toString()
+    return "(function(){var d=document,s=d.getElementById('gj-host-theme')||d.createElement('style');s.id='gj-host-theme';s.textContent=$text;" +
+        "var r=d.head||d.documentElement;if(r)r.appendChild(s);else d.addEventListener('DOMContentLoaded',function(){d.head.appendChild(s)})})()"
+}
 
 /**
  * How long each WebView took from being created to its page loaded and to its first frame with the page
@@ -58,8 +64,11 @@ internal fun hybridWebView(
     name: String,
     offscreen: Boolean = false,
     localResourcesOnly: Boolean = false,
+    /** A sheet the page gets before it paints (the host's theme); null for none. */
+    sheet: String? = null,
     before: WebView.() -> Unit = {},
 ): WebView {
+    val early = sheet != null && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
     val started = SystemClock.elapsedRealtime()
     val assets = WebViewAssetLoader.Builder()
         .setDomain(HybridPages.HOST)
@@ -105,6 +114,7 @@ internal fun hybridWebView(
             }
 
             override fun onPageFinished(view: WebView, url: String) {
+                if (sheet != null && !early) view.evaluateJavascript(sheetScript(sheet), null)
                 if (reported || frames == null) return
                 reported = true
                 frames.loaded(name, SystemClock.elapsedRealtime() - started)
@@ -115,6 +125,7 @@ internal fun hybridWebView(
         }
         // Dictation records in the page: the microphone, for the app's own pages only (PageMicrophone).
         webChromeClient = PageMicrophone.client(context)
+        if (early && sheet != null) WebViewCompat.addDocumentStartJavaScript(this, sheetScript(sheet), setOf("https://${HybridPages.HOST}"))
         before()
         loadUrl(url)
     }

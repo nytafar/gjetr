@@ -188,8 +188,9 @@ const CASES = [
 				return {
 					pwned: window.__pwned ?? null,
 					script: root.querySelectorAll('script, iframe, form, img').length,
-					// Inside the turns only: the plugin sets layout variables on its own elements.
-					styled: root.querySelectorAll('.herdr-native-turn [style]').length,
+					// Inside the turns only: the plugin sets layout variables on its own elements, and on its read-aloud
+					// control, which sits inside a turn.
+					styled: root.querySelectorAll('.herdr-native-turn [style]:not(.herdr-read-aloud)').length,
 					handlers: [...root.querySelectorAll('*')].filter((e) => [...e.attributes].some((a) => a.name.startsWith('on'))).length,
 					js: [...root.querySelectorAll('a')].filter((a) => /^javascript:/i.test(a.getAttribute('href') ?? '')).length,
 					good: [...root.querySelectorAll('a')].some((a) => a.getAttribute('href') === 'https://example.com/ok'),
@@ -198,6 +199,77 @@ const CASES = [
 			})()`);
 			if (found.styled || found.pwned || found.script || found.handlers || found.js || !found.good || !found.tasks) throw new Error(`not sanitised: ${JSON.stringify(found)}`);
 			await t.shot('12-live-hostile-markdown');
+		},
+	},
+	{
+		// The app names the theme in the session view's address (it gets no prefs): the page has to follow it.
+		name: 'theme-in-address',
+		attention: 'idle',
+		query: 'theme=melange&mode=light&oled=0&dens=compact&shape=square&read=l',
+		make() {
+			const f = p3snap();
+			return { ...f, snap: { ...f.snap, turns: f.snap.turns.map((x) => ({ ...x, live: false })) } };
+		},
+		async run(t) {
+			await t.until('the turns', 'document.querySelectorAll(".herdr-native-turn").length >= 1');
+			const got = await t.eval('(() => { const d = document.documentElement, s = getComputedStyle(d); return [d.dataset.theme, d.dataset.mode, d.dataset.dens, d.dataset.shape, d.dataset.read, s.getPropertyValue("--gj-surface").trim(), s.getPropertyValue("--gj-radius").trim(), document.body.classList.contains("theme-light")].join(" "); })()');
+			if (got !== 'melange light compact square l #f1f1f1 2px true') throw new Error(`the page did not follow its address: ${got}`);
+		},
+	},
+	{
+		// The fonts reach the session view only through its address (HybridPages.themeQuery), set before the first
+		// paint, and the files load from the bundle (a wrong url() would fall back to the system's without a word).
+		// The reading font is the answer's prose only: its table, its code and the prompt box keep theirs.
+		name: 'fonts-in-address',
+		attention: 'idle',
+		query: 'theme=natt&fontUi=space&fontRead=newsreader&fontMono=iosevka',
+		make() {
+			const f = p3snap();
+			const last = f.snap.turns.at(-1);
+			const body = ['## The fonts', 'A paragraph with `inline code` in it.', '- a list item', '> a quote', '| a | b |\n|---|---|\n| 1 | 2 |', '```\nnpm run check\n```'].join('\n\n');
+			f.snap.turns = [...f.snap.turns.slice(0, -1), { ...last, live: false, entries: [...last.entries, text('x:fonts', body)] }];
+			return f;
+		},
+		async run(t) {
+			await t.until('the answer', '[...document.querySelectorAll(".herdr-native-block")].some((b) => b.querySelector("table"))');
+			await t.until('the fonts', 'document.fonts.status === "loaded"');
+			const got = JSON.parse(
+				await t.eval(`(() => {
+				const d = document.documentElement;
+				const block = [...document.querySelectorAll('.herdr-native-block')].find((b) => b.querySelector('table'));
+				const fam = (el) => (el ? getComputedStyle(el).fontFamily.split(',')[0].replace(/["']/g, '').trim() : null);
+				const px = (el) => parseFloat(getComputedStyle(el).fontSize);
+				const view = document.querySelector('.herdr-native-view');
+				const loaded = (family) => [...document.fonts].some((f) => f.family.replace(/["']/g, '') === family && f.status === 'loaded');
+				return JSON.stringify({
+					attrs: [d.dataset.fontUi, d.dataset.fontRead, d.dataset.fontMono],
+					prose: [fam(block.querySelector('p')), fam(block.querySelector('li')), fam(block.querySelector('h2')), fam(block.querySelector('blockquote p'))],
+					table: fam(block.querySelector('td')),
+					code: [fam(block.querySelector('p code')), fam(block.querySelector('pre code'))],
+					prompt: fam(document.querySelector('.herdr-native-prompt-input')),
+					meta: fam(document.querySelector('.herdr-native-turn-meta')),
+					user: fam(document.querySelector('.herdr-native-prompt')),
+					scale: +(px(block.querySelector('p')) / px(view)).toFixed(3),
+					tableScale: +(px(block.querySelector('table')) / px(view)).toFixed(3),
+					loaded: ['Space Grotesk', 'Newsreader', 'Iosevka'].filter(loaded),
+				});
+			})()`),
+			);
+			const want = {
+				attrs: ['space', 'newsreader', 'iosevka'],
+				prose: ['Newsreader', 'Newsreader', 'Newsreader', 'Newsreader'],
+				table: 'Space Grotesk',
+				code: ['Iosevka', 'Iosevka'],
+				prompt: 'Space Grotesk',
+				meta: 'Space Grotesk',
+				user: 'Space Grotesk',
+				scale: 1.2,
+				tableScale: 0.875,
+				loaded: ['Space Grotesk', 'Newsreader', 'Iosevka'],
+			};
+			if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`the fonts did not follow the address:\n  got  ${JSON.stringify(got)}\n  want ${JSON.stringify(want)}`);
+			await t.eval('[...document.querySelectorAll(".herdr-native-block")].find((b) => b.querySelector("table")).scrollIntoView({ block: "center" })');
+			await t.shot('12-live-fonts-in-address');
 		},
 	},
 ];
@@ -213,7 +285,7 @@ try {
 	for (const c of CASES.filter((x) => x.name.startsWith(only))) {
 		const fixture = { ...c.make(), attention: c.attention };
 		const { identifier } = await browser.page('Page.addScriptToEvaluateOnNewDocument', { source: fake.replace('})(__FIXTURE__);', () => `})(${JSON.stringify(fixture)});`) });
-		await browser.page('Page.navigate', { url: `file://${join(here, 'dist/native.html')}?embed=1&live=1&theme=natt&addr=${fixture.snap.addr}` });
+		await browser.page('Page.navigate', { url: `file://${join(here, 'dist/native.html')}?embed=1&live=1&${c.query ?? 'theme=natt'}&addr=${fixture.snap.addr}` });
 		const t = {
 			eval: browser.evaluate,
 			async until(what, expression, ms = 4000) {
@@ -242,6 +314,8 @@ try {
 			},
 			async shot(name) {
 				await sleep(200);
+				// The fonts load from the bundle; font-display: block draws no text until they have.
+				await browser.evaluate('document.fonts.ready.then(() => true)');
 				const { data } = await browser.page('Page.captureScreenshot', { format: 'png' });
 				await writeFile(join(shots, `${name}.png`), Buffer.from(data, 'base64'));
 			},
