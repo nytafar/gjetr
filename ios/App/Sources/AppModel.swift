@@ -141,7 +141,50 @@ final class AppModel: ObservableObject {
      * Unattended runs: `-GjetrStart claude:<cwd>:<name>` starts an agent of the run's own through the same
      * `term.start` the New agent page sends, and opens it once the host answers.
      */
+    /** `-GjetrDump YES`: the middle page's text and state in the log every 5 s (unattended runs). */
+    private func debugDump() {
+        guard UserDefaults.standard.bool(forKey: "GjetrDump") else { return }
+        Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, case .terminal(let addr)? = self.center, let p = self.pages[addr] else { return }
+                let v = try? await p.host.eval("const d = document.documentElement.dataset; const det = document.querySelector('details'); if (det) det.open = true; return JSON.stringify({ready: d.ready, error: d.error, text: document.body.innerText.slice(0, 1500)})")
+                Self.log.error("dump \(addr, privacy: .public): \(String(describing: v), privacy: .public)")
+            }
+        }
+    }
+
+    /**
+     * `-GjetrPrompt 'text'`: types a prompt into the middle page's own prompt box and presses its Send, once the
+     * page is drawn (the same path as a reader's tap).
+     */
+    private func debugPrompt() {
+        guard let text = UserDefaults.standard.string(forKey: "GjetrPrompt") else { return }
+        Task { @MainActor in
+            for _ in 0..<60 {
+                try? await Task.sleep(for: .seconds(1))
+                guard case .terminal(let addr)? = center, let p = pages[addr] else { continue }
+                let js = """
+                const box = document.querySelector('textarea.herdr-native-prompt-input');
+                const send = document.querySelector('.herdr-native-prompt-send');
+                if (!box || !send || document.documentElement.dataset.ready !== '1') return false;
+                if (!document.querySelector('.herdr-native-turn, .herdr-native-empty') && !/No turns|Claude Code|Codex/.test(document.body.innerText)) return false;
+                await new Promise((r) => setTimeout(r, 2000));
+                box.focus(); box.value = t; box.dispatchEvent(new Event('input', { bubbles: true }));
+                await new Promise((r) => setTimeout(r, 300));
+                send.click();
+                return true;
+                """
+                if let ok = try? await p.host.webView.callAsyncJavaScript(js, arguments: ["t": text], in: nil, contentWorld: .page) as? Bool, ok {
+                    Self.log.error("debug prompt sent")
+                    return
+                }
+            }
+        }
+    }
+
     private func debugStart() {
+        debugDump()
+        debugPrompt()
         guard let spec = UserDefaults.standard.string(forKey: "GjetrStart") else { return }
         let parts = spec.split(separator: ":", maxSplits: 2).map(String.init)
         guard parts.count == 3 else { return }
