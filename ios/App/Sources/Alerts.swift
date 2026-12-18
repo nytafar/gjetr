@@ -15,7 +15,8 @@ final class Alerts: NSObject {
     private let client: HostClient
     private var release: (() -> Void)?
     private var seen: Set<String>?
-    private(set) var allowed = false
+    private(set) var allowed = false { didSet { if allowed != oldValue { onAllowed?() } } }
+    var onAllowed: (() -> Void)?
     /** The terminal in the middle with the app in front: nothing for what the reader is looking at. */
     var onScreen: (() -> String?)?
     /** Whether a kind is on in the settings (permission, question, error, done). */
@@ -73,7 +74,12 @@ final class Alerts: NSObject {
     }
 
     func openSettings() {
-        if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
+        #if targetEnvironment(macCatalyst)
+        let page = "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(Bundle.main.bundleIdentifier ?? "")"
+        #else
+        let page = UIApplication.openNotificationSettingsURLString
+        #endif
+        if let url = URL(string: page) { UIApplication.shared.open(url) }
     }
 
     private func received(_ m: Subs3.Message) {

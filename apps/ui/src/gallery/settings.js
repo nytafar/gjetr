@@ -604,9 +604,9 @@ const dot = (state) => `<i class="gj-set-dot" data-state="${state}"></i>`;
 function notificationsPage() {
 	const notify = pick('notify', 'on') !== 'off';
 	const muted = mutedUntil();
-	// In the app: Android may block notifications altogether; say so where it can be fixed.
+	// In the app: the system may block notifications altogether; say so where it can be fixed.
 	const blocked = isLive && live.prefs.canNotify === false
-		? `<div class="gj-set-card">${link('Android blocks notifications', 'Nothing arrives until they are allowed for Gjetr', 'Allow').replace('role="button"', 'role="button" data-go="androidNotifications"')}</div>`
+		? `<div class="gj-set-card">${link('Notifications are blocked', 'Nothing arrives until they are allowed for Gjetr', '<span class="gj-set-act">Allow</span>').replace('role="button"', 'role="button" data-go="androidNotifications"')}</div>`
 		: '';
 	const goLink = (title, value, to) => link(title, '', value).replace('role="button"', `role="button" data-go="${to}"`);
 	return (
@@ -641,7 +641,7 @@ function notificationsPage() {
 			// In the app only Allow and Deny exist (a Codex command): the host cannot take a reply yet.
 			item('Answer from the notification', isLive ? 'Allow and Deny without opening the app. Asks for unlock first' : 'Allow, Deny and Reply without opening the app. Asks for unlock first', sw('actions', 'Answer from the notification')) +
 				item('On the lock screen', '', seg('lock', [['all', 'Show all'], ['hide', 'Hide what it asks']], get('lock')), ' data-stack') +
-				goLink('Sound and vibration', 'Android settings', 'androidNotifications'),
+				goLink('Sound and vibration', 'System settings', 'androidNotifications'),
 		) +
 		'</div>' +
 		section(

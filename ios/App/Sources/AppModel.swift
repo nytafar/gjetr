@@ -187,6 +187,14 @@ final class AppModel: ObservableObject {
             guard let self, self.inFront, !self.prefs.bool("onScreen"), case .terminal(let a)? = self.center else { return nil }
             return a
         }
+        // The settings page says when the system blocks them: again when that changes.
+        alerts.onAllowed = { [weak self] in self?.prefsChanged() }
+        #if targetEnvironment(macCatalyst)
+        // Back from System Settings: a Mac window stays "active" while another app is in front, so the scene says nothing.
+        NotificationCenter.default.addObserver(forName: Notification.Name("NSApplicationDidBecomeActiveNotification"), object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.alerts.refreshPermission() }
+        }
+        #endif
         alerts.onOpen = { [weak self] addr in self?.center = .terminal(addr: addr) }
         // A new pairing: the alerts follow the new host, and the panels load again for it.
         client.onNewHost = { [weak self] in
@@ -389,6 +397,11 @@ final class AppModel: ObservableObject {
             unwatch = client.subs.watchTerm(addr) { [weak self] info in
                 DispatchQueue.main.async {
                     guard let self, case .terminal(let a)? = self.center, a == addr else { return }
+                    if let next = ShellCodec.movedTo(from: addr, info) {
+                        self.showTerminal[next] = self.showTerminal[addr]
+                        self.center = .terminal(addr: next)
+                        return
+                    }
                     #if targetEnvironment(macCatalyst)
                     let was = self.terminalShown(addr)
                     self.termInfo = info

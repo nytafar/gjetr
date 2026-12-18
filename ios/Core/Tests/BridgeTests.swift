@@ -35,6 +35,14 @@ final class BridgeTests: XCTestCase {
         XCTAssertNil(SessionCodec.phase(Subs3.Message(t: "rep", epoch: nil, rev: nil, code: nil, body: "")))
     }
 
+    func testACodexMovesToItsOwnTerminal() {
+        let gone: [String: Any] = ["addr": "t5", "live": false, "movedTo": "t6"]
+        XCTAssertEqual(ShellCodec.movedTo(from: "t5", gone), "t6")
+        XCTAssertNil(ShellCodec.movedTo(from: "t9", gone))
+        XCTAssertNil(ShellCodec.movedTo(from: "t5", ["addr": "t5", "live": true, "movedTo": "t6"]))
+        XCTAssertNil(ShellCodec.movedTo(from: "t5", ["addr": "t5", "live": false]))
+    }
+
     func testThePagesMessagesRead() throws {
         for name in try Fixtures.files("bridge").filter({ $0.hasPrefix("page.") }) {
             let text = try Fixtures.text("bridge/\(name)")

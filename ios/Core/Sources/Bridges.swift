@@ -104,6 +104,13 @@ public enum ShellCodec {
     public static let requests: Set<String> = ["term.start", "term.stop", "term.mark"]
     /** What the settings page asks that the app makes itself as shell messages. */
     public static let appRequests: Set<String> = ["host.setting", "claude.hook"]
+    /** Where the middle goes when its terminal ended but its line lives on in another (`term.info`'s movedTo): a
+     *  Codex Gjetr started opens on its server's terminal, and gets its own with the first turn. Nil: stay. */
+    public static func movedTo(from addr: String, _ info: [String: Any]) -> String? {
+        guard info["addr"] as? String == addr, info["live"] as? Bool == false, let next = info["movedTo"] as? String, !next.isEmpty, next != addr else { return nil }
+        return next
+    }
+
     public static let goTargets: Set<String> = ["settings", "back", "androidNotifications", "battery", "usage", "pair", "watch", "assistant"]
 
     public static func decode(_ text: String) -> ShellMessage? {

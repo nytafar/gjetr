@@ -2215,6 +2215,16 @@ html:has(.gj-page) {
 	font-size: var(--gj-text-sm);
 }
 
+/* What a row's press does, where it has to look like a button. */
+.gj-set-act {
+	background: var(--gj-text);
+	border-radius: 999px;
+	color: var(--gj-surface);
+	display: inline-block;
+	font-weight: 600;
+	padding: var(--gj-space-2) var(--gj-space-4);
+}
+
 .gj-set-row > .gj-ico:last-child {
 	color: var(--gj-text-faint);
 	margin-inline-start: calc(var(--gj-space-3) * -1);
