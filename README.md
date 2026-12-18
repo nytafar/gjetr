@@ -2,8 +2,8 @@
 
 Your coding agents in your pocket, and a Chief of Staff you can call.
 
-Gjetr Live is a [herdr](https://github.com/herdrdev/herdr-core) client for Android, Wear OS and the
-desktop. Every Claude Code and Codex agent on every machine is in one list. Open one as its live terminal
+Gjetr Live is a [herdr](https://github.com/herdrdev/herdr-core) client for Android and Wear OS. Every
+Claude Code and Codex agent on every machine is in one list. Open one as its live terminal
 or as a native view that renders the session as Markdown. Answer its questions and permissions from a
 card or a notification. When your hands are busy, call it: a voice agent you talk to on a real phone
 call, and a Chief of Staff behind it that runs your agents for you.
@@ -21,8 +21,8 @@ It makes choices for you rather than offering every option; they are listed unde
 vault: terminals as tabs, the native view beside your notes, on desktop and in Obsidian mobile. Gjetr
 Live's native view *is* that plugin's code (see below), so an agent's session looks the same in both.
 
-> **Status:** alpha, moving fast. The host runs on Linux; the macOS host and the watch app are built
-> but not yet tried on hardware. The phone app is used daily on a Galaxy S22+.
+> **Status:** 0.3, out of alpha. The phone app is used daily on a Galaxy S22+ and the host runs on
+> Linux. The macOS host and the watch app are built but not yet tried on hardware.
 > [`android/DEVICE-CHECKLIST.md`](android/DEVICE-CHECKLIST.md) says what has been seen on a device.
 
 ## What you get
@@ -40,6 +40,8 @@ Live's native view *is* that plugin's code (see below), so an agent's session lo
 - **Native view**, for Claude Code and Codex: the session as Markdown, with tool calls folded per turn,
   live turns, a prompt box that queues while the agent works or steers the running turn, Stop, and
   waiting cards for Codex approvals and Claude's questions.
+- **Dictation and read aloud** in the native view: the mic in the prompt box sends your speech to the
+  host, which turns it into text, and an agent's answers can be read to you.
 - **Notifications** when an agent needs you, fails or is done. Allow and Deny for Codex commands work
   from the notification, after you unlock. An optional background connection keeps one quiet
   status notification ("1 done · 1 working") with a call button.
@@ -52,7 +54,7 @@ Live's native view *is* that plugin's code (see below), so an agent's session lo
 **A voice that can reach every agent.**
 
 - **Call the Chief of Staff** from the app, the status notification, the watch, the assistant gesture
-  (Gjetr can be Android's digital assistant), or a key on the desktop.
+  (Gjetr can be Android's digital assistant).
 - **Call any agent directly.** Every live Claude Code or Codex terminal is a line of its own
   (`hc:<terminal>`): talk to that session, and the voice reads its answer back.
 - **The call is a phone call.** Android's Telecom stack carries it, so it has the in-call notification,
@@ -64,6 +66,25 @@ Live's native view *is* that plugin's code (see below), so an agent's session lo
   <img src="images/cos-call-log.webp" width="32%" alt="The Chief of Staff's line: a log of a voice call in Norwegian (the language is a setting), alternating Voice and You with times, and a Message Chief of Staff box at the bottom for typing to it instead.">
   <img src="images/cos-native.webp" width="32%" alt="The Chief of Staff's own Codex thread in the native view: an answer in Norwegian with bold lead-ins, inline code for a folder, a setting and config files, and links to the documentation it used.">
 </p>
+
+**Your look.**
+
+- **Themes**, a light one and a dark one picked separately; the app follows the phone or stays in one.
+  Sixteen come with it: its own, a Claude-like pair, and known editor schemes (Melange, Gruvbox Material,
+  Everforest, Kanagawa, Zenburn, Flexoki and more). A theme is colours only, and it reaches everything:
+  the panels, the native view and the terminal's sixteen colours.
+- **OLED black** turns the dark theme's grounds black and lets its lines carry the colour.
+- **Density, shape and reading size** are settings of their own (compact, standard, airy; square, soft,
+  round), with a phone and a tablet starting differently.
+- **Fonts** are three settings: the UI (Geist, IBM Plex Sans, Work Sans, Space Grotesk), the answers you
+  read (the same, or the serifs Literata and Newsreader), and code and the terminal (Adwaita Mono,
+  Iosevka, with Nerd Font symbols behind both).
+- **You see it before you pick.** Appearance has a canvas of the app's own parts in what is set, and each
+  theme is a small screen in a row.
+- **Your desktop's theme.** On [Omarchy](https://omarchy.org) the host reads the current theme and the
+  phone offers it as one more.
+
+<!-- appearance-images -->
 
 ## How it's opinionated
 
@@ -97,6 +118,9 @@ Live's native view *is* that plugin's code (see below), so an agent's session lo
   TypeScript, bundled into the APK and run in a WebView. The host parses each agent's transcript once
   and sends turns as patches, and the terminal stays native (libghostty) because a web terminal on a
   phone is not good enough.
+- **A theme is colours, computed once.** A theme gives a handful of seeds per mode; one derivation makes
+  every role and the terminal's palette from them and lifts what would be too faint to read. A known
+  terminal scheme keeps its colours in the terminal as its author made them.
 - **Your own network.** The host listens on Tailscale or your LAN, paired devices get their own token,
   and there is no relay server. The transport is a module, so a tunnel can come later.
 - **English app, your language on the call.** The app is English. The voice and the CoS speak
@@ -169,6 +193,7 @@ every implementation is tested against.
 | `packages/hc`, `herdr`, `targets-hc` | herdr-core: workspace, terminal streams, agents as call targets |
 | `android/` | `:core` (the Kotlin client), the phone app, the watch app, the call stack |
 | `apps/ui` | the phone's web pages: the plugin's native view, the panels, settings; and the design gallery |
+| `packages/theme` | the themes, the derivation that turns a theme's seeds into every colour, the density, shape and font tables, and the fonts themselves |
 | `vendor/obsidian-herdr` | the Obsidian plugin, pinned as a submodule |
 
 ## Develop
@@ -185,4 +210,20 @@ stream and seen/pinned against real `hc`), `node scripts/check-approvals.ts` (Co
 on a throwaway Codex with a scratch home). `node scripts/record-attach.ts` and
 `scripts/record-approvals.ts` re-record the fixtures.
 
+A new theme is one entry in [`packages/theme/src/themes.ts`](packages/theme/src/themes.ts);
+`node packages/theme/scripts/from-ghostty.ts` turns a Ghostty theme file into one to start from.
+
 Design notes, plans and findings live outside the repo, in the maintainer's vault.
+
+## Credits
+
+The colour schemes belong to their authors: Melange (Sergio Alejandro Vargas), Gruvbox Material and
+Everforest (sainnhe), Srcery (Daniel Berg and contributors), Kanagawa (Tommaso Laurenzi), Zenburn (Jani
+Nurminen), Mellow (Rohit K Viswanath), Zenbones and its family (Michael Chris Lopez) and Flexoki (Steph
+Ango). Each theme's source and licence is in its `credit` in `packages/theme/src/themes.ts`. The Claude
+themes are picked by eye after Anthropic's apps; this project is not affiliated with Anthropic.
+
+The fonts ship under their own licences, which are in the app: Geist (Vercel), IBM Plex Sans (IBM), Work
+Sans (Wei Huang), Space Grotesk (Florian Karsten), Literata (TypeTogether), Newsreader (Production Type),
+Adwaita Mono (GNOME, from Iosevka) and Iosevka (Belleve Invis), all under the SIL Open Font License, and
+the symbols of Nerd Fonts (MIT). All but IBM Plex Sans are cut down to the characters the app draws.
