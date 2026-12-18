@@ -155,6 +155,18 @@ const kanagawaWave: ThemeSource = {
 	},
 };
 
+const kanagawaLotus: ThemeSource = {
+	id: 'kanagawa-lotus',
+	name: 'Kanagawa Lotus',
+	credit: 'Kanagawa Lotus by Tommaso Laurenzi (rebelot/kanagawa.nvim), MIT',
+	light: {
+		seeds: { ground: '#f2ecbc', ink: '#43435b', accent: '#624c83', tint: '#8a81a8', red: '#b53048', amber: '#865916', green: '#4b702e', blue: '#435f91', magenta: '#b35b79', cyan: '#597b75' },
+		mix: { muted: 80, faint: 63 },
+		roles: { 'term-bg': '#f2ecbc', 'term-fg': '#545464', 'term-cursor': '#43436c' },
+		ansi: ['#1f1f28', '#c84053', '#6f894e', '#77713f', '#4d699b', '#b35b79', '#597b75', '#545464', '#8a8980', '#d7474b', '#6e915f', '#836f4a', '#6693bf', '#624c83', '#5e857a', '#43436c'],
+	},
+};
+
 /** The themes in the repo, the default first. */
 export const THEMES: readonly ThemeSource[] = [
 	standard, melange, miasma, claude,
@@ -163,6 +175,7 @@ export const THEMES: readonly ThemeSource[] = [
 	srcery,
 	kanagawaDragon,
 	kanagawaWave,
+	kanagawaLotus,
 ];
 export const DEFAULT_THEME = 'default';
 /** The id of the theme that follows the host (Omarchy). Its seeds arrive at runtime. */
