@@ -67,7 +67,6 @@ Live's native view *is* that plugin's code (see below), so an agent's session lo
 - **The transcript stays.** Each line keeps its history, and you can type to it as well as talk.
 
 <p>
-  <img src="images/cos-call-log.webp" width="32%" alt="The Chief of Staff's line: a log of a voice call in Norwegian (the language is a setting), alternating Voice and You with times, and a Message Chief of Staff box at the bottom for typing to it instead.">
   <img src="images/cos-native.webp" width="32%" alt="The Chief of Staff's own Codex thread in the native view: an answer in Norwegian with bold lead-ins, inline code for a folder, a setting and config files, and links to the documentation it used.">
 </p>
 
