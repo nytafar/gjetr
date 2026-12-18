@@ -19,7 +19,7 @@ public final class ShellPrefs {
         "onScreen": false, "inCall": true, "quiet": false, "quietNeeds": true, "actions": true, "lock": "all",
         "background": false,
         "holdMusic": false, "holdMusicWorking": false, "holdStream": "",
-        "assist": "openApp", "terminalEngine": "ghostty", "keepAwake": "charging",
+        "assist": "openApp", "terminalEngine": "ghostty", "keepAwake": "charging", "filters": "auto",
     ]
 
     /** The values a string setting may take (bridge.ts `PrefsMessage`); a name not here takes any string. */
@@ -33,7 +33,7 @@ public final class ShellPrefs {
         "usageNote": ["off", "always", "near"], "usageDockLayout": ["side", "stacked", "tightest", "columns"],
         "meter": ["bar", "pips", "ring"], "usageDensity": ["roomy", "tight"], "usageDetail": ["auto", "sparse", "full"],
         "usageWhich": ["use", "all"], "lock": ["all", "hide"], "assist": ["callCos", "openApp"],
-        "terminalEngine": ["ghostty", "termlib"], "keepAwake": ["off", "charging", "on"],
+        "terminalEngine": ["ghostty", "termlib"], "keepAwake": ["off", "charging", "on"], "filters": ["auto", "menus", "chips"],
     ]
 
     private let store: UserDefaults

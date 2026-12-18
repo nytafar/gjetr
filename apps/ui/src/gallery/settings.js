@@ -520,6 +520,10 @@ function mainSections() {
 			'<div class="gj-set-row" data-stack><span class="gj-set-text"><span class="gj-set-name">State indicator</span></span>' +
 				`<div class="gj-tiles">${IND.map(([v, text]) => `<button class="gj-tile" data-set="ind" data-value="${v}" aria-pressed="${String(v === ind)}" data-ind="${v}"><span class="gj-tile-demo">${ringAvatar(sample)}${v === 'tag' ? '<span class="gj-tag" style="display:inline-block;--state:var(--gj-blocked);--state-soft:var(--gj-blocked-soft)">Waiting</span>' : ''}</span>${text}</button>`).join('')}</div></div>` +
 				item('Density', '', seg('density', [['roomy', 'Roomy'], ['tight', 'Compact']], density)) +
+				// Only an app that keeps it sends filters (iOS); elsewhere the panels are on auto.
+				(isLive && live.prefs?.filters === undefined
+					? ''
+					: item('Machines and arrange', 'Chips, or two menus. Auto: menus where a panel is narrow', seg('filters', [['auto', 'Auto'], ['menus', 'Menus'], ['chips', 'Chips']], pick('filters', 'auto')), ' data-stack')) +
 				`<div class="gj-set-preview" data-ind="${ind}" data-density="${density}">${row(find('t12'))}${row(find('t32'))}${row(find('t41'))}</div>`,
 			'The list of agents. The workspace panel is always compact.',
 		),

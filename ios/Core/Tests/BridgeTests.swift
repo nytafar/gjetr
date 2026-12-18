@@ -74,7 +74,7 @@ final class BridgeTests: XCTestCase {
         let msg = parsed(p.message(theme: ResolvedTheme.resolve(p, systemDark: true, tablet: false, tables: .fallback), version: "v", canNotify: true, requireTap: true, parkAfter: nil, hostVersion: "0.1.0")) as! [String: Any]
         let want = try shell("app.prefs") as! [String: Any]
         // keepAwake is optional in bridge.ts, sent only by an app that can keep the screen on (this one).
-        XCTAssertEqual(Set(msg.keys).subtracting(["keepAwake"]), Set(want.keys), "names differ")
+        XCTAssertEqual(Set(msg.keys).subtracting(["keepAwake", "filters"]), Set(want.keys), "names differ")
         XCTAssertEqual(msg["keepAwake"] as? String, "charging")
         func kind(_ x: Any?) -> String {
             switch x {

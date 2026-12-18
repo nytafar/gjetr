@@ -120,6 +120,33 @@ function machineChips(w, agents) {
 	);
 }
 
+/**
+ * The compact header (the `filters` setting's menus, and auto's on a narrow panel): one row of menu buttons
+ * in place of the machine chips and the arrange row. Each is a native select under its own face, so the
+ * device's own picker opens. [arrange]: the arrange choices and the one picked (the agents panel only).
+ */
+function filterMenus(w, agents, arrange) {
+	const plain = (html) => html.replace(/<span class="gj-n" data-state="(\w+)">(\d+)<\/span>/g, (_, s, n) => ` ${s === 'done' ? '✓' : '!'}${n}`);
+	const menu = (name, label, face, options) =>
+		`<label class="gj-menu"><span class="gj-menu-face">${face}</span>${icon('chevron-down', 'xs')}` +
+		`<select data-pick="${name}" aria-label="${label}">${options.map(([v, text, on]) => `<option value="${esc(v)}"${on ? ' selected' : ''}>${esc(text)}</option>`).join('')}</select></label>`;
+	const machines = w.one
+		? ''
+		: menu(
+				'machine',
+				'Machine',
+				`${esc(w.chosen === 'all' ? 'All machines' : w.chosen)}${counts(w.chosen === 'all' ? agents : agents.filter((x) => x.machine === w.chosen))}`,
+				[['all', `All machines${plain(counts(agents))}`, w.chosen === 'all'], ...w.machines.map((m) => [m.name, `${m.name}${plain(counts(agents.filter((x) => x.machine === m.name)))}${m.state === 'unreachable' ? ' (unreachable)' : ''}`, w.chosen === m.name])],
+			);
+	const order = arrange ? menu('preset', 'Arrange by', esc(PRESETS[arrange.preset].label), arrange.keys.map((k) => [k, PRESETS[k].label, k === arrange.preset])) : '';
+	return machines || order ? `<div class="gj-menus">${machines}${order}</div>` : '';
+}
+
+/** The header's mode on [stage]: menus, chips, or auto (menus on a narrow panel, ui.css). */
+const filtersMode = (stage) => {
+	stage.dataset.filters = pick('filters', 'auto');
+};
+
 function groupHead(g, collapsed, showCounts) {
 	return (
 		`<button class="gj-group-head" data-group="${esc(g.key)}" aria-expanded="${String(!collapsed)}"${g.state ? ` data-state="${g.state}"` : ''}>` +
@@ -283,7 +310,7 @@ export function agentsPage(stage) {
 		const badge = badgeFor(d.usage);
 
 		const keys = Object.keys(PRESETS).filter((k) => k !== 'machine' || w.multi);
-		const controls = `<div class="gj-seg" role="group" aria-label="Arrange by">${keys.map((k) => `<button data-preset="${k}" aria-pressed="${String(preset === k)}">${PRESETS[k].label}</button>`).join('')}</div>`;
+		const controls = `<div class="gj-seg gj-arrange" role="group" aria-label="Arrange by">${keys.map((k) => `<button data-preset="${k}" aria-pressed="${String(preset === k)}">${PRESETS[k].label}</button>`).join('')}</div>`;
 
 		const groups = groupsOf(list, group, d)
 			.map((g) => {
@@ -298,6 +325,7 @@ export function agentsPage(stage) {
 		drawnPin = panel.pin;
 
 		stage.dataset.side = 'right';
+		filtersMode(stage);
 		stage.dataset.ind = pick('ind', 'ring');
 		stage.dataset.density = pick('density', 'roomy');
 		const listEl = stage.querySelector('.gj-panel-list');
@@ -313,6 +341,7 @@ export function agentsPage(stage) {
 			'</header>' +
 			machineChips(w, all) +
 			controls +
+			filterMenus(w, all, { keys, preset }) +
 			'<div class="gj-panel-list">' +
 			cos +
 			(groups || '<div class="gj-empty">No agents here.</div>') +
@@ -331,6 +360,12 @@ export function agentsPage(stage) {
 		if (t.dataset.machine) setPick('machine', t.dataset.machine);
 		else if (t.dataset.preset) setPick('preset', t.dataset.preset);
 		else if (t.dataset.group) collapsed.toggle(t.dataset.group);
+		draw();
+	});
+	stage.addEventListener('change', (e) => {
+		const t = e.target.closest('select[data-pick]');
+		if (!t) return;
+		setPick(t.dataset.pick, t.value);
 		draw();
 	});
 
@@ -414,6 +449,7 @@ export function workspacePage(stage) {
 
 		const on = notifyOn();
 		stage.dataset.side = 'left';
+		filtersMode(stage);
 		stage.dataset.ind = pick('ind', 'ring');
 		stage.dataset.density = 'tight';
 		const listEl = stage.querySelector('.gj-panel-list');
@@ -424,6 +460,7 @@ export function workspacePage(stage) {
 			'<section class="gj-panel" aria-label="Workspace">' +
 			`<header class="gj-panel-head"><h1 class="gj-panel-title">Workspace</h1><span class="gj-panel-sum"></span>${pinButton(panelOf(live).pin)}</header>` +
 			machineChips(w, d.agents) +
+			filterMenus(w, d.agents, null) +
 			`<div class="gj-panel-list">${body || (live ? '<div class="gj-empty">No terminals here.</div>' : '')}</div>` +
 			// The foot: the one thing you come here to start, then the two things you set. The bell is a switch
 			// for every notification at once; what is sent when it is on lives in Settings.
@@ -445,6 +482,13 @@ export function workspacePage(stage) {
 		if (t.dataset.machine) setPick('machine', t.dataset.machine);
 		else if (t.dataset.notify !== undefined) setPick('notify', notifyOn() ? 'off' : 'on');
 		else collapsed.toggle(t.dataset.group);
+		redraw?.();
+		draw();
+	});
+	stage.addEventListener('change', (e) => {
+		const t = e.target.closest('select[data-pick]');
+		if (!t) return;
+		setPick(t.dataset.pick, t.value);
 		redraw?.();
 		draw();
 	});

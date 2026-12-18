@@ -41,6 +41,10 @@ final class KeyboardSplit {
     func update() {
         guard let page = page() else { return }
         let gap = Self.forced ?? measure(page.webView)
+        #if DEBUG
+        let box = page.webView.superview
+        KeyboardLog.write("split kb=\(NSCoder.string(for: frame)) guide=\(box.map { NSCoder.string(for: $0.keyboardLayoutGuide.layoutFrame) } ?? "-") page=\(NSCoder.string(for: page.webView.convert(page.webView.bounds, to: nil))) gap=\(String(describing: gap))")
+        #endif
         if let (p, g) = told, p === page, g == gap { return }
         told = (page, gap)
         let js: String
@@ -60,7 +64,7 @@ final class KeyboardSplit {
         let screen = window.bounds
         let kb = frame
         // Up, full width, reaching the bottom: a docked or a split keyboard (a floating one is narrower).
-        guard kb.height > 120, kb.width >= screen.width - 1, kb.maxY >= screen.maxY - 1, kb.minY < screen.maxY else { return nil }
+        guard kb.height > 120, kb.width >= screen.width - 1, kb.maxY >= screen.maxY - 12, kb.minY < screen.maxY - 120 else { return nil }
         // The guide raised: docked, and the page already ends above it.
         let guide = box.keyboardLayoutGuide.layoutFrame
         if guide.height > box.safeAreaInsets.bottom + 1 { return nil }

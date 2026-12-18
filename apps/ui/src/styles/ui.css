@@ -5152,3 +5152,71 @@ html[data-loading] .herdr-native-prompt-hint {
 :root[data-agent='codex'] {
 	--gj-agent-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M39.6 20L17.6 50L39.6 80L28.4 80L6.4 50L28.4 20ZM49.6 82L59.6 18L50.4 18L40.4 82ZM71.6 20L93.6 50L71.6 80L60.4 80L82.4 50L60.4 20Z'/%3E%3C/svg%3E");
 }
+
+/*
+ * The panel header's filters (the `filters` setting): the machine chips and the arrange row (chips), or one row
+ * of two menu buttons (menus). Auto: menus where the panel is narrow, chips where it has room.
+ */
+.gj-panel {
+	container-name: gj-panel;
+	container-type: inline-size;
+}
+
+.gj-menus {
+	display: none;
+	gap: 8px;
+	padding: 6px var(--gj-space-5) var(--gj-space-3);
+}
+
+.gj-menu {
+	align-items: center;
+	background: var(--gj-surface-high);
+	border-radius: var(--gj-radius-pill, 999px);
+	color: var(--gj-text);
+	display: inline-flex;
+	flex: 0 1 auto;
+	font-size: var(--gj-text-sm);
+	gap: 6px;
+	min-width: 0;
+	padding: 6px 12px;
+	position: relative;
+}
+
+.gj-menu-face {
+	align-items: center;
+	display: inline-flex;
+	gap: 6px;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The device's own picker opens from a tap anywhere on the face. */
+.gj-menu > select {
+	appearance: none;
+	cursor: pointer;
+	font-size: 16px;
+	inset: 0;
+	opacity: 0;
+	position: absolute;
+	width: 100%;
+}
+
+[data-filters='menus'] .gj-menus {
+	display: flex;
+}
+
+[data-filters='menus'] :is(.gj-chips, .gj-arrange) {
+	display: none;
+}
+
+@container gj-panel (max-width: 300px) {
+	[data-filters='auto'] .gj-menus {
+		display: flex;
+	}
+
+	[data-filters='auto'] :is(.gj-chips, .gj-arrange) {
+		display: none;
+	}
+}
