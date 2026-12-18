@@ -3,6 +3,25 @@
 // default's type (a string pick only among the values the TS type names).
 import Foundation
 
+/** Where the settings are kept: the app's defaults (iPad, iPhone), or a file the reader edits too (the Mac). */
+public protocol PrefsStore: AnyObject {
+    func value(_ name: String) -> Any?
+    func set(_ name: String, _ value: Any?)
+}
+
+/** The app's defaults, each name under `prefs.`. */
+final class DefaultsStore: PrefsStore {
+    private let store: UserDefaults
+    init(_ store: UserDefaults) { self.store = store }
+    func value(_ name: String) -> Any? { store.object(forKey: "prefs." + name) }
+    func set(_ name: String, _ value: Any?) { store.set(value, forKey: "prefs." + name) }
+}
+
+extension SettingsFile: PrefsStore {
+    public func value(_ name: String) -> Any? { values[name] }
+    public func set(_ name: String, _ value: Any?) { put(name, value) }
+}
+
 public final class ShellPrefs {
     /** Each setting a page may set, and its default. */
     public static let defaults: [String: Any] = [
@@ -36,62 +55,93 @@ public final class ShellPrefs {
         "terminalEngine": ["ghostty", "termlib"], "keepAwake": ["off", "charging", "on"], "filters": ["auto", "menus", "chips"],
     ]
 
-    private let store: UserDefaults
-    private let prefix = "prefs."
+    /** What a number setting may be. */
+    static let ranges: [String: ClosedRange<Int>] = ["scale": 50...200, "termFont": 6...36, "railKeys": 1...20]
+
+    private let store: PrefsStore
+    /** The file is written by hand too: each value is checked as it is read, and a wrong one is the default. */
+    private let checked: Bool
     /** The machine chips' selection; nil is All. */
-    public private(set) var machine: String?
+    public var machine: String? { store.value("machine") as? String }
 
     /** The theme tables, for what a theme or font setting may take; nil takes any id. */
     public var tables: ThemeTables?
 
     public init(store: UserDefaults = .standard, tables: ThemeTables? = nil) {
-        self.store = store
+        self.store = DefaultsStore(store)
         self.tables = tables
-        machine = store.string(forKey: prefix + "machine")
+        checked = false
         // The one setting before the axes (natt, dag, system) becomes the appearance.
-        if let old = store.string(forKey: prefix + "theme") {
-            if store.object(forKey: prefix + "appearance") == nil {
-                store.set(["natt": "dark", "dag": "light"][old] ?? "auto", forKey: prefix + "appearance")
+        if let old = store.string(forKey: "prefs.theme") {
+            if store.object(forKey: "prefs.appearance") == nil {
+                store.set(["natt": "dark", "dag": "light"][old] ?? "auto", forKey: "prefs.appearance")
             }
-            store.removeObject(forKey: prefix + "theme")
+            store.removeObject(forKey: "prefs.theme")
         }
     }
 
-    public func value(_ name: String) -> Any? { store.object(forKey: prefix + name) ?? Self.defaults[name] }
+    public init(file: SettingsFile, tables: ThemeTables? = nil) {
+        store = file
+        self.tables = tables
+        checked = true
+    }
+
+    public func value(_ name: String) -> Any? {
+        guard let v = store.value(name), !checked || allows(name, v) else { return Self.defaults[name] }
+        return v
+    }
+
+    /** The names held with a value that does not hold (from a file), for the log. */
+    public var refused: [String] {
+        Self.defaults.keys.filter { k in store.value(k).map { !allows(k, $0) } ?? false }.sorted()
+    }
 
     public func string(_ name: String) -> String { value(name) as? String ?? "" }
     public func int(_ name: String) -> Int { (value(name) as? NSNumber)?.intValue ?? 0 }
     public func bool(_ name: String) -> Bool { (value(name) as? NSNumber)?.boolValue ?? false }
 
+    /** Whether [v] is a value [name] may have: the default's type, and among its choices. */
+    private func allows(_ name: String, _ v: Any) -> Bool {
+        guard let def = Self.defaults[name] else { return false }
+        if let n = def as? NSNumber, JSON.isBool(n) { return JSON.bool(v) != nil }
+        if def is NSNumber {
+            // A whole number: 12.5 would come back as another value than the file has.
+            guard let i = JSON.int(v), Double(i) == JSON.double(v) else { return false }
+            return Self.ranges[name]?.contains(i) ?? true
+        }
+        guard let text = v as? String else { return false }
+        if let tables {
+            switch name {
+            case "lightTheme", "darkTheme": return tables.has(text, dark: name == "darkTheme")
+            case "fontUi", "fontRead", "fontMono":
+                let role = ["fontUi": "ui", "fontRead": "read", "fontMono": "mono"][name]!
+                return tables.fontChoices[role]?.contains(text) == true
+            default: break
+            }
+        }
+        return Self.choices[name]?.contains(text) ?? true
+    }
+
     /** A page's `set`: [text] is the value as the page sent it (a string, or a number or boolean as JSON). True when taken. */
     @discardableResult
     public func set(_ name: String, _ text: String?) -> Bool {
         if name == "machine" {
-            machine = text
-            store.set(text, forKey: prefix + name)
+            store.set(name, text)
             return true
         }
         guard let def = Self.defaults[name], let text else { return false }
-        if let tables {
-            switch name {
-            case "lightTheme", "darkTheme":
-                guard tables.has(text, dark: name == "darkTheme") else { return false }
-            case "fontUi", "fontRead", "fontMono":
-                let role = ["fontUi": "ui", "fontRead": "read", "fontMono": "mono"][name]!
-                guard tables.fontChoices[role]?.contains(text) == true else { return false }
-            default: break
-            }
-        }
+        let v: Any
         if let n = def as? NSNumber, JSON.isBool(n) {
             guard text == "true" || text == "false" else { return false }
-            store.set(text == "true", forKey: prefix + name)
+            v = text == "true"
         } else if def is NSNumber {
-            guard let v = Int(text) else { return false }
-            store.set(v, forKey: prefix + name)
+            guard let i = Int(text) else { return false }
+            v = i
         } else {
-            if let allowed = Self.choices[name], !allowed.contains(text) { return false }
-            store.set(text, forKey: prefix + name)
+            v = text
         }
+        guard allows(name, v) else { return false }
+        store.set(name, v)
         return true
     }
 

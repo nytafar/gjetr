@@ -131,6 +131,9 @@ struct SettingsSheet: View {
         NavigationStack {
             PageView(host: model.settingsPage.host)
                 .ignoresSafeArea(edges: .bottom)
+                #if targetEnvironment(macCatalyst)
+                .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { _ = model.settingsPage.host.takeFocus() } }
+                #endif
                 .navigationTitle("Settings")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

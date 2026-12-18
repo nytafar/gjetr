@@ -26,6 +26,10 @@ struct GjetrApp: App {
                     }
                 }
         }
+        #if targetEnvironment(macCatalyst)
+        .commands { MacCommands(model: model) }
+        .defaultSize(width: 1280, height: 820)
+        #endif
     }
 }
 
@@ -52,7 +56,12 @@ struct RootView: View {
         // `auto` it is the device's already, and leaving it alone keeps `scheme` the device's for traitsChanged.
         .preferredColorScheme(model.prefs.string("appearance") == "auto" ? nil : (model.dark ? .dark : .light))
         .tint(model.color("text").map(Color.init) ?? .accentColor)
-        .onAppear { model.traitsChanged(dark: scheme == .dark) }
+        .onAppear {
+            model.traitsChanged(dark: scheme == .dark)
+            #if targetEnvironment(macCatalyst)
+            MacWindow.dress()
+            #endif
+        }
         .onChange(of: scheme) { _, s in model.traitsChanged(dark: s == .dark) }
         .onReceive(NotificationCenter.default.publisher(for: .gjetrOpen)) { n in
             if let key = n.object as? String, let c = Center.of(key: key) { model.center = c }
@@ -66,13 +75,18 @@ struct PairingView: View {
     @State private var text = ""
     @State private var error: String?
     @Environment(\.dismiss) private var dismiss
+    #if targetEnvironment(macCatalyst)
+    private static let deviceName = "mac"
+    #else
+    private static let deviceName = "ipad"
+    #endif
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
                     Text("Pair with your Gjetr host. On the host, run:")
-                    Text("gjetr-live pair --name ipad").font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                    Text("gjetr-live pair --name \(Self.deviceName)").font(.system(.body, design: .monospaced)).textSelection(.enabled)
                     Text("and paste the endpoint it prints (ws://…#token). The host must be on your tailnet, with Tailscale on here.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }

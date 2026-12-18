@@ -17,7 +17,12 @@ settings:
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
-    TARGETED_DEVICE_FAMILY: "1,2"
+    # The Mac (Catalyst, the trial of plans/mac-v1.md) is family 6: the Mac idiom, "Optimize for Mac".
+    TARGETED_DEVICE_FAMILY: "1,2,6"
+    SUPPORTS_MACCATALYST: YES
+    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+    DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     CODE_SIGN_STYLE: Automatic
     DEAD_CODE_STRIPPING: YES
@@ -91,6 +96,10 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(GJETR_BUNDLE_ID)
         PRODUCT_NAME: Gjetr
+        # The Mac app is not in a sandbox: its settings are ~/.config/gjetr. The Keychain needs a signed build
+        # with a profile (scripts/mac.sh); GJETR_MAC_ENTITLEMENTS= (empty) builds without one, for the tests.
+        GJETR_MAC_ENTITLEMENTS: App/Mac.entitlements
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": $(GJETR_MAC_ENTITLEMENTS)
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_PREVIEWS: YES
 

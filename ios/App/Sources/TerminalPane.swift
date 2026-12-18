@@ -43,7 +43,13 @@ enum Ghostty {
 final class TerminalHost: UIView, TermSink, TerminalSurfaceResizeDelegate {
     let addr: String
     private weak var client: HostClient?
+    #if targetEnvironment(macCatalyst)
+    private let view = MacTerminalView(frame: .zero)
+    /** The one in the middle, for the shortcuts that put the focus there. */
+    static weak var current: TerminalHost?
+    #else
     private let view = UITerminalView(frame: .zero)
+    #endif
     private var session: InMemoryTerminalSession!
     private var stream: TermStreams.TermStream?
     private var grid: (cols: Int, rows: Int)?
@@ -70,6 +76,10 @@ final class TerminalHost: UIView, TermSink, TerminalSurfaceResizeDelegate {
         session.setOutputBacklogHandler(highWater: 128 * 1024, lowWater: 32 * 1024) { [weak self] on in
             self?.backlog(on)
         }
+        #if targetEnvironment(macCatalyst)
+        view.send = { [weak self] in self?.stream?.input($0) }
+        Self.current = self
+        #endif
         view.configuration = TerminalSurfaceOptions(backend: .inMemory(session))
         view.controller = Ghostty.controller
         view.delegate = self
@@ -102,9 +112,8 @@ final class TerminalHost: UIView, TermSink, TerminalSurfaceResizeDelegate {
         stream = nil
     }
 
-    func focus() {
-        _ = view.becomeFirstResponder()
-    }
+    @discardableResult
+    func focus() -> Bool { view.window != nil && view.becomeFirstResponder() }
 
     /** The emulator's grid: the first real one opens the stream; later ones go as RESIZE. */
     private func resized(_ cols: Int, _ rows: Int) {

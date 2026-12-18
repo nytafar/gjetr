@@ -69,7 +69,18 @@ enum Center: Equatable {
 final class AppModel: ObservableObject {
     static let log = Logger(subsystem: "dev.kaupang.gjetr", category: "app")
     let client: HostClient
+    #if targetEnvironment(macCatalyst)
+    let prefs = ShellPrefs(file: MacFiles.settings, tables: AppModel.tables)
+    /** The shortcuts (keys.json); the menus follow it. */
+    @Published var keys = MacFiles.keyMap()
+    /** What Allow and Deny would answer: the request of the agent in the middle. */
+    @Published var decidable: (addr: String, requestId: String)?
+    var focusTask: Task<Void, Never>?
+    /** Held while the app runs: hidden or behind others, the Mac does not slow the link down (App Nap). */
+    private let awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "The link to the Gjetr host")
+    #else
     let prefs = ShellPrefs(tables: AppModel.tables)
+    #endif
 
     @Published var endpoint: String?
     @Published var center: Center? {
@@ -86,7 +97,13 @@ final class AppModel: ObservableObject {
     private(set) var landscape = true
     /** The panel sliding over the middle now, if any. */
     @Published var overlay: Side?
-    @Published var settingsOpen = false
+    @Published var settingsOpen = false {
+        didSet {
+            #if targetEnvironment(macCatalyst)
+            if oldValue, !settingsOpen { focusMiddle() }
+            #endif
+        }
+    }
     @Published var pairingOpen = false
     /** An endpoint from a `gjetr://pair` link, shown in the pairing view to confirm (a link never pairs alone). */
     @Published var pairDraft: String?
@@ -132,7 +149,9 @@ final class AppModel: ObservableObject {
         }
 
         #if DEBUG
+        #if !targetEnvironment(macCatalyst)
         KeyboardLog.start()
+        #endif
         #endif
         split.page = { [weak self] in
             guard let self, case .terminal(let addr)? = self.center, !self.terminalShown(addr) else { return nil }
@@ -143,6 +162,10 @@ final class AppModel: ObservableObject {
             Pairing.save(e)
         }
         endpoint = Pairing.load()
+        #if DEBUG && targetEnvironment(macCatalyst)
+        // A run without a signed build has no Keychain: the endpoint comes in the environment and is not kept.
+        if let e = ProcessInfo.processInfo.environment["GJETR_ENDPOINT"], !e.isEmpty { endpoint = e }
+        #endif
         client.setEndpoint(endpoint.flatMap(Endpoint.parseOrNil))
         if let key = UserDefaults.standard.string(forKey: "GjetrOpen") ?? UserDefaults.standard.string(forKey: "center") {
             center = Center.of(key: key)
@@ -158,6 +181,9 @@ final class AppModel: ObservableObject {
         }
         // Nothing for the agent in the middle while the app is in front, unless the settings ask for it.
         alerts.onScreen = { [weak self] in
+            #if targetEnvironment(macCatalyst)
+            guard UIApplication.shared.applicationState == .active else { return nil }
+            #endif
             guard let self, self.inFront, !self.prefs.bool("onScreen"), case .terminal(let a)? = self.center else { return nil }
             return a
         }
@@ -168,9 +194,22 @@ final class AppModel: ObservableObject {
             self.alerts.restart()
             for p in [self.workspacePage!, self.agentsPage!, self.settingsPage!] { p.reload() }
         }
+        #if targetEnvironment(macCatalyst)
+        alerts.onDecidable = { [weak self] in self?.decidableChanged() }
+        client.$hostName.combineLatest(client.$link).sink { [weak self] name, link in
+            guard link == .up else { return }
+            MacFiles.saveHost(self?.endpoint.flatMap(Endpoint.parseOrNil), name: name)
+        }.store(in: &bag)
+        followFiles()
+        // From the start, whether a window shows or not (opened hidden, or behind the lock screen).
+        client.start()
+        #endif
         alerts.start()
         #if DEBUG
         debugStart()
+        #if targetEnvironment(macCatalyst)
+        MacDriver.start(self)
+        #endif
         #endif
     }
 
@@ -271,7 +310,7 @@ final class AppModel: ObservableObject {
         .flatMap { ThemeTables(json: $0) } ?? .fallback
 
     var resolved: ResolvedTheme {
-        ResolvedTheme.resolve(prefs, systemDark: systemDark, tablet: UIDevice.current.userInterfaceIdiom == .pad, tables: Self.tables)
+        ResolvedTheme.resolve(prefs, systemDark: systemDark, tablet: UIDevice.current.userInterfaceIdiom != .phone, tables: Self.tables)
     }
     /** The page's surface in the theme that applies (`--gj-surface`), behind the bars so the edges match. */
     var background: UIColor {
@@ -295,7 +334,8 @@ final class AppModel: ObservableObject {
         guard let e = Endpoint.parseOrNil(text) else { return "That is not an endpoint: it looks like ws://100.x.y.z:7421/v1#token." }
         guard e.scheme == "ws" || e.scheme == "wss" else { return "Only ws:// and wss:// endpoints." }
         Pairing.save(text.trimmingCharacters(in: .whitespacesAndNewlines))
-        endpoint = Pairing.load()
+        guard let kept = Pairing.load() else { return "The Keychain did not take the pairing." }
+        endpoint = kept
         center = nil
         pages.values.forEach { $0.stop() }
         pages.removeAll()
@@ -310,6 +350,9 @@ final class AppModel: ObservableObject {
         endpoint = nil
         center = nil
         client.setEndpoint(nil)
+        #if targetEnvironment(macCatalyst)
+        MacFiles.saveHost(nil, name: nil)
+        #endif
     }
 
     // ---------- the pages ----------
@@ -320,6 +363,7 @@ final class AppModel: ObservableObject {
             pageOrder.append(addr)
             return p
         }
+        drawn = (resolved, prefs.int("scale"))
         let p = SessionPage(addr: addr, client: client, theme: resolved, scale: prefs.int("scale"), background: background)
         p.onTerminal = { [weak self] in self?.showTerminal[addr] = true }
         p.onReady = { [weak self] in
@@ -351,8 +395,18 @@ final class AppModel: ObservableObject {
             }
         }
         overlay = nil
+        #if targetEnvironment(macCatalyst)
+        decidableChanged()
+        if c != nil { focusMiddle() }
+        #endif
         pushWorld()
     }
+
+    #if targetEnvironment(macCatalyst)
+    private func decidableChanged() {
+        if case .terminal(let addr)? = center, let id = alerts.decidable[addr] { decidable = (addr, id) } else { decidable = nil }
+    }
+    #endif
 
     /** Whether the middle shows the terminal for [addr] (the reader's pick, else the session view when the host offers one). */
     func terminalShown(_ addr: String) -> Bool {
@@ -382,13 +436,15 @@ final class AppModel: ObservableObject {
         return FrameLayout.of(windowWidth: Int(width), prefs: f)
     }
 
-    private var lastWidth: CGFloat = 1000
+    private(set) var lastWidth: CGFloat = 1000
     func widthChanged(_ w: CGFloat, height h: CGFloat) {
         let wide = w > h
+        #if !targetEnvironment(macCatalyst) // a Mac's window has one width for each panel, whatever its shape
         if wide != landscape {
             landscape = wide
             frame = Self.loadWidths(frame, landscape: wide)
         }
+        #endif
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.split.update() }
         if abs(w - lastWidth) < 1 { return }
         lastWidth = w
@@ -450,20 +506,17 @@ final class AppModel: ObservableObject {
             if let c = Center.of(key: key) { center = c }
             if page == "settings" { settingsOpen = false }
         case .set(let name, let value):
-            let themeBefore = resolved
-            let scaleBefore = prefs.int("scale")
-            if prefs.set(name, value) {
-                prefsTick += 1
-                pushWorld()
-                if resolved != themeBefore || prefs.int("scale") != scaleBefore {
-                    pages.values.forEach { $0.reload(theme: resolved, scale: prefs.int("scale")) }
-                }
-                themeTerminal()
-                keepAwake()
-            }
+            set(name, value)
         case .go(let to):
             switch to {
             case "settings": settingsOpen = true
+            case "back" where page != "settings":
+                // Escape in a panel: out of it, to the middle.
+                #if targetEnvironment(macCatalyst)
+                focusMiddle()
+                #else
+                overlay = nil
+                #endif
             case "back": settingsOpen = false
             case "pair": settingsOpen = false; pairingOpen = true
             case "androidNotifications": alerts.openSettings()
@@ -482,6 +535,29 @@ final class AppModel: ObservableObject {
         default:
             break
         }
+    }
+
+    func set(_ name: String, _ value: String?) {
+        if prefs.set(name, value) { prefsChanged() }
+    }
+
+    /** What the session pages were last loaded with. */
+    private var drawn: (theme: ResolvedTheme, scale: Int)?
+
+    /** The settings are others than before: the pages hear it, and what is drawn by them is drawn again. */
+    func prefsChanged() {
+        prefsTick += 1
+        pushWorld()
+        redrawPages()
+        themeTerminal()
+        keepAwake()
+    }
+
+    private func redrawPages() {
+        let now = (theme: resolved, scale: prefs.int("scale"))
+        if let d = drawn, d.theme == now.theme, d.scale == now.scale { return }
+        drawn = now
+        pages.values.forEach { $0.reload(theme: now.theme, scale: now.scale) }
     }
 
     var settingsDepth = 0
@@ -503,12 +579,16 @@ final class AppModel: ObservableObject {
     // ---------- the frame's picks ----------
 
     private static func loadFrame() -> FramePrefs {
+        #if targetEnvironment(macCatalyst)
+        return MacFiles.loadFrame()
+        #else
         let d = UserDefaults.standard
         var f = FramePrefs()
         if d.object(forKey: "frame.dockWorkspace") != nil { f.dockWorkspace = d.bool(forKey: "frame.dockWorkspace") }
         if d.object(forKey: "frame.dockAgents") != nil { f.dockAgents = d.bool(forKey: "frame.dockAgents") }
         if let last = d.string(forKey: "frame.last").flatMap(Side.init(rawValue:)) { f.last = last }
         return loadWidths(f, landscape: true)
+        #endif
     }
 
     private static func widthKey(_ s: Side, landscape: Bool) -> String { "frame.width.\(s.rawValue).\(landscape ? "landscape" : "portrait")" }
@@ -525,11 +605,15 @@ final class AppModel: ObservableObject {
     }
 
     private func saveFrame() {
+        #if targetEnvironment(macCatalyst)
+        MacFiles.saveFrame(frame)
+        #else
         let d = UserDefaults.standard
         d.set(frame.dockWorkspace, forKey: "frame.dockWorkspace")
         d.set(frame.dockAgents, forKey: "frame.dockAgents")
         d.set(frame.last.rawValue, forKey: "frame.last")
         for s in Side.allCases { d.set(frame.width(s), forKey: Self.widthKey(s, landscape: landscape)) }
+        #endif
     }
 
     // ---------- the scene ----------
@@ -539,6 +623,7 @@ final class AppModel: ObservableObject {
 
     /** The screen stays on while the app is open: never, while charging, or always (`keepAwake`). */
     func keepAwake() {
+        #if !targetEnvironment(macCatalyst) // the Mac's own Energy settings say when it sleeps
         let device = UIDevice.current
         device.isBatteryMonitoringEnabled = true
         let charging = device.batteryState == .charging || device.batteryState == .full
@@ -548,6 +633,7 @@ final class AppModel: ObservableObject {
         default: false
         }
         UIApplication.shared.isIdleTimerDisabled = on
+        #endif
     }
     private var batteryWatch: NSObjectProtocol?
 
@@ -566,7 +652,10 @@ final class AppModel: ObservableObject {
             client.retryNow()
             alerts.refreshPermission()
         } else {
+            // On a Mac a hidden, minimised or closed window is no reason to leave the host: only quitting is.
+            #if !targetEnvironment(macCatalyst)
             client.stop()
+            #endif
         }
     }
 
@@ -574,7 +663,7 @@ final class AppModel: ObservableObject {
         if dark == systemDark { return }
         systemDark = dark
         pushWorld()
-        if prefs.string("appearance") == "auto" { pages.values.forEach { $0.reload(theme: resolved, scale: prefs.int("scale")) } }
+        redrawPages()
         themeTerminal()
     }
 }

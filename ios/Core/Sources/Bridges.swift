@@ -136,6 +136,12 @@ public enum ShellCodec {
 
     public static func back() -> String { #"{"v":1,"t":"back"}"# }
 
+    /** The keyboard's focus goes into a panel: its `list`, or the agents' search (`find`). */
+    public static func focus(_ what: String) -> String { JSON.text(["v": bridgeVersion, "t": "focus", "what": what] as [String: Any]) }
+
+    /** The agent before (-1) or after (1) the one in the middle, in the agents panel's order. */
+    public static func step(by: Int, waiting: Bool) -> String { JSON.text(["v": bridgeVersion, "t": "step", "by": by, "waiting": waiting] as [String: Any]) }
+
     public static func panel(pin: String?, voice: [String: Any]? = nil) -> String {
         JSON.text(["v": bridgeVersion, "t": "panel", "pin": pin as Any? ?? NSNull(), "voice": voice as Any? ?? NSNull()] as [String: Any])
     }

@@ -98,6 +98,8 @@ final class BridgeTests: XCTestCase {
 
     func testPanelAndBack() throws {
         XCTAssertTrue(JSON.equal(parsed(ShellCodec.back()), try shell("app.back")))
+        XCTAssertTrue(JSON.equal(parsed(ShellCodec.focus("find")), try shell("app.focus")))
+        XCTAssertTrue(JSON.equal(parsed(ShellCodec.step(by: -1, waiting: true)), try shell("app.step")))
         let panel = try shell("app.panel") as! [String: Any]
         if panel["voice"] is NSNull {
             XCTAssertTrue(JSON.equal(parsed(ShellCodec.panel(pin: panel["pin"] as? String)), panel))

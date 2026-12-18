@@ -46,6 +46,7 @@ final class KeyboardSplit {
     }
 
     func update() {
+        guard UIDevice.current.userInterfaceIdiom == .pad || Self.forced != nil else { return }
         guard let page = page() else { return }
         let gap = Self.forced ?? measure(page.webView)
         #if DEBUG

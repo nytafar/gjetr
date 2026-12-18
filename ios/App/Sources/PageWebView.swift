@@ -166,6 +166,12 @@ class PageHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDele
         ) { _ in }
     }
 
+    /** The keyboard goes to this page; false while it is not in a window. */
+    func takeFocus() -> Bool {
+        guard webView.window != nil else { return false }
+        return webView.scrollView.subviews.contains { $0.isFirstResponder } || webView.becomeFirstResponder()
+    }
+
     /** Runs [js] in the page and returns its value (tests and the unattended runs). */
     func eval(_ js: String) async throws -> Any? {
         try await webView.callAsyncJavaScript(js, arguments: [:], in: nil, contentWorld: .page)
@@ -203,8 +209,12 @@ class PageHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDele
         // navigation is just refused.
         guard action.navigationType == .linkActivated || action.targetFrame == nil else { return }
         guard let target = action.request.url, ["http", "https"].contains(target.scheme ?? "") else { return }
+        #if targetEnvironment(macCatalyst)
+        UIApplication.shared.open(target)
+        #else
         let safari = SFSafariViewController(url: target)
         topController()?.present(safari, animated: true)
+        #endif
     }
 
     /** The web content process died (memory, a crash): only this page goes; load it again, and it says ready. */

@@ -20,6 +20,9 @@ final class Alerts: NSObject {
     var onScreen: (() -> String?)?
     /** Whether a kind is on in the settings (permission, question, error, done). */
     var wants: ((String) -> Bool)?
+    /** The permission requests that can be answered now, by the agent's address. */
+    private(set) var decidable: [String: String] = [:]
+    var onDecidable: (() -> Void)?
     /** A tap on a notification: open that agent. */
     var onOpen: ((String) -> Void)?
 
@@ -86,6 +89,11 @@ final class Alerts: NSObject {
         guard m.t == "sub.snap" || m.t == "sub.patch" else { return }
         guard let body = JSON.parse(m.body) as? [String: Any], let list = body["alerts"] as? [[String: Any]] else { return }
         let ids = Set(list.compactMap { $0["id"] as? String })
+        decidable = [:]
+        for a in list {
+            if let addr = a["addr"] as? String, let id = Self.requestId(a) { decidable[addr] = id }
+        }
+        onDecidable?()
         Self.log.info("alerts \(m.t, privacy: .public): \(ids.sorted().joined(separator: ","), privacy: .public)")
         let center = UNUserNotificationCenter.current()
         // The first set after start is what already stood: no burst of old notifications.
@@ -106,6 +114,20 @@ final class Alerts: NSObject {
         }
     }
 
+    /** The request in an alert that Allow and Deny can answer, or nil. */
+    private static func requestId(_ a: [String: Any]) -> String? {
+        let request = a["request"] as? [String: Any]
+        guard a["kind"] as? String == "permission", (a["actions"] as? [String])?.contains("approve") == true,
+              request?["decidable"] as? Bool == true else { return nil }
+        return request?["id"] as? String
+    }
+
+    func decide(addr: String, requestId: String, _ decision: String) -> Bool {
+        let ok = client.send("term.decide", ["reqId": "ios-d\(Int.random(in: 1000...999_999))", "addr": addr, "requestId": requestId, "decision": decision])
+        Self.log.info("decide \(decision, privacy: .public) on \(addr, privacy: .public): \(ok)")
+        return ok
+    }
+
     private func post(id: String, kind: String, _ a: [String: Any]) {
         let c = UNMutableNotificationContent()
         let name = (a["name"] as? String) ?? (a["addr"] as? String) ?? "An agent"
@@ -114,9 +136,7 @@ final class Alerts: NSObject {
         case "permission":
             c.title = "\(name) needs your permission"
             c.body = (request?["summary"] as? String) ?? "Open it to answer."
-            if (a["actions"] as? [String])?.contains("approve") == true, (request?["decidable"] as? Bool) == true {
-                c.categoryIdentifier = Self.category
-            }
+            if Self.requestId(a) != nil { c.categoryIdentifier = Self.category }
         case "question":
             c.title = "\(name) has a question"
             c.body = (request?["summary"] as? String) ?? "Open it to answer."
@@ -148,8 +168,7 @@ final class Alerts: NSObject {
             client.start()
             let until = Date().addingTimeInterval(20)
             while client.link != .up, Date() < until { try? await Task.sleep(for: .milliseconds(200)) }
-            let ok = client.send("term.decide", ["reqId": "ios-d\(Int.random(in: 1000...999_999))", "addr": addr, "requestId": requestId, "decision": action])
-            Self.log.info("decide \(action, privacy: .public) on \(addr, privacy: .public): \(ok)")
+            let ok = decide(addr: addr, requestId: requestId, action)
             if !ok { onOpen?(addr) } // not sent: the agent opens, where the question can be answered
         } else {
             onOpen?(addr)
