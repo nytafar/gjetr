@@ -2,7 +2,8 @@
 
 Your coding agents in your pocket, and a Chief of Staff you can call.
 
-Gjetr Live is a [herdr](https://github.com/herdrdev/herdr-core) client for Android and Wear OS. Every
+Gjetr Live is a [herdr](https://github.com/herdrdev/herdr-core) client for Android and Wear OS, and for iPad,
+iPhone and Mac. Every
 Claude Code and Codex agent on every machine is in one list. Open one as its live terminal
 or as a native view that renders the session as Markdown. Answer its questions and permissions from a
 card or a notification. When your hands are busy, call it: a voice agent you talk to on a real phone
@@ -21,9 +22,12 @@ It makes choices for you rather than offering every option; they are listed unde
 vault: terminals as tabs, the native view beside your notes, on desktop and in Obsidian mobile. Gjetr
 Live's native view *is* that plugin's code (see below), so an agent's session looks the same in both.
 
-> **Status:** 0.3, out of alpha. The phone app is used daily on a Galaxy S22+ and the host runs on
-> Linux. The macOS host and the watch app are built but not yet tried on hardware.
-> [`android/DEVICE-CHECKLIST.md`](android/DEVICE-CHECKLIST.md) says what has been seen on a device.
+> **Status:** 0.4.
+> - The phone app is used daily on a Galaxy S22+. The watch app runs on a Galaxy Watch.
+> - The host runs on Linux as one executable.
+> - The iPad, iPhone and Mac app is new in 0.4. It is built from source, and tried on simulators, an iPad and a Mac.
+> - The macOS host is built but not released: it is not signed yet.
+> - [`android/DEVICE-CHECKLIST.md`](android/DEVICE-CHECKLIST.md) says what has been seen on an Android device.
 
 ## What you get
 
@@ -128,8 +132,9 @@ Live's native view *is* that plugin's code (see below), so an agent's session lo
 - **A theme is colours, computed once.** A theme gives a handful of seeds per mode; one derivation makes
   every role and the terminal's palette from them and lifts what would be too faint to read. A known
   terminal scheme keeps its colours in the terminal as its author made them.
-- **Your own network.** The host listens on Tailscale or your LAN, paired devices get their own token,
-  and there is no relay server. The transport is a module, so a tunnel can come later.
+- **Your own tailnet.** The apps reach the host over [Tailscale](https://tailscale.com). The host listens on its
+  tailnet address and on 127.0.0.1, paired devices get their own token, and there is no relay server. The
+  transport is a module, so a tunnel can come later.
 - **English app, your language on the call.** The app is English. The voice and the CoS speak
   `voice.language` from the config (a language code, English by default); where voice settings live may
   still change. Every prompt is a file in [`prompts/`](prompts/) written for any user (`{{user}}`,
@@ -149,22 +154,58 @@ More agents are coming. herdr already runs them; each needs a transcript parser 
 
 ## Install
 
-You need Node 24 or newer, the [Codex CLI](https://github.com/openai/codex) signed in with ChatGPT
-(`codex login`), and [herdr-core](https://github.com/herdrdev/herdr-core)'s `hc` for everything herdr.
+**What the host needs:**
+- Linux on x86-64. A macOS host is coming (see the end of this section).
+- [herdr-core](https://github.com/herdrdev/herdr-core)'s `hc`. Gjetr is a herdr client: your agents run in hc
+  terminals, and the host reads and drives them through hc.
+- [Tailscale](https://tailscale.com) on the host and on every phone, watch, iPad or Mac that connects. The apps
+  reach the host on its tailnet address.
+- The [Codex CLI](https://github.com/openai/codex), signed in with ChatGPT (`codex login`), for the Chief of
+  Staff and the calls.
+- [claude-swap](https://github.com/realiti4/claude-swap) (`cswap`) is supported, not required. With `cswap` on
+  the host's PATH, the usage page shows every Claude account it holds, not only the one signed in.
+
+**The host,** as one executable (no Node, no checkout):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/nytafar/gjetr-live/main/scripts/install-linux.sh | sh -s -- --release 0.4.0
+systemctl --user enable --now gjetr-live
+gjetr-live pair --name "Pixel" --kind phone   # an endpoint and a QR code for the phone
+```
+
+- The installer downloads `gjetr-host-0.4.0-linux-x64` from the release and checks it against the release's
+  `SHA256SUMS`.
+- It installs the file as `~/.local/bin/gjetr-live` and writes a systemd user unit.
+- To upgrade, run it again with the new version, then `systemctl --user daemon-reload && systemctl --user restart
+  gjetr-live`.
+- `--exe <file>` installs a file you already have.
+
+**The host from a checkout** (Node 24 or newer):
 
 ```sh
 git clone --recurse-submodules https://github.com/nytafar/gjetr-live && cd gjetr-live
 npm ci
-./scripts/install-linux.sh                  # ~/.local/bin/gjetr-live and a systemd user unit
-systemctl --user enable --now gjetr-live    # or: gjetr-live serve
-gjetr-live pair --name "Pixel" --kind phone # an endpoint and a QR code for the phone
+./scripts/install-linux.sh                  # ~/.local/bin/gjetr-live as a shim to the checkout, and the unit
+systemctl --user enable --now gjetr-live
 ```
 
-**Phone and watch:** install the APKs from [Releases](https://github.com/nytafar/gjetr-live/releases)
-(or point [Obtainium](https://github.com/ImranR98/Obtainium) at this repo), then paste the endpoint into
-Settings → Host. The watch gets its own pairing (`--kind watch`), sent from the phone.
+**Phone and watch:** install the APKs from [Releases](https://github.com/nytafar/gjetr-live/releases), or point
+[Obtainium](https://github.com/ImranR98/Obtainium) at this repo. Then paste the endpoint into Settings → Host. The
+watch gets its own pairing (`--kind watch`), sent from the phone.
 
-**macOS** (built, not yet tried): `./scripts/install-macos.sh` writes the shim and a LaunchAgent.
+**iPad, iPhone and Mac:** there is no download yet. Build the app from source with Xcode, as
+[`ios/README.md`](ios/README.md) describes.
+- `ios/scripts/install-ipad.sh` puts it on your own iPad or iPhone with a free Apple account.
+- `ios/scripts/mac.sh` builds the Mac app.
+- Pair it as a phone (`gjetr-live pair --name ipad --kind phone`) and paste the endpoint into its pairing screen.
+
+**The host on macOS** (Apple silicon) is not released yet, because the executable is not signed with a Developer
+ID. To run it now, either:
+- build it with Bun 1.4.5 (`scripts/build-bun-exe.sh --version 0.4.0 --target darwin-arm64`), then install
+  `build/release/gjetr-host-0.4.0-darwin-arm64` with `./scripts/install-macos.sh --exe <file>`; or
+- run it from a checkout with `./scripts/install-macos.sh`.
+
+Both write a LaunchAgent.
 
 ## Use
 
@@ -186,12 +227,12 @@ developer switch back to the two-agent call.
 
 ## Inside
 
-One TypeScript host, the Android clients that share its wire protocol (protocol 3), and fixtures that
+One TypeScript host, the Android and Apple clients that share its wire protocol (protocol 3), and fixtures that
 every implementation is tested against.
 
 | Path | What |
 |---|---|
-| `apps/host` | `gjetr-live`: the CLI, the host, the herdr front, and `serve --fake` with a made-up workspace |
+| `apps/host` | `gjetr-live`: the CLI, the host, the herdr front, and `serve --fake` with a made-up workspace; built into one executable with Bun (`scripts/build-bun-exe.sh`) |
 | `packages/engine` | `LiveEngine`: calls, lines, handoffs, parking and the speech queue, behind ports for the voice, the targets and the log |
 | `packages/codex` | the `codex app-server` client, the mediated GPT-Live voice and the fused provider (GPT-Live on a Codex session's own thread) |
 | `harness/cos` | the template `gjetr-live cos init` writes into a Chief of Staff's harness folder |
@@ -199,6 +240,7 @@ every implementation is tested against.
 | `packages/protocol` | the wire protocol: protocol 3's framing and messages (`src/v3`) on v1's vocabulary (zod schema, JSON Schema in `schema/`) |
 | `packages/hc`, `herdr`, `targets-hc` | herdr-core: workspace, terminal streams, agents as call targets |
 | `android/` | `:core` (the Kotlin client), the phone app, the watch app, the call stack |
+| `ios/` | the app for iPad, iPhone and Mac (Catalyst): a Swift shell around the same pages, with its own protocol 3 client in `ios/Core` |
 | `apps/ui` | the phone's web pages: the plugin's native view, the panels, settings; and the design gallery |
 | `packages/theme` | the themes, the derivation that turns a theme's seeds into every colour, the density, shape and font tables, and the fonts themselves |
 | `vendor/obsidian-herdr` | the Obsidian plugin, pinned as a submodule |
@@ -210,6 +252,7 @@ npm run check        # typecheck and unit and contract tests (no quota)
 npm run test:cross   # the Kotlin client against `gjetr-live serve --fake`
 npm run test:live    # one real Codex usage probe (spends one read of the ChatGPT budget)
 cd android && ./gradlew :core:test :app-phone:testDebugUnitTest
+scripts/build-bun-exe.sh --version 0.4.0   # the host as one executable per target, with Bun 1.4.5
 ```
 
 Checks against the real thing, on a spare port: `node scripts/check-herdr.ts` (workspace, a terminal

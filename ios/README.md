@@ -52,7 +52,7 @@ Then, each time:
 The first time, the app does not open until the iPad trusts the developer: Settings → General → VPN &
 Device Management → the Apple ID → Trust. A free profile lasts 7 days; run the script again after that.
 
-## On the Mac (trial, branch `mac-catalyst`)
+## On the Mac (Mac Catalyst)
 
 The same app through Mac Catalyst, in the Mac idiom. `scripts/mac.sh` builds it signed, puts it in
 `/Applications` and starts it (step 1 above first). Pair it as the iPad: `gjetr-live pair --name mac --json` on the host, the endpoint on the pairing
