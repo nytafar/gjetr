@@ -46,7 +46,7 @@ describe('gen-kotlin', () => {
 		expect(kt).toContain('const val DEFAULT_MONO: String = "adwaita"');
 		expect(kt).toContain('val READ: List<String> = listOf("ui", "literata", "newsreader")');
 		expect(kt).toContain('GjFontInfo("space", "ui", "Space Grotesk", listOf(GjFontFace("ui/typefaces/SpaceGrotesk-Variable.ttf", weightMin = 300, weightMax = 700, italic = false))),');
-		expect(kt).toContain('GjFontFace("ui/typefaces/Iosevka-Bold.ttf", weightMin = 700, weightMax = 700, italic = false)');
+		expect(kt).toContain('GjFontFace("ui/typefaces/IosevkaTerm-Bold.ttf", weightMin = 700, weightMax = 700, italic = false)');
 		expect(kt).toContain('sizeFactor = 1.2f');
 		expect(kt).toContain('val COMPOSE_WEIGHTS: List<Int> = listOf(400, 500, 600, 650, 700)');
 	});

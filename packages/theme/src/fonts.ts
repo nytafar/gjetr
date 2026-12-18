@@ -62,7 +62,7 @@ const NPM = (name: string, version: string): string => `https://registry.npmjs.o
 const GF_REF = 'ff5f6bca9517e1875f133deba6cc680c1212a936';
 const GF = (path: string): string => `https://raw.githubusercontent.com/google/fonts/${GF_REF}/ofl/${path}`;
 const GNOME = (path: string): string => `https://gitlab.gnome.org/GNOME/adwaita-fonts/-/raw/51.0/${path}`;
-const IOSEVKA = 'https://github.com/be5invis/Iosevka/releases/download/v34.9.2/PkgTTF-Unhinted-Iosevka-34.9.2.zip';
+const IOSEVKA = 'https://github.com/be5invis/Iosevka/releases/download/v34.9.2/PkgTTF-Unhinted-IosevkaTerm-34.9.2.zip';
 const SANS = 'system-ui, sans-serif';
 const SERIF = 'Georgia, serif';
 const NERD = 'https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/NerdFontsSymbolsOnly.zip';
@@ -168,16 +168,17 @@ export const FONTS: readonly FontFamilyDef[] = [
 		],
 	},
 	{
+		// The Term build: in plain Iosevka the symbols a terminal counts as one cell (●, ✻) are two cells wide.
 		id: 'iosevka',
 		role: 'mono',
 		family: 'Iosevka',
 		fallback: MONO,
-		version: '34.9.2 (unhinted ttf)',
+		version: '34.9.2 (Iosevka Term, unhinted ttf)',
 		home: 'https://github.com/be5invis/Iosevka',
 		licence: { file: 'Iosevka-OFL.txt', from: 'https://raw.githubusercontent.com/be5invis/Iosevka/v34.9.2/LICENSE.md', sha256: '4ba53c7c1cb39279aae5f8d7d22054c485c71169920e5a36ed098b115e2e3c5d' },
 		faces: [
-			{ file: 'Iosevka-Regular.ttf', weight: 400, from: `${IOSEVKA}!Iosevka-Regular.ttf`, original: 'a1c6847bcde8bb8e64e9182f3f2786cd69f154df47d5100428b09e5c7d5516ba', sha256: '097f558c2a4a02341f9006e3d3fa0edef57cc3a0b6c2b6959cc1cd129e7cab1f' },
-			{ file: 'Iosevka-Bold.ttf', weight: 700, from: `${IOSEVKA}!Iosevka-Bold.ttf`, original: '6418d2a1ab15c70e12b1fd633b56570f9ddb172a9fc089af01a7e54602019d65', sha256: '78eb9295d23fc92be1f11a722378e8615669516c2af5c5ffafa61d480ff1a116' },
+			{ file: 'IosevkaTerm-Regular.ttf', weight: 400, from: `${IOSEVKA}!IosevkaTerm-Regular.ttf`, original: '2a10db4b51673b5775f01baddd62ea80434b0db6b01e66049f57215d537a9925', sha256: '4522334020773490d6019cd37ce3f3ca7b8b7cad56e9f69f02073d5729429bbc' },
+			{ file: 'IosevkaTerm-Bold.ttf', weight: 700, from: `${IOSEVKA}!IosevkaTerm-Bold.ttf`, original: '8cabf6cf8bd3be7a9008fcfabb9f97422493195f106793da65837dca5a3e663c', sha256: 'aa75f87200726bba7b15352e06f6c09e8332a9a2a42a30de6cbba5168ad76312' },
 		],
 	},
 	{

@@ -12,9 +12,9 @@ It makes choices for you rather than offering every option; they are listed unde
 [How it's opinionated](#how-its-opinionated). Matters of taste, like the language the voice speaks, are settings.
 
 <p>
-  <img src="images/native-view.webp" width="32%" alt="Gjetr on a phone showing a Claude Code session in the native view: Claude Code's header with the model and folder, the prompt that asked for this README quoted, and the agent's replies under it, each with its folded tool calls. A message box sits at the bottom, and the top bar has the session's name, its machine and tab, a count of agents that need you, a terminal icon and a green call button.">
-  <img src="images/terminal-cross.webp" width="32%" alt="The same session as its live terminal: Claude Code's own screen, with the one-row key rail under it (Ctrl, Alt, Shift, Esc, Tab, the direction key, slash, tilde, dash, Enter and the keyboard) and the direction key's cross open above the rail, with PgUp, Home, PgDn, End and the four arrows.">
-  <img src="images/agents.webp" width="32%" alt="The agents panel slid in from the right: machine chips (All, one machine picked, two more, and one shown unreachable), the sorts Needs me, Space and Recent, the Chief of Staff pinned on top with its own call button, and that machine's agents grouped as Working and Idle, each with its task and its space and tab.">
+  <img src="images/native-view.webp" width="32%" alt="Gjetr on a phone in a dark theme, showing a Claude Code session in the native view: Claude Code's header with the model, effort, folder and branch, the prompt quoted with a Show full prompt link, and the agent's replies under it, each after a folded 'Worked · ran 5 commands' row. A message box with a plus, a mic and a send button sits at the bottom, and the top bar has the session's name, its machine, space and tab, a count of agents that need you, a terminal icon and a green call button.">
+  <img src="images/terminal-cross.webp" width="32%" alt="A session as its live terminal: Claude Code's own screen with prompts, a loaded skill and a written file, the one-row key rail under it (Ctrl, Alt, Shift, Esc, Tab, the direction key lit, slash, tilde, dash, Enter and the keyboard) and the direction key's cross open above the rail, with PgUp, Home, PgDn, End, the four arrows and line start and end.">
+  <img src="images/agents.webp" width="32%" alt="The agents panel slid in from the right: machine chips (All, one machine picked, three more), the sorts Needs me, Space and Recent with Space picked, the Chief of Staff pinned on top with its own call button, and one space's agents under its folder, two of them working with a ring around their icon, each with its name, tab and age.">
 </p>
 
 **Sibling:** [Gjetr for Obsidian](https://github.com/nytafar/obsidian-herdr) puts the same agents in your
@@ -47,8 +47,8 @@ Live's native view *is* that plugin's code (see below), so an agent's session lo
   status notification ("1 done · 1 working") with a call button.
 
 <p>
-  <img src="images/workspace.webp" width="32%" alt="The workspace panel slid in from the left: this machine's spaces (sysadmin, obsidian-herdr, gjetr-live, incidents), each with its folder and a plus to start an agent, the gjetr-live space open with three Claude Code agents, and New agent, the bell and settings at the foot.">
-  <img src="images/notification.webp" width="32%" alt="The phone's notification shade with Gjetr's permanent notification expanded: Connected, 1 done, 1 working, 4 machines connected, mac unreachable, a round green call button, Mute 1 h and Disconnect. Under it an agent's done notification with the last line it wrote.">
+  <img src="images/workspace.webp" width="32%" alt="The workspace panel slid in from the left: this machine's spaces (sysadmin, obsidian-herdr, gjetr-live, incidents, gjetr), each with its folder and a plus to start an agent, the gjetr space open with its Claude Code and Codex agents, a folded usage line, and New agent, usage, the bell and settings at the foot.">
+  <img src="images/notification.webp" width="32%" alt="The phone's notification shade with Gjetr's permanent notification expanded: Connected, 1 done, 2 working, 5 machines connected, a round green call button, three accounts' usage bars for five hours and seven days with the account names blurred, Mute 1 h and Disconnect.">
 </p>
 
 **A voice that can reach every agent.**
@@ -84,7 +84,14 @@ Live's native view *is* that plugin's code (see below), so an agent's session lo
 - **Your desktop's theme.** On [Omarchy](https://omarchy.org) the host reads the current theme and the
   phone offers it as one more.
 
-<!-- appearance-images -->
+<p>
+  <img src="images/appearance.webp" width="32%" alt="Settings, Appearance, in a dark theme: on top a canvas of the app's own parts (a top bar, two agent rows, a heading with prose, a link and inline code, and a few terminal lines) marked Now, Srcery, dark; under it the light themes and the dark themes as two rows of small screens that scroll sideways, each drawn in its own colours with its name.">
+  <img src="images/appearance-light.webp" width="32%" alt="The same page after picking a light theme while the app is dark: the canvas has turned cream and is marked Preview, Kanagawabones, light, the picked small screen has a frame, and the rest of the page stays dark.">
+  <img src="images/native-view-light.webp" width="32%" alt="The native view in a light theme with a serif reading font: an agent's answer with bold lead-ins, a bulleted list, inline code in the mono font and a heading, dark text on cream.">
+</p>
+<p>
+  <img src="images/appearance-landscape.webp" width="97%" alt="Appearance with the phone on its side: a Back arrow and the title, the canvas on the left half, and on the right the Appearance choice (Auto, Light, Dark), OLED black and the start of the light themes.">
+</p>
 
 ## How it's opinionated
 
