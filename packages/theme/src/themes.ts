@@ -104,10 +104,29 @@ const gruvboxMaterial: ThemeSource = {
 	},
 };
 
+const everforest: ThemeSource = {
+	id: 'everforest',
+	name: 'Everforest',
+	credit: 'Everforest by sainnhe (sainnhe/everforest), MIT',
+	dark: {
+		seeds: { ground: '#2d353b', ink: '#ded3b9', accent: '#a7c080', tint: '#98b995', red: '#f18788', amber: '#dbbc7f', green: '#a7c080', blue: '#83bace', magenta: '#d699b6', cyan: '#83c092' },
+		mix: { muted: 76, faint: 59 },
+		roles: { 'term-bg': '#232a2e', 'term-fg': '#d3c6aa', 'term-cursor': '#e69875', 'term-selection': '#543a48' },
+		ansi: ['#7a8478', '#e67e80', '#a7c080', '#dbbc7f', '#7fbbb3', '#d699b6', '#83c092', '#f2efdf', '#a6b0a0', '#f85552', '#8da101', '#dfa000', '#3a94c5', '#df69ba', '#35a77c', '#fffbef'],
+	},
+	light: {
+		seeds: { ground: '#fdf6e3', ink: '#3d5155', accent: '#506c31', tint: '#879e73', red: '#b94344', amber: '#8b5c0d', green: '#57772b', blue: '#276e92', magenta: '#a64f80', cyan: '#287d65' },
+		mix: { muted: 81, faint: 64 },
+		roles: { 'term-bg': '#efebd4', 'term-fg': '#5c6a72', 'term-cursor': '#f57d26', 'term-selection': '#eaedc8' },
+		ansi: ['#7a8478', '#e67e80', '#9ab373', '#c1a266', '#7fbbb3', '#d699b6', '#83c092', '#b2af9f', '#a6b0a0', '#f85552', '#8da101', '#dfa000', '#3a94c5', '#df69ba', '#35a77c', '#fffbef'],
+	},
+};
+
 /** The themes in the repo, the default first. */
 export const THEMES: readonly ThemeSource[] = [
 	standard, melange, miasma, claude,
 	gruvboxMaterial,
+	everforest,
 ];
 export const DEFAULT_THEME = 'default';
 /** The id of the theme that follows the host (Omarchy). Its seeds arrive at runtime. */
