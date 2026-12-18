@@ -5077,41 +5077,45 @@ html[data-loading] .herdr-native-prompt-hint {
 }
 
 /*
- * The iPad's split keyboard (the app sets data-kb='split' and the gap between the halves, ios KeyboardSplit):
- * the prompt box fills the gap edge to edge, as tall as the keyboard, framed by the halves at its sides and
- * with no space or border of its own. The text takes the height; the controls are one line at its foot, the
- * model picker only the agent's mark and the context only its ring.
+ * The iPad's split keyboard (the app sets data-kb='split' and where the halves are, ios KeyboardSplit): the
+ * prompt box fills the gap and reaches in under each half, so its rounded corners hide behind the keys, and
+ * from the keyboard's top down to the page's bottom. Text that grows taller shows the box's top above the
+ * keyboard. The controls are one line on the keyboard's lowest row (space): the model picker only the agent's
+ * mark, the context only its ring.
  */
 :root[data-kb='split'] .herdr-native-prompt-box {
 	box-sizing: border-box;
-	margin: 0 max(0px, var(--gj-kb-right)) 0 max(0px, var(--gj-kb-left));
+	margin: 0 var(--gj-kb-mr, 0px) var(--gj-kb-mb, 0px) var(--gj-kb-ml, 0px);
 	max-width: none;
 	padding: 0;
 	width: auto;
 }
 
 :root[data-kb='split'] .herdr-native-prompt-box .herdr-native-prompt-card {
-	border: none;
-	border-radius: 0;
-	box-shadow: none;
 	box-sizing: border-box;
 	display: flex;
 	flex-direction: column;
-	height: var(--gj-kb-height);
 	margin: 0;
+	min-height: var(--gj-kb-height);
+	/* Inside the part between the halves. */
+	padding: 0 24px;
 }
 
 :root[data-kb='split'] .herdr-native-prompt-box .herdr-native-prompt-toolbar {
 	align-content: stretch;
 	flex: 1 1 auto;
 	flex-wrap: wrap;
+	padding-bottom: max(4px, calc(var(--gj-kb-foot) - var(--herdr-round-button, 40px) / 2));
+	padding-inline: 4px;
 }
 
 :root[data-kb='split'] .herdr-native-prompt-box .herdr-native-prompt-toolbar > .herdr-native-prompt-input {
 	align-self: stretch;
 	flex: 1 0 100%;
 	height: auto;
+	margin-inline: 0;
 	max-height: none;
+	width: 100%;
 }
 
 /* One line of controls: nothing wraps, the session bar keeps to what it needs. */
@@ -5131,17 +5135,28 @@ html[data-loading] .herdr-native-prompt-hint {
 :root[data-kb='split'] .herdr-native-prompt-box button.herdr-native-session-model {
 	align-items: center;
 	display: inline-flex;
+	flex: 0 0 auto;
+	height: var(--herdr-round-button, 40px);
 	justify-content: center;
 	min-width: 0;
-	padding-inline: 8px;
+	padding: 0;
+	width: var(--herdr-round-button, 40px);
 }
 
 :root[data-kb='split'] .herdr-native-prompt-box button.herdr-native-session-model::before {
 	background-color: currentColor;
 	content: '';
+	display: block;
+	flex: 0 0 auto;
 	height: 18px;
-	-webkit-mask: var(--gj-agent-mark) center / contain no-repeat;
-	mask: var(--gj-agent-mark) center / contain no-repeat;
+	-webkit-mask-image: var(--gj-agent-mark);
+	mask-image: var(--gj-agent-mark);
+	-webkit-mask-position: center;
+	mask-position: center;
+	-webkit-mask-repeat: no-repeat;
+	mask-repeat: no-repeat;
+	-webkit-mask-size: contain;
+	mask-size: contain;
 	width: 18px;
 }
 

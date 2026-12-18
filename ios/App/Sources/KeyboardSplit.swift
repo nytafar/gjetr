@@ -9,14 +9,20 @@ final class KeyboardSplit {
     /** The halves' widths, measured on the 10.2-inch iPad (the same in both orientations). */
     static let leftHalf: CGFloat = 266
     static let rightHalf: CGFloat = 288
-    static let halfHeight: CGFloat = 271
+    /** How far the box reaches in under each half. */
+    static let under = 24
 
     /** Where the gap is in the page, in its CSS pixels (points): from its left and right edges, and how tall. */
     struct Gap: Equatable {
         let left: Int
         let right: Int
+        /** From the keyboard's top to the page's bottom: the box is at least this tall. */
         let height: Int
+        /** From the page's bottom up to the middle of the keyboard's lowest row (space): where the buttons sit. */
+        let foot: Int
     }
+    /** The lowest row's middle, above the keyboard's bottom edge (the 10.2-inch, both orientations). */
+    static let rowFromBottom: CGFloat = 30
 
     private var frame: CGRect = .zero
     private var watches: [NSObjectProtocol] = []
@@ -50,9 +56,21 @@ final class KeyboardSplit {
         told = (page, gap)
         let js: String
         if let gap {
-            js = "(()=>{const r=document.documentElement;r.dataset.kb='split';r.style.setProperty('--gj-kb-left','\(gap.left)px');r.style.setProperty('--gj-kb-right','\(gap.right)px');r.style.setProperty('--gj-kb-height','\(gap.height)px')})()"
+            // The box reaches in under each half (its rounded corners hide behind the keys) and down to the
+            // page's bottom; its margins are worked out against where its parent puts it.
+            js = """
+            (()=>{const r=document.documentElement,s=r.style;r.dataset.kb='split';
+            s.setProperty('--gj-kb-height','\(gap.height)px');s.setProperty('--gj-kb-foot','\(gap.foot)px');
+            const box=document.querySelector('.herdr-native-prompt-box');if(!box)return;
+            s.setProperty('--gj-kb-ml','0px');s.setProperty('--gj-kb-mr','0px');s.setProperty('--gj-kb-mb','0px');
+            const p=box.parentElement.getBoundingClientRect(),cs=getComputedStyle(box.parentElement),under=\(Self.under);
+            const left=p.left+parseFloat(cs.paddingLeft),right=p.right-parseFloat(cs.paddingRight);
+            s.setProperty('--gj-kb-ml',(\(gap.left)-under-left)+'px');
+            s.setProperty('--gj-kb-mr',(right-(innerWidth-\(gap.right))-under)+'px');
+            s.setProperty('--gj-kb-mb',(box.getBoundingClientRect().bottom-innerHeight)+'px');})()
+            """
         } else {
-            js = "(()=>{const r=document.documentElement;delete r.dataset.kb;['--gj-kb-left','--gj-kb-right','--gj-kb-height'].forEach(n=>r.style.removeProperty(n))})()"
+            js = "(()=>{const r=document.documentElement;delete r.dataset.kb;['--gj-kb-height','--gj-kb-foot','--gj-kb-ml','--gj-kb-mr','--gj-kb-mb'].forEach(n=>r.style.removeProperty(n))})()"
         }
         Task { _ = try? await page.eval(js) }
     }
@@ -64,8 +82,8 @@ final class KeyboardSplit {
         guard let window = web.window, let box = web.superview else { return nil }
         let screen = window.bounds
         let kb = frame
-        // Up and full width: a docked or a split keyboard (a floating one is narrower). Where iOS puts a split one
-        // varies (its frame's top was 760, 797 and 808 in portrait for the same halves), so only its size counts.
+        // Up and full width: a docked or a split keyboard (a floating one is narrower). A split one can be dragged
+        // up, so it need not reach the bottom; its frame says where its halves are.
         guard kb.height > 120, kb.width >= screen.width - 1, kb.minY < screen.maxY else { return nil }
         // The guide raised: docked, and the page already ends above it.
         let guide = box.keyboardLayoutGuide.layoutFrame
@@ -74,17 +92,17 @@ final class KeyboardSplit {
         let gapFrom = Self.leftHalf, gapTo = screen.width - Self.rightHalf
         let left = max(0, gapFrom - page.minX), right = max(0, page.maxX - gapTo)
         if left + right >= page.width - 120 { return nil }
-        // The halves stand on the screen's bottom, 271 pt tall on the 10.2-inch (iOS says 268 or 271).
-        let tall = max(kb.height, Self.halfHeight)
-        return Gap(left: Int(left.rounded()), right: Int(right.rounded()), height: Int((tall - (screen.maxY - page.maxY)).rounded()))
+        let height = page.maxY - kb.minY
+        let foot = page.maxY - kb.maxY + Self.rowFromBottom
+        return Gap(left: Int(left.rounded()), right: Int(right.rounded()), height: Int(height.rounded()), foot: Int(foot.rounded()))
     }
 
     #if DEBUG
-    /** Unattended runs (no split keyboard on the simulator): `-GjetrSplit "left,right,height"`. */
+    /** Unattended runs (no split keyboard on the simulator): `-GjetrSplit "left,right,height,foot"`. */
     static var forced: Gap? {
         guard let s = UserDefaults.standard.string(forKey: "GjetrSplit") else { return nil }
         let n = s.split(separator: ",").compactMap { Int($0) }
-        return n.count == 3 ? Gap(left: n[0], right: n[1], height: n[2]) : nil
+        return n.count == 4 ? Gap(left: n[0], right: n[1], height: n[2], foot: n[3]) : nil
     }
     #else
     static let forced: Gap? = nil
