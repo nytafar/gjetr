@@ -117,4 +117,22 @@ class HostImagesTest {
         assertNull(withTimeoutOrNull(50) { images.get(ref) })
         assertNotNull(images.get(ref))
     }
+
+    @Test
+    fun `a screenshot's rep comes back whole from its parts`() {
+        // About 700 KB of base64, as the larger tool images in real transcripts are: far over one part.
+        val data = Base64.getEncoder().encodeToString(ByteArray(525_000) { (it % 251).toByte() })
+        val body = """{"mediaType":"image/png","data":"$data"}""".toByteArray()
+        val header = kotlinx.serialization.json.JsonObject(mapOf("t" to kotlinx.serialization.json.JsonPrimitive("rep"), "rid" to kotlinx.serialization.json.JsonPrimitive("w1")))
+        val parts = Wire3.controlParts(header, body)
+        assert(parts.size > 10)
+        val joiner = Parts3()
+        var whole: Transport3.Control? = null
+        for (p in parts) whole = joiner.add(Wire3.decode(p) as Transport3.Control)
+        assertNotNull(whole)
+        assertArrayEquals(body, whole!!.body)
+        assertEquals("w1", (whole.header["rid"] as kotlinx.serialization.json.JsonPrimitive).content)
+        val image = HostImage.of("image/png", data)
+        assertEquals(525_000, image?.bytes?.size)
+    }
 }

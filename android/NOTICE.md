@@ -27,3 +27,4 @@ and Apache-2.0 sources are ported. Paths are relative to each repository root.
 | `androidx.browser:browser` 1.10.0 | links open in Custom Tabs | Apache-2.0 |
 | `androidx.work:work-runtime-ktx` 2.12.0 | Godkjenn/Avslå from a notification (`AgentAlerts.kt`) | Apache-2.0 |
 | `androidx.glance:glance-appwidget` 1.2.0 | the home-screen usage widget (`usage-widget/`) | Apache-2.0 |
+| `photoswipe` 5.4.4 (npm, bundled into the session page, `apps/ui`) | the image viewer: zoom and swipe (`apps/ui/src/native/lightbox.ts`, ADR-0018) | MIT |

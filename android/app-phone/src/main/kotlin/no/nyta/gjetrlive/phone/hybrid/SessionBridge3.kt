@@ -149,6 +149,8 @@ class SessionBridge3(
         when ((o["t"] as? JsonPrimitive)?.contentOrNull) {
             "ready", "resync" -> {
                 // A reload posts `ready` again, and a page that lost its place `resync`: everything once more.
+                // A new page has no overlay open, whatever the last one had.
+                if ((o["t"] as? JsonPrimitive)?.contentOrNull == "ready") onOverlay(false)
                 ready = true
                 lastTerm?.let { post(BridgeCodec.term(it)) }
                 follow()

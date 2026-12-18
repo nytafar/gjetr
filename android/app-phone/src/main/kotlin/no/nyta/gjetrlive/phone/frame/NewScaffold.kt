@@ -93,6 +93,7 @@ import no.nyta.gjetrlive.phone.shell.rememberShellFeed
 import no.nyta.gjetrlive.phone.theme.GjScaled
 import no.nyta.gjetrlive.phone.theme.GjTokens
 import no.nyta.gjetrlive.phone.theme.LocalGj
+import no.nyta.gjetrlive.phone.hybrid.PageOverlay
 
 @Composable
 fun NewScaffold(
@@ -278,7 +279,7 @@ fun NewScaffold(
         DockedFrame(layout, frame, windowWidth, page) {
             Column(
                 Modifier.weight(1f).fillMaxSize().background(gj.canvas)
-                    .edgeSwipes(enabled = panels.open == null, anywhere = swipeOpens, sides = overlaid) { side -> openPanel(side) }
+                    .edgeSwipes(enabled = panels.open == null && !PageOverlay.open, anywhere = swipeOpens, sides = overlaid) { side -> openPanel(side) }
                     .windowInsetsPadding(middleInsets).imePadding(),
             ) {
                 val twoLines = ui.barLines == BarLines.TWO

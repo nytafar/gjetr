@@ -98,8 +98,6 @@ fun WebSessionPane(
     }
     val link = remember(client, addr) { ReplyLink() }
     var markdown by remember(client, addr) { mutableStateOf<PageMessage.Markdown?>(null) }
-    // The page's image viewer is open: Back closes it, not the session.
-    var overlay by remember(client, addr) { mutableStateOf(false) }
     val bridge = remember(client, addr) {
         SessionBridge3(
             scope = scope,
@@ -113,15 +111,19 @@ fun WebSessionPane(
             onTerminal = { openTerminal() },
             post = { link.post(it) },
             onMarkdown = { markdown = it },
-            onOverlay = { overlay = it },
+            onOverlay = { PageOverlay.open = it },
             finished = alerter.finished,
             outlive = graphScope,
         )
     }
-    BackHandler(enabled = overlay) { link.post(BridgeCodec.back()) }
+    // The page's image viewer is open: Back closes it, not the session.
+    BackHandler(enabled = PageOverlay.open) { link.post(BridgeCodec.back()) }
     DisposableEffect(bridge) {
         bridge.start()
-        onDispose { bridge.stop() }
+        onDispose {
+            bridge.stop()
+            PageOverlay.open = false
+        }
     }
     // The page takes its theme, its fonts and its agent from the URL: a change to any of them, new host values or
     // another agent is a new page.
