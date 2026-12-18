@@ -265,6 +265,14 @@ final class AppModel: ObservableObject {
             ?? (r.dark ? UIColor(red: 0x18 / 255, green: 0x19 / 255, blue: 0x1c / 255, alpha: 1) : UIColor(red: 0xf8 / 255, green: 0xf7 / 255, blue: 0xf3 / 255, alpha: 1))
     }
     var dark: Bool { resolved.dark }
+    /** A colour role of the theme that applies (`text`, `text-muted`, `border` …). */
+    func color(_ role: String) -> UIColor? {
+        let r = resolved
+        return Self.tables.colors(r.theme, dark: r.dark, oled: r.oled)?[role].flatMap(UIColor.init(hex:))
+    }
+    var termPalette: TerminalPalette? { TerminalPalette.of(prefs, shown: resolved, tables: Self.tables) }
+    /** The terminal's colours follow the theme: the app's one Ghostty controller is reconfigured when they change. */
+    func themeTerminal() { Ghostty.apply(termPalette) }
 
     // ---------- pairing ----------
 
@@ -395,6 +403,7 @@ final class AppModel: ObservableObject {
                 if resolved != themeBefore || prefs.int("scale") != scaleBefore {
                     pages.values.forEach { $0.reload(theme: resolved, scale: prefs.int("scale")) }
                 }
+                themeTerminal()
             }
         case .go(let to):
             switch to {
@@ -474,6 +483,7 @@ final class AppModel: ObservableObject {
         systemDark = dark
         pushWorld()
         if prefs.string("appearance") == "auto" { pages.values.forEach { $0.reload(theme: resolved, scale: prefs.int("scale")) } }
+        themeTerminal()
     }
 }
 

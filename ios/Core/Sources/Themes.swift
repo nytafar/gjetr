@@ -18,6 +18,8 @@ public struct ThemeTables {
     public let fontChoices: [String: [String]]
     /** Colours by "theme/mode/oled" (`default/dark/1`), each role a CSS hex. */
     public let palettes: [String: [String: String]]
+    /** The terminal's 16 ANSI colours, keyed as [palettes]. */
+    public let ansis: [String: [String]]
 
     /** The tables from themes.json; nil when it is not one. */
     public init?(json: Data) {
@@ -35,11 +37,15 @@ public struct ThemeTables {
         fontDefaults = fonts["defaults"] as? [String: String] ?? [:]
         fontChoices = fonts["choices"] as? [String: [String]] ?? [:]
         var p: [String: [String: String]] = [:]
+        var a: [String: [String]] = [:]
         for x in pals {
             guard let t = x["theme"] as? String, let m = x["mode"] as? String, let c = x["colors"] as? [String: String] else { continue }
-            p["\(t)/\(m)/\((x["oled"] as? Bool ?? false) ? 1 : 0)"] = c
+            let key = "\(t)/\(m)/\((x["oled"] as? Bool ?? false) ? 1 : 0)"
+            p[key] = c
+            if let ansi = x["ansi"] as? [String], ansi.count == 16 { a[key] = ansi }
         }
         palettes = p
+        ansis = a
     }
 
     /** Only the default theme in both modes, for when the bundle has no themes.json (unit tests). */
@@ -52,6 +58,10 @@ public struct ThemeTables {
 
     public func colors(_ theme: String, dark: Bool, oled: Bool) -> [String: String]? {
         palettes["\(theme)/\(dark ? "dark" : "light")/\(oled ? 1 : 0)"] ?? palettes["\(theme)/\(dark ? "dark" : "light")/0"]
+    }
+
+    public func ansi(_ theme: String, dark: Bool, oled: Bool) -> [String]? {
+        ansis["\(theme)/\(dark ? "dark" : "light")/\(oled ? 1 : 0)"] ?? ansis["\(theme)/\(dark ? "dark" : "light")/0"]
     }
 }
 
@@ -95,5 +105,50 @@ public struct ResolvedTheme: Equatable {
         }
         return ResolvedTheme(theme: theme, dark: dark, oled: oled, density: density, shape: shape, reading: prefs.string("readingSize"),
                              fontUi: font("ui", "fontUi"), fontRead: font("read", "fontRead"), fontMono: font("mono", "fontMono"))
+    }
+}
+
+/** The terminal's colours (ADR-0016), as android TerminalColors and ThemeResolver.terminal: the palette shown, or
+ *  always the dark or the light theme picked (`termColors`). Each a `#rrggbb`; the selection is flattened over the
+ *  ground, since the engine draws it without alpha. */
+public struct TerminalPalette: Equatable {
+    public let foreground: String
+    public let background: String
+    public let cursor: String
+    public let selection: String
+    public let ansi: [String]
+
+    public static func of(_ prefs: ShellPrefs, shown: ResolvedTheme, tables: ThemeTables) -> TerminalPalette? {
+        let (theme, dark, oled): (String, Bool, Bool) = switch prefs.string("termColors") {
+        case "dark": (prefs.string("darkTheme"), true, prefs.bool("oledBlack"))
+        case "light": (prefs.string("lightTheme"), false, false)
+        default: (shown.theme, shown.dark, shown.oled)
+        }
+        func pick(_ t: String) -> ([String: String], [String])? {
+            guard let c = tables.colors(t, dark: dark, oled: oled), let a = tables.ansi(t, dark: dark, oled: oled) else { return nil }
+            return (c, a)
+        }
+        guard let (c, a) = pick(theme) ?? pick(tables.defaultTheme),
+              let fg = c["term-fg"], let bg = c["term-bg"].map(opaque), let cur = c["term-cursor"] else { return nil }
+        return TerminalPalette(foreground: opaque(fg), background: bg, cursor: opaque(cur),
+                               selection: flatten(c["term-selection"] ?? fg, over: bg), ansi: a.map(opaque))
+    }
+
+    /** `#rrggbb` of a `#rrggbb` or `#rrggbbaa` (its alpha dropped). */
+    static func opaque(_ hex: String) -> String {
+        let h = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
+        return "#" + h.prefix(6).lowercased()
+    }
+
+    /** [hex] at its alpha over the opaque [under], as one opaque `#rrggbb`. */
+    static func flatten(_ hex: String, over under: String) -> String {
+        let h = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
+        guard h.count == 8, let o = UInt32(h, radix: 16), let u = UInt32(under.dropFirst(), radix: 16) else { return opaque(hex) }
+        let a = o & 0xff
+        func ch(_ shift: UInt32) -> UInt32 {
+            let ov = (o >> (shift + 8)) & 0xff, uv = (u >> shift) & 0xff
+            return (ov * a + uv * (255 - a) + 127) / 255
+        }
+        return String(format: "#%02x%02x%02x", ch(16), ch(8), ch(0))
     }
 }

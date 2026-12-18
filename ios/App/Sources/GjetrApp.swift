@@ -48,6 +48,10 @@ struct RootView: View {
                 FrameView()
             }
         }
+        // The theme's mode for the system's parts (status bar, sheets, dividers) when the user picked one; on
+        // `auto` it is the device's already, and leaving it alone keeps `scheme` the device's for traitsChanged.
+        .preferredColorScheme(model.prefs.string("appearance") == "auto" ? nil : (model.dark ? .dark : .light))
+        .tint(model.color("text").map(Color.init) ?? .accentColor)
         .onAppear { model.traitsChanged(dark: scheme == .dark) }
         .onChange(of: scheme) { _, s in model.traitsChanged(dark: s == .dark) }
         .onReceive(NotificationCenter.default.publisher(for: .gjetrOpen)) { n in

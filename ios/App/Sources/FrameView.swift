@@ -136,12 +136,13 @@ struct MiddleView: View {
 }
 
 struct Placeholder: View {
+    @EnvironmentObject var model: AppModel
     let title: String
     let text: String
     var body: some View {
         VStack(spacing: 8) {
-            Text(title).font(.title3.weight(.semibold))
-            Text(text).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text(title).font(.title3.weight(.semibold)).foregroundStyle(model.color("text").map(Color.init) ?? .primary)
+            Text(text).font(.callout).foregroundStyle(model.color("text-muted").map(Color.init) ?? .secondary).multilineTextAlignment(.center)
         }
         .padding(32)
         .accessibilityIdentifier("placeholder")
@@ -181,8 +182,8 @@ struct TopBar: View {
             }
             linkDot
             VStack(alignment: .leading, spacing: 0) {
-                Text(title).font(.headline).lineLimit(1)
-                if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                Text(title).font(.headline).lineLimit(1).foregroundStyle(ink)
+                if let subtitle { Text(subtitle).font(.caption).foregroundStyle(muted).lineLimit(1) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if case .terminal(let addr)? = model.center {
@@ -204,6 +205,10 @@ struct TopBar: View {
         .background(Color(model.background))
     }
 
+    // The theme's own text colours (the system's would follow the device's mode, not the theme's).
+    private var ink: Color { model.color("text").map(Color.init) ?? .primary }
+    private var muted: Color { model.color("text-muted").map(Color.init) ?? .secondary }
+
     private var linkDot: some View {
         Circle()
             .fill(client.link == .up ? Color.green : client.link == .connecting ? Color.orange : Color.red)
@@ -215,7 +220,10 @@ struct TopBar: View {
     private func barButton(_ icon: String, _ id: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: 18)).frame(width: 40, height: 40)
+                .foregroundStyle(muted)
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
         .accessibilityIdentifier(id)
     }
 }

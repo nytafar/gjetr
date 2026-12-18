@@ -15,10 +15,29 @@ import UIKit
 
 @MainActor
 enum Ghostty {
-    static let controller = TerminalController(configuration: TerminalConfiguration(startingFrom: .default) { b in
-        b.withFontSize(13)
-        b.withCursorStyleBlink(false)
-    })
+    static let controller = TerminalController(configuration: configuration(nil))
+    private static var applied: TerminalPalette?
+
+    /** The settings, with the theme's colours when there are some (else Ghostty's own). */
+    static func configuration(_ p: TerminalPalette?) -> TerminalConfiguration {
+        TerminalConfiguration(startingFrom: .default) { b in
+            b.withFontSize(13)
+            b.withCursorStyleBlink(false)
+            if let p {
+                b.withBackground(p.background)
+                b.withForeground(p.foreground)
+                b.withCursorColor(p.cursor)
+                b.withSelectionBackground(p.selection)
+                for (i, c) in p.ansi.enumerated() { b.withPalette(i, color: c) }
+            }
+        }
+    }
+
+    static func apply(_ p: TerminalPalette?) {
+        guard p != applied else { return }
+        applied = p
+        controller.setTerminalConfiguration(configuration(p))
+    }
 }
 
 final class TerminalHost: UIView, TermSink, TerminalSurfaceResizeDelegate {
@@ -180,7 +199,9 @@ struct TerminalPane: UIViewRepresentable {
     let addr: String
 
     func makeUIView(context: Context) -> TerminalHost {
-        let h = TerminalHost(addr: addr, client: model.client, background: model.background)
+        model.themeTerminal()
+        let bg = model.termPalette.flatMap { UIColor(hex: $0.background) } ?? model.background
+        let h = TerminalHost(addr: addr, client: model.client, background: bg)
         DispatchQueue.main.async { h.focus() }
         return h
     }

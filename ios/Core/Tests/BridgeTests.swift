@@ -117,4 +117,24 @@ final class BridgeTests: XCTestCase {
         XCTAssertEqual([r.mode, r.density, r.shape], ["light", "standard", "soft"])
         XCTAssertFalse(r.oled, "OLED black is a dark mode's only")
     }
+
+    func testTheTerminalTakesTheThemesColours() {
+        func pal(_ mode: String, _ bg: String) -> String {
+            let colors = ["surface": bg, "term-bg": bg, "term-fg": "#AABBCC", "term-cursor": "#ffffff", "term-selection": "#ffffff80"]
+            let o: [String: Any] = ["theme": "default", "mode": mode, "oled": false, "colors": colors, "ansi": (0..<16).map { String(format: "#%06x", $0) }]
+            return String(data: try! JSONSerialization.data(withJSONObject: o), encoding: .utf8)!
+        }
+        let head = #"{"default":"default","host":"omarchy","themes":[{"id":"default","light":true,"dark":true}],"axis":{},"fonts":{},"palettes":["#
+        let json = head + pal("dark", "#000000") + "," + pal("light", "#fafafa") + "]}"
+        let tables = ThemeTables(json: Data(json.utf8))!
+        let p = ShellPrefs(store: UserDefaults(suiteName: "test.term.\(UUID().uuidString)")!, tables: tables)
+        p.set("appearance", "dark")
+        let shown = ResolvedTheme.resolve(p, systemDark: false, tablet: false, tables: tables)
+        var t = TerminalPalette.of(p, shown: shown, tables: tables)!
+        XCTAssertEqual([t.background, t.foreground, t.selection], ["#000000", "#aabbcc", "#808080"], "dark, the selection flattened")
+        XCTAssertEqual(t.ansi.count, 16)
+        p.set("termColors", "light")
+        t = TerminalPalette.of(p, shown: shown, tables: tables)!
+        XCTAssertEqual(t.background, "#fafafa", "always the light theme")
+    }
 }
