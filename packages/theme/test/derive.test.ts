@@ -19,6 +19,7 @@ describe('the themes in the repo', () => {
 			'miasma dark', 'miasma dark oled', 'claude light',
 			'gruvbox-material dark', 'gruvbox-material dark oled', 'gruvbox-material light',
 			'everforest dark', 'everforest dark oled', 'everforest light',
+			'srcery dark', 'srcery dark oled',
 		]);
 	});
 

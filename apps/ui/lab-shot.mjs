@@ -24,6 +24,7 @@ const E = {
 	'melange-standard': 'skin=melange&dens=standard', 'miasma-standard': 'skin=miasma&dens=standard', 'claude-standard': 'skin=claude&dens=standard', 'omarchy-standard': 'skin=omarchy&dens=standard',
 	'gruvbox-material-standard': 'skin=gruvbox-material&dens=standard',
 	'everforest-standard': 'skin=everforest&dens=standard',
+	'srcery-standard': 'skin=srcery&dens=standard',
 	'default-square': 'skin=default&dens=standard&shape=square', 'default-airy-round': 'skin=default&dens=airy&shape=round', 'default-compact-read18': 'skin=default&dens=compact&read=l',
 };
 // The single looks are shot in dark only.

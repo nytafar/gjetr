@@ -122,11 +122,23 @@ const everforest: ThemeSource = {
 	},
 };
 
+const srcery: ThemeSource = {
+	id: 'srcery',
+	name: 'Srcery',
+	credit: 'Srcery by Daniel Berg and contributors (srcery-colors/srcery-terminal), MIT',
+	dark: {
+		seeds: { ground: '#1c1b19', ink: '#fce8c3', accent: '#ff8a36', tint: '#d48047', red: '#f75341', amber: '#fbb829', green: '#98bc37', blue: '#68a8e4', magenta: '#ff5c8f', cyan: '#2be4d0' },
+		roles: { 'term-bg': '#1c1b19', 'term-fg': '#fce8c3', 'term-cursor': '#fbb829' },
+		ansi: ['#1c1b19', '#ef2f27', '#519f50', '#fbb829', '#2c78bf', '#e02c6d', '#0aaeb3', '#baa67f', '#918175', '#f75341', '#98bc37', '#fed06e', '#68a8e4', '#ff5c8f', '#2be4d0', '#fce8c3'],
+	},
+};
+
 /** The themes in the repo, the default first. */
 export const THEMES: readonly ThemeSource[] = [
 	standard, melange, miasma, claude,
 	gruvboxMaterial,
 	everforest,
+	srcery,
 ];
 export const DEFAULT_THEME = 'default';
 /** The id of the theme that follows the host (Omarchy). Its seeds arrive at runtime. */
