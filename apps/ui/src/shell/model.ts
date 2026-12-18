@@ -107,7 +107,8 @@ export function findAgents(d: ListData, text: string): ListEntry[] {
 	const space = new Map(d.spaces.map((s) => [s.id, s.name]));
 	const hay = (x: ListEntry) => [x.name, x.machine, x.where, x.cwd, x.agent, x.space && space.get(x.space)].filter(Boolean).join(' ').toLowerCase();
 	const named = (x: ListEntry) => Number(!words.every((w) => x.name.toLowerCase().includes(w)));
-	return d.agents
+	// The rows the panel lists: a TUI on a CoS line is that line's spot, not a row of its own (agentRows).
+	return agentRows(d)
 		.filter((x) => words.every((w) => hay(x).includes(w)))
 		.sort(SORTERS.attention)
 		.sort((x, y) => named(x) - named(y));

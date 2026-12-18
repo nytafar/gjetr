@@ -350,6 +350,15 @@ describe('the fused Chief of Staff’s TUI (the host’s sequence, apps/host cos
 		expect(orderRows(rows, 'attention', d.agents).find((r) => r.entry.addr === 't8')).toMatchObject({ child: false, parentName: 'pernille' });
 	});
 
+	it('leaves the TUI on a CoS line out of the panel search too', () => {
+		const ws = new WorkspaceCopy();
+		for (const m of steps().slice(0, 2)) ws.apply(m.m, m.m.body);
+		const d = fromWorld(worldWith(base(), ws.view!));
+		expect(d.agents.map((x) => x.addr)).toContain('tui');
+		expect(findAgents(d, '').map((x) => x.addr)).toEqual(agentRows(d).map((x) => x.addr));
+		expect(findAgents(d, 'pernille').map((x) => x.addr)).not.toContain('tui');
+	});
+
 	it('keeps the line’s own state when it is the more urgent', () => {
 		expect(panels(base({ state: 'blocked', msg: 'Answer the delegation' }))[2]!.spot).toEqual(['line:cos', 'blocked', 'Answer the delegation']);
 	});
