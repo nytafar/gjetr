@@ -6,6 +6,8 @@ package no.nyta.gjetrlive.phone.shell
 
 import android.app.role.RoleManager
 import android.content.Context
+import android.os.Build
+import android.provider.Settings
 import android.os.PowerManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -36,9 +38,17 @@ fun deviceNotify(context: Context): DeviceNotify = DeviceNotify(
     batteryUnrestricted = context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true,
 )
 
-/** Whether the app is Android's digital assistant, which the assistant gesture needs. */
+/**
+ * Whether the app is Android's digital assistant, which the assistant gesture needs. Before Android 10 there is no
+ * role: the chosen assistant is a component in the secure settings.
+ */
 fun isAssistant(context: Context): Boolean =
-    context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true
+    } else {
+        Settings.Secure.getString(context.contentResolver, "assistant")
+            ?.substringBefore('/')?.equals(context.packageName) == true
+    }
 
 @Composable
 fun rememberShellFeed(state: ClientState, current: String?): ShellFeed {
