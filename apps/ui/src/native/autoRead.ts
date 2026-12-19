@@ -103,28 +103,48 @@ export interface OthersReader {
 	onChange(listener: () => void): () => void;
 }
 
+/** When another agent's answer is asked for again while the host has none: Claude may write it just after it says done. */
+export const ANSWER_RETRY_MS = [500, 1500] as const;
+
 /**
  * Other agents' answers read aloud when every agent is (`all`): each fetched from the host as its turn ends, and
- * read one after another, after what is being read now, with the agent's name first.
+ * read one after another, after what is being read now, with the agent's name first. An agent can say it is done
+ * a moment before its answer is written, so one the host has none for yet is asked for again a short while
+ * (`ANSWER_RETRY_MS`); a newer end of the same agent's turn takes the place of those asks.
  */
 export function readOthers(o: {
 	mode: () => AutoRead;
 	answer: (addr: string) => Promise<string | null>;
 	reader: OthersReader;
 	queue?: (start: () => void) => void;
+	later?: (fn: () => void, ms: number) => void;
 }): (addr: string, name: string) => void {
 	const queue = o.queue ?? readingQueue(o.reader);
+	const later = o.later ?? ((fn, ms) => void setTimeout(fn, ms));
 	let n = 0;
+	/** The newest end asked for, by agent: an older one's asks stop. */
+	const newest = new Map<string, number>();
 	return (addr, name) => {
 		if (o.mode() !== 'all') return;
-		const key = `answer:${addr}:${++n}`;
-		o.answer(addr).then(
-			(md) => {
-				if (!md || o.mode() !== 'all') return;
-				const text = `${name}:\n\n${md}`;
-				queue(() => o.reader.toggle({ key, markdown: () => text, elements: () => [] }));
-			},
-			() => undefined,
-		);
+		const seq = ++n;
+		newest.set(addr, seq);
+		const key = `answer:${addr}:${seq}`;
+		const ask = (tries: number): void => {
+			if (newest.get(addr) !== seq || o.mode() !== 'all') return;
+			o.answer(addr).then(
+				(md) => {
+					if (newest.get(addr) !== seq || o.mode() !== 'all') return;
+					if (!md) {
+						const wait = ANSWER_RETRY_MS[tries];
+						if (wait !== undefined) later(() => ask(tries + 1), wait);
+						return;
+					}
+					const text = `${name}:\n\n${md}`;
+					queue(() => o.reader.toggle({ key, markdown: () => text, elements: () => [] }));
+				},
+				() => undefined,
+			);
+		};
+		ask(0);
 	};
 }

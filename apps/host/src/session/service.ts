@@ -1112,8 +1112,12 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		const s = borrow(addr);
 		if (!s) return null;
 		try {
+			const held = !!s.conv?.loaded;
 			await ready(s);
-			return answerTextOf(projected(s).at(-1));
+			// Asked again (the page asks again while there is none): Claude writes its answer just after it says
+			// done, so a session already held reads its source now, for the next ask.
+			if (held) s.conv?.look();
+			return s.conv?.answerText() ?? null;
 		} finally {
 			giveBack(s);
 		}
@@ -1308,13 +1312,6 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			},
 		},
 	};
-}
-
-/** A turn's answer as Markdown: its last final text, or its last text. */
-export function answerTextOf(t: Turn | undefined): string | null {
-	const texts = (t?.items ?? []).filter((i): i is Extract<Item, { t: 'text' }> => i.t === 'text');
-	const answer = [...texts].reverse().find((x) => x.phase === 'final') ?? texts.at(-1);
-	return answer?.md.trim() || null;
 }
 
 /** A turn's answer in one line, for a notification: the last final text (or the last text), its words without Markdown. */

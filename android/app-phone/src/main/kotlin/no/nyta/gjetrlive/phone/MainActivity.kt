@@ -26,6 +26,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.flow.MutableStateFlow
 import no.nyta.gjetrlive.phone.hybrid.PageMicrophone
+import no.nyta.gjetrlive.phone.hybrid.WebViewFloor
 
 /** What an intent asked the UI to do; [n] makes two equal requests distinct. */
 sealed interface UiRequest {
@@ -113,6 +114,7 @@ class MainActivity : ComponentActivity() {
             }
             GjTheme(theme, ui.textScale, content)
         }
+        if (savedInstanceState == null) WebViewFloor.check(this)
     }
 
     override fun onStart() {

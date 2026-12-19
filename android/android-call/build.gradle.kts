@@ -9,7 +9,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        minSdk = 30
+        minSdk = (findProperty("gjetr.minSdk") as String?)?.toInt() ?: 30
         consumerProguardFiles("consumer-rules.pro")
     }
 

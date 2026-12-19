@@ -89,7 +89,9 @@ final class BridgeTests: XCTestCase {
         let msg = parsed(p.message(theme: ResolvedTheme.resolve(p, systemDark: true, tablet: false, tables: .fallback), version: "v", canNotify: true, requireTap: true, parkAfter: nil, hostVersion: "0.1.0")) as! [String: Any]
         let want = try shell("app.prefs") as! [String: Any]
         // keepAwake is optional in bridge.ts, sent only by an app that can keep the screen on (this one).
-        XCTAssertEqual(Set(msg.keys).subtracting(["keepAwake", "filters", "termKeys"]), Set(want.keys), "names differ")
+        // The gate's rules this app does not act on yet are left out, so the settings page does not offer them.
+        XCTAssertEqual(Set(msg.keys).subtracting(["keepAwake", "filters", "termKeys"]), Set(want.keys).subtracting(ShellPrefs.gateLater), "names differ")
+        for k in ShellPrefs.gateLater { XCTAssertNil(msg[k], "\(k) is not offered") }
         XCTAssertEqual(msg["keepAwake"] as? String, "charging")
         func kind(_ x: Any?) -> String {
             switch x {
@@ -101,7 +103,7 @@ final class BridgeTests: XCTestCase {
             default: "?"
             }
         }
-        for (k, v) in want where !(v is NSNull) && !(msg[k] is NSNull) {
+        for (k, v) in want where !(v is NSNull) && !(msg[k] is NSNull) && !ShellPrefs.gateLater.contains(k) {
             XCTAssertEqual(kind(msg[k]), kind(v), "same JSON type for \(k)")
         }
         XCTAssertEqual(msg["scale"] as? Int, 115)
