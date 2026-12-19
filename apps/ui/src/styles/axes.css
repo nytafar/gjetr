@@ -452,3 +452,8 @@ html:root[data-display='ink'][data-mode] {
 	background: var(--gj-canvas);
 	filter: invert(1);
 }
+
+/* The plugin's session header writes its mascot's colour as a literal: on ink it is the text. */
+:root[data-display='ink'] .herdr-native-view .herdr-native-session-header-mascot {
+	color: var(--gj-text);
+}
