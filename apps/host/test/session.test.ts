@@ -1064,3 +1064,75 @@ describe('answerLineOf: a done notification’s line', () => {
 		expect(answerLineOf(turn([{ t: 'text', key: 'a', md: 'x'.repeat(500) }]))!.length).toBeLessThanOrEqual(400);
 	});
 });
+
+// Interrupt, settings and term.stop through join(), for both kinds of agent: what each sends where.
+describe('SessionService: interrupt, settings and stop', () => {
+	const liveTurn = { method: 'item/started', params: { threadId: 'th', turnId: 'tu3', item: { type: 'userMessage', id: 'u3', content: [{ type: 'text', text: 'go' }] } } };
+
+	it('interrupts a Codex turn that runs with turn/interrupt, and sends nothing when none runs', async () => {
+		const t = await setup(codexTerms);
+		const phone = t.link('phone');
+		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
+		await t.step();
+		const key = phone.snaps().at(-1)!.sessionKey;
+		await phone.send({ t: 'session.interrupt', reqId: 'i0', sessionKey: key });
+		await t.step();
+		expect(t.server.calls.filter((c) => c.method === 'turn/interrupt')).toEqual([]);
+		expect(phone.of('ack').map((a) => a.reqId)).toContain('i0');
+		t.server.push(liveTurn);
+		await t.step();
+		await phone.send({ t: 'session.interrupt', reqId: 'i1', sessionKey: key });
+		await t.step();
+		expect(t.server.calls.filter((c) => c.method === 'turn/interrupt').map((c) => c.params)).toEqual([{ threadId: 'th', turnId: 'tu3' }]);
+		expect(phone.of('ack').map((a) => a.reqId)).toContain('i1');
+		expect(t.sent.filter((s) => s.method === 'terminal.interrupt')).toEqual([]);
+	});
+
+	it('interrupts Claude through hc', async () => {
+		const t = await setup([claudeTerm(42, 42, 'working')], { file: [userLine('u1', null, 'hello')] });
+		const phone = t.link('phone');
+		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
+		await t.step();
+		await phone.send({ t: 'session.interrupt', reqId: 'i1', sessionKey: 'claude:cs1' });
+		await t.step();
+		expect(t.sent).toContainEqual({ method: 'terminal.interrupt', terminal: 't3' });
+		expect(phone.of('ack').map((a) => a.reqId)).toContain('i1');
+	});
+
+	it('changes a Codex setting with thread/settings/update; Claude has none to change', async () => {
+		const t = await setup([...codexTerms, claudeTerm(42, 42)], { file: [userLine('u1', null, 'hello')] });
+		const phone = t.link('phone');
+		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
+		await phone.send({ t: 'session.open', reqId: 'o2', addr: 't3' });
+		await t.step();
+		const codexKey = phone.snaps().find((s) => s.sessionKey.startsWith('codex:'))!.sessionKey;
+		await phone.send({ t: 'session.setting', reqId: 's1', sessionKey: codexKey, setting: 'model', value: 'gpt-y', scope: 'session' });
+		await phone.send({ t: 'session.setting', reqId: 's2', sessionKey: codexKey, setting: 'effort', value: 'low', scope: 'session' });
+		await phone.send({ t: 'session.setting', reqId: 's3', sessionKey: codexKey, setting: 'mode', value: 'no-such-mode', scope: 'session' });
+		await phone.send({ t: 'session.setting', reqId: 's4', sessionKey: codexKey, setting: 'model', value: 'gpt-y', scope: 'default' });
+		await phone.send({ t: 'session.setting', reqId: 's5', sessionKey: 'claude:cs1', setting: 'model', value: 'opus', scope: 'session' });
+		await t.step();
+		expect(t.server.calls.filter((c) => c.method === 'thread/settings/update').map((c) => c.params)).toEqual([{ threadId: 'th', model: 'gpt-y' }, { threadId: 'th', effort: 'low' }]);
+		expect(phone.of('ack').map((a) => a.reqId)).toEqual(expect.arrayContaining(['s1', 's2']));
+		expect(phone.of('error').map((e) => [e.reqId, e.code])).toEqual(expect.arrayContaining([['s3', 'unsupported'], ['s4', 'unsupported'], ['s5', 'unsupported']]));
+	});
+
+	it('term.stop interrupts a Codex turn through its open session, and through hc when none is open', async () => {
+		const t = await setup([...codexTerms, claudeTerm(42, 42, 'working')], { file: [userLine('u1', null, 'hello')] });
+		const phone = t.link('phone');
+		// No session open: the terminal is interrupted, whatever the agent.
+		await phone.send({ t: 'term.stop', reqId: 'x0', addr: 't2', how: 'interrupt' });
+		await phone.send({ t: 'term.stop', reqId: 'x1', addr: 't3', how: 'interrupt' });
+		await t.step();
+		expect(t.sent.filter((s) => s.method === 'terminal.interrupt')).toEqual([{ method: 'terminal.interrupt', terminal: 't2' }, { method: 'terminal.interrupt', terminal: 't3' }]);
+		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
+		await t.step();
+		t.server.push(liveTurn);
+		await t.step();
+		await phone.send({ t: 'term.stop', reqId: 'x2', addr: 't2', how: 'interrupt' });
+		await t.step();
+		expect(t.server.calls.filter((c) => c.method === 'turn/interrupt').map((c) => c.params)).toEqual([{ threadId: 'th', turnId: 'tu3' }]);
+		expect(t.sent.filter((s) => s.method === 'terminal.interrupt')).toHaveLength(2);
+		expect(phone.of('ack').map((a) => a.reqId)).toEqual(expect.arrayContaining(['x0', 'x1', 'x2']));
+	});
+});
