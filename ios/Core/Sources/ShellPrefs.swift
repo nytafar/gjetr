@@ -164,8 +164,7 @@ public final class ShellPrefs {
         o["dens"] = theme.density
         o["shape"] = theme.shape
         o["read"] = theme.reading
-        // The display (ADR-0020): iOS has no e-ink device, so auto is a screen; ink only when it is chosen.
-        o["display"] = (value("displayAxis") as? String) == "ink" ? "ink" : "screen"
+        o["display"] = theme.display
         o["resolved"] = theme.legacy
         o["fontUi"] = theme.fontUi
         o["fontRead"] = theme.fontRead

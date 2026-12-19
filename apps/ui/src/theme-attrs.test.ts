@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { applyThemeAttrs, themeChoicesFromQuery } from './theme-attrs.js';
+import { applyThemeAttrs, THEME_QUERY, themeChoicesFromQuery } from './theme-attrs.js';
 
 const root = () => ({ dataset: {} as Record<string, string> }) as unknown as HTMLElement;
 
@@ -35,5 +36,12 @@ describe('the display attribute (ADR-0020)', () => {
 
 	it('comes from the address', () => {
 		expect(themeChoicesFromQuery('?display=ink')).toEqual({ display: 'ink' });
+	});
+});
+
+describe('fixtures/theme/query.json (shared with HybridLogicTest.kt and ThemeQueryTests.swift)', () => {
+	it('names every key a page reads its theme from, so each app puts all of them in a page address', () => {
+		const keys = JSON.parse(readFileSync(new URL('../../../fixtures/theme/query.json', import.meta.url), 'utf8'));
+		expect(keys).toEqual([...THEME_QUERY]);
 	});
 });

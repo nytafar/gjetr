@@ -173,10 +173,13 @@ android {
 }
 
 // The native view's bridge (design 07, F2) is checked against fixtures/bridge, and the frame's layout policy
-// (#10) against fixtures/frame; the pages' tests share both.
+// (#10) against fixtures/frame, and the pages' theme address against fixtures/theme; the pages' tests share them.
 val bridgeFixtures = rootDir.resolve("../fixtures/bridge")
 val frameFixtures = rootDir.resolve("../fixtures/frame")
+val themeFixtures = rootDir.resolve("../fixtures/theme")
 tasks.withType<Test>().configureEach {
+    systemProperty("gjetr.themeFixtures", themeFixtures.absolutePath)
+    inputs.dir(themeFixtures).withPropertyName("themeFixtures")
     systemProperty("gjetr.bridgeFixtures", bridgeFixtures.absolutePath)
     inputs.dir(bridgeFixtures).withPropertyName("bridgeFixtures")
     systemProperty("gjetr.frameFixtures", frameFixtures.absolutePath)

@@ -73,6 +73,8 @@ public struct ResolvedTheme: Equatable {
     public let density: String
     public let shape: String
     public let reading: String
+    /** `screen` or `ink` (ADR-0020). iOS has no e-ink device, so auto is a screen; ink only when it is chosen. */
+    public let display: String
     public let fontUi: String
     public let fontRead: String
     public let fontMono: String
@@ -84,7 +86,7 @@ public struct ResolvedTheme: Equatable {
     /** The page address's theme query (theme-attrs.js THEME_QUERY). */
     public var query: [(String, String)] {
         [("theme", theme), ("mode", mode), ("oled", oled ? "1" : "0"), ("dens", density), ("shape", shape), ("read", reading),
-         ("fontUi", fontUi), ("fontRead", fontRead), ("fontMono", fontMono)]
+         ("display", display), ("fontUi", fontUi), ("fontRead", fontRead), ("fontMono", fontMono)]
     }
 
     public static func resolve(_ prefs: ShellPrefs, systemDark: Bool, tablet: Bool, tables: ThemeTables) -> ResolvedTheme {
@@ -104,6 +106,7 @@ public struct ResolvedTheme: Equatable {
             return tables.fontChoices[role]?.contains(v) == true ? v : (tables.fontDefaults[role] ?? v)
         }
         return ResolvedTheme(theme: theme, dark: dark, oled: oled, density: density, shape: shape, reading: prefs.string("readingSize"),
+                             display: prefs.string("displayAxis") == "ink" ? "ink" : "screen",
                              fontUi: font("ui", "fontUi"), fontRead: font("read", "fontRead"), fontMono: font("mono", "fontMono"))
     }
 }

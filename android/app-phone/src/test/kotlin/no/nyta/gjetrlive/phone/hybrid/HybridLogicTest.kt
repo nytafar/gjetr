@@ -70,6 +70,10 @@ class HybridLogicTest {
         // An e-ink reader's session page is on the ink display too, as its panels are (ADR-0020).
         val ink = ThemeResolver.resolve(UiPrefs(), systemDark = false, tablet = true, host = null, einkDevice = true)
         assertTrue(HybridPages.session(ink, addr = "t7").contains("&display=ink&"))
+        // Every key a page reads its theme from (fixtures/theme/query.json, theme-attrs.js THEME_QUERY), in its order.
+        val dir = java.io.File(System.getProperty("gjetr.themeFixtures") ?: "../../fixtures/theme")
+        val keys = Regex("\"([A-Za-z]+)\"").findAll(java.io.File(dir, "query.json").readText()).map { it.groupValues[1] }.toList()
+        assertEquals(keys, HybridPages.themeQuery(ink).split("&").map { it.substringBefore("=") })
         assertTrue(HybridPages.isOwn("https://appassets.androidplatform.net/assets/ui/app.js"))
         assertFalse(HybridPages.isOwn("https://example.com/design"))
         assertFalse(HybridPages.isOwn("https://appassets.androidplatform.net.evil.example/assets/ui/native.html"))
