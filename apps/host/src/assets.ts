@@ -75,5 +75,8 @@ export function useAssetPack(pack: Uint8Array, cacheDir: string): string {
 
 /** How to run this host's own CLI again: the executable alone, or the runtime with the bin script. */
 export function selfCommand(): string[] {
-	return standalone ? [process.execPath] : [process.execPath, join(SOURCE_ROOT, 'apps/host/bin/gjetr.mjs')];
+	if (standalone) return [process.execPath];
+	// Bun as gjetr.mjs starts it: no .env or bunfig.toml from the folder it is called in.
+	const bun = typeof process.versions.bun === 'string' ? ['--no-env-file', '--config=/dev/null'] : [];
+	return [process.execPath, ...bun, join(SOURCE_ROOT, 'apps/host/bin/gjetr.mjs')];
 }

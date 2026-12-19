@@ -33,8 +33,8 @@ node scripts/pack-assets.mjs build/assets.pack
 
 if [ -z "$version" ]; then
 	[ -z "$targets" ] || { echo "build-bun-exe.sh: --target goes with --version" >&2; exit 2; }
-	bun build --compile apps/host/bin/bun-main.ts --outfile build/gjetr-bun
-	[ -z "$bytecode" ] || bun build --compile --bytecode --format=esm apps/host/bin/bun-main.ts --outfile build/gjetr-bun-bytecode
+	bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig apps/host/bin/bun-main.ts --outfile build/gjetr-bun
+	[ -z "$bytecode" ] || bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --bytecode --format=esm apps/host/bin/bun-main.ts --outfile build/gjetr-bun-bytecode
 	ls -l build/gjetr-bun*
 	exit 0
 fi
@@ -45,7 +45,7 @@ mkdir -p "$out"
 : > "$out/SHA256SUMS.host"
 for t in ${targets:-linux-x64 darwin-arm64}; do
 	f="gjetr-host-$version-$t"
-	bun build --compile --target="bun-$t" --bytecode --format=esm --define "GJETR_HOST_VERSION=\"$version\"" \
+	bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target="bun-$t" --bytecode --format=esm --define "GJETR_HOST_VERSION=\"$version\"" \
 		apps/host/bin/bun-main.ts --outfile "$out/$f"
 	(cd "$out" && sha256sum "$f" >> SHA256SUMS.host)
 done

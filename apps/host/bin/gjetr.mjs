@@ -1,7 +1,9 @@
 #!/bin/sh
-':' //; exec "${GJETR_RUNTIME:-$(command -v bun || echo node)}" "$0" "$@"
-// The line above is both shell and JavaScript: run as a program, sh starts this file again with Bun when there
-// is one, else with Node (GJETR_RUNTIME=node picks Node); to Bun and Node it is a string and a comment.
+':' //; r=${GJETR_RUNTIME:-}; [ -n "$r" ] || { bun --version >/dev/null 2>&1 && r=bun || r=node; }
+':' //; case "${r##*/}" in bun) exec "$r" --no-env-file --config=/dev/null "$0" "$@" ;; esac; exec "$r" "$0" "$@"
+// The lines above are both shell and JavaScript: run as a program, sh starts this file again with Bun when one
+// runs, else with Node (GJETR_RUNTIME=node picks Node); to Bun and Node each is a string and a comment. Bun reads
+// no .env or bunfig.toml from where it is called, as Node does not.
 // The plugin's packages are built from the pinned commit, here when it moved since the last build (packages/plugin/build.mjs).
 // The CoS's hc guard runs on each of its hc calls: answer it before the plugin check and the host's modules.
 if (process.argv[2] === '__hc-guard') {

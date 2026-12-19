@@ -1149,6 +1149,17 @@ describe('SessionService: interrupt, settings and stop', () => {
 		expect(phone.of('ack').map((a) => a.reqId)).toContain('i1');
 	});
 
+	it('term.stop interrupts the Claude terminal it names when two show one session', async () => {
+		const t = await setup([claudeTerm(42, 42, 'working'), { ...claudeTerm(42, 42, 'working'), address: 't4' }], { file: [userLine('u1', null, 'hello')] });
+		const phone = t.link('phone');
+		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
+		await t.step();
+		await phone.send({ t: 'term.stop', reqId: 'x1', addr: 't4', how: 'interrupt' });
+		await t.step();
+		expect(t.sent.filter((s) => s.method === 'terminal.interrupt')).toEqual([{ method: 'terminal.interrupt', terminal: 't4' }]);
+		expect(phone.of('ack').map((a) => a.reqId)).toContain('x1');
+	});
+
 	it('changes a Codex setting with thread/settings/update; Claude has none to change', async () => {
 		const t = await setup([...codexTerms, claudeTerm(42, 42)], { file: [userLine('u1', null, 'hello')] });
 		const phone = t.link('phone');

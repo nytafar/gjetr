@@ -55,8 +55,9 @@ export interface AgentConversation {
 	landed(clientId: string, text: string): boolean;
 	/** Sends a prompt: `now` starts a turn at rest, `steer` joins the one that runs. */
 	prompt(text: string, clientId: string, when: 'now' | 'steer'): Promise<Receipt>;
-	/** Stops the turn that runs; nothing when none does. */
-	interrupt(): Promise<void>;
+	/** Stops the turn that runs; nothing when none does. `terminal`: the one it was asked from, when a terminal
+	 *  was (Claude is stopped in it: two terminals may show one session); Codex stops its thread's turn. */
+	interrupt(terminal?: string): Promise<void>;
 	setting(setting: SettingName, value: string, scope: 'session' | 'default'): Promise<Outcome>;
 	/**
 	 * An image the turns name (ADR-0018): its bytes, `unnamed` when no turn names it, null when it could not be
@@ -175,8 +176,8 @@ export class ClaudeAgent implements AgentConversation {
 			return { state: 'refused', error };
 		}
 	}
-	async interrupt(): Promise<void> {
-		await this.#o.request('terminal.interrupt', { terminal: this.#o.addr() });
+	async interrupt(terminal?: string): Promise<void> {
+		await this.#o.request('terminal.interrupt', { terminal: terminal ?? this.#o.addr() });
 	}
 	async setting(): Promise<Outcome> {
 		return { ok: false, code: 'unsupported', error: 'Not changeable from here yet' };

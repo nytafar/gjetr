@@ -51,10 +51,14 @@ if [ "$mode" = source ]; then
 	where() { command -v "$1" >/dev/null 2>&1 && "$1" -e 'console.log(process.execPath)' 2>/dev/null || true; }
 	run=; [ "$runtime" = node ] || run=$(where bun)
 	if [ -n "$run" ]; then runtime=bun; else runtime=node; run=$(where node); fi
+	# Bun as gjetr.mjs starts it: no .env or bunfig.toml from the working folder.
+	flags=; [ "$runtime" = bun ] && flags=" --no-env-file --config=/dev/null"
 	[ -x "$run" ] || { echo "neither bun nor node found: install one (Bun 1.4.5, or Node 24 or newer)" >&2; exit 1; }
-	ln -sfn "$repo/apps/host/bin/gjetr.mjs" "$bin/.gjetr.new"
+	rm -f "$bin/.gjetr.new"
+	ln -s "$repo/apps/host/bin/gjetr.mjs" "$bin/.gjetr.new"
 else
 	[ -f "$exe" ] || { echo "no such file: $exe" >&2; exit 1; }
+	rm -f "$bin/.gjetr.new" # a link an interrupted source install left: cp would write through it
 	cp "$exe" "$bin/.gjetr.new"
 	chmod +x "$bin/.gjetr.new"
 fi
@@ -76,7 +80,7 @@ for c in codex hc claude; do
 	case ":$path:" in *":$d:"*) ;; *) path="$path:$d" ;; esac
 done
 if [ "$mode" = source ]; then
-	start="$run $repo/apps/host/bin/gjetr.mjs serve"
+	start="$run$flags $repo/apps/host/bin/gjetr.mjs serve"
 	path="$path:$(dirname "$run")"
 	# Node too, when there is one: what the host starts may be a node script (codex from npm).
 	node=$(command -v node 2>/dev/null || true)

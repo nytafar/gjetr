@@ -1044,7 +1044,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			if (m.how === 'interrupt') {
 				const s = tg.via !== 'none' ? sessions.get(tg.key) : undefined;
 				// Through its open session (Codex is stopped in its thread), else the terminal.
-				if (s?.conv) await s.conv.interrupt();
+				if (s?.conv) await s.conv.interrupt(m.addr);
 				else await d.request('terminal.interrupt', { terminal: m.addr });
 			} else if (tg.via === 'thread' || tg.via === 'draft') await d.managed.terminate(tg.binding);
 			else {
