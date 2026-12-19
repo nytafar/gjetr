@@ -4,11 +4,12 @@
 // comes back to the front).
 package no.nyta.gjetrlive.phone.shell
 
+import android.annotation.SuppressLint
 import android.app.role.RoleManager
 import android.content.Context
 import android.os.Build
-import android.provider.Settings
 import android.os.PowerManager
+import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -42,6 +43,8 @@ fun deviceNotify(context: Context): DeviceNotify = DeviceNotify(
  * Whether the app is Android's digital assistant, which the assistant gesture needs. Before Android 10 there is no
  * role: the chosen assistant is a component in the secure settings.
  */
+// The gate is obsolete at the default minSdk 30 but not in the Android 9 build (-Pgjetr.minSdk=28).
+@SuppressLint("ObsoleteSdkInt")
 fun isAssistant(context: Context): Boolean =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true

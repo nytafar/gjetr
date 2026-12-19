@@ -3,6 +3,7 @@
 // once: the terminals compare a typeface by instance, and a new one lays their grid out again.
 package no.nyta.gjetrlive.phone.theme
 
+import android.annotation.SuppressLint
 import android.content.res.AssetManager
 import android.graphics.Typeface
 import android.os.Build
@@ -75,6 +76,8 @@ object GjTypefaces {
      * (`Typeface.create(typeface, BOLD)`) finds the real Bold, with Nerd Fonts' symbols and then the system's monospace
      * behind it for a glyph the font lacks. Falls back to the system's monospace if the assets cannot be read.
      */
+    // The gate is obsolete at the default minSdk 30 but not in the Android 9 build (-Pgjetr.minSdk=28).
+    @SuppressLint("ObsoleteSdkInt")
     private fun terminal(assets: AssetManager, info: GjFontInfo): Typeface = typefaces.getOrPut(info.id) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@getOrPut terminalBeforeQ(assets, info)
         runCatching {

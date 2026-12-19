@@ -14,7 +14,7 @@ android {
     }
 
     defaultConfig {
-        minSdk = 28
+        minSdk = (findProperty("gjetr.minSdk") as String?)?.toInt() ?: 30
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
