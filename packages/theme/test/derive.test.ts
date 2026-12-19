@@ -32,6 +32,7 @@ describe('the themes in the repo', () => {
 			'kanagawabones dark', 'kanagawabones dark oled', 'kanagawabones light',
 			'flexoki dark', 'flexoki dark oled', 'flexoki light',
 			'ristretto dark', 'ristretto dark oled',
+			'ink-line light', 'ink-bare light', 'ink-paper light',
 		]);
 	});
 
@@ -66,6 +67,8 @@ describe('the themes in the repo', () => {
 				expect(d.ansi).toHaveLength(16);
 				for (const c of d.ansi) expect(c).toMatch(/^#[0-9a-f]{6}$/);
 			});
+			if (THEMES.find((t) => t.id === d.theme)!.flat)
+				it('draws no shadow', () => expect(d.elev).toEqual(['none', 'none', 'none']));
 			if (d.oled)
 				it('is black, without a shadow', () => {
 					expect([d.colors.canvas, d.colors.surface, d.colors['surface-raised'], d.colors['term-bg']]).toEqual(['#000000', '#000000', '#000000', '#000000']);

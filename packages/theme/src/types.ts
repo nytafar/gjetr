@@ -63,6 +63,9 @@ export interface ThemeSource {
 	credit?: string;
 	light?: ModeSource;
 	dark?: ModeSource;
+	/** No shadow in any mode: surfaces are told apart by tone and line alone (an e-ink screen draws a blur
+	 * as a smudge that ghosts). */
+	flat?: boolean;
 }
 
 /** One colour the derivation moved to reach its contrast floor. */

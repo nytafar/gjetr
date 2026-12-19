@@ -172,7 +172,7 @@ export function derive(theme: ThemeSource, mode: Mode, oledSwitch = false): Deri
 	const ansi = base.length >= 16 ? base.slice(0, 16) : [...base.slice(0, 8), colors['text-faint'], ...base.slice(1, 7).map((c) => brighten(c, dark)), s.ink];
 	if (oled) ansi[0] = src.ansi ? '#000000' : colors['surface-top'];
 
-	return { theme: theme.id, mode, oled, colors, ansi, elev: oled ? ['none', 'none', 'none'] : SHADOW[mode], moved };
+	return { theme: theme.id, mode, oled, colors, ansi, elev: oled || theme.flat ? ['none', 'none', 'none'] : SHADOW[mode], moved };
 }
 
 /** Every combination a theme has: each of its modes, and OLED black over its dark mode. */
