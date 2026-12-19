@@ -1,12 +1,15 @@
 #!/bin/sh
 # Installs gjetr for this user on macOS. Idempotent.
 #
-#   scripts/install-macos.sh                     the host from this checkout (needs node; a shim to its CLI)
+#   scripts/install-macos.sh                     the host from this checkout, run by Bun when there is one, else by
+#                                                Node 24+
+#   scripts/install-macos.sh --node              the same, run by Node even when there is a Bun
 #   scripts/install-macos.sh --exe <file>        the host as one executable (gjetr-host-<version>-darwin-arm64)
 #   scripts/install-macos.sh --release <version> that executable from the GitHub release (0.3.2 or v0.3.2),
 #                                                checked against the release's SHA256SUMS
 #
-#   1. ~/.local/bin/gjetr: the shim, or the executable itself (a link to the local-mode client from an
+#   1. ~/.local/bin/gjetr: a link to the checkout's CLI (its first line picks Bun or Node each time it runs;
+#      GJETR_RUNTIME=node picks Node), or the executable itself (a link to the local-mode client from an
 #      earlier install goes: the desktop clients went with protocol v1)
 #   2. a LaunchAgent for the host, written but not loaded:
 #        launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/no.nyta.gjetr.plist
@@ -17,12 +20,13 @@ set -eu
 REPO_SLUG=nytafar/gjetr
 repo=$(cd "$(dirname "$0")/.." && pwd -P)
 bin="$HOME/.local/bin"
-mode=source; exe=
+mode=source; exe=; runtime=
 case "${1:-}" in
 '') ;;
+--node) runtime=node ;;
 --exe) mode=exe; exe=${2:?--exe needs a file} ;;
 --release) mode=release; version=${2:?--release needs a version}; version=${version#v} ;;
-*) echo "install-macos.sh [--exe <file> | --release <version>]" >&2; exit 2 ;;
+*) echo "install-macos.sh [--node | --exe <file> | --release <version>]" >&2; exit 2 ;;
 esac
 mkdir -p "$bin"
 
@@ -38,15 +42,22 @@ if [ "$mode" = release ]; then
 fi
 
 if [ "$mode" = source ]; then
-	printf '#!/bin/sh\nexec node "%s/apps/host/bin/gjetr.mjs" "$@"\n' "$repo" > "$bin/.gjetr.new"
+	# The agent's runtime by its own path: a version manager's shim needs its shell, which launchd has not.
+	# The runtime says where it is itself, through whatever version manager put it on PATH (mise, asdf, volta).
+	where() { command -v "$1" >/dev/null 2>&1 && "$1" -e 'console.log(process.execPath)' 2>/dev/null || true; }
+	run=; [ "$runtime" = node ] || run=$(where bun)
+	if [ -n "$run" ]; then runtime=bun; else runtime=node; run=$(where node); fi
+	[ -x "$run" ] || { echo "neither bun nor node found: install one (Bun 1.4.5, or Node 24 or newer)" >&2; exit 1; }
+	rm -f "$bin/gjetr" # mv over a link would follow it on macOS
+	ln -s "$repo/apps/host/bin/gjetr.mjs" "$bin/gjetr"
 else
 	[ -f "$exe" ] || { echo "no such file: $exe" >&2; exit 1; }
 	cp "$exe" "$bin/.gjetr.new"
 	xattr -d com.apple.quarantine "$bin/.gjetr.new" 2>/dev/null || true
+	chmod +x "$bin/.gjetr.new"
+	mv -f "$bin/.gjetr.new" "$bin/gjetr"
 fi
-chmod +x "$bin/.gjetr.new"
-mv -f "$bin/.gjetr.new" "$bin/gjetr"
-if [ "$mode" = source ]; then echo "shim: $bin/gjetr"; else echo "executable: $bin/gjetr ($("$bin/gjetr" --version))"; fi
+if [ "$mode" = source ]; then echo "link: $bin/gjetr -> $repo/apps/host/bin/gjetr.mjs (the host runs on $runtime: $run)"; else echo "executable: $bin/gjetr ($("$bin/gjetr" --version))"; fi
 ln -sfn gjetr "$bin/gjetr-live" # the name before the rename stays callable
 case "$(readlink "$bin/gjetr-live-local" 2>/dev/null)" in "$repo"/*) rm -f "$bin/gjetr-live-local" ;; esac
 
@@ -57,8 +68,11 @@ for c in codex hc claude; do
 	case ":$path:" in *":$d:"*) ;; *) path="$path:$d" ;; esac
 done
 if [ "$mode" = source ]; then
-	args="<string>$(command -v node)</string><string>$repo/apps/host/bin/gjetr.mjs</string><string>serve</string>"
-	path="$path:$(dirname "$(command -v node)")"
+	args="<string>$run</string><string>$repo/apps/host/bin/gjetr.mjs</string><string>serve</string>"
+	path="$path:$(dirname "$run")"
+	# Node too, when there is one: what the host starts may be a node script (codex from npm).
+	node=$(command -v node 2>/dev/null || true)
+	[ -n "$node" ] && case ":$path:" in *":$(dirname "$node"):"*) ;; *) path="$path:$(dirname "$node")" ;; esac
 else
 	args="<string>$bin/gjetr</string><string>serve</string>"
 fi

@@ -184,14 +184,18 @@ gjetr pair --name "Pixel" --kind phone   # an endpoint and a QR code for the pho
   path; it refuses to start, and says why, if both names exist. The Android app's id is now `no.kaupang.gjetr`:
   uninstall the old app, install the new one on phone and watch, and pair again.
 
-**The host from a checkout** (Node 24 or newer):
+**The host from a checkout** (Bun 1.4.5, or Node 24 or newer; `npm ci` needs npm either way):
 
 ```sh
 git clone --recurse-submodules https://github.com/nytafar/gjetr && cd gjetr
 npm ci
-./scripts/install-linux.sh                  # ~/.local/bin/gjetr as a shim to the checkout, and the unit
+./scripts/install-linux.sh                  # ~/.local/bin/gjetr as a link to the checkout's CLI, and the unit
 systemctl --user enable --now gjetr
 ```
+
+The host runs on Bun when there is one and on Node when there is not; `--node` picks Node anyway. The CLI picks
+each time it runs (`GJETR_RUNTIME=node gjetr …` picks Node). To run what changed: `git pull`, then
+`systemctl --user restart gjetr`.
 
 **Phone and watch:** install the APKs from [Releases](https://github.com/nytafar/gjetr/releases), or point
 [Obtainium](https://github.com/ImranR98/Obtainium) at this repo. Then paste the endpoint into Settings → Host. The

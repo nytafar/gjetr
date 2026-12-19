@@ -1,15 +1,16 @@
 #!/bin/sh
 # Installs gjetr for this user on Linux. Idempotent.
 #
-#   scripts/install-linux.sh                     the host from this checkout (needs node; a shim to its CLI)
-#   scripts/install-linux.sh --bun               the host from this checkout run by Bun, as the release's executable
-#                                                is (for developing on the host that runs; `git pull` + restart)
+#   scripts/install-linux.sh                     the host from this checkout, run by Bun when there is one, else by
+#                                                Node 24+ (`git pull` + restart to run what changed)
+#   scripts/install-linux.sh --node              the same, run by Node even when there is a Bun
 #   scripts/install-linux.sh --exe <file>        the host as one executable: a local build (build/gjetr-bun,
 #                                                or scripts/build-bun-exe.sh --version …) or a downloaded file
 #   scripts/install-linux.sh --release <version> the executable from that GitHub release (0.3.2 or v0.3.2),
 #                                                checked against the release's SHA256SUMS
 #
-#   1. ~/.local/bin/gjetr: the shim, or the executable itself (replaced whole, so a running host keeps its
+#   1. ~/.local/bin/gjetr: a link to the checkout's CLI (its first line picks Bun or Node each time it runs;
+#      GJETR_RUNTIME=node picks Node), or the executable itself (replaced whole, so a running host keeps its
 #      old file until it restarts), and ~/.local/bin/gjetr-live, the name before the rename, as a link to it
 #   2. links an earlier install made to the desktop clients (local mode, the herdr mod), gone with
 #      protocol v1, are removed
@@ -22,13 +23,14 @@ set -eu
 REPO_SLUG=nytafar/gjetr
 repo=$(cd "$(dirname "$0")/.." && pwd -P)
 bin="$HOME/.local/bin"
-mode=source; exe=; runtime=node
+mode=source; exe=; runtime=
 case "${1:-}" in
 '') ;;
---bun) mode=source; runtime=bun ;;
+--node) runtime=node ;;
+--bun) runtime=bun ;; # the default when there is a Bun; kept for the installs that named it
 --exe) mode=exe; exe=${2:?--exe needs a file} ;;
 --release) mode=release; version=${2:?--release needs a version}; version=${version#v} ;;
-*) echo "install-linux.sh [--bun | --exe <file> | --release <version>]" >&2; exit 2 ;;
+*) echo "install-linux.sh [--node | --exe <file> | --release <version>]" >&2; exit 2 ;;
 esac
 mkdir -p "$bin"
 
@@ -44,20 +46,20 @@ if [ "$mode" = release ]; then
 fi
 
 if [ "$mode" = source ]; then
-	# The runtime by its own path: a version manager's shim (mise) needs its shell, which systemd has not.
-	run=$( [ "$runtime" = bun ] && { mise which bun 2>/dev/null || command -v bun; } || command -v node )
-	[ -x "$run" ] || { echo "no $runtime found" >&2; exit 1; }
-	cat > "$bin/.gjetr.new" <<SH
-#!/bin/sh
-exec $run "$repo/apps/host/bin/gjetr.mjs" "\$@"
-SH
+	# The unit's runtime by its own path: a version manager's shim needs its shell, which systemd has not.
+	# The runtime says where it is itself, through whatever version manager put it on PATH (mise, asdf, volta).
+	where() { command -v "$1" >/dev/null 2>&1 && "$1" -e 'console.log(process.execPath)' 2>/dev/null || true; }
+	run=; [ "$runtime" = node ] || run=$(where bun)
+	if [ -n "$run" ]; then runtime=bun; else runtime=node; run=$(where node); fi
+	[ -x "$run" ] || { echo "neither bun nor node found: install one (Bun 1.4.5, or Node 24 or newer)" >&2; exit 1; }
+	ln -sfn "$repo/apps/host/bin/gjetr.mjs" "$bin/.gjetr.new"
 else
 	[ -f "$exe" ] || { echo "no such file: $exe" >&2; exit 1; }
 	cp "$exe" "$bin/.gjetr.new"
+	chmod +x "$bin/.gjetr.new"
 fi
-chmod +x "$bin/.gjetr.new"
-mv -f "$bin/.gjetr.new" "$bin/gjetr"
-if [ "$mode" = source ]; then echo "shim: $bin/gjetr ($runtime: $run)"; else echo "executable: $bin/gjetr ($("$bin/gjetr" --version))"; fi
+mv -Tf "$bin/.gjetr.new" "$bin/gjetr"
+if [ "$mode" = source ]; then echo "link: $bin/gjetr -> $repo/apps/host/bin/gjetr.mjs (the host runs on $runtime: $run)"; else echo "executable: $bin/gjetr ($("$bin/gjetr" --version))"; fi
 # The old name stays callable (the CoS's harness and hc wrapper call it). Replaced whole, as above.
 ln -sfn gjetr "$bin/.gjetr-live.new" && mv -Tf "$bin/.gjetr-live.new" "$bin/gjetr-live"
 echo "link: $bin/gjetr-live -> gjetr"
