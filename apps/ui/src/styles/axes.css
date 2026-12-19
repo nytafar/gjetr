@@ -428,11 +428,12 @@
 	--gj-dur-slow: 0ms;
 	--gj-dur-spring: 0ms;
 	--gj-press-scale: 1;
-	--gj-press: transparent;
 }
 
-/* A theme writes its shadows on :root[data-theme][data-mode]; the ink display outweighs it. */
+/* A theme writes its shadows and its pressed wash on :root[data-theme][data-mode]; the ink display outweighs it.
+   The wash is the plugin's hover fill too (--background-modifier-hover): on ink, a pressed control inverts. */
 html:root[data-display='ink'][data-mode] {
+	--gj-press: transparent;
 	--gj-elev-1: none;
 	--gj-elev-2: none;
 	--gj-elev-3: none;

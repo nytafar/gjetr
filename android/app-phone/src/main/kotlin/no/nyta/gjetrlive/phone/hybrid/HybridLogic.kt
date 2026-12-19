@@ -38,10 +38,12 @@ object HybridPages {
 
     /**
      * What applies, as the pages read it from their address (theme-attrs.js `themeChoicesFromQuery`, and the
-     * pre-paint script in apps/ui/build.mjs): the theme and its axes, and the three fonts.
+     * pre-paint script in apps/ui/build.mjs): the theme and its axes, and the three fonts. Every key of
+     * theme-attrs.js `THEME_QUERY` goes here: one left out is an axis the session page never sees (the display was,
+     * and the ink display drew its composer with a shadow).
      */
     fun themeQuery(t: ResolvedTheme): String =
-        "theme=${enc(t.theme)}&mode=${t.mode}&oled=${if (t.oled) 1 else 0}&dens=${t.density}&shape=${t.shape}&read=${t.reading}" +
+        "theme=${enc(t.theme)}&mode=${t.mode}&oled=${if (t.oled) 1 else 0}&dens=${t.density}&shape=${t.shape}&read=${t.reading}&display=${t.display}" +
             "&fontUi=${enc(t.fonts.ui)}&fontRead=${enc(t.fonts.read)}&fontMono=${enc(t.fonts.mono)}"
 
     private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")

@@ -1,6 +1,8 @@
 // The ink guard (ADR-0020): renders the gallery's pages on the ink display with each Ink theme and fails on any
-// colour that is not a grey, so a component that writes its own colour, a plugin style or an SVG fill cannot
-// bring colour back to an e-ink screen unnoticed. Reads computed styles, so it sees what is drawn, whatever
+// colour that is not a grey, any shadow (a box-shadow with an offset or a blur, a text-shadow, a drop-shadow) and
+// any see-through wash of a fill, so a component that writes its own colour, a plugin style or an SVG fill cannot
+// bring colour, depth or a grey field back to an e-ink screen unnoticed. A ring (a shadow with only a spread) is
+// an edge, and stays. Reads computed styles, so it sees what is drawn, whatever
 // sheet or inline style set it. Run after `node build.mjs`.
 //   node ink-guard.mjs              CHROMIUM=/path node ink-guard.mjs        --list: every finding, not ten a page
 import { existsSync } from 'node:fs';
@@ -73,6 +75,14 @@ const PROBE = `(() => {
 				if (Math.max(x[0], x[1], x[2]) - Math.min(x[0], x[1], x[2]) > 3) out.push({ el: name(el), prop: p, value: c });
 			}
 		}
+		for (const layer of s.boxShadow === 'none' ? [] : s.boxShadow.split(/,(?![^(]*\\))/)) {
+			const n = layer.replace(/(rgba?|color|oklch|oklab|lab|lch|hsla?)\\([^)]*\\)|#[0-9a-f]{3,8}\\b|inset/gi, '').trim().split(/\\s+/).map(parseFloat);
+			if (n.slice(0, 3).some((x) => x)) out.push({ el: name(el), prop: 'box-shadow', value: 'a shadow: ' + layer.trim() });
+		}
+		if (s.textShadow !== 'none') out.push({ el: name(el), prop: 'text-shadow', value: s.textShadow });
+		if (/drop-shadow/.test(s.filter)) out.push({ el: name(el), prop: 'filter', value: s.filter });
+		const fill = rgba(s.backgroundColor);
+		if (fill && fill[3] > 0 && fill[3] < 1) out.push({ el: name(el), prop: 'background-color', value: 'a wash: ' + s.backgroundColor });
 		for (const pseudo of ['::before', '::after']) {
 			const ps = getComputedStyle(el, pseudo);
 			if (!ps.content || ps.content === 'none' || ps.display === 'none') continue;
@@ -127,7 +137,7 @@ for (const width of WIDTHS) {
 	}
 }
 if (failed) {
-	console.log(`\n${failed} page(s) draw colour on the ink display`);
+	console.log(`\n${failed} page(s) draw colour, a shadow or a wash on the ink display`);
 	process.exit(1);
 }
-console.log('\nno colour on the ink display');
+console.log('\nno colour, shadow or wash on the ink display');
