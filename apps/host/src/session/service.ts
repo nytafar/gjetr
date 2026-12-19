@@ -309,15 +309,13 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 				await ready(s);
 				// A held row starts a turn of its own; Send now joins the running one, or starts one at rest.
 				const when = options.held ? 'now' : working(s) ? 'steer' : 'now';
-				addRow(s, row.promptId, row.text, row.by ?? 'queue');
-				const r = await sendPrompt(s, row.text, row.promptId, when);
-				const now = current(s);
-				if (r.state !== 'refused') handOver(row.promptId);
-				if (r.state === 'sent') return setRow(now, row.promptId, { state: 'sent' });
+				const { receipt: r, now } = await deliver(s, { promptId: row.promptId, text: row.text, by: row.by ?? 'queue' }, when);
+				if (r.state === 'sent') return;
 				// Not sent, or not known to be: the queue keeps the row and says which.
-				now.rows = now.rows.filter((x) => x.promptId !== row.promptId);
-				schedule(now);
-				if (r.state === 'unconfirmed') throw new PromptUnconfirmed('The agent has not confirmed it got this prompt.', row.promptId);
+				if (r.state === 'unconfirmed') {
+					removeRow(now, row.promptId);
+					throw new PromptUnconfirmed('The agent has not confirmed it got this prompt.', row.promptId);
+				}
 				if (options.held && (r.code === 'busy' || r.code === 'blocked')) throw new PromptHeldBack(r.error ?? 'The agent is not ready.');
 				throw new Error(r.error ?? 'Not sent.');
 			} finally {
@@ -609,6 +607,32 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		return s.conv.prompt(text, clientId, when);
 	}
 
+	/**
+	 * Delivers a prompt a row shows (4.4): sends it, and settles the row in the session the agent is in by then
+	 * (a draft's first prompt moves it to its thread). Refused: a row added here goes, one already there (a
+	 * resend) stays as it was. Otherwise the row is sent or unconfirmed, and the promptId is remembered as
+	 * handed over, so a client that lost the ack and repeats it is acked without a second send.
+	 */
+	async function deliver(s: Sess, p: { promptId: string; text: string; by?: string }, when: 'now' | 'steer'): Promise<{ receipt: Receipt; now: Sess }> {
+		if (p.by !== undefined) addRow(s, p.promptId, p.text, p.by);
+		const receipt = await sendPrompt(s, p.text, p.promptId, when);
+		const now = current(s);
+		if (receipt.state === 'refused') {
+			if (p.by !== undefined) removeRow(now, p.promptId);
+			return { receipt, now };
+		}
+		handOver(p.promptId);
+		setRow(now, p.promptId, { state: receipt.state });
+		return { receipt, now };
+	}
+
+	function removeRow(s: Sess, promptId: string): void {
+		s.rows = s.rows.filter((x) => x.promptId !== promptId);
+		s.rowTimers.get(promptId)?.();
+		s.rowTimers.delete(promptId);
+		schedule(s);
+	}
+
 	async function interrupt(s: Sess): Promise<void> {
 		if (s.conv) return s.conv.interrupt();
 		await d.request('terminal.interrupt', { terminal: s.target.addr });
@@ -883,17 +907,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			schedule(s);
 			return ls.link.send({ t: 'ack', reqId: m.reqId });
 		}
-		addRow(s, m.promptId, m.text, by);
-		const r = await sendPrompt(s, m.text, m.promptId, m.when);
-		// A draft's first prompt starts its thread: the row is in the thread's session by now.
-		const now = current(s);
-		if (r.state === 'refused') {
-			now.rows = now.rows.filter((x) => x.promptId !== m.promptId);
-			schedule(now);
-			return err(ls, m.reqId, r.code ?? 'unavailable', r.error ?? 'Not sent.');
-		}
-		handOver(m.promptId);
-		setRow(now, m.promptId, { state: r.state === 'unconfirmed' ? 'unconfirmed' : 'sent' });
+		const { receipt: r } = await deliver(s, { promptId: m.promptId, text: m.text, by }, m.when);
+		if (r.state === 'refused') return err(ls, m.reqId, r.code ?? 'unavailable', r.error ?? 'Not sent.');
 		ls.link.send({ t: 'ack', reqId: m.reqId });
 	}
 
@@ -922,9 +937,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		}
 		// Send now, Send anyway: again, knowing it may arrive twice.
 		if (row.cut) return err(ls, m.reqId, 'unsupported', 'Too long to send again from here.');
-		const r = await sendPrompt(s, row.text, m.promptId, working(s) ? 'steer' : 'now');
+		const { receipt: r } = await deliver(s, { promptId: m.promptId, text: row.text }, working(s) ? 'steer' : 'now');
 		if (r.state === 'refused') return err(ls, m.reqId, r.code ?? 'unavailable', r.error ?? 'Not sent.');
-		setRow(current(s), m.promptId, { state: r.state === 'unconfirmed' ? 'unconfirmed' : 'sent' });
 		ls.link.send({ t: 'ack', reqId: m.reqId });
 	}
 
@@ -1284,14 +1298,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 				if (!s) return { state: 'refused', code: 'no-session', error: 'No session view for this terminal.' };
 				try {
 					const promptId = `${origin}-${d.clock.now().toString(36)}-${++promptSeq}`;
-					addRow(s, promptId, text, origin === 'voice' ? 'talt' : 'CoS');
-					const r = await sendPrompt(s, text, promptId, working(s) ? 'steer' : 'now');
-					const now = current(s);
-					if (r.state === 'refused') {
-						now.rows = now.rows.filter((x) => x.promptId !== promptId);
-						schedule(now);
-					} else setRow(now, promptId, { state: r.state === 'unconfirmed' ? 'unconfirmed' : 'sent' });
-					return r;
+					return (await deliver(s, { promptId, text, by: origin === 'voice' ? 'talt' : 'CoS' }, working(s) ? 'steer' : 'now')).receipt;
 				} finally {
 					giveBack(current(s));
 				}
