@@ -18,15 +18,13 @@ import type { TermExtras } from '../herdr/workspaceFeed.ts';
 import { readBindings, type ManagedBinding, type ManagedCodex } from './managed.ts';
 import { PromptHeldBack, PromptUnconfirmed } from '@gjetr/plugin/queue';
 import { HostQueues, type AgentStatus } from './queue.ts';
-import type { CodexRequest } from './codexThread.ts';
 import { createTranscriptSources } from './sources.ts';
 import type { TranscriptSource } from '@gjetr/plugin/transcripts';
-import { ThreadConversation } from './thread.ts';
 import { Track3, type View3 } from './track3.ts';
-import { turns3 } from './turns3.ts';
 import { MAX_SESSION_SUBS, type SubEndCode, type Turn3 } from '@gjetr/protocol/v3';
-import { TranscriptConversation, type OpenTiming } from './transcript.ts';
-import { claudeCard, codexCard, CODEX_MODES, codexReply, decidable, DECISION_TEXT, denyDecision, lastingDecision, recentTexts, sameWords, sessionInfo, summaryOf, type CodexModels, type CodexSent } from './view.ts';
+import type { OpenTiming } from './transcript.ts';
+import { decidable, denyDecision, lastingDecision, sessionInfo, summaryOf } from './view.ts';
+import { ClaudeAgent, CodexAgent, type AgentConversation, type AnswerResult, type Receipt } from './agent.ts';
 import type { AppServer, CosThreadSource } from '@gjetr/codex';
 
 export const CLAUDE_LABEL = 'obsidian-herdr.session';
@@ -157,14 +155,12 @@ export interface SessionAccounts {
 	bind(touch: () => void): void;
 }
 
-type Conv = TranscriptConversation | ThreadConversation;
-type AnswerResult = { outcome: 'sent' | 'refused' | 'gone' | 'uncertain'; sent?: string; error?: string; code?: string };
-export type Receipt = { state: 'sent' | 'unconfirmed' | 'refused'; error?: string; code?: string };
+export type { Receipt } from './agent.ts';
 
 interface Sess {
 	key: string;
 	target: Exclude<Target, { via: 'none' }>;
-	conv: Conv | null;
+	conv: AgentConversation | null;
 	/** The waiting request the workspace last showed (its Term.request). */
 	sentPending: string;
 	rows: PromptRow[];
@@ -172,8 +168,6 @@ interface Sess {
 	links: Set<LinkState>;
 	timer: (() => void) | null;
 	linger: (() => void) | null;
-	codexSent: CodexSent;
-	models?: CodexModels;
 	removed: Set<string>;
 	/**
 	 * The session this one became (a draft's thread, a rotation), once dropped: a call that awaited across
@@ -228,8 +222,6 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	const transcripts = createTranscriptSources({ request: d.request, herdr: d.herdr, clock: d.clock, ...(d.localTranscripts ? { local: d.localTranscripts } : {}) });
 	const sessions = new Map<string, Sess>();
 	const links = new Set<LinkState>();
-	/** The first answer to a request wins (U120): request id → the epoch it went on. */
-	const claims = new Map<string, number>();
 	let bindings = readBindings(d.herdr.terminals());
 	let touch = () => {};
 	const allow = d.allow ?? (() => true);
@@ -243,12 +235,12 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		return t && t.state === 'live' ? targetOf(t, bindings) : { via: 'none' };
 	};
 
-	const agentOf = (s: Sess): 'claude-code' | 'codex' => (s.target.via === 'transcript' ? 'claude-code' : 'codex');
+	const agentOf = (s: Sess): 'claude-code' | 'codex' => s.conv?.agent ?? (s.target.via === 'transcript' ? 'claude-code' : 'codex');
 	const stateOf = (s: Sess): ConversationState => s.conv?.state ?? emptyBase();
 	const terminalOf = (s: Sess) => d.herdr.terminal(s.target.addr);
 	/** SessionInfo, with the account the session runs on when the host knows it (design 10). */
 	const infoOf = (s: Sess): SessionInfo => {
-		const info = sessionInfo(agentOf(s), stateOf(s), terminalOf(s), s.models, s.target.via === 'cos');
+		const info = sessionInfo(agentOf(s), stateOf(s), terminalOf(s), s.conv?.models, s.target.via === 'cos');
 		const account = d.accounts?.of(s.target.via === 'cos' ? undefined : terminalOf(s), s.target.via === 'cos');
 		return account ? { ...info, account } : info;
 	};
@@ -256,11 +248,9 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	d.accounts?.bind(() => {
 		for (const s of sessions.values()) if (s.links.size) schedule(s);
 	});
-	const working = (s: Sess): boolean => {
-		const t = terminalOf(s);
-		if (s.conv instanceof ThreadConversation) return s.conv.state.turns.at(-1)?.live ?? false;
-		return t?.status?.state === 'working';
-	};
+	const working = (s: Sess): boolean => s.conv?.working ?? terminalOf(s)?.status?.state === 'working';
+	/** The id a prompt goes to the agent with (clientUserMessageId): this host's, so a row knows its prompt. */
+	const clientIdOf = (promptId: string): string => `gjetr:${d.hostId}:${promptId}`;
 
 	// ---------- the prompt queue (ADR-0010; ./queue.ts) ----------
 
@@ -341,9 +331,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		delivered(agent, row) {
 			const tg = targetOfAgent(agent);
 			const s = tg ? sessions.get(tg.key) : undefined;
-			if (!s?.conv) return false;
-			if (s.conv instanceof ThreadConversation) return s.conv.thread.landed.has(`gjetr:${d.hostId}:${row.promptId}`);
-			return recentTexts(stateOf(s)).some((t) => sameWords(t, row.text));
+			return s?.conv ? s.conv.landed(clientIdOf(row.promptId), row.text) : false;
 		},
 		changed(agent) {
 			for (const s of sessions.values()) if (queueAgent(s.target) === agent) schedule(s);
@@ -363,7 +351,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		}
 		s = {
 			key, target: tg, conv: null, sentPending: 'null',
-			rows: [], rowTimers: new Map(), links: new Set(), timer: null, linger: null, codexSent: new Map(), removed: new Set(), track3: new Track3(),
+			rows: [], rowTimers: new Map(), links: new Set(), timer: null, linger: null, removed: new Set(), track3: new Track3(),
 			loadWaiters: new Set(),
 		};
 		sessions.set(key, s);
@@ -384,14 +372,14 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		};
 		if (tg.via === 'transcript') {
 			const { machine, path } = tg;
-			s.conv = new TranscriptConversation({
+			s.conv = new ClaudeAgent({
 				source: transcripts.for(machine), empty: () => transcripts.empty(machine, path), trouble: transcripts.trouble(machine, path), path, clock: d.clock, changed,
+				terminal: () => terminalOf(sess), addr: () => sess.target.addr, request: d.request,
 				// One line per cold open, for the trace of how long a session takes to show.
 				...(d.trace ? { opened: (t: OpenTiming) => log('info', `session.open ${key} on ${machine ?? 'this machine'}: tail ${t.tailMs} ms, ${t.settleMs === null ? 'whole in the tail' : `settle ${t.settleMs} ms`}, ${t.bytes} bytes, ${t.turns} turns (${t.held} held)`) } : {}),
 			});
 		} else if (tg.via === 'thread') {
-			s.conv = new ThreadConversation({ sock: tg.binding.sock, threadId: tg.binding.thread!, gen: tg.binding.gen, clock: d.clock, connect: d.connectCodex, changed, log });
-			void loadModels(s);
+			s.conv = new CodexAgent({ sock: tg.binding.sock, threadId: tg.binding.thread!, gen: tg.binding.gen, clock: d.clock, connect: d.connectCodex, changed, log, bindingId: tg.binding.bindingId });
 		} else if (tg.via === 'cos' && d.cos) {
 			const cos = d.cos;
 			const connect = async () => {
@@ -399,7 +387,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 				if (!as || as.ended) throw new Error(WHY.cosDown);
 				return as;
 			};
-			s.conv = new ThreadConversation({ sock: '', threadId: tg.threadId, gen: 0, clock: d.clock, connect, changed, log, borrowed: true });
+			s.conv = new CodexAgent({ sock: '', threadId: tg.threadId, gen: 0, clock: d.clock, connect, changed, log });
 		}
 		return s;
 	}
@@ -418,27 +406,6 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		if (s.target.via !== 'cos') return false;
 		err(ls, reqId, 'unsupported', WHY.cosReadOnly);
 		return true;
-	}
-
-	async function loadModels(s: Sess): Promise<void> {
-		if (!(s.conv instanceof ThreadConversation)) return;
-		// Up to 5 s for the thread to connect; a drop (the session let go, the host stopping) ends the wait at once.
-		const end = d.clock.now() + 5000;
-		while (!s.conv.connected && sessions.get(s.key) === s && d.clock.now() < end) await new Promise<void>((r) => onLoaded(s, 500, r));
-		if (sessions.get(s.key) !== s) return;
-		try {
-			const r = await s.conv.request<{ data?: Array<{ id?: string; model?: string; displayName?: string; supportedReasoningEfforts?: Array<{ reasoningEffort?: string } | string> }> }>('model/list', {});
-			s.models = {
-				models: (r?.data ?? []).map((m) => ({
-					id: String(m.model ?? m.id ?? ''),
-					label: String(m.displayName ?? m.model ?? m.id ?? ''),
-					efforts: (m.supportedReasoningEfforts ?? []).map((e) => (typeof e === 'string' ? e : String(e.reasoningEffort ?? ''))).filter(Boolean),
-				})).filter((m) => m.id),
-			};
-			schedule(s);
-		} catch {
-			/* the picker stays without options */
-		}
 	}
 
 	function release(s: Sess): void {
@@ -492,38 +459,18 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	function projected(s: Sess): Turn[] {
 		const st = stateOf(s);
 		const t = terminalOf(s);
-		const waiting = pendingOf(s);
-		const waitingCallId = waiting && waiting.request?.itemId ? waiting.request.itemId : waiting?.card.kind !== 'codex-command' && waiting?.card.id && !waiting.card.id.startsWith('hc:') ? waiting.card.id : undefined;
-		const work = s.conv instanceof ThreadConversation ? undefined : t?.status ? t.status.state === 'working' || t.status.state === 'blocked' : undefined;
+		const waitingCallId = s.conv?.waitingCallId;
+		const work = s.conv ? s.conv.runningHint : t?.status ? t.status.state === 'working' || t.status.state === 'blocked' : undefined;
 		return project(st, 'all', { limits: WIRE_LIMITS, ...(work !== undefined ? { working: work } : {}), ...(waitingCallId ? { waitingCallId } : {}) });
 	}
 
-	function pendingOf(s: Sess): { card: PendingRequest; request?: CodexRequest } | null {
-		const voice = !d.settings.get().requireTap;
-		if (s.conv instanceof ThreadConversation && s.target.via === 'thread') {
-			const p = codexCard(s.conv.thread, s.target.binding.bindingId, voice, s.codexSent);
-			// Codex replays only unanswered requests: the same id on a newer epoch means our answer never
-			// landed, so its claim and sent mark go and the card is open again.
-			const sent = p ? s.codexSent.get(p.card.id) : undefined;
-			if (p && sent && sent.epoch !== p.request.epoch) {
-				s.codexSent.delete(p.card.id);
-				claims.delete(p.card.id);
-				return codexCard(s.conv.thread, s.target.binding.bindingId, voice, s.codexSent);
-			}
-			return p;
-		}
-		if (s.conv instanceof TranscriptConversation) {
-			const t = terminalOf(s);
-			const card = t ? claudeCard(s.conv.state, t, voice) : null;
-			return card ? { card } : null;
-		}
-		return null;
+	/** The card a session shows for what its agent waits on now. */
+	function pendingOf(s: Sess): PendingRequest | null {
+		return s.conv?.card(!d.settings.get().requireTap) ?? null;
 	}
 
 	function rowsOf(s: Sess): PromptRow[] {
-		const inAgent: PromptRow[] = s.conv instanceof TranscriptConversation
-			? s.conv.inAgent.map((q, i) => ({ promptId: `in-agent:${i}:${q.at}`, text: q.text.slice(0, WIRE_LIMITS.text), state: 'in-agent' as const, at: q.at || new Date(d.clock.now()).toISOString() }))
-			: [];
+		const inAgent: PromptRow[] = (s.conv?.inAgent ?? []).map((q, i) => ({ promptId: `in-agent:${i}:${q.at}`, text: q.text.slice(0, WIRE_LIMITS.text), state: 'in-agent' as const, at: q.at || new Date(d.clock.now()).toISOString() }));
 		// The host's queue: one per agent, the same rows in every session of it and on every link.
 		const agent = queue ? queueAgent(s.target) : null;
 		const queued = agent ? queue!.rows(agent).filter((q) => !s.rows.some((r) => r.promptId === q.promptId)) : [];
@@ -532,9 +479,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	function earlierOf(s: Sess, firstIndex: number): number | 'unknown' {
 		const st = stateOf(s);
-		if (s.conv instanceof ThreadConversation && s.conv.thread.moreBefore) return 'unknown';
-		// Opened on its tail: the turns before it are read next, and counted then.
-		if (s.conv instanceof TranscriptConversation && s.conv.earlierUnknown) return 'unknown';
+		// Opened on its tail, or a thread with older pages: the turns before are counted once read.
+		if (s.conv?.earlierUnknown) return 'unknown';
 		return st.earlierIds.length + firstIndex;
 	}
 
@@ -567,7 +513,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	/** After a change: the workspace's Term.request. */
 	function afterChange(s: Sess): void {
 		pokeQueue(s);
-		const json = JSON.stringify(pendingOf(s)?.card ?? null);
+		const json = JSON.stringify(pendingOf(s));
 		if (json !== s.sentPending) {
 			s.sentPending = json;
 			touch();
@@ -612,14 +558,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	function landRows(s: Sess): void {
 		if (!s.rows.length || !s.conv) return;
-		const landedIds = s.conv instanceof ThreadConversation ? s.conv.thread.landed : null;
-		const texts = recentTexts(stateOf(s));
-		const keep = s.rows.filter((r) => {
-			if (r.state !== 'sent' && r.state !== 'unconfirmed') return true;
-			if (landedIds?.has(`gjetr:${d.hostId}:${r.promptId}`)) return false;
-			if (!landedIds && texts.some((t) => sameWords(t, r.text))) return false;
-			return true;
-		});
+		const conv = s.conv;
+		const keep = s.rows.filter((r) => (r.state !== 'sent' && r.state !== 'unconfirmed') || !conv.landed(clientIdOf(r.promptId), r.text));
 		if (keep.length !== s.rows.length) {
 			for (const r of s.rows) if (!keep.includes(r)) {
 				s.rowTimers.get(r.promptId)?.();
@@ -632,8 +572,9 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	// ---------- control (5.4) ----------
 
 	async function sendPrompt(s: Sess, text: string, promptId: string, when: 'now' | 'steer'): Promise<Receipt> {
-		const clientId = `gjetr:${d.hostId}:${promptId}`;
+		const clientId = clientIdOf(promptId);
 		if (s.target.via === 'draft') {
+			// A managed Codex with no thread yet: its first prompt starts one.
 			if (when === 'steer') return { state: 'refused', code: 'not-working', error: 'The agent is not working.' };
 			const b = s.target.binding;
 			const space = b.scope.startsWith('space:') ? b.scope.slice(6) : undefined;
@@ -644,79 +585,32 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 				return { state: 'refused', error: e instanceof Error ? e.message : String(e) };
 			}
 		}
-		if (s.conv instanceof ThreadConversation) {
-			const conv = s.conv;
-			const live = conv.state.turns.at(-1);
-			const input = [{ type: 'text', text, text_elements: [] }];
-			if (when === 'now') {
-				if (live?.live) return { state: 'refused', code: 'busy', error: 'The agent is working. Steer it, or wait.' };
-				try {
-					await conv.request('turn/start', { input, clientUserMessageId: clientId }, 30_000);
-					return { state: 'sent' };
-				} catch (e) {
-					return /timeout|no answer|ended|closed/i.test(String(e)) ? { state: 'unconfirmed' } : { state: 'refused', error: String(e instanceof Error ? e.message : e) };
-				}
-			}
-			if (!live?.live) return { state: 'refused', code: 'not-working', error: 'The agent is not working.' };
-			try {
-				await conv.request('turn/steer', { expectedTurnId: live.id, input, clientUserMessageId: clientId }, 30_000);
-				return { state: 'sent' };
-			} catch (e) {
-				return /timeout|no answer|ended|closed/i.test(String(e)) ? { state: 'unconfirmed' } : { state: 'refused', code: /no active turn/i.test(String(e)) ? 'not-working' : undefined, error: String(e instanceof Error ? e.message : e) } as Receipt;
-			}
-		}
-		// Claude through the terminal (HcClaudeControl).
-		const t = terminalOf(s);
-		const st = t?.status?.state;
-		if (st === 'blocked') return { state: 'refused', code: 'blocked', error: 'The agent is waiting on an answer.' };
-		if (when === 'now' && st === 'working') return { state: 'refused', code: 'busy', error: 'The agent is working. Steer it, or wait.' };
-		if (when === 'steer' && st !== 'working') return { state: 'refused', code: 'not-working', error: 'The agent is not working.' };
-		try {
-			await d.request('terminal.send', { terminal: s.target.addr, text, ...(when === 'now' && st === 'idle' ? { if: 'idle' } : {}) });
-			return { state: 'sent' };
-		} catch (e) {
-			const error = e instanceof Error ? e.message : String(e);
-			const kind = (e as { kind?: unknown } | null)?.kind;
-			// hc took the request and its answer never came: the terminal may have the words.
-			if (kind === 'timeout' || kind === 'disconnected') return { state: 'unconfirmed', error };
-			// The agent started working, or asked something, between the look at its status and the send: nothing was typed.
-			if (kind === 'status_mismatch') return { state: 'refused', code: 'busy', error };
-			if (kind === 'blocked') return { state: 'refused', code: 'blocked', error };
-			return { state: 'refused', error };
-		}
+		if (!s.conv) return { state: 'refused', code: 'unavailable', error: 'No session view for this terminal.' };
+		return s.conv.prompt(text, clientId, when);
 	}
 
 	async function interrupt(s: Sess): Promise<void> {
-		if (s.conv instanceof ThreadConversation) {
-			const live = s.conv.state.turns.at(-1);
-			if (!live?.live) return;
-			await s.conv.request('turn/interrupt', { turnId: live.id }).catch((e: unknown) => {
-				if (!/no active turn/i.test(String(e))) throw e;
-			});
-			return;
-		}
+		if (s.conv) return s.conv.interrupt();
 		await d.request('terminal.interrupt', { terminal: s.target.addr });
 	}
 
 	/** One answer to the request shown now. `requestId` must still be it; the first claim wins (U120). */
-	async function answer(s: Sess, requestId: string, a: WaitingAnswer): Promise<AnswerResult> {
-		const p = pendingOf(s);
-		if (!p || p.card.id !== requestId) return { outcome: 'gone', code: 'request-gone', error: 'Already answered' };
-		if (p.card.kind !== 'codex-command' || !p.request || !(s.conv instanceof ThreadConversation)) {
-			return { outcome: 'refused', code: 'unsupported', error: 'Answering this request from here comes later. Answer in the terminal.' };
+	function answer(s: Sess, requestId: string, a: WaitingAnswer): AnswerResult {
+		if (!s.conv) return { outcome: 'gone', code: 'request-gone', error: 'Already answered' };
+		const r = s.conv.answer(requestId, a, !d.settings.get().requireTap);
+		if (r.outcome === 'sent') {
+			schedule(s);
+			touch();
 		}
-		if (a.t !== 'codex') return { outcome: 'refused', code: 'unsupported', error: 'Wrong kind of answer for a Codex command.' };
-		if (!p.card.decisions.includes(a.decision)) return { outcome: 'refused', code: 'unsupported', error: `Codex does not offer ${a.decision} here.` };
-		if (p.card.state !== 'open' || claims.has(requestId)) return { outcome: 'gone', code: 'request-gone', error: 'Already answered' };
-		const reply = codexReply(p.request, a.decision);
-		if (!reply) return { outcome: 'refused', code: 'unsupported', error: `Codex does not offer ${a.decision} here.` };
-		// Claimed only once the answer really went out; a link that is down leaves the request open.
-		if (!s.conv.reply(p.request, reply)) return { outcome: 'refused', code: 'unavailable', error: 'The link to Codex is down. The answer was not sent; try again.' };
-		claims.set(requestId, p.request.epoch);
-		s.codexSent.set(requestId, { state: 'sent', epoch: p.request.epoch });
-		schedule(s);
-		touch();
-		return { outcome: 'sent', sent: DECISION_TEXT[a.decision] };
+		return r;
+	}
+
+	/** What `approve` or `deny` means for the card shown now: deny is decline, or cancel where only that is offered. */
+	function verdict(s: Sess, v: 'approve' | 'deny', lasting: boolean): WaitingAnswer {
+		const card = pendingOf(s);
+		const decisions = card?.kind === 'codex-command' ? card.decisions : [];
+		if (v === 'deny') return { t: 'codex', decision: denyDecision(decisions) ?? 'decline' };
+		return { t: 'codex', decision: lasting ? lastingDecision(decisions) : 'accept' };
 	}
 
 	// ---------- herdr changes: rotation, exits, pokes ----------
@@ -755,7 +649,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			const now = s.target.via === 'transcript' ? target(s.target.addr) : rebind(s);
 			if (now.via !== 'none' && now.key === s.key) {
 				s.target = now;
-				if (s.conv instanceof TranscriptConversation) s.conv.poke();
+				s.conv?.look();
 				schedule(s);
 				continue;
 			}
@@ -798,7 +692,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			const tg = targetOf(t, bindings);
 			if (tg.via === 'transcript' || tg.via === 'thread') {
 				const s = ensure(tg.key, tg);
-				if (s.conv instanceof TranscriptConversation) s.conv.poke();
+				s.conv?.look();
 				release(s);
 			}
 		}
@@ -829,15 +723,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	/** The plugin's turns of `s` as protocol 3 carries them, numbered as v1's are. */
 	function projected3(s: Sess): Turn3[] {
-		const conv = s.conv;
-		if (!conv) return [];
-		const before = stateOf(s).earlierIds.length;
-		const t = terminalOf(s);
-		if (conv instanceof ThreadConversation) {
-			return turns3(conv.thread.thread.turns, { agent: 'codex', before, promptImages: (id) => conv.thread.promptImages(id) });
-		}
-		const working = t?.status ? t.status.state === 'working' || t.status.state === 'blocked' : undefined;
-		return turns3(conv.pluginTurns, { agent: 'claude-code', before, ...(working !== undefined ? { working } : {}) });
+		return s.conv ? s.conv.turns3(stateOf(s).earlierIds.length) : [];
 	}
 
 	function view3(s: Sess): View3 {
@@ -848,7 +734,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			info: infoOf(s),
 			turns: projected3(s),
 			earlier: (i) => earlierOf(s, i),
-			pending: pendingOf(s)?.card ?? null,
+			pending: pendingOf(s),
 			rows: rowsOf(s),
 			problem: problemOf(s),
 		};
@@ -912,7 +798,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			// it, up to READY_MS, so the view opens on its turns rather than on "no turns yet" until a patch
 			// brings them. The link joins only then, so no patch reaches it before its snapshot.
 			ls.open.add(s.key);
-			if (s.conv instanceof TranscriptConversation) s.conv.setLive(true);
+			s.conv.look();
 			const join = (): void => {
 				if (!ls.open.has(s.key)) return; // closed meanwhile
 				// Released by its last other viewer meanwhile: open it again.
@@ -935,7 +821,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		}
 		s.links.add(ls);
 		ls.open.add(s.key);
-		if (s.conv instanceof TranscriptConversation) s.conv.setLive(true);
+		s.conv?.look();
 		// A resumed subscription that holds this epoch and rev has it all: nothing goes.
 		if (!s.track3.holds(reqId.epoch, reqId.rev)) whole(ls, s);
 	}
@@ -946,29 +832,28 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		const s = sessions.get(key);
 		if (!s) return;
 		s.links.delete(ls);
-		if (!s.links.size) {
-			if (s.conv instanceof TranscriptConversation) s.conv.setLive(false);
-			release(s);
-		}
+		if (!s.links.size) release(s);
 	}
 
 	async function earlier(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.earlier' }>): Promise<void> {
 		const s = sessionFor(ls, m.reqId, m.sessionKey);
 		if (!s) return;
 		if (!ls.link.v3) return err(ls, m.reqId, 'unsupported', 'Earlier turns are paged over protocol 3.');
+		const conv = s.conv;
+		if (!conv) return err(ls, m.reqId, 'stale', `Session ${s.key} is not open.`);
 		// A transcript opened on its tail is being read whole: `before` is found among the ids that read gives.
-		if (s.conv instanceof TranscriptConversation && s.conv.earlierUnknown) {
-			await s.conv.settled();
+		if (conv.earlierUnknown) {
+			await conv.settled();
 			if (sessions.get(s.key) !== s || !ls.open.has(s.key)) return;
 		}
 		let all = projected3(s);
 		let i = all.findIndex((t) => t.id === m.before);
 		// The page reaches past the turns held (a page of the transcript: 100 turns, or 16 MiB, which a few long
-		// turns fill): one more is read, and another while that brought too few, a handful at the most.
-		for (let n = 0; n < MORE_PAGES && i >= 0 && i < m.turns && s.conv instanceof TranscriptConversation && stateOf(s).earlierIds.length; n++) {
+		// turns fill; a page of a thread): one more is read, and another while that brought too few, a handful at the most.
+		for (let n = 0; n < MORE_PAGES && i >= 0 && i < m.turns && conv.hasEarlier; n++) {
 			const held = all.length;
 			const oldest = all[0]?.id;
-			await s.conv.more().catch(() => {});
+			await conv.earlier(m.turns).catch(() => {});
 			if (sessions.get(s.key) !== s) return;
 			// The turns it brought in front are paged to, never patched. A turn the read brought at the end (the
 			// file grew meanwhile) is a change like any other.
@@ -978,14 +863,6 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			all = projected3(s);
 			i = all.findIndex((t) => t.id === m.before);
 			if (all.length <= held) break;
-		}
-		if (i >= 0 && i < m.turns && s.conv instanceof ThreadConversation && s.conv.thread.moreBefore) {
-			const oldest = all[0]?.id;
-			await s.conv.loadEarlier(Math.min(50, m.turns)).catch(() => {});
-			// The turns in front are paged to; no patch carries them. One that started meanwhile is a change.
-			sentInFront3(s, oldest);
-			all = projected3(s);
-			i = all.findIndex((t) => t.id === m.before);
 		}
 		// `before` names no turn any more: the turn a tail began in the middle of, which the whole read gave its
 		// own id. The page has that read's snapshot by now; the answer is no turns and that snapshot's count.
@@ -1059,15 +936,9 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	async function readImage(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.readImage' }>): Promise<void> {
 		const s = sessionFor(ls, m.reqId, m.sessionKey);
 		if (!s) return;
-		if (!(s.conv instanceof TranscriptConversation)) return err(ls, m.reqId, 'unsupported', 'This session’s images cannot be read.');
-		const named = s.conv.pluginTurns.some((turn) => turn.entries.some((e) => e.kind === 'image' && e.record === m.record && e.index === m.index));
-		if (!named) return err(ls, m.reqId, 'image-not-found', 'The session has no such image.');
-		let bytes: { mediaType: string; data: string } | null;
-		try {
-			bytes = await s.conv.readImage(m.record, m.index);
-		} catch {
-			bytes = null;
-		}
+		if (!s.conv?.readImage) return err(ls, m.reqId, 'unsupported', 'This session’s images cannot be read.');
+		const bytes = await s.conv.readImage(m.record, m.index);
+		if (bytes === 'unnamed') return err(ls, m.reqId, 'image-not-found', 'The session has no such image.');
 		if (!bytes) return err(ls, m.reqId, 'image-not-found', 'The image could not be read from the transcript.');
 		const mediaType = bytes.mediaType || sniffedImageType(bytes.data);
 		if (!mediaType) return err(ls, m.reqId, 'image-not-found', 'The image is of no known type.');
@@ -1111,7 +982,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	async function onAnswer(ls: LinkState, reqId: string, s: Sess, requestId: string, a: WaitingAnswer): Promise<void> {
 		// A phone or watch's answer is always taken (04 §6); any other link's only with requireTap off.
 		if (d.settings.get().requireTap && !TAP_KINDS.has(ls.link.device.kind)) return err(ls, reqId, 'tap-required', WHY.tapRequired);
-		const r = await answer(s, requestId, a);
+		const r = answer(s, requestId, a);
 		if (r.code && r.outcome !== 'sent') {
 			if (r.code === 'request-gone') return ls.link.send({ t: 'session.answered', reqId, ok: false, outcome: 'gone', error: r.error ?? 'Already answered' });
 			return err(ls, reqId, r.code, r.error ?? '');
@@ -1122,17 +993,10 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	async function onSetting(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.setting' }>): Promise<void> {
 		const s = sessionFor(ls, m.reqId, m.sessionKey);
 		if (!s || readOnly(ls, m.reqId, s)) return;
-		if (!(s.conv instanceof ThreadConversation)) return err(ls, m.reqId, 'unsupported', 'Not changeable from here yet');
-		if (m.scope === 'default') return err(ls, m.reqId, 'unsupported', 'Only for this session for now.');
-		const params: Record<string, unknown> =
-			m.setting === 'model' ? { model: m.value } : m.setting === 'effort' ? { effort: m.value } : { ...(CODEX_MODES[m.value]?.settings ?? {}) };
-		if (m.setting === 'mode' && !CODEX_MODES[m.value]) return err(ls, m.reqId, 'unsupported', `Ukjent modus ${m.value}.`);
-		try {
-			await s.conv.request('thread/settings/update', params);
-			ls.link.send({ t: 'ack', reqId: m.reqId });
-		} catch (e) {
-			err(ls, m.reqId, 'unavailable', e instanceof Error ? e.message : String(e));
-		}
+		if (!s.conv) return err(ls, m.reqId, 'unsupported', 'Not changeable from here yet');
+		const r = await s.conv.setting(m.setting, m.value, m.scope);
+		if (r.ok) ls.link.send({ t: 'ack', reqId: m.reqId });
+		else err(ls, m.reqId, r.code, r.error);
 	}
 
 	async function onStart(ls: LinkState, m: Extract<FeatureMessage, { t: 'term.start' }>): Promise<void> {
@@ -1166,7 +1030,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			const tg = targetOf(t, bindings);
 			if (m.how === 'interrupt') {
 				const s = tg.via !== 'none' ? sessions.get(tg.key) : undefined;
-				if (s?.conv instanceof ThreadConversation) await interrupt(s);
+				// Through its open session (Codex is stopped in its thread), else the terminal.
+				if (s?.conv) await s.conv.interrupt();
 				else await d.request('terminal.interrupt', { terminal: m.addr });
 			} else if (tg.via === 'thread' || tg.via === 'draft') await d.managed.terminate(tg.binding);
 			else {
@@ -1213,15 +1078,10 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		if (!s) return { outcome: 'gone', code: 'request-gone', error: 'Already answered' };
 		try {
 			await ready(s);
-			let w: WaitingAnswer;
-			if (a === 'approve' || a === 'deny') {
-				const p = pendingOf(s)?.card;
-				const decisions = p?.kind === 'codex-command' ? p.decisions : [];
-				// Allow always is the default: the lasting approval when one is offered (§7, §11), unless "just this once".
-				w = { t: 'codex', decision: a === 'deny' ? (denyDecision(decisions) ?? 'decline') : once ? 'accept' : lastingDecision(decisions) };
-			} else w = a;
+			// Allow always is the default: the lasting approval when one is offered (§7, §11), unless "just this once".
+			const w = a === 'approve' || a === 'deny' ? verdict(s, a, !once) : a;
 			log('info', `session: ${origin} answers ${requestId} on ${addr}`);
-			return await answer(s, requestId, w);
+			return answer(s, requestId, w);
 		} finally {
 			giveBack(s);
 		}
@@ -1232,7 +1092,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		if (!s) return null;
 		try {
 			await ready(s);
-			return pendingOf(s)?.card ?? null;
+			return pendingOf(s);
 		} finally {
 			giveBack(s);
 		}
@@ -1299,7 +1159,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			const p = s ? pendingOf(s) : null;
 			const agent = tg.via === 'transcript' ? 'claude-code' : 'codex';
 			if (!p || (tg.via === 'transcript' && t.status?.state !== 'blocked')) return { session: agent };
-			return { session: agent, request: { id: p.card.id, kind: p.card.kind, summary: summaryOf(p.card), decidable: p.card.kind === 'codex-command' && p.card.state === 'open' && decidable(p.card.decisions) } };
+			return { session: agent, request: { id: p.id, kind: p.kind, summary: summaryOf(p), decidable: p.kind === 'codex-command' && p.state === 'open' && decidable(p.decisions) } };
 		},
 		hidden(t) {
 			if (t.labels['gjetr.codex.role'] !== 'server') return false;
@@ -1351,12 +1211,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 						case 'term.decide': {
 							const s = borrow(m.addr);
 							if (!s) return err(ls, m.reqId, 'request-gone', 'Already answered');
-							// The notification's buttons: one tap is one decision, never the lasting one; deny is
-							// decline, or cancel where Codex offers only that.
-							const card = pendingOf(s)?.card;
-							const decisions = card?.kind === 'codex-command' ? card.decisions : [];
-							const decision = m.decision === 'approve' ? 'accept' : (denyDecision(decisions) ?? 'decline');
-							return run(onAnswer(ls, m.reqId, s, m.requestId, { t: 'codex', decision }).finally(() => giveBack(s)));
+							// The notification's buttons: one tap is one decision, never the lasting one.
+							return run(onAnswer(ls, m.reqId, s, m.requestId, verdict(s, m.decision, false)).finally(() => giveBack(s)));
 						}
 						case 'term.pending':
 							// The CLI's `gjetr pending` (CoS reads what it would approve).

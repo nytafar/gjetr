@@ -648,6 +648,29 @@ describe('SessionService: Codex 0.174 decisions (recorded)', () => {
 		expect(t.server.replies).toEqual([amend.reply, amend.reply]);
 	});
 
+	// The claim belongs to the session it was made in: a session let go and opened again reads the thread anew
+	// (its epochs start over), and Codex replays the request our answer never reached.
+	it('a sent answer that never landed: the replay after the session was let go and opened again is answered', async () => {
+		const { t, phone, key } = await opened();
+		const amend = recorded(0);
+		t.server.push(amend.request);
+		await t.step();
+		const id = phone.held().pending!.id;
+		await phone.send({ t: 'session.answer', reqId: 'a1', sessionKey: key, requestId: id, answer: { t: 'codex', decision: 'accept' } });
+		expect(phone.of('session.answered').at(-1)).toMatchObject({ reqId: 'a1', ok: true });
+		phone.close();
+		await t.step(LINGER_MS + 100);
+		expect(t.server.link.closes).toBe(1);
+		const again = t.link('phone', 'again');
+		await again.send({ t: 'session.open', reqId: 'o2', addr: 't2' });
+		await t.step();
+		t.server.push(amend.request);
+		await t.step();
+		expect(again.held().pending).toMatchObject({ id, state: 'open' });
+		await again.send({ t: 'session.answer', reqId: 'a2', sessionKey: key, requestId: id, answer: { t: 'codex', decision: 'accept' } });
+		expect(again.of('session.answered').at(-1)).toMatchObject({ reqId: 'a2', ok: true, outcome: 'sent' });
+	});
+
 	// The model list waits up to 5 s for the thread to connect: a session let go meanwhile ends that wait, so a
 	// host stopping right after a quick open does not wait it out.
 	it('leaves no wait for the model list behind once a Codex session that never connected is let go', async () => {
