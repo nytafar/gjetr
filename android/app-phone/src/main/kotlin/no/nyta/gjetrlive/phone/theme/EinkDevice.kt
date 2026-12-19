@@ -89,8 +89,6 @@ object EinkDevice {
         "linfiny", // Linfiny (KR)
         "readmoo", // Mooink Nana (#8482)
         "inkbook", // inkBook Focus Plus (#8482)
-        "maccentre", // MacCentre Darwin, an Onyx rebrand (#8482)
-        "magicbook", // MagicBook, an Onyx rebrand (#8482)
         "bigme", // APPS (Readest, Olauncher); unverified: no dump shows it, Bigme seen so far reports alps
         "mudita", // Mudita Kompakt; APPS (Readest, Olauncher); unverified: no dump
         "pocketbook", // PocketBook InkPad Eo (Android 11); unverified: no dump
