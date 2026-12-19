@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACTIVE_TTS_KEY, autoRead, readingQueue, readOthers, rememberSpeakers, TTS_PROFILES_KEY, watchAutoRead } from './autoRead';
+import { ACTIVE_TTS_KEY, ANSWER_RETRY_MS, autoRead, readingQueue, readOthers, rememberSpeakers, TTS_PROFILES_KEY, watchAutoRead } from './autoRead';
 
 const store = (init: Record<string, string> = {}) => {
 	const m = new Map(Object.entries(init));
@@ -98,5 +98,45 @@ describe("other agents' answers, when every agent is read", () => {
 		done('t3', 'gamma');
 		await new Promise((r) => setTimeout(r, 0));
 		expect(read).toHaveLength(2);
+	});
+
+	it('asks again a short while when the answer is not written yet, and stops for a newer end', async () => {
+		const read: string[] = [];
+		const reader = { reading: false, toggle: (src: { markdown(): string }) => void read.push(src.markdown()), onChange: () => () => undefined };
+		const timers: Array<{ fn: () => void; ms: number }> = [];
+		const flush = async () => {
+			for (const t of timers.splice(0)) t.fn();
+			await new Promise((r) => setTimeout(r, 0));
+		};
+		let answers: Record<string, Array<string | null>> = { t1: [null, 'late answer'] };
+		const asked: string[] = [];
+		const done = readOthers({
+			mode: () => 'all',
+			answer: async (addr) => (asked.push(addr), answers[addr]?.shift() ?? null),
+			reader,
+			queue: (start) => start(),
+			later: (fn, ms) => void timers.push({ fn, ms }),
+		});
+		done('t1', 'alpha');
+		await new Promise((r) => setTimeout(r, 0));
+		expect(read).toEqual([]);
+		expect(timers.map((t) => t.ms)).toEqual([ANSWER_RETRY_MS[0]]);
+		await flush();
+		expect(read).toEqual(['alpha:\n\nlate answer']);
+
+		// Never written: asked once and then as often as there are waits, then left.
+		asked.length = 0;
+		done('t2', 'beta');
+		for (let i = 0; i < 5; i++) await flush();
+		expect(asked).toEqual(Array(1 + ANSWER_RETRY_MS.length).fill('t2'));
+		expect(read).toHaveLength(1);
+
+		// A newer end of the same agent's turn: the older one's ask stops, the newer one is read once.
+		answers = { t3: [null, 'second'] };
+		done('t3', 'gamma');
+		await new Promise((r) => setTimeout(r, 0));
+		done('t3', 'gamma');
+		for (let i = 0; i < 5; i++) await flush();
+		expect(read).toEqual(['alpha:\n\nlate answer', 'gamma:\n\nsecond']);
 	});
 });
