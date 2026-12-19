@@ -119,7 +119,7 @@ android {
     defaultConfig {
         // The Kotlin packages and namespace keep no.nyta.gjetrlive: only the installed id moved (0.4.1).
         applicationId = "no.kaupang.gjetr"
-        minSdk = 30
+        minSdk = 28
         targetSdk = 35
         versionCode = (findProperty("gjetr.versionCode") as String?)?.toInt() ?: 1
         versionName = (findProperty("gjetr.versionName") as String?) ?: "0.1.0-dev"
