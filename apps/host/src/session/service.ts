@@ -1112,7 +1112,11 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		const s = borrow(addr);
 		if (!s) return null;
 		try {
+			const held = !!s.conv?.loaded;
 			await ready(s);
+			// Asked again (the page asks again while there is none): Claude writes its answer just after it says
+			// done, so a session already held reads its source now, for the next ask.
+			if (held) s.conv?.look();
 			return s.conv?.answerText() ?? null;
 		} finally {
 			giveBack(s);

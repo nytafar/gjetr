@@ -1134,6 +1134,20 @@ describe('engine.answerText: the answer read aloud for another agent (the plugin
 		])).toBeNull();
 	});
 
+	it('sees an answer written just after the turn was said done, when asked again a moment later', async () => {
+		const t = await setup([claudeTerm(42, 42)], { file: [userLine('u1', null, 'list it'), toolUse('a1', 'u1', 'm1', 'c1'), toolResult('r1', 'a1', 'c1')] });
+		const first = t.svc.engine.answerText('t3');
+		await t.step(300);
+		await t.step(300);
+		expect(await first).toBeNull();
+		// Written after hc said done, with no event after it: the page's next ask reads the file, the one after has it.
+		t.file.push(replyLine('a2', 'r1', 'm2', 'Two files.'));
+		await t.step(500);
+		await t.svc.engine.answerText('t3');
+		await t.step(1500);
+		expect(await t.svc.engine.answerText('t3')).toBe('Two files.');
+	});
+
 	it('stays the last final text for Codex', async () => {
 		const t = await setup(codexTerms);
 		t.server.turns.splice(0, t.server.turns.length, { id: 'tu1', status: 'completed', startedAt: 1_700_000_000, items: [
