@@ -119,11 +119,20 @@
 	padding-inline: var(--gj-gutter);
 }
 
-/* With room to spare the text gets a margin before its measure centres it: up to three characters of the reading
-   font, so a wide pane reads as a page and a narrow one keeps only the gutter. --gj-measure is in ch and is read
-   here, where the font is the reading font. The composer is a sizer too, so it keeps the text's edges. */
+/* The measure counts characters of the reading font: the sizer takes that font only so its ch is that font's, and
+   hands the UI font back to what it holds (at no specificity, so an answer's own reading font still wins). With room
+   to spare the text gets a margin before the measure centres it, up to four characters, so a wide pane reads as a
+   page and a narrow one keeps only the gutter. The composer is a sizer too, so it keeps the text's edges. */
+:root .herdr-native-view .herdr-native-sizer {
+	font-family: var(--gj-font-read);
+}
+
+:where(.herdr-native-view .herdr-native-sizer) > * {
+	font-family: var(--font-text);
+}
+
 :root .herdr-native-view.is-readable-line-width .herdr-native-sizer {
-	padding-inline: max(var(--gj-gutter), min(3ch, (100% - var(--gj-measure)) / 2 + var(--gj-gutter)));
+	padding-inline: max(var(--gj-gutter), min(4ch, (100% - var(--gj-measure)) / 2 + var(--gj-gutter)));
 }
 
 :root .herdr-native-view.markdown-preview-view {
