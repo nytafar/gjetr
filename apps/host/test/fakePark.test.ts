@@ -1,9 +1,10 @@
 // The fake host parks (design 06): `serve --fake`'s composition behind the real engine, on a fake clock.
 // Kotlin's cross test drives the same over a WebSocket in real time.
-import { clientMessage, fakeClock, linkPair, type ClientBody, type HostMessage } from '@gjetr/protocol';
+import { fakeClock } from '@gjetr/protocol';
 import { createLiveEngine, DEFAULT_POLICY } from '@gjetr/engine';
 import { memoryLineStore } from '@gjetr/engine/testing';
 import { describe, expect, it } from 'vitest';
+import { besideEngine } from './besideEngine.ts';
 import { DEMO_ANSWER_PREFIX, DEMO_UTTERANCE, FAKE_SLOW_MS, fakeComposition, SLOW_LINE } from '../src/fake.ts';
 
 const settle = async () => {
@@ -16,24 +17,15 @@ describe('fake host: parking on the slow line (design 06)', () => {
 		const clock = fakeClock(Date.parse('2026-12-12T10:00:00Z'));
 		const f = fakeComposition(clock, { hostName: 'fake' });
 		const engine = createLiveEngine({
-			voice: f.voice, targets: f.targets, features: f.features, parkAfterMs: f.parkAfterMs, store: memoryLineStore(), clock,
+			voice: f.voice, targets: f.targets, parkAfterMs: f.parkAfterMs, store: memoryLineStore(), clock,
 			config: { host: { id: 'h', name: 'fake', version: '0' }, prompts: { cos: 'C', session: 'S', test: 'T' }, policy: DEFAULT_POLICY },
 		});
-		const { server, client } = linkPair();
-		engine.attach(server, { id: 'p1', kind: 'phone', name: 'p1' });
-		const inbox: HostMessage[] = [];
-		client.onMessage((m) => inbox.push(m));
-		const send = async (b: ClientBody) => {
-			client.send(clientMessage(b));
-			await settle();
-		};
-		const of = <T extends HostMessage['t']>(t: T) => inbox.filter((m): m is Extract<HostMessage, { t: T }> => m.t === t);
+		const { send, of } = await besideEngine(engine, f.features, 'p1', { park: true });
 		const advance = async (ms: number) => {
 			clock.advance(ms);
 			await settle();
 		};
 
-		await send({ t: 'hello', protocols: [1], app: { name: 't', version: '0' }, features: ['session', 'park'] });
 		expect(of('welcome')[0]!.snapshot.lines.map((l) => l.id)).toContain(SLOW_LINE.id);
 		expect(of('host.settings')[0]).toMatchObject({ parkAfterSec: 15 });
 		await send({ t: 'host.setting', reqId: 's1', parkAfterSec: 10 });

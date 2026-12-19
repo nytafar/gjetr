@@ -1,6 +1,5 @@
-import { clientMessage, fakeClock, linkPair, type HostMessage } from '@gjetr/protocol';
-import { combineFeatures, createLiveEngine, DEFAULT_POLICY } from '@gjetr/engine';
-import { fakeTargets, fakeVoiceProvider, memoryLineStore } from '@gjetr/engine/testing';
+import { fakeClock, hostMessage, type HostMessage } from '@gjetr/protocol';
+import { combineFeatures } from '@gjetr/engine';
 import { describe, expect, it } from 'vitest';
 import { createUsage, usageFeatures, type Identity } from '../src/index.ts';
 import { advance, fakeSource, memoryStore, settle } from '../src/testing/index.ts';
@@ -8,22 +7,16 @@ import { advance, fakeSource, memoryStore, settle } from '../src/testing/index.t
 const T0 = Date.parse('2026-12-15T12:00:00Z');
 const A: Identity = { provider: 'claude', user: 'acc-a', org: 'org-1' };
 
-/** A host with no hc: the engine's only features are usage, through combineFeatures with herdr null. */
+/** A host with no hc: its only features are usage, through combineFeatures with herdr null, opened as a link opens them. */
 function host() {
 	const clock = fakeClock(T0);
 	const source = fakeSource('claude', { sightings: [{ identity: A, provider: 'claude', label: 'work', windows: [{ id: '5h', usedPercent: 10, asOf: T0 }] }] });
 	const usage = createUsage({ sources: [source.source], store: memoryStore(), clock, policy: { jitter: 0 } });
-	const engine = createLiveEngine({
-		voice: fakeVoiceProvider(), targets: fakeTargets(), store: memoryLineStore(), clock,
-		config: { host: { id: 'h1', name: 'test-host', version: '0' }, prompts: { cos: 'c', session: 's' }, policy: DEFAULT_POLICY },
-		features: combineFeatures([null, usageFeatures(usage)]),
-	});
-	async function connect(id: string, features?: string[]) {
-		const { server, client } = linkPair();
-		engine.attach(server, { id, kind: 'phone', name: id });
+	const features = combineFeatures([null, usageFeatures(usage)]);
+	async function connect(id: string, asked: string[]) {
 		const inbox: HostMessage[] = [];
-		client.onMessage((m) => inbox.push(m));
-		client.send(clientMessage({ t: 'hello', protocols: [1], app: { name: 'test', version: '0' }, ...(features ? { features } : {}) }));
+		const session = features.open({ device: { id, kind: 'phone', name: id }, features: new Set(asked), send: (b) => inbox.push(hostMessage(b)), sendBinary: () => {} });
+		const client = { close: () => session.close() };
 		await advance(clock, 0);
 		await new Promise((r) => setTimeout(r, 0));
 		await settle();
@@ -37,8 +30,7 @@ describe('usageFeatures', () => {
 		const h = host();
 		await advance(h.clock, 2000);
 		const d = await h.connect('phone-1', ['workspace', 'usage']);
-		expect(d.inbox.map((m) => m.t)).toEqual(['welcome', 'usage']);
-		expect(d.of('welcome')[0]).toMatchObject({ features: ['usage'] });
+		expect(d.inbox.map((m) => m.t)).toEqual(['usage']);
 		const first = d.of('usage')[0] as Extract<HostMessage, { t: 'usage' }>;
 		expect(first.accounts.map((a) => [a.label, a.windows[0]!.usedPercent])).toEqual([['work', 10]]);
 		h.source.discovery = { sightings: [{ identity: A, provider: 'claude', label: 'work', windows: [{ id: '5h', usedPercent: 30, asOf: h.clock.now() }] }], offers: [] };
@@ -53,7 +45,7 @@ describe('usageFeatures', () => {
 		const h = host();
 		await advance(h.clock, 2000);
 		const plain = await h.connect('phone-1', ['workspace']);
-		expect(plain.inbox.map((m) => m.t)).toEqual(['welcome']);
+		expect(plain.inbox.map((m) => m.t)).toEqual([]);
 		const d = await h.connect('phone-2', ['usage']);
 		d.client.close();
 		await settle();

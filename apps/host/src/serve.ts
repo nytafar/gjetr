@@ -28,7 +28,7 @@ export interface ServeOptions {
 	log?: (level: 'info' | 'warn' | 'error', msg: string) => void;
 }
 
-/** What a composition gives the engine. `features`: the herdr client (design 04), when herdr is there. */
+/** What a composition gives the engine and the links. `features`: the herdr client (design 04) and the rest, which the links open. */
 export interface Composed {
 	voice: VoiceProvider;
 	targets: Targets;
@@ -68,7 +68,6 @@ export async function serve(opts: ServeOptions = {}): Promise<RunningHost> {
 	const engine = createLiveEngine({
 		voice: composition.voice,
 		targets: composition.targets,
-		...(composition.features ? { features: composition.features } : {}),
 		...(composition.parkAfterMs ? { parkAfterMs: composition.parkAfterMs } : {}),
 		...(composition.provider ? { provider: composition.provider } : {}),
 		// {{user}} and {{language}} in the voice prompts (the CoS and the sessions get the same in real.ts).

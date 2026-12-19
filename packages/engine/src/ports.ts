@@ -138,7 +138,7 @@ export function mediatedProvider(voice: VoiceProvider, targets: Targets): LivePr
 
 // ---------- Features (design 04, 4.1) ----------
 
-/** Client messages that belong to an opt-in feature: the engine routes them to the feature session. */
+/** Client messages that belong to an opt-in feature: the link routes them to the feature session, not the engine. */
 export type FeatureMessage = Extract<ClientMessage, { t: (typeof FEATURE_MESSAGE_TYPES)[number] }>;
 export const FEATURE_MESSAGE_TYPES = [
 	'workspace.sync', 'term.looking', 'term.mark', 'term.attach', 'term.detach',
@@ -179,9 +179,9 @@ export interface FeatureSession {
 }
 
 /**
- * What the host offers beyond lines and calls (the herdr client: workspace, term). The engine
- * negotiates `hello.features`, answers with `welcome.features`, opens a session right after the
- * welcome, and routes feature messages and binary frames to it.
+ * What the host offers beyond lines and calls (the herdr client: workspace, term, session; usage; theme). The
+ * device's link opens a session of them beside the engine and routes feature messages and binary frames to it
+ * (apps/host v3/link3.ts); the engine itself offers only `park`.
  */
 export interface Features {
 	offered(): readonly string[];

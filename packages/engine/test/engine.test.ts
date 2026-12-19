@@ -12,7 +12,7 @@ const settle = async () => {
 
 const OFFER = { kind: 'webrtc' as const, sdp: 'v=0 offer' };
 
-function setup(opts: { provider?: (line: LineInfo) => LiveProvider | undefined; targets?: Targets; initialLog?: LogEntry[]; prompts?: EngineConfig['prompts']; features?: Features; report?: (level: 'info' | 'warn' | 'error', msg: string) => void; promptVars?: () => PromptVars } = {}) {
+function setup(opts: { provider?: (line: LineInfo) => LiveProvider | undefined; targets?: Targets; initialLog?: LogEntry[]; prompts?: EngineConfig['prompts']; report?: (level: 'info' | 'warn' | 'error', msg: string) => void; promptVars?: () => PromptVars } = {}) {
 	const clock = fakeClock(Date.parse('2026-12-12T10:00:00Z'));
 	const voice = fakeVoiceProvider();
 	const targets = opts.targets ?? fakeTargets();
@@ -22,7 +22,7 @@ function setup(opts: { provider?: (line: LineInfo) => LiveProvider | undefined; 
 		prompts: opts.prompts ?? { cos: 'COS-PROMPT', session: 'SESSION-PROMPT' },
 		policy: DEFAULT_POLICY,
 	};
-	const engine = createLiveEngine({ voice, targets, store, clock, config, ...(opts.features ? { features: opts.features } : {}), ...(opts.report ? { report: opts.report } : {}), ...(opts.promptVars ? { promptVars: opts.promptVars } : {}), ...(opts.provider ? { provider: opts.provider } : {}) });
+	const engine = createLiveEngine({ voice, targets, store, clock, config, ...(opts.report ? { report: opts.report } : {}), ...(opts.promptVars ? { promptVars: opts.promptVars } : {}), ...(opts.provider ? { provider: opts.provider } : {}) });
 
 	async function connect(id = 'phone-1', kind: Device['kind'] = 'phone', features?: string[]) {
 		const { server, client } = linkPair();
@@ -77,58 +77,15 @@ describe('hello / welcome', () => {
 });
 
 describe('features (design 04)', () => {
-	function recorder() {
-		const log: string[] = [];
-		const links: FeatureLink[] = [];
-		const features: Features = {
-			offered: () => ['workspace', 'term'],
-			open(link) {
-				links.push(link);
-				log.push(`open ${[...link.features].join(',')}`);
-				link.send({ t: 'ack', reqId: 'opened' });
-				return {
-					message: (m) => log.push(`message ${m.t}`),
-					binary: (d) => { log.push(`binary ${d.length}`); link.sendBinary(d); },
-					close: () => log.push('close'),
-				};
-			},
-		};
-		return { log, links, features };
-	}
-
-	it('turns on what was asked and offered, right after the welcome', async () => {
-		const r = recorder();
-		const t = setup({ features: r.features });
-		const d = await t.connect('phone-1', 'phone', ['workspace', 'session', 'term']);
-		expect(d.inbox.map((m) => m.t)).toEqual(['welcome', 'ack']);
-		expect(d.of('welcome')[0]!.features).toEqual(['workspace', 'term']);
-		expect(r.log).toEqual(['open workspace,term']);
-	});
-
-	it('routes feature messages and binary frames to the session, and closes it with the link', async () => {
-		const r = recorder();
-		const t = setup({ features: r.features });
-		const d = await t.connect('phone-1', 'phone', ['term']);
-		const got: number[] = [];
-		d.client.onBinary((b) => got.push(b.length));
-		await d.send({ t: 'term.attach', reqId: 'r1', addr: 't7', cols: 50, rows: 20, observe: false });
-		d.client.sendBinary(new Uint8Array([1, 0, 0, 0, 0, 97]));
-		await settle();
-		expect(r.log).toEqual(['open term', 'message term.attach', 'binary 6']);
-		expect(got).toEqual([6]);
-		d.client.close();
-		await settle();
-		expect(r.log.at(-1)).toBe('close');
-	});
-
-	it('leaves clients that ask for nothing as before, and refuses feature messages from them', async () => {
-		const r = recorder();
-		const t = setup({ features: r.features });
-		const d = await t.connect();
-		expect(d.of('welcome')[0]!.features).toBeUndefined();
+	// The herdr client's features are the link's (apps/host v3/link3.ts): the engine offers park alone.
+	it('turns on only park, and refuses feature messages', async () => {
+		const t = setup();
+		const d = await t.connect('phone-1', 'phone', ['workspace', 'park', 'term']);
+		expect(d.of('welcome')[0]!.features).toEqual(['park']);
 		await d.send({ t: 'term.mark', reqId: 'r9', addr: 't7', pinned: true });
 		expect(d.of('error')[0]).toMatchObject({ code: 'feature-off', reqId: 'r9' });
-		expect(r.log).toEqual([]);
+		const plain = await t.connect('phone-2');
+		expect(plain.of('welcome')[0]!.features).toBeUndefined();
 	});
 });
 
@@ -164,41 +121,38 @@ describe('combineFeatures (design 10, 1.5)', () => {
 		expect(log).toEqual(['sub 3 t1 e 4', 'unsub 3', 'end 5 unsupported']);
 	});
 
-	it('offers the union, and opens for a link only the parts that offer a feature it turned on', async () => {
+	const linkWith = (features: string[], name = 'phone-1') => ({ device: { id: name, kind: 'phone', name }, features: new Set(features), send() {}, sendBinary() {} }) as unknown as FeatureLink;
+
+	it('offers the union, and opens for a link only the parts that offer a feature it turned on', () => {
 		const log: string[] = [];
-		const t = setup({ features: combineFeatures([part('herdr', ['workspace', 'term'], log), part('usage', ['usage'], log)]) });
-		const both = await t.connect('phone-1', 'phone', ['workspace', 'usage', 'park']);
-		expect(both.of('welcome')[0]!.features).toEqual(['workspace', 'usage', 'park']);
+		const combined = combineFeatures([part('herdr', ['workspace', 'term'], log), part('usage', ['usage'], log)]);
+		expect(combined.offered()).toEqual(['workspace', 'term', 'usage']);
+		const both = combined.open(linkWith(['workspace', 'usage', 'park']));
 		expect(log).toEqual(['herdr open workspace,usage,park', 'usage open workspace,usage,park']);
-		await both.send({ t: 'workspace.sync' });
-		both.client.sendBinary(new Uint8Array([1, 0, 0, 0, 0, 97]));
-		await settle();
+		both.message({ v: 1, t: 'workspace.sync' });
+		both.binary(new Uint8Array([1, 0, 0, 0, 0, 97]));
 		expect(log.slice(2)).toEqual(['herdr message workspace.sync', 'usage message workspace.sync', 'herdr binary 6', 'usage binary 6']);
 		log.length = 0;
-		const usageOnly = await t.connect('phone-2', 'phone', ['usage']);
-		expect(usageOnly.of('welcome')[0]!.features).toEqual(['usage']);
+		const usageOnly = combined.open(linkWith(['usage'], 'phone-2'));
 		expect(log).toEqual(['usage open usage']);
-		usageOnly.client.close();
-		await settle();
+		usageOnly.close();
 		expect(log.at(-1)).toBe('usage close');
 	});
 
-	it('leaves out a part that throws in open, and the others still open', async () => {
+	it('leaves out a part that throws in open, and the others still open', () => {
 		const log: string[] = [];
 		const warnings: string[] = [];
-		const t = setup({ features: combineFeatures([part('herdr', ['workspace'], log, { throws: true }), part('usage', ['usage'], log)], (_l, m) => warnings.push(m)) });
-		const d = await t.connect('phone-1', 'phone', ['workspace', 'usage']);
-		expect(d.of('welcome')[0]!.features).toEqual(['workspace', 'usage']);
+		combineFeatures([part('herdr', ['workspace'], log, { throws: true }), part('usage', ['usage'], log)], (_l, m) => warnings.push(m)).open(linkWith(['workspace', 'usage']));
 		expect(log).toEqual(['usage open workspace,usage']);
 		expect(warnings).toEqual(['a feature part failed to open for phone-1: herdr is broken']);
 	});
 
-	it('works with no herdr on the host: a null part is skipped', async () => {
+	it('works with no herdr on the host: a null part is skipped', () => {
 		const log: string[] = [];
-		const t = setup({ features: combineFeatures([null, part('usage', ['usage'], log), undefined]) });
-		const d = await t.connect('phone-1', 'phone', ['workspace', 'usage']);
-		expect(d.of('welcome')[0]!.features).toEqual(['usage']);
-		expect(log).toEqual(['usage open usage']);
+		const combined = combineFeatures([null, part('usage', ['usage'], log), undefined]);
+		expect(combined.offered()).toEqual(['usage']);
+		combined.open(linkWith(['workspace', 'usage']));
+		expect(log).toEqual(['usage open workspace,usage']);
 	});
 });
 

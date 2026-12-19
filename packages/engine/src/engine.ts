@@ -30,8 +30,6 @@ import {
 	type DelegationRequest,
 	type EngineConfig,
 	type FeatureMessage,
-	type Features,
-	type FeatureSession,
 	type LiveProvider,
 	type LineStore,
 	type LogEntry,
@@ -65,8 +63,6 @@ export interface EngineDeps {
 	store: LineStore;
 	clock: Clock;
 	config: EngineConfig;
-	/** Opt-in features (design 04): the herdr client's workspace and terminals. */
-	features?: Features;
 	/** Operational log; never receives utterance text. */
 	report?: (level: 'info' | 'warn' | 'error', msg: string) => void;
 	/** `parkAfterSec` as the host stores it now (design 06), in ms; 0 = never. Default: policy.parkAfterMs. */
@@ -80,9 +76,8 @@ interface Conn {
 	device: Device;
 	ready: boolean;
 	chain: Promise<void>;
-	/** Features turned on for this link, and their session. */
+	/** Features turned on for this link: the engine's own (park). The herdr client's are the link's (link3.ts). */
 	features: Set<string>;
-	session: FeatureSession | null;
 }
 
 interface SpeechItem {
@@ -175,7 +170,7 @@ export function spokenResult(status: 'ok' | 'question' | 'failed', answer: strin
 	return status === 'failed' ? `Failed: ${answer}` : answer;
 }
 
-/** Features the engine itself offers (design 06: park); the rest belong to deps.features. */
+/** Features the engine itself offers (design 06: park); the rest are the link's own (apps/host v3/link3.ts). */
 const ENGINE_FEATURES: ReadonlySet<string> = new Set(['park']);
 
 export function createLiveEngine(deps: EngineDeps): LiveEngine {
@@ -895,8 +890,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 			}
 			await refreshLines();
 			conn.ready = true;
-			const offered = new Set([...(deps.features?.offered() ?? []), ...ENGINE_FEATURES]);
-			for (const f of msg.features ?? []) if (offered.has(f)) conn.features.add(f);
+			for (const f of msg.features ?? []) if (ENGINE_FEATURES.has(f)) conn.features.add(f);
 			sendTo(conn, {
 				t: 'welcome', protocol, host: config.host, mediaPlan: voice.capabilities().mediaPlan,
 				limits: { linkGraceMs: policy.linkGraceMs }, snapshot: snapshot(),
@@ -907,20 +901,12 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 				active.woken = false;
 				wake(active);
 			}
-			if ([...conn.features].some((f) => !ENGINE_FEATURES.has(f)) && deps.features && !conn.session) {
-				conn.session = deps.features.open({
-					device: conn.device,
-					features: conn.features,
-					send: (body) => sendTo(conn, body),
-					sendBinary: (data) => conn.link.sendBinary(data),
-				});
-			}
 			return;
 		}
 		if (FEATURE_MESSAGES.has(msg.t)) {
+			// The link answers these itself (link3.ts); one that reaches the engine has no feature here.
 			const m = msg as FeatureMessage;
-			if (conn.session) conn.session.message(m);
-			else sendTo(conn, { t: 'error', code: 'feature-off', message: `${m.t} needs a feature this link did not turn on`, fatal: false, ...('reqId' in m ? { reqId: m.reqId } : {}) });
+			sendTo(conn, { t: 'error', code: 'feature-off', message: `${m.t} needs a feature this link did not turn on`, fatal: false, ...('reqId' in m ? { reqId: m.reqId } : {}) });
 			return;
 		}
 		switch (msg.t) {
@@ -1020,10 +1006,9 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 			link.close('shutting-down');
 			return;
 		}
-		const conn: Conn = { link, device, ready: false, chain: Promise.resolve(), features: new Set(), session: null };
+		const conn: Conn = { link, device, ready: false, chain: Promise.resolve(), features: new Set() };
 		conns.add(conn);
 		// Terminal frames skip the message chain: they only follow a term.attached already sent.
-		link.onBinary((data) => conn.session?.binary(data));
 		link.onMessage((msg) => {
 			conn.chain = conn.chain.then(() => handle(conn, msg)).catch((e: unknown) => {
 				report('error', `handling ${msg.t} failed: ${String(e)}`);
@@ -1032,8 +1017,6 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		});
 		link.onClose(() => {
 			conns.delete(conn);
-			conn.session?.close();
-			conn.session = null;
 			const call = active;
 			if (call && !call.ended && call.deviceId === device.id && !connOf(device.id)) {
 				call.cancelGrace?.();
