@@ -1,6 +1,7 @@
 // The themes in the repo (ADR-0016). A theme is seeds per mode; a role is written out only where the
 // computed one does not suit the theme. The default theme writes out today's values, so today's look does
 // not move.
+import { withAlpha } from './color.ts';
 import { fromOmarchy, parseColorsToml } from './omarchy.ts';
 import type { ThemeSource } from './types.ts';
 
@@ -295,6 +296,68 @@ const cupertino: ThemeSource = {
 	},
 };
 
+// Ink: for an e-ink reader, where the screen is sixteen greys, a soft edge ghosts and every fill costs a refresh.
+// White paper, black text, no shadow. Colour still means state on a colour screen, but each signal sits at its
+// own lightness, so that in grey they still read apart: error darkest, then blocked, working, done.
+// Three takes on how surfaces are told apart, to choose one from (the others go once it is chosen):
+//   Line   every surface is paper; one mid-grey hairline where two things would run together.
+//   Bare   no lines: whitespace and type do the work, and one pale grey is the only fill (fields, code, cards).
+//   Paper  a warm off-white with soft hairlines and tone, closer to a printed page.
+const INK_SIGNALS = { red: '#7e0000', amber: '#704d00', green: '#3e9b64', blue: '#1866d3', magenta: '#7a2a7a', cyan: '#16615f' };
+/** The terminal on white: dark hues, the "whites" as greys that stay readable on paper. */
+const INK_ANSI = ['#000000', '#7e0000', '#2f6b38', '#704d00', '#1866d3', '#7a2a7a', '#16615f', '#4a4a4a', '#707070', '#a01818', '#3e7d47', '#86600a', '#2f63d0', '#8f3a8f', '#1f7470', '#262626'];
+const INK_COMMON = {
+	'text-muted': '#3d3d3d', 'text-faint': '#6b6b6b', link: '#1866d3', focus: '#000000',
+	selection: withAlpha('#000000', 0.16), press: withAlpha('#000000', 0.12), scrim: withAlpha('#000000', 0.4),
+	'term-fg': '#000000', 'term-cursor': '#000000', 'term-selection': withAlpha('#000000', 0.2),
+} as const;
+
+const inkLine: ThemeSource = {
+	id: 'ink-line',
+	name: 'Ink · Line',
+	flat: true,
+	light: {
+		seeds: { ground: '#ffffff', ink: '#000000', accent: '#000000', onAccent: '#ffffff', tint: '#6b6b6b', ...INK_SIGNALS },
+		roles: {
+			...INK_COMMON,
+			canvas: '#ffffff', 'surface-raised': '#ffffff', 'surface-high': '#e4e4e4', 'surface-top': '#d2d2d2', border: '#8c8c8c', 'border-strong': '#3d3d3d',
+			'term-bg': '#ffffff',
+		},
+		ansi: INK_ANSI,
+	},
+};
+
+const inkBare: ThemeSource = {
+	id: 'ink-bare',
+	name: 'Ink · Bare',
+	flat: true,
+	light: {
+		seeds: { ground: '#ffffff', ink: '#000000', accent: '#000000', onAccent: '#ffffff', tint: '#6b6b6b', ...INK_SIGNALS },
+		roles: {
+			...INK_COMMON,
+			canvas: '#ffffff', 'surface-raised': '#efefef', 'surface-high': '#e2e2e2', 'surface-top': '#d4d4d4', border: '#ffffff', 'border-strong': '#bdbdbd',
+			'term-bg': '#ffffff',
+		},
+		ansi: INK_ANSI,
+	},
+};
+
+const inkPaper: ThemeSource = {
+	id: 'ink-paper',
+	name: 'Ink · Paper',
+	flat: true,
+	light: {
+		seeds: { ground: '#f6f3ec', ink: '#1b1a17', accent: '#1b1a17', onAccent: '#f6f3ec', tint: '#76716a', ...INK_SIGNALS },
+		roles: {
+			...INK_COMMON,
+			'text-muted': '#4a463f', 'text-faint': '#6e6962', focus: '#1b1a17',
+			canvas: '#efebe2', 'surface-raised': '#fbf9f4', 'surface-high': '#ebe6db', 'surface-top': '#e0dacd', border: '#cfc9bd', 'border-strong': '#a39d90',
+			'term-bg': '#f6f3ec', 'term-fg': '#1b1a17', 'term-cursor': '#1b1a17',
+		},
+		ansi: INK_ANSI,
+	},
+};
+
 /** The themes in the repo, the default first. */
 export const THEMES: readonly ThemeSource[] = [
 	standard, melange, miasma, claude, cupertino,
@@ -311,6 +374,9 @@ export const THEMES: readonly ThemeSource[] = [
 	kanagawabones,
 	flexoki,
 	ristretto,
+	inkLine,
+	inkBare,
+	inkPaper,
 ];
 export const DEFAULT_THEME = 'default';
 /** The id of the theme that follows the host (Omarchy). Its seeds arrive at runtime. */
