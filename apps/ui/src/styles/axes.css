@@ -119,6 +119,13 @@
 	padding-inline: var(--gj-gutter);
 }
 
+/* With room to spare the text gets a margin before its measure centres it: up to three characters of the reading
+   font, so a wide pane reads as a page and a narrow one keeps only the gutter. --gj-measure is in ch and is read
+   here, where the font is the reading font. The composer is a sizer too, so it keeps the text's edges. */
+:root .herdr-native-view.is-readable-line-width .herdr-native-sizer {
+	padding-inline: max(var(--gj-gutter), min(3ch, (100% - var(--gj-measure)) / 2 + var(--gj-gutter)));
+}
+
 :root .herdr-native-view.markdown-preview-view {
 	font-size: var(--gj-prose);
 	line-height: var(--gj-prose-leading);

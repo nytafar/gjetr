@@ -98,7 +98,7 @@ describe('gen-kotlin', () => {
 		for (const id of Object.keys(DENSITY)) expect(kt).toContain(`GjDensity("${id}", space1 = `);
 		expect(kt).toContain(`bar = ${DENSITY.airy.bar}.dp`);
 		expect(kt).toContain('GjShape("round", radius = 12.dp, radiusXs = 6.dp, radiusS = 12.dp, radiusM = 18.dp, radiusL = 24.dp, radiusXl = 36.dp)');
-		expect(kt).toContain('GjReading("m", prose = 16.sp, proseLeading = 1.55f, measure = 680.dp)');
+		expect(kt).toContain('GjReading("m", prose = 16.sp, proseLeading = 1.55f, measure = 68)');
 		expect(kt).toContain(`const val PHONE_DENSITY: String = "${AXIS_DEFAULTS.phone.density}"`);
 		expect(kt).toContain(`const val TABLET_SHAPE: String = "${AXIS_DEFAULTS.tablet.shape}"`);
 		expect(kt).toContain(`const val INK_SHAPE: String = "${INK_AXIS_DEFAULTS.shape}"`);
