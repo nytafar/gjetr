@@ -10,10 +10,13 @@
     Bare  no lines at all; whitespace and type weight separate things.
     Line  one black hairline where things would otherwise run together.
   States are told apart by glyph and word, not by colour. Pressed and selected invert (white on black).
-  ?v=bare|line|both  ?w=702|412 (e-reader at density 2, or a phone)
+  ?v=bare|line|both  ?w=land|702|412 (e-reader landscape 936x702 or portrait at density 2, or a phone)
+  The native view's prose is set in Newsreader (Production Type, SIL OFL 1.1, fonts/).
 -->
 <style>
-	:root { --paper: #fff; --ink: #000; --muted: #333; --faint: #666; --gap: 24px; --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; --mono: ui-monospace, 'JetBrains Mono', Menlo, monospace; }
+	@font-face { font-family: 'Newsreader'; src: url('fonts/newsreader-latin-opsz-normal.woff2') format('woff2'); font-weight: 200 800; font-style: normal; }
+	@font-face { font-family: 'Newsreader'; src: url('fonts/newsreader-latin-opsz-italic.woff2') format('woff2'); font-weight: 200 800; font-style: italic; }
+	:root { --paper: #fff; --ink: #000; --muted: #333; --faint: #666; --gap: 24px; --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; --read: 'Newsreader', Georgia, serif; --mono: ui-monospace, 'JetBrains Mono', Menlo, monospace; }
 	* { box-sizing: border-box; }
 	html, body { margin: 0; background: #d8d8d8; color: var(--ink); font-family: var(--font); }
 	.controls { position: sticky; top: 0; z-index: 9; display: flex; gap: 16px; flex-wrap: wrap; align-items: center; padding: 10px 16px; background: #d8d8d8; font-size: 14px; }
@@ -74,6 +77,21 @@
 	.compose .field { flex: 1; font-size: 17px; color: var(--faint); padding: 8px 0; }
 	.compose .field::before { content: '›  '; color: var(--ink); font-weight: 700; }
 
+	/* the native view reads in Newsreader; the chrome stays sans */
+	.read .msg p, .read .ask .q, .read .call .said { font-family: var(--read); font-size: 20px; line-height: 1.5; font-optical-sizing: auto; }
+	.read .you p { font-weight: 500; font-style: italic; }
+	.read .ask .q code, .read .msg p code { font-size: 16px; }
+
+	/* landscape: both panels in front */
+	.frame.land { width: 936px; height: 702px; flex-direction: row; }
+	.pane { display: flex; flex-direction: column; min-width: 0; height: 100%; }
+	.pane.list { width: 330px; flex: none; }
+	.pane.main { flex: 1; }
+	.line .pane.list { border-right: 1px solid var(--ink); }
+	.bare .pane.list { padding-right: 8px; }
+	.bare .pane.main .body, .bare .pane.main .top, .bare .pane.main .compose { padding-left: 32px; }
+	.frame.land .body { overflow: hidden; }
+
 	/* settings */
 	.set { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; padding: 12px 0; align-items: center; }
 	.set .hint { grid-column: 1; font-size: 14px; color: var(--faint); }
@@ -114,6 +132,7 @@
 	/* pressed / selected: invert */
 	.pressed { background: var(--ink) !important; color: var(--paper) !important; }
 	.pressed * { color: var(--paper) !important; }
+	.agent.pressed { margin: 0 -20px; padding-left: 20px; padding-right: 20px; }
 	.pressed .g.blocked { background: var(--paper); }
 	.pressed .g.working, .pressed .g.idle { border-color: var(--paper); background: linear-gradient(90deg, var(--paper) 50%, transparent 50%); }
 </style>
@@ -172,7 +191,7 @@
 
 		<div>
 			<p class="cap">A session (native view)</p>
-			<div class="frame dev">
+			<div class="frame dev read">
 				<div class="top">
 					<span class="ico"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span>
 					<span class="title">gjetr · android9 <span class="sub">Claude</span></span>
@@ -258,8 +277,8 @@ else Secure.getString(cr, "assistant")
 
 <script>
 	const q = new URLSearchParams(location.search);
-	const v = q.get('v') || 'both', w = q.get('w') || '702';
-	document.documentElement.style.setProperty('--w', w + 'px');
+	const v = q.get('v') || 'both', w = q.get('w') || 'land';
+	document.documentElement.style.setProperty('--w', (w === 'land' ? 702 : +w) + 'px');
 	const link = (k, val, label) => {
 		const p = new URLSearchParams(location.search); p.set(k, val);
 		const on = (k === 'v' ? v : w) === val ? ' class="on"' : '';
@@ -267,16 +286,48 @@ else Secure.getString(cr, "assistant")
 	};
 	document.getElementById('controls').innerHTML =
 		`<b>Ink mock</b>` + link('v', 'both', 'Both') + link('v', 'bare', 'Bare') + link('v', 'line', 'Line') +
-		`<span style="width:12px"></span>` + link('w', '702', 'E-reader') + link('w', '412', 'Phone');
+		`<span style="width:12px"></span>` + link('w', 'land', 'E-reader landscape') + link('w', '702', 'E-reader portrait') + link('w', '412', 'Phone');
 	const row = document.getElementById('row');
+	row.style.flexDirection = 'column';
 	for (const name of v === 'both' ? ['bare', 'line'] : [v]) {
 		const col = document.createElement('div');
 		col.className = 'variant ' + name;
 		col.innerHTML = `<h2>Ink · ${name === 'bare' ? 'Bare: no lines, no fills' : 'Line: black hairlines, no fills'}</h2>`;
-		col.appendChild(document.getElementById('screens').content.cloneNode(true));
+		const tpl = document.getElementById('screens').content.cloneNode(true);
+		if (w === 'land') {
+			// Both panels in front: the agents beside the open session; then settings and a call, landscape too.
+			const frames = [...tpl.querySelectorAll('.frame')];
+			const screens = document.createElement('div');
+			screens.className = 'screens';
+			screens.style.flexWrap = 'wrap';
+			const land = (panes, cap) => {
+				const wrap = document.createElement('div');
+				wrap.innerHTML = `<p class="cap">${cap}</p>`;
+				const f = document.createElement('div');
+				f.className = 'frame land dev read';
+				for (const [frame, cls] of panes) {
+					const pane = document.createElement('div');
+					pane.className = 'pane ' + cls;
+					pane.append(...frame.cloneNode(true).childNodes);
+					f.appendChild(pane);
+				}
+				wrap.appendChild(f);
+				screens.appendChild(wrap);
+				return f;
+			};
+			// In landscape the list marks the open session (inverted), and nothing else is pressed.
+			const main = land([[frames[0], 'list'], [frames[1], 'main']], 'Agents and the open session');
+			main.querySelector('.pane.list .agent')?.classList.add('pressed');
+			main.querySelector('.pane.main .top .ico')?.remove();
+			land([[frames[0], 'list'], [frames[2], 'main']], 'Agents and settings');
+			land([[frames[0], 'list'], [frames[3], 'main']], 'Agents and a call');
+			screens.querySelectorAll('.pane.list .agent:nth-of-type(n)').forEach((a) => { if (a.querySelector('.name')?.textContent === 'services · forgejo') a.classList.remove('pressed'); });
+			col.appendChild(screens);
+		} else {
+			col.appendChild(tpl);
+		}
 		row.appendChild(col);
 	}
-	if (v === 'both') row.style.flexDirection = 'column';
 </script>
 </body>
 </html>
