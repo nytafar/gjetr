@@ -299,9 +299,9 @@ function margin() {
 	const foot = `<div class="measure"><div class="words"><span>${ico('plus')}New agent</span><span>Usage</span><span>Notifications</span><span>Settings</span></div></div>`;
 	let mid;
 	if (S === 'index') {
-		mid = `<main class="page col grow"><div class="measure col grow"><div class="head"><h2>Workspace</h2></div>${wsBody()}</div>${foot}</main>`;
+		mid = `<main class="page col grow"><div class="measure col grow"><div class="head"><h2>Workspace</h2>${tap('pin')}</div>${wsBody()}</div>${foot}</main>`;
 	} else if (S === 'agents') {
-		mid = `<main class="page col grow"><div class="measure col grow"><div class="head"><h2>Agents</h2></div>${agBody({ ask: true, all: true, tag: false })}</div>${foot}</main>`;
+		mid = `<main class="page col grow"><div class="measure col grow"><div class="head"><h2>Agents</h2>${tap('pin')}</div>${agBody({ ask: true, all: true, tag: false })}</div>${foot}</main>`;
 	} else {
 		mid = `<main class="mid col grow">${bar(lead)}${convo(land ? ['you', 'a1', 'tools', 'a2'] : ['y0', 'a0', 'you', 'a1', 'tools', 'a2'])}${compose()}</main>`;
 	}
