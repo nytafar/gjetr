@@ -49,7 +49,8 @@ export interface ViewChange {
 	removed: string[];
 }
 
-export type Applied3 = ViewChange | 'resync' | { ended: string } | null;
+/** `ended`: the subscription's end code, and the host's reason when it gave one. */
+export type Applied3 = ViewChange | 'resync' | { ended: string; message?: string } | null;
 
 export class HostSession3 {
 	view: HostView3 | null = null;
@@ -64,7 +65,8 @@ export class HostSession3 {
 			case 'sub.patch':
 				return this.patch(m.epoch ?? '', m.rev ?? 0, m.body as SessionPatch3);
 			case 'sub.end':
-				return { ended: m.code ?? 'host' };
+				const message = (m.body as { message?: unknown } | null)?.message;
+				return { ended: m.code ?? 'host', ...(typeof message === 'string' && message ? { message } : {}) };
 		}
 	}
 

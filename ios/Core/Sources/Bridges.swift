@@ -20,26 +20,6 @@ public enum SessionCodec {
         return JSON.text(o)
     }
 
-    /** The page's phase from a subscription message: nil when it does not change it. */
-    public static func phase(_ m: Subs3.Message) -> String? {
-        switch m.t {
-        case "sub.snap", "sub.patch": return state("live")
-        case "sub.end":
-            let code = m.code ?? "host"
-            switch code {
-            case "no-session": return state("closed", code: code, message: "the agent has no session the host can read")
-            case "exited": return state("closed", code: code, message: "the agent exited")
-            case "switched": return state("closed", code: code, message: "another agent took over the terminal")
-            case "host": return state("closed", code: code, message: "the host closed it")
-            case "unknown-terminal": return state("failed", code: code, message: "the host does not know this terminal")
-            case "too-many": return state("failed", code: code, message: "too many sessions are open on this device")
-            case "unsupported": return state("failed", code: code, message: "this terminal has no session the app can show")
-            default: return state("failed", code: code, message: code)
-            }
-        default: return nil
-        }
-    }
-
     /** A subscription message for a page; the body goes in as the host sent it (the page parses it). */
     public static func sub(_ m: Subs3.Message) -> String {
         var head = #"{"t":\#(JSON.quote(m.t))"#

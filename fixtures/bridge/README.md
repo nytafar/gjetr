@@ -15,7 +15,7 @@ From the app (`app.*`):
 
 | `t` | What |
 |---|---|
-| `state` | The session's phase: `opening`, `live`, `waiting` (the link is down), `closed` or `failed` with `code` and `message`; `loadingEarlier`. |
+| `state` | The session's phase as the app sets it: `opening` when it (re)subscribes. The page takes `live` from the subscription's `sub.snap` and `sub.patch`, and `closed` or `failed` from its `sub.end` (its code, and the host's `message` when there is one), so every shell says the same. `waiting`, `closed` and `failed` with `code` and `message` are still read here; `loadingEarlier`. |
 | `term` | The terminal's facts the host's session does not hold: its `attention`, whether the `link` is up, its `name`. |
 | `sub` | Protocol 3's session subscription (`m`: `sub.snap`, `sub.patch` or `sub.end`, its header's fields and the `body` as the host sent it). |
 | `reply` | The answer to a page request with that `id`: `ok: true` (with `body`, the host's answer to a `req`), or `ok: false` with the host's error `code` and `message`. |

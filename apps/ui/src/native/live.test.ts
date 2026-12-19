@@ -45,7 +45,7 @@ function setup(name: string, attention: 'idle' | 'working' | 'blocked' | 'done' 
 	/** The host's next patch on this subscription. */
 	const patch = (body: SessionPatch3) => app.send({ v: 1, t: 'sub', m: { t: 'sub.patch', epoch: CASE_EPOCH, rev: ++rev, body } });
 	bridge.ready();
-	app.send({ v: 1, t: 'state', phase: 'live' });
+	app.send({ v: 1, t: 'state', phase: 'opening' });
 	app.send({ v: 1, t: 'term', attention, link: true });
 	app.send({ v: 1, t: 'sub', m: sub });
 	return { app, model, bridge, requests, senders, changes, open, patch };
@@ -200,6 +200,21 @@ describe('LiveSession', () => {
 		expect(model.connected).toBe(false);
 		app.send({ v: 1, t: 'state', phase: 'closed', message: 'exited' });
 		expect(model.readProblem).toBe('The session ended (exited). Open the terminal to see the agent.');
+	});
+
+	// The page reads a session's end itself (ADR-0005): every shell passes the subscription on unopened.
+	it('says how a session ended from the subscription, in the host’s words when it gave some, and is live again on the next snapshot', () => {
+		const { app, model } = setup('claude-working');
+		expect(model.readProblem).toBeNull();
+		app.send({ v: 1, t: 'sub', m: { t: 'sub.end', code: 'exited', body: {} } });
+		expect(model.readProblem).toBe('The session ended (the agent exited). Open the terminal to see the agent.');
+		app.send({ v: 1, t: 'sub', m: { t: 'sub.end', code: 'no-session', body: { message: 'The session view needs the session hook. Install it from Settings.' } } });
+		expect(model.readProblem).toBe('The session ended (The session view needs the session hook. Install it from Settings.). Open the terminal to see the agent.');
+		app.send({ v: 1, t: 'sub', m: { t: 'sub.end', code: 'too-many', body: null } });
+		expect(model.readProblem).toBe('This session cannot be shown here: too many sessions are open on this device');
+		app.send({ v: 1, t: 'state', phase: 'opening' });
+		app.send({ v: 1, t: 'sub', m: caseSnap('claude-working').sub });
+		expect(model.readProblem).toBeNull();
 	});
 
 	it('names earlier turns it does not hold', () => {

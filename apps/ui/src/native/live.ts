@@ -23,6 +23,26 @@ export interface Vocabularies {
 	codex: AgentVocabulary;
 }
 
+/** The words for each way a subscription ends (design 11, 4.2), where the host gave none of its own. */
+const END_TEXT: Record<string, { phase: 'closed' | 'failed'; message: string }> = {
+	'no-session': { phase: 'closed', message: 'the agent has no session the host can read' },
+	exited: { phase: 'closed', message: 'the agent exited' },
+	switched: { phase: 'closed', message: 'another agent took over the terminal' },
+	host: { phase: 'closed', message: 'the host closed it' },
+	'unknown-terminal': { phase: 'failed', message: 'the host does not know this terminal' },
+	'too-many': { phase: 'failed', message: 'too many sessions are open on this device' },
+	unsupported: { phase: 'failed', message: 'this terminal has no session the app can show' },
+};
+
+/**
+ * What a subscription's end means for the page: closed when the session went, failed when it could not be
+ * shown. The page decides this, not the shell, so every shell says the same; the host's reason wins.
+ */
+export function endPhase(code: string, hostMessage?: string): { phase: 'closed' | 'failed'; code: string; message: string } {
+	const known = END_TEXT[code];
+	return { phase: known?.phase ?? 'failed', code, message: hostMessage ?? known?.message ?? code };
+}
+
 /** Why the view has nothing to show, in words for the failure line; null while it has (or is opening). */
 function phaseProblem(phase: SessionPhase, code: string, message: string): string | null {
 	if (phase === 'closed') return message ? `The session ended (${message}). Open the terminal to see the agent.` : 'The session ended. Open the terminal to see the agent.';
@@ -129,9 +149,7 @@ export class LiveSession implements SessionModelView {
 	receive(m: Exclude<AppMessage, { t: 'reply' }>): void {
 		switch (m.t) {
 			case 'state': {
-				this.phase = m.phase;
-				this.phaseCode = m.code ?? '';
-				this.phaseMessage = m.message ?? '';
+				this.setPhase(m.phase, m.code ?? '', m.message ?? '');
 				if (m.loadingEarlier === false) this.loadingEarlier = false;
 				this.emit({ changedTurnIds: [], reset: false });
 				return;
@@ -143,12 +161,22 @@ export class LiveSession implements SessionModelView {
 				return;
 			case 'sub': {
 				const change = this.host.apply(m.m);
+				// The subscription says the phase: live while it carries the session, closed or failed by its end.
+				const was = this.phase;
+				if (m.m.t !== 'sub.end') this.setPhase('live', '', '');
 				if (change === 'resync') {
 					this.onResync();
 					return;
 				}
-				// The phase (closed, failed) comes from the app's `state`, which reads the same end.
-				if (!change || 'ended' in change) return;
+				if (change && 'ended' in change) {
+					const end = endPhase(change.ended, change.message);
+					this.setPhase(end.phase, end.code, end.message);
+					return this.emit({ changedTurnIds: [], reset: false });
+				}
+				if (!change) {
+					if (this.phase !== was) this.emit({ changedTurnIds: [], reset: false });
+					return;
+				}
 				this.emit({ changedTurnIds: change.changed, removedTurnIds: change.removed, reset: change.reset });
 				return;
 			}
@@ -163,6 +191,12 @@ export class LiveSession implements SessionModelView {
 	}
 
 	/** Rebuilds the plugin's state from the host's, then tells the surface what moved. */
+	private setPhase(phase: SessionPhase, code: string, message: string): void {
+		this.phase = phase;
+		this.phaseCode = code;
+		this.phaseMessage = message;
+	}
+
 	private emit(change: SessionChange): void {
 		const view = this.view;
 		const pendingNow = view?.pending?.id ?? null;

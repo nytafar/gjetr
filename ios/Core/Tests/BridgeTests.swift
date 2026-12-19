@@ -29,10 +29,6 @@ final class BridgeTests: XCTestCase {
         XCTAssertTrue(JSON.equal(parsed(SessionCodec.state("failed", code: "no-session", message: "The session hook is not installed.")), state))
         XCTAssertTrue(JSON.equal(parsed(SessionCodec.reply(id: "w9", Subs3.Rep(code: nil, body: #"{"ok":true,"outcome":"sent"}"#))), try fixture("app.reply.body")))
         XCTAssertTrue(JSON.equal(parsed(SessionCodec.reply(id: "w5", Subs3.Rep(code: "busy", body: #"{"message":"The agent is working."}"#))), try fixture("app.reply.error")))
-        // The phase from a subscription's end.
-        let ended = SessionCodec.phase(Subs3.Message(t: "sub.end", epoch: nil, rev: nil, code: "unknown-terminal", body: "{}"))
-        XCTAssertEqual((parsed(ended!) as? [String: Any])?["phase"] as? String, "failed")
-        XCTAssertNil(SessionCodec.phase(Subs3.Message(t: "rep", epoch: nil, rev: nil, code: nil, body: "")))
     }
 
     func testTerminalKeysAreOfferedWhereThereIsAKeyBar() {

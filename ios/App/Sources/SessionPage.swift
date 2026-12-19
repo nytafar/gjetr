@@ -13,7 +13,6 @@ final class SessionPage {
     let host: PageHost
     private weak var client: HostClient?
     private var ready = false
-    private var lastState = SessionCodec.state("opening")
     private var lastTerm: String?
     private var release: (() -> Void)?
     /** The dictations this page started on the host and has not finished or cancelled. */
@@ -64,15 +63,11 @@ final class SessionPage {
     private func follow() {
         guard let client else { return }
         release?()
-        lastState = SessionCodec.state("opening")
-        host.post(lastState)
+        // The page is opening again; the subscription's own messages say when it is live, or how it ended (live.ts).
+        host.post(SessionCodec.state("opening"))
         release = client.subs.subscribe(SessionCodec.what(addr: addr)) { [weak self] m in
             DispatchQueue.main.async {
                 guard let self, self.ready else { return }
-                if let p = SessionCodec.phase(m), p != self.lastState {
-                    self.lastState = p
-                    self.host.post(p)
-                }
                 self.host.post(SessionCodec.sub(m))
             }
         }

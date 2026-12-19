@@ -39,17 +39,6 @@ class SessionBridge3Test {
     }
 
     @Test
-    fun `the phase comes from the headers`() {
-        val live = json(SessionBridge3.phase(Subs3.Message("sub.patch", "e", 2, null, "{}"))!!).jsonObject
-        assertEquals("live", (live.getValue("phase") as JsonPrimitive).content)
-        val ended = json(SessionBridge3.phase(Subs3.Message("sub.end", null, null, "exited", "{}"))!!).jsonObject
-        assertEquals("closed", (ended.getValue("phase") as JsonPrimitive).content)
-        val refused = json(SessionBridge3.phase(Subs3.Message("sub.end", null, null, "too-many", "{}"))!!).jsonObject
-        assertEquals("failed", (refused.getValue("phase") as JsonPrimitive).content)
-        assertTrue("no loadingEarlier: the page keeps its own", "loadingEarlier" !in live)
-    }
-
-    @Test
     fun `ready subscribes, the store's messages reach the page, and a request goes as it came`() = runTest(UnconfinedTestDispatcher()) {
         val subs = Subs3(TestScope())
         val wire = mutableListOf<Pair<JsonObject, String?>>()
@@ -68,7 +57,9 @@ class SessionBridge3Test {
         subs.onControl(Transport3.Control(0, header, """{"turns":[]}""".encodeToByteArray()))
         runCurrent()
         val ts = posted.map { (json(it).jsonObject.getValue("t") as JsonPrimitive).content }
-        assertEquals(listOf("term", "state", "state", "sub"), ts)
+        // `opening`, then the subscription as it came: the page reads live, or how it ended, from that (live.ts).
+        assertEquals(listOf("term", "state", "sub"), ts)
+        assertEquals("opening", (json(posted[1]).jsonObject.getValue("phase") as JsonPrimitive).content)
 
         bridge.receive(fixture("page.req.prompt"))
         runCurrent()

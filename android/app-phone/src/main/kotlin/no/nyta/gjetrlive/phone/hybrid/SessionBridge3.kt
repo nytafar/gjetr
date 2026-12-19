@@ -46,22 +46,6 @@ class SessionBridge3(
             put("addr", addr)
         }.toString()
 
-        /** The page's phase from a subscription message: null when it does not change it. */
-        fun phase(m: Subs3.Message): String? = when (m.t) {
-            "sub.snap", "sub.patch" -> state("live")
-            "sub.end" -> when (val code = m.code ?: "host") {
-                "no-session" -> state("closed", code, "the agent has no session the host can read")
-                "exited" -> state("closed", code, "the agent exited")
-                "switched" -> state("closed", code, "another agent took over the terminal")
-                "host" -> state("closed", code, "the host closed it")
-                "unknown-terminal" -> state("failed", code, "the host does not know this terminal")
-                "too-many" -> state("failed", code, "too many sessions are open on this phone")
-                "unsupported" -> state("failed", code, "this terminal has no session the phone can show")
-                else -> state("failed", code, code)
-            }
-            else -> null
-        }
-
         fun state(phase: String, code: String? = null, message: String? = null): String = buildJsonObject {
             put("v", BRIDGE_VERSION)
             put("t", "state")
@@ -92,7 +76,6 @@ class SessionBridge3(
     private val what = what(addr)
     private var ready = false
     private var lastTerm: TermFacts? = null
-    private var lastState: String = state("opening")
     private var release: (() -> Unit)? = null
     private val jobs = mutableListOf<Job>()
     /** The dictations this page started on the host and has not finished or cancelled. */
@@ -131,13 +114,12 @@ class SessionBridge3(
     /** Follows the session again: the store hands over what it holds, then what comes. */
     private fun follow() {
         release?.invoke()
-        lastState = state("opening")
-        post(lastState)
+        // The page is opening again; the subscription's own messages say when it is live, or how it ended (live.ts).
+        post(state("opening"))
         release = subs.subscribe(what) { m ->
             // The store calls from the link's thread, in order; the page is posted to on the scope's (main).
             scope.launch {
                 if (!ready) return@launch
-                phase(m)?.let { if (it != lastState) { lastState = it; post(it) } }
                 post(sub(m))
             }
         }
