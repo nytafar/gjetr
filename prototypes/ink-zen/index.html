@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ink zen: three calmer directions for the ink display</title>
+<!--
+  A standalone mock, outside the app and the gallery: three directions for a calmer ink display on a 10.3" e-reader
+  (1872x1404 at density 1.5: 1248x936 landscape, 936x1248 portrait). Pure black on white, no fills, no motion.
+
+    ?d=still|margin|evening   the direction
+        still    today's three panes, as quiet as the existing settings and role tables can make them
+        margin   the conversation is the page; the agents are notes in its margin; panels turn as pages
+        evening  one index and one reader; landscape is an open book, portrait one page at a time
+    ?o=land|port              orientation
+    ?t=bare|line              Ink · Bare (no lines) or Ink · Line (hairlines)
+    ?s=read|index|agents      what is in front: the session, the workspace/index, or the agents (one tap away)
+    ?shot=1                   the frame alone at the top left, for screenshots
+
+  Fonts: Newsreader (Production Type) and Geist (Vercel), both SIL OFL 1.1, in fonts/.
+  The names in it are made up.
+-->
+<style>
+	@font-face { font-family: 'Newsreader'; src: url('fonts/newsreader-latin-opsz-normal.woff2') format('woff2'); font-weight: 200 800; font-style: normal; }
+	@font-face { font-family: 'Newsreader'; src: url('fonts/newsreader-latin-opsz-italic.woff2') format('woff2'); font-weight: 200 800; font-style: italic; }
+	@font-face { font-family: 'Geist'; src: url('fonts/Geist-Variable.ttf') format('truetype'); font-weight: 100 900; font-style: normal; }
+	:root { --paper: #fff; --ink: #000; --muted: #3d3d3d; --faint: #6b6b6b; --ui: 'Geist', system-ui, sans-serif; --read: 'Newsreader', Georgia, serif; --mono: ui-monospace, 'Adwaita Mono', 'DejaVu Sans Mono', Menlo, monospace; }
+	* { box-sizing: border-box; }
+	html, body { margin: 0; background: #d8d8d8; color: var(--ink); font-family: var(--ui); }
+	body.shot { background: var(--paper); overflow: hidden; }
+	.controls { display: flex; gap: 10px 22px; flex-wrap: wrap; align-items: center; padding: 12px 16px; font-size: 14px; }
+	.controls span { display: inline-flex; gap: 6px; align-items: center; }
+	.controls a { color: #000; text-decoration: none; padding: 4px 10px; border: 1px solid #000; border-radius: 4px; }
+	.controls a.on { background: #000; color: #fff; }
+	.about { padding: 0 16px 10px; font-size: 14px; max-width: 90ch; margin: 0; }
+	.stage { padding: 6px 16px 48px; }
+	body.shot .controls, body.shot .about { display: none; }
+	body.shot .stage { padding: 0; }
+
+	/* ---- the device ---- */
+	.frame { width: 1248px; height: 936px; background: var(--paper); overflow: hidden; display: flex; position: relative; font-size: 17px; line-height: 1.45; }
+	.frame.port { width: 936px; height: 1248px; }
+	svg.i { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+	svg.g { width: 15px; height: 15px; flex: none; fill: currentColor; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+	.tap { min-width: 48px; min-height: 48px; display: inline-grid; place-items: center; }
+	.col { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+	.grow { flex: 1; min-width: 0; min-height: 0; }
+	.cut { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+	.caps { font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+	.inv { background: var(--ink); color: var(--paper); }
+	.inv * { color: var(--paper) !important; }
+
+	/* ---- the conversation ---- */
+	.convo { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+	.convo.fromtop { justify-content: flex-start; }
+	.measure { width: 100%; max-width: 660px; margin: 0 auto; }
+	.msg { margin: 0 0 22px; font-family: var(--read); font-size: 22px; line-height: 1.5; font-optical-sizing: auto; }
+	.msg p { margin: 0 0 12px; }
+	.msg.you p { font-style: italic; }
+	.msg code, .ask code { font: 0.78em var(--mono); }
+	.who { font: 600 12px/1 var(--ui); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+	.tools { font: 14px/1.9 var(--mono); color: var(--muted); margin: 2px 0 14px; }
+	.tools b { color: var(--ink); font-weight: 700; display: inline-block; width: 5ch; }
+	.acts { display: flex; gap: 6px; margin: -4px 0 0 -12px; color: var(--faint); }
+	.acts svg.i { width: 20px; height: 20px; }
+	.acts.said { font: italic 16px var(--read); gap: 0; margin-left: 0; }
+	.acts.said span { padding: 12px 18px 12px 0; }
+	.ask { margin: 4px 0 20px; }
+	.ask .q { font: 600 22px/1.4 var(--read); margin: 0 0 14px; }
+	.opts { display: flex; gap: 12px; align-items: center; }
+	.btn { font: 600 16px var(--ui); padding: 13px 20px; min-height: 48px; display: inline-flex; align-items: center; }
+	.btn.primary { background: var(--ink); color: var(--paper); }
+	.bare .btn:not(.primary) { text-decoration: underline; text-underline-offset: 5px; }
+	.line .btn:not(.primary) { box-shadow: inset 0 0 0 1px var(--ink); }
+
+	/* ---- the composer: one line ---- */
+	.compose { display: flex; align-items: center; gap: 4px; min-height: 64px; }
+	.compose .field { flex: 1; font: 20px var(--read); color: var(--faint); padding: 0 8px; }
+	.line .compose { border-top: 1px solid var(--ink); }
+	.send { width: 44px; height: 44px; display: grid; place-items: center; background: var(--ink); color: var(--paper); }
+
+	/* ---- the bar over a session ---- */
+	.bar { display: flex; align-items: center; gap: 6px; min-height: 60px; flex: none; }
+	.bar .name { font-weight: 650; font-size: 18px; }
+	.bar .sub { color: var(--faint); font-size: 15px; margin-left: 10px; font-weight: 400; }
+	.pill { display: inline-flex; align-items: center; gap: 7px; font-weight: 650; font-size: 16px; padding: 0 12px; min-height: 48px; }
+	.line .bar { border-bottom: 1px solid var(--ink); }
+
+	/* ---- rows: one line each ---- */
+	.row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 20px; font-size: 17px; }
+	.row .n { flex: 1; }
+	.row .age { font-size: 14px; color: var(--faint); flex: none; }
+	.row.needs .n { font-weight: 650; }
+	.row.idle .n, .row.idle svg.g { color: var(--muted); }
+	.row.sub { padding-left: 46px; }
+	.row2 { padding: 0 20px 10px 47px; margin-top: -8px; font: italic 17px/1.35 var(--read); color: var(--muted); }
+	.list { overflow: hidden; margin: 0 calc(-1 * var(--bleed, 0px)); padding: 0 var(--bleed, 0px); }
+	.cur { margin: 0 calc(-1 * var(--bleed, 0px)); }
+	.cur .row { margin: 0 !important; }
+	.cur .row2 { padding-left: calc(var(--indent, 47px) + var(--bleed, 0px)) !important; padding-bottom: 14px; }
+	.head { display: flex; align-items: center; min-height: 60px; padding: 0 8px 0 20px; flex: none; }
+	.head h2 { font-size: 18px; font-weight: 650; margin: 0; flex: 1; }
+	.head svg.i, .filters svg.i { width: 18px; height: 18px; }
+	.filters { display: flex; gap: 18px; padding: 0 20px; min-height: 44px; align-items: center; font-size: 15px; color: var(--muted); flex: none; }
+	.filters span { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
+	.grp { display: flex; align-items: center; gap: 10px; padding: 0 20px; min-height: 44px; margin-top: 10px; }
+	.grp .caps { flex: 1; }
+	.grp .c { font-size: 14px; color: var(--faint); }
+	.grp svg.i { width: 18px; height: 18px; color: var(--muted); }
+	.footbar { display: flex; align-items: center; justify-content: space-between; padding: 0 12px; min-height: 64px; flex: none; }
+	.line .footbar { border-top: 1px solid var(--ink); }
+	.line .filters { border-bottom: 1px solid var(--ink); }
+
+	/* ================= 1 · Still: the three panes, quiet ================= */
+	.d-still .ws, .d-still .ag { width: 280px; flex: none; }
+	.d-still .mid { padding: 0 40px; }
+	.d-still .mid .bar { margin: 0 -40px; padding: 0 16px 0 40px; }
+	.line.d-still .ws { border-right: 1px solid var(--ink); }
+	.line.d-still .ag { border-left: 1px solid var(--ink); }
+	.d-still .over { position: absolute; left: 0; top: 0; bottom: 0; width: 360px; background: var(--paper); border-right: 2px solid var(--ink); }
+
+	/* ================= 2 · Margin: the page and its margin ================= */
+	.d-margin .mid { padding: 0 56px; }
+	.d-margin .bar { margin: 0 -56px; padding: 0 20px 0 40px; }
+	.d-margin .margin { width: 272px; flex: none; padding: 60px 0 0; }
+	.line.d-margin .margin { border-left: 1px solid var(--ink); }
+	.d-margin .margin .row { padding: 0 24px 0 20px; font-size: 16px; min-height: 48px; }
+	.d-margin .margin .row2 { padding-left: 47px; font-size: 16px; }
+	.d-margin .margin .grp { margin-top: 0; }
+	.d-margin .margin .grp + .row { margin-top: -4px; }
+	.d-margin .margin .more { color: var(--muted); }
+	.d-margin .page { padding: 0 56px; }
+	.d-margin .page .measure { max-width: 620px; }
+	.d-margin .page { --bleed: 12px; --indent: 27px; }
+	.d-margin .page .row { padding: 0 12px; margin: 0 -12px; min-height: 52px; }
+	.d-margin .page .row.sub { padding-left: 38px; }
+	.d-margin .page .row2 { padding-left: 27px; }
+	.d-margin .page .grp, .d-margin .page .head, .d-margin .page .filters { padding-left: 0; padding-right: 0; }
+	.words { display: flex; flex-wrap: wrap; gap: 0 34px; align-items: center; min-height: 64px; font-size: 17px; font-weight: 550; flex: none; }
+	.words span { min-height: 48px; display: inline-flex; align-items: center; gap: 8px; }
+	.words .quiet { font-weight: 400; color: var(--muted); }
+	.words .push { margin-left: auto; }
+	.line .words { border-top: 1px solid var(--ink); }
+
+	/* ================= 3 · Evening: an index and a reader ================= */
+	.d-evening { font-family: var(--read); font-size: 19px; }
+	.d-evening .caps, .d-evening .who { font-family: var(--read); font-size: 14px; letter-spacing: .12em; font-weight: 500; }
+	.d-evening .index { width: 428px; flex: none; padding: 0 44px 0 52px; }
+	.d-evening.port .index { width: 100%; padding: 0 120px; }
+	.line.d-evening.land .index { border-right: 1px solid var(--ink); }
+	.d-evening .index { --bleed: 14px; --indent: 27px; }
+	.d-evening .index .row { padding: 0 14px; margin: 0 -14px; font-size: 20px; min-height: 50px; }
+	.d-evening .index .row .n { font-weight: 400; }
+	.d-evening .index .row.needs .n { font-weight: 650; }
+	.d-evening .index .row2 { padding: 0 0 12px 27px; font-size: 18px; }
+	.d-evening .index .grp { padding: 0; margin-top: 18px; min-height: 40px; }
+	.d-evening .runhead { display: flex; align-items: center; gap: 16px; min-height: 64px; flex: none; font-size: 15px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+	.d-evening .runhead .state { margin-left: auto; display: inline-flex; gap: 8px; align-items: center; color: var(--ink); min-height: 48px; }
+	.d-evening .runhead b { color: var(--ink); font-weight: 600; }
+	.line.d-evening .runhead { border-bottom: 1px solid var(--ink); }
+	.d-evening .mid { padding: 0 72px; }
+	.d-evening.port .mid { padding: 0 120px; }
+	.d-evening .measure { max-width: 700px; }
+	.d-evening .btn { font-family: var(--read); font-size: 19px; }
+	.d-evening .compose .field { font-style: italic; padding-left: 0; }
+	.d-evening .words { font-size: 18px; font-weight: 500; }
+	.d-evening .words .quiet { font-style: italic; }
+</style>
+</head>
+<body>
+<div class="controls" id="controls"></div>
+<p class="about" id="about"></p>
+<div class="stage" id="stage"></div>
+
+<script>
+const q = new URLSearchParams(location.search);
+const pick = (k, allowed) => (allowed.includes(q.get(k)) ? q.get(k) : allowed[0]);
+const D = pick('d', ['still', 'margin', 'evening']);
+const O = pick('o', ['land', 'port']);
+const T = pick('t', ['bare', 'line']);
+const S = pick('s', ['read', 'index', 'agents']);
+const land = O === 'land';
+
+/* ---- drawn marks: nothing depends on a font having ● ◐ ✓ ○ ---- */
+const G = {
+	needs: '<circle cx="8" cy="8" r="6" stroke="none"/>',
+	working: '<circle cx="8" cy="8" r="5.2" fill="none" stroke-width="1.6"/><path d="M8 2.8a5.2 5.2 0 0 0 0 10.4z" stroke="none"/>',
+	done: '<path d="M2.5 8.5l3.5 3.5 7.5-8" fill="none"/>',
+	stopped: '<path d="M8 2.5v7" fill="none" stroke-width="2.4"/><circle cx="8" cy="13.2" r="1.4" stroke="none"/>',
+	idle: '<circle cx="8" cy="8" r="5.2" fill="none" stroke-width="1.6"/>',
+};
+const g = (s) => `<svg class="g" viewBox="0 0 16 16">${G[s]}</svg>`;
+const I = {
+	plus: 'M12 5v14M5 12h14',
+	gauge: 'M5.5 17.5a8 8 0 1 1 13 0M12 13.5l3.2-4',
+	bell: 'M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0',
+	sliders: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
+	term: 'M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM7 10l3 2-3 2M13 14h4',
+	phone: 'M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z',
+	mic: 'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21',
+	up: 'M12 19V5M6 11l6-6 6 6',
+	pin: 'M12 16v5M8.5 3.5h7l-1 5.5 3 4h-11l3-4z',
+	down: 'M6 9l6 6 6-6',
+	right: 'M9 6l6 6-6 6',
+	left: 'M15 6l-6 6 6 6',
+	copy: 'M11 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM5 15V5a2 2 0 0 1 2-2h8',
+	play: 'M7 5l12 7-12 7z',
+	wave: 'M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4',
+	plain: 'M4 5h11M9.5 5v14M15 14l5 5M20 14l-5 5',
+};
+const ico = (n) => `<svg class="i" viewBox="0 0 24 24"><path d="${I[n]}"/></svg>`;
+const tap = (n) => `<span class="tap">${ico(n)}</span>`;
+
+/* ---- the made-up world ---- */
+const CUR = 'queue migration';
+const AGENTS = [
+	{ n: 'queue migration', p: 'atlas', m: 'studio', s: 'needs', q: 'Run make migrate-queue on studio?', age: 'now' },
+	{ n: 'invoice export', p: 'paperwork', m: 'studio', s: 'needs', q: 'Overwrite the March file?', age: '10 min' },
+	{ n: 'release notes', p: 'atlas', m: 'studio', s: 'working', q: 'Reading the last forty commits' },
+	{ n: 'login flow tests', p: 'atlas', m: 'loft', s: 'working', q: 'Running the suite on staging' },
+	{ n: 'harbour feed', p: 'tides', m: 'loft', s: 'working', q: 'Fetching a year of tide tables', sub: true },
+	{ n: 'docs sweep', p: 'atlas', m: 'studio', s: 'done', q: 'Fixed fourteen dead links', age: '1 h' },
+	{ n: 'image cache', p: 'tides', m: 'loft', s: 'stopped', q: 'The API refused three times', age: '2 h' },
+	{ n: 'font audit', p: 'paperwork', m: 'studio', s: 'idle', age: 'today' },
+	{ n: 'backup check', p: 'paperwork', m: 'studio', s: 'idle', age: 'today' },
+	{ n: 'tide widget', p: 'tides', m: 'loft', s: 'idle', age: 'Tue' },
+];
+const IDLE = 12;
+const by = (s) => AGENTS.filter((a) => a.s === s);
+const row = (a, o = {}) => {
+	const cur = a.n === CUR;
+	const second = o.ask && a.q && (a.s === 'needs' || o.all) ? `<div class="row2">${a.q}</div>` : '';
+	const html = `<div class="row ${a.s}${a.sub && o.tree ? ' sub' : ''}">${g(a.s)}<span class="n cut">${a.n}</span>${o.age !== false && a.age ? `<span class="age">${a.age}</span>` : ''}${o.tag ? `<span class="age">${a.m}</span>` : ''}</div>${second}`;
+	return cur ? `<div class="cur inv">${html}</div>` : html;
+};
+const grp = (name, count, open = true) => `<div class="grp"><span class="caps">${name}</span>${count != null ? `<span class="c">${count}</span>` : ''}${open === null ? '' : ico(open ? 'down' : 'right')}</div>`;
+
+/* ---- the session ---- */
+const TURNS = {
+	y0: `<div class="msg you"><div class="who">You</div><p>What does the nightly export touch?</p></div>`,
+	a0: `<div class="msg"><div class="who">Claude</div><p>Three things. The orders table, which it only reads; the export bucket, where it writes one file a day; and the mail queue, which sends the summary once the file is in place. Nothing else reads its output before morning.</p></div>`,
+	you: `<div class="msg you"><div class="who">You</div><p>Move the nightly export onto the new queue, and tell me what could break.</p></div>`,
+	a1: `<div class="msg"><div class="who">Claude</div><p>The export is one job, started by cron at two in the morning. Moving it is three changes: the job registers with the new queue, the cron entry goes away, and the retry rule moves out of the script and into the queue’s settings.</p></div>`,
+	tools: `<div class="tools"><div><b>Read</b> jobs/nightly-export.ts</div><div><b>Edit</b> queue/register.ts +12 −3</div><div><b>Bash</b> make test · 212 passed</div></div>`,
+	a2: `<div class="msg"><p>Two things could break. A run in flight during the switch would be started twice, once by each scheduler, so I added a lock and the second start exits. And the old rule waited ten minutes between retries where the queue waits one; the mail server may read that as a flood, so I set it to ten.</p><p>The last step changes the schema on studio, so it waits for you.</p></div>`,
+};
+const acts = (words) => words
+	? `<div class="acts said"><span>Copy</span><span>Plain text</span><span>Read aloud</span></div>`
+	: `<div class="acts">${tap('copy')}${tap('plain')}${tap('play')}</div>`;
+const ask = `<div class="ask"><p class="q">Run <code>make migrate-queue</code> on studio?</p><div class="opts"><span class="btn primary">Allow once</span><span class="btn">Always</span><span class="btn">Deny</span></div></div>`;
+const convo = (parts, o = {}) => `<div class="convo${o.top ? ' fromtop' : ''}"><div class="measure">${parts.map((p) => TURNS[p]).join('')}${acts(o.words)}${ask}</div></div>`;
+const compose = (ph = 'Message the agent…') => `<div class="measure"><div class="compose">${tap('plus')}<span class="field">${ph}</span>${tap('mic')}<span class="send">${ico('up')}</span></div></div>`;
+const bar = (lead = '') => `<div class="bar">${lead}<span class="name cut grow">queue migration<span class="sub">atlas · Claude Code</span></span><span class="pill">${g('needs')}2</span>${tap('wave')}${tap('term')}${tap('phone')}</div>`;
+
+/* ---- the two panels as they are today, quieter ---- */
+const wsBody = (o = {}) => `
+	<div class="filters"><span>All machines ${ico('down')}</span></div>
+	<div class="col grow list">
+		${grp('studio · this machine', null)}
+		<div class="grp" style="margin-top:0"><span class="caps" style="color:var(--ink)">Atlas</span>${ico('plus')}</div>
+		${row(AGENTS[0], o)}${row(AGENTS[2], o)}${row(AGENTS[5], o)}
+		<div class="grp"><span class="caps" style="color:var(--ink)">Paperwork</span>${ico('plus')}</div>
+		${row(AGENTS[1], o)}${row(AGENTS[7], o)}${row(AGENTS[8], o)}
+		${grp('loft', null)}
+		<div class="grp" style="margin-top:0"><span class="caps" style="color:var(--ink)">Atlas</span>${ico('plus')}</div>
+		${row(AGENTS[3], o)}
+		<div class="grp"><span class="caps" style="color:var(--ink)">Tides</span>${ico('plus')}</div>
+		${row(AGENTS[6], o)}${row(AGENTS[4], { ...o, tree: true })}
+	</div>`;
+const workspace = (cls = 'ws') => `<aside class="${cls} col"><div class="head"><h2>Workspace</h2>${tap('pin')}</div>${wsBody()}<div class="footbar">${tap('plus')}${tap('gauge')}${tap('bell')}${tap('sliders')}</div></aside>`;
+const agBody = (o = {}) => `
+	<div class="filters"><span>All machines ${ico('down')}</span><span>By need ${ico('down')}</span></div>
+	<div class="col grow list">
+		<div class="row" style="margin-top:8px">${ico('wave')}<span class="n cut" style="font-weight:650">Chief of Staff</span>${ico('phone')}</div>
+		${grp('Needs you', 2)}${by('needs').map((a) => row(a, o)).join('')}
+		${grp('Working', 3)}${by('working').map((a) => row(a, { ...o, tag: o.tag })).join('')}
+		${grp('Done', 1)}${by('done').map((a) => row(a, o)).join('')}
+		${grp('Stopped', 1)}${by('stopped').map((a) => row(a, o)).join('')}
+		${grp('Idle', IDLE, false)}
+	</div>`;
+const agentsPanel = () => `<aside class="ag col"><div class="head"><h2>Agents</h2>${tap('pin')}</div>${agBody()}</aside>`;
+
+/* ---- 1 · Still ---- */
+function still() {
+	const mid = `<main class="mid col grow">${bar()}${convo(land ? ['a1', 'tools', 'a2'] : ['y0', 'a0', 'you', 'a1', 'tools', 'a2'])}${compose()}</main>`;
+	if (land) return workspace() + mid + agentsPanel();
+	return mid + agentsPanel() + (S === 'index' ? workspace('ws over col') : '');
+}
+
+/* ---- 2 · Margin ---- */
+function margin() {
+	const notes = `<aside class="margin col">
+		${grp('Needs you', null, null)}${by('needs').map((a) => row(a, { ask: true, age: false })).join('')}
+		${grp('Working', null, null)}${by('working').map((a) => row(a, { age: false })).join('')}
+		${grp('Rest', null, null)}${row(AGENTS[5], { age: false })}${row(AGENTS[6], { age: false })}
+		<div class="row idle more">${g('idle')}<span class="n">${IDLE} idle</span>${ico('right')}</div>
+	</aside>`;
+	const lead = `<span class="tap" style="margin-left:-14px">${ico('left')}</span>`;
+	const foot = `<div class="measure"><div class="words"><span>${ico('plus')}New agent</span><span>Usage</span><span>Notifications</span><span>Settings</span></div></div>`;
+	let mid;
+	if (S === 'index') {
+		mid = `<main class="page col grow"><div class="measure col grow"><div class="head"><h2>Workspace</h2></div>${wsBody()}</div>${foot}</main>`;
+	} else if (S === 'agents') {
+		mid = `<main class="page col grow"><div class="measure col grow"><div class="head"><h2>Agents</h2></div>${agBody({ ask: true, all: true, tag: false })}</div>${foot}</main>`;
+	} else {
+		mid = `<main class="mid col grow">${bar(lead)}${convo(land ? ['you', 'a1', 'tools', 'a2'] : ['y0', 'a0', 'you', 'a1', 'tools', 'a2'])}${compose()}</main>`;
+	}
+	return mid + (land ? notes : '');
+}
+
+/* ---- 3 · Evening ---- */
+function evening() {
+	const index = `<aside class="index col">
+		<div class="runhead"><b>Index</b><span class="state" style="color:var(--muted)">All machines ${ico('down')}</span></div>
+		<div class="col grow list">
+			<div class="row" style="margin-top:6px">${ico('wave')}<span class="n">Chief of Staff</span><span class="age" style="font-size:17px;font-style:italic">call</span></div>
+			${grp('Needs you', null, null)}${by('needs').map((a) => row(a, { ask: true, age: false })).join('')}
+			${grp('Working', null, null)}${by('working').map((a) => row(a, { age: false })).join('')}
+			${grp('Done and stopped', null, null)}${row(AGENTS[5], { age: false })}${row(AGENTS[6], { age: false })}
+			${grp('Quiet', null, null)}<div class="row idle">${g('idle')}<span class="n">${IDLE} idle, by project</span>${ico('right')}</div>
+		</div>
+		<div class="words"><span>New agent</span><span>Usage</span><span>Alerts</span><span>Settings</span></div>
+	</aside>`;
+	const head = `<div class="measure"><div class="runhead">${land ? '' : `<span class="state" style="margin:0 8px 0 -14px;color:var(--muted)">${ico('left')}Index</span>`}<span class="cut"><b>queue migration</b> · atlas · studio</span><span class="state">${g('needs')}${land ? 'needs you' : '2 need you'}</span></div></div>`;
+	const foot = `<div class="measure"><div class="words"><span>Terminal</span><span>Call</span><span>Voice</span><span class="quiet push">${ico('left')}page 3 of 3</span></div></div>`;
+	const reader = `<main class="mid col grow">${head}<div style="height:28px;flex:none"></div>${convo(land ? ['a1', 'tools', 'a2'] : ['you', 'a1', 'tools', 'a2'], { top: true, words: true })}${compose('Write to the agent…')}${foot}</main>`;
+	if (land) return index + reader;
+	return S === 'index' ? index : reader;
+}
+
+const ABOUT = {
+	still: 'Still. Today’s three panes, with only what the existing settings and the ink role tables can change: one-line rows with the state glyph and no rings, usage folded into its gauge, a one-line bar, panels at their narrowest snap. In portrait the workspace gives way so the text keeps its measure.',
+	margin: 'Margin. The conversation is the page. The agents panel stays docked but dressed as margin notes: who needs you and what they ask, who works, and one line for the rest. The workspace and the full agents list turn as whole pages (no slide, no scrim). In portrait the margin is the count in the bar.',
+	evening: 'Evening. One index and one reader, set in one typeface. Landscape is an open book: the index on the left page, the session on the right. Portrait is one page at a time. Chrome is words in a head line and a foot line; the conversation turns by pages instead of scrolling.',
+};
+
+document.body.classList.toggle('shot', q.get('shot') === '1');
+const link = (k, v, label, cur) => { const p = new URLSearchParams(q); p.set(k, v); return `<a class="${cur === v ? 'on' : ''}" href="?${p}">${label}</a>`; };
+document.getElementById('controls').innerHTML =
+	`<b>Ink zen</b><span>${link('d', 'still', '1 · Still', D)}${link('d', 'margin', '2 · Margin', D)}${link('d', 'evening', '3 · Evening', D)}</span>` +
+	`<span>${link('o', 'land', 'Landscape', O)}${link('o', 'port', 'Portrait', O)}</span>` +
+	`<span>${link('t', 'bare', 'Bare', T)}${link('t', 'line', 'Line', T)}</span>` +
+	`<span>${link('s', 'read', 'Session', S)}${link('s', 'index', 'Workspace / index', S)}${link('s', 'agents', 'Agents', S)}</span>`;
+document.getElementById('about').textContent = ABOUT[D];
+document.getElementById('stage').innerHTML = `<div class="frame ${O} ${T} d-${D}">${{ still, margin, evening }[D]()}</div>`;
+</script>
+</body>
+</html>
