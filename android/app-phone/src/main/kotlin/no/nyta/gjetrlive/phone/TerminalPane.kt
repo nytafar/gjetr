@@ -128,8 +128,8 @@ private fun LiveTerminal(client: CallClient, state: ClientState, addr: String, l
         // Clipped: the Ghostty view clips to its grid, not to its own bounds, and sizes the grid for the
         // height it predicts during a keyboard transition, so without this it can paint over the rail below
         // (which still takes the touches). Compose does not clip an AndroidView by itself.
-        // A margin of the terminal's own ground around the grid, wider where there is room (a tablet, a reader),
-        // so the text does not run into the pane's edges. The grid is sized from what is left.
+        // On a tablet's pane (600dp and wider) a margin of the terminal's own ground around the grid, so the text
+        // does not run into the pane's edges; a phone keeps every column. The grid is sized from what is left.
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(LocalGjTheme.current.terminal.termBg)) {
             val wide = maxWidth >= 600.dp
             TerminalSurface(
@@ -149,10 +149,7 @@ private fun LiveTerminal(client: CallClient, state: ClientState, addr: String, l
                     onKeys = { keys = it },
                     onTap = { if (!keptDown && !imeUp) ask = KeyboardAsk(true, ask.n + 1) },
                 ),
-                Modifier.fillMaxSize().padding(
-                    horizontal = if (wide) GjScaled.space5 else GjScaled.space2,
-                    vertical = if (wide) GjScaled.space4 else GjScaled.space2,
-                ),
+                Modifier.fillMaxSize().then(if (wide) Modifier.padding(horizontal = GjScaled.space5, vertical = GjScaled.space4) else Modifier),
             )
         }
         if (!hardwareKeyboard) {
