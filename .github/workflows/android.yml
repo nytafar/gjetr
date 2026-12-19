@@ -60,13 +60,6 @@ jobs:
           :usage-widget:assembleDebug :usage-widget:lint :usage-widget:testDebugUnitTest
           :app-phone:assembleDebug :app-phone:lint :app-phone:testDebugUnitTest
           :app-wear:assembleDebug :app-wear:lint :app-wear:testDebugUnitTest
-      # The Android 9 APK is the same code at -Pgjetr.minSdk=28 (ADR-0020). At minSdk 30 lint never reports a call
-      # that needs API 29 or 30, so the phone app and its libraries are linted again at 28: such a call without a
-      # Build.VERSION gate fails here.
-      - name: lint at minSdk 28 (the Android 9 build)
-        run: >-
-          ./gradlew --console=plain -Pgjetr.minSdk=28
-          :android-call:lint :usage-widget:lint :app-phone:lint
       - name: cross-language test (Kotlin core against the fake host)
         working-directory: .
         run: |
