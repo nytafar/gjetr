@@ -1113,7 +1113,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		if (!s) return null;
 		try {
 			await ready(s);
-			return answerTextOf(projected(s).at(-1));
+			return s.conv?.answerText() ?? null;
 		} finally {
 			giveBack(s);
 		}
@@ -1308,13 +1308,6 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			},
 		},
 	};
-}
-
-/** A turn's answer as Markdown: its last final text, or its last text. */
-export function answerTextOf(t: Turn | undefined): string | null {
-	const texts = (t?.items ?? []).filter((i): i is Extract<Item, { t: 'text' }> => i.t === 'text');
-	const answer = [...texts].reverse().find((x) => x.phase === 'final') ?? texts.at(-1);
-	return answer?.md.trim() || null;
 }
 
 /** A turn's answer in one line, for a notification: the last final text (or the last text), its words without Markdown. */

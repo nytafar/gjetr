@@ -1099,6 +1099,55 @@ describe('SessionService: protocol 3 (design 11, 4.2)', () => {
 	});
 });
 
+describe('engine.answerText: the answer read aloud for another agent (the plugin’s rule, ADR-0009)', () => {
+	const toolUse = (uuid: string, parent: string, id: string, call: string) => JSON.stringify({ type: 'assistant', uuid, parentUuid: parent, message: { id, role: 'assistant', content: [{ type: 'tool_use', id: call, name: 'Bash', input: { command: 'ls' } }] }, timestamp: '2026-12-12T10:00:01Z', sessionId: 'cs1' });
+	const toolResult = (uuid: string, parent: string, call: string) => JSON.stringify({ type: 'user', uuid, parentUuid: parent, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: call, content: 'a b' }] }, timestamp: '2026-12-12T10:00:02Z', sessionId: 'cs1' });
+	const answerOf = async (file: string[]) => {
+		const t = await setup([claudeTerm(42, 42)], { file });
+		const answer = t.svc.engine.answerText('t3');
+		await t.step(300);
+		await t.step(300);
+		return answer;
+	};
+
+	it('is every prose block after the turn’s last tool call, a blank line apart', async () => {
+		expect(await answerOf([
+			userLine('u1', null, 'list it'),
+			replyLine('a1', 'u1', 'm1', 'Looking.'),
+			toolUse('a2', 'a1', 'm2', 'c1'),
+			toolResult('r1', 'a2', 'c1'),
+			replyLine('a3', 'r1', 'm3', 'Two files.'),
+			replyLine('a4', 'a3', 'm4', 'Both are empty.'),
+		])).toBe('Two files.\n\nBoth are empty.');
+	});
+
+	it('is none for a turn that ends on a tool call, or a newest turn with only its prompt', async () => {
+		expect(await answerOf([
+			userLine('u1', null, 'list it'),
+			replyLine('a1', 'u1', 'm1', 'Looking.'),
+			toolUse('a2', 'a1', 'm2', 'c1'),
+		])).toBeNull();
+		expect(await answerOf([
+			userLine('u1', null, 'hello'),
+			replyLine('a1', 'u1', 'm1', 'Hi.'),
+			userLine('u2', 'a1', 'and now?'),
+		])).toBeNull();
+	});
+
+	it('stays the last final text for Codex', async () => {
+		const t = await setup(codexTerms);
+		t.server.turns.splice(0, t.server.turns.length, { id: 'tu1', status: 'completed', startedAt: 1_700_000_000, items: [
+			{ type: 'userMessage', id: 'u1', content: [{ type: 'text', text: 'hello' }] },
+			{ type: 'agentMessage', id: 'a1', text: 'Looking.', phase: 'commentary' },
+			{ type: 'agentMessage', id: 'a2', text: 'Done.', phase: 'final_answer' },
+		] });
+		const answer = t.svc.engine.answerText('t2');
+		await t.step(300);
+		await t.step(300);
+		expect(await answer).toBe('Done.');
+	});
+});
+
 describe('answerLineOf: a done notification’s line', () => {
 	it('is the last final text’s first line, in words', async () => {
 		const { answerLineOf } = await import('../src/session/service.ts');
