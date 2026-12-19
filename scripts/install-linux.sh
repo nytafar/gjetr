@@ -2,6 +2,8 @@
 # Installs gjetr for this user on Linux. Idempotent.
 #
 #   scripts/install-linux.sh                     the host from this checkout (needs node; a shim to its CLI)
+#   scripts/install-linux.sh --bun               the host from this checkout run by Bun, as the release's executable
+#                                                is (for developing on the host that runs; `git pull` + restart)
 #   scripts/install-linux.sh --exe <file>        the host as one executable: a local build (build/gjetr-bun,
 #                                                or scripts/build-bun-exe.sh --version …) or a downloaded file
 #   scripts/install-linux.sh --release <version> the executable from that GitHub release (0.3.2 or v0.3.2),
@@ -20,12 +22,13 @@ set -eu
 REPO_SLUG=nytafar/gjetr
 repo=$(cd "$(dirname "$0")/.." && pwd -P)
 bin="$HOME/.local/bin"
-mode=source; exe=
+mode=source; exe=; runtime=node
 case "${1:-}" in
 '') ;;
+--bun) mode=source; runtime=bun ;;
 --exe) mode=exe; exe=${2:?--exe needs a file} ;;
 --release) mode=release; version=${2:?--release needs a version}; version=${version#v} ;;
-*) echo "install-linux.sh [--exe <file> | --release <version>]" >&2; exit 2 ;;
+*) echo "install-linux.sh [--bun | --exe <file> | --release <version>]" >&2; exit 2 ;;
 esac
 mkdir -p "$bin"
 
@@ -41,9 +44,12 @@ if [ "$mode" = release ]; then
 fi
 
 if [ "$mode" = source ]; then
+	# The runtime by its own path: a version manager's shim (mise) needs its shell, which systemd has not.
+	run=$( [ "$runtime" = bun ] && { mise which bun 2>/dev/null || command -v bun; } || command -v node )
+	[ -x "$run" ] || { echo "no $runtime found" >&2; exit 1; }
 	cat > "$bin/.gjetr.new" <<SH
 #!/bin/sh
-exec node "$repo/apps/host/bin/gjetr.mjs" "\$@"
+exec $run "$repo/apps/host/bin/gjetr.mjs" "\$@"
 SH
 else
 	[ -f "$exe" ] || { echo "no such file: $exe" >&2; exit 1; }
@@ -51,7 +57,7 @@ else
 fi
 chmod +x "$bin/.gjetr.new"
 mv -f "$bin/.gjetr.new" "$bin/gjetr"
-if [ "$mode" = source ]; then echo "shim: $bin/gjetr"; else echo "executable: $bin/gjetr ($("$bin/gjetr" --version))"; fi
+if [ "$mode" = source ]; then echo "shim: $bin/gjetr ($runtime: $run)"; else echo "executable: $bin/gjetr ($("$bin/gjetr" --version))"; fi
 # The old name stays callable (the CoS's harness and hc wrapper call it). Replaced whole, as above.
 ln -sfn gjetr "$bin/.gjetr-live.new" && mv -Tf "$bin/.gjetr-live.new" "$bin/gjetr-live"
 echo "link: $bin/gjetr-live -> gjetr"
@@ -68,8 +74,11 @@ for c in codex hc claude; do
 	case ":$path:" in *":$d:"*) ;; *) path="$path:$d" ;; esac
 done
 if [ "$mode" = source ]; then
-	start="$(command -v node) $repo/apps/host/bin/gjetr.mjs serve"
-	path="$path:$(dirname "$(command -v node)")"
+	start="$run $repo/apps/host/bin/gjetr.mjs serve"
+	path="$path:$(dirname "$run")"
+	# Node too, when there is one: what the host starts may be a node script (codex from npm).
+	node=$(command -v node 2>/dev/null || true)
+	[ -n "$node" ] && case ":$path:" in *":$(dirname "$node"):"*) ;; *) path="$path:$(dirname "$node")" ;; esac
 else
 	start="$bin/gjetr serve"
 fi
