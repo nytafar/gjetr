@@ -43,7 +43,7 @@ object HybridPages {
      * and the ink display drew its composer with a shadow).
      */
     fun themeQuery(t: ResolvedTheme): String =
-        "theme=${enc(t.theme)}&mode=${t.mode}&oled=${if (t.oled) 1 else 0}&dens=${t.density}&shape=${t.shape}&read=${t.reading}&display=${t.display}" +
+        "theme=${enc(t.theme)}&mode=${t.mode}&oled=${if (t.oled) 1 else 0}&dens=${t.density}&shape=${t.shape}&read=${t.reading}&display=${t.display}&zen=${t.zen}" +
             "&fontUi=${enc(t.fonts.ui)}&fontRead=${enc(t.fonts.read)}&fontMono=${enc(t.fonts.mono)}"
 
     private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")

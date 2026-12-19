@@ -459,3 +459,76 @@ html:root[data-display='ink'][data-mode] {
 :root[data-display='ink'] .herdr-native-view .herdr-native-session-header-mascot {
 	color: var(--gj-text);
 }
+
+
+/* Zen: the same pages with their secondary detail put away, so what is left is names, states and the text.
+   An axis of its own (<html data-zen="on">): it implies no theme and no display, though it is made for the ink
+   one. Like the ink display it lives only here: no component knows it. Nothing a row or a page can do goes away;
+   what is hidden is what a tap on the row shows anyway, and anything that needs the user keeps its detail. */
+
+/* A row is its state glyph and its name. The ring and the agent's mark repeat the glyph. */
+:root[data-zen='on'] .gj-panel-list .gj-row > .gj-avatar {
+	display: none;
+}
+
+/* The age and the machine stay on what waits for the user or has stopped, where they are the point; on the rest
+   they are noise that changes every minute. The second line stays where it says something that is happening: what
+   a waiting agent asks, and what a working one is doing, in words, which is how work shows without motion. */
+:root[data-zen='on'] .gj-panel-list .gj-row:not([data-state='blocked'], [data-state='error']) :is(.gj-row-time, .gj-machine, .gj-tag),
+:root[data-zen='on'] .gj-panel-list .gj-row:is([data-state='idle'], [data-state='done']) .gj-row-sub {
+	display: none;
+}
+
+:root[data-zen='on'] .gj-panel-list .gj-row {
+	min-height: var(--gj-touch);
+}
+
+/* With the age and the second line gone, what is left beside the name (a pin) sits on the name's line. */
+:root[data-zen='on'] .gj-panel-list .gj-row:is([data-state='idle'], [data-state='done']) .gj-row-main {
+	grid-template-areas: 'name meta';
+}
+
+/* Counts: the list under them says the same. A folded group keeps its count of what waits, which nothing else shows. */
+:root[data-zen='on'] :is(.gj-panel-sum, .gj-n-total, .gj-group-sub, .gj-chip > .gj-n, .gj-menu-face > .gj-n),
+:root[data-zen='on'] .gj-group-head[aria-expanded='true'] > .gj-n,
+:root[data-zen='on'] .gj-group-head > .gj-n:not([data-state='blocked']) {
+	display: none;
+}
+
+/* A panel's title is a label, not a headline. */
+:root[data-zen='on'] .gj-panel-title {
+	font-size: var(--gj-text-base);
+	font-weight: var(--gj-weight-medium);
+}
+
+/* "New agent" is one of four things at the foot, not the loudest thing on the page. */
+:root[data-zen='on'] .gj-panel-foot > .gj-cta {
+	background: transparent;
+	box-shadow: inset 0 0 0 1px var(--gj-border-strong);
+	color: var(--gj-text);
+}
+
+/* The usage line keeps its numbers and loses its clock. */
+:root[data-zen='on'] .gj-dock-line > small {
+	display: none;
+}
+
+/* The session: when a turn was said and how long it took is put away; what copies a turn stays, fainter; and the
+   text gets a book's measure and leading. */
+:root[data-zen='on'] .herdr-native-view .herdr-native-turn-meta {
+	display: none;
+}
+
+:root[data-zen='on'] .herdr-native-view :is(.herdr-native-copy, .herdr-native-tools-summary, .herdr-native-thinking-summary) {
+	color: var(--gj-text-faint);
+}
+
+:root[data-zen='on'] {
+	--gj-measure: 34rem;
+	--gj-prose-leading: 1.65;
+}
+
+:root[data-zen='on'] .herdr-native-view .herdr-native-turn {
+	margin-block: var(--gj-space-6);
+}
+

@@ -12,6 +12,9 @@ export type DeviceClass = 'phone' | 'tablet';
 /** What kind of screen the app is drawn for (ADR-0020): an axis beside the device class, not a third device class. */
 export const DISPLAYS = ['screen', 'ink'] as const;
 export type Display = (typeof DISPLAYS)[number];
+/** Zen: the same pages with their secondary detail put away (counts, ages, rings, second lines). An axis of its own: it implies no theme and no display. */
+export const ZENS = ['off', 'on'] as const;
+export type Zen = (typeof ZENS)[number];
 
 /** What "auto" means for each axis on each kind of device. One place, read by the pages and by Compose. */
 export const AXIS_DEFAULTS: Record<DeviceClass, { density: Density; shape: Shape }> = {

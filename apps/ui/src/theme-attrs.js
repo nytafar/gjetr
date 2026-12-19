@@ -7,6 +7,7 @@
 //   data-shape   `square` or `round`; absent is soft
 //   data-read    `s`, `m` or `l`: the native view's own type; absent follows the density
 //   data-display `ink` for an e-ink screen (ADR-0020); absent is a screen
+//   data-zen     `on` for zen: secondary detail is put away (axes.css); absent is off
 //   data-font-ui, data-font-read, data-font-mono
 //                the three font settings (packages/theme/src/fonts.ts), not part of a theme; absent is each
 //                one's default (Geist, the UI font, Adwaita Mono)
@@ -22,7 +23,7 @@ const LEGACY = { natt: ['default', 'dark'], dag: ['default', 'light'] };
  * Set the attributes from resolved choices. A missing choice leaves its attribute as it is, so a page can
  * be given only what changed.
  * @param {HTMLElement} root
- * @param {{ theme?: string, mode?: string, oled?: boolean | string, dens?: string, shape?: string, read?: string, display?: string, fontUi?: string, fontRead?: string, fontMono?: string }} c
+ * @param {{ theme?: string, mode?: string, oled?: boolean | string, dens?: string, shape?: string, read?: string, display?: string, zen?: string, fontUi?: string, fontRead?: string, fontMono?: string }} c
  */
 export function applyThemeAttrs(root, c) {
 	let { theme, mode } = c;
@@ -42,13 +43,14 @@ export function applyThemeAttrs(root, c) {
 	axis('shape', c.shape, 'soft', ['square', 'round']);
 	axis('read', c.read, 'follow', ['s', 'm', 'l']);
 	axis('display', c.display, 'screen', ['ink']);
+	axis('zen', c.zen, 'off', ['on']);
 	for (const [role, a] of Object.entries(FONT_ATTRS)) axis(a.attr, c[a.attr], FONT_DEFAULTS[role], FONT_CHOICES[role].map((x) => x.id));
 }
 
 /** The names the choices have in a page's address, as in the app's `prefs`. */
-export const THEME_QUERY = ['theme', 'mode', 'oled', 'dens', 'shape', 'read', 'display', ...Object.values(FONT_ATTRS).map((a) => a.attr)];
+export const THEME_QUERY = ['theme', 'mode', 'oled', 'dens', 'shape', 'read', 'display', 'zen', ...Object.values(FONT_ATTRS).map((a) => a.attr)];
 
-/** The same choices from a page's address (`?theme=&mode=&oled=&dens=&shape=&read=&display=&fontUi=&fontRead=&fontMono=`); absent ones are left out. */
+/** The same choices from a page's address (`?theme=&mode=&oled=&dens=&shape=&read=&display=&zen=&fontUi=&fontRead=&fontMono=`); absent ones are left out. */
 export function themeChoicesFromQuery(search) {
 	const q = new URLSearchParams(search);
 	const out = {};

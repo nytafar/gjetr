@@ -8,6 +8,7 @@
   "shape": "soft",
   "read": "follow",
   "display": "screen",
+  "zen": "off",
   "resolved": "dag",
   "appearance": "auto",
   "lightTheme": "default",

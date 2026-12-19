@@ -27,6 +27,11 @@ const PAGES = [
 	['notifications', ''],
 	['usage', ''],
 	['tablet', ''],
+	// Zen (axes.css `data-zen`) on the ink display: what it puts away must not uncover a colour, a shadow or a wash.
+	['agents', 'preset=needs&open=all&zen=on'],
+	['workspace', 'zen=on'],
+	['native', 'zen=on'],
+	['settings', 'appearance=light&tier=appearance&zen=on'],
 ];
 const WIDTHS = [412, 936];
 // What may keep its colour on ink: the terminal's own sixteen (ADR-0020 keeps dark hues there), pictures, the
@@ -112,6 +117,11 @@ for (const width of WIDTHS) {
 				const display = await evaluate('document.documentElement.dataset.display ?? ""');
 				const found = await evaluate(PROBE);
 				const label = `${theme} ${width}px ${file}${extra ? `?${extra}` : ''}`;
+				if (extra.includes('zen=on') && (await evaluate('document.documentElement.dataset.zen ?? ""')) !== 'on') {
+					console.log(`FAIL  ${label}: the page is not in zen`);
+					failed++;
+					continue;
+				}
 				if (display !== 'ink') {
 					console.log(`FAIL  ${label}: the page is not on the ink display`);
 					failed++;
