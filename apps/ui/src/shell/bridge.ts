@@ -242,11 +242,15 @@ export interface PrefsMessage {
 	error: boolean;
 	done: boolean;
 	machineDown: boolean;
-	workers: boolean;
+	/**
+	 * Left out by an app whose notification gate does not act on it (iPad, iPhone and Mac, until they have calls
+	 * and a notification service): the settings page then does not offer it. So with `inCall`, `quiet`, `quietNeeds`.
+	 */
+	workers?: boolean;
 	onScreen: boolean;
-	inCall: boolean;
-	quiet: boolean;
-	quietNeeds: boolean;
+	inCall?: boolean;
+	quiet?: boolean;
+	quietNeeds?: boolean;
 	actions: boolean;
 	lock: 'all' | 'hide';
 	/** Stay connected in the background. */

@@ -62,6 +62,8 @@ const seg = (name, options, value) =>
 	`<div class="gj-seg" data-inline role="group">${options.map(([v, text, ico]) => `<button data-set="${name}" data-value="${v}" aria-pressed="${String(String(value) === String(v))}">${ico ? icon(ico, 's') : ''}${text}</button>`).join('')}</div>`;
 const link = (title, sub, value, href = '') =>
 	`<a class="gj-set-row" ${href ? `href="${href}"` : 'role="button"'}><span class="gj-set-text"><span class="gj-set-name">${title}</span>${sub ? `<span class="gj-set-sub">${sub}</span>` : ''}</span><span class="gj-set-value">${value}</span>${icon('chevron-right', 's')}</a>`;
+/** Whether the app acts on this setting: one it leaves out of its settings is not offered (keepAwake, the gate's rules). */
+const offered = (name) => !isLive || app()[name] !== undefined;
 const sw = (name, label) => toggleSwitch(name === 'notify' ? pick('notify', 'on') !== 'off' : APP_SWITCH.has(name) ? app()[name] : get(name), label, name);
 const backLink = (href) => `<a class="gj-iconbtn" href="${href}" data-go="back" aria-label="Back">${icon('arrow-left')}</a>`;
 const LINK_WORD = { up: 'connected', connecting: 'connecting…', down: 'not connected' };
@@ -629,17 +631,22 @@ function notificationsPage() {
 		) +
 		section(
 			'About which agents',
-			item('Workers', 'Agents started by another agent. Off: their parent reports for them', sw('workers', 'Workers')) +
+			(offered('workers') ? item('Workers', 'Agents started by another agent. Off: their parent reports for them', sw('workers', 'Workers')) : '') +
 				item('The agent on screen', 'Off: nothing is sent for what you are looking at', sw('onScreen', 'The agent on screen')) +
 				// Muted spaces is drawn, not built: the app has no list of spaces to mute yet (F3b).
 				(isLive ? '' : link('Muted spaces', '', 'None')),
 		) +
-		section(
-			'Hold back',
-			item('During a call', 'CoS tells you instead of the phone buzzing', sw('inCall', 'During a call')) +
-				item('Quiet hours', get('quiet') ? '23:00 – 07:00' : 'Off', sw('quiet', 'Quiet hours')) +
-				item('Needs you gets through', 'Permissions and questions ignore quiet hours', sw('quietNeeds', 'Needs you gets through'), get('quiet') ? '' : ' data-off'),
-		) +
+		// An app whose gate holds nothing back (no calls, no quiet hours yet) leaves these out, and the section with them.
+		(offered('inCall') || offered('quiet')
+			? section(
+					'Hold back',
+					(offered('inCall') ? item('During a call', 'CoS tells you instead of the phone buzzing', sw('inCall', 'During a call')) : '') +
+						(offered('quiet')
+							? item('Quiet hours', get('quiet') ? '23:00 – 07:00' : 'Off', sw('quiet', 'Quiet hours')) +
+								item('Needs you gets through', 'Permissions and questions ignore quiet hours', sw('quietNeeds', 'Needs you gets through'), get('quiet') ? '' : ' data-off')
+							: ''),
+				)
+			: '') +
 		section(
 			'On the phone',
 			// In the app only Allow and Deny exist (a Codex command): the host cannot take a reply yet.
