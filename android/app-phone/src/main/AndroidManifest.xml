@@ -17,6 +17,13 @@
     <!-- LAN hosts on new Android versions; unknown (and ignored) on older ones. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
+    <!-- Bigme's firmware apps, so EinkDevice can see them on Android 11 and later (keep in step with BIGME_PACKAGES). -->
+    <queries>
+        <package android:name="com.xrz.ebook.launcher" />
+        <package android:name="com.xrz.res.service" />
+        <package android:name="com.xrz.ebook" />
+    </queries>
+
     <application
         android:name=".PhoneApp"
         android:allowBackup="false"

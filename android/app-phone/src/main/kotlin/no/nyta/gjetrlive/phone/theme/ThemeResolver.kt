@@ -80,16 +80,11 @@ object ThemeResolver {
         else -> pick.wire
     }
 
-    /** The display `auto` resolves to: ink on a known e-ink device, else screen (packages/theme resolveDisplay). */
+    /** The display `auto` resolves to: ink on a known e-ink device (EinkDevice), else screen (packages/theme resolveDisplay). */
     fun display(pick: DisplayPick, einkDevice: Boolean): String = when (pick) {
         DisplayPick.AUTO -> if (einkDevice) "ink" else "screen"
         else -> pick.wire
     }
-
-    /** Whether a device's maker is one whose screens are e-ink (Onyx Boox today). Pure, so it can be tested. */
-    fun einkMaker(manufacturer: String?): Boolean = manufacturer.equals("onyx", ignoreCase = true)
-
-    fun einkDevice(): Boolean = einkMaker(android.os.Build.MANUFACTURER)
 
     /**
      * The ink display's one-time defaults (ADR-0020): the first time the display resolves to ink, the app shows
@@ -164,7 +159,7 @@ object ThemeResolver {
     /** What applies now, outside Compose (a service, a notification): the app's settings and the device's state. */
     fun now(context: Context): ResolvedTheme {
         val settings = context.graph.settings
-        return resolve(settings.ui.value, systemDark(context), tablet(context), settings.hostTheme.value, einkDevice())
+        return resolve(settings.ui.value, systemDark(context), tablet(context), settings.hostTheme.value, EinkProbe.verdict(context).eink)
     }
 
     /**
@@ -175,6 +170,6 @@ object ThemeResolver {
         val settings = context.graph.settings
         val ui = settings.ui.value
         val dark = systemDark(context)
-        return resolve(ui.copy(appearance = if (dark) Appearance.DARK else Appearance.LIGHT), dark, tablet(context), settings.hostTheme.value, einkDevice()).palette
+        return resolve(ui.copy(appearance = if (dark) Appearance.DARK else Appearance.LIGHT), dark, tablet(context), settings.hostTheme.value, EinkProbe.verdict(context).eink).palette
     }
 }

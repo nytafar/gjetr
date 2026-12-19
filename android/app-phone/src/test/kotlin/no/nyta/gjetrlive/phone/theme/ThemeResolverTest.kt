@@ -193,10 +193,6 @@ class ThemeResolverTest {
 
     @Test
     fun `the display is the device's on auto, and an ink display lays its own auto and drops the washes`() {
-        assertTrue(ThemeResolver.einkMaker("ONYX"))
-        assertTrue(ThemeResolver.einkMaker("onyx"))
-        assertFalse(ThemeResolver.einkMaker("samsung"))
-        assertFalse(ThemeResolver.einkMaker(null))
         val ink = ThemeResolver.resolve(UiPrefs(appearance = Appearance.LIGHT), false, tablet = true, host = null, einkDevice = true)
         assertEquals("ink", ink.display)
         assertTrue(ink.still)
