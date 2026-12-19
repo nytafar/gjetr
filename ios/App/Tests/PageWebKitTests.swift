@@ -36,6 +36,19 @@ final class PageWebKitTests: XCTestCase {
         XCTFail("timed out: \(what)")
     }
 
+    /**
+     * The page up and ready. Two clocks: starting WebKit's content process is the machine's, and on a busy CI
+     * runner it has taken from 1 s to over a minute; the page's own 15 s start only once it has committed. So a
+     * slow machine fails as "WebKit did not start", never as a page that did not say ready.
+     */
+    private func waitForReady(_ host: PageHost, _ posted: () -> [String]) async {
+        let start = Date()
+        await waitFor("WebKit did not start the page (no commit in 120 s; the machine, not the page)", timeout: 120) { host.committedAt != nil }
+        guard let committed = host.committedAt else { return }
+        print("\(host.name): WebKit committed after \(String(format: "%.1f", committed.timeIntervalSince(start))) s")
+        await waitFor("ready (15 s after the page committed)") { posted().contains { $0.contains(#""t":"ready""#) } }
+    }
+
     private func text(_ host: PageHost) async -> String {
         (try? await host.eval("return document.body.innerText")) as? String ?? ""
     }
@@ -44,7 +57,7 @@ final class PageWebKitTests: XCTestCase {
         let host = PageHost(name: "test.session", url: Pages.session(addr: "t7", theme: ResolvedTheme.resolve(ShellPrefs(store: UserDefaults(suiteName: "t.\(UUID())")!), systemDark: true, tablet: false, tables: AppModel.tables), scale: 100), background: .black, pinsDocument: true)
         var posted: [String] = []
         load(host) { posted.append($0) }
-        await waitFor("ready") { posted.contains { $0.contains(#""t":"ready""#) } }
+        await waitForReady(host) { posted }
         let snap = try fixtures("protocol3/valid/host.sub.snap.session.json") as! [String: Any]
         let header = snap["header"] as! [String: Any]
         let m = Subs3.Message(t: "sub.snap", epoch: header["epoch"] as? String, rev: JSON.int64(header["rev"]), code: nil, body: JSON.text(snap["body"]))
@@ -64,7 +77,7 @@ final class PageWebKitTests: XCTestCase {
         let host = PageHost(name: "test.agents", url: Pages.shell("agents"), background: .black)
         var posted: [String] = []
         load(host) { posted.append($0) }
-        await waitFor("ready") { posted.contains { $0.contains(#""t":"ready""#) } }
+        await waitForReady(host) { posted }
         host.post(JSON.text(try fixtures("bridge/shell/app.prefs.json")))
         host.post(JSON.text(try fixtures("bridge/shell/app.world.base.json")))
         let ws = try fixtures("protocol3/valid/host.sub.snap.workspace.json") as! [String: Any]

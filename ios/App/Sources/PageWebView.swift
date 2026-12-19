@@ -110,6 +110,9 @@ class PageHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDele
     static var microphoneAllowed = true
     /** Errors the page logged (tests read them). */
     private(set) var consoleErrors: [String] = []
+    /** When the page first committed: WebKit's content process is up and the document is arriving (tests read it). */
+    private(set) var committedAt: Date?
+    private let createdAt = Date()
 
     /** What the page posts on the bridge. */
     var onMessage: ((String) -> Void)?
@@ -261,6 +264,12 @@ class PageHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDele
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         Self.log.error("\(self.name, privacy: .public): web content process gone, reloading")
         webView.load(URLRequest(url: url))
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        guard committedAt == nil else { return }
+        committedAt = Date()
+        Self.log.info("\(self.name, privacy: .public): committed after \(String(format: "%.1f", self.committedAt!.timeIntervalSince(self.createdAt)), privacy: .public) s")
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
