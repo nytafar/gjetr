@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ink mock: Bare and Line, monochrome</title>
+<!--
+  A standalone mock of the Ink theme for e-ink readers, outside the gallery. Two variants, both pure black on white
+  with no colour anywhere and no grey fills:
+    Bare  no lines at all; whitespace and type weight separate things.
+    Line  one black hairline where things would otherwise run together.
+  States are told apart by glyph and word, not by colour. Pressed and selected invert (white on black).
+  ?v=bare|line|both  ?w=702|412 (e-reader at density 2, or a phone)
+-->
+<style>
+	:root { --paper: #fff; --ink: #000; --muted: #333; --faint: #666; --gap: 24px; --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; --mono: ui-monospace, 'JetBrains Mono', Menlo, monospace; }
+	* { box-sizing: border-box; }
+	html, body { margin: 0; background: #d8d8d8; color: var(--ink); font-family: var(--font); }
+	.controls { position: sticky; top: 0; z-index: 9; display: flex; gap: 16px; flex-wrap: wrap; align-items: center; padding: 10px 16px; background: #d8d8d8; font-size: 14px; }
+	.controls a { color: #000; text-decoration: none; padding: 4px 10px; border: 1px solid #000; border-radius: 4px; }
+	.controls a.on { background: #000; color: #fff; }
+	.row { display: flex; gap: 32px; padding: 16px 16px 48px; overflow-x: auto; align-items: flex-start; }
+	.variant h2 { font: 600 15px var(--font); margin: 8px 0 12px; }
+	.screens { display: flex; gap: 24px; }
+	.frame { width: var(--w); height: calc(var(--w) * 1.333); background: var(--paper); overflow: hidden; display: flex; flex-direction: column; position: relative; flex: none; }
+	.cap { font: 13px var(--font); color: #222; margin: 0 0 6px; }
+
+	/* ---- inside the device ---- */
+	.dev { font-size: 17px; line-height: 1.55; }
+	.top { display: flex; align-items: center; gap: 16px; padding: 14px 20px; }
+	.top .title { font-weight: 700; font-size: 18px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.top .sub { font-weight: 400; color: var(--faint); font-size: 14px; margin-left: 6px; }
+	.ico { width: 26px; height: 26px; display: inline-grid; place-items: center; flex: none; }
+	.ico svg { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+	.body { flex: 1; overflow: hidden; padding: 4px 20px 0; }
+	.sect { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; font-weight: 700; color: var(--muted); margin: 18px 0 6px; }
+
+	/* status: glyph + word, never colour */
+	.st { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); white-space: nowrap; }
+	.st b { font-weight: 700; color: var(--ink); }
+	.g { width: 14px; height: 14px; display: inline-block; flex: none; position: relative; }
+	.g.blocked { background: var(--ink); border-radius: 50%; }                                   /* ● needs you */
+	.g.working { border: 2px solid var(--ink); border-radius: 50%; background: linear-gradient(90deg, var(--ink) 50%, transparent 50%); } /* ◐ */
+	.g.done::before { content: '✓'; position: absolute; inset: -4px 0 0 0; font: 700 15px/1 var(--font); }       /* ✓ */
+	.g.idle { border: 2px solid var(--ink); border-radius: 50%; }                                 /* ○ */
+	.g.error::before { content: '!'; position: absolute; inset: -3px 0 0 3px; font: 800 16px/1 var(--font); }      /* ! */
+
+	.agent { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 12px 0; }
+	.agent .name { font-weight: 600; }
+	.agent .name.needs { font-weight: 800; }
+	.agent .last { grid-column: 1 / -1; color: var(--muted); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.agent .age { font-size: 13px; color: var(--faint); }
+
+	.btn { display: inline-flex; align-items: center; gap: 8px; font: 600 15px var(--font); padding: 10px 16px; color: var(--ink); background: none; border: 0; }
+	.btn.primary { background: var(--ink); color: var(--paper); }
+	.btn .ico svg { width: 20px; height: 20px; }
+
+	/* the session (native view) */
+	.msg { margin: 0 0 18px; }
+	.who { font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+	.you { padding-left: 14px; }
+	.you p { font-weight: 500; }
+	.msg p { margin: 0 0 8px; }
+	.tool { font: 14px/1.5 var(--mono); color: var(--muted); margin: 6px 0; display: flex; gap: 8px; }
+	.tool b { color: var(--ink); font-weight: 700; }
+	pre { font: 14px/1.5 var(--mono); margin: 8px 0 10px; padding: 0 0 0 14px; white-space: pre-wrap; }
+	code { font: 0.9em var(--mono); }
+	.ask { margin: 10px 0 18px; }
+	.ask .q { font-weight: 700; margin-bottom: 8px; }
+	.ask .opts { display: flex; gap: 8px; flex-wrap: wrap; }
+	.ask .opts .btn { padding: 8px 14px; }
+
+	.compose { display: flex; align-items: flex-end; gap: 10px; padding: 12px 20px 18px; }
+	.compose .field { flex: 1; font-size: 17px; color: var(--faint); padding: 8px 0; }
+	.compose .field::before { content: '›  '; color: var(--ink); font-weight: 700; }
+
+	/* settings */
+	.set { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; padding: 12px 0; align-items: center; }
+	.set .hint { grid-column: 1; font-size: 14px; color: var(--faint); }
+	.set .val { font-weight: 700; font-size: 15px; grid-row: 1 / span 2; grid-column: 2; }
+	.seg { display: inline-flex; gap: 2px; }
+	.seg span { padding: 4px 10px; font-weight: 600; font-size: 14px; }
+	.seg span.on { background: var(--ink); color: var(--paper); }
+
+	/* the call */
+	.call { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 20px; }
+	.call .who2 { font-size: 26px; font-weight: 700; }
+	.call .state { color: var(--muted); }
+	.call .said { max-width: 32ch; font-size: 19px; line-height: 1.5; margin: 24px 0; }
+	.call .keys { display: flex; gap: 28px; margin-top: 16px; }
+	.round { width: 68px; height: 68px; border-radius: 50%; display: grid; place-items: center; }
+	.round.solid { background: var(--ink); color: var(--paper); }
+	.round.open { border: 2px solid var(--ink); }
+	.round svg { width: 28px; height: 28px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+	.keys .lbl { font-size: 13px; margin-top: 6px; }
+
+	/* ---- the two variants ---- */
+	.line .top { border-bottom: 1px solid var(--ink); }
+	.line .agent + .agent, .line .set + .set { border-top: 1px solid var(--ink); }
+	.line .compose { border-top: 1px solid var(--ink); }
+	.line .compose .field { padding: 8px 0; }
+	.line pre { padding: 0 0 0 12px; border-left: 1px solid var(--ink); }
+	.line .you { border-left: 1px solid var(--ink); }
+	.line .btn:not(.primary) { box-shadow: inset 0 0 0 1px var(--ink); }
+	.line .seg { box-shadow: inset 0 0 0 1px var(--ink); }
+
+	.bare .you { padding-left: 0; }
+	.bare .agent { padding: 14px 0; }
+	.bare .btn:not(.primary) { text-decoration: underline; text-underline-offset: 4px; padding-left: 0; padding-right: 0; }
+	.bare .ask .opts { gap: 22px; }
+	.bare .tool { padding-left: 0; }
+	.bare .sect { margin-top: 26px; }
+
+	/* pressed / selected: invert */
+	.pressed { background: var(--ink) !important; color: var(--paper) !important; }
+	.pressed * { color: var(--paper) !important; }
+	.pressed .g.blocked { background: var(--paper); }
+	.pressed .g.working, .pressed .g.idle { border-color: var(--paper); background: linear-gradient(90deg, var(--paper) 50%, transparent 50%); }
+</style>
+</head>
+<body>
+<div class="controls" id="controls"></div>
+<div class="row" id="row"></div>
+
+<template id="screens">
+	<div class="screens">
+		<div>
+			<p class="cap">Agents</p>
+			<div class="frame dev">
+				<div class="top">
+					<span class="ico"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></span>
+					<span class="title">oma <span class="sub">4 agents</span></span>
+					<span class="ico"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0a4 4 0 0 0 4-4V7a4 4 0 0 0-8 0v4a4 4 0 0 0 4 4zm-7-3a7 7 0 0 0 14 0M12 19v2"/></svg></span>
+					<span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7 7 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/></svg></span>
+				</div>
+				<div class="body">
+					<div class="sect">Needs you</div>
+					<div class="agent">
+						<span class="name needs">gjetr · android9</span><span class="st"><i class="g blocked"></i><b>Needs you</b></span>
+						<span class="last">Run gradle assembleRelease with minSdk 28? Allow once · Always · Deny</span>
+					</div>
+					<div class="sect">Running</div>
+					<div class="agent">
+						<span class="name">gjetr · ink theme</span><span class="st"><i class="g working"></i>Working</span>
+						<span class="last">Writing themes.ts: one theme, Ink, black on white</span>
+					</div>
+					<div class="agent pressed">
+						<span class="name">services · forgejo</span><span class="st"><i class="g working"></i>Working</span>
+						<span class="last">Mirroring 14 repositories to GitHub</span>
+					</div>
+					<div class="sect">Quiet</div>
+					<div class="agent">
+						<span class="name">hvelv · notes</span><span class="st"><i class="g done"></i>Done <span class="age">· 12 min</span></span>
+						<span class="last">The daily note has the three loose ends from this morning.</span>
+					</div>
+					<div class="agent">
+						<span class="name">kaupang · fiken</span><span class="st"><i class="g error"></i><b>Stopped</b> <span class="age">· 1 h</span></span>
+						<span class="last">The API answered 429 three times; stopped.</span>
+					</div>
+					<div class="agent">
+						<span class="name">scratch</span><span class="st"><i class="g idle"></i>Idle <span class="age">· 3 h</span></span>
+						<span class="last">Ready.</span>
+					</div>
+				</div>
+				<div class="compose">
+					<span class="btn primary"><span class="ico"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>New agent</span>
+					<span style="flex:1"></span>
+					<span class="btn"><span class="ico"><svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg></span>Call</span>
+				</div>
+			</div>
+		</div>
+
+		<div>
+			<p class="cap">A session (native view)</p>
+			<div class="frame dev">
+				<div class="top">
+					<span class="ico"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span>
+					<span class="title">gjetr · android9 <span class="sub">Claude</span></span>
+					<span class="st"><i class="g blocked"></i><b>Needs you</b></span>
+				</div>
+				<div class="body">
+					<div class="msg you">
+						<div class="who">You</div>
+						<p>Build the phone app for Android 9 and tell me what had to change.</p>
+					</div>
+					<div class="msg">
+						<div class="who">Claude</div>
+						<p>Only two places need Android 10. The terminal's font builds a font family, which Android 9 does not have, and the assistant check asks for a role that came in Android 10.</p>
+						<div class="tool"><b>Read</b> GjTypefaces.kt</div>
+						<div class="tool"><b>Edit</b> ShellFeed.kt <span>+9 −1</span></div>
+						<p>Before Android 10 the assistant is read from the secure settings:</p>
+<pre>if (SDK_INT &gt;= Q) roleHeld(ASSISTANT)
+else Secure.getString(cr, "assistant")
+    ?.startsWith(packageName) == true</pre>
+						<p>The native libraries are built for API 24 or lower, so they load on Android 9.</p>
+					</div>
+					<div class="ask">
+						<div class="q">Run <code>gradlew assembleRelease</code>?</div>
+						<div class="opts">
+							<span class="btn primary">Allow once</span>
+							<span class="btn">Always</span>
+							<span class="btn">Deny</span>
+						</div>
+					</div>
+				</div>
+				<div class="compose">
+					<span class="field">Reply to Claude</span>
+					<span class="ico"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0a4 4 0 0 0 4-4V7a4 4 0 0 0-8 0v4a4 4 0 0 0 4 4zm-7-3a7 7 0 0 0 14 0M12 19v2"/></svg></span>
+					<span class="ico"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+				</div>
+			</div>
+		</div>
+
+		<div>
+			<p class="cap">Settings · Appearance</p>
+			<div class="frame dev">
+				<div class="top">
+					<span class="ico"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span>
+					<span class="title">Appearance</span>
+				</div>
+				<div class="body">
+					<div class="sect">Theme</div>
+					<div class="set"><span>Ink</span><span class="val">✓</span><span class="hint">Black on white, for e-ink</span></div>
+					<div class="set"><span>Gjetr</span><span class="val"></span><span class="hint">Light and dark</span></div>
+					<div class="sect">Reading</div>
+					<div class="set"><span>Text size</span><span class="seg"><span>S</span><span>M</span><span class="on">L</span></span></div>
+					<div class="set"><span>Shape</span><span class="seg"><span class="on">Square</span><span>Soft</span><span>Round</span></span></div>
+					<div class="set"><span>Motion</span><span class="val">Off</span><span class="hint">Nothing slides or springs</span></div>
+					<div class="set"><span>Density</span><span class="seg"><span class="on">Standard</span><span>Compact</span></span></div>
+					<div class="sect">Notifications</div>
+					<div class="set"><span>When an agent needs you</span><span class="val">On</span><span class="hint">Sound and vibration</span></div>
+				</div>
+			</div>
+		</div>
+
+		<div>
+			<p class="cap">A call</p>
+			<div class="frame dev">
+				<div class="top">
+					<span class="ico"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span>
+					<span class="title">Call</span>
+					<span class="st">04:12</span>
+				</div>
+				<div class="call">
+					<div class="who2">Chief of Staff</div>
+					<div class="state">Listening</div>
+					<div class="said">“The Android 9 build is out as a pre-release. Two things are left to check on the device.”</div>
+					<div class="keys">
+						<div><div class="round open"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0a4 4 0 0 0 4-4V7a4 4 0 0 0-8 0v4a4 4 0 0 0 4 4zm-7-3a7 7 0 0 0 14 0M12 19v2"/><path d="M3 3l18 18"/></svg></div><div class="lbl">Mute</div></div>
+						<div><div class="round solid"><svg viewBox="0 0 24 24"><path d="M3 14c5-5 13-5 18 0l-2.5 3-3.5-2v-3a10 10 0 0 0-6 0v3l-3.5 2z"/></svg></div><div class="lbl"><b>Hang up</b></div></div>
+						<div><div class="round open"><svg viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg></div><div class="lbl">Speaker</div></div>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+</template>
+
+<script>
+	const q = new URLSearchParams(location.search);
+	const v = q.get('v') || 'both', w = q.get('w') || '702';
+	document.documentElement.style.setProperty('--w', w + 'px');
+	const link = (k, val, label) => {
+		const p = new URLSearchParams(location.search); p.set(k, val);
+		const on = (k === 'v' ? v : w) === val ? ' class="on"' : '';
+		return `<a${on} href="?${p}">${label}</a>`;
+	};
+	document.getElementById('controls').innerHTML =
+		`<b>Ink mock</b>` + link('v', 'both', 'Both') + link('v', 'bare', 'Bare') + link('v', 'line', 'Line') +
+		`<span style="width:12px"></span>` + link('w', '702', 'E-reader') + link('w', '412', 'Phone');
+	const row = document.getElementById('row');
+	for (const name of v === 'both' ? ['bare', 'line'] : [v]) {
+		const col = document.createElement('div');
+		col.className = 'variant ' + name;
+		col.innerHTML = `<h2>Ink · ${name === 'bare' ? 'Bare: no lines, no fills' : 'Line: black hairlines, no fills'}</h2>`;
+		col.appendChild(document.getElementById('screens').content.cloneNode(true));
+		row.appendChild(col);
+	}
+	if (v === 'both') row.style.flexDirection = 'column';
+</script>
+</body>
+</html>
