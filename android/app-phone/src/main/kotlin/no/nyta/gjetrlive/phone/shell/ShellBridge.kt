@@ -267,6 +267,7 @@ object ShellCodec {
         now: Long = 0,
         app: AppPrefs = AppPrefs(),
         host: HostPalettes? = null,
+        einkDetected: String? = null,
     ): String = message("prefs") {
         // What applies (ADR-0016), resolved: the pages set these on <html> (theme-attrs.js); `resolved` is the
         // older natt/dag for a page that reads only that.
@@ -286,6 +287,8 @@ object ShellCodec {
         put("densityAxis", ui.densityAxis.wire)
         put("shapeAxis", ui.shapeAxis.wire)
         put("displayAxis", ui.displayAxis.wire)
+        // Why `auto` means ink here (EinkDevice's reason), for the line under Display; absent on other devices.
+        einkDetected?.let { put("einkDetected", it) }
         put("readingSize", ui.readingSize.wire)
         put("termColors", ui.termColors.wire)
         // The fonts: settings apart from the theme, with nothing to resolve; each is what applies (data-font-ui …).

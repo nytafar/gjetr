@@ -156,6 +156,13 @@ class ShellBridgeTest {
     }
 
     @Test
+    fun `the e-ink reason is sent only when the device is e-ink`() {
+        val p = { reason: String? -> json(ShellCodec.prefs(UiPrefs(), null, ThemeResolver.resolve(UiPrefs(), true, false, null), "v", einkDetected = reason)) as kotlinx.serialization.json.JsonObject }
+        assertEquals("\"brand=onyx\"", p("brand=onyx")["einkDetected"].toString())
+        assertEquals(null, p(null)["einkDetected"])
+    }
+
+    @Test
     fun `notify is off while a mute runs, and the mute is sent until it is over`() {
         val p = { muteUntil: Long? -> json(ShellCodec.prefs(UiPrefs(), null, ThemeResolver.resolve(UiPrefs(), true, false, null), "v", muteUntil = muteUntil, now = 1_000)) as kotlinx.serialization.json.JsonObject }
         assertEquals("false", p(2_000)["notify"].toString())

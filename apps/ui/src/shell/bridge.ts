@@ -200,6 +200,8 @@ export interface PrefsMessage {
 	readingSize: 'follow' | 's' | 'm' | 'l';
 	/** The display; auto is the device's (ink on a known e-ink device). Optional for an older app. */
 	displayAxis?: 'auto' | 'screen' | 'ink';
+	/** Why `auto` means ink on this device (the app's e-ink detection, e.g. `brand=onyx`); absent when it is not e-ink. */
+	einkDetected?: string;
 	/** The terminal's colours: the theme's, or always the default theme's dark or light ones. */
 	termColors: 'theme' | 'dark' | 'light';
 	/**

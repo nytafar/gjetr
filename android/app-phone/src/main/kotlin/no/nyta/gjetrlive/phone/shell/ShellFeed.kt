@@ -23,6 +23,7 @@ import no.nyta.gjetrlive.core.ClientState
 import no.nyta.gjetrlive.phone.AgentNotifications
 import no.nyta.gjetrlive.phone.BuildConfig
 import no.nyta.gjetrlive.phone.graph
+import no.nyta.gjetrlive.phone.theme.EinkProbe
 import no.nyta.gjetrlive.phone.theme.rememberResolvedTheme
 import no.nyta.gjetrlive.phone.usageShelf
 
@@ -84,7 +85,7 @@ fun rememberShellFeed(state: ClientState, current: String?): ShellFeed {
         ShellCodec.world(state, System.currentTimeMillis(), current, usage)
     }
     val prefs = remember(ui, machine, theme, host, notify, muteUntil, tick, resumed, app) {
-        ShellCodec.prefs(ui, machine, theme, BuildConfig.VERSION_NAME, notify, muteUntil, deviceNotify(context), System.currentTimeMillis(), app, host)
+        ShellCodec.prefs(ui, machine, theme, BuildConfig.VERSION_NAME, notify, muteUntil, deviceNotify(context), System.currentTimeMillis(), app, host, EinkProbe.verdict(context).takeIf { it.eink }?.reason)
     }
     return ShellFeed(world, prefs)
 }
