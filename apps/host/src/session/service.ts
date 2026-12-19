@@ -270,9 +270,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	const holdForQueue = (agent: string): void => {
 		const tg = targetOfAgent(agent);
 		if (!tg) return;
-		const s = ensure(tg.key, tg);
-		s.linger?.();
-		s.linger = null;
+		keep(ensure(tg.key, tg));
 	};
 	const queueStatus = (agent: string): AgentStatus => {
 		const tg = targetOfAgent(agent);
@@ -306,9 +304,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		async send(agent, row, options) {
 			const tg = targetOfAgent(agent);
 			if (!tg) throw new Error('The agent is not running.');
-			const s = ensure(tg.key, tg);
-			s.linger?.();
-			s.linger = null;
+			const s = keep(ensure(tg.key, tg));
 			try {
 				await ready(s);
 				// A held row starts a turn of its own; Send now joins the running one, or starts one at rest.
@@ -443,6 +439,30 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		let c = s;
 		while (sessions.get(c.key) !== c && c.movedTo) c = c.movedTo;
 		return c;
+	}
+
+	/** Held: a linger that would let it go is called off. */
+	function keep(s: Sess): Sess {
+		s.linger?.();
+		s.linger = null;
+		return s;
+	}
+
+	/** A rotation: the link follows the agent from `from` to its next session, which it gets whole (`replaces` names the old). */
+	function follow(ls: LinkState, from: Sess, to: Sess): void {
+		ls.open.delete(from.key);
+		from.links.delete(ls);
+		to.links.add(ls);
+		ls.open.add(to.key);
+		moveSub(ls, from.key, to.key);
+		whole(ls, to, from.key);
+	}
+
+	/** The session is gone for this link: it leaves, and its subscription ends with why. */
+	function leave(ls: LinkState, s: Sess, reason: 'no-session' | 'exited' | 'switched'): void {
+		ls.open.delete(s.key);
+		s.links.delete(ls);
+		closed(ls, s.key, reason);
 	}
 
 	function drop(s: Sess): void {
@@ -620,20 +640,10 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		const now = cosTarget();
 		for (const s of [...sessions.values()]) {
 			if (s.target.via !== 'cos' || (now.via === 'cos' && now.key === s.key)) continue;
+			const next = now.via === 'cos' && s.links.size ? keep(ensure(now.key, now)) : null;
 			for (const ls of [...s.links]) {
-				ls.open.delete(s.key);
-				s.links.delete(ls);
-				if (now.via !== 'cos') {
-					closed(ls, s.key, 'switched');
-					continue;
-				}
-				const next = ensure(now.key, now);
-				next.links.add(ls);
-				ls.open.add(next.key);
-				next.linger?.();
-				next.linger = null;
-				moveSub(ls, s.key, next.key);
-				whole(ls, next, s.key);
+				if (next) follow(ls, s, next);
+				else leave(ls, s, 'switched');
 			}
 			drop(s);
 		}
@@ -661,26 +671,17 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			// first prompt, whose send starts the thread) is finished there by the call that sent it.
 			const next = follows && (s.links.size || s.rows.length) ? ensure(now.key, now) : null;
 			if (next) {
-				next.linger?.();
-				next.linger = null;
+				keep(next);
 				const moved = s.rows.filter((r) => !next.rows.some((x) => x.promptId === r.promptId));
 				next.rows = [...next.rows, ...moved];
 				// A row already sent keeps its time to land.
 				for (const r of moved) if (r.state === 'sent' || r.state === 'unconfirmed') setRow(next, r.promptId, { state: r.state });
 				s.movedTo = next;
 			}
+			const reason = now.via === 'none' ? (d.herdr.terminal(s.target.addr)?.state === 'live' ? 'no-session' : 'exited') : 'switched';
 			for (const ls of [...s.links]) {
-				ls.open.delete(s.key);
-				s.links.delete(ls);
-				if (next) {
-					next.links.add(ls);
-					ls.open.add(next.key);
-					moveSub(ls, s.key, next.key);
-					whole(ls, next, s.key);
-				} else {
-					const reason = now.via === 'none' ? (d.herdr.terminal(s.target.addr)?.state === 'live' ? 'no-session' : 'exited') : 'switched';
-					closed(ls, s.key, reason);
-				}
+				if (next) follow(ls, s, next);
+				else leave(ls, s, reason);
 			}
 			drop(s);
 			if (next && !next.links.size) release(next);
@@ -790,9 +791,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		const had = ls.subs.get(tg.key);
 		if (had !== undefined && had !== reqId.sub) ls.link.v3!.end(had, 'switched');
 		ls.subs.set(tg.key, reqId.sub);
-		const s = ensure(tg.key, tg);
-		s.linger?.();
-		s.linger = null;
+		const s = keep(ensure(tg.key, tg));
 		if (s.conv && !s.conv.loaded && !s.links.has(ls)) {
 			// A cold session still reading its source (a long transcript takes seconds): the snapshot waits for
 			// it, up to READY_MS, so the view opens on its turns rather than on "no turns yet" until a patch
@@ -1053,10 +1052,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		if (!t) return null;
 		const tg = targetOf(t, bindings);
 		if (tg.via === 'none') return null;
-		const s = ensure(tg.key, tg);
-		s.linger?.();
-		s.linger = null;
-		return s;
+		return keep(ensure(tg.key, tg));
 	}
 
 	function giveBack(s: Sess | null): void {

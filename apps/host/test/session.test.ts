@@ -779,6 +779,33 @@ describe('SessionService: Claude transcript', () => {
 		expect(h.rows).toEqual([]);
 	});
 
+	// /clear (or a resume) starts a new Claude session in the same terminal: the hook writes the label again
+	// with the new session id, and the link and the rows not yet landed follow the agent there.
+	it('follows the agent to its next session when the label names a new one, with its rows; ends when the terminal exits', async () => {
+		const file = [userLine('u1', null, 'first question'), replyLine('a1', 'u1', 'm1', 'first answer')];
+		const t = await setup([claudeTerm(42, 42)], { file });
+		const phone = t.link('phone');
+		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
+		await t.step();
+		await phone.send({ t: 'session.prompt', reqId: 'p1', sessionKey: 'claude:cs1', promptId: 'pr1', text: 'not yet there', when: 'now' });
+		await t.step();
+		expect(phone.held().rows).toMatchObject([{ promptId: 'pr1', state: 'sent' }]);
+		const next = JSON.stringify({ v: 1, session: 'cs2', pid: 42, transcript: '/w/.claude/cs2.jsonl' });
+		t.herdr.apply({ kind: 'event', event: { type: 'labels', terminal: 't3', data: { labels: { 'obsidian-herdr.session': next } } } as never });
+		await t.step();
+		await t.step();
+		expect(phone.snaps().find((x) => x.replaces === 'claude:cs1')).toMatchObject({ sessionKey: 'claude:cs2', addr: 't3' });
+		expect(phone.held().rows).toMatchObject([{ promptId: 'pr1', state: 'sent' }]);
+		// The prompt asked on in the new session goes there.
+		await phone.send({ t: 'session.prompt', reqId: 'p2', sessionKey: 'claude:cs2', promptId: 'pr2', text: 'and this', when: 'now' });
+		expect(phone.of('ack').map((a) => a.reqId)).toContain('p2');
+		await phone.send({ t: 'session.prompt', reqId: 'p3', sessionKey: 'claude:cs1', promptId: 'pr3', text: 'old key', when: 'now' });
+		expect(phone.of('error').at(-1)).toMatchObject({ reqId: 'p3', code: 'stale' });
+		t.herdr.apply({ kind: 'event', event: { type: 'removed', terminal: 't3', data: {} } } as never);
+		await t.step();
+		expect(phone.out.filter((o) => o.t === 'sub.end').map((o) => o.code)).toEqual(['exited']);
+	});
+
 	// A long transcript takes seconds to read: the snapshot waits for it (up to READY_MS), so a view opened
 	// cold shows its turns at once instead of "No turns yet" until a patch brings them.
 	it('sends the first snapshot once a slow transcript is read, not empty before it', async () => {
