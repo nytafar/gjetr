@@ -42,7 +42,7 @@ fun rememberResolvedTheme(): ResolvedTheme {
     val host by settings.hostTheme.collectAsState()
     val systemDark = isSystemInDarkTheme()
     val tablet = LocalConfiguration.current.smallestScreenWidthDp >= ThemeResolver.TABLET_DP
-    return remember(ui, host, systemDark, tablet) { ThemeResolver.resolve(ui, systemDark, tablet, host) }
+    return remember(ui, host, systemDark, tablet) { ThemeResolver.resolve(ui, systemDark, tablet, host, ThemeResolver.einkDevice()) }
 }
 
 @Composable

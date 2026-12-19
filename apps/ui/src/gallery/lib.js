@@ -10,7 +10,7 @@ import { USAGE_PREFS } from './usagePrefs.js';
 
 const query = new URLSearchParams(location.search);
 // What the app keeps as settings; the gallery remembers them so every page follows the settings page.
-const KEEP = ['theme', 'skin', 'prose', 'bar', 'appearance', 'lightTheme', 'darkTheme', 'oledBlack', 'densityAxis', 'shapeAxis', 'readingSize', 'termColors', 'fontUi', 'fontRead', 'fontMono', 'alt', 'oled', 'dial', 'dens', 'shape', 'read', 'fx', 'ui', 'mono', 'ind', 'density', 'lines', 'notify', 'scale', 'preset', 'machine', ...USAGE_PREFS.map((p) => p.id)];
+const KEEP = ['theme', 'skin', 'prose', 'bar', 'appearance', 'lightTheme', 'darkTheme', 'oledBlack', 'densityAxis', 'shapeAxis', 'displayAxis', 'readingSize', 'termColors', 'fontUi', 'fontRead', 'fontMono', 'alt', 'oled', 'dial', 'dens', 'shape', 'read', 'display', 'fx', 'ui', 'mono', 'ind', 'density', 'lines', 'notify', 'scale', 'preset', 'machine', ...USAGE_PREFS.map((p) => p.id)];
 
 /**
  * Inside the phone app (`?live=1`) the choices are the app's: `pick` reads its prefs and `setPick` posts a
@@ -89,8 +89,8 @@ export function applyTheme() {
 	// The fonts are settings apart from the theme, with nothing to resolve: the app's prefs, else the address
 	// (the session view's) or the gallery's last pick.
 	const fonts = Object.fromEntries(Object.entries(FONT_ATTRS).map(([role, a]) => [a.attr, (p ? p[a.pref] : pick(a.pref, undefined)) ?? FONT_DEFAULTS[role]]));
-	if (p) applyThemeAttrs(root, { theme: p.theme ?? 'default', mode, oled: !!p.oled, dens: p.dens ?? 'standard', shape: p.shape ?? 'soft', read: p.read ?? 'follow', ...fonts });
-	else applyThemeAttrs(root, { theme: named ? chosen : pick('skin', 'default'), mode, oled: pick('oled', '0'), dens: pick('dens', 'standard'), shape: pick('shape', 'soft'), read: pick('read', 'follow'), ...fonts });
+	if (p) applyThemeAttrs(root, { theme: p.theme ?? 'default', mode, oled: !!p.oled, dens: p.dens ?? 'standard', shape: p.shape ?? 'soft', read: p.read ?? 'follow', display: p.display ?? 'screen', ...fonts });
+	else applyThemeAttrs(root, { theme: named ? chosen : pick('skin', 'default'), mode, oled: pick('oled', '0'), dens: pick('dens', 'standard'), shape: pick('shape', 'soft'), read: pick('read', 'follow'), display: pick('display', 'screen'), ...fonts });
 	if (pick('fx', '1') === '0') root.dataset.fx = '0';
 	else delete root.dataset.fx;
 	const theme = mode === 'light' ? 'dag' : 'natt';

@@ -213,6 +213,16 @@ class PhoneSettings(context: Context) {
         mutableUi.value = mutableUi.value.copy(frame = frame)
     }
 
+    /**
+     * The ink display's one-time defaults (ADR-0020, ThemeResolver.inkPreset): written the first time the display
+     * resolves to ink, then never again, so what the user changes after stays.
+     */
+    fun applyInkPreset(einkDevice: Boolean) {
+        val preset = no.nyta.gjetrlive.phone.theme.ThemeResolver.inkPreset(mutableUi.value, einkDevice, prefs.getBoolean(INK_PRESET_DONE, false)) ?: return
+        preset.forEach { (name, value) -> setUi(name, value) }
+        prefs.edit { putBoolean(INK_PRESET_DONE, true) }
+    }
+
     /** Sets one of [ui] by its page name; false (nothing changes) for a name or value it does not know. */
     fun setUi(name: String, value: String): Boolean {
         val next = mutableUi.value.with(name, value) ?: return false
@@ -223,6 +233,7 @@ class PhoneSettings(context: Context) {
 }
 
 private const val UI_PREFIX = "ui."
+private const val INK_PRESET_DONE = "inkPresetDone"
 private const val FRAME_PREFIX = "frame."
 private const val NOTIFY_PREFIX = "notify."
 

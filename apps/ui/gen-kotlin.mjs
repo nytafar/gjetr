@@ -177,7 +177,7 @@ const kstr = (s) => JSON.stringify(s).replace(/\$/g, '\\$');
  */
 export function tokensKotlin(css, theme) {
 	const { values, softs, skipped } = parseTokens(css);
-	const { THEMES, deriveAll, COLOR_ROLES, DENSITY, RADIUS, RADIUS_STEPS, READING, AXIS_DEFAULTS, DEFAULT_THEME, HOST_THEME } = theme;
+	const { THEMES, deriveAll, COLOR_ROLES, DENSITY, RADIUS, RADIUS_STEPS, READING, AXIS_DEFAULTS, INK_AXIS_DEFAULTS, AGENT_STATES, STATE_GLYPHS, DEFAULT_THEME, HOST_THEME } = theme;
 	const fonts = fontsKotlin(theme);
 	const roles = [...COLOR_ROLES];
 	for (const s of softs) if (!roles.includes(s.of)) throw new Error(`tokens.css: ${s.name} mixes --gj-${s.of}, which is not a colour role`);
@@ -248,6 +248,8 @@ export function tokensKotlin(css, theme) {
 		'\n' +
 		softs.map((s) => `    /** --gj-${s.name}: ${s.of} at ${Math.round(s.share * 100)} % */\n    val ${camel(s.name)}: Color,`).join('\n') +
 		'\n    /** The terminal\'s sixteen: black … white, bright black … bright white. */\n    val ansi: List<Color>,\n) {\n' +
+		'    /** This palette on an ink display (ADR-0020): no washes, as the sheet makes them transparent there. */\n' +
+		`    fun forInk(): GjPalette = copy(${softs.map((x) => `${camel(x.name)} = Color.Transparent`).join(', ')})\n\n` +
 		'    companion object {\n' +
 		`        /** The roles a palette is made of, by their CSS names (--gj-<name>). */\n        val ROLES: List<String> = listOf(${roles.map(kstr).join(', ')})\n\n` +
 		'        /**\n         * A palette from finished tables that arrive at runtime (the host\'s theme): [color] gives each of [ROLES].\n' +
@@ -261,6 +263,8 @@ export function tokensKotlin(css, theme) {
 		'\n' +
 		softs.map((s) => `                ${camel(s.name)} = soft(${kstr(s.of)}, ${fmt(s.share)}f),`).join('\n') +
 		'\n                ansi = ansi,\n            )\n        }\n    }\n}\n\n' +
+		'/** The agent states\' glyphs (packages/theme states.ts, ADR-0020): a state reads without colour. */\n' +
+		`object GjGlyphs {\n${AGENT_STATES.map((st) => `    const val ${st.toUpperCase()}: String = ${kstr(STATE_GLYPHS[st])}`).join('\n')}\n}\n\n` +
 		'/** A theme in the repo: its id, its name, and the modes it has (a theme has one or two, ADR-0016). */\n' +
 		'data class GjThemeInfo(val id: String, val name: String, val light: Boolean, val dark: Boolean, val credit: String? = null)\n\n' +
 		'object GjThemes {\n' +
@@ -289,7 +293,10 @@ export function tokensKotlin(css, theme) {
 		`    const val PHONE_DENSITY: String = ${kstr(AXIS_DEFAULTS.phone.density)}\n` +
 		`    const val PHONE_SHAPE: String = ${kstr(AXIS_DEFAULTS.phone.shape)}\n` +
 		`    const val TABLET_DENSITY: String = ${kstr(AXIS_DEFAULTS.tablet.density)}\n` +
-		`    const val TABLET_SHAPE: String = ${kstr(AXIS_DEFAULTS.tablet.shape)}\n\n` +
+		`    const val TABLET_SHAPE: String = ${kstr(AXIS_DEFAULTS.tablet.shape)}\n` +
+		'    /** What `auto` means on an ink display, whatever the device (packages/theme INK_AXIS_DEFAULTS, ADR-0020). */\n' +
+		`    const val INK_DENSITY: String = ${kstr(INK_AXIS_DEFAULTS.density)}\n` +
+		`    const val INK_SHAPE: String = ${kstr(INK_AXIS_DEFAULTS.shape)}\n\n` +
 		'    fun density(id: String): GjDensity? = densities.firstOrNull { it.id == id }\n' +
 		'    fun shape(id: String): GjShape? = shapes.firstOrNull { it.id == id }\n' +
 		'    fun reading(id: String): GjReading? = readings.firstOrNull { it.id == id }\n' +

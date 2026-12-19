@@ -6,6 +6,9 @@
 // No buttons for the panels: they come in from the edges.
 package no.nyta.gjetrlive.phone.frame
 
+import androidx.compose.ui.unit.sp
+import no.nyta.gjetrlive.phone.theme.GjGlyphs
+import no.nyta.gjetrlive.phone.theme.LocalGjTheme
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -187,7 +190,7 @@ private fun VoiceLead(state: VoiceState, color: Color) {
 /** Five bars that move while someone is heard, lie low while the line listens, and lie flat when muted. */
 @Composable
 private fun Levels(state: VoiceState, color: Color) {
-    val moving = state == VoiceState.SPEAKING || state == VoiceState.LISTENING
+    val moving = (state == VoiceState.SPEAKING || state == VoiceState.LISTENING) && !LocalGjTheme.current.still
     val transition = rememberInfiniteTransition(label = "levels")
     val phases = listOf(0.7f, 0.2f, 0.5f, 0.05f, 0.35f)
     val period = if (state == VoiceState.SPEAKING) 900 else 1600
@@ -375,7 +378,7 @@ private fun RowScope.CallPill(voice: VoiceUi, onMute: () -> Unit, onOpenCall: ()
 fun AgentRing(agent: String?, look: RowLook, size: Dp = GjScaled.avatar) {
     val gj = LocalGj.current
     val color = look.color(gj)
-    val working = look == RowLook.WORKING
+    val working = look == RowLook.WORKING && !LocalGjTheme.current.still
     val turn = rememberInfiniteTransition(label = "ring")
     val angle by turn.animateFloat(0f, 360f, infiniteRepeatable(tween(GjTokens.spinMs, easing = LinearEasing)), label = "ring-angle")
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
@@ -395,6 +398,22 @@ fun AgentRing(agent: String?, look: RowLook, size: Dp = GjScaled.avatar) {
         )
         Icon(markOf(agent), null, tint = if (look == RowLook.IDLE) gj.textFaint else if (look == RowLook.WORKING) gj.text else color, modifier = Modifier.size(size * 0.5f))
         if (look == RowLook.DONE) Box(Modifier.align(Alignment.TopEnd).size(10.dp).border(2.dp, gj.surface, CircleShape).background(gj.done, CircleShape))
+        // Needs you and stopped share a full ring: their glyph tells them apart without colour (ADR-0020).
+        val glyph = when (look) {
+            RowLook.BLOCKED -> GjGlyphs.BLOCKED
+            RowLook.ERROR -> GjGlyphs.ERROR
+            else -> null
+        }
+        if (glyph != null) {
+            Text(
+                glyph,
+                color = color,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                lineHeight = 9.sp,
+                modifier = Modifier.align(Alignment.BottomEnd).background(gj.surface, CircleShape).padding(horizontal = 2.dp),
+            )
+        }
     }
 }
 

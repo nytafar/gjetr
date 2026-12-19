@@ -357,6 +357,7 @@ function toGallery(name, value) {
 		oledBlack: ['oled', value === 'on' ? '1' : '0'],
 		densityAxis: ['dens', value === 'auto' ? AXIS_DEFAULTS.phone.density : value],
 		shapeAxis: ['shape', value === 'auto' ? AXIS_DEFAULTS.phone.shape : value],
+		displayAxis: ['display', value === 'auto' ? 'screen' : value],
 		readingSize: ['read', value],
 		// The fonts have one name for the choice and the attribute: the gallery only has to redraw.
 		fontUi: ['fontUi', value],
@@ -498,6 +499,7 @@ function mainSections() {
 				item('OLED black', 'Black grounds for the dark theme', toggleSwitch(oledOn, 'OLED black', 'oledBlack')) +
 				// The themes are small screens to pick from, between the section's two cards.
 				`</div>${themeStrip(themes, 'light', 'Light theme', lightTheme, oledOn)}${themeStrip(themes, 'dark', 'Dark theme', darkTheme, oledOn)}<div class="gj-set-card">` +
+				item('Display', 'Auto: E-ink on an e-ink reader, else Screen. E-ink draws without colour washes, shadows or motion', seg('displayAxis', [['auto', 'Auto'], ['screen', 'Screen'], ['ink', 'E-ink']], pick('displayAxis', 'auto')), ' data-stack') +
 				item('Density', device('density', DENS), seg('densityAxis', [['auto', 'Auto'], ...Object.entries(DENS)], pick('densityAxis', 'auto')), ' data-stack') +
 				item('Shape', device('shape', SHAPE), seg('shapeAxis', [['auto', 'Auto'], ...Object.entries(SHAPE)], pick('shapeAxis', 'auto')), ' data-stack') +
 				item('Reading size', 'The native view’s text', seg('readingSize', [['follow', 'Density’s'], ['s', 'S'], ['m', 'M'], ['l', 'L']], pick('readingSize', 'follow')), ' data-stack') +

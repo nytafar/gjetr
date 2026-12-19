@@ -23,3 +23,17 @@ describe('the font attributes', () => {
 		expect(themeChoicesFromQuery('?theme=melange&fontUi=plex&fontRead=literata&fontMono=iosevka&ui=inter&prose=source')).toEqual({ theme: 'melange', fontUi: 'plex', fontRead: 'literata', fontMono: 'iosevka' });
 	});
 });
+
+describe('the display attribute (ADR-0020)', () => {
+	it('is set for ink and cleared for a screen, which is the default', () => {
+		const r = root();
+		applyThemeAttrs(r, { display: 'ink' });
+		expect(r.dataset).toEqual({ display: 'ink' });
+		applyThemeAttrs(r, { display: 'screen' });
+		expect(r.dataset).toEqual({});
+	});
+
+	it('comes from the address', () => {
+		expect(themeChoicesFromQuery('?display=ink')).toEqual({ display: 'ink' });
+	});
+});

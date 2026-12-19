@@ -9,6 +9,7 @@ import android.content.res.Configuration
 import androidx.compose.runtime.Immutable
 import no.nyta.gjetrlive.phone.Appearance
 import no.nyta.gjetrlive.phone.DensityPick
+import no.nyta.gjetrlive.phone.DisplayPick
 import no.nyta.gjetrlive.phone.ReadingPick
 import no.nyta.gjetrlive.phone.ShapePick
 import no.nyta.gjetrlive.phone.TermColors
@@ -36,6 +37,8 @@ data class ResolvedTheme(
     val shape: String,
     /** `follow`, `s`, `m` or `l`. */
     val reading: String,
+    /** `screen` or `ink` (ADR-0020): an ink display has no washes, shadows or motion. */
+    val display: String = "screen",
     val palette: GjPalette,
     /** The terminal's colours: [palette], or the fixed one the setting picks. */
     val terminal: GjPalette,
@@ -46,6 +49,9 @@ data class ResolvedTheme(
     /** The old theme attribute's value (`natt`, `dag`), for pages that read only that. */
     val legacy: String get() = if (dark) "natt" else "dag"
     val mode: String get() = if (dark) "dark" else "light"
+
+    /** An ink display: nothing moves and nothing casts a shadow (ADR-0020). */
+    val still: Boolean get() = display == "ink"
 
     companion object {
         val Default: ResolvedTheme = ThemeResolver.resolve(UiPrefs(), systemDark = true, tablet = false, host = null)
@@ -69,13 +75,36 @@ object ThemeResolver {
     /** Smallest width at which a device counts as a tablet (AXIS_DEFAULTS' `tablet`). */
     const val TABLET_DP = 600
 
-    fun density(pick: DensityPick, tablet: Boolean): String = when (pick) {
-        DensityPick.AUTO -> if (tablet) GjScales.TABLET_DENSITY else GjScales.PHONE_DENSITY
+    fun density(pick: DensityPick, tablet: Boolean, ink: Boolean = false): String = when (pick) {
+        DensityPick.AUTO -> if (ink) GjScales.INK_DENSITY else if (tablet) GjScales.TABLET_DENSITY else GjScales.PHONE_DENSITY
         else -> pick.wire
     }
 
-    fun shape(pick: ShapePick, tablet: Boolean): String = when (pick) {
-        ShapePick.AUTO -> if (tablet) GjScales.TABLET_SHAPE else GjScales.PHONE_SHAPE
+    /** The display `auto` resolves to: ink on a known e-ink device, else screen (packages/theme resolveDisplay). */
+    fun display(pick: DisplayPick, einkDevice: Boolean): String = when (pick) {
+        DisplayPick.AUTO -> if (einkDevice) "ink" else "screen"
+        else -> pick.wire
+    }
+
+    /** Whether a device's maker is one whose screens are e-ink (Onyx Boox today). Pure, so it can be tested. */
+    fun einkMaker(manufacturer: String?): Boolean = manufacturer.equals("onyx", ignoreCase = true)
+
+    fun einkDevice(): Boolean = einkMaker(android.os.Build.MANUFACTURER)
+
+    /**
+     * The ink display's one-time defaults (ADR-0020): the first time the display resolves to ink, the app shows
+     * light, Ink · Bare and Newsreader. After that they are the user's settings ([done]: they were written once
+     * already); null when there is nothing to do.
+     */
+    fun inkPreset(ui: UiPrefs, einkDevice: Boolean, done: Boolean): Map<String, String>? =
+        if (done || display(ui.displayAxis, einkDevice) != "ink") {
+            null
+        } else {
+            linkedMapOf("appearance" to "light", "lightTheme" to "ink-bare", "fontRead" to "newsreader")
+        }
+
+    fun shape(pick: ShapePick, tablet: Boolean, ink: Boolean = false): String = when (pick) {
+        ShapePick.AUTO -> if (ink) GjScales.INK_SHAPE else if (tablet) GjScales.TABLET_SHAPE else GjScales.PHONE_SHAPE
         else -> pick.wire
     }
 
@@ -95,15 +124,18 @@ object ThemeResolver {
             ?: GjThemes.palette(GjThemes.DEFAULT, dark = false)!!
     }
 
-    fun resolve(ui: UiPrefs, systemDark: Boolean, tablet: Boolean, host: HostPalettes?): ResolvedTheme {
+    fun resolve(ui: UiPrefs, systemDark: Boolean, tablet: Boolean, host: HostPalettes?, einkDevice: Boolean = false): ResolvedTheme {
         val dark = ui.dark(systemDark)
         val oled = dark && ui.oledBlack
         val chosen = if (dark) ui.darkTheme else ui.lightTheme
         val found = palette(chosen, dark, oled, host)
         val theme = if (found != null) chosen else GjThemes.DEFAULT
-        val palette = found ?: GjThemes.palette(GjThemes.DEFAULT, dark, oled)!!
-        val density = density(ui.densityAxis, tablet)
-        val shape = shape(ui.shapeAxis, tablet)
+        val display = display(ui.displayAxis, einkDevice)
+        val ink = display == "ink"
+        val shown = found ?: GjThemes.palette(GjThemes.DEFAULT, dark, oled)!!
+        val palette = if (ink) shown.forInk() else shown
+        val density = density(ui.densityAxis, tablet, ink)
+        val shape = shape(ui.shapeAxis, tablet, ink)
         val reading = ui.readingSize.wire
         return ResolvedTheme(
             theme = theme,
@@ -112,6 +144,7 @@ object ThemeResolver {
             density = density,
             shape = shape,
             reading = reading,
+            display = display,
             palette = palette,
             terminal = terminal(ui, palette, host),
             scale = GjScale(
@@ -131,7 +164,7 @@ object ThemeResolver {
     /** What applies now, outside Compose (a service, a notification): the app's settings and the device's state. */
     fun now(context: Context): ResolvedTheme {
         val settings = context.graph.settings
-        return resolve(settings.ui.value, systemDark(context), tablet(context), settings.hostTheme.value)
+        return resolve(settings.ui.value, systemDark(context), tablet(context), settings.hostTheme.value, einkDevice())
     }
 
     /**
@@ -142,6 +175,6 @@ object ThemeResolver {
         val settings = context.graph.settings
         val ui = settings.ui.value
         val dark = systemDark(context)
-        return resolve(ui.copy(appearance = if (dark) Appearance.DARK else Appearance.LIGHT), dark, tablet(context), settings.hostTheme.value).palette
+        return resolve(ui.copy(appearance = if (dark) Appearance.DARK else Appearance.LIGHT), dark, tablet(context), settings.hostTheme.value, einkDevice()).palette
     }
 }

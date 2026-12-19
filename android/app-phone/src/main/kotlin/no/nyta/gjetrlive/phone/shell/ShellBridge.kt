@@ -276,6 +276,7 @@ object ShellCodec {
         put("dens", theme.density)
         put("shape", theme.shape)
         put("read", theme.reading)
+        put("display", theme.display)
         put("resolved", theme.legacy)
         // The choices, for the settings page.
         put("appearance", ui.appearance.wire)
@@ -284,6 +285,7 @@ object ShellCodec {
         put("oledBlack", ui.oledBlack)
         put("densityAxis", ui.densityAxis.wire)
         put("shapeAxis", ui.shapeAxis.wire)
+        put("displayAxis", ui.displayAxis.wire)
         put("readingSize", ui.readingSize.wire)
         put("termColors", ui.termColors.wire)
         // The fonts: settings apart from the theme, with nothing to resolve; each is what applies (data-font-ui …).

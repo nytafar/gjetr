@@ -16,6 +16,7 @@
 // Every key acts without taking the focus, so the keyboard stays up.
 package no.nyta.gjetrlive.phone
 
+import no.nyta.gjetrlive.phone.theme.LocalGjTheme
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -528,7 +529,7 @@ private fun Cross(cross: CrossState, input: RailInput, gj: GjPalette) {
     val outer = RoundedCornerShape(GjScaled.radiusS + 6.dp)
     Column(
         Modifier
-            .shadow(14.dp, outer)
+            .shadow(if (LocalGjTheme.current.still) 0.dp else 14.dp, outer)
             .background(gj.surfaceRaised, outer)
             .border(1.dp, gj.borderStrong, outer)
             .padding(CROSS_PAD),

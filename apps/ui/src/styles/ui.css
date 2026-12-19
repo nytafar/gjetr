@@ -121,6 +121,7 @@ html:has(.gj-page) {
 .gj-row {
 	--state: var(--gj-idle);
 	--state-soft: var(--gj-idle-soft);
+	--state-glyph: var(--gj-glyph-idle);
 	align-items: center;
 	color: var(--gj-text);
 	display: flex;
@@ -134,21 +135,25 @@ html:has(.gj-page) {
 .gj-row[data-state='blocked'] {
 	--state: var(--gj-blocked);
 	--state-soft: var(--gj-blocked-soft);
+	--state-glyph: var(--gj-glyph-blocked);
 }
 
 .gj-row[data-state='done'] {
 	--state: var(--gj-done);
 	--state-soft: var(--gj-done-soft);
+	--state-glyph: var(--gj-glyph-done);
 }
 
 .gj-row[data-state='working'] {
 	--state: var(--gj-working);
 	--state-soft: var(--gj-working-soft);
+	--state-glyph: var(--gj-glyph-working);
 }
 
 .gj-row[data-state='error'] {
 	--state: var(--gj-error);
 	--state-soft: var(--gj-error-soft);
+	--state-glyph: var(--gj-glyph-error);
 }
 
 .gj-row:active {
@@ -193,6 +198,17 @@ html:has(.gj-page) {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+/* The state's glyph before the name (ADR-0020): the state reads without colour, in every theme; colour on top. */
+.gj-row-name::before {
+	color: var(--state);
+	content: var(--state-glyph, '');
+	display: inline-block;
+	font-weight: var(--gj-weight-bold);
+	margin-inline-end: 0.4em;
+	min-width: 1em;
+	text-align: center;
 }
 
 /* Unread: what waits on you, and what finished while you looked elsewhere, is heavier. */
@@ -292,6 +308,7 @@ html:has(.gj-page) {
 .gj-row[data-offline] {
 	--state: var(--gj-idle);
 	--state-soft: var(--gj-idle-soft);
+	--state-glyph: var(--gj-glyph-idle);
 	opacity: 0.55;
 }
 

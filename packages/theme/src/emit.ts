@@ -3,6 +3,7 @@
 // (apps/ui/gen-kotlin.mjs).
 import { FONT_ATTRS, FONT_DEFAULTS, FONTS, type FontFamilyDef, type FontRole } from './fonts.ts';
 import { DENSITY, RADIUS, RADIUS_STEPS, READING } from './scales.ts';
+import { AGENT_STATES, STATE_GLYPHS } from './states.ts';
 import type { Derived } from './types.ts';
 
 const rem = (px: number): string => `${px / 16}rem`;
@@ -80,6 +81,8 @@ export function emitScalesCss(): string {
 	for (const [name, [size, leading, measure]] of Object.entries(READING)) {
 		out.push(block(`:root[data-read='${name}']`, [`--gj-prose: ${rem(size)};`, `--gj-prose-leading: ${leading};`, `--gj-measure: ${measure}px;`]));
 	}
+	// The agent states' glyphs (states.ts), as strings a sheet's `content` can take.
+	out.push(block(':root', AGENT_STATES.map((st) => `--gj-glyph-${st}: '${STATE_GLYPHS[st]}';`)));
 	return out.join('\n');
 }
 

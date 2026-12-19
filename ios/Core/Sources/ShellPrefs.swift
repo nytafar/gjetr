@@ -27,7 +27,7 @@ public final class ShellPrefs {
     public static let defaults: [String: Any] = [
         // The theme's axes (ADR-0016); `appearance` follows the device by default (Android's is dark).
         "appearance": "auto", "lightTheme": "default", "darkTheme": "default", "oledBlack": false,
-        "densityAxis": "auto", "shapeAxis": "auto", "readingSize": "follow", "termColors": "theme",
+        "densityAxis": "auto", "shapeAxis": "auto", "displayAxis": "auto", "readingSize": "follow", "termColors": "theme",
         "fontUi": "geist", "fontRead": "ui", "fontMono": "adwaita",
         "scale": 100, "lines": "two", "ind": "ring", "density": "roomy", "preset": "needs",
         "viewClaude": "native", "viewCodex": "native", "termFont": 13, "railKeys": 11,
@@ -44,7 +44,7 @@ public final class ShellPrefs {
     /** The values a string setting may take (bridge.ts `PrefsMessage`); a name not here takes any string. */
     public static let choices: [String: Set<String>] = [
         "appearance": ["auto", "light", "dark"], "densityAxis": ["auto", "compact", "standard", "airy"],
-        "shapeAxis": ["auto", "square", "soft", "round"], "readingSize": ["follow", "s", "m", "l"],
+        "shapeAxis": ["auto", "square", "soft", "round"], "displayAxis": ["auto", "screen", "ink"], "readingSize": ["follow", "s", "m", "l"],
         "termColors": ["theme", "dark", "light"], "lines": ["two", "one"], "ind": ["ring", "dot", "edge", "tag"],
         "density": ["roomy", "tight"], "preset": ["needs", "space", "machine", "recent"],
         "viewClaude": ["native", "terminal"], "viewCodex": ["native", "terminal"],
@@ -158,6 +158,8 @@ public final class ShellPrefs {
         o["dens"] = theme.density
         o["shape"] = theme.shape
         o["read"] = theme.reading
+        // The display (ADR-0020): iOS has no e-ink device, so auto is a screen; ink only when it is chosen.
+        o["display"] = (value("displayAxis") as? String) == "ink" ? "ink" : "screen"
         o["resolved"] = theme.legacy
         o["fontUi"] = theme.fontUi
         o["fontRead"] = theme.fontRead

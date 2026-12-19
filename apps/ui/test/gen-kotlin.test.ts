@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 // @ts-expect-error a plain ES module without types
 import { ICONS, argb, camel, elementPath, iconsKotlin, loadTheme, parseTokens, tokensKotlin } from '../gen-kotlin.mjs';
 import { icons } from 'lucide';
-import { AXIS_DEFAULTS, DENSITY, THEMES, deriveAll } from '../../../packages/theme/src/index.ts';
+import { AGENT_STATES, AXIS_DEFAULTS, DENSITY, INK_AXIS_DEFAULTS, STATE_GLYPHS, THEMES, deriveAll } from '../../../packages/theme/src/index.ts';
 
 const css = readFileSync(new URL('../src/styles/tokens.css', import.meta.url), 'utf8');
 const theme = await loadTheme();
@@ -101,6 +101,13 @@ describe('gen-kotlin', () => {
 		expect(kt).toContain('GjReading("m", prose = 16.sp, proseLeading = 1.55f, measure = 680.dp)');
 		expect(kt).toContain(`const val PHONE_DENSITY: String = "${AXIS_DEFAULTS.phone.density}"`);
 		expect(kt).toContain(`const val TABLET_SHAPE: String = "${AXIS_DEFAULTS.tablet.shape}"`);
+		expect(kt).toContain(`const val INK_SHAPE: String = "${INK_AXIS_DEFAULTS.shape}"`);
+	});
+
+	it('writes the state glyphs and a palette without washes for the ink display (ADR-0020)', () => {
+		const kt = tokensKotlin(css, theme);
+		for (const st of AGENT_STATES) expect(kt).toContain(`const val ${st.toUpperCase()}: String = "${STATE_GLYPHS[st]}"`);
+		expect(kt).toContain('fun forInk(): GjPalette = copy(blockedSoft = Color.Transparent');
 	});
 
 	it('works from a sheet without its palette blocks and without the values the density owns', () => {

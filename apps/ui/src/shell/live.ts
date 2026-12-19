@@ -44,6 +44,8 @@ export function prefValue(prefs: PrefsMessage, name: string): string | undefined
 		case 'dens':
 		case 'shape':
 		case 'read':
+		case 'display':
+		case 'displayAxis':
 		case 'appearance':
 		case 'lightTheme':
 		case 'darkTheme':
@@ -113,6 +115,8 @@ export function setMessage(name: string, value: string): Extract<ShellPageMessag
 			return ['auto', 'compact', 'standard', 'airy'].includes(value) ? { v: 1, t: 'set', name, value } : null;
 		case 'shapeAxis':
 			return ['auto', 'square', 'soft', 'round'].includes(value) ? { v: 1, t: 'set', name, value } : null;
+		case 'displayAxis':
+			return ['auto', 'screen', 'ink'].includes(value) ? { v: 1, t: 'set', name, value } : null;
 		case 'readingSize':
 			return ['follow', 's', 'm', 'l'].includes(value) ? { v: 1, t: 'set', name, value } : null;
 		case 'termColors':
@@ -161,6 +165,7 @@ export function applySet(prefs: PrefsMessage, m: Extract<ShellPageMessage, { t: 
 	if (m.name === 'densityAxis' && m.value !== 'auto') next.dens = m.value as PrefsMessage['dens'];
 	if (m.name === 'shapeAxis' && m.value !== 'auto') next.shape = m.value as PrefsMessage['shape'];
 	if (m.name === 'readingSize') next.read = m.value as PrefsMessage['read'];
+	if (m.name === 'displayAxis' && m.value !== 'auto') next.display = m.value as PrefsMessage['display'];
 	return next;
 }
 
