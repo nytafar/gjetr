@@ -514,7 +514,7 @@ html:root[data-display='ink'][data-mode] {
 }
 
 /* The session: when a turn was said and how long it took is put away; what copies a turn stays, fainter; and the
-   text gets a book's measure and leading. */
+   text gets more leading and more room between turns. Its measure stays the reading size's. */
 :root[data-zen='on'] .herdr-native-view .herdr-native-turn-meta {
 	display: none;
 }
@@ -524,7 +524,6 @@ html:root[data-display='ink'][data-mode] {
 }
 
 :root[data-zen='on'] {
-	--gj-measure: 34rem;
 	--gj-prose-leading: 1.65;
 }
 

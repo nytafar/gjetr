@@ -105,7 +105,7 @@ const THEME =
 	// keeps them as its day and night switch and names the theme in `skin`.
 	"var t=g('theme'),m=q.get('mode'),s=g('skin');if(t==='natt'||t==='dag'){m=m||(t==='dag'?'light':'dark');t=s||'default'}d.dataset.theme=t||s||'default';d.dataset.mode=m==='light'?'light':'dark';" +
 	// The fonts are named by their pref names (`fontUi`, `fontRead`, `fontMono`): the lab's `ui`, `mono` and `prose` are its own.
-	`if(g('oled')==='1')d.dataset.oled='1';var x=${JSON.stringify({ dens: ['compact', 'airy'], shape: ['square', 'round'], read: ['s', 'm', 'l'], fx: ['0'], display: ['ink'], ...FONT_PICKS })};for(var k in x){var v=g(k);if(x[k].indexOf(v)>=0)d.dataset[k]=v}` +
+	`if(g('oled')==='1')d.dataset.oled='1';var x=${JSON.stringify({ dens: ['compact', 'airy'], shape: ['square', 'round'], read: ['s', 'm', 'l'], fx: ['0'], display: ['ink'], zen: ['on'], ...FONT_PICKS })};for(var k in x){var v=g(k);if(x[k].indexOf(v)>=0)d.dataset[k]=v}` +
 	// The lab's alternatives (not in the app).
 	(app ? '' : "var a=g('alt');if(a&&a!=='none')d.dataset.alt=a;var l=g('dial');if(a==='d'&&l&&l!=='default')d.dataset.dial=l;") +
 	'}catch(e){}</script>' +
