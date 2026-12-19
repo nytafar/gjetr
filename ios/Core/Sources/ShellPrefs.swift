@@ -55,6 +55,9 @@ public final class ShellPrefs {
         "terminalEngine": ["ghostty", "termlib"], "keepAwake": ["off", "charging", "on"], "filters": ["auto", "menus", "chips"], "termKeys": ["text", "mac"],
     ]
 
+    /** The notification rules this app's gate does not act on yet: workers, during a call, quiet hours. */
+    public static let gateLater: Set<String> = ["workers", "inCall", "quiet", "quietNeeds"]
+
     /** What a number setting may be. */
     static let ranges: [String: ClosedRange<Int>] = ["scale": 50...200, "termFont": 6...36, "railKeys": 1...20]
 
@@ -149,6 +152,9 @@ public final class ShellPrefs {
     public func message(theme: ResolvedTheme, version: String, canNotify: Bool, requireTap: Bool?, parkAfter: Int?, hostVersion: String?, termKeys: Bool = true) -> String {
         var o: [String: Any] = ["v": bridgeVersion, "t": "prefs"]
         for (k, _) in Self.defaults { o[k] = value(k) }
+        // The gate here does not act on these yet (no calls, no notification service): left out, the settings page
+        // does not offer them. They stay stored, so a choice made before comes back with the rule.
+        for k in Self.gateLater { o[k] = nil }
         // Left out, the settings page does not offer it: a Mac has no key bar.
         if !termKeys { o["termKeys"] = nil }
         // What applies, resolved (the pages set these on <html>, theme-attrs.js); `resolved` is the older natt/dag.
