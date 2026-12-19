@@ -8,13 +8,15 @@
   A standalone mock, outside the app and the gallery: three directions for a calmer ink display on a 10.3" e-reader
   (1872x1404 at density 1.5: 1248x936 landscape, 936x1248 portrait). Pure black on white, no fills, no motion.
 
-    ?d=still|margin|evening   the direction
+    ?d=still|margin|evening|book   the direction
         still    today's three panes, as quiet as the existing settings and role tables can make them
         margin   the conversation is the page; the agents are notes in its margin; panels turn as pages
         evening  one index and one reader; landscape is an open book, portrait one page at a time
+        book     an agentic book: only who is active now or was this hour, activity as words, a strip of icons
+                 with a word under each in portrait, and one fixed home for the Chief of Staff and calls
     ?o=land|port              orientation
     ?t=bare|line              Ink · Bare (no lines) or Ink · Line (hairlines)
-    ?s=read|index|agents      what is in front: the session, the workspace/index, or the agents (one tap away)
+    ?s=read|index|agents|call what is in front: the session, the workspace/index, the agents (one tap away), or a call (book)
     ?shot=1                   the frame alone at the top left, for screenshots
 
   Fonts: Newsreader (Production Type) and Geist (Vercel), both SIL OFL 1.1, in fonts/.
@@ -165,6 +167,41 @@
 	.d-evening .compose .field { font-style: italic; padding-left: 0; }
 	.d-evening .words { font-size: 18px; font-weight: 500; }
 	.d-evening .words .quiet { font-style: italic; }
+
+	/* ================= 4 · Book: who is active, as type ================= */
+	.d-book { font-family: var(--read); font-size: 19px; }
+	.d-book .caps, .d-book .who { font-family: var(--read); font-size: 14px; letter-spacing: .12em; font-weight: 500; }
+	.d-book .now { width: 400px; flex: none; padding: 0 40px 0 52px; --bleed: 14px; --indent: 27px; }
+	.d-book.port .now { width: 100%; padding: 0 120px; }
+	.line.d-book.land .now { border-right: 1px solid var(--ink); }
+	.d-book .now .row { padding: 0 14px; margin: 0 -14px; font-size: 20px; min-height: 48px; }
+	.d-book .now .row .n { font-weight: 400; flex: 0 1 auto; }
+	.d-book .now .row.needs .n { font-weight: 650; }
+	.d-book .now .row .verb { flex: 1; font-style: italic; font-size: 17px; color: var(--muted); white-space: nowrap; }
+	.d-book .now .row2 { padding: 0 0 12px 27px; font-size: 18px; }
+	.d-book .now .grp { padding: 0; margin-top: 16px; min-height: 40px; }
+	.d-book .line1 { display: flex; align-items: center; gap: 14px; min-height: 64px; flex: none; }
+	.d-book .line1 .n { flex: 1; }
+	.d-book .line1 i { color: var(--muted); font-size: 17px; }
+	.d-book .line1 .w { font-size: 17px; min-height: 48px; display: inline-flex; align-items: center; padding: 0 2px; text-decoration: underline; text-underline-offset: 5px; }
+	.line.d-book .line1 { border-bottom: 1px solid var(--ink); }
+	.d-book .runhead { display: flex; align-items: center; gap: 16px; min-height: 64px; flex: none; font-size: 15px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+	.d-book .runhead b { color: var(--ink); font-weight: 600; }
+	.d-book .runhead .state { margin-left: auto; display: inline-flex; gap: 8px; align-items: center; color: var(--ink); min-height: 48px; }
+	.line.d-book .runhead { border-bottom: 1px solid var(--ink); }
+	.d-book .mid { padding: 0 72px; }
+	.d-book.port .mid { padding: 0 120px; }
+	.d-book .measure { max-width: 700px; }
+	.d-book .btn { font-family: var(--read); font-size: 19px; }
+	.d-book .compose .field { font-style: italic; padding-left: 0; }
+	.d-book .words { font-size: 18px; font-weight: 500; }
+	.d-book .now .words { gap: 0 22px; }
+	.d-book.port .now { flex: 1; min-height: 0; }
+	.strip { display: flex; justify-content: space-between; min-height: 92px; align-items: center; flex: none; }
+	.strip span { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 96px; font-size: 15px; line-height: 1.1; }
+	.strip span svg.g { width: 20px; height: 20px; margin: 2px; }
+	.strip span.on { font-weight: 650; }
+	.line .strip { border-top: 1px solid var(--ink); }
 </style>
 </head>
 <body>
@@ -175,10 +212,10 @@
 <script>
 const q = new URLSearchParams(location.search);
 const pick = (k, allowed) => (allowed.includes(q.get(k)) ? q.get(k) : allowed[0]);
-const D = pick('d', ['still', 'margin', 'evening']);
+const D = pick('d', ['still', 'margin', 'evening', 'book']);
 const O = pick('o', ['land', 'port']);
 const T = pick('t', ['bare', 'line']);
-const S = pick('s', ['read', 'index', 'agents']);
+const S = pick('s', ['read', 'index', 'agents', 'call']);
 const land = O === 'land';
 
 /* ---- drawn marks: nothing depends on a font having ● ◐ ✓ ○ ---- */
@@ -328,7 +365,40 @@ function evening() {
 	return S === 'index' ? index : reader;
 }
 
+/* ---- 4 · Book ---- */
+function book() {
+	const call = S === 'call';
+	// Activity without motion: a word for what the agent is doing and how far it is. Both change when the work changes, not with the clock.
+	const VERB = { 'release notes': 'reading · 2 of 5', 'login flow tests': 'running · 3 of 9', 'harbour feed': 'fetching' };
+	const wrow = (a) => `<div class="row working">${g('working')}<span class="n cut">${a.n}</span><span class="verb">${VERB[a.n] ?? ''}</span></div>`;
+	// The Chief of Staff and calls: always the first line of the list, never over the text. On a call the same line carries it, with when it began instead of a running clock.
+	const cos = call
+		? `<div class="line1">${ico('phone')}<span class="n"><b>Chief of Staff</b> <i>on a call since 21:14</i></span><span class="w">Mute</span><span class="w">Hold</span><span class="w">End</span></div>`
+		: `<div class="line1">${ico('wave')}<span class="n">Chief of Staff</span><span class="w">Write</span><span class="w">Call</span></div>`;
+	const now = `<aside class="now col">
+		${cos}
+		<div class="col grow list">
+			${grp('Needs you', null, null)}${by('needs').map((a) => row(a, { ask: true, age: false })).join('')}
+			${grp('Working', null, null)}${by('working').map(wrow).join('')}
+			${grp('This hour', null, null)}${row(AGENTS[5], { age: false })}
+			<div class="grp" style="margin-top:22px"><span class="caps">Earlier · 14 agents</span>${ico('right')}</div>
+		</div>
+		${land || S === 'index' ? `<div class="words"><span>New agent</span><span>Usage</span><span>Alerts</span><span>Settings</span></div>` : ''}
+	</aside>`;
+	const head = `<div class="measure"><div class="runhead"><span class="cut"><b>queue migration</b> · atlas · studio</span><span class="state">${g('needs')}needs you</span></div></div>`;
+	const said = `<div class="convo fromtop"><div class="measure"><div class="msg"><div class="who">Chief of Staff · said</div><p>Two of your agents are waiting. The queue migration wants to change the schema on studio, and the invoice export asks whether it may overwrite the March file. Shall I read you the first one?</p></div><div class="msg you"><div class="who">You · said</div><p>Yes, and tell me what the lock is for.</p></div></div></div>`;
+	// Portrait: no long bars. Five icons, each with a short word under it that says what is behind it.
+	const strip = `<div class="measure"><div class="strip">
+		<span class="${S === 'index' ? 'on' : ''}">${g('needs')}2 need you</span><span>${g('working')}3 working</span><span class="${call ? 'on' : ''}">${ico(call ? 'phone' : 'wave')}${call ? 'on a call' : 'Chief of Staff'}</span><span>${ico('term')}terminal</span><span>${ico('plus')}new</span>
+	</div></div>`;
+	const foot = `<div class="measure"><div class="words"><span>Terminal</span><span>Call</span><span>Voice</span><span class="quiet push">${ico('left')}page 3 of 3</span></div></div>`;
+	const reader = `<main class="mid col grow">${call && !land ? `<div class="measure">${cos}</div>` : head}<div style="height:28px;flex:none"></div>${call ? said : convo(land ? ['a1', 'tools', 'a2'] : ['you', 'a1', 'tools', 'a2'], { top: true, words: true })}${compose(call ? 'Say it, or write…' : 'Write to the agent…')}${land ? foot : strip}</main>`;
+	if (land) return now + reader;
+	return S === 'index' ? `<main class="col grow">${now}<div class="mid" style="flex:none">${strip}</div></main>` : reader;
+}
+
 const ABOUT = {
+	book: 'Book. An agentic book: the list holds only who needs you, who is working and who finished this hour; everyone else is one line away. Working agents say what they do in a word, with no spinner. The Chief of Staff and calls own the first line of the list. In portrait the list folds into a strip of five icons with a word under each.',
 	still: 'Still. Today’s three panes, with only what the existing settings and the ink role tables can change: one-line rows with the state glyph and no rings, usage folded into its gauge, a one-line bar, panels at their narrowest snap. In portrait the workspace gives way so the text keeps its measure.',
 	margin: 'Margin. The conversation is the page. The agents panel stays docked but dressed as margin notes: who needs you and what they ask, who works, and one line for the rest. The workspace and the full agents list turn as whole pages (no slide, no scrim). In portrait the margin is the count in the bar.',
 	evening: 'Evening. One index and one reader, set in one typeface. Landscape is an open book: the index on the left page, the session on the right. Portrait is one page at a time. Chrome is words in a head line and a foot line; the conversation turns by pages instead of scrolling.',
@@ -337,12 +407,12 @@ const ABOUT = {
 document.body.classList.toggle('shot', q.get('shot') === '1');
 const link = (k, v, label, cur) => { const p = new URLSearchParams(q); p.set(k, v); return `<a class="${cur === v ? 'on' : ''}" href="?${p}">${label}</a>`; };
 document.getElementById('controls').innerHTML =
-	`<b>Ink zen</b><span>${link('d', 'still', '1 · Still', D)}${link('d', 'margin', '2 · Margin', D)}${link('d', 'evening', '3 · Evening', D)}</span>` +
+	`<b>Ink zen</b><span>${link('d', 'still', '1 · Still', D)}${link('d', 'margin', '2 · Margin', D)}${link('d', 'evening', '3 · Evening', D)}${link('d', 'book', '4 · Book', D)}</span>` +
 	`<span>${link('o', 'land', 'Landscape', O)}${link('o', 'port', 'Portrait', O)}</span>` +
 	`<span>${link('t', 'bare', 'Bare', T)}${link('t', 'line', 'Line', T)}</span>` +
-	`<span>${link('s', 'read', 'Session', S)}${link('s', 'index', 'Workspace / index', S)}${link('s', 'agents', 'Agents', S)}</span>`;
+	`<span>${link('s', 'read', 'Session', S)}${link('s', 'index', 'Workspace / index', S)}${link('s', 'agents', 'Agents', S)}${link('s', 'call', 'Call', S)}</span>`;
 document.getElementById('about').textContent = ABOUT[D];
-document.getElementById('stage').innerHTML = `<div class="frame ${O} ${T} d-${D}">${{ still, margin, evening }[D]()}</div>`;
+document.getElementById('stage').innerHTML = `<div class="frame ${O} ${T} d-${D}">${{ still, margin, evening, book }[D]()}</div>`;
 </script>
 </body>
 </html>

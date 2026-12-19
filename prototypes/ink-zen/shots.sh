@@ -19,7 +19,7 @@ shot() { # name, query, orientation
 	[ -s "$out" ] || echo "failed: $1"
 	rm -rf "$profile"
 }
-for d in still margin evening; do
+for d in still margin evening book; do
 	for o in land port; do
 		for t in bare line; do shot "$d-$o-$t" "d=$d&t=$t" "$o"; done
 	done
@@ -30,4 +30,7 @@ shot margin-port-bare-agents "d=margin&t=bare&s=agents" port
 shot margin-port-line-workspace "d=margin&t=line&s=index" port
 shot evening-port-bare-index "d=evening&t=bare&s=index" port
 shot evening-port-line-index "d=evening&t=line&s=index" port
+shot book-port-bare-index "d=book&t=bare&s=index" port
+shot book-land-bare-call "d=book&t=bare&s=call" land
+shot book-port-bare-call "d=book&t=bare&s=call" port
 ls "$here/shots"
