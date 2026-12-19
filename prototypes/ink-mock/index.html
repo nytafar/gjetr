@@ -10,7 +10,7 @@
     Bare  no lines at all; whitespace and type weight separate things.
     Line  one black hairline where things would otherwise run together.
   States are told apart by glyph and word, not by colour. Pressed and selected invert (white on black).
-  ?v=bare|line|both  ?w=land|702|412 (e-reader landscape 936x702 or portrait at density 2, or a phone)
+  ?v=bare|line|both  ?w=land|land15|702|412 (10.3" e-reader, 1872x1404: landscape at density 2 (936x702) or 1.5 (1248x936), portrait at 2, or a phone)
   The native view's prose is set in Newsreader (Production Type, SIL OFL 1.1, fonts/).
 -->
 <style>
@@ -83,7 +83,7 @@
 	.read .ask .q code, .read .msg p code { font-size: 16px; }
 
 	/* landscape: both panels in front */
-	.frame.land { width: 936px; height: 702px; flex-direction: row; }
+	.frame.land { width: var(--lw, 936px); height: var(--lh, 702px); flex-direction: row; }
 	.pane { display: flex; flex-direction: column; min-width: 0; height: 100%; }
 	.pane.list { width: 330px; flex: none; }
 	.pane.main { flex: 1; }
@@ -278,7 +278,9 @@ else Secure.getString(cr, "assistant")
 <script>
 	const q = new URLSearchParams(location.search);
 	const v = q.get('v') || 'both', w = q.get('w') || 'land';
-	document.documentElement.style.setProperty('--w', (w === 'land' ? 702 : +w) + 'px');
+	const isLand = w === 'land' || w === 'land15';
+	document.documentElement.style.setProperty('--w', (isLand ? 702 : +w) + 'px');
+	if (w === 'land15') document.documentElement.style.setProperty('--lw', '1248px'), document.documentElement.style.setProperty('--lh', '936px');
 	const link = (k, val, label) => {
 		const p = new URLSearchParams(location.search); p.set(k, val);
 		const on = (k === 'v' ? v : w) === val ? ' class="on"' : '';
@@ -286,7 +288,7 @@ else Secure.getString(cr, "assistant")
 	};
 	document.getElementById('controls').innerHTML =
 		`<b>Ink mock</b>` + link('v', 'both', 'Both') + link('v', 'bare', 'Bare') + link('v', 'line', 'Line') +
-		`<span style="width:12px"></span>` + link('w', 'land', 'E-reader landscape') + link('w', '702', 'E-reader portrait') + link('w', '412', 'Phone');
+		`<span style="width:12px"></span>` + link('w', 'land', 'E-reader landscape ×2') + link('w', 'land15', 'E-reader landscape ×1.5') + link('w', '702', 'E-reader portrait') + link('w', '412', 'Phone');
 	const row = document.getElementById('row');
 	row.style.flexDirection = 'column';
 	for (const name of v === 'both' ? ['bare', 'line'] : [v]) {
@@ -294,7 +296,7 @@ else Secure.getString(cr, "assistant")
 		col.className = 'variant ' + name;
 		col.innerHTML = `<h2>Ink · ${name === 'bare' ? 'Bare: no lines, no fills' : 'Line: black hairlines, no fills'}</h2>`;
 		const tpl = document.getElementById('screens').content.cloneNode(true);
-		if (w === 'land') {
+		if (isLand) {
 			// Both panels in front: the agents beside the open session; then settings and a call, landscape too.
 			const frames = [...tpl.querySelectorAll('.frame')];
 			const screens = document.createElement('div');
