@@ -209,7 +209,9 @@ describe('LiveSession', () => {
 		app.send({ v: 1, t: 'sub', m: { t: 'sub.end', code: 'exited', body: {} } });
 		expect(model.readProblem).toBe('The session ended (the agent exited). Open the terminal to see the agent.');
 		app.send({ v: 1, t: 'sub', m: { t: 'sub.end', code: 'no-session', body: { message: 'The session view needs the session hook. Install it from Settings.' } } });
-		expect(model.readProblem).toBe('The session ended (The session view needs the session hook. Install it from Settings.). Open the terminal to see the agent.');
+		expect(model.readProblem).toBe('The session view needs the session hook. Install it from Settings. Open the terminal to see the agent.');
+		app.send({ v: 1, t: 'sub', m: { t: 'sub.end', code: 'too-many', body: { message: 'At most 6 open sessions per link.' } } });
+		expect(model.readProblem).toBe('This session cannot be shown here. At most 6 open sessions per link.');
 		app.send({ v: 1, t: 'sub', m: { t: 'sub.end', code: 'too-many', body: null } });
 		expect(model.readProblem).toBe('This session cannot be shown here: too many sessions are open on this device');
 		app.send({ v: 1, t: 'state', phase: 'opening' });

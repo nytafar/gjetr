@@ -38,13 +38,18 @@ const END_TEXT: Record<string, { phase: 'closed' | 'failed'; message: string }> 
  * What a subscription's end means for the page: closed when the session went, failed when it could not be
  * shown. The page decides this, not the shell, so every shell says the same; the host's reason wins.
  */
-export function endPhase(code: string, hostMessage?: string): { phase: 'closed' | 'failed'; code: string; message: string } {
+export function endPhase(code: string, hostMessage?: string): { phase: 'closed' | 'failed'; code: string; message: string; sentence: boolean } {
 	const known = END_TEXT[code];
-	return { phase: known?.phase ?? 'failed', code, message: hostMessage ?? known?.message ?? code };
+	return { phase: known?.phase ?? 'failed', code, message: hostMessage ?? known?.message ?? code, sentence: hostMessage !== undefined };
 }
 
-/** Why the view has nothing to show, in words for the failure line; null while it has (or is opening). */
-function phaseProblem(phase: SessionPhase, code: string, message: string): string | null {
+/**
+ * Why the view has nothing to show, in words for the failure line; null while it has (or is opening).
+ * `sentence`: the message is the host's own, a whole sentence, and stands as one.
+ */
+function phaseProblem(phase: SessionPhase, code: string, message: string, sentence = false): string | null {
+	if (sentence && phase === 'closed') return `${message} Open the terminal to see the agent.`;
+	if (sentence && phase === 'failed') return `This session cannot be shown here. ${message}`;
 	if (phase === 'closed') return message ? `The session ended (${message}). Open the terminal to see the agent.` : 'The session ended. Open the terminal to see the agent.';
 	if (phase === 'failed') return message ? `This session cannot be shown here: ${message}` : `This session cannot be shown here (${code || 'unavailable'}).`;
 	return null;
@@ -59,6 +64,8 @@ export class LiveSession implements SessionModelView {
 	phase: SessionPhase = 'opening';
 	private phaseCode = '';
 	private phaseMessage = '';
+	/** The phase's message is the host's own sentence. */
+	private phaseSentence = false;
 	attention: Attention | null = null;
 	link = false;
 	loadingEarlier = false;
@@ -92,7 +99,7 @@ export class LiveSession implements SessionModelView {
 		return this.view === null && (this.phase === 'opening' || this.phase === 'waiting');
 	}
 	get readProblem(): string | null {
-		return phaseProblem(this.phase, this.phaseCode, this.phaseMessage) ?? this.view?.problem ?? null;
+		return phaseProblem(this.phase, this.phaseCode, this.phaseMessage, this.phaseSentence) ?? this.view?.problem ?? null;
 	}
 	get agentSession(): string {
 		return this.view?.sessionKey ?? '';
@@ -170,7 +177,7 @@ export class LiveSession implements SessionModelView {
 				}
 				if (change && 'ended' in change) {
 					const end = endPhase(change.ended, change.message);
-					this.setPhase(end.phase, end.code, end.message);
+					this.setPhase(end.phase, end.code, end.message, end.sentence);
 					return this.emit({ changedTurnIds: [], reset: false });
 				}
 				if (!change) {
@@ -191,10 +198,11 @@ export class LiveSession implements SessionModelView {
 	}
 
 	/** Rebuilds the plugin's state from the host's, then tells the surface what moved. */
-	private setPhase(phase: SessionPhase, code: string, message: string): void {
+	private setPhase(phase: SessionPhase, code: string, message: string, sentence = false): void {
 		this.phase = phase;
 		this.phaseCode = code;
 		this.phaseMessage = message;
+		this.phaseSentence = sentence;
 	}
 
 	private emit(change: SessionChange): void {
