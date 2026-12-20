@@ -77,8 +77,8 @@ fun rememberShellFeed(state: ClientState, current: String?): ShellFeed {
     val assist by settings.assist.collectAsState()
     val engine by settings.engine.collectAsState()
     // Whether the app holds the assistant role is Android's: read again each time the app comes back.
-    val app = remember(holdMusic, assist, engine, state.requireTap, state.parkAfterSec, state.host, resumed) {
-        AppPrefs(holdMusic, assist, engine, isAssistant(context), state.requireTap, state.parkAfterSec, state.host?.version)
+    val app = remember(holdMusic, assist, engine, state.requireTap, state.parkAfterSec, state.live, state.liveOptions, state.host, resumed) {
+        AppPrefs(holdMusic, assist, engine, isAssistant(context), state.requireTap, state.parkAfterSec, state.host?.version, state.live, state.liveOptions)
     }
     // Only what the lists show: a caption or a call change does not rebuild the world.
     val world = remember(state.link, state.host, state.lines, current, tick, usage) {

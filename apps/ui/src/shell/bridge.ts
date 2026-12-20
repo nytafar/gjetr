@@ -292,9 +292,21 @@ export interface PrefsMessage {
 	requireTap: boolean | null;
 	/** The host's "Park the call after", in seconds (0: never); null from a host that does not park. Read only, as requireTap. */
 	parkAfter: number | null;
+	/**
+	 * The host's live provider for each kind of line (Chief of Staff, Codex sessions, Claude Code), named as
+	 * the host names them; sent only by a host that offers a choice. Read only: set with a `host.setting` request.
+	 */
+	live?: LiveChoices;
+	/** The live providers the host offers for each kind of line; sent with `live`. Read only. */
+	liveOptions?: { [K in LiveKind]: string[] };
 	/** The host's version, once it has said. Read only. */
 	hostVersion: string | null;
 }
+
+/** The kinds of line the host picks a live provider for. */
+export type LiveKind = 'cos' | 'codex' | 'claude';
+/** The live provider chosen for each kind of line: the host's names (`fused`, `stock`, `mediated`, ...), never a fixed list. */
+export type LiveChoices = { [K in LiveKind]: string };
 
 /** What a voice session's strip says (lib.js `voiceStrip`); `parked` is the call waiting while work runs. */
 export type VoiceState = 'ringing' | 'listening' | 'speaking' | 'muted' | 'hold' | 'parked';
@@ -373,7 +385,7 @@ export type ShellRequest =
 	| { t: 'term.start'; machine?: string; cwd: string; agent: 'claude' | 'codex' | 'codex-plain' | 'shell'; spaceId?: string; name?: string }
 	| { t: 'term.stop'; addr: string; how: 'interrupt' | 'kill' }
 	| { t: 'term.mark'; addr: string; unread?: true; pinned?: boolean }
-	| { t: 'host.setting'; requireTap?: boolean; parkAfterSec?: number }
+	| { t: 'host.setting'; requireTap?: boolean; parkAfterSec?: number; live?: { kind: LiveKind; provider: string } }
 	| { t: 'claude.hook'; machine?: string; action: 'check' | 'install' };
 
 /** The answer to `claude.hook`: the hook's state on that machine (v1's `claude.hook.state` without `reqId`). */
@@ -403,7 +415,7 @@ export const NOTIFY_FLAGS = [
 /** A setting or panel choice the page can set, and its value's type. */
 export type SetName = keyof Omit<
 	PrefsMessage,
-	'v' | 't' | 'theme' | 'mode' | 'oled' | 'dens' | 'shape' | 'read' | 'resolved' | 'hostTheme' | 'version' | 'muteUntil' | 'canNotify' | 'battery' | 'holdStreams' | 'assistant' | 'requireTap' | 'parkAfter' | 'hostVersion'
+	'v' | 't' | 'theme' | 'mode' | 'oled' | 'dens' | 'shape' | 'read' | 'resolved' | 'hostTheme' | 'version' | 'muteUntil' | 'canNotify' | 'battery' | 'holdStreams' | 'assistant' | 'requireTap' | 'parkAfter' | 'live' | 'liveOptions' | 'hostVersion'
 >;
 
 export interface Rect {

@@ -55,6 +55,44 @@ const val MAX_PARK_AFTER_SEC = 600
 
 internal fun requireParkAfter(value: Int) = require(value in 0..MAX_PARK_AFTER_SEC) { "parkAfterSec must be 0..$MAX_PARK_AFTER_SEC" }
 
+/**
+ * The kinds of line the host picks a live provider for: the Chief of Staff, Codex sessions it started, and
+ * Claude Code sessions. The providers themselves are the host's names (`fused`, `stock`, `mediated`, ...),
+ * plain strings, so a new one needs no new app.
+ */
+@Serializable
+enum class LiveKind { @SerialName("cos") COS, @SerialName("codex") CODEX, @SerialName("claude") CLAUDE }
+
+/** The provider chosen for each kind of line (`host.settings`). */
+@Serializable
+data class LiveChoices(val cos: String, val codex: String, val claude: String) {
+    operator fun get(kind: LiveKind): String = when (kind) {
+        LiveKind.COS -> cos
+        LiveKind.CODEX -> codex
+        LiveKind.CLAUDE -> claude
+    }
+}
+
+/** The providers the host offers for each kind of line (`host.settings`). */
+@Serializable
+data class LiveOptions(val cos: List<String>, val codex: List<String>, val claude: List<String>) {
+    operator fun get(kind: LiveKind): List<String> = when (kind) {
+        LiveKind.COS -> cos
+        LiveKind.CODEX -> codex
+        LiveKind.CLAUDE -> claude
+    }
+}
+
+/** One pick: [provider] for the [kind] of line, from the next call (`host.setting`). */
+@Serializable
+data class LiveChoice(val kind: LiveKind, val provider: String) {
+    init { requireLiveProvider(provider) }
+}
+
+private val LIVE_PROVIDER = Regex("^[a-z0-9-]{1,40}$")
+
+internal fun requireLiveProvider(value: String) = require(LIVE_PROVIDER.matches(value)) { "a live provider is 1..40 of a-z, 0-9 and -" }
+
 /** Why a parked call is resumed (design 06). */
 @Serializable
 enum class ResumeWhy { @SerialName("speech") SPEECH, @SerialName("tap") TAP, @SerialName("wake") WAKE }
@@ -512,14 +550,16 @@ sealed interface ClientMessage {
     }
 
     /**
-     * "Require a tap to approve" and "Park the call after" (design 06), stored on the host for every
-     * device. Each is optional; send one at a time (an older host knows only [requireTap]).
+     * "Require a tap to approve", "Park the call after" (design 06) and the live provider for a kind of
+     * line, stored on the host for every device. Each is optional; send one at a time (an older host knows
+     * only [requireTap]).
      */
     @Serializable @SerialName("host.setting")
     data class HostSetting(
         val reqId: String,
         @Serializable(with = StrictBoolean::class) val requireTap: Boolean? = null,
         @Serializable(with = StrictInt::class) val parkAfterSec: Int? = null,
+        val live: LiveChoice? = null,
     ) : ClientMessage {
         init {
             requireId("reqId", reqId)
@@ -834,11 +874,17 @@ sealed interface HostMessage {
         }
     }
 
-    /** The host's settings, at welcome and on change. [parkAfterSec]: null from a host that does not park. */
+    /**
+     * The host's settings, at welcome and on change. [parkAfterSec]: null from a host that does not park.
+     * [live] and [liveOptions]: the live provider chosen for each kind of line and the ones offered; null
+     * from a host that offers no choice. Names are taken as the host sends them.
+     */
     @Serializable @SerialName("host.settings")
     data class HostSettings(
         @Serializable(with = StrictBoolean::class) val requireTap: Boolean,
         @Serializable(with = StrictInt::class) val parkAfterSec: Int? = null,
+        val live: LiveChoices? = null,
+        val liveOptions: LiveOptions? = null,
     ) : HostMessage {
         init { parkAfterSec?.let(::requireParkAfter) }
     }

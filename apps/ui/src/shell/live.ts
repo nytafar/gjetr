@@ -3,7 +3,7 @@
 // `pick(name)` for a choice and `setPick(name, value)` to make one; in the app those read the app's prefs
 // and post a `set`, so the panels and the settings page share the app's one copy of each.
 import { fromWorld, type ListData } from './model.ts';
-import { NOTIFY_FLAGS, ShellClient, type PanelMessage, type PrefsMessage, type SetName, type ShellAppMessage, type ShellPageMessage, type ShellPort, type ShellRequest, type WorldMessage } from './bridge.ts';
+import { NOTIFY_FLAGS, ShellClient, type LiveKind, type PanelMessage, type PrefsMessage, type SetName, type ShellAppMessage, type ShellPageMessage, type ShellPort, type ShellRequest, type WorldMessage } from './bridge.ts';
 import { WorkspaceCopy, worldWith } from './workspace.ts';
 import { FONT_ATTRS, FONT_CHOICES, type FontRole } from '../../../../packages/theme/src/fonts.ts';
 
@@ -83,6 +83,34 @@ export function prefValue(prefs: PrefsMessage, name: string): string | undefined
 		default:
 			return undefined;
 	}
+}
+
+/** The kinds of line the settings page offers a live provider for, in its order, and what it calls each. */
+export const LIVE_KINDS: ReadonlyArray<readonly [LiveKind, string]> = [
+	['cos', 'Chief of Staff'],
+	['codex', 'Codex sessions'],
+	['claude', 'Claude Code'],
+];
+
+/** One row of the page's "Live provider": the host's choice, what it offers (the choice among them), and whether there is anything to pick. */
+export interface LiveRow {
+	kind: LiveKind;
+	label: string;
+	value: string;
+	options: string[];
+	fixed: boolean;
+}
+
+/** The "Live provider" rows from the app's prefs; null while the host offers no choice (the page hides the group). */
+export function liveRows(prefs: Pick<PrefsMessage, 'live' | 'liveOptions'>): LiveRow[] | null {
+	const live = prefs.live;
+	if (!live) return null;
+	return LIVE_KINDS.map(([kind, label]) => {
+		const value = live[kind];
+		const offered = prefs.liveOptions?.[kind] ?? [];
+		const options = offered.includes(value) ? [...offered] : [...offered, value];
+		return { kind, label, value, options, fixed: options.length < 2 };
+	});
 }
 
 const NUMBERS = new Set(['scale', 'termFont', 'railKeys']);

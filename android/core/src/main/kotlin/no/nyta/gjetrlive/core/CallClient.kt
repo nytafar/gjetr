@@ -87,6 +87,10 @@ data class ClientState(
     val requireTap: Boolean? = null,
     /** The host's "Park the call after" in seconds, 0 = never (design 06); null from a host that does not park. */
     val parkAfterSec: Int? = null,
+    /** The live provider the host runs for each kind of line (`host.settings`); null from a host that offers no choice. */
+    val live: LiveChoices? = null,
+    /** The live providers the host offers for each kind of line; null as [live]. */
+    val liveOptions: LiveOptions? = null,
     /** The host's own theme (`host.theme`, ADR-0016), the last one it sent; null from a host without one. */
     val hostTheme: HostMessage.HostTheme? = null,
 )
@@ -380,7 +384,7 @@ class CallClient(
             is HostMessage.ClaudeHookState -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.SessionMarkdown -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.SessionImage -> pending.remove(m.reqId)?.complete(m)
-            is HostMessage.HostSettings -> set { copy(requireTap = m.requireTap, parkAfterSec = m.parkAfterSec) }
+            is HostMessage.HostSettings -> set { copy(requireTap = m.requireTap, parkAfterSec = m.parkAfterSec, live = m.live, liveOptions = m.liveOptions) }
             is HostMessage.HostTheme -> set { copy(hostTheme = m) }
             is HostMessage.Usage -> state.value.host?.let { usage?.accept(it, m.body) }
             is HostMessage.CallParked -> {
@@ -728,6 +732,14 @@ class CallClient(
     /** Sets "Park the call after" on the host (design 06); 0 = never. The host's `host.settings` updates [ClientState.parkAfterSec]. */
     suspend fun setParkAfter(seconds: Int, timeoutMs: Long = REQUEST_TIMEOUT_MS) {
         request(timeoutMs) { ClientMessage.HostSetting(it, parkAfterSec = seconds) }
+    }
+
+    /**
+     * Sets the live provider for a [kind] of line on the host; it counts from the next call. The host answers
+     * `bad-setting` to a provider it does not offer. Its `host.settings` updates [ClientState.live].
+     */
+    suspend fun setLive(kind: LiveKind, provider: String, timeoutMs: Long = REQUEST_TIMEOUT_MS) {
+        request(timeoutMs) { ClientMessage.HostSetting(it, live = LiveChoice(kind, provider)) }
     }
 
     /**

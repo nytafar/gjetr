@@ -156,6 +156,33 @@ class ShellBridgeTest {
     }
 
     @Test
+    fun `the host's live providers go to the page only from a host that offers a choice, as the host names them`() {
+        val p = { app: AppPrefs -> json(ShellCodec.prefs(UiPrefs(), null, ThemeResolver.resolve(UiPrefs(), true, false, null), "v", app = app)) as kotlinx.serialization.json.JsonObject }
+        val live = no.nyta.gjetrlive.core.LiveChoices("fused", "stock-music", "mediated")
+        val options = no.nyta.gjetrlive.core.LiveOptions(listOf("fused", "stock"), listOf("fused", "stock", "stock-music", "mediated"), listOf("mediated"))
+        val on = p(AppPrefs(live = live, liveOptions = options))
+        assertEquals(json("""{"cos":"fused","codex":"stock-music","claude":"mediated"}"""), on["live"])
+        assertEquals(json("""{"cos":["fused","stock"],"codex":["fused","stock","stock-music","mediated"],"claude":["mediated"]}"""), on["liveOptions"])
+        val off = p(AppPrefs())
+        assertNull(off["live"])
+        assertNull(off["liveOptions"])
+    }
+
+    @Test
+    fun `a page's pick of a live provider is read from its host setting`() {
+        val req = { body: String -> ShellRequest("x", json(body) as kotlinx.serialization.json.JsonObject) }
+        assertEquals(
+            no.nyta.gjetrlive.core.LiveChoice(no.nyta.gjetrlive.core.LiveKind.CODEX, "stock-bare"),
+            ShellCodec.liveSetting(req("""{"t":"host.setting","live":{"kind":"codex","provider":"stock-bare"}}""")),
+        )
+        assertEquals(null to null, ShellCodec.hostSetting(req("""{"t":"host.setting","live":{"kind":"cos","provider":"fused"}}""")))
+        assertNull(ShellCodec.liveSetting(req("""{"t":"host.setting","parkAfterSec":30}""")))
+        assertNull(ShellCodec.liveSetting(req("""{"t":"host.setting","live":{"kind":"watch","provider":"fused"}}""")))
+        assertNull(ShellCodec.liveSetting(req("""{"t":"host.setting","live":{"kind":"cos","provider":"<b>"}}""")))
+        assertNull(ShellCodec.liveSetting(req("""{"t":"host.setting","live":{"kind":"cos","provider":7}}""")))
+    }
+
+    @Test
     fun `the e-ink reason is sent only when the device is e-ink`() {
         val p = { reason: String? -> json(ShellCodec.prefs(UiPrefs(), null, ThemeResolver.resolve(UiPrefs(), true, false, null), "v", einkDetected = reason)) as kotlinx.serialization.json.JsonObject }
         assertEquals("\"brand=onyx\"", p("brand=onyx")["einkDetected"].toString())

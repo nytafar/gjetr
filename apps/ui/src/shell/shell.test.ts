@@ -3,7 +3,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseShellMessage, ShellClient, ShellRequestError, type PanelMessage, type PrefsMessage, type ShellPageMessage, type ShellRequest, type WorldMessage } from './bridge.ts';
-import { applyHostSheet, applySet, prefValue, setMessage } from './live.ts';
+import { applyHostSheet, applySet, liveRows, prefValue, setMessage } from './live.ts';
 import { agentRows, findAgents, fromWorld, groupsOf, orderRows, PRESETS, presetFor, stepFrom, type ListEntry } from './model.ts';
 import { USAGE_PREFS } from '../gallery/usagePrefs.js';
 import { WorkspaceCopy, worldWith, type Term } from './workspace.ts';
@@ -191,6 +191,32 @@ describe('shell bridge', () => {
 		expect(prefValue(p, 'assist')).toBe('openApp');
 		expect(prefValue(p, 'terminalEngine')).toBe('ghostty');
 		expect([p.requireTap, p.parkAfter, p.hostVersion, p.assistant]).toEqual([true, 15, '0.1.0', false]);
+	});
+
+	it('draws the host’s live provider per kind of line by its own names, and none from a host that offers no choice', () => {
+		// The fixture's host offers no choice: the group is hidden.
+		expect(prefs().live).toBeUndefined();
+		expect(liveRows(prefs())).toBeNull();
+		const p = parseShellMessage({
+			...prefs(),
+			live: { cos: 'fused', codex: 'stock-music', claude: 'mediated' },
+			liveOptions: { cos: ['fused', 'stock'], codex: ['fused', 'stock', 'stock-music', 'mediated'], claude: ['mediated'] },
+		}) as PrefsMessage;
+		const rows = liveRows(p)!;
+		expect(rows.map((r) => [r.kind, r.label, r.value, r.fixed])).toEqual([
+			['cos', 'Chief of Staff', 'fused', false],
+			['codex', 'Codex sessions', 'stock-music', false],
+			['claude', 'Claude Code', 'mediated', true],
+		]);
+		expect(rows[1]!.options).toEqual(['fused', 'stock', 'stock-music', 'mediated']);
+		// What runs is shown even when the host no longer offers it, and without options it is all there is.
+		expect(liveRows({ live: { cos: 'old-one', codex: 'fused', claude: 'mediated' }, liveOptions: { cos: ['fused'], codex: ['fused'], claude: [] } })![0]!.options).toEqual(['fused', 'old-one']);
+		expect(liveRows({ live: { cos: 'fused', codex: 'fused', claude: 'mediated' } })!.every((r) => r.fixed)).toBe(true);
+		// It is the host's, so it goes as a request, never a set.
+		expect(setMessage('live', 'stock')).toBeNull();
+		expect(setMessage('live:codex', 'stock')).toBeNull();
+		const req: ShellRequest = { t: 'host.setting', live: { kind: 'codex', provider: 'stock-bare' } };
+		expect(req.t).toBe('host.setting');
 	});
 });
 

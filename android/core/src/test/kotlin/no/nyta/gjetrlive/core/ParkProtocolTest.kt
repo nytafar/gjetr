@@ -44,4 +44,24 @@ class ParkProtocolTest {
         assertEquals(null, (host("""{"v":1,"t":"host.settings","requireTap":false}""") as HostMessage.HostSettings).parkAfterSec)
         assertEquals("park", Feature.PARK.wire)
     }
+
+    @Test
+    fun `the live provider per kind of line rides with the host settings, its names as the host sends them`() {
+        val settings = """{"v":1,"t":"host.settings","requireTap":false,"parkAfterSec":15,""" +
+            """"live":{"cos":"fused","codex":"stock-music","claude":"mediated"},""" +
+            """"liveOptions":{"cos":["fused","stock"],"codex":["fused","stock","stock-music","mediated"],"claude":["mediated"]}}"""
+        assertRoundTripHost(settings)
+        val s = host(settings) as HostMessage.HostSettings
+        assertEquals("stock-music", s.live?.get(LiveKind.CODEX))
+        assertEquals(listOf("mediated"), s.liveOptions?.get(LiveKind.CLAUDE))
+        // A host that offers no choice says nothing of it.
+        assertEquals(null, (host("""{"v":1,"t":"host.settings","requireTap":false,"parkAfterSec":15}""") as HostMessage.HostSettings).live)
+        assertRoundTripClient("""{"v":1,"t":"host.setting","reqId":"r","live":{"kind":"codex","provider":"stock"}}""")
+        assertEquals(
+            """{"v":1,"t":"host.setting","reqId":"r","live":{"kind":"cos","provider":"some-new-one"}}""",
+            Protocol.encodeClientText(ClientMessage.HostSetting("r", live = LiveChoice(LiveKind.COS, "some-new-one"))),
+        )
+        rejected { client("""{"v":1,"t":"host.setting","reqId":"r","live":{"kind":"watch","provider":"stock"}}""") }
+        rejected { client("""{"v":1,"t":"host.setting","reqId":"r","live":{"kind":"cos","provider":"Stock!"}}""") }
+    }
 }

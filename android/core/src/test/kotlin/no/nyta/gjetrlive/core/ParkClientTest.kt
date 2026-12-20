@@ -310,6 +310,28 @@ class ParkClientTest {
     }
 
     @Test
+    fun `the live providers come with host settings and one is picked with host setting`() = runTest {
+        val r = rig()
+        val live = LiveChoices("fused", "fused", "mediated")
+        val options = LiveOptions(listOf("fused", "stock"), listOf("fused", "stock", "mediated"), listOf("mediated"))
+        r.conn.deliver(HostMessage.HostSettings(requireTap = false, parkAfterSec = 15, live = live, liveOptions = options))
+        runCurrent()
+        assertEquals(live, r.client.state.value.live)
+        assertEquals(options, r.client.state.value.liveOptions)
+        launch { r.client.setLive(LiveKind.CODEX, "stock") }
+        runCurrent()
+        assertEquals(ClientMessage.HostSetting("id2", live = LiveChoice(LiveKind.CODEX, "stock")), r.conn.sent.last())
+        r.conn.deliver(HostMessage.Ack("id2"))
+        r.conn.deliver(HostMessage.HostSettings(requireTap = false, parkAfterSec = 15, live = live.copy(codex = "stock"), liveOptions = options))
+        runCurrent()
+        assertEquals("stock", r.client.state.value.live?.codex)
+        // A host that offers no choice clears it.
+        r.conn.deliver(HostMessage.HostSettings(requireTap = false))
+        runCurrent()
+        assertEquals(null, r.client.state.value.live)
+    }
+
+    @Test
     fun `the host's theme is kept in the state, the last one it sent`() = runTest {
         val r = rig()
         val table = ThemeTable(

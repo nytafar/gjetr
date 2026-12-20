@@ -19,7 +19,7 @@ import { AXIS_DEFAULTS } from '../../../../packages/theme/src/scales.ts';
 import { FONT_CHOICES, FONT_DEFAULTS, fontFamily } from '../../../../packages/theme/src/fonts.ts';
 import { keepFocus, pageKeys } from './keys.js';
 import { confirmSheet } from './sheets.js';
-import { startLive } from '../shell/live.ts';
+import { liveRows, startLive } from '../shell/live.ts';
 import { hasUsage, usageButton, usageScene } from './usageKit.js';
 import { usageDockFrom } from './usageLayouts.js';
 import { USAGE_GROUPS, USAGE_PREFS, usagePrefs } from './usagePrefs.js';
@@ -119,6 +119,8 @@ const SAMPLE = {
 	keepAwake: 'charging',
 	requireTap: false,
 	parkAfter: 15,
+	live: { cos: 'fused', codex: 'stock-music', claude: 'mediated' },
+	liveOptions: { cos: ['fused', 'stock', 'stock-music', 'stock-bare'], codex: ['fused', 'stock', 'stock-music', 'stock-bare', 'mediated'], claude: ['mediated'] },
 	hostVersion: '0.3.0-alpha.6',
 	version: '0.3.0-alpha.6',
 };
@@ -202,6 +204,7 @@ const REQUIRE_TAP_HELP =
 	'When on, only a tap on the phone or the watch can approve. CoS, the voice and the local clients on the machine cannot. It stops mistakes, not a CoS that wants around it: CoS runs with full access as the same user. A real boundary needs a sandboxed CoS.';
 const PARK_HELP =
 	'When something is working for you and nobody has spoken for this long, the phone lets go of the voice and waits. The call stays. It comes back when the answer is ready, when you tap the call, or when you start talking.';
+const LIVE_HELP = 'Applies from the next call.';
 const HOLD_HELP = 'Plays in the earpiece or on Bluetooth while the call is on hold or parked, never on the speaker. The call screen turns it on and off too.';
 const HOOK_HELP = 'The native view for Claude needs the session hook on the machine. It is the same one Gjetr Obsidian uses.';
 const HOOK_CONFIRM =
@@ -229,6 +232,11 @@ function callsTier() {
 		) +
 		`<div class="gj-set-row"><input class="gj-set-input" data-keep="stream" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://…" aria-label="Stream address" value="${own ? esc(p.holdStream) : ''}"></div>`;
 	const role = isLive ? p.assistant : SAMPLE.assistant;
+	// The host's live provider per kind of line, by the names it gives them; a kind with one is shown, not offered.
+	const lives = liveRows(p);
+	const hostLocked = hostAsk.busy || !hostUp();
+	const liveRow = (r) =>
+		item(r.label, '', seg(`live:${r.kind}`, r.options.map((o) => [esc(o), esc(o)]), esc(r.value)).replace(/<button /g, r.fixed || hostLocked ? '<button disabled ' : '<button '), ' data-stack');
 	const html =
 		section(
 			'Approvals',
@@ -238,6 +246,7 @@ function callsTier() {
 		(p.parkAfter === null
 			? ''
 			: section('The call', item('Park the call after', '', seg('parkAfter', parkOptions, String(p.parkAfter)).replace(/<button /g, hostAsk.busy || !hostUp() ? '<button disabled ' : '<button '), ' data-stack'), PARK_HELP)) +
+		(lives ? section('Live provider', lives.map(liveRow).join(''), LIVE_HELP) : '') +
 		(hostAsk.error ? `<p class="gj-set-foot" role="status">${esc(hostAsk.error)}</p>` : '') +
 		section('Hold music', music, HOLD_HELP) +
 		section(
@@ -751,7 +760,9 @@ export function settingsPage(stage) {
 	/** Asks the host, through the app, to store a setting; the app's next prefs carry what it stored. */
 	const setHost = (body) => {
 		if (!isLive) {
-			Object.assign(SAMPLE, 'requireTap' in body ? { requireTap: body.requireTap } : { parkAfter: body.parkAfterSec });
+			if ('requireTap' in body) SAMPLE.requireTap = body.requireTap;
+			else if ('parkAfterSec' in body) SAMPLE.parkAfter = body.parkAfterSec;
+			else if (body.live) SAMPLE.live = { ...SAMPLE.live, [body.live.kind]: body.live.provider };
 			return draw();
 		}
 		hostAsk.busy = true;
@@ -824,6 +835,10 @@ export function settingsPage(stage) {
 			return draw();
 		}
 		if (t.dataset.switch === 'requireTap') return setHost({ requireTap: app().requireTap !== true });
+		if (t.dataset.set?.startsWith('live:')) {
+			const kind = t.dataset.set.slice('live:'.length);
+			return t.dataset.value === app().live?.[kind] ? undefined : setHost({ live: { kind, provider: t.dataset.value } });
+		}
 		if (t.dataset.set === 'parkAfter') return Number(t.dataset.value) === app().parkAfter ? undefined : setHost({ parkAfterSec: Number(t.dataset.value) });
 		if (APP_SWITCH.has(t.dataset.switch)) {
 			if (isLive) setPick(t.dataset.switch, app()[t.dataset.switch] ? 'off' : 'on');

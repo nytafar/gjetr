@@ -29,6 +29,9 @@ import no.nyta.gjetrlive.core.LineInfo
 import no.nyta.gjetrlive.core.LineKind
 import no.nyta.gjetrlive.core.LineOrder
 import no.nyta.gjetrlive.core.LinkState
+import no.nyta.gjetrlive.core.LiveChoice
+import no.nyta.gjetrlive.core.LiveChoices
+import no.nyta.gjetrlive.core.LiveOptions
 import no.nyta.gjetrlive.core.MachineState
 import no.nyta.gjetrlive.core.Protocol
 import no.nyta.gjetrlive.core.Subs3
@@ -78,7 +81,8 @@ data class DeviceNotify(val canNotify: Boolean, val batteryUnrestricted: Boolean
 /**
  * The rest of what the settings page draws: the phone's choices for calls and terminals, whether the app is
  * Android's digital assistant, and what the host stores and says of itself ([requireTap] and [parkAfter]
- * null until it has said; [parkAfter] stays null from a host that does not park).
+ * null until it has said; [parkAfter] stays null from a host that does not park). [live] and [liveOptions]:
+ * the host's live provider per kind of line and the ones it offers, null from a host that offers no choice.
  */
 data class AppPrefs(
     val holdMusic: HoldMusicPrefs = HoldMusicPrefs(),
@@ -88,6 +92,8 @@ data class AppPrefs(
     val requireTap: Boolean? = null,
     val parkAfter: Int? = null,
     val hostVersion: String? = null,
+    val live: LiveChoices? = null,
+    val liveOptions: LiveOptions? = null,
 )
 
 /** A rectangle in the page's CSS pixels, from its top left. */
@@ -170,6 +176,12 @@ object ShellCodec {
         val tap = (r.body["requireTap"] as? JsonPrimitive)?.takeIf { !it.isString }?.contentOrNull?.toBooleanStrictOrNull()
         val park = (r.body["parkAfterSec"] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
         return tap to park
+    }
+
+    /** A `host.setting` request's live provider for a kind of line (`live: {kind, provider}`), or null for none or one the protocol does not take. */
+    fun liveSetting(r: ShellRequest): LiveChoice? {
+        val o = r.body["live"] as? JsonObject ?: return null
+        return runCatching { Protocol.json.decodeFromJsonElement(LiveChoice.serializer(), o) }.getOrNull()
     }
 
     /** A `claude.hook` request's machine (null: the host's own) and action, or null when the action is not one. */
@@ -355,6 +367,11 @@ object ShellCodec {
         put("requireTap", app.requireTap?.let(::JsonPrimitive) ?: JsonNull)
         put("parkAfter", app.parkAfter?.let(::JsonPrimitive) ?: JsonNull)
         put("hostVersion", app.hostVersion?.let(::JsonPrimitive) ?: JsonNull)
+        // Only from a host that offers a choice, so the page hides the group otherwise (bridge.ts: optional).
+        if (app.live != null && app.liveOptions != null) {
+            put("live", Protocol.json.encodeToJsonElement(LiveChoices.serializer(), app.live))
+            put("liveOptions", Protocol.json.encodeToJsonElement(LiveOptions.serializer(), app.liveOptions))
+        }
     }
 
     /** The `panel`: the pin the frame offers this page ([pin]: `dock`, `undock`, or null for none) and the call on one of its rows. */

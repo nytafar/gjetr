@@ -167,9 +167,11 @@ private suspend fun appRequest(client: CallClient?, r: ShellRequest): Subs3.Rep 
         when (r.t) {
             "host.setting" -> {
                 val (tap, park) = ShellCodec.hostSetting(r)
-                if (tap == null && park == null) return Subs3.Rep("bad-message", """{"message":"Nothing to set."}""")
+                val live = ShellCodec.liveSetting(r)
+                if (tap == null && park == null && live == null) return Subs3.Rep("bad-message", """{"message":"Nothing to set."}""")
                 tap?.let { c.setRequireTap(it) }
                 park?.let { c.setParkAfter(it) }
+                live?.let { c.setLive(it.kind, it.provider) }
                 Subs3.Rep(null, "{}")
             }
             else -> {
