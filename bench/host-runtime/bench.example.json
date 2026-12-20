@@ -3,6 +3,6 @@
   "modes": [
     { "name": "node-src", "port": 7531, "cmd": ["/home/user/.local/share/mise/installs/node/26.13.0/bin/node", "/home/user/code/worktrees/gjetr-host-node/apps/host/bin/gjetr.mjs"] },
     { "name": "node-bin", "port": 7532, "cmd": ["/home/user/scratch/gjetr-host-exp/bin/gjetr-node"] },
-    { "name": "bun-src", "port": 7533, "cmd": ["/home/user/.local/share/mise/installs/bun/1.4.5/bin/bun", "/home/user/code/worktrees/gjetr-host-bun/apps/host/bin/gjetr.mjs"] },
+    { "name": "bun-src", "port": 7533, "cmd": ["/home/user/.local/share/mise/installs/bun/1.5.0/bin/bun", "/home/user/code/worktrees/gjetr-host-bun/apps/host/bin/gjetr.mjs"] },
     { "name": "bun-bin", "port": 7534, "cmd": ["/home/user/scratch/gjetr-host-exp/bin/gjetr-bun"] }
   ] }

@@ -49,7 +49,7 @@ if [ "$mode" = source ]; then
 	if [ -n "$run" ]; then runtime=bun; else runtime=node; run=$(where node); fi
 	# Bun as gjetr.mjs starts it: no .env or bunfig.toml from the working folder.
 	flags=; [ "$runtime" = bun ] && flags=" --no-env-file --config=/dev/null"
-	[ -x "$run" ] || { echo "neither bun nor node found: install one (Bun 1.4.5, or Node 24 or newer)" >&2; exit 1; }
+	[ -x "$run" ] || { echo "neither bun nor node found: install one (Bun 1.5.0, or Node 24 or newer)" >&2; exit 1; }
 	rm -f "$bin/gjetr" # mv over a link would follow it on macOS
 	ln -s "$repo/apps/host/bin/gjetr.mjs" "$bin/gjetr"
 else

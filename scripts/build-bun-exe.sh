@@ -11,7 +11,7 @@
 # The Bun that builds is the Bun inside, so it must be the pinned one: BUN_VERSION below; GJETR_ANY_BUN=1 skips the check.
 set -eu
 cd "$(dirname "$0")/.."
-BUN_VERSION=1.4.5
+BUN_VERSION=1.5.0
 bytecode=; version=; out=; targets=
 while [ $# -gt 0 ]; do
 	case $1 in
