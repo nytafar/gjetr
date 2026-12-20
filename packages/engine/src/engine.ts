@@ -152,7 +152,9 @@ interface Call {
 	busyUntil: number;
 	saying: boolean;
 	/** Readout `caption`: results sent to be spoken that the voice has not begun to talk after yet. */
-	awaiting: Array<{ ids: string[]; answer: string; at: number }>;
+	awaiting: Array<{ ids: string[]; answer: string; at: number; open?: string }>;
+	/** The voice's latest transcript item: what it was saying when a say went out does not confirm that say. */
+	lastAssistantItem?: string;
 }
 
 /** `line.read`: history lines above the screen. */
@@ -303,7 +305,8 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		call.cancelIdle?.();
 		const waiting = lineBusy(call.lineId) || call.queue.length > 0;
 		// A parked call's life follows the target (design 06), up to parkedMaxMs.
-		const ms = !waiting ? policy.idleCloseMs : call.parked || call.resuming ? policy.parkedMaxMs : policy.pendingHoldMs;
+		// A call that is never parked waits on its work as long as a parked one would.
+		const ms = !waiting ? policy.idleCloseMs : call.parked || call.resuming || !readoutOf(call).park ? policy.parkedMaxMs : policy.pendingHoldMs;
 		call.cancelIdle = clock.after(ms, () => endCall(call, 'idle'));
 		schedulePark(call);
 	}
@@ -596,7 +599,10 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 					call.turn++;
 					call.lastUserItem = ev.itemId;
 				}
-				if (ev.role === 'assistant') voiceBegan(call);
+				if (ev.role === 'assistant') {
+					voiceBegan(call, ev.itemId);
+					call.lastAssistantItem = ev.itemId;
+				}
 				if (ev.role === 'assistant' && ev.final) heardNow(call, ev.text);
 				schedulePump(call);
 				break;
@@ -770,10 +776,13 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 	}
 
 	/** Readout `caption`: the voice talks, so what was sent to it before now counts as said. */
-	function voiceBegan(call: Call): void {
-		if (call.awaiting.length === 0) return;
+	function voiceBegan(call: Call, itemId: string): void {
+		// Only talk that started after the say counts, as in Codex's own client: the end of what the voice was already saying proves nothing.
+		const began = call.awaiting.filter((a) => a.open !== itemId);
+		if (began.length === 0) return;
+		call.awaiting = call.awaiting.filter((a) => a.open === itemId);
 		const now = clock.now();
-		for (const a of call.awaiting.splice(0)) {
+		for (const a of began) {
 			report('info', `voice began ${now - a.at} ms after say ${a.ids[0] ?? ''}`);
 			heardNow(call, a.answer);
 			markSaid(call, a.ids);
@@ -893,7 +902,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 			if (readout.pace === 'queue') call.busyUntil = clock.now() + (item.text.length / policy.charsPerSec) * 1000 + 1000;
 			if (readout.confirm === 'caption') {
 				// The provider took the text; whether it is voiced shows only when the voice starts to talk.
-				if (item.last && item.delegationId) call.awaiting.push({ ids: [item.delegationId, ...item.covers], answer: item.answer, at: sentAt });
+				if (item.last && item.delegationId) call.awaiting.push({ ids: [item.delegationId, ...item.covers], answer: item.answer, at: sentAt, ...(call.lastAssistantItem ? { open: call.lastAssistantItem } : {}) });
 			} else {
 				if (item.first && item.delegationId) heardNow(call, item.answer);
 				if (item.last && item.delegationId) markSaid(call, [item.delegationId, ...item.covers]);

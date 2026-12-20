@@ -86,6 +86,21 @@ describe('readout rules of a provider (the stock Codex Live profile)', () => {
 		expect(t.reports.some((r) => r.startsWith('voice began 60000 ms after say'))).toBe(true);
 	});
 
+	it('does not take the end of what the voice was already saying as the answer being voiced', async () => {
+		const t = setup();
+		const d = await t.connect();
+		const v = await t.waiting(d);
+		v.emit({ type: 'transcript', role: 'assistant', text: 'I am', final: false, itemId: 'a1' });
+		t.targets.push(t.targets.requests[0]!.req.id, { type: 'result', text: 'Eight files.', status: 'ok', final: true });
+		await settle();
+		v.emit({ type: 'transcript', role: 'assistant', text: 'I am checking.', final: true, itemId: 'a1' });
+		await settle();
+		expect(t.kinds('said')).toEqual([]);
+		v.emit({ type: 'transcript', role: 'assistant', text: 'Eight', final: false, itemId: 'a2' });
+		await settle();
+		expect(t.kinds('said')).toHaveLength(1);
+	});
+
 	it('leaves an answer too long for one say unspoken and unheard', async () => {
 		const t = setup();
 		const d = await t.connect();
