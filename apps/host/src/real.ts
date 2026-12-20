@@ -64,7 +64,23 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 	let stopped = false;
 	let restartMs = 1000;
 	const debug = !!env('DEBUG');
-	const settings = fileSettings(state, log);
+	// The live provider per kind of line (design 09): the config says what the host starts with, the app's
+	// settings what it runs now, from the next call. The CoS's own session is wired at start, so it moves
+	// between the Codex session provider's profiles but not to or from mediated; Claude Code has only mediated yet.
+	const liveProfiles = Object.keys(LIVE_PROFILES);
+	const mediatedOnly = env('PROVIDER') === 'mediated';
+	const cosMediated = mediatedOnly || cfg.live.cos === 'mediated';
+	const startWith = (choice: string, options: readonly string[]) => (options.includes(choice) ? choice : options[0]!);
+	const liveOptions = {
+		cos: cosMediated ? ['mediated'] : liveProfiles,
+		codex: mediatedOnly ? ['mediated'] : [...liveProfiles, 'mediated'],
+		claude: ['mediated'],
+	};
+	const settings = fileSettings(state, log, {
+		options: liveOptions,
+		start: { cos: startWith(cfg.live.cos, liveOptions.cos), codex: startWith(cfg.live.sessions, liveOptions.codex), claude: 'mediated' },
+	});
+	const liveNow = (kind: 'cos' | 'codex'): string => settings.get().live?.[kind] ?? 'mediated';
 	// The prompts' {{user}} and {{language}}, from the config (see HostConfig.voice: provisional).
 	const vars = () => promptVars(cfg.user, cfg.voice.language);
 	const withHc = cfg.sessions.hc && hasHc();
@@ -158,18 +174,10 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 
 		// Design 09 (ADR-0001..0003): the fused provider, GPT-Live on the Codex session's own thread,
 		// for the CoS (a managed Codex in its harness folder) and for local managed Codex sessions.
-		const forced = env('PROVIDER') === 'mediated';
-		const fusedCos = !forced && cfg.live.cos !== 'mediated';
-		const fusedSessions = !forced && cfg.live.sessions !== 'mediated';
-		// The live profile for a line kind (fused/profiles.ts); a name that is none runs as `fused`.
-		const profileOf = (choice: string): LiveProfileName => {
-			if (isLiveProfile(choice)) return choice;
-			log('warn', `live profile "${choice}" is not known (${Object.keys(LIVE_PROFILES).join(', ')}); using fused`);
-			return 'fused';
-		};
-		const cosProfile = fusedCos ? profileOf(cfg.live.cos) : 'fused';
-		const sessionProfile = fusedSessions ? profileOf(cfg.live.sessions) : 'fused';
-		if (fusedCos || fusedSessions) log('info', `live: Chief of Staff ${fusedCos ? `codex-${cosProfile}` : 'mediated'}, sessions ${fusedSessions ? `codex-${sessionProfile}` : 'mediated'}`);
+		const fusedCos = !cosMediated;
+		// The live profile a choice names (fused/profiles.ts); `mediated` or a name that is none: null.
+		const profileOf = (choice: string): LiveProfileName | null => (isLiveProfile(choice) ? choice : null);
+		log('info', `live: Chief of Staff ${liveNow('cos')}, Codex sessions ${liveNow('codex')}, Claude Code mediated`);
 		// herdr's first snapshot: until then every binding looks gone.
 		let synced!: () => void;
 		const herdrReady = new Promise<void>((r) => (synced = r));
@@ -186,18 +194,19 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 			return existsSync(p) ? renderPrompt(readFileSync(p, 'utf8').trim(), { ...vars(), line }) : null;
 		};
 		const fusedFor = (key: string, profile: LiveProfileName, session: (broken?: string) => Promise<{ sock: string; threadId: string; instructions: string | null }>): CodexFusedProvider => {
-			let p = fused.get(key);
+			// One provider per session and profile: a call that runs keeps the one it started on when the choice changes.
+			let p = fused.get(`${key}:${profile}`);
 			if (!p) {
 				p = codexFusedProvider({ id: `codex-${profile}`, ...LIVE_PROFILES[profile], session, connect: connectCodex, clock: systemClock, log, trace: debug });
-				fused.set(key, p);
+				fused.set(`${key}:${profile}`, p);
 			}
 			return p;
 		};
-		const cosProvider = () => fusedFor('cos', cosProfile, async (broken) => {
+		const cosProvider = (profile: LiveProfileName) => fusedFor('cos', profile, async (broken) => {
 			const b = await cosSess.ensure(broken);
 			return { sock: b.sock, threadId: b.thread!, instructions: folderVoice(b.cwd, 'cos') };
 		});
-		const sessionProvider = (b: ManagedBinding, title: string) => fusedFor(b.bindingId, sessionProfile, async () => {
+		const sessionProvider = (b: ManagedBinding, title: string, profile: LiveProfileName) => fusedFor(b.bindingId, profile, async () => {
 			const now = bindings().get(b.bindingId);
 			if (!now) throw new Error('the managed Codex session is gone');
 			// An empty session: the call starts its thread (design 09, ADR-0003).
@@ -205,10 +214,11 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 			return { sock: now.sock, threadId, instructions: folderVoice(now.cwd, title) ?? renderPrompt(fusedPrompt, { ...vars(), line: title }) };
 		});
 		provider = (line) => {
-			if (line.kind === 'cos') return fusedCos && cosSess.state() ? cosProvider() : undefined;
-			if (!fusedSessions) return undefined;
+			if (line.kind === 'cos') return fusedCos && cosSess.state() ? cosProvider(profileOf(liveNow('cos')) ?? 'fused') : undefined;
+			const profile = profileOf(liveNow('codex'));
+			if (!profile) return undefined;
 			const b = fusedBindingFor(line, (addr) => h.state.terminal(addr), bindings());
-			return b ? sessionProvider(b, line.title) : undefined;
+			return b ? sessionProvider(b, line.title, profile) : undefined;
 		};
 		if (fusedCos && cosSess.state()) void cosSess.ensure().catch((e: unknown) => log('warn', `Chief of Staff session: ${String(e)}`));
 

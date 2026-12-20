@@ -5,7 +5,7 @@
 import { selfCommand } from '../assets.ts';
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { HostSettingsStore } from './service.ts';
+import type { HostSettingsStore, LiveChoices, LiveKind } from './service.ts';
 
 export const SETTINGS_FILE = 'host-settings.json';
 /** `parkAfterSec` when the file does not say (design 06). */
@@ -33,18 +33,41 @@ export function readRequireTap(path: string): { requireTap: boolean; error?: str
 	}
 }
 
-export function fileSettings(stateDir: string, log: (level: 'warn', msg: string) => void = () => {}): HostSettingsStore & { path: string } {
+/** The live providers the host offers per kind of line, and the ones it starts with (its config's). */
+export interface LiveOffer {
+	options: Record<LiveKind, readonly string[]>;
+	start: LiveChoices;
+}
+
+/** The live choices as the file says them: each kind's, where the host offers it; else the one the host starts with. */
+export function readLive(path: string, offer: LiveOffer): LiveChoices {
+	let stored: Partial<Record<LiveKind, unknown>> = {};
+	try {
+		stored = (JSON.parse(readFileSync(path, 'utf8')) as { live?: Partial<Record<LiveKind, unknown>> } | null)?.live ?? {};
+	} catch {
+		// no file, or one that cannot be read: the host's own
+	}
+	const pick = (kind: LiveKind) => (typeof stored[kind] === 'string' && offer.options[kind].includes(stored[kind]) ? stored[kind] : offer.start[kind]);
+	return { cos: pick('cos'), codex: pick('codex'), claude: pick('claude') };
+}
+
+export function fileSettings(stateDir: string, log: (level: 'warn', msg: string) => void = () => {}, live?: LiveOffer): HostSettingsStore & { path: string } {
 	const path = join(stateDir, SETTINGS_FILE);
 	const read = readRequireTap(path);
 	if (read.error) log('warn', `${path} could not be read (${read.error}); requireTap counts as on until it is set again`);
-	let cur = { requireTap: read.requireTap, parkAfterSec: readParkAfterSec(path) };
+	let cur: ReturnType<HostSettingsStore['get']> = {
+		requireTap: read.requireTap, parkAfterSec: readParkAfterSec(path),
+		...(live ? { live: readLive(path, live), liveOptions: live.options } : {}),
+	};
 	return {
 		path,
 		get: () => cur,
 		set(v) {
-			cur = { requireTap: v.requireTap ?? cur.requireTap, parkAfterSec: v.parkAfterSec ?? cur.parkAfterSec };
+			cur = { ...cur, requireTap: v.requireTap ?? cur.requireTap, parkAfterSec: v.parkAfterSec ?? cur.parkAfterSec, ...(v.live && cur.live ? { live: v.live } : {}) };
 			const tmp = `${path}.${process.pid}.tmp`;
-			writeFileSync(tmp, JSON.stringify(cur) + '\n', { mode: 0o600 });
+			// What the host offers is its own to say at each start, not the file's.
+			const { liveOptions: _offered, ...stored } = cur;
+			writeFileSync(tmp, JSON.stringify(stored) + '\n', { mode: 0o600 });
 			renameSync(tmp, path);
 		},
 	};

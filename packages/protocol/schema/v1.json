@@ -1316,6 +1316,28 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 600
+            },
+            "live": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "cos",
+                    "codex",
+                    "claude"
+                  ]
+                },
+                "provider": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9-]{1,40}$"
+                }
+              },
+              "required": [
+                "kind",
+                "provider"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [
@@ -9097,6 +9119,64 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 600
+            },
+            "live": {
+              "type": "object",
+              "properties": {
+                "cos": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9-]{1,40}$"
+                },
+                "codex": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9-]{1,40}$"
+                },
+                "claude": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9-]{1,40}$"
+                }
+              },
+              "required": [
+                "cos",
+                "codex",
+                "claude"
+              ],
+              "additionalProperties": false
+            },
+            "liveOptions": {
+              "type": "object",
+              "properties": {
+                "cos": {
+                  "maxItems": 32,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9-]{1,40}$"
+                  }
+                },
+                "codex": {
+                  "maxItems": 32,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9-]{1,40}$"
+                  }
+                },
+                "claude": {
+                  "maxItems": 32,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9-]{1,40}$"
+                  }
+                }
+              },
+              "required": [
+                "cos",
+                "codex",
+                "claude"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [

@@ -99,7 +99,13 @@ export interface HostSettings {
 	requireTap: boolean;
 	/** Park the call after this much quiet (design 06): seconds; 0 = never. */
 	parkAfterSec: number;
+	/** The live provider per kind of line, and the ones offered for each; absent where the host offers no choice. */
+	live?: LiveChoices;
+	liveOptions?: Record<LiveKind, readonly string[]>;
 }
+
+export type LiveKind = 'cos' | 'codex' | 'claude';
+export type LiveChoices = Record<LiveKind, string>;
 
 export interface HostSettingsStore {
 	get(): HostSettings;
@@ -1151,8 +1157,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	}
 
 	function settingsMessage(): HostBody {
-		const { requireTap, parkAfterSec } = d.settings.get();
-		return { t: 'host.settings', requireTap, parkAfterSec };
+		const { requireTap, parkAfterSec, live, liveOptions } = d.settings.get();
+		return { t: 'host.settings', requireTap, parkAfterSec, ...(live && liveOptions ? { live, liveOptions: { cos: [...liveOptions.cos], codex: [...liveOptions.codex], claude: [...liveOptions.claude] } } : {}) };
 	}
 
 	function broadcastSettings(): void {
@@ -1240,7 +1246,13 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 							}));
 						case 'host.setting':
 							if (!TAP_KINDS.has(link.device.kind)) return err(ls, m.reqId, 'tap-required', 'This setting is changed from the app.');
-							if (m.requireTap === undefined && m.parkAfterSec === undefined) return err(ls, m.reqId, 'bad-setting', 'No setting given.');
+							if (m.requireTap === undefined && m.parkAfterSec === undefined && m.live === undefined) return err(ls, m.reqId, 'bad-setting', 'No setting given.');
+							if (m.live !== undefined) {
+								const now = d.settings.get();
+								if (!now.live || !now.liveOptions?.[m.live.kind].includes(m.live.provider)) return err(ls, m.reqId, 'bad-setting', `This host does not offer ${m.live.provider} there.`);
+								d.settings.set({ live: { ...now.live, [m.live.kind]: m.live.provider } });
+								d.log?.('info', `live: ${m.live.kind} is ${m.live.provider} from the next call (set from ${link.device.name})`);
+							}
 							d.settings.set({ ...(m.requireTap !== undefined ? { requireTap: m.requireTap } : {}), ...(m.parkAfterSec !== undefined ? { parkAfterSec: m.parkAfterSec } : {}) });
 							broadcastSettings();
 							return ls.link.send({ t: 'ack', reqId: m.reqId });

@@ -304,13 +304,22 @@ export const TermPending = m('term.pending', { reqId: id, addr: addr.optional() 
  * when Codex offers one, unless `once`. → session.answered | error{request-gone | tap-required | unsupported | unavailable}.
  */
 export const TermAnswer = m('term.answer', { reqId: id, addr, requestId: z.string().min(1).max(300), answer: z.enum(['approve', 'deny']), once: z.boolean().optional() });
+/**
+ * The live provider per kind of line: the Chief of Staff, Codex sessions the host started, and Claude
+ * Code sessions. A provider is named as the host names it (`fused`, `stock`, `mediated`, ...); the host
+ * says which it offers for each kind, so new ones need no new client. A choice counts from the next call.
+ */
+export const LiveKind = z.enum(['cos', 'codex', 'claude']);
+export const LiveProviderName = z.string().regex(/^[a-z0-9-]{1,40}$/);
+const LiveChoices = z.object({ cos: LiveProviderName, codex: LiveProviderName, claude: LiveProviderName });
+const LiveOptions = z.object({ cos: z.array(LiveProviderName).max(32), codex: z.array(LiveProviderName).max(32), claude: z.array(LiveProviderName).max(32) });
 /** Design 06: seconds of quiet before a call with an open delegation is parked; 0 = never. */
 export const ParkAfterSec = z.number().int().min(0).max(600);
 /**
  * "Require a tap to approve", "Park the call after" → host.settings to every link, and ack. Each field
  * is optional (older phones always send requireTap); the host answers error{bad-setting} to one with neither.
  */
-export const HostSetting = m('host.setting', { reqId: id, requireTap: z.boolean().optional(), parkAfterSec: ParkAfterSec.optional() });
+export const HostSetting = m('host.setting', { reqId: id, requireTap: z.boolean().optional(), parkAfterSec: ParkAfterSec.optional(), live: z.object({ kind: LiveKind, provider: LiveProviderName }).optional() });
 /** → term.started | error. machine: omitted = the host's own. prompt: Claude's first message (managed Codex takes its first message through session.prompt). */
 export const TermStart = m('term.start', {
 	reqId: id,
@@ -382,7 +391,8 @@ export const SessionMarkdown = m('session.markdown', { reqId: id, name: z.string
 /** The image's bytes, base64. Protocol 3 carries a body this long in parts; a v1 link has no room for most. */
 export const SessionImage = m('session.image', { reqId: id, mediaType: z.string().min(1).max(100), data: z.string().min(1) });
 /** At welcome (feature session) and on every change. */
-export const HostSettings = m('host.settings', { requireTap: z.boolean(), parkAfterSec: ParkAfterSec.optional() });
+/** `live`: the provider chosen per kind of line; `liveOptions`: the ones the host offers for each (absent from a host that offers no choice). */
+export const HostSettings = m('host.settings', { requireTap: z.boolean(), parkAfterSec: ParkAfterSec.optional(), live: LiveChoices.optional(), liveOptions: LiveOptions.optional() });
 // ---------- ADR-0016: the host's own theme (feature `theme`) ----------
 
 /** A colour as the theme tables write it: `#rrggbb`, or `#rrggbbaa` for one with alpha. */

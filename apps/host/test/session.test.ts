@@ -121,11 +121,13 @@ async function setup(terms: unknown[], o: { file?: string[]; version?: string; r
 		return {} as T;
 	};
 	let requireTap = false;
+	const liveOptions = { cos: ['fused', 'stock'], codex: ['fused', 'stock', 'mediated'], claude: ['mediated'] };
+	let live = { cos: 'fused', codex: 'fused', claude: 'mediated' };
 	const svc = createSessionService({
 		herdr, request, clock, hostId: 'h',
 		connectCodex: () => connectAppServer(server.open, { client: { name: 't', version: '0' }, clock, unhandled: 'leave' }),
 		managed: (o.managed?.({ herdr, server }) ?? {}) as ManagedCodex,
-		settings: { get: () => ({ requireTap, parkAfterSec: 15 }), set: (v) => void (requireTap = v.requireTap ?? requireTap) },
+		settings: { get: () => ({ requireTap, parkAfterSec: 15, live, liveOptions }), set: (v) => { requireTap = v.requireTap ?? requireTap; live = v.live ?? live; } },
 		...(o.accounts ? { accounts: o.accounts } : {}),
 		...(o.queueDir ? { queueDir: o.queueDir } : {}),
 		...(o.localTranscripts ? { localTranscripts: o.localTranscripts } : {}),
@@ -1000,6 +1002,19 @@ describe('SessionService: Claude transcript', () => {
 		await phone.send({ t: 'host.setting', reqId: 'h1', requireTap: true });
 		expect(phone.of('ack').at(-1)).toMatchObject({ reqId: 'h1' });
 		expect(other.of('host.settings').at(-1)).toMatchObject({ requireTap: true });
+	});
+
+	it('host.setting picks the live provider for a kind of line among those the host offers there', async () => {
+		const t = await setup([claudeTerm(42, 42)]);
+		const phone = t.link('phone');
+		const other = t.link('phone');
+		expect(phone.of('host.settings')[0]).toMatchObject({ live: { cos: 'fused', codex: 'fused', claude: 'mediated' }, liveOptions: { claude: ['mediated'] } });
+		await phone.send({ t: 'host.setting', reqId: 'l1', live: { kind: 'codex', provider: 'stock' } });
+		expect(phone.of('ack').at(-1)).toMatchObject({ reqId: 'l1' });
+		expect(other.of('host.settings').at(-1)).toMatchObject({ live: { cos: 'fused', codex: 'stock', claude: 'mediated' } });
+		await phone.send({ t: 'host.setting', reqId: 'l2', live: { kind: 'claude', provider: 'stock' } });
+		expect(phone.of('error').at(-1)).toMatchObject({ reqId: 'l2', code: 'bad-setting' });
+		expect(other.of('host.settings').at(-1)).toMatchObject({ live: { claude: 'mediated' } });
 	});
 });
 

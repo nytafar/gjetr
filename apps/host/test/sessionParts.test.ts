@@ -260,6 +260,22 @@ describe('host settings file', () => {
 		expect(fileSettings(dir).get().parkAfterSec).toBe(15);
 	});
 
+	it('keeps the live provider per kind of line, starting from what the host offers and says it starts with', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'gjetr-settings-'));
+		const offer = { options: { cos: ['fused', 'stock'], codex: ['fused', 'stock', 'mediated'], claude: ['mediated'] }, start: { cos: 'fused', codex: 'stock', claude: 'mediated' } };
+		const s = fileSettings(dir, () => {}, offer);
+		expect(s.get()).toEqual({ requireTap: false, parkAfterSec: 15, live: offer.start, liveOptions: offer.options });
+		s.set({ live: { ...offer.start, codex: 'mediated' } });
+		// The choice is stored, what the host offers is not; the other settings stay.
+		expect(JSON.parse(readFileSync(s.path, 'utf8'))).toEqual({ requireTap: false, parkAfterSec: 15, live: { cos: 'fused', codex: 'mediated', claude: 'mediated' } });
+		s.set({ parkAfterSec: 30 });
+		expect(fileSettings(dir, () => {}, offer).get().live).toEqual({ cos: 'fused', codex: 'mediated', claude: 'mediated' });
+		// A stored choice the host no longer offers falls back to what it starts with.
+		expect(fileSettings(dir, () => {}, { ...offer, options: { ...offer.options, codex: ['fused', 'stock'] } }).get().live!.codex).toBe('stock');
+		// A host that offers no choice says nothing of it.
+		expect(fileSettings(dir).get()).toEqual({ requireTap: false, parkAfterSec: 30 });
+	});
+
 	it('fails closed on a file it cannot read, and says so', () => {
 		for (const text of ['{"requireTap":', '', 'null', '{"requireTap":"no"}']) {
 			const dir = mkdtempSync(join(tmpdir(), 'gjetr-settings-'));
