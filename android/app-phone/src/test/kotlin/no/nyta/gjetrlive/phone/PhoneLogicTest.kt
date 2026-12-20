@@ -215,6 +215,14 @@ class PhoneLogicTest {
     }
 
     @Test
+    fun `a drag after a long press is not a panel swipe, so it can select text`() {
+        assertEquals(false, restedTooLongToSwipe(60))
+        assertEquals(false, restedTooLongToSwipe(SWIPE_REST_MS))
+        assertEquals(true, restedTooLongToSwipe(SWIPE_REST_MS + 1))
+        assertEquals(true, restedTooLongToSwipe(500))
+    }
+
+    @Test
     fun `a terminal in the middle can be called on its line, not during a call`() {
         val t7 = line("hc:t7")
         val state = ClientState(lines = listOf(line("cos", LineKind.COS), t7))

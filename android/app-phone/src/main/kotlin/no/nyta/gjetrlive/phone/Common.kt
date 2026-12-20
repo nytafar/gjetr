@@ -144,7 +144,8 @@ val EDGE_OPEN_AFTER = 48.dp
  * after the content, so a row that scrolls sideways (chips, code) keeps its own drags. Over a terminal,
  * whose own drags would otherwise win, only a drag from an edge zone counts, watched in the Initial
  * pass before the content sees it and consumed once taken. Either way the panel opens once the drag
- * has gone [EDGE_OPEN_AFTER] inward; taps and vertical drags are left alone. Under gesture navigation
+ * has gone [EDGE_OPEN_AFTER] inward; taps, vertical drags and drags after a long press (text selection,
+ * [SWIPE_REST_MS]) are left alone. Under gesture navigation
  * the outermost ~24 dp of each edge are the system's back gesture; the zone reaches past that. Only the
  * panels in [sides] open (a docked panel does not, #10); a drag toward another is left to the content.
  */
@@ -181,6 +182,8 @@ fun Modifier.edgeSwipes(
                 if (!taken) {
                     if (abs(dy) > slop && abs(dy) > abs(dx)) break // a vertical drag: the content's
                     if (abs(dx) > slop) {
+                        // A press that rested first is a long press: selecting text in the page, not a swipe.
+                        if (restedTooLongToSwipe(change.uptimeMillis - down.uptimeMillis)) break
                         val s = side ?: swipeSide(dx)
                         val inward = if (s == DrawerSide.WORKSPACE) dx > 0 else dx < 0
                         if (!inward || s !in sides) break // outward from an edge, or toward a docked panel: not ours

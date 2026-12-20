@@ -6,7 +6,8 @@
 // the bar's pill, and closes with a swipe toward its edge, a tap on the scrim, or back.
 //
 // Who takes a drag on an open panel is decided before the page sees it (as in the F0 preview): a sideways
-// drag toward the panel's edge closes it, the rest is the page's; and a drag that starts on what the page
+// drag toward the panel's edge closes it, unless the finger rested first (a long press selecting text), the
+// rest is the page's; and a drag that starts on what the page
 // reported as its own (the machine chips, when they scroll) is always the page's, so the chips scroll
 // instead of the panel closing.
 package no.nyta.gjetrlive.phone.frame
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import no.nyta.gjetrlive.phone.DrawerSide
+import no.nyta.gjetrlive.phone.restedTooLongToSwipe
 import no.nyta.gjetrlive.phone.hybrid.DragOwner
 import no.nyta.gjetrlive.phone.hybrid.settlesOpen
 import no.nyta.gjetrlive.phone.shell.ZoneRect
@@ -167,6 +169,8 @@ fun PanelFrame(
                             dy += d.y
                             if (owner == DragOwner.UNDECIDED) {
                                 owner = panelDragOwner(down.position.x, down.position.y, dx, dy, slop, toward, zones(side), origin.x, origin.y, density.density)
+                                // A press that rested first is a long press: the page's text selection, not a close.
+                                if (owner == DragOwner.FRAME && restedTooLongToSwipe(change.uptimeMillis - down.uptimeMillis)) owner = DragOwner.CONTENT
                                 if (owner == DragOwner.CONTENT) break
                             }
                             if (owner == DragOwner.FRAME) {

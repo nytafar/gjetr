@@ -215,6 +215,16 @@ fun swipeSide(dx: Float): DrawerSide = if (dx > 0) DrawerSide.WORKSPACE else Dra
 /** A tab gets its own heading only when it holds more than one terminal; a lone one sits under the space. */
 fun tabHeading(terms: Int): Boolean = terms > 1
 
+/**
+ * How long a finger may rest before it moves for its drag still to open or close a side panel. A swipe moves
+ * at once; a press that rests first is a long press, and in a page it selects text, whose drag must stay the
+ * page's. Under Android's long press (400 ms by default), well over the start of a swipe.
+ */
+const val SWIPE_REST_MS = 250L
+
+/** Whether a drag that first moved [restedMs] after its press came too late to be a panel's swipe. */
+fun restedTooLongToSwipe(restedMs: Long): Boolean = restedMs > SWIPE_REST_MS
+
 /** Whether a drag of [dx] from the [side] edge has gone far enough inward to open that drawer. */
 fun edgeSwipeOpens(dx: Float, side: DrawerSide, threshold: Float): Boolean =
     if (side == DrawerSide.WORKSPACE) dx >= threshold else -dx >= threshold
