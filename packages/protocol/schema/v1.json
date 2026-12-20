@@ -158,6 +158,10 @@
             },
             "held": {
               "type": "boolean"
+            },
+            "trace": {
+              "type": "string",
+              "maxLength": 64
             }
           },
           "required": [

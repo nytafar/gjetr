@@ -962,6 +962,8 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 			case 'call.state': {
 				const call = active;
 				if (!call || call.callId !== msg.callId || call.ended) return;
+				// What the voice provider told the device on its data channel: the only sign of what it did with a say.
+				if (msg.trace !== undefined) report('info', `call ${call.callId} voice ${msg.trace.replace(/[^\w. -]/g, '')} (${clock.now() - call.connectedAt} ms after connect)`);
 				if (msg.held !== undefined) await setHeld(call, msg.held);
 				// Parked: media states are the dropped peer's, not the call's (design 06).
 				if (call.parked && !call.resuming) return;

@@ -163,7 +163,11 @@ export const Hello = m('hello', {
 });
 export const Sync = m('sync', {});
 export const CallStart = m('call.start', { callId: id, lineId: id, media: MediaOffer });
-export const CallStateMsg = m('call.state', { callId: id, media: MediaState.optional(), muted: z.boolean().optional(), held: z.boolean().optional() });
+/**
+ * `trace`: the type of an event the voice provider sent the client on its data channel (and the
+ * role of a turn), e.g. `turn.created assistant`. For the host's journal only; never any text.
+ */
+export const CallStateMsg = m('call.state', { callId: id, media: MediaState.optional(), muted: z.boolean().optional(), held: z.boolean().optional(), trace: z.string().max(64).optional() });
 export const CallEnd = m('call.end', { callId: id, reason: z.string().optional() });
 export const LineSend = m('line.send', { lineId: id, delegationId: id, text: z.string().min(1) });
 // Requests: the host answers with the same reqId (or `error` carrying it).

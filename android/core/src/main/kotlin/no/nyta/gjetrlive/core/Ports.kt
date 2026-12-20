@@ -6,6 +6,7 @@ package no.nyta.gjetrlive.core
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 
 /** How this client presents itself in the transport's auth frame. The host assigns the id. */
 data class LocalDevice(val kind: DeviceKind, val name: String)
@@ -46,6 +47,12 @@ interface MediaPeer {
 
     /** The peer's state. CallClient reports every change after the initial value. */
     val state: StateFlow<MediaState>
+
+    /**
+     * The types of the events the voice provider sends on its data channel (`turn.created assistant`),
+     * never their text. CallClient passes them to the host, which logs them.
+     */
+    val trace: Flow<String> get() = emptyFlow()
     fun close()
 }
 

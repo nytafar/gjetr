@@ -16,7 +16,11 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -28,6 +32,7 @@ import no.nyta.gjetrlive.core.MediaPeer
 import no.nyta.gjetrlive.core.MediaPlan
 import no.nyta.gjetrlive.core.MediaState
 import no.nyta.gjetrlive.core.NoCandidatesException
+import org.json.JSONObject
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
 import org.webrtc.DataChannel
@@ -56,6 +61,8 @@ class MediaException(message: String) : Exception(message)
 class WebRtcMediaPeer(context: Context, private val ownsAudio: Boolean) : MediaPeer {
     companion object {
         private const val TAG = "GjetrMedia"
+        /** Data channel events worth a line in the host's journal (the per-word ones are not). */
+        private val TRACED = setOf("session.started", "session.context.appended", "turn.created", "turn.done", "delegation.created")
         private const val GATHER_TIMEOUT_MS = 25_000L
         private val main = Handler(Looper.getMainLooper())
         private val disposer = Executors.newSingleThreadExecutor { r -> Thread(r, "gjetr-rtc-dispose") }
@@ -99,6 +106,8 @@ class WebRtcMediaPeer(context: Context, private val ownsAudio: Boolean) : MediaP
     private val audio = this.context.getSystemService(AudioManager::class.java)
     private val mutable = MutableStateFlow(MediaState.CONNECTING)
     override val state: StateFlow<MediaState> = mutable.asStateFlow()
+    private val traced = MutableSharedFlow<String>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    override val trace: Flow<String> = traced.asSharedFlow()
 
     /** Runs (on the main thread) when another app takes audio focus for good. Watch only. */
     var onFocusLost: (() -> Unit)? = null
@@ -140,6 +149,7 @@ class WebRtcMediaPeer(context: Context, private val ownsAudio: Boolean) : MediaP
             connection.createDataChannel(name, DataChannel.Init().apply { ordered = true })
                 ?: throw MediaException("no data channel $name")
         }
+        channels.forEach { it.registerObserver(TraceObserver()) }
         val constraints = MediaConstraints().apply {
             mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveAudio", "true"))
         }
@@ -260,6 +270,27 @@ class WebRtcMediaPeer(context: Context, private val ownsAudio: Boolean) : MediaP
                 peer?.dispose()
                 source?.dispose()
             }.onFailure { Log.w(TAG, "peer dispose", it) }
+        }
+    }
+
+    /**
+     * Passes on the type of each event the voice provider sends (and a turn's role), for the host's
+     * journal: whether a text sent to be spoken was received, and whether the voice then began. The
+     * per-word events are left out, and no text is read.
+     */
+    private inner class TraceObserver : DataChannel.Observer {
+        override fun onBufferedAmountChange(previous: Long) = Unit
+        override fun onStateChange() = Unit
+        override fun onMessage(buffer: DataChannel.Buffer) {
+            if (buffer.binary) return
+            runCatching {
+                val bytes = ByteArray(buffer.data.remaining()).also { buffer.data.get(it) }
+                val event = JSONObject(String(bytes, Charsets.UTF_8))
+                val type = event.optString("type")
+                if (type !in TRACED) return
+                val role = event.optJSONObject("turn")?.optString("role").orEmpty()
+                traced.tryEmit(if (role.isEmpty()) type else "$type $role")
+            }
         }
     }
 

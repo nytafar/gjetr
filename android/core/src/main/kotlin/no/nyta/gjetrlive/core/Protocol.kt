@@ -376,6 +376,8 @@ sealed interface ClientMessage {
         val media: MediaState? = null,
         val muted: Boolean? = null,
         @Serializable(with = StrictBoolean::class) val held: Boolean? = null,
+        /** The type of an event the voice provider sent on its data channel; for the host's journal. */
+        val trace: String? = null,
     ) : ClientMessage {
         init { requireId("callId", callId) }
     }

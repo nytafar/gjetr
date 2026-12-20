@@ -548,6 +548,11 @@ class CallClient(
     private fun watch(peer: MediaPeer, gen: Int, callId: String, initial: MediaState) {
         var last = initial
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            peer.trace.collect { type ->
+                if (gen == mediaGen && state.value.call?.callId == callId) send(ClientMessage.CallState(callId, trace = type.take(64)))
+            }
+        }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             peer.state.collect { s ->
                 if (s == last) return@collect
                 last = s
