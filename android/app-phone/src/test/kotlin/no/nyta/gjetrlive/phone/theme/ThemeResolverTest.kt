@@ -5,6 +5,7 @@ import no.nyta.gjetrlive.core.HostMessage
 import no.nyta.gjetrlive.core.Protocol
 import no.nyta.gjetrlive.phone.Appearance
 import no.nyta.gjetrlive.phone.DensityPick
+import no.nyta.gjetrlive.phone.DisplayPick
 import no.nyta.gjetrlive.phone.ReadingPick
 import no.nyta.gjetrlive.phone.ShapePick
 import no.nyta.gjetrlive.phone.TermColors
@@ -188,5 +189,44 @@ class ThemeResolverTest {
         assertEquals(Appearance.DARK, Appearance.fromLegacy("natt"))
         assertEquals(Appearance.LIGHT, Appearance.fromLegacy("dag"))
         assertNull(Appearance.fromLegacy("sepia"))
+    }
+
+    @Test
+    fun `the display is the device's on auto, and an ink display lays its own auto and drops the washes`() {
+        val ink = ThemeResolver.resolve(UiPrefs(appearance = Appearance.LIGHT), false, tablet = true, host = null, einkDevice = true)
+        assertEquals("ink", ink.display)
+        assertTrue(ink.still)
+        assertEquals(GjScales.INK_DENSITY to GjScales.INK_SHAPE, ink.density to ink.shape)
+        assertEquals(Color.Transparent, ink.palette.blockedSoft)
+        assertEquals(Color.Transparent, ink.palette.callSoft)
+        val screen = ThemeResolver.resolve(UiPrefs(appearance = Appearance.LIGHT, displayAxis = DisplayPick.SCREEN), false, tablet = true, host = null, einkDevice = true)
+        assertEquals("screen", screen.display)
+        assertEquals(GjScales.TABLET_DENSITY, screen.density)
+        val forced = ThemeResolver.resolve(UiPrefs(displayAxis = DisplayPick.INK), true, tablet = false, host = null)
+        assertEquals("ink", forced.display)
+    }
+
+    @Test
+    fun `a phone and a tablet with default settings resolve as before the display axis`() {
+        for (tablet in listOf(false, true)) {
+            val now = ThemeResolver.resolve(UiPrefs(), true, tablet, null)
+            assertEquals("screen", now.display)
+            assertEquals(now, ThemeResolver.resolve(UiPrefs(), true, tablet, null, einkDevice = false))
+            assertEquals(if (tablet) GjScales.TABLET_DENSITY else GjScales.PHONE_DENSITY, now.density)
+            assertEquals(GjThemes.palette(GjThemes.DEFAULT, dark = true), now.palette)
+        }
+    }
+
+    @Test
+    fun `the ink defaults are written once, and only on an ink display`() {
+        assertNull(ThemeResolver.inkPreset(UiPrefs(), einkDevice = false, done = false))
+        val preset = ThemeResolver.inkPreset(UiPrefs(), einkDevice = true, done = false)!!
+        assertEquals(mapOf("appearance" to "light", "lightTheme" to "ink-bare", "fontRead" to "newsreader"), preset)
+        val after = preset.entries.fold(UiPrefs()) { acc, (k, v) -> acc.with(k, v)!! }
+        assertEquals(Appearance.LIGHT, after.appearance)
+        assertEquals("ink-bare", after.lightTheme)
+        assertEquals("newsreader", after.fontRead)
+        assertNull(ThemeResolver.inkPreset(after, einkDevice = true, done = true))
+        assertNull(ThemeResolver.inkPreset(UiPrefs(displayAxis = DisplayPick.SCREEN), einkDevice = true, done = false))
     }
 }

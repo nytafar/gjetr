@@ -184,7 +184,7 @@ gjetr pair --name "Pixel" --kind phone   # an endpoint and a QR code for the pho
   path; it refuses to start, and says why, if both names exist. The Android app's id is now `no.kaupang.gjetr`:
   uninstall the old app, install the new one on phone and watch, and pair again.
 
-**The host from a checkout** (Bun 1.4.5, or Node 24 or newer; `npm ci` needs npm either way):
+**The host from a checkout** (Bun 1.5.0, or Node 24 or newer; `npm ci` needs npm either way):
 
 ```sh
 git clone --recurse-submodules https://github.com/nytafar/gjetr && cd gjetr
@@ -209,7 +209,7 @@ watch gets its own pairing (`--kind watch`), sent from the phone.
 
 **The host on macOS** (Apple silicon) is not released yet, because the executable is not signed with a Developer
 ID. To run it now, either:
-- build it with Bun 1.4.5 (`scripts/build-bun-exe.sh --version 0.4.1 --target darwin-arm64`), then install
+- build it with Bun 1.5.0 (`scripts/build-bun-exe.sh --version 0.4.1 --target darwin-arm64`), then install
   `build/release/gjetr-host-0.4.1-darwin-arm64` with `./scripts/install-macos.sh --exe <file>`; or
 - run it from a checkout with `./scripts/install-macos.sh`.
 
@@ -260,7 +260,7 @@ npm run check        # typecheck and unit and contract tests (no quota)
 npm run test:cross   # the Kotlin client against `gjetr serve --fake`
 npm run test:live    # one real Codex usage probe (spends one read of the ChatGPT budget)
 cd android && ./gradlew :core:test :app-phone:testDebugUnitTest
-scripts/build-bun-exe.sh --version 0.4.0   # the host as one executable per target, with Bun 1.4.5
+scripts/build-bun-exe.sh --version 0.4.0   # the host as one executable per target, with Bun 1.5.0
 ```
 
 Checks against the real thing, on a spare port: `node scripts/check-herdr.ts` (workspace, a terminal

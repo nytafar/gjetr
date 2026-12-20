@@ -4,7 +4,6 @@
 // comes back to the front).
 package no.nyta.gjetrlive.phone.shell
 
-import android.annotation.SuppressLint
 import android.app.role.RoleManager
 import android.content.Context
 import android.os.Build
@@ -24,6 +23,7 @@ import no.nyta.gjetrlive.core.ClientState
 import no.nyta.gjetrlive.phone.AgentNotifications
 import no.nyta.gjetrlive.phone.BuildConfig
 import no.nyta.gjetrlive.phone.graph
+import no.nyta.gjetrlive.phone.theme.EinkProbe
 import no.nyta.gjetrlive.phone.theme.rememberResolvedTheme
 import no.nyta.gjetrlive.phone.usageShelf
 
@@ -43,8 +43,6 @@ fun deviceNotify(context: Context): DeviceNotify = DeviceNotify(
  * Whether the app is Android's digital assistant, which the assistant gesture needs. Before Android 10 there is no
  * role: the chosen assistant is a component in the secure settings.
  */
-// The gate is obsolete at the default minSdk 30 but not in the Android 9 build (-Pgjetr.minSdk=28).
-@SuppressLint("ObsoleteSdkInt")
 fun isAssistant(context: Context): Boolean =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true
@@ -87,7 +85,7 @@ fun rememberShellFeed(state: ClientState, current: String?): ShellFeed {
         ShellCodec.world(state, System.currentTimeMillis(), current, usage)
     }
     val prefs = remember(ui, machine, theme, host, notify, muteUntil, tick, resumed, app) {
-        ShellCodec.prefs(ui, machine, theme, BuildConfig.VERSION_NAME, notify, muteUntil, deviceNotify(context), System.currentTimeMillis(), app, host)
+        ShellCodec.prefs(ui, machine, theme, BuildConfig.VERSION_NAME, notify, muteUntil, deviceNotify(context), System.currentTimeMillis(), app, host, EinkProbe.verdict(context).takeIf { it.eink }?.reason)
     }
     return ShellFeed(world, prefs)
 }

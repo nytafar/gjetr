@@ -1,6 +1,7 @@
 // The themes in the repo (ADR-0016). A theme is seeds per mode; a role is written out only where the
 // computed one does not suit the theme. The default theme writes out today's values, so today's look does
 // not move.
+import { withAlpha } from './color.ts';
 import { fromOmarchy, parseColorsToml } from './omarchy.ts';
 import type { ThemeSource } from './types.ts';
 
@@ -295,6 +296,29 @@ const cupertino: ThemeSource = {
 	},
 };
 
+// Ink · Bare and Ink · Line (ADR-0020): for the ink display, light only and monochrome. Every signal, the call,
+// the link and the accent are ink; what tells an agent's state apart is its glyph (states.ts). Paper is white and
+// nothing is filled grey. Bare has no lines; Line draws them in ink. The terminal keeps dark hues readable on white.
+const INK = '#000000';
+const PAPER = '#ffffff';
+/** The terminal on white: dark hues, the "whites" as greys that stay readable on paper. */
+const INK_ANSI = ['#000000', '#7e0000', '#2f6b38', '#704d00', '#1866d3', '#7a2a7a', '#16615f', '#4a4a4a', '#707070', '#a01818', '#3e7d47', '#86600a', '#2f63d0', '#8f3a8f', '#1f7470', '#262626'];
+const inkMode = (line: string): ThemeSource['light'] => ({
+	seeds: { ground: PAPER, ink: INK, accent: INK, onAccent: PAPER, tint: '#6b6b6b', red: INK, amber: INK, green: INK, blue: INK, magenta: INK, cyan: INK },
+	roles: {
+		canvas: PAPER, 'surface-raised': PAPER, 'surface-high': PAPER, 'surface-top': PAPER, border: line, 'border-strong': line,
+		'text-muted': '#3d3d3d', 'text-faint': '#6b6b6b', link: INK, focus: INK, tint: '#6b6b6b',
+		danger: INK, warning: INK, success: INK, info: INK, blocked: INK, done: INK, working: INK, idle: '#6b6b6b', error: INK, call: INK, hangup: INK,
+		'on-signal': PAPER,
+		selection: withAlpha(INK, 0.16), press: withAlpha(INK, 0.12), scrim: withAlpha(INK, 0.4),
+		'term-bg': PAPER, 'term-fg': INK, 'term-cursor': INK, 'term-selection': withAlpha(INK, 0.2),
+	},
+	ansi: INK_ANSI,
+});
+
+const inkBare: ThemeSource = { id: 'ink-bare', name: 'Ink · Bare', light: inkMode(PAPER) };
+const inkLine: ThemeSource = { id: 'ink-line', name: 'Ink · Line', light: inkMode(INK) };
+
 /** The themes in the repo, the default first. */
 export const THEMES: readonly ThemeSource[] = [
 	standard, melange, miasma, claude, cupertino,
@@ -311,6 +335,8 @@ export const THEMES: readonly ThemeSource[] = [
 	kanagawabones,
 	flexoki,
 	ristretto,
+	inkBare,
+	inkLine,
 ];
 export const DEFAULT_THEME = 'default';
 /** The id of the theme that follows the host (Omarchy). Its seeds arrive at runtime. */

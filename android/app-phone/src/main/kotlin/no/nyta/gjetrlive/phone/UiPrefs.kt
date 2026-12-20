@@ -35,6 +35,9 @@ enum class DensityPick(val wire: String) { AUTO("auto"), COMPACT("compact"), STA
 enum class ShapePick(val wire: String) { AUTO("auto"), SQUARE("square"), SOFT("soft"), ROUND("round") }
 
 /** The native view's reading size: follow the density, or its own small, medium or large. */
+/** What kind of screen (ADR-0020); auto takes it from the device (ink on a known e-ink reader). */
+enum class DisplayPick(val wire: String) { AUTO("auto"), SCREEN("screen"), INK("ink") }
+
 enum class ReadingPick(val wire: String) { FOLLOW("follow"), S("s"), M("m"), L("l") }
 
 /**
@@ -97,6 +100,7 @@ data class UiPrefs(
     val densityAxis: DensityPick = DensityPick.AUTO,
     val shapeAxis: ShapePick = ShapePick.AUTO,
     val readingSize: ReadingPick = ReadingPick.FOLLOW,
+    val displayAxis: DisplayPick = DisplayPick.AUTO,
     val termColors: TermColors = TermColors.THEME,
     /**
      * The fonts (packages/theme/src/fonts.ts), apart from the theme: the UI font (pages and Compose), the reading
@@ -139,7 +143,7 @@ data class UiPrefs(
 
         /** The names a page may `set` that live here (machine and the view engine live beside them in PhoneSettings). */
         val NAMES = setOf(
-            "appearance", "lightTheme", "darkTheme", "oledBlack", "densityAxis", "shapeAxis", "readingSize", "termColors", "fontUi", "fontRead", "fontMono", "scale", "lines", "ind", "density", "preset", "viewClaude", "viewCodex", "termFont", "railKeys", "notify",
+            "appearance", "lightTheme", "darkTheme", "oledBlack", "densityAxis", "shapeAxis", "displayAxis", "readingSize", "termColors", "fontUi", "fontRead", "fontMono", "scale", "lines", "ind", "density", "preset", "viewClaude", "viewCodex", "termFont", "railKeys", "notify",
             "usageSide", "usageDock", "usageNote", "usageDockLayout", "meter", "usageDensity", "usageDetail", "usageWhich",
         )
 
@@ -160,6 +164,7 @@ data class UiPrefs(
         "densityAxis" -> wire<DensityPick>(value) { it.wire }?.let { copy(densityAxis = it) }
         "shapeAxis" -> wire<ShapePick>(value) { it.wire }?.let { copy(shapeAxis = it) }
         "readingSize" -> wire<ReadingPick>(value) { it.wire }?.let { copy(readingSize = it) }
+        "displayAxis" -> wire<DisplayPick>(value) { it.wire }?.let { copy(displayAxis = it) }
         "termColors" -> wire<TermColors>(value) { it.wire }?.let { copy(termColors = it) }
         "fontUi" -> value.takeIf { it in GjFonts.UI }?.let { copy(fontUi = it) }
         "fontRead" -> value.takeIf { it in GjFonts.READ }?.let { copy(fontRead = it) }
@@ -193,6 +198,7 @@ data class UiPrefs(
         "oledBlack" to oledBlack.toString(),
         "densityAxis" to densityAxis.wire,
         "shapeAxis" to shapeAxis.wire,
+        "displayAxis" to displayAxis.wire,
         "readingSize" to readingSize.wire,
         "termColors" to termColors.wire,
         "fontUi" to fontUi,

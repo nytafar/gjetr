@@ -53,6 +53,8 @@ class PhoneApp : Application() {
         AgentNotifications.ensureChannels(this)
         // The usage widget reads the shelf, and is redrawn from it while the process lives; no graph, no link.
         UsageWidgets.install(this, CoroutineScope(SupervisorJob() + Dispatchers.Default), ::usageShelf)
+        // An e-ink reader's first start: light, Ink · Bare and Newsreader, once (ADR-0020); the user's after that.
+        graph.settings.applyInkPreset(no.nyta.gjetrlive.phone.theme.EinkProbe.verdict(this).eink)
     }
 }
 

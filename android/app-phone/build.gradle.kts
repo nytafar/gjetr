@@ -119,9 +119,9 @@ android {
     defaultConfig {
         // The Kotlin packages and namespace keep no.nyta.gjetrlive: only the installed id moved (0.4.1).
         applicationId = "no.kaupang.gjetr"
-        // -Pgjetr.minSdk=28 builds the Android 9 APK from the same commit (with :android-call and :usage-widget);
-        // the code before Android 10 sits behind Build.VERSION checks. The watch app stays at 30.
-        minSdk = (findProperty("gjetr.minSdk") as String?)?.toInt() ?: 30
+        // Android 9 and up, one APK for every phone and e-ink reader (ADR-0020): what needs a newer Android sits
+        // behind Build.VERSION checks, which lint enforces. The watch app stays at 30.
+        minSdk = 28
         targetSdk = 35
         versionCode = (findProperty("gjetr.versionCode") as String?)?.toInt() ?: 1
         versionName = (findProperty("gjetr.versionName") as String?) ?: "0.1.0-dev"
@@ -173,10 +173,13 @@ android {
 }
 
 // The native view's bridge (design 07, F2) is checked against fixtures/bridge, and the frame's layout policy
-// (#10) against fixtures/frame; the pages' tests share both.
+// (#10) against fixtures/frame, and the pages' theme address against fixtures/theme; the pages' tests share them.
 val bridgeFixtures = rootDir.resolve("../fixtures/bridge")
 val frameFixtures = rootDir.resolve("../fixtures/frame")
+val themeFixtures = rootDir.resolve("../fixtures/theme")
 tasks.withType<Test>().configureEach {
+    systemProperty("gjetr.themeFixtures", themeFixtures.absolutePath)
+    inputs.dir(themeFixtures).withPropertyName("themeFixtures")
     systemProperty("gjetr.bridgeFixtures", bridgeFixtures.absolutePath)
     inputs.dir(bridgeFixtures).withPropertyName("bridgeFixtures")
     systemProperty("gjetr.frameFixtures", frameFixtures.absolutePath)

@@ -183,6 +183,8 @@ export interface PrefsMessage {
 	shape: 'square' | 'soft' | 'round';
 	/** The native view's reading size; `follow` is the density's. */
 	read: 'follow' | 's' | 'm' | 'l';
+	/** The display that applies (ADR-0020): `ink` on an e-ink screen. Optional: an older app does not send it (screen). */
+	display?: 'screen' | 'ink';
 	/** The same mode in the older words, for a page that reads only that. */
 	resolved: 'natt' | 'dag';
 	// The choices, as the settings page shows and sets them.
@@ -196,6 +198,10 @@ export interface PrefsMessage {
 	densityAxis: 'auto' | 'compact' | 'standard' | 'airy';
 	shapeAxis: 'auto' | 'square' | 'soft' | 'round';
 	readingSize: 'follow' | 's' | 'm' | 'l';
+	/** The display; auto is the device's (ink on a known e-ink device). Optional for an older app. */
+	displayAxis?: 'auto' | 'screen' | 'ink';
+	/** Why `auto` means ink on this device (the app's e-ink detection, e.g. `brand=onyx`); absent when it is not e-ink. */
+	einkDetected?: string;
 	/** The terminal's colours: the theme's, or always the default theme's dark or light ones. */
 	termColors: 'theme' | 'dark' | 'light';
 	/**

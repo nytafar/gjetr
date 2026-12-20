@@ -97,7 +97,7 @@ const usageQuery = () =>
 
 // ---- Pieces ------------------------------------------------------------------------------------------------
 // The design lab's choices (issue #44) go to every page in a frame.
-const LAB = ['skin', 'alt', 'oled', 'dial', 'dens', 'shape', 'read', 'fx'].map((k) => (query.get(k) ? `&${k}=${encodeURIComponent(query.get(k))}` : '')).join('');
+const LAB = ['skin', 'alt', 'oled', 'dial', 'dens', 'shape', 'read', 'display', 'fx'].map((k) => (query.get(k) ? `&${k}=${encodeURIComponent(query.get(k))}` : '')).join('');
 const frame = (src, cls = '') => `<iframe class="tb-if ${cls}" src="${src}${src.includes('?') ? '&' : '?'}embed=1&theme=${S.theme}${LAB}"></iframe>`;
 const WAITING = counts(AGENTS);
 const SECOND = AGENTS.find((a) => a.state === 'blocked') ?? AGENTS[1];
@@ -237,6 +237,9 @@ function measure() {
 function draw() {
 	document.documentElement.dataset.theme = query.get('skin') ?? localStorage.getItem('gj.skin') ?? 'default';
 	document.documentElement.dataset.mode = S.theme === 'dag' ? 'light' : 'dark';
+	// The display (ADR-0020): the ink display from the address, as the other pages take it.
+	if (query.get('display') === 'ink') document.documentElement.dataset.display = 'ink';
+	else delete document.documentElement.dataset.display;
 	screen = measure();
 	layout = S.later === 'none' ? frameLayout(screen, prefs()) : null;
 	app.className = 'tb-stage';

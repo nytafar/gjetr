@@ -3,7 +3,7 @@ import { contrast, distance } from '../src/color.ts';
 import { derive, deriveAll, FLOORS } from '../src/derive.ts';
 import { emitScalesCss, emitThemesCss } from '../src/emit.ts';
 import { fromOmarchy, parseColorsToml } from '../src/omarchy.ts';
-import { resolveAxes } from '../src/scales.ts';
+import { resolveAxes, resolveDisplay } from '../src/scales.ts';
 import { DEFAULT_THEME, THEMES } from '../src/themes.ts';
 import type { ColorRole } from '../src/types.ts';
 
@@ -32,6 +32,8 @@ describe('the themes in the repo', () => {
 			'kanagawabones dark', 'kanagawabones dark oled', 'kanagawabones light',
 			'flexoki dark', 'flexoki dark oled', 'flexoki light',
 			'ristretto dark', 'ristretto dark oled',
+			'ink-bare light',
+			'ink-line light',
 		]);
 	});
 
@@ -58,8 +60,11 @@ describe('the themes in the repo', () => {
 				}
 				expect(contrast(d.colors['on-accent'], d.colors.accent), 'on-accent').toBeGreaterThanOrEqual(4.48);
 			});
-			it('keeps the four signals apart', () => {
+			// The states are told apart by glyph in every theme (ADR-0020), colour on top: so the four signals are
+			// either apart, or one ink on purpose (a monochrome theme). Two of them run together by accident is not.
+			it('keeps the four signals apart, or makes them one ink', () => {
 				const s = [d.colors.blocked, d.colors.done, d.colors.working, d.colors.error];
+				if (new Set(s).size === 1) return;
 				s.forEach((a, i) => s.slice(0, i).forEach((b) => expect(distance(a, b), `${a} ${b}`).toBeGreaterThan(0.05)));
 			});
 			it('has sixteen terminal colours', () => {
@@ -110,5 +115,14 @@ describe('the outputs', () => {
 		expect(resolveAxes('phone', 'auto', 'auto')).toEqual({ density: 'standard', shape: 'soft' });
 		expect(resolveAxes('tablet', 'auto', 'auto')).toEqual({ density: 'airy', shape: 'round' });
 		expect(resolveAxes('tablet', 'compact', 'auto')).toEqual({ density: 'compact', shape: 'round' });
+	});
+	it('an ink display lays its own auto over the device class, and a screen moves nothing', () => {
+		expect(resolveAxes('phone', 'auto', 'auto', 'screen')).toEqual(resolveAxes('phone', 'auto', 'auto'));
+		expect(resolveAxes('tablet', 'auto', 'auto', 'screen')).toEqual(resolveAxes('tablet', 'auto', 'auto'));
+		expect(resolveAxes('tablet', 'auto', 'auto', 'ink')).toEqual({ density: 'standard', shape: 'square' });
+		expect(resolveAxes('phone', 'airy', 'auto', 'ink')).toEqual({ density: 'airy', shape: 'square' });
+		expect(resolveDisplay('auto', true)).toBe('ink');
+		expect(resolveDisplay('auto', false)).toBe('screen');
+		expect(resolveDisplay('screen', true)).toBe('screen');
 	});
 });

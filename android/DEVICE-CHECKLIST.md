@@ -544,3 +544,18 @@ the picker, the setup screen and the notification have not run on a phone.
 - [ ] **Hang up** from the watch app and from the notification.
 - [ ] **Over the phone's Bluetooth proxy with Tailscale on the phone** (A6): note whether the tailnet
       address is reachable from the watch at all, and how the audio sounds.
+
+## E-ink detection (ADR-0020)
+
+On each e-ink device at hand (and on one ordinary phone), after a fresh install:
+
+- [ ] **Verdict**: `adb logcat -s GjetrEink` shows one line, `e-ink true (<reason>)` with the six Build values;
+      `false (none)` on the ordinary phone. Settings → Appearance → Display says `Detected: <reason>` on e-ink only.
+- [ ] **Boox, Onyx class**: the reason is `class android.onyx.ViewUpdateHelper` (not `brand=onyx`). If it is the
+      brand, the class probe does not see the class; note the firmware version.
+- [ ] **Boox, props**: `adb shell getprop | grep -iE 'onyx|eink|epd'`, and `adb shell run-as <package> getprop
+      ro.vendor.build.onyxfp`. Empty under run-as while plain getprop shows a value: apps cannot read vendor
+      props (the detection does not use them).
+- [ ] **Bigme**: the reason is `package com.xrz.…` or `model=hibreak`; if neither, `adb shell pm list packages xrz`.
+- [ ] **Rockchip e-reader** (Xiaomi, Moaan, Meebook): the reason; an LCD Rockchip tablet must stay `false`.
+- [ ] **Explicit choice wins**: Display set to Screen on an e-ink device stays Screen after a restart.

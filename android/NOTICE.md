@@ -14,6 +14,7 @@ and Apache-2.0 sources are ported. Paths are relative to each repository root.
 | `gradlew`, `gradlew.bat`, `gradle/wrapper/` | Gradle wrapper (from 8.14.3 via livesync-native, ours; distribution now 9.9.3) | Apache-2.0 |
 | `app-phone/src/main/kotlin/no/nyta/gjetrlive/phone/CallStrip.kt` | Happy (github.com/slopus/happy), `packages/happy-android/app/src/main/kotlin/com/slopus/happy/ui/call/CallBar.kt:160-173, 224-266` (`CallBarSpec.height`, `CallFrame`: the strip over the status bar, 0.3 s ease-in-out, inset consumed below) | MIT |
 | `app-phone/src/main/kotlin/no/nyta/gjetrlive/phone/KeyBar.kt` | obsidian-herdr (ours), `src/mobile/terminalInput.ts:103-175` (`keySequence`, `controlCharacter`, `withModifiers`, the Ctrl/Alt latch) | MIT |
+| `app-phone/src/main/kotlin/no/nyta/gjetrlive/phone/theme/EinkDevice.kt` | KOReader android-luajit-launcher (github.com/koreader/android-luajit-launcher) @ `e1ae6a9`, `app/src/main/java/org/koreader/launcher/device/DeviceInfo.kt` (device Build values only, not its rules) | MIT |
 
 ## Libraries used as dependencies (not ported)
 

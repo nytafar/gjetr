@@ -6,11 +6,12 @@
 //   data-dens    `compact` or `airy`; absent is standard
 //   data-shape   `square` or `round`; absent is soft
 //   data-read    `s`, `m` or `l`: the native view's own type; absent follows the density
+//   data-display `ink` for an e-ink screen (ADR-0020); absent is a screen
 //   data-font-ui, data-font-read, data-font-mono
 //                the three font settings (packages/theme/src/fonts.ts), not part of a theme; absent is each
 //                one's default (Geist, the UI font, Adwaita Mono)
 // The values are resolved before they get here: `auto` (appearance, density, shape) is the app's to resolve,
-// since it knows the phone's dark mode and whether it is a tablet.
+// since it knows the phone's dark mode, whether it is a tablet, and whether its screen is e-ink.
 
 import { FONT_ATTRS, FONT_CHOICES, FONT_DEFAULTS } from '../../../packages/theme/src/fonts.ts';
 
@@ -21,7 +22,7 @@ const LEGACY = { natt: ['default', 'dark'], dag: ['default', 'light'] };
  * Set the attributes from resolved choices. A missing choice leaves its attribute as it is, so a page can
  * be given only what changed.
  * @param {HTMLElement} root
- * @param {{ theme?: string, mode?: string, oled?: boolean | string, dens?: string, shape?: string, read?: string, fontUi?: string, fontRead?: string, fontMono?: string }} c
+ * @param {{ theme?: string, mode?: string, oled?: boolean | string, dens?: string, shape?: string, read?: string, display?: string, fontUi?: string, fontRead?: string, fontMono?: string }} c
  */
 export function applyThemeAttrs(root, c) {
 	let { theme, mode } = c;
@@ -40,13 +41,14 @@ export function applyThemeAttrs(root, c) {
 	axis('dens', c.dens, 'standard', ['compact', 'airy']);
 	axis('shape', c.shape, 'soft', ['square', 'round']);
 	axis('read', c.read, 'follow', ['s', 'm', 'l']);
+	axis('display', c.display, 'screen', ['ink']);
 	for (const [role, a] of Object.entries(FONT_ATTRS)) axis(a.attr, c[a.attr], FONT_DEFAULTS[role], FONT_CHOICES[role].map((x) => x.id));
 }
 
 /** The names the choices have in a page's address, as in the app's `prefs`. */
-export const THEME_QUERY = ['theme', 'mode', 'oled', 'dens', 'shape', 'read', ...Object.values(FONT_ATTRS).map((a) => a.attr)];
+export const THEME_QUERY = ['theme', 'mode', 'oled', 'dens', 'shape', 'read', 'display', ...Object.values(FONT_ATTRS).map((a) => a.attr)];
 
-/** The same choices from a page's address (`?theme=&mode=&oled=&dens=&shape=&read=&fontUi=&fontRead=&fontMono=`); absent ones are left out. */
+/** The same choices from a page's address (`?theme=&mode=&oled=&dens=&shape=&read=&display=&fontUi=&fontRead=&fontMono=`); absent ones are left out. */
 export function themeChoicesFromQuery(search) {
 	const q = new URLSearchParams(search);
 	const out = {};

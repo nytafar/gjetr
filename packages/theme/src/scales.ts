@@ -9,6 +9,9 @@ export type Shape = (typeof SHAPES)[number];
 export const READINGS = ['follow', 's', 'm', 'l'] as const;
 export type Reading = (typeof READINGS)[number];
 export type DeviceClass = 'phone' | 'tablet';
+/** What kind of screen the app is drawn for (ADR-0020): an axis beside the device class, not a third device class. */
+export const DISPLAYS = ['screen', 'ink'] as const;
+export type Display = (typeof DISPLAYS)[number];
 
 /** What "auto" means for each axis on each kind of device. One place, read by the pages and by Compose. */
 export const AXIS_DEFAULTS: Record<DeviceClass, { density: Density; shape: Shape }> = {
@@ -16,8 +19,17 @@ export const AXIS_DEFAULTS: Record<DeviceClass, { density: Density; shape: Shape
 	tablet: { density: 'airy', shape: 'round' },
 };
 
-export function resolveAxes(device: DeviceClass, density: Density | 'auto', shape: Shape | 'auto'): { density: Density; shape: Shape } {
-	return { density: density === 'auto' ? AXIS_DEFAULTS[device].density : density, shape: shape === 'auto' ? AXIS_DEFAULTS[device].shape : shape };
+/** What "auto" means on an ink display, whatever the device class: it lays over AXIS_DEFAULTS (ADR-0020). */
+export const INK_AXIS_DEFAULTS: { density: Density; shape: Shape } = { density: 'standard', shape: 'square' };
+
+/** The display `auto` resolves to: ink on a known e-ink device, else screen. */
+export function resolveDisplay(pick: Display | 'auto', einkDevice: boolean): Display {
+	return pick === 'auto' ? (einkDevice ? 'ink' : 'screen') : pick;
+}
+
+export function resolveAxes(device: DeviceClass, density: Density | 'auto', shape: Shape | 'auto', display: Display = 'screen'): { density: Density; shape: Shape } {
+	const auto = display === 'ink' ? INK_AXIS_DEFAULTS : AXIS_DEFAULTS[device];
+	return { density: density === 'auto' ? auto.density : density, shape: shape === 'auto' ? auto.shape : shape };
 }
 
 export interface DensityTable {

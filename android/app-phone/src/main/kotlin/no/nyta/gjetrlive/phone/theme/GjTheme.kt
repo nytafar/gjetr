@@ -37,12 +37,13 @@ val LocalGjTheme = staticCompositionLocalOf { ResolvedTheme.Default }
 /** What applies now, from the app's settings, the phone's dark mode, its size and the host's theme. */
 @Composable
 fun rememberResolvedTheme(): ResolvedTheme {
-    val settings = LocalContext.current.graph.settings
+    val context = LocalContext.current
+    val settings = context.graph.settings
     val ui by settings.ui.collectAsState()
     val host by settings.hostTheme.collectAsState()
     val systemDark = isSystemInDarkTheme()
     val tablet = LocalConfiguration.current.smallestScreenWidthDp >= ThemeResolver.TABLET_DP
-    return remember(ui, host, systemDark, tablet) { ThemeResolver.resolve(ui, systemDark, tablet, host) }
+    return remember(ui, host, systemDark, tablet) { ThemeResolver.resolve(ui, systemDark, tablet, host, EinkProbe.verdict(context).eink) }
 }
 
 @Composable

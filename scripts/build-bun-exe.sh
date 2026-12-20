@@ -9,9 +9,11 @@
 # release targets), named gjetr-host-V-<target>, built with bytecode and V as the host's version, and their
 # sums in DIR/SHA256SUMS.host. Targets: linux-x64, darwin-arm64 (any Bun target name without the bun- prefix).
 # The Bun that builds is the Bun inside, so it must be the pinned one: BUN_VERSION below; GJETR_ANY_BUN=1 skips the check.
+# --trim (Bun 1.5) leaves out Bun's own CLI, which the host never runs: 168 → 96 MB on linux-x64, the same start,
+# memory and throughput (findings/host-runtime-bun-1-5.md).
 set -eu
 cd "$(dirname "$0")/.."
-BUN_VERSION=1.4.5
+BUN_VERSION=1.5.0
 bytecode=; version=; out=; targets=
 while [ $# -gt 0 ]; do
 	case $1 in
@@ -34,7 +36,7 @@ node scripts/pack-assets.mjs build/assets.pack
 if [ -z "$version" ]; then
 	[ -z "$targets" ] || { echo "build-bun-exe.sh: --target goes with --version" >&2; exit 2; }
 	bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig apps/host/bin/bun-main.ts --outfile build/gjetr-bun
-	[ -z "$bytecode" ] || bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --bytecode --format=esm apps/host/bin/bun-main.ts --outfile build/gjetr-bun-bytecode
+	[ -z "$bytecode" ] || bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --bytecode --format=esm --trim apps/host/bin/bun-main.ts --outfile build/gjetr-bun-bytecode
 	ls -l build/gjetr-bun*
 	exit 0
 fi
@@ -45,7 +47,7 @@ mkdir -p "$out"
 : > "$out/SHA256SUMS.host"
 for t in ${targets:-linux-x64 darwin-arm64}; do
 	f="gjetr-host-$version-$t"
-	bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target="bun-$t" --bytecode --format=esm --define "GJETR_HOST_VERSION=\"$version\"" \
+	bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target="bun-$t" --bytecode --format=esm --trim --define "GJETR_HOST_VERSION=\"$version\"" \
 		apps/host/bin/bun-main.ts --outfile "$out/$f"
 	(cd "$out" && sha256sum "$f" >> SHA256SUMS.host)
 done

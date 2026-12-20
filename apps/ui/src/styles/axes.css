@@ -409,3 +409,53 @@
 	background: var(--gj-term-cursor);
 }
 
+
+/* The ink display (ADR-0020): an e-ink screen. Greyscale, slow to refresh, and it ghosts, so: no washes of a
+   state's colour, no shadows, nothing that moves, and what is selected or pressed inverts instead of tinting.
+   Only roles are set here; a component that reads its roles is right on ink without knowing it. */
+:root[data-display='ink'] {
+	--gj-blocked-soft: transparent;
+	--gj-done-soft: transparent;
+	--gj-working-soft: transparent;
+	--gj-idle-soft: transparent;
+	--gj-error-soft: transparent;
+	--gj-call-soft: transparent;
+	--gj-accent-soft: transparent;
+	--gj-card-elev: none;
+	--gj-float-elev: none;
+	--gj-dur-fast: 0ms;
+	--gj-dur: 0ms;
+	--gj-dur-slow: 0ms;
+	--gj-dur-spring: 0ms;
+	--gj-press-scale: 1;
+}
+
+/* A theme writes its shadows and its pressed wash on :root[data-theme][data-mode]; the ink display outweighs it.
+   The wash is the plugin's hover fill too (--background-modifier-hover): on ink, a pressed control inverts. */
+html:root[data-display='ink'][data-mode] {
+	--gj-press: transparent;
+	--gj-elev-1: none;
+	--gj-elev-2: none;
+	--gj-elev-3: none;
+	--gj-shadow: none;
+}
+
+/* Nothing turns, breathes or pings: every frame is a refresh on e-ink. */
+:root[data-display='ink'] *,
+:root[data-display='ink'] *::before,
+:root[data-display='ink'] *::after {
+	animation: none !important;
+	transition: none !important;
+}
+
+/* Selected and pressed invert: on a page of greys, invert is exact, and it carries every child's own grey. Each of
+   these is otherwise white on white on ink: a segment's pick (surface-high), and the rest the press wash. */
+:root[data-display='ink'] :is(.gj-row[data-selected], .gj-row:active, .gj-iconbtn:active, .tb-tabs button[aria-selected='true'], .gj-seg > button[aria-pressed='true'], .gj-strip .gj-iconbtn[aria-pressed='true'], .gj-sheet-act:active, .gj-sheet-opt:active, .gj-sheet-btn:active, .clickable-icon:active, .menu-item:active) {
+	background: var(--gj-canvas);
+	filter: invert(1);
+}
+
+/* The plugin's session header writes its mascot's colour as a literal: on ink it is the text. */
+:root[data-display='ink'] .herdr-native-view .herdr-native-session-header-mascot {
+	color: var(--gj-text);
+}
