@@ -24,6 +24,7 @@ import { buildSeed, foldLine, historyItems } from './line.ts';
 import {
 	FEATURE_MESSAGES,
 	NotATerminal,
+	QUEUED_READOUT,
 	VoiceOpenError,
 	mediatedProvider,
 	type Clock,
@@ -33,6 +34,7 @@ import {
 	type LiveProvider,
 	type LineStore,
 	type LogEntry,
+	type Readout,
 	type Targets,
 	type VoiceEvent,
 	type VoiceOpenRequest,
@@ -149,6 +151,8 @@ interface Call {
 	lastTranscriptAt: number;
 	busyUntil: number;
 	saying: boolean;
+	/** Readout `caption`: results sent to be spoken that the voice has not begun to talk after yet. */
+	awaiting: Array<{ ids: string[]; answer: string; at: number }>;
 }
 
 /** `line.read`: history lines above the screen. */
@@ -323,7 +327,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 	 */
 	function parkAt(call: Call): number | null {
 		const after = parkAfter();
-		if (after <= 0 || call.ended || !call.connected || call.held || call.parked || call.resuming) return null;
+		if (after <= 0 || call.ended || !call.connected || call.held || call.parked || call.resuming || !readoutOf(call).park) return null;
 		if (!lineBusy(call.lineId) || call.queue.length > 0 || call.saying || !parkableOwner(call)) return null;
 		return Math.max(call.lastTranscriptAt, call.busyUntil, call.connectedAt, call.delegatedAt) + after;
 	}
@@ -464,11 +468,12 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		const call: Call = {
 			callId: msg.callId, lineId: line.id, deviceId: conn.device.id, gen: ++gen, since: iso(),
 			phase: 'connecting', ended: false, connected: false, held: false, abort: new AbortController(),
-			queue: [], requests: new Map(), turn: 0, turnOf: new Map(), heard: [], lastTranscriptAt: 0, busyUntil: 0, saying: false,
+			queue: [], requests: new Map(), turn: 0, turnOf: new Map(), heard: [], lastTranscriptAt: 0, busyUntil: 0, saying: false, awaiting: [],
 			parked: false, resuming: false, woken: false, connectedAt: 0, delegatedAt: 0, provider: providerOf(line),
 		};
 		active = call;
-		await emit({ at: iso(), lineId: call.lineId, kind: 'call-start', callId: call.callId, deviceId: call.deviceId });
+		await emit({ at: iso(), lineId: call.lineId, kind: 'call-start', callId: call.callId, deviceId: call.deviceId, provider: call.provider.id });
+		report('info', `call ${call.callId} on ${call.lineId} with ${call.provider.id}`);
 
 		let session: VoiceSession;
 		try {
@@ -547,6 +552,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 				}
 				return;
 			}
+			if (!readoutOf(call).backlog) return;
 			const queued = new Set(call.queue.flatMap((q) => (q.delegationId ? [q.delegationId, ...q.covers] : [])));
 			const unheard = foldLine(list).unheard.filter((u) => !queued.has(u.delegationId));
 			const newest = new Map<string, { delegationId: string; text: string; covers: string[] }>();
@@ -590,6 +596,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 					call.turn++;
 					call.lastUserItem = ev.itemId;
 				}
+				if (ev.role === 'assistant') voiceBegan(call);
 				if (ev.role === 'assistant' && ev.final) heardNow(call, ev.text);
 				schedulePump(call);
 				break;
@@ -757,6 +764,22 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		return call.latestTurn !== undefined && (call.turnOf.get(delegationId) ?? -1) < call.latestTurn;
 	}
 
+	/** A provider's readout rules, or the engine's own. */
+	function readoutOf(call: Call): Readout {
+		return call.provider.capabilities().readout ?? QUEUED_READOUT;
+	}
+
+	/** Readout `caption`: the voice talks, so what was sent to it before now counts as said. */
+	function voiceBegan(call: Call): void {
+		if (call.awaiting.length === 0) return;
+		const now = clock.now();
+		for (const a of call.awaiting.splice(0)) {
+			report('info', `voice began ${now - a.at} ms after say ${a.ids[0] ?? ''}`);
+			heardNow(call, a.answer);
+			markSaid(call, a.ids);
+		}
+	}
+
 	function heardNow(call: Call, text: string): void {
 		call.heard.push({ text, at: clock.now() });
 	}
@@ -786,7 +809,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 				report('info', `not speaking ${delegationId}: a newer request came after`);
 				return;
 			}
-			if (saidLately(call, text)) {
+			if (readoutOf(call).dedupe && saidLately(call, text)) {
 				report('info', `not speaking ${delegationId}: just said`);
 				markSaid(call, [delegationId, ...covers]);
 				return;
@@ -802,7 +825,14 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 				report('info', `${delegationId} replaces ${[...older].join(', ')} in the speech queue`);
 			}
 		}
-		const chunks = speakable(text, { maxChars: policy.maxAnswerChars, maxChunkChars: call.provider.capabilities().maxSayChars });
+		const maxSay = call.provider.capabilities().maxSayChars;
+		const whole = readoutOf(call).shape === 'whole';
+		if (whole && text.trim().length > maxSay) {
+			// As Codex's own client: an answer too long for one say is left as text, and stays unheard.
+			report('info', `not speaking ${delegationId ?? 'a text'}: ${text.trim().length} chars is over the ${maxSay} one say carries`);
+			return;
+		}
+		const chunks = whole ? [text.trim()].filter(Boolean) : speakable(text, { maxChars: policy.maxAnswerChars, maxChunkChars: maxSay });
 		const now = clock.now();
 		if (chunks.length === 0 && delegationId) {
 			markSaid(call, [delegationId, ...covers]);
@@ -819,6 +849,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 	/** Before a result is begun: drop it if it has gone stale or was said meanwhile. */
 	function dropUnwanted(call: Call): void {
 		dropStale(call);
+		if (!readoutOf(call).dedupe) return;
 		for (let head = call.queue[0]; head?.first && head.delegationId && saidLately(call, head.answer); head = call.queue[0]) {
 			const id = head.delegationId;
 			report('info', `not speaking ${id}: just said`);
@@ -835,10 +866,12 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		const head = call.queue[0];
 		if (!head) return;
 		const now = clock.now();
+		const readout = readoutOf(call);
+		const settledAt = call.connectedAt + readout.settleMs;
 		const quietAt = call.lastTranscriptAt + policy.quietMs;
 		const readyAt = Math.max(quietAt, call.busyUntil);
 		const forcedAt = Math.max(head.enqueuedAt + policy.maxHoldMs, call.busyUntil);
-		const at = Math.min(readyAt, forcedAt);
+		const at = Math.max(settledAt, readout.pace === 'at-once' ? 0 : Math.min(readyAt, forcedAt));
 		if (at <= now) {
 			void sayHead(call);
 			return;
@@ -852,11 +885,19 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		if (!item || !session) return;
 		call.saying = true;
 		void emit({ at: iso(), lineId: call.lineId, kind: 'speak', callId: call.callId, ...(item.delegationId ? { delegationId: item.delegationId } : {}) });
+		const readout = readoutOf(call);
+		const sentAt = clock.now();
+		report('info', `say ${item.delegationId ?? '(text)'}: ${item.text.length} chars, ${sentAt - call.connectedAt} ms after connect`);
 		try {
 			await session.say(item.text);
-			call.busyUntil = clock.now() + (item.text.length / policy.charsPerSec) * 1000 + 1000;
-			if (item.first && item.delegationId) heardNow(call, item.answer);
-			if (item.last && item.delegationId) markSaid(call, [item.delegationId, ...item.covers]);
+			if (readout.pace === 'queue') call.busyUntil = clock.now() + (item.text.length / policy.charsPerSec) * 1000 + 1000;
+			if (readout.confirm === 'caption') {
+				// The provider took the text; whether it is voiced shows only when the voice starts to talk.
+				if (item.last && item.delegationId) call.awaiting.push({ ids: [item.delegationId, ...item.covers], answer: item.answer, at: sentAt });
+			} else {
+				if (item.first && item.delegationId) heardNow(call, item.answer);
+				if (item.last && item.delegationId) markSaid(call, [item.delegationId, ...item.covers]);
+			}
 		} catch (e) {
 			report('warn', `say failed: ${String(e)}`);
 			if (!call.ended) call.queue.unshift(item);

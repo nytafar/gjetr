@@ -20,6 +20,7 @@ import {
 	type DelegationEvent,
 	type DelegationRequest,
 	type LiveProvider,
+	type Readout,
 	type VoiceCapabilities,
 	type VoiceEvent,
 	type VoiceOpenRequest,
@@ -54,6 +55,14 @@ export interface CodexFusedOptions {
 	turnTimeoutMs?: number;
 	log?: (level: 'info' | 'warn', msg: string) => void;
 	trace?: boolean;
+	/** How the engine reads results aloud on this provider's calls (a profile's); absent: the engine's own rules. */
+	readout?: Readout;
+	/** Longest text one appendSpeech carries; default 3200. */
+	maxSayChars?: number;
+	/** `includeStartupContext` on thread/realtime/start; default false, as Codex's own client sends. */
+	includeStartupContext?: boolean;
+	/** false: no voice instructions are sent, and the voice runs on Codex's built-in prompt. Default true. */
+	voiceInstructions?: boolean;
 }
 
 export interface CodexFusedProvider extends LiveProvider {
@@ -118,7 +127,7 @@ interface Link {
 }
 
 export function codexFusedProvider(opts: CodexFusedOptions): CodexFusedProvider {
-	const caps: VoiceCapabilities = { mediaPlan: CODEX_MEDIA_PLAN, seed: null, maxSayChars: 3200 };
+	const caps: VoiceCapabilities = { mediaPlan: CODEX_MEDIA_PLAN, seed: null, maxSayChars: opts.maxSayChars ?? 3200, ...(opts.readout ? { readout: opts.readout } : {}) };
 	const log = opts.log ?? (() => {});
 	const turnTimeoutMs = opts.turnTimeoutMs ?? 120_000;
 
@@ -345,14 +354,14 @@ export function codexFusedProvider(opts: CodexFusedOptions): CodexFusedProvider 
 				for (const e of decoder(method, params, lastError)) emit(e);
 			};
 			voiceListener = mine;
-			const instructions = s.instructions ?? req.instructions;
+			const instructions = opts.voiceInstructions === false ? null : s.instructions ?? req.instructions;
 			const params = {
 				threadId: tid,
 				version: 'v3',
 				outputModality: 'audio',
 				transport: { type: 'webrtc', sdp: req.media.sdp },
 				clientManagedHandoffs: true,
-				includeStartupContext: false,
+				includeStartupContext: opts.includeStartupContext ?? false,
 				...(instructions ? { initialItems: [{ role: 'developer', text: instructions }] } : {}),
 			};
 			if (opts.trace) log('info', `fused start ${tid} instructions ${JSON.stringify(instructions ?? null).slice(0, 400)}`);
@@ -394,7 +403,10 @@ export function codexFusedProvider(opts: CodexFusedOptions): CodexFusedProvider 
 				},
 				async say(text) {
 					// appendSpeech answers OK with no call running too (probe §3): only the engine's queue calls this, on a live call.
+					const at = opts.clock.now();
 					await as.request('thread/realtime/appendSpeech', { threadId: tid, text }, { timeoutMs: 10_000 });
+					// Lengths and times only: the acknowledgement means Codex queued the text, not that it was voiced.
+					if (opts.trace) log('info', `fused appendSpeech ${tid}: ${text.length} chars acknowledged in ${opts.clock.now() - at} ms`);
 				},
 				close() {
 					if (closing) return closing;

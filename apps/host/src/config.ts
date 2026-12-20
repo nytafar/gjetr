@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { DEFAULT_LANGUAGE, DEFAULT_POLICY, type EnginePolicy } from '@gjetr/engine';
 import { configDir } from './platform.ts';
 import { assetPath } from './assets.ts';
+import type { LiveProfileName } from '@gjetr/codex';
 
 export interface HostConfig {
 	listen: { hosts: Array<'tailscale' | string>; port: number };
@@ -37,11 +38,13 @@ export interface HostConfig {
 	 * Codex sessions on this machine. `fused` (the default) runs GPT-Live on the Codex session's own
 	 * thread; `mediated` is the old voice-plus-target pair. Claude Code, plain Codex and managed
 	 * Codex on other machines are always mediated. GJETR_PROVIDER=mediated forces both.
+	 * Any other name is a live profile of the Codex session provider (`stock`, `stock-bare`:
+	 * packages/codex fused/profiles.ts), so set-ups can be tried against each other.
 	 */
 	live: { cos: LiveChoice; sessions: LiveChoice };
 }
 
-export type LiveChoice = 'fused' | 'mediated';
+export type LiveChoice = 'mediated' | LiveProfileName;
 
 export const DEFAULT_CONFIG: HostConfig = {
 	listen: { hosts: ['tailscale', '127.0.0.1'], port: 7421 },

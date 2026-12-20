@@ -13,7 +13,43 @@ export interface VoiceCapabilities {
 	seed: { maxItems: number; maxTokens: number } | null;
 	/** Longest text one say() may carry. */
 	maxSayChars: number;
+	/** How results are read aloud on this provider's calls. Absent: the engine's own rules (QUEUED_READOUT). */
+	readout?: Readout;
 }
+
+/**
+ * How the engine reads results aloud on a provider's calls. A provider states it so that set-ups
+ * can be tried against each other on the same engine (the stock Codex Live provider beside the
+ * fused one).
+ */
+export interface Readout {
+	/** false: the call is never parked; the voice session lives as long as the call. */
+	park: boolean;
+	/**
+	 * `queue`: wait for a quiet line and for the estimated end of what was said before.
+	 * `at-once`: say a result when it comes (after `settleMs`), as Codex's own client does.
+	 */
+	pace: 'queue' | 'at-once';
+	/** After the media connects, nothing is said for this long. */
+	settleMs: number;
+	/**
+	 * `speakable`: code and tables out, cut to the policy's cap, split into chunks.
+	 * `whole`: the answer as written, in one say; one longer than `maxSayChars` is not spoken and stays unheard.
+	 */
+	shape: 'speakable' | 'whole';
+	/** false: a result is spoken even when nearly the same was said lately. */
+	dedupe: boolean;
+	/** false: results that were unheard before the voice came up are not spoken on it. */
+	backlog: boolean;
+	/**
+	 * When a result counts as said. `ack`: when say() resolves (the provider took the text).
+	 * `caption`: when the voice starts to talk after it; until then it stays unheard.
+	 */
+	confirm: 'ack' | 'caption';
+}
+
+/** The engine's own rules, for a provider that states none. */
+export const QUEUED_READOUT: Readout = { park: true, pace: 'queue', settleMs: 0, shape: 'speakable', dedupe: true, backlog: true, confirm: 'ack' };
 
 export interface VoiceOpenRequest {
 	callId: string;
@@ -206,6 +242,8 @@ export interface LogEntry {
 	callId?: string;
 	providerSessionId?: string;
 	deviceId?: string;
+	/** `call-start`: the live provider that carries the call. */
+	provider?: string;
 	role?: 'user' | 'assistant';
 	text?: string;
 	delegationId?: string;

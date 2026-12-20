@@ -1,13 +1,13 @@
 import type { DelegationEvent, VoiceEvent } from '@gjetr/engine';
 import { describe, expect, it } from 'vitest';
-import { codexFusedProvider, connectAppServer, delegationInput } from '../src/index.ts';
+import { LIVE_PROFILES, codexFusedProvider, connectAppServer, delegationInput, type LiveProfile } from '../src/index.ts';
 import { fakeAppServer } from '../src/testing/fakeCodex.ts';
 
 const realClock = { now: () => Date.now(), after: (ms: number, fn: () => void) => { const t = setTimeout(fn, ms); return () => clearTimeout(t); } };
 const wait = (ms = 10) => new Promise((r) => setTimeout(r, ms));
 const REQ = { callId: 'call-1', lineId: 'cos', instructions: 'ENGINE PROMPT', seed: [], media: { kind: 'webrtc' as const, sdp: 'v=0 offer' } };
 
-async function setup(o: { instructions?: string | null; turnTimeoutMs?: number } = {}) {
+async function setup(o: { instructions?: string | null; turnTimeoutMs?: number; profile?: LiveProfile } = {}) {
 	const fake = fakeAppServer({ answerSdp: 'v=0 the-answer' });
 	const as = await connectAppServer(fake.open, { client: { name: 't', version: '0' }, clock: realClock });
 	// The session's thread, made by its first message before any call (managed.ts step 4).
@@ -17,6 +17,7 @@ async function setup(o: { instructions?: string | null; turnTimeoutMs?: number }
 		connect: async () => as,
 		clock: realClock,
 		answerTimeoutMs: 300,
+		...o.profile,
 		...(o.turnTimeoutMs ? { turnTimeoutMs: o.turnTimeoutMs } : {}),
 	});
 	return { fake, as, threadId, provider };
@@ -53,6 +54,20 @@ describe('codexFusedProvider', () => {
 		expect(fake.core.calls('thread/start')).toHaveLength(1);
 		expect(fake.core.calls('turn/start')).toHaveLength(0);
 		expect(provider.capabilities().seed).toBeNull();
+	});
+
+	it('a live profile is the same call with its own readout rules: stock keeps the instructions, stock-bare sends none', async () => {
+		const stock = await setup({ profile: LIVE_PROFILES.stock });
+		await stock.provider.open(REQ, new AbortController().signal);
+		expect(stock.fake.core.calls('thread/realtime/start')[0]!.params).toMatchObject({
+			clientManagedHandoffs: true, includeStartupContext: false,
+			initialItems: [{ role: 'developer', text: 'You are the voice of this harness.' }],
+		});
+		expect(stock.provider.capabilities()).toMatchObject({ maxSayChars: 3900, readout: { park: false, pace: 'at-once', shape: 'whole', confirm: 'caption' } });
+		const bare = await setup({ profile: LIVE_PROFILES['stock-bare'] });
+		await bare.provider.open(REQ, new AbortController().signal);
+		expect(bare.fake.core.calls('thread/realtime/start')[0]!.params).not.toHaveProperty('initialItems');
+		expect((await setup()).provider.capabilities().readout).toBeUndefined();
 	});
 
 	it('uses the engine\'s instructions when the session has none', async () => {
