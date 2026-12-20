@@ -63,6 +63,15 @@ class HoldMusicTest {
     }
 
     @Test
+    fun `the host's say for the call goes before the phone's work switch`() {
+        val off = HoldMusicPrefs(whileWorking = false)
+        assertEquals(MusicCue(off.url, 1_000L + WORK_QUIET_MS), musicCue(working().copy(workMusic = true), off, speaker = false))
+        assertNull(musicCue(working().copy(workMusic = false), HoldMusicPrefs(), speaker = false))
+        assertNull(musicCue(working().copy(workMusic = true), HoldMusicPrefs(on = false), speaker = false))
+        assertNull(musicCue(working().copy(workMusic = true), off, speaker = true))
+    }
+
+    @Test
     fun `nothing in flight, or the work switch or music off, or the speaker, is quiet`() {
         assertNull(musicCue(call(CallPhase.ACTIVE), HoldMusicPrefs(), speaker = false))
         assertNull(musicCue(working(), HoldMusicPrefs(whileWorking = false), speaker = false))

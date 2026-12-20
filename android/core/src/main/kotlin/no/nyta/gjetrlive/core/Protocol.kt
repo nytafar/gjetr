@@ -665,7 +665,12 @@ sealed interface HostMessage {
     data class Lines(val lines: List<LineInfo>) : HostMessage
 
     @Serializable @SerialName("call.accepted")
-    data class CallAccepted(val callId: String, val media: MediaAnswer) : HostMessage {
+    data class CallAccepted(
+        val callId: String,
+        val media: MediaAnswer,
+        /** Hold music while the agent works on this call: the host's say; null leaves it to the phone's setting. */
+        val workMusic: Boolean? = null,
+    ) : HostMessage {
         init { requireId("callId", callId) }
     }
 

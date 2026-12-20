@@ -60,6 +60,21 @@ describe('readout rules of a provider (the stock Codex Live profile)', () => {
 		expect(v.closed).toBe(false);
 	});
 
+	it('tells the device whether its hold music plays while the agent works, when the provider says', async () => {
+		const quiet = setup({ ...STOCK, workMusic: false });
+		const d = await quiet.connect();
+		await quiet.waiting(d);
+		expect(d.of('call.accepted')[0]).toMatchObject({ workMusic: false });
+		const music = setup({ ...STOCK, workMusic: true });
+		const d2 = await music.connect();
+		await music.waiting(d2);
+		expect(d2.of('call.accepted')[0]).toMatchObject({ workMusic: true });
+		const unsaid = setup();
+		const d3 = await unsaid.connect();
+		await unsaid.waiting(d3);
+		expect(d3.of('call.accepted')[0]).not.toHaveProperty('workMusic');
+	});
+
 	it('says a result when it comes, as written, with no wait for quiet', async () => {
 		const t = setup();
 		const d = await t.connect();

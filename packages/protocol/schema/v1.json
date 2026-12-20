@@ -2016,6 +2016,9 @@
                 "sdp"
               ],
               "additionalProperties": false
+            },
+            "workMusic": {
+              "type": "boolean"
             }
           },
           "required": [

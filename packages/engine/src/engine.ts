@@ -451,7 +451,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 
 	async function startCall(conn: Conn, msg: Extract<ClientMessage, { t: 'call.start' }>): Promise<void> {
 		if (active && active.callId === msg.callId) {
-			if (active.answer) sendTo(conn, { t: 'call.accepted', callId: msg.callId, media: active.answer });
+			if (active.answer) sendTo(conn, { t: 'call.accepted', callId: msg.callId, media: active.answer, ...workMusicOf(active) });
 			return; // still opening: the accept will come
 		}
 		const ended = endedCalls.get(msg.callId);
@@ -476,7 +476,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		};
 		active = call;
 		await emit({ at: iso(), lineId: call.lineId, kind: 'call-start', callId: call.callId, deviceId: call.deviceId, provider: call.provider.id });
-		report('info', `call ${call.callId} on ${call.lineId} with ${call.provider.id}`);
+		report('info', `call ${call.callId} on ${call.lineId} with ${call.provider.id}${readoutOf(call).workMusic === undefined ? '' : `, music while the agent works ${readoutOf(call).workMusic ? 'on' : 'off'}`}`);
 
 		let session: VoiceSession;
 		try {
@@ -500,7 +500,7 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 		}
 		attachSession(call, session);
 		const owner = connOf(call.deviceId);
-		if (owner) sendTo(owner, { t: 'call.accepted', callId: call.callId, media: session.media });
+		if (owner) sendTo(owner, { t: 'call.accepted', callId: call.callId, media: session.media, ...workMusicOf(call) });
 		touch(call);
 	}
 
@@ -768,6 +768,12 @@ export function createLiveEngine(deps: EngineDeps): LiveEngine {
 	/** Asked before the latest handoff on this call (or before the call). */
 	function isStale(call: Call, delegationId: string): boolean {
 		return call.latestTurn !== undefined && (call.turnOf.get(delegationId) ?? -1) < call.latestTurn;
+	}
+
+	/** What `call.accepted` says of music while the agent works: the provider's say, or nothing (the device's setting). */
+	function workMusicOf(call: Call): { workMusic?: boolean } {
+		const on = readoutOf(call).workMusic;
+		return on === undefined ? {} : { workMusic: on };
 	}
 
 	/** A provider's readout rules, or the engine's own. */

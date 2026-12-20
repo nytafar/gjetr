@@ -56,6 +56,8 @@ data class CallView(
     val working: Set<String> = emptySet(),
     /** When someone last spoke on the call's line ([Clock.now]), from its captions; null: not yet. */
     val spokeAt: Long? = null,
+    /** Hold music while the agent works: the host's say for this call (`call.accepted`); null: the phone's setting. */
+    val workMusic: Boolean? = null,
 )
 
 /** A request (`line.read`, `line.history`) that failed: the host's `error` code, `timeout`, `link-lost` or `not-connected`. */
@@ -337,7 +339,7 @@ class CallClient(
                 val call = state.value.call
                 val peer = media
                 if (call == null || call.callId != m.callId || call.phase != CallPhase.STARTING || peer == null) return // duplicate or stale
-                set { copy(call = call.copy(phase = CallPhase.CONNECTING)) }
+                set { copy(call = call.copy(phase = CallPhase.CONNECTING, workMusic = m.workMusic)) }
                 acceptAnswer(peer, call.callId, m.media)
             }
             is HostMessage.CallRejected ->

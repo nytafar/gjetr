@@ -8,7 +8,8 @@
 // when the voice starts to talk after it (`tui/src/chatwidget/realtime.rs`: MAX_SPEAKABLE_FINAL_TOKENS,
 // speak_completed_realtime_delegation, the caption rule). It differs from the TUI in two ways: Codex
 // creates the WebRTC call (`transport: webrtc`, not `existingCall`), and the voice instructions are
-// still sent, as the first initial item; `stock-bare` drops those too.
+// still sent, as the first initial item; `stock-bare` drops those too. `stock-music` is stock with
+// the device's hold music while the agent works (no parking: the line stays open).
 import type { Readout } from '@gjetr/engine';
 
 export interface LiveProfile {
@@ -21,12 +22,15 @@ export interface LiveProfile {
 /** The TUI speaks a final of at most 990 tokens, counted as bytes / 4. */
 const STOCK_MAX_SAY_CHARS = 3900;
 
-const STOCK_READOUT: Readout = { park: false, pace: 'at-once', settleMs: 0, shape: 'whole', dedupe: false, backlog: false, confirm: 'caption' };
+// The reference: the line is silent while the agent works, whatever the device's music setting says.
+const STOCK_READOUT: Readout = { park: false, pace: 'at-once', settleMs: 0, shape: 'whole', dedupe: false, backlog: false, confirm: 'caption', workMusic: false };
 
 export const LIVE_PROFILES = {
 	/** The fused provider as it was: the engine's queue, parking, and said on the acknowledgement. */
 	fused: {},
 	stock: { readout: STOCK_READOUT, maxSayChars: STOCK_MAX_SAY_CHARS },
+	/** Stock, and the device's hold music while the agent works: the line stays open and nothing else differs. */
+	'stock-music': { readout: { ...STOCK_READOUT, workMusic: true }, maxSayChars: STOCK_MAX_SAY_CHARS },
 	'stock-bare': { readout: STOCK_READOUT, maxSayChars: STOCK_MAX_SAY_CHARS, voiceInstructions: false },
 } satisfies Record<string, LiveProfile>;
 

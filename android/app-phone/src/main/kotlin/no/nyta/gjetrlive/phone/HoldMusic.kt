@@ -51,11 +51,12 @@ const val WORK_QUIET_MS = 4_000L
 /**
  * The music for [call]: at once while the line waits ([holdMusicWanted]); while the agent works on a
  * handoff and the voice is there, once nobody has spoken for [WORK_QUIET_MS], so a quick answer gets no
- * snatch of music and speech on the line stops it. Null: quiet.
+ * snatch of music and speech on the line stops it. The host's say for the call ([CallView.workMusic])
+ * goes before the phone's own "also while the agent works". Null: quiet.
  */
 fun musicCue(call: CallView?, prefs: HoldMusicPrefs, speaker: Boolean): MusicCue? = when {
     holdMusicWanted(call, prefs, speaker) -> MusicCue(prefs.url)
-    call != null && prefs.on && prefs.whileWorking && prefs.url.isNotBlank() && !speaker &&
+    call != null && prefs.on && (call.workMusic ?: prefs.whileWorking) && prefs.url.isNotBlank() && !speaker &&
         call.phase == CallPhase.ACTIVE && !call.held && call.working.isNotEmpty() ->
         MusicCue(prefs.url, call.spokeAt?.plus(WORK_QUIET_MS) ?: 0L)
     else -> null

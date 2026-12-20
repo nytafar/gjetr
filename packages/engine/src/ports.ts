@@ -46,6 +46,12 @@ export interface Readout {
 	 * `caption`: when the voice starts to talk after it; until then it stays unheard.
 	 */
 	confirm: 'ack' | 'caption';
+	/**
+	 * Hold music on the device while the agent works, with the voice there and the line open:
+	 * true plays it, false keeps the line silent; absent leaves it to the device's own setting.
+	 * It still stops when anyone speaks, and never plays on the speaker.
+	 */
+	workMusic?: boolean;
 }
 
 /** The engine's own rules, for a provider that states none. */

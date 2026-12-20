@@ -213,7 +213,11 @@ export const Welcome = m('welcome', {
 });
 export const SnapshotMsg = m('snapshot', { snapshot: Snapshot });
 export const Lines = m('lines', { lines: z.array(LineInfo) });
-export const CallAccepted = m('call.accepted', { callId: id, media: MediaAnswer });
+/**
+ * `workMusic`: whether the device plays its hold music while the agent works on this call, with the
+ * voice there and the line open. Absent: the device's own setting decides.
+ */
+export const CallAccepted = m('call.accepted', { callId: id, media: MediaAnswer, workMusic: z.boolean().optional() });
 export const CallRejected = m('call.rejected', { callId: id, code: RejectCode, message: z.string() });
 export const CallEnded = m('call.ended', { callId: id, reason: EndReason, message: z.string().optional() });
 /**
