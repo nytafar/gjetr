@@ -267,6 +267,25 @@ function readable(error: unknown): string {
 
 const UNCONFIRMED = 'The agent has not confirmed it got this prompt.';
 
+/** A prompt the host refused for the agent's state alone: how to send it instead, or null. */
+function otherWay(error: unknown, when: 'now' | 'steer'): 'now' | 'steer' | null {
+	if (!(error instanceof BridgeError)) return null;
+	if (when === 'steer' && error.code === 'not-working') return 'now';
+	if (when === 'now' && error.code === 'busy') return 'steer';
+	return null;
+}
+
+/**
+ * Whether the native view queues a prompt written while the agent works (ADR-0010), from the settings page.
+ * On by default; off, the prompt goes to the agent at once and shows as sent, then as Claude's own queue
+ * holds it ("Queued in Claude").
+ */
+export const NATIVE_QUEUE_KEY = 'gj-native-queue';
+
+export function nativeQueueOn(store: Pick<Storage, 'getItem'>): boolean {
+	return store.getItem(NATIVE_QUEUE_KEY) !== 'off';
+}
+
 /** How the native view reaches the host: prompts, interrupts, answers, settings. */
 export class LiveSenders implements PromptSender, WaitingResponder, KeySender {
 	/** Prompts sent from this page, by promptId: only those get "Try again" and "Send anyway" here. */
@@ -290,6 +309,17 @@ export class LiveSenders implements PromptSender, WaitingResponder, KeySender {
 		try {
 			await this.bridge.request({ t: 'prompt', promptId, text, when });
 		} catch (error) {
+			// The turn ended, or began, between what this page saw and what the host saw: once more, the other way.
+			const other = otherWay(error, when);
+			if (other) {
+				try {
+					await this.bridge.request({ t: 'prompt', promptId, text, when: other });
+					return;
+				} catch (again) {
+					this.mine.delete(promptId);
+					throw new Error(readable(again));
+				}
+			}
 			this.mine.delete(promptId);
 			throw new Error(readable(error));
 		}
@@ -473,6 +503,8 @@ export class HostQueue implements QueueFace {
 		private readonly model: LiveSession,
 		private readonly senders: LiveSenders,
 		private readonly notify: (message: string) => void = () => {},
+		/** Whether a prompt from the box is held here at all ({@link nativeQueueOn}); read per send. */
+		private readonly enabled: () => boolean = () => true,
 	) {
 		model.on(() => {
 			// A row the host took and now shows is the host's from here on.
@@ -505,6 +537,8 @@ export class HostQueue implements QueueFace {
 
 	/** As the plugin's queue holds: while the agent works, and behind rows already waiting. */
 	holds(status: AgentStatus): boolean {
+		// Off: the box sends at once; rows already waiting (from here earlier, or another device) still show.
+		if (!this.enabled()) return false;
 		if (status === 'working') return true;
 		return this.rows.length > 0 && status !== 'unknown';
 	}

@@ -22,7 +22,7 @@ import { DraftKeeper } from './draft';
 import { hostAnswer, hostVoiceService, loadHostSpeech, type HostSpeech } from './hostVoice';
 import { autoRead, readingQueue, readOthers, rememberSpeakers, watchAutoRead } from './autoRead';
 import { provideReadAloud, ReadAloud } from '@plugin/readAloud/controller';
-import { HostQueue, LiveSenders, LiveSession, liveModels, SessionRequests } from './live';
+import { HostQueue, LiveSenders, LiveSession, liveModels, nativeQueueOn, SessionRequests } from './live';
 import { renderMarkdownFragment } from './obsidian-shim';
 import { imageUrl, Lightbox, placeOf, sessionImages } from './lightbox';
 import { imageLabel, type ShownImage } from '@plugin/native/turnRenderer';
@@ -158,7 +158,8 @@ async function startLive(port: BridgePort): Promise<void> {
 	const models = liveModels(model);
 	// The queue (ADR-0010): a prompt written while the agent works waits as a row on the host, which sends it
 	// when the turn ends, with this page open or not. Every device shows the same rows.
-	const queue = new HostQueue(requests, model, senders, phone.notify);
+	// Off in settings: a prompt goes at once, and Claude's own queue holds it while the turn runs.
+	const queue = new HostQueue(requests, model, senders, phone.notify, () => nativeQueueOn(localStorage));
 	const queues = { queue: () => queue as unknown as PaneQueue };
 	const addr = params.get('addr') ?? 'agent';
 	const openMarkdownFile = (reference: string) => {

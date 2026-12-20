@@ -6,7 +6,7 @@ import { CODEX_VOCABULARY } from '@plugin/agents/codex/vocabulary';
 import type { SessionChange } from '@plugin/native/sessionModel';
 import type { SessionPatch3, Turn3 } from '@gjetr/protocol/v3';
 import { BridgeClient, parseAppMessage, type AppMessage, type BridgePort, type PageMessage } from './bridge';
-import { HostQueue, LiveSenders, LiveSession, SessionRequests } from './live';
+import { HostQueue, LiveSenders, LiveSession, nativeQueueOn, SessionRequests } from './live';
 import { CASE_EPOCH, caseSnap } from './testing/fixtures';
 
 const BRIDGE = join(import.meta.dirname, '../../../../fixtures/bridge');
@@ -77,6 +77,25 @@ describe('HostQueue: the host’s queue as the plugin’s view knows one', () =>
 		patch(rows([{ promptId: 'a', text: 'one', state: 'queued' }]));
 		expect(queue.holds('idle')).toBe(true);
 		expect(queue.holds('unknown')).toBe(false);
+	});
+
+	it('holds nothing from the box when the queue is off in settings, and still shows rows already waiting', () => {
+		const s = setup('claude-working', 'working');
+		let on = false;
+		const queue = new HostQueue(s.requests, s.model, s.senders, () => {}, () => on);
+		expect(queue.holds('working')).toBe(false);
+		s.patch(rows([{ promptId: 'a', text: 'one', state: 'queued' }]));
+		expect(queue.holds('idle')).toBe(false);
+		expect(queue.rows.map((r) => r.text)).toEqual(['one']);
+		on = true;
+		expect(queue.holds('working')).toBe(true);
+	});
+
+	it('reads the setting as on unless it is off', () => {
+		const store = (v: string | null) => ({ getItem: () => v });
+		expect(nativeQueueOn(store(null))).toBe(true);
+		expect(nativeQueueOn(store('on'))).toBe(true);
+		expect(nativeQueueOn(store('off'))).toBe(false);
 	});
 
 	it('queues on the host and shows the row at once, then the host’s', async () => {
@@ -246,6 +265,16 @@ describe('LiveSenders', () => {
 		const { app, senders } = setup('claude-working', 'idle');
 		app.answer = (m) => ({ v: 1, t: 'reply', id: m.id, ok: false, code: 'busy', message: 'Agenten jobber' });
 		await expect(senders.send('t6', 'typed')).rejects.toThrow('The agent is busy.');
+	});
+
+	it('sends the other way once when the turn ended or began under it', async () => {
+		const { app, senders } = setup('claude-working', 'working');
+		app.answer = (m) => {
+			const body = (m as Extract<PageMessage, { t: 'req' }>).body as { when?: string };
+			return body.when === 'steer' ? { v: 1, t: 'reply', id: m.id, ok: false, code: 'not-working', message: 'The agent is not working.' } : { v: 1, t: 'reply', id: m.id, ok: true };
+		};
+		await senders.send('t6', 'late');
+		expect(lastReq(app)).toMatchObject({ t: 'session.prompt', text: 'late', when: 'now' });
 	});
 
 	it('answers the waiting card in the host’s terms', async () => {
