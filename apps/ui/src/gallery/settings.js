@@ -235,9 +235,18 @@ function callsTier() {
 	// The host's live provider per kind of line, by the names it gives them; a kind with one is shown, not offered.
 	const lives = liveRows(p);
 	const hostLocked = hostAsk.busy || !hostUp();
+	// A menu, not a segmented row: the host may offer several long names, and more later.
 	const liveRow = (r) =>
-		item(r.label, '', seg(`live:${r.kind}`, r.options.map((o) => [esc(o), esc(o)]), esc(r.value)).replace(/<button /g, r.fixed || hostLocked ? '<button disabled ' : '<button '), ' data-stack');
+		item(
+			r.label,
+			'',
+			r.fixed
+				? `<span class="gj-set-value">${esc(r.value)}</span>`
+				: `<select class="gj-set-input gj-set-select" data-live-kind="${esc(r.kind)}" aria-label="${esc(r.label)} live provider"${hostLocked ? ' disabled' : ''}>${r.options.map((o) => `<option value="${esc(o)}"${o === r.value ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`,
+			r.fixed ? '' : ' data-stack',
+		);
 	const html =
+		(lives ? section('Live provider', lives.map(liveRow).join(''), LIVE_HELP) : '') +
 		section(
 			'Approvals',
 			item('Require a tap to approve', tap === null ? 'The host has not said what this is set to yet' : '', tapSwitch),
@@ -246,7 +255,6 @@ function callsTier() {
 		(p.parkAfter === null
 			? ''
 			: section('The call', item('Park the call after', '', seg('parkAfter', parkOptions, String(p.parkAfter)).replace(/<button /g, hostAsk.busy || !hostUp() ? '<button disabled ' : '<button '), ' data-stack'), PARK_HELP)) +
-		(lives ? section('Live provider', lives.map(liveRow).join(''), LIVE_HELP) : '') +
 		(hostAsk.error ? `<p class="gj-set-foot" role="status">${esc(hostAsk.error)}</p>` : '') +
 		section('Hold music', music, HOLD_HELP) +
 		section(
@@ -805,6 +813,10 @@ export function settingsPage(stage) {
 		draw();
 	};
 	stage.addEventListener('change', (e) => {
+		if (e.target.matches?.('[data-live-kind]')) {
+			const kind = e.target.dataset.liveKind;
+			return e.target.value === app().live?.[kind] ? undefined : setHost({ live: { kind, provider: e.target.value } });
+		}
 		if (e.target.matches?.('[data-tts-voice]')) return void localStorage.setItem(ACTIVE_TTS_KEY, e.target.value);
 		if (e.target.matches?.('[data-stt-profile]')) {
 			if (e.target.value) localStorage.setItem(ACTIVE_STT_KEY, e.target.value);
@@ -835,10 +847,6 @@ export function settingsPage(stage) {
 			return draw();
 		}
 		if (t.dataset.switch === 'requireTap') return setHost({ requireTap: app().requireTap !== true });
-		if (t.dataset.set?.startsWith('live:')) {
-			const kind = t.dataset.set.slice('live:'.length);
-			return t.dataset.value === app().live?.[kind] ? undefined : setHost({ live: { kind, provider: t.dataset.value } });
-		}
 		if (t.dataset.set === 'parkAfter') return Number(t.dataset.value) === app().parkAfter ? undefined : setHost({ parkAfterSec: Number(t.dataset.value) });
 		if (APP_SWITCH.has(t.dataset.switch)) {
 			if (isLive) setPick(t.dataset.switch, app()[t.dataset.switch] ? 'off' : 'on');
