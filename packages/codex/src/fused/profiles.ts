@@ -31,6 +31,12 @@ export const LIVE_PROFILES = {
 	stock: { readout: STOCK_READOUT, maxSayChars: STOCK_MAX_SAY_CHARS },
 	/** Stock, and the device's hold music while the agent works: the line stays open and nothing else differs. */
 	'stock-music': { readout: { ...STOCK_READOUT, workMusic: true }, maxSayChars: STOCK_MAX_SAY_CHARS },
+	/**
+	 * stock-music, and Codex's own startup context for the voice (`includeStartupContext`): what Codex
+	 * builds of the thread, recent work and the workspace, added to the voice's prompt. Codex writes the
+	 * text it built to its own log (logs_2.sqlite, target codex_core::realtime_context); the host logs none of it.
+	 */
+	'stock-music-context': { readout: { ...STOCK_READOUT, workMusic: true }, maxSayChars: STOCK_MAX_SAY_CHARS, includeStartupContext: true },
 	'stock-bare': { readout: STOCK_READOUT, maxSayChars: STOCK_MAX_SAY_CHARS, voiceInstructions: false },
 } satisfies Record<string, LiveProfile>;
 

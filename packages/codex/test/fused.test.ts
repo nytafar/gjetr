@@ -67,6 +67,10 @@ describe('codexFusedProvider', () => {
 		const bare = await setup({ profile: LIVE_PROFILES['stock-bare'] });
 		await bare.provider.open(REQ, new AbortController().signal);
 		expect(bare.fake.core.calls('thread/realtime/start')[0]!.params).not.toHaveProperty('initialItems');
+		const context = await setup({ profile: LIVE_PROFILES['stock-music-context'] });
+		await context.provider.open(REQ, new AbortController().signal);
+		expect(context.fake.core.calls('thread/realtime/start')[0]!.params).toMatchObject({ includeStartupContext: true, clientManagedHandoffs: true });
+		expect(context.provider.capabilities()).toEqual((await setup({ profile: LIVE_PROFILES['stock-music'] })).provider.capabilities());
 		expect((await setup()).provider.capabilities().readout).toBeUndefined();
 	});
 
