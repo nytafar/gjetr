@@ -20,6 +20,12 @@ on failure.
 - [ ] **Pairing**: the app shows "Connected to <host>" and the host's lines within a few seconds.
 - [ ] **Call connects**: tap CoS. Mic permission prompt on first call; the in-call screen goes
       Calling → Connecting → In call; you hear the voice and it hears you; captions appear.
+- [ ] **Codex Live final answer after a wait** (reported missing speech, cause unknown).
+      Ask a question that requires tool use. Keep the call open long enough for realtime to park.
+      Check that the final text arrives and the voice reads it once without another prompt.
+      Compare with a short turn. If silent, record when realtime ended or resumed relative to
+      the final answer and whether a readout was requested and audio received. The reported
+      turn included a transcript tail flush before the answer. Check whether the call was still open.
 - [ ] **System call surface**: the CallStyle notification shows the line name and a chronometer;
       the call shows as an ongoing call in the status bar.
 - [ ] **5 min in the background**: lock the screen mid-call and talk for 5 minutes. Audio continues
