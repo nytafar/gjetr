@@ -23,10 +23,10 @@ import { hostAnswer, hostVoiceService, loadHostSpeech, type HostSpeech } from '.
 import { autoRead, readingQueue, readOthers, rememberSpeakers, watchAutoRead } from './autoRead';
 import { provideReadAloud, ReadAloud } from '@plugin/readAloud/controller';
 import { HostQueue, LiveSenders, LiveSession, liveModels, SessionRequests } from './live';
-import { keepPlace } from './place';
 import { renderMarkdownFragment } from './obsidian-shim';
 import { imageUrl, Lightbox, placeOf, sessionImages } from './lightbox';
 import { imageLabel, type ShownImage } from '@plugin/native/turnRenderer';
+import { keepPlace } from './place';
 import type { ImageEntry } from '@plugin/native/conversation';
 
 const params = new URLSearchParams(location.search);
