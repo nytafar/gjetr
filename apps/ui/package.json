@@ -8,6 +8,7 @@
     "build": "node build.mjs",
     "shot": "node build.mjs && node shot.mjs",
     "live": "node build.mjs && node live.mjs && node shell-live.mjs",
+    "one-draw": "node build.mjs && node one-draw.mjs",
     "ink-guard": "node ink-guard.mjs"
   },
   "devDependencies": {

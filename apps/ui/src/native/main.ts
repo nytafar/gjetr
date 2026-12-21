@@ -201,7 +201,7 @@ async function startLive(port: BridgePort): Promise<void> {
 	});
 	let wasConnected = model.connected;
 	if (wasConnected) void loadSpeech();
-	model.on(() => {
+	model.onEach(() => {
 		if (model.connected === wasConnected) return;
 		wasConnected = model.connected;
 		voice.changed();
@@ -239,7 +239,7 @@ async function startLive(port: BridgePort): Promise<void> {
 		...images,
 	});
 	await surface.attach(host);
-	watchAutoRead({ status: () => model.agentStatus, on: (l) => model.on(l), root: host, mode: () => autoRead(localStorage), queue: readings });
+	watchAutoRead({ status: () => model.agentStatus, on: (l) => model.onEach(l), root: host, mode: () => autoRead(localStorage), queue: readings });
 	// The prompt box's draft outlives the page (draft.ts): put back now, saved as it changes, and once more
 	// right after a send has taken the sent text out of the box.
 	const drafts = new DraftKeeper(window.localStorage, addr, surface);

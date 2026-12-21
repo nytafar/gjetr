@@ -6,7 +6,9 @@ import { CODEX_VOCABULARY } from '@plugin/agents/codex/vocabulary';
 import type { SessionChange } from '@plugin/native/sessionModel';
 import type { SessionPatch3, Turn3 } from '@gjetr/protocol/v3';
 import { BridgeClient, parseAppMessage, type AppMessage, type BridgePort, type PageMessage } from './bridge';
-import { HostQueue, LiveSenders, LiveSession, SessionRequests } from './live';
+import { HostQueue, LiveSenders, LiveSession, mergeChanges, SessionRequests } from './live';
+import type { FrameClock } from '../oncePerFrame';
+import { atOnce, handFrames } from '../testing/frames';
 import { CASE_EPOCH, caseSnap } from './testing/fixtures';
 
 const BRIDGE = join(import.meta.dirname, '../../../../fixtures/bridge');
@@ -30,9 +32,9 @@ class FakeApp implements BridgePort {
 	}
 }
 
-function setup(name: string, attention: 'idle' | 'working' | 'blocked' | 'done' = 'idle') {
+function setup(name: string, attention: 'idle' | 'working' | 'blocked' | 'done' = 'idle', clock: FrameClock = atOnce) {
 	const app = new FakeApp();
-	const model = new LiveSession({ claude: CLAUDE_FORMAT, codex: CODEX_VOCABULARY });
+	const model = new LiveSession({ claude: CLAUDE_FORMAT, codex: CODEX_VOCABULARY }, clock);
 	const bridge = new BridgeClient(app, (m) => model.receive(m), 200);
 	model.onResync = () => bridge.post({ v: 1, t: 'resync' });
 	// As main.ts: the senders and the queue ask through protocol 3's requests.
@@ -309,5 +311,69 @@ describe('fixtures/bridge (shared with SessionBridgeTest.kt and SessionBridge3Te
 		const page = (name: string) => JSON.parse(readFileSync(join(BRIDGE, `page.${name}.json`), 'utf8')) as PageMessage;
 		const { app } = setup('codex-approval', 'blocked');
 		expect(app.posted[0]).toEqual(page('ready'));
+	});
+});
+
+describe('LiveSession: its views draw at most once per frame', () => {
+	const reply = (n: number): SessionPatch3 => ({ turns: [{ id: 'grown', full: turn('grown', 90, `line ${n}`) }] });
+	const turn = (id: string, n: number, text: string): Turn3 => ({ id, n, live: true, entries: [{ key: 'a', kind: 'text', messageId: 'a', text }] }) as unknown as Turn3;
+
+	it('tells them once of 200 waiting patches, of a state that is what one draw each ends on', () => {
+		const frames = handFrames();
+		const waited = setup('claude-working', 'working', frames.clock);
+		const each = setup('claude-working', 'working');
+		frames.run();
+		waited.changes.length = 0;
+		each.changes.length = 0;
+		for (let i = 0; i < 200; i++) for (const s of [waited, each]) s.patch(reply(i));
+		expect(waited.changes).toEqual([]);
+		// What acts on the session (a prompt's sender, an answer) reads it as it is, drawn or not.
+		expect(waited.model.state).toEqual(each.model.state);
+		frames.run();
+		expect(waited.changes).toEqual([{ changedTurnIds: ['grown'], reset: false }]);
+		expect(each.changes).toHaveLength(200);
+		frames.run();
+		expect(waited.changes).toHaveLength(1);
+	});
+
+	it('names the turns in the session’s order, and none that came and went before the frame', () => {
+		const frames = handFrames();
+		const s = setup('claude-working', 'working', frames.clock);
+		frames.run();
+		s.changes.length = 0;
+		s.patch({ turns: [{ id: 'b', full: turn('b', 92, 'b') }] });
+		s.patch({ turns: [{ id: 'gone', full: turn('gone', 93, 'gone') }] });
+		s.patch({ turns: [{ id: 'a', full: turn('a', 91, 'a') }], removed: ['gone'] });
+		frames.run();
+		expect(s.changes).toEqual([{ changedTurnIds: ['a', 'b'], removedTurnIds: ['gone'], reset: false }]);
+	});
+
+	it('draws what waited before older turns come in front, and those by themselves', () => {
+		const frames = handFrames();
+		const s = setup('claude-working', 'working', frames.clock);
+		frames.run();
+		s.changes.length = 0;
+		s.patch(reply(1));
+		s.model.earlierPage({ sessionKey: s.open.sessionKey, turns: [turn('older', -1, 'older')], earlier: 0 });
+		expect(s.changes.map((c) => [c.changedTurnIds, c.reset, c.earlier])).toEqual([[['grown'], false, undefined], [[], true, true]]);
+	});
+
+	it('tells what follows the steps at every message: a turn that ended unseen is still an ended turn', () => {
+		const frames = handFrames();
+		const s = setup('claude-working', 'working', frames.clock);
+		const steps: Array<string | null> = [];
+		frames.run();
+		s.changes.length = 0;
+		s.model.onEach(() => steps.push(s.model.attention));
+		s.app.send({ v: 1, t: 'term', attention: 'done', link: true });
+		s.app.send({ v: 1, t: 'term', attention: 'working', link: true });
+		expect(steps).toEqual(['done', 'working']);
+		expect(s.changes).toEqual([]);
+	});
+
+	it('merges a reset over everything that came with it', () => {
+		const some = { changedTurnIds: ['a'], removedTurnIds: ['x'], reset: false };
+		expect(mergeChanges(some, { changedTurnIds: [], reset: true })).toEqual({ changedTurnIds: [], reset: true });
+		expect(mergeChanges({ changedTurnIds: [], reset: true }, some)).toEqual({ changedTurnIds: [], reset: true });
 	});
 });
