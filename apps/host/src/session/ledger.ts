@@ -24,6 +24,8 @@ export const RESTARTED = 'The host restarted while it was being sent, so the age
  */
 export type LedgerState = 'claimed' | 'queued' | 'sending' | 'sent' | 'unconfirmed' | 'refused' | 'repeat';
 
+export const UNRECORDED = 'This host cannot write down what it sends, so nothing was sent: a repeat could not be told from the first.';
+
 export interface LedgerEntry extends Kept {
 	promptId: string;
 	/** What its queue is kept under: the agent, whatever session it is in. */
@@ -37,6 +39,8 @@ export interface LedgerEntry extends Kept {
 	started?: boolean;
 	code?: string;
 	error?: string;
+	/** Its client may ask again for it to be sent (agent.send, term.start): it goes only when it is on disk that it does. */
+	once?: true;
 	/** Where the conversation stood when it was handed over: only what came after can be it. */
 	mark?: Mark;
 	/** The prompt in the conversation that is this one. */
@@ -67,6 +71,9 @@ export class SendLedger {
 	/** By startId, oldest first. */
 	readonly #starts = new Map<string, StartEntry>();
 
+	/** Whether the last change is on disk (always, without one). */
+	saved = true;
+
 	/** Without `dir` it lives as long as the host does. */
 	constructor(o: { dir?: string; clock: Clock; log?: (level: 'info' | 'warn', msg: string) => void }) {
 		this.#path = o.dir === undefined ? null : join(o.dir, LEDGER_FILE);
@@ -85,7 +92,7 @@ export class SendLedger {
 	}
 
 	/** Takes a prompt on: as the newest one, or in its own place when it was taken on already and is not handed over yet. On disk when it returns. */
-	take(p: { promptId: string; agent: string; addr: string; text: string; state: LedgerState; mark?: Mark }): LedgerEntry {
+	take(p: { promptId: string; agent: string; addr: string; text: string; state: LedgerState; mark?: Mark; once?: true }): LedgerEntry {
 		const { text, ...rest } = p;
 		const e: LedgerEntry = { ...rest, hash: promptHash(text), ...kept(text), at: this.#now() };
 		const had = this.#entries.get(p.promptId)?.state;
@@ -153,7 +160,9 @@ export class SendLedger {
 		if (!this.#path) return;
 		try {
 			writeAtomic(this.#path, { v: 1, sent: [...this.#entries.values()], starts: [...this.#starts.values()] });
+			this.saved = true;
 		} catch (e) {
+			this.saved = false;
 			this.#log('warn', `sent prompts: could not write ${this.#path}: ${e instanceof Error ? e.message : String(e)}`);
 		}
 	}

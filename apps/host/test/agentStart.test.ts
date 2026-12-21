@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import type { AppServer } from '@gjetr/codex';
 import type { HostMessage } from '@gjetr/protocol';
 import { PageRequest } from '@gjetr/protocol/v3';
+import { LEDGER_FILE } from '../src/session/ledger.ts';
 import { ManagedCodex, readBindings } from '../src/session/managed.ts';
 import { agentArgv, trustOf } from '../src/session/start.ts';
 import type { SessionDeps } from '../src/session/service.ts';
@@ -299,6 +300,14 @@ describe('term.start: one that may have started', () => {
 		expect(await w.host().start(ask)).toMatchObject({ code: 'start-unknown' });
 		Object.assign(w.o, { runs: true, runFails: null });
 		expect(await w.host().start(ask)).toMatchObject({ code: 'start-unknown' });
+		expect(w.terms).toHaveLength(0);
+	});
+
+	it('is not begun when it cannot be written down that it was', async () => {
+		const w = world();
+		const { start, h } = w.host();
+		mkdirSync(join(h.dir, LEDGER_FILE));
+		for (const agent of ['claude', 'codex']) expect(await start({ agent, startId: `s-${agent}`, prompt: 'x' })).toMatchObject({ t: 'error', code: 'unavailable', message: expect.stringContaining('nothing was started') });
 		expect(w.terms).toHaveLength(0);
 	});
 

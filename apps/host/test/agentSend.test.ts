@@ -1,9 +1,9 @@
 // agent.send and agent.receipt: a prompt to a session nobody has open, what became of it, and that a repeat
 // is not typed twice, also when two come at once and when the host restarts in the middle.
-import { readFileSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { LEDGER_FILE, RESTARTED } from '../src/session/ledger.ts';
+import { LEDGER_FILE, RESTARTED, UNRECORDED } from '../src/session/ledger.ts';
 import { REPEAT_MS, SEND_ANSWER_MS } from '../src/session/service.ts';
 import { agentHost, claude, ended, micro, replied, said } from './agentHost.ts';
 
@@ -365,6 +365,44 @@ describe('agent.send: a host restart', () => {
 		await next.link().send('p1', 'x');
 		expect(readFileSync(`${path}.bad`, 'utf8')).toBe('not json');
 		expect(statSync(path).mode & 0o777).toBe(0o600);
+	});
+});
+
+describe('a ledger that cannot be written', () => {
+	it('sends nothing for a client that may repeat it, and says why, until it can be', async () => {
+		const h = agentHost();
+		const c = h.link();
+		const path = join(h.dir, LEDGER_FILE);
+		mkdirSync(path);
+		expect(await c.send('p1', 'deploy')).toMatchObject({ state: 'not-sent', code: 'unavailable', reason: UNRECORDED });
+		expect(await c.send('p2', 'deploy', { when: 'now' })).toMatchObject({ state: 'not-sent' });
+		await h.status('working');
+		expect(await c.send('p3', 'deploy')).toMatchObject({ state: 'not-sent', reason: UNRECORDED });
+		await h.status('idle');
+		expect(h.typed()).toEqual([]);
+		rmSync(path, { recursive: true });
+		expect(await c.send('p1', 'deploy')).toMatchObject({ state: 'handed-over' });
+	});
+
+	it('does not hold back what the user types in the app', async () => {
+		const h = agentHost();
+		mkdirSync(join(h.dir, LEDGER_FILE));
+		const phone = h.link('phone', 'phone');
+		phone.open('t3');
+		await h.settle();
+		await phone.rawSend({ t: 'session.prompt', reqId: 'r', sessionKey: 'claude:cs1', promptId: 'x1', text: 'deploy', when: 'now' });
+		expect(h.typed()).toEqual(['deploy']);
+	});
+
+	it('keeps one held when it broke from going', async () => {
+		const h = agentHost({ state: 'working' });
+		const c = h.link();
+		await c.send('p1', 'deploy');
+		rmSync(join(h.dir, LEDGER_FILE));
+		mkdirSync(join(h.dir, LEDGER_FILE));
+		await h.status('idle');
+		expect(h.typed()).toEqual([]);
+		expect(await c.receipt('p1')).toMatchObject({ state: 'not-sent', reason: expect.stringContaining('cannot write down') });
 	});
 });
 

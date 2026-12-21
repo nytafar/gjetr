@@ -15,7 +15,7 @@ import {
 } from '@gjetr/conversation';
 import type { SessionFeature } from '../herdr/front.ts';
 import type { TermExtras } from '../herdr/workspaceFeed.ts';
-import { promptHash, RESTARTED, SendLedger, type LedgerEntry } from './ledger.ts';
+import { promptHash, RESTARTED, SendLedger, UNRECORDED, type LedgerEntry } from './ledger.ts';
 import { EMPTY_MARK, timeMark } from './since.ts';
 import { FirstUnconfirmed, NOT_CONFIRMED, readBindings, untilListening, type ManagedBinding, type ManagedCodex } from './managed.ts';
 import { PromptHeldBack, PromptUnconfirmed } from '@gjetr/plugin/queue';
@@ -664,8 +664,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		// Sent once already, knowing it may arrive twice: either one there is this prompt.
 		const again = before?.state === 'sent' || before?.state === 'unconfirmed';
 		const mark = again ? before.mark : s.target.via === 'draft' ? EMPTY_MARK : (s.conv?.mark() ?? timeMark(d.clock.now()));
-		const entry = ledger.take({ promptId: p.promptId, agent: ledgerAgent(s), addr: s.target.addr, text: p.text, state: 'sending', ...(mark ? { mark } : {}) });
-		const receipt = await sendPrompt(s, p.text, p.promptId, when);
+		const entry = ledger.take({ promptId: p.promptId, agent: ledgerAgent(s), addr: s.target.addr, text: p.text, state: 'sending', ...(mark ? { mark } : {}), ...(before?.once ? { once: true } : {}) });
+		const receipt: Receipt = entry.once && !ledger.saved ? { state: 'refused', code: 'unavailable', error: UNRECORDED } : await sendPrompt(s, p.text, p.promptId, when);
 		const now = current(s);
 		const { state, started, code, error } = receipt;
 		// Not sent now: what was known of it before still holds (a row the queue goes on holding, a first send).
@@ -1021,8 +1021,10 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	const samePrompt = (e: LedgerEntry, agent: string, text: string): boolean => e.agent === agent && e.hash === promptHash(text);
 
 	/** Puts a prompt in the host's queue. The ledger has it first: at rest, the queue sends it before `add` returns. */
-	function hold(s: Sess, agent: string, promptId: string, text: string, by: string): void {
-		ledger.take({ promptId, agent, addr: s.target.addr, text, state: 'queued' });
+	function hold(s: Sess, agent: string, promptId: string, text: string, by: string, once = false): void {
+		ledger.take({ promptId, agent, addr: s.target.addr, text, state: 'queued', ...(once ? { once } : {}) });
+		// Held, it would go at a time nobody could tell a repeat of it from.
+		if (once && !ledger.saved) return ledger.put({ ...ledger.get(promptId)!, state: 'refused', code: 'unavailable', error: UNRECORDED });
 		queue!.add(agent, promptId, text, by);
 		schedule(s);
 	}
@@ -1069,7 +1071,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			const { receipt } = await deliver(now, { promptId: m.promptId, text: m.text, by }, 'now');
 			if (receipt.state !== 'refused' || (receipt.code !== 'busy' && receipt.code !== 'blocked')) return;
 		}
-		hold(current(now), e.agent, m.promptId, m.text, by);
+		hold(current(now), e.agent, m.promptId, m.text, by, true);
+
 	}
 
 	/** Terminals known to have ended that hc's state no longer holds. hc gives no address twice. */
@@ -1206,7 +1209,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		try {
 			if (!known || (!had(known) && (known.state !== 'repeat' || m.allowRepeat))) {
 				// Taken on, and on disk, before anything is waited for: another like it that comes now finds it.
-				const e = ledger.take({ promptId: m.promptId, agent, addr: m.addr, text: m.text, state: 'claimed' });
+				const e = ledger.take({ promptId: m.promptId, agent, addr: m.addr, text: m.text, state: 'claimed', once: true });
 				const run = sendTaken(s, e, m, by).catch((x: unknown) => {
 					const now = ledger.get(m.promptId)!;
 					ledger.put({ ...now, state: now.state === 'claimed' ? 'refused' : 'unconfirmed', error: x instanceof Error ? x.message : String(x) });
@@ -1415,7 +1418,13 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		let asked = false;
 		let started = false;
 		const running = (): void => {
-			if (m.startId) ledger.putStart(m.startId, startWhat(m));
+			if (m.startId) {
+				ledger.putStart(m.startId, startWhat(m));
+				if (!ledger.saved) {
+					ledger.dropStart(m.startId);
+					throw new Error('This host cannot write down what it starts, so nothing was started: a repeat could not be told from the first.');
+				}
+			}
 			asked = true;
 		};
 		try {
@@ -1528,7 +1537,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		try {
 			const known = ledger.get(promptId);
 			if ((!known || !had(known)) && tg.via === 'draft') {
-				const e = ledger.take({ promptId, agent, addr: b.server, text, state: 'claimed' });
+				const e = ledger.take({ promptId, agent, addr: b.server, text, state: 'claimed', once: true });
 				const run = (async () => {
 					await untilListening(d.connectCodex, b.sock, d.clock);
 					await deliver(current(s), { promptId, text, by }, 'now');
