@@ -36,5 +36,8 @@ export function authorizeLocal(expected: string, token: string, hint?: { kind?: 
 	const b = Buffer.from(token);
 	if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
 	const kind = (hint?.kind && LOCAL_KINDS.has(hint.kind) ? hint.kind : 'cli') as Device['kind'];
-	return { id: `local-${kind}`, kind, name: hint?.name ?? `local ${kind}` };
+	const name = hint?.name ?? `local ${kind}`;
+	// A new link of a device takes the place of its last one. The command line and the MCP server are two devices:
+	// under one id, `gjetr status` would cut a chat's request short, and a chat a `gjetr ask`.
+	return { id: kind === 'cli' ? `local-cli:${name}` : `local-${kind}`, kind, name };
 }

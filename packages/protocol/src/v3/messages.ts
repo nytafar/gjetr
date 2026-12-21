@@ -8,6 +8,8 @@
 import { z } from 'zod';
 import * as v1 from '../messages.ts';
 import { SessionAnswered, SessionImage, SessionMarkdown, TermStarted, TermWaiting } from '../messages.ts';
+import { AgentPage, AgentScreen } from './agent.ts';
+import { AgentReceipt } from './receipt.ts';
 import { SessionPage3, SessionPatch3, SessionSnap3 } from './session.ts';
 
 export const PROTOCOL_3 = 3;
@@ -175,6 +177,11 @@ export const PageRequest = z.discriminatedUnion('t', [
 	// The CLI's `pending` and `answer` (the Chief of Staff reads and answers through them).
 	v1.TermPending.omit({ v: true, reqId: true }),
 	v1.TermAnswer.omit({ v: true, reqId: true }),
+	// By a terminal's address, for a client that follows no session.
+	v1.AgentRead.omit({ v: true, reqId: true }),
+	v1.AgentScreenRequest.omit({ v: true, reqId: true }),
+	v1.AgentSend.omit({ v: true, reqId: true }),
+	v1.AgentReceiptRequest.omit({ v: true, reqId: true }),
 ]);
 export type PageRequest = z.infer<typeof PageRequest>;
 
@@ -187,9 +194,17 @@ export const RepBodies = {
 	'term.start': TermStarted.omit({ v: true, t: true, reqId: true }),
 	'term.pending': TermWaiting.omit({ v: true, t: true, reqId: true }),
 	'term.answer': SessionAnswered.omit({ v: true, t: true, reqId: true }),
+	'agent.read': AgentPage,
+	'agent.screen': AgentScreen,
+	'agent.send': AgentReceipt,
+	'agent.receipt': AgentReceipt,
 } as const;
 export const RepOk = z.object({});
-export const RepError = z.object({ message: z.string().max(4000) });
+export const RepError = z.object({
+	message: z.string().max(4000),
+	/** `term.start` for a folder's name that the host knows none or several of: the folders to choose from. */
+	folders: z.array(z.string().max(4096)).max(50).optional(),
+});
 
 // ---------- shell-opened v1 content (section 8) ----------
 

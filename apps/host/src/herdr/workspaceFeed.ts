@@ -3,6 +3,7 @@
 // exactly one above the last. Patches carry the whole Term of each changed terminal and go out at
 // most every 250 ms. A reset in hc (a new snapshot, `missed`) sends the whole workspace again.
 import type { Clock, HostBody, Machine, Space, Term } from '@gjetr/protocol';
+import { LABEL_ORIGIN } from '../session/start.ts';
 import { agentOf, isAgentTerminal, machineOf, seenTurn, type HerdrState, type HerdrTerminal } from '@gjetr/herdr';
 
 export const PATCH_EVERY_MS = 250;
@@ -39,7 +40,7 @@ export interface WorkspaceFeedOptions {
 /** The session view is offered for Claude Code terminals Gjetr knows the transcript of (phase 2). */
 const LABEL_SESSION = 'obsidian-herdr.session';
 
-export type TermExtras = Partial<Pick<Term, 'session' | 'sessionWhy' | 'request' | 'account'>>;
+export type TermExtras = Partial<Pick<Term, 'session' | 'sessionWhy' | 'request' | 'account' | 'lastTurnEndedAt' | 'heldMessages'>>;
 
 export const defaultExtras = (t: HerdrTerminal): TermExtras => (agentOf(t) === 'claude-code' && t.labels[LABEL_SESSION] ? { session: 'claude-code' } : {});
 
@@ -68,6 +69,7 @@ export function termOf(o: Pick<WorkspaceFeedOptions, 'state' | 'hostName' | 'lin
 		pinned: state.pinned(t),
 		...(t.statusMs !== null ? { statusAt: new Date(t.statusMs).toISOString() } : {}),
 		...(lineId ? { lineId } : {}),
+		...(t.labels[LABEL_ORIGIN] ? { origin: t.labels[LABEL_ORIGIN].slice(0, 100) } : {}),
 		...(o.extras ?? defaultExtras)(t),
 		...(t.cols && t.rows ? { size: { cols: t.cols, rows: t.rows } } : {}),
 	};

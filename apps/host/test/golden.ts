@@ -137,5 +137,5 @@ export function golden(agent: 'claude' | 'codex', dir: string): unknown {
 	const f = new CodexFold();
 	f.feed(codexRecording(dir));
 	const s = f.state;
-	return { turns: project(s, 'all'), earlier: s.earlierIds.length, facts: s.facts, raw: s.raw, pending: f.thread.pending(), landed: [...f.thread.landed] };
+	return { turns: project(s, 'all'), earlier: s.earlierIds.length, facts: s.facts, raw: s.raw, pending: f.thread.pending(), landed: [...f.thread.landed.keys()] };
 }

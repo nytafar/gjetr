@@ -81,6 +81,20 @@ describe('ManagedCodex.threadForCall', () => {
 		expect(t.rpc).toEqual(['thread/start', 'turn/start th1']);
 	});
 
+	it('says the next message in the thread that may have taken the first, not in another', async () => {
+		const t = setup();
+		const connect = async () => {
+			const as = await t.connect();
+			const request = as.request.bind(as);
+			let fails = t.rpc.length === 0;
+			return Object.assign(as, { request: async (m: string, p: never) => { const r = await request(m, p); if (m === 'turn/start') { if (fails) { fails = false; throw new Error('timeout: turn/start'); } queueMicrotask(() => t.notify('turn/started', { threadId: 'th1' })); } return r; } }) as never;
+		};
+		const m = new ManagedCodex({ request: (async () => ({ address: 't9' })) as never, connect, newId: () => 'x', now: () => 0 });
+		await expect(m.first(t.b, 'one', 'c1')).rejects.toThrow('timeout');
+		expect(await m.first(t.b, 'two', 'c2')).toMatchObject({ threadId: 'th1' });
+		expect(t.rpc).toEqual(['thread/start', 'turn/start th1', 'turn/start th1']);
+	});
+
 	it('a session that has a thread is left as it is', async () => {
 		const t = setup();
 		expect(await t.m.threadForCall({ ...t.b, thread: 'old' })).toBe('old');

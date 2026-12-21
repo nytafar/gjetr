@@ -1,0 +1,16 @@
+{
+	"dir": "host",
+	"opens": "pages",
+	"answers": "agent.send",
+	"header": {
+		"t": "rep",
+		"rid": "m1"
+	},
+	"body": {
+		"promptId": "m-8fd2",
+		"addr": "mac/t7",
+		"state": "handed-over",
+		"at": "2026-12-16T10:04:00.000Z",
+		"started": true
+	}
+}

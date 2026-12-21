@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "t": "agent.read",
+  "reqId": "m-4",
+  "addr": "t7",
+  "turns": 10,
+  "before": "u-1"
+}

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEFAULT_LANGUAGE, DEFAULT_POLICY, type EnginePolicy } from '@gjetr/engine';
+import type { McpConfig } from '@gjetr/mcp';
 import { configDir } from './platform.ts';
 import { assetPath } from './assets.ts';
 
@@ -19,6 +20,18 @@ export interface HostConfig {
 	};
 	/** Other agents you can call: herdr terminals through `hc`. */
 	sessions: { hc: boolean };
+	/** The MCP server, for chats that reach the agents of this host. Set here only: no client can change it. */
+	mcp: {
+		/** The host runs it. Off, nothing listens for it. */
+		enabled: boolean;
+		/**
+		 * Agents started with the origin `mcp` run without asking for permission (Claude's
+		 * `--dangerously-skip-permissions`, Codex's no approvals and no sandbox): nobody in a chat can answer
+		 * them. Off, they start in the agent's own permission mode.
+		 */
+		skipPermissions: boolean;
+		/** Where it listens, who may ask and the rest: apps/mcp/src/config.ts, which checks them before it starts. */
+	} & McpConfig;
 	policy: EnginePolicy;
 	/** The user, for the prompts' `{{user}}`; without a name they say "the user". */
 	user: { name?: string };
@@ -48,6 +61,7 @@ export const DEFAULT_CONFIG: HostConfig = {
 	codex: { bin: 'codex', args: ['app-server'] },
 	cos: { approvalPolicy: 'never', sandbox: 'danger-full-access', model: 'gpt-6.2-sol', effort: 'medium' },
 	sessions: { hc: true },
+	mcp: { enabled: false, skipPermissions: false },
 	policy: DEFAULT_POLICY,
 	user: {},
 	voice: { language: DEFAULT_LANGUAGE },
@@ -63,6 +77,8 @@ export function loadConfig(dir = configDir()): HostConfig {
 		codex: { ...DEFAULT_CONFIG.codex, ...raw.codex },
 		cos: { ...DEFAULT_CONFIG.cos, ...raw.cos },
 		sessions: { ...DEFAULT_CONFIG.sessions, ...raw.sessions },
+		// Only the word true turns these on: a mistyped value is not a yes.
+		mcp: { ...raw.mcp, enabled: raw.mcp?.enabled === true, skipPermissions: raw.mcp?.skipPermissions === true },
 		policy: { ...DEFAULT_CONFIG.policy, ...raw.policy },
 		user: { ...DEFAULT_CONFIG.user, ...raw.user },
 		voice: { ...DEFAULT_CONFIG.voice, ...raw.voice },

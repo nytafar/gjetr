@@ -12,7 +12,8 @@ import { configDir, runtimeDir } from './platform.ts';
 const TESTED_CODEX = '0.174';
 import { VERSION } from './version.ts';
 
-function localEndpoint(): string {
+/** The running host's local endpoint, token and all. */
+export function localEndpoint(): string {
 	const f = join(runtimeDir(), 'local.endpoint');
 	if (!existsSync(f)) throw new Error('no host running here (start `gjetr serve`)');
 	return readFileSync(f, 'utf8').trim();

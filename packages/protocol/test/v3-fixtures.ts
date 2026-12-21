@@ -163,6 +163,10 @@ export function buildV3Fixtures(v1: (name: string) => Record<string, unknown>) {
 	valid['client.sub.alerts'] = { dir: 'client', opens: 'shell', header: { t: 'sub', sub: 1 }, body: { kind: 'alerts' } };
 	valid['client.unsub'] = { dir: 'client', opens: 'pages', header: { t: 'unsub', sub: 2 } };
 	valid['host.sub.snap.workspace'] = { dir: 'host', opens: 'pages', what: { kind: 'workspace' }, header: { t: 'sub.snap', sub: 3, epoch: 'h7-ws', rev: Number(ws.rev) }, body: strip(ws, 'rev') };
+	valid['host.sub.patch.workspace.agent'] = {
+		dir: 'host', opens: 'pages', what: { kind: 'workspace' }, header: { t: 'sub.patch', sub: 3, epoch: 'h7-ws', rev: Number(wsPatch.rev) + 1 },
+		body: { terms: [{ addr: 't21', machine: 'box', agent: 'claude-code', isAgent: true, cwd: '/home/user/code/demo', attention: 'working', turn: 2, pinned: false, lastTurnEndedAt: '2026-12-16T10:04:00.000Z', origin: 'mcp', heldMessages: 1 }] },
+	};
 	valid['host.sub.patch.workspace'] = { dir: 'host', opens: 'pages', what: { kind: 'workspace' }, header: { t: 'sub.patch', sub: 3, epoch: 'h7-ws', rev: Number(wsPatch.rev) }, body: strip(wsPatch, 'rev') };
 	const session = sessionSnap(snap.info, snap.pending, snap.rows);
 	valid['host.sub.snap.session'] = { dir: 'host', opens: 'pages', what: { kind: 'session', addr: 't7' }, header: { t: 'sub.snap', sub: 2, epoch: 's-1c9e', rev: 41 }, body: session };
@@ -261,6 +265,48 @@ export function buildV3Fixtures(v1: (name: string) => Record<string, unknown>) {
 	valid['host.rep.earlier'] = {
 		dir: 'host', opens: 'pages', answers: 'session.earlier', header: { t: 'rep', rid: 'p1-10' },
 		body: { sessionKey: session.sessionKey, turns: session.turns.slice(0, 1), earlier: 0 },
+	};
+	// By address, for a client that follows no session.
+	valid['client.req.agent.send'] = { dir: 'client', opens: 'pages', header: { t: 'req', rid: 'm1' }, body: asReq(v1('client.agent.send.json')) };
+	valid['client.req.agent.receipt'] = { dir: 'client', opens: 'pages', header: { t: 'req', rid: 'm2' }, body: asReq(v1('client.agent.receipt.json')) };
+	valid['host.rep.receipt'] = {
+		dir: 'host', opens: 'pages', answers: 'agent.send', header: { t: 'rep', rid: 'm1' },
+		body: { promptId: 'm-8fd2', addr: 'mac/t7', state: 'handed-over', at: '2026-12-16T10:04:00.000Z', started: true },
+	};
+	valid['host.rep.receipt.repeat'] = {
+		dir: 'host', opens: 'pages', answers: 'agent.receipt', header: { t: 'rep', rid: 'm2' },
+		body: { promptId: 'm-8fd4', addr: 'mac/t7', state: 'not-sent', at: '2026-12-16T10:04:00.000Z', code: 'blocked', reason: 'The agent is waiting on an answer.', repeatOf: 'm-8fd2' },
+	};
+	valid['client.req.agent.read'] = { dir: 'client', opens: 'pages', header: { t: 'req', rid: 'm3' }, body: asReq(v1('client.agent.read.before.json')) };
+	valid['client.req.agent.screen'] = { dir: 'client', opens: 'pages', header: { t: 'req', rid: 'm4' }, body: asReq(v1('client.agent.screen.json')) };
+	const { rows: _rows, ...read } = session;
+	valid['host.rep.agent.page'] = {
+		dir: 'host', opens: 'pages', answers: 'agent.read', header: { t: 'rep', rid: 'm3' },
+		body: { ...read, turns: read.turns.slice(1), earlier: 5, messages: [{ promptId: 'm-8fd2', addr: 't7', state: 'queued', at: '2026-12-16T10:04:00.000Z', text: 'Also handle empty input files.' }] },
+	};
+	valid['host.rep.agent.screen'] = {
+		dir: 'host', opens: 'pages', answers: 'agent.screen', header: { t: 'rep', rid: 'm4' },
+		body: { addr: 't7', text: 'Do you trust the files in this folder?\n> 1. Yes, proceed', at: '2026-12-16T10:04:00.000Z', partial: true },
+	};
+	valid['client.req.term.start.once'] = {
+		dir: 'client', opens: 'pages', header: { t: 'req', rid: 'm5' },
+		body: { t: 'term.start', cwd: '~/code/demo', agent: 'claude', prompt: '- Set up linting.', startId: 'm-91aa', origin: 'mcp', model: 'opus', effort: 'high' },
+	};
+	valid['host.rep.started'] = {
+		dir: 'host', opens: 'pages', answers: 'term.start', header: { t: 'rep', rid: 'm5' },
+		body: { addr: 't21', lineId: 'hc:t21', state: 'running', trust: 'untrusted', message: { promptId: 'm-91aa', addr: 't21', state: 'handed-over', at: '2026-12-16T10:04:00.000Z' } },
+	};
+	valid['host.rep.started.ended'] = {
+		dir: 'host', opens: 'pages', answers: 'term.start', header: { t: 'rep', rid: 'm7' },
+		body: { addr: 't21', lineId: 'hc:t21', again: true, state: 'ended', message: { promptId: 'm-91aa', addr: 't21', state: 'unknown', at: '2026-12-16T10:04:00.000Z', reason: 'Its agent ended before the conversation showed it.' } },
+	};
+	valid['host.rep.error.start-unknown'] = {
+		dir: 'host', opens: 'pages', header: { t: 'rep', rid: 'm8', code: 'start-unknown' },
+		body: { message: 'An earlier try was not answered, and hc does not list its terminal. It may have started; nothing more was done. The same startId finds it once hc lists it, and never starts another.' },
+	};
+	valid['host.rep.error.folders'] = {
+		dir: 'host', opens: 'pages', header: { t: 'rep', rid: 'm6', code: 'ambiguous-folder' },
+		body: { message: '2 folders are called api on box. Nothing was started; give the path of one.', folders: ['/home/user/code/api', '/home/user/work/api'] },
 	};
 	valid['host.rep.error'] = { dir: 'host', opens: 'pages', header: { t: 'rep', rid: 'p1-9', code: 'request-gone' }, body: { message: 'The request was answered elsewhere.' } };
 

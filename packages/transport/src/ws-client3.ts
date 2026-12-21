@@ -73,6 +73,8 @@ export interface Connect3Options {
 	WebSocket?: WebSocket3Ctor;
 	timeoutMs?: number;
 	after?: (ms: number, fn: () => void) => () => void;
+	/** As `on`, from the welcome on: what the host sends right behind it can be here before the caller has the client. */
+	onMessage?: (m: Got3) => void;
 }
 
 const defaultAfter = (ms: number, fn: () => void) => {
@@ -94,7 +96,7 @@ export function wsConnect3(endpoint: string, o: Connect3Options): Promise<Client
 			/* not settable */
 		}
 		const parts = new Parts();
-		const handlers = new Set<(m: Got3) => void>();
+		const handlers = new Set<(m: Got3) => void>(o.onMessage ? [o.onMessage] : []);
 		const termHandlers = new Set<(streamId: number, kind: number, payload: Uint8Array) => void>();
 		const reps = new Map<string, { resolve(r: Rep3): void; reject(e: Error): void; cancel(): void }>();
 		let welcomed = false;

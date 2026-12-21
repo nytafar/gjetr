@@ -1,0 +1,18 @@
+{
+	"dir": "host",
+	"opens": "pages",
+	"answers": "agent.receipt",
+	"header": {
+		"t": "rep",
+		"rid": "m2"
+	},
+	"body": {
+		"promptId": "m-8fd4",
+		"addr": "mac/t7",
+		"state": "not-sent",
+		"at": "2026-12-16T10:04:00.000Z",
+		"code": "blocked",
+		"reason": "The agent is waiting on an answer.",
+		"repeatOf": "m-8fd2"
+	}
+}
