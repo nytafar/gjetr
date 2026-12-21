@@ -1,6 +1,6 @@
 // The copy button on a code block. In Obsidian the renderer adds one itself; here the page does, for every
 // block of code its Markdown draws (a reply, a diff, a plan, a Markdown file). Tables have none: a reply's own
-// copy button takes them along (Lasse, 2026-12-21).
+// copy button takes them along.
 
 /** How long the button says that it copied, or that it could not. */
 const FEEDBACK_MS = 1500;
