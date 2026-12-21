@@ -245,6 +245,25 @@ describe('term.start: managed Codex', () => {
 		expect(w.codex.filter((x) => x.method === 'turn/start')).toHaveLength(1);
 	});
 
+	it('runs without asking for permission only for the origin the host’s own setting names', async () => {
+		const w = world();
+		const { start, h } = w.host({ skipPermissions: (origin) => origin === 'mcp' });
+		await start({ origin: 'mcp', prompt: 'x' });
+		await start({ prompt: 'x' });
+		// Asking for it over the wire changes nothing: there is no such field.
+		await start({ prompt: 'x', skipPermissions: true });
+		await start({ origin: 'mcp', agent: 'codex-plain' });
+		await start({ origin: 'mcp', agent: 'shell' });
+		expect(w.terms.map((t) => t.argv.filter((a) => a.startsWith('--dangerously')))).toEqual([['--dangerously-skip-permissions'], [], [], ['--dangerously-bypass-approvals-and-sandbox'], []]);
+		await start({ origin: 'mcp', agent: 'codex', prompt: 'y' });
+		await start({ agent: 'codex', prompt: 'z' });
+		expect(w.codex.filter((x) => x.method === 'thread/start').map((x) => x.params)).toEqual([
+			{ cwd: join(w.home, 'code/demo'), approvalPolicy: 'never', sandbox: 'danger-full-access' },
+			{ cwd: join(w.home, 'code/demo') },
+		]);
+		expect(h.logs.find((l) => l.includes('starts'))).toBe(`session: cli mcp starts claude in ${join(w.home, 'code/demo')} (mcp), 1 characters, "x": t1, folder untrusted, without permission prompts, message start-${h.logs.join().match(/start-(\S+)/)![1]} handed-over`);
+	});
+
 	it('starts without asking for permission only when its binding says so', () => {
 		const base = { address: 't1', name: null, argv: [], cwd: '/w', state: 'live', status: null, labels: { 'gjetr.codex': 'b', 'gjetr.codex.role': 'server', 'gjetr.codex.sock': '/s', 'gjetr.codex.bin': '/c' } };
 		const read = (labels: Record<string, string>) => readBindings([{ ...base, labels: { ...base.labels, ...labels } } as never]).get('b')!.options;

@@ -155,6 +155,8 @@ export interface SessionDeps {
 	 * host's machine is read through hc `file.read` like any other.
 	 */
 	localTranscripts?: TranscriptSource;
+	/** Whether an agent started for this origin (`term.start`) runs without asking for permission: the host's own setting. Left out: never. */
+	skipPermissions?: (origin: string | undefined) => boolean;
 	/** How long a queued prompt handed over waits for its turn to start before the next may go (the plugin's default when left out). */
 	queueTurnGraceMs?: number;
 }
@@ -1355,7 +1357,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		};
 		const promptId = m.startId ?? `start-${d.clock.now().toString(36)}-${++promptSeq}`;
 		const prompt = m.agent === 'shell' ? undefined : m.prompt;
-		const options: StartOptions = { ...(m.model ? { model: m.model } : {}), ...(m.effort ? { effort: m.effort } : {}) };
+		const options: StartOptions = { ...(m.model ? { model: m.model } : {}), ...(m.effort ? { effort: m.effort } : {}), ...(m.agent !== 'shell' && d.skipPermissions?.(m.origin) ? { skipPermissions: true } : {}) };
 		// The phone names the host's own machine too: that is this machine, not another one.
 		const machine = m.machine && m.machine !== d.hostId ? m.machine : undefined;
 		const on = machine ? { on: machine } : {};
@@ -1401,7 +1403,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 				const e = ledger.get(promptId) ?? ledger.take({ promptId, agent: addr, addr, text: prompt, state: 'sent', mark: EMPTY_MARK });
 				message = receiptOf(e, null);
 			}
-			log('info', `session: ${who} starts ${wanted}: ${before ? 'already ' : ''}${addr}${trust && trust !== 'trusted' ? `, folder ${trust}` : ''}${message ? `, message ${promptId} ${message.state}` : ''}`);
+			log('info', `session: ${who} starts ${wanted}: ${before ? 'already ' : ''}${addr}${trust && trust !== 'trusted' ? `, folder ${trust}` : ''}${options.skipPermissions && !before ? ', without permission prompts' : ''}${message ? `, message ${promptId} ${message.state}` : ''}`);
 			ls.link.send({ t: 'term.started', reqId: m.reqId, addr, lineId: `hc:${addr}`, ...(before ? { again: true as const } : {}), ...(trust ? { trust } : {}), ...(message ? { message } : {}) });
 		} catch (e) {
 			const kind = (e as { kind?: unknown } | null)?.kind;
@@ -1487,16 +1489,22 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	}
 
 	async function engineAnswer(addr: string, requestId: string, a: WaitingAnswer | 'approve' | 'deny', origin: string, once: boolean): Promise<AnswerResult> {
+		/** One line per answer: who, what to, what was approved, and how it went. */
+		const done = (r: AnswerResult, card?: PendingRequest | null): AnswerResult => {
+			const what = typeof a === 'string' ? `${a}${once ? ' once' : ''}` : JSON.stringify(a);
+			log('info', `session: ${origin} answers ${requestId} on ${addr} with ${what}${card?.id === requestId ? ` ("${summaryOf(card)}")` : ''}: ${r.outcome}${r.code ? ` (${r.code})` : ''}`);
+			return r;
+		};
 		// Voice, CoS and the CLI answer only with requireTap off (04 §6).
-		if (d.settings.get().requireTap) return { outcome: 'refused', code: 'tap-required', error: WHY.tapRequired };
+		if (d.settings.get().requireTap) return done({ outcome: 'refused', code: 'tap-required', error: WHY.tapRequired });
 		const s = borrow(addr);
-		if (!s) return { outcome: 'gone', code: 'request-gone', error: 'Already answered' };
+		if (!s) return done({ outcome: 'gone', code: 'request-gone', error: 'Already answered' });
 		try {
 			await ready(s);
 			// Allow always is the default: the lasting approval when one is offered (§7, §11), unless "just this once".
 			const w = a === 'approve' || a === 'deny' ? verdict(s, a, !once) : a;
-			log('info', `session: ${origin} answers ${requestId} on ${addr}`);
-			return answer(s, requestId, w);
+			const card = pendingOf(s);
+			return done(answer(s, requestId, w), card);
 		} finally {
 			giveBack(s);
 		}

@@ -248,3 +248,22 @@ describe('a promptId used before', () => {
 		expect(h.typed()).toEqual(['one']);
 	});
 });
+
+describe('the log', () => {
+	it('has a line for each send: who, where, what and how it went', async () => {
+		const h = agentHost();
+		const c = h.link('chat');
+		await c.send('p1', 'run the tests\nand say how it went');
+		await c.send('p2', 'run the tests\nand say how it went');
+		expect(h.logs.filter((l) => l.includes(' sends '))).toEqual([
+			'session: cli chat sends p1 to t3 (33 characters, "run the tests"): handed-over',
+			'session: cli chat sends p2 to t3 (33 characters, "run the tests"): handed-over, repeat of p1',
+		]);
+	});
+
+	it('has a line for each answer, also one that came too late', async () => {
+		const h = agentHost();
+		await h.link('chat').ask({ t: 'term.answer', addr: 't3', requestId: 'r1', answer: 'approve', once: true });
+		expect(h.logs).toContain('session: cli chat answers r1 on t3 with approve once: gone (request-gone)');
+	});
+});

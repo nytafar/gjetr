@@ -225,11 +225,13 @@ gjetr status
 gjetr cos init ~/cos/chief --name Robin      # the Chief of Staff as a Codex session in that folder
 ```
 
-Config is `~/.config/gjetr-host/config.json` (`listen`, `codex`, `cos`, `policy`, `user`, `voice`):
+Config is `~/.config/gjetr-host/config.json` (`listen`, `codex`, `cos`, `policy`, `user`, `voice`, `mcp`):
 `"user": {"name": "Kari"}` lets the prompts use your name instead of "the user", and
 `"voice": {"language": "nb"}` sets the call's language (provisional, see above). The CoS runs on
 `gpt-6.2-sol` at `medium` effort; `cos.model`, `cos.effort` and `cos.serviceTier: "priority"` (Codex's
 Fast mode) change that (`cos init` copies them into the folder's `.codex/config.toml`).
+`"mcp": {"skipPermissions": true}` starts agents asked for with the origin `mcp` without permission prompts;
+left out, they start in the agent's own permission mode (`mcp.enabled` is for the MCP server, which is not here yet).
 `"live": {"cos": "mediated", "sessions": "mediated"}` (or `GJETR_PROVIDER=mediated`) is a
 developer switch back to the two-agent call.
 
