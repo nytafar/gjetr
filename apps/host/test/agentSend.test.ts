@@ -77,6 +77,31 @@ describe('agent.send: the receipt', () => {
 		expect(await c.receipt('p1')).toMatchObject({ state: 'landed' });
 	});
 
+	// hc: the line to another machine fell during the call, or its registry was not saved after it typed.
+	it.each([
+		{ kind: 'unavailable', message: 'lost the line to mac during the call', hint: 'it may have happened there; check, then retry' },
+		{ kind: 'unavailable', message: 'registry persistence timed out; the operation may already have completed', hint: 'check the terminal and disk before retrying' },
+		{ kind: 'internal', message: 'something new', hint: null },
+	])('says unknown when hc’s error leaves it open ($message), and types it once', async ({ message, ...e }) => {
+		const h = agentHost({ hc: (m) => { if (m === 'terminal.send') throw Object.assign(new Error(message), e); } });
+		const c = h.link();
+		expect(await c.send('p1', 'deploy')).toMatchObject({ state: 'unknown', reason: message });
+		expect(await c.send('p2', 'deploy')).toMatchObject({ state: 'unknown', repeatOf: 'p1' });
+		expect(h.typed()).toEqual(['deploy']);
+	});
+
+	it.each([
+		{ kind: 'finished', hint: 'hc read t3' },
+		{ kind: 'not_found', hint: '' },
+		{ kind: 'invalid_params', hint: '' },
+		{ kind: 'unavailable', hint: 'nothing was typed; check hc read t3, then retry' },
+		{ kind: 'unavailable', hint: '', message: 'mac is unreachable: no route to host' },
+		{ kind: 'disconnected', hint: null, message: 'herdr-core is not connected' },
+	])('says not-sent when hc’s error proves nothing was typed ($kind, "$hint", $message)', async ({ message = 'no', ...e }: { kind: string; hint: string | null; message?: string }) => {
+		const h = agentHost({ hc: (m) => { if (m === 'terminal.send') throw Object.assign(new Error(message), e); } });
+		expect(await h.link().send('p1', 'deploy')).toMatchObject({ state: 'not-sent', reason: message });
+	});
+
 	it('has no receipt for an id it never saw', async () => {
 		const c = agentHost().link();
 		expect(c.error(await c.receipt('nope'))).toBe('unknown-prompt');
@@ -174,7 +199,7 @@ describe('agent.send: repeats', () => {
 
 	it('sends the second of two at once when the first was refused', async () => {
 		let fail = true;
-		const h = agentHost({ hc: (m) => { if (m === 'terminal.send' && fail) { fail = false; throw new Error('the core said no'); } } });
+		const h = agentHost({ hc: (m) => { if (m === 'terminal.send' && fail) { fail = false; throw Object.assign(new Error('the core said no'), { kind: 'finished' }); } } });
 		const c = h.link();
 		const first = c.post({ t: 'agent.send', addr: 't3', promptId: 'p1', text: 'deploy', when: 'queue' });
 		const second = c.post({ t: 'agent.send', addr: 't3', promptId: 'p2', text: 'deploy', when: 'queue' });

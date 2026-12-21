@@ -169,14 +169,14 @@ describe('the prompt queue on the host', () => {
 	});
 
 	it('keeps a failed row with its error, out of the order, until it is sent again', async () => {
-		let fail: Error | null = new Error('the core is not connected');
+		let fail: Error | null = Object.assign(new Error('herdr-core is not connected'), { kind: 'disconnected' });
 		const h = host({ sendFails: () => fail });
 		const phone = h.link('phone');
 		await phone.open();
 		await phone.queue('p1', 'one');
 		await phone.queue('p2', 'two');
 		await h.status('idle');
-		expect(phone.rows().map((r) => [r.promptId, r.state, r.error])).toEqual([['p1', 'failed', 'the core is not connected'], ['p2', 'queued', undefined]]);
+		expect(phone.rows().map((r) => [r.promptId, r.state, r.error])).toEqual([['p1', 'failed', 'herdr-core is not connected'], ['p2', 'queued', undefined]]);
 		fail = null;
 		await phone.act('p1', 'retry');
 		expect(phone.reply('retry-p1')?.t).toBe('ack');

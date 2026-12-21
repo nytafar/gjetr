@@ -93,6 +93,19 @@ type Request = <T = unknown>(method: string, params?: Record<string, unknown>, o
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
+/**
+ * hc's errors to a `terminal.send` that prove nothing was typed: it says them before it types (hc input.rs,
+ * remote.rs). Any other may come after, `unavailable` too: the line to another machine fell during the call, or
+ * hc could not save what it had just done. Of those only the ones that say so are sure: a machine never
+ * reached, and our own client with no connection to ask on. Words hc changes one day read as not sure.
+ */
+const BEFORE_TYPING = new Set(['status_mismatch', 'blocked', 'finished', 'not_found', 'invalid_params', 'machine_unknown', 'needs_update', 'unknown_method']);
+const NEVER_ASKED = /^(\S+ is unreachable: |still connecting to |\S+ needs a login typed by a person$|herdr-core is not connected$)/;
+function nothingTyped(e: unknown): boolean {
+	const { kind, hint } = (e ?? {}) as { kind?: unknown; hint?: unknown };
+	return (typeof kind === 'string' && BEFORE_TYPING.has(kind)) || (typeof hint === 'string' && hint.startsWith('nothing was typed')) || NEVER_ASKED.test(message(e));
+}
+
 // ---------- Claude Code: the transcript, and the terminal through hc ----------
 
 export interface ClaudeAgentOptions {
@@ -203,8 +216,7 @@ export class ClaudeAgent implements AgentConversation {
 		} catch (e) {
 			const error = message(e);
 			const kind = (e as { kind?: unknown } | null)?.kind;
-			// hc took the request and its answer never came: the terminal may have the words.
-			if (kind === 'timeout' || kind === 'disconnected') return { state: 'unconfirmed', error };
+			if (!nothingTyped(e)) return { state: 'unconfirmed', error };
 			// The agent started working, or asked something, between the look at its status and the send: nothing was typed.
 			if (kind === 'status_mismatch') return { state: 'refused', code: 'busy', error };
 			if (kind === 'blocked') return { state: 'refused', code: 'blocked', error };
