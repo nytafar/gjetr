@@ -1,0 +1,15 @@
+{
+	"dir": "client",
+	"opens": "pages",
+	"header": {
+		"t": "req",
+		"rid": "m1"
+	},
+	"body": {
+		"t": "agent.send",
+		"addr": "mac/t7",
+		"promptId": "m-8fd2",
+		"text": "Also handle empty input files.",
+		"when": "queue"
+	}
+}

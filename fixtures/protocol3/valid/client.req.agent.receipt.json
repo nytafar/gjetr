@@ -1,0 +1,12 @@
+{
+	"dir": "client",
+	"opens": "pages",
+	"header": {
+		"t": "req",
+		"rid": "m2"
+	},
+	"body": {
+		"t": "agent.receipt",
+		"promptId": "m-8fd2"
+	}
+}

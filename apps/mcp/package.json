@@ -1,0 +1,17 @@
+{
+  "name": "@gjetr/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "test": "vitest run --root ../.. apps/mcp" },
+  "dependencies": {
+    "@gjetr/protocol": "0.1.0",
+    "@gjetr/transport": "0.1.0",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0"
+  }
+}

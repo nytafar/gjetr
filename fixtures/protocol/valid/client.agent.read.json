@@ -1,0 +1,7 @@
+{
+  "v": 1,
+  "t": "agent.read",
+  "reqId": "m-3",
+  "addr": "mac/t7",
+  "turns": 3
+}

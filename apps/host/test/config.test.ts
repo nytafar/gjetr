@@ -35,6 +35,20 @@ describe('loadPrompt', () => {
 });
 
 describe('loadConfig', () => {
+	it('leaves the MCP settings off unless they are plainly turned on', () => {
+		const config = mkdtempSync(join(tmpdir(), 'gjetr-config-'));
+		const read = (mcp: unknown) => {
+			writeFileSync(join(config, 'config.json'), JSON.stringify({ mcp }));
+			return loadConfig(config).mcp;
+		};
+		expect(DEFAULT_CONFIG.mcp).toEqual({ enabled: false, skipPermissions: false });
+		expect(read(undefined)).toEqual({ enabled: false, skipPermissions: false });
+		expect(read({ skipPermissions: 'false', enabled: 1 })).toEqual({ enabled: false, skipPermissions: false });
+		expect(read({ skipPermissions: true })).toEqual({ enabled: false, skipPermissions: true });
+		// The rest is passed on as it is: the MCP server checks it, and does not start with what it cannot read.
+		expect(read({ enabled: true, port: 'x', nope: 1 })).toEqual({ enabled: true, skipPermissions: false, port: 'x', nope: 1 });
+	});
+
 	it('defaults to English and no user name', () => {
 		const { config } = dirs();
 		expect(loadConfig(config)).toMatchObject({ user: {}, voice: { language: 'en' } });

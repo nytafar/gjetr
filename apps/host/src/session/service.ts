@@ -6,7 +6,7 @@
 // from it.
 import { posix } from 'node:path';
 import type { FeatureLink, FeatureMessage } from '@gjetr/engine';
-import type { HerdrState, HerdrTerminal } from '@gjetr/herdr';
+import { isAgentTerminal, machineOf, parseTerminal, type HerdrChange, type HerdrState, type HerdrTerminal } from '@gjetr/herdr';
 import type { Clock, HostBody } from '@gjetr/protocol';
 import { MAX_MESSAGE_BYTES } from '@gjetr/protocol';
 import {
@@ -15,15 +15,19 @@ import {
 } from '@gjetr/conversation';
 import type { SessionFeature } from '../herdr/front.ts';
 import type { TermExtras } from '../herdr/workspaceFeed.ts';
-import { readBindings, type ManagedBinding, type ManagedCodex } from './managed.ts';
+import { promptHash, RESTARTED, SendLedger, UNRECORDED, type LedgerEntry } from './ledger.ts';
+import { EMPTY_MARK, timeMark } from './since.ts';
+import { FirstUnconfirmed, NOT_CONFIRMED, readBindings, untilListening, type ManagedBinding, type ManagedCodex } from './managed.ts';
 import { PromptHeldBack, PromptUnconfirmed } from '@gjetr/plugin/queue';
 import { HostQueues, type AgentStatus } from './queue.ts';
 import { createTranscriptSources } from './sources.ts';
 import type { TranscriptSource } from '@gjetr/plugin/transcripts';
 import { Track3, type View3 } from './track3.ts';
-import { MAX_SESSION_SUBS, type SubEndCode, type Turn3 } from '@gjetr/protocol/v3';
+import { MAX_SESSION_SUBS, type AgentPage, type AgentReceipt, type AgentScreen, type SubEndCode, type Turn3 } from '@gjetr/protocol/v3';
 import type { OpenTiming } from './transcript.ts';
+import { agentArgv, LABEL_ORIGIN, LABEL_START, LABEL_START_WHAT, folderNamed, isFolderName, lookAtFolder, startWhat, type StartOptions, type StartRequest, type Trust } from './start.ts';
 import { decidable, denyDecision, lastingDecision, sessionInfo, summaryOf } from './view.ts';
+import { nothingStarted } from './hcErrors.ts';
 import { ClaudeAgent, CodexAgent, type AgentConversation, type AnswerResult, type Receipt } from './agent.ts';
 import type { AppServer, CosThreadSource } from '@gjetr/codex';
 
@@ -32,10 +36,18 @@ export const PATCH_EVERY_MS = 150;
 export const LINGER_MS = 30_000;
 export const LINGER_BLOCKED_MS = 5 * 60_000;
 export const ROW_LAND_MS = 20_000;
-/** How many handed-over promptIds are remembered, to answer a repeat without sending it again. */
-export const HANDED_OVER_KEPT = 500;
 /** How long engine.* waits for a cold session's source to load. */
 export const READY_MS = 8_000;
+/** The same words to the same session within this long are one prompt, unless a turn ended between (agent.send). */
+export const REPEAT_MS = 10 * 60_000;
+/** The longest `agent.send` waits before it answers with what it knows; the send goes on. */
+export const SEND_ANSWER_MS = 20_000;
+/** How long a terminal just started is watched for ending at once, before the start is answered. */
+export const START_LOOK_MS = 1500;
+/** How long `agent.read` tells of a prompt the conversation does not show. */
+const MESSAGE_SHOWN_MS = 60 * 60_000;
+/** The most text of a screen that is sent: the newest. */
+const SCREEN_CHARS = 200_000;
 /** The most pages of a transcript one `session.earlier` reads to fill its answer. */
 export const MORE_PAGES = 4;
 const SNAPSHOT_BYTES = 192 * 1024;
@@ -144,7 +156,7 @@ export interface SessionDeps {
 	cosSession?: () => ManagedBinding | null;
 	/**
 	 * Where the prompt queue is kept (ADR-0010): the host's state dir. Left out, the host has no queue and
-	 * `session.prompt{when: queue}` is refused.
+	 * `session.prompt{when: queue}` is refused, and what was sent is remembered only until it stops.
 	 */
 	queueDir?: string;
 	/**
@@ -152,6 +164,8 @@ export interface SessionDeps {
 	 * host's machine is read through hc `file.read` like any other.
 	 */
 	localTranscripts?: TranscriptSource;
+	/** Whether an agent started for this origin (`term.start`) runs without asking for permission: the host's own setting. Left out: never. */
+	skipPermissions?: (origin: string | undefined) => boolean;
 	/** How long a queued prompt handed over waits for its turn to start before the next may go (the plugin's default when left out). */
 	queueTurnGraceMs?: number;
 }
@@ -167,7 +181,7 @@ interface Sess {
 	key: string;
 	target: Exclude<Target, { via: 'none' }>;
 	conv: AgentConversation | null;
-	/** The waiting request the workspace last showed (its Term.request). */
+	/** What the workspace last showed of it: its Term.request and when its last turn ended. */
 	sentPending: string;
 	rows: PromptRow[];
 	rowTimers: Map<string, () => void>;
@@ -260,6 +274,9 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	// ---------- the prompt queue (ADR-0010; ./queue.ts) ----------
 
+	/** Every prompt sent, by promptId (./ledger.ts). */
+	const ledger = new SendLedger({ clock: d.clock, log, ...(d.queueDir !== undefined ? { dir: d.queueDir } : {}) });
+
 	/** What a session's queue is kept under: the agent, whatever session it is in now. Null: no queue (CoS). */
 	const queueAgent = (tg: Target): string | null =>
 		tg.via === 'transcript' ? tg.addr : tg.via === 'thread' || tg.via === 'draft' ? `codex:${tg.binding.bindingId}` : null;
@@ -331,10 +348,12 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		delivered(agent, row) {
 			const tg = targetOfAgent(agent);
 			const s = tg ? sessions.get(tg.key) : undefined;
-			return s?.conv ? s.conv.landed(clientIdOf(row.promptId), row.text) : false;
+			return s ? landed(s, row.promptId) : false;
 		},
 		changed(agent) {
 			for (const s of sessions.values()) if (queueAgent(s.target) === agent) schedule(s);
+			// Term.heldMessages.
+			touch();
 		},
 	});
 	/** The session changed, or its agent's status may have: the queue reads it again. */
@@ -350,7 +369,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			return s;
 		}
 		s = {
-			key, target: tg, conv: null, sentPending: 'null',
+			key, target: tg, conv: null, sentPending: '[null,null]',
 			rows: [], rowTimers: new Map(), links: new Set(), timer: null, linger: null, removed: new Set(), track3: new Track3(),
 			loadWaiters: new Set(),
 		};
@@ -534,10 +553,10 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		afterChange(s);
 	}
 
-	/** After a change: the workspace's Term.request. */
+	/** After a change: the workspace's Term.request and Term.lastTurnEndedAt. */
 	function afterChange(s: Sess): void {
 		pokeQueue(s);
-		const json = JSON.stringify(pendingOf(s));
+		const json = JSON.stringify([pendingOf(s), s.conv?.turnEndedAt]);
 		if (json !== s.sentPending) {
 			s.sentPending = json;
 			touch();
@@ -546,15 +565,42 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	// ---------- prompt rows (4.4) ----------
 
-	/**
-	 * The prompts handed to an agent lately, by promptId. A client that lost the ack sends the same id again
-	 * (U100): it is acked and not sent a second time.
-	 */
-	const handedOver = new Set<string>();
-	function handOver(promptId: string): void {
-		handedOver.delete(promptId);
-		handedOver.add(promptId);
-		if (handedOver.size > HANDED_OVER_KEPT) handedOver.delete(handedOver.values().next().value!);
+	/** The agent a session's prompts are remembered under; CoS's own thread has no queue, but its prompts go through it too. */
+	const ledgerAgent = (s: Sess): string => queueAgent(s.target) ?? s.key;
+
+	/** Whether a prompt is in the conversation; once seen there, it stays so. */
+	function landed(s: Sess, promptId: string): boolean {
+		const e = ledger.get(promptId);
+		if (!e || e.landed !== undefined) return !!e;
+		const conv = s.conv;
+		if (!conv) return false;
+		const same = ledger.of(e.agent).filter((x) => x.hash === e.hash && (x.state === 'sending' || x.state === 'sent' || x.state === 'unconfirmed')).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+		const settled = same.flatMap((x) => (x.landed === undefined ? [] : [x.landed]));
+		const open = same.filter((x) => x.landed === undefined);
+		/** A prompt in the conversation for as many of these as there are, each its own: the oldest takes the first. */
+		const seats = (these: LedgerEntry[]): Map<LedgerEntry, string> => {
+			const taken = new Set(settled);
+			const out = new Map<LedgerEntry, string>();
+			for (const x of these) {
+				const key = conv.landed(clientIdOf(x.promptId), x, x.mark, taken);
+				if (key === null) continue;
+				taken.add(key);
+				out.set(x, key);
+			}
+			return out;
+		};
+		// The same words sent twice are two prompts, and one of them seen may be either's: only one that what is
+		// seen cannot do without has landed. What is known stays known.
+		const all = seats(open).size;
+		const sure = all ? open.filter((x) => seats(open.filter((y) => y !== x)).size < all) : [];
+		for (const [x, key] of seats(sure)) ledger.put({ ...x, landed: key });
+		return ledger.get(promptId)?.landed !== undefined;
+	}
+
+	/** Whether a promptId given again is a prompt the host has: the agent has it (or may), or its queue does. */
+	function had(e: LedgerEntry): boolean {
+		if (e.state === 'refused' || e.state === 'repeat') return false;
+		return e.state !== 'queued' || !!queue?.has(e.agent, e.promptId);
 	}
 
 	function addRow(s: Sess, promptId: string, text: string, by: string): PromptRow {
@@ -582,8 +628,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	function landRows(s: Sess): void {
 		if (!s.rows.length || !s.conv) return;
-		const conv = s.conv;
-		const keep = s.rows.filter((r) => (r.state !== 'sent' && r.state !== 'unconfirmed') || !conv.landed(clientIdOf(r.promptId), r.text));
+		const keep = s.rows.filter((r) => (r.state !== 'sent' && r.state !== 'unconfirmed') || !landed(s, r.promptId));
 		if (keep.length !== s.rows.length) {
 			for (const r of s.rows) if (!keep.includes(r)) {
 				s.rowTimers.get(r.promptId)?.();
@@ -606,7 +651,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 				await d.managed.first(b, text, clientId, space);
 				return { state: 'sent' };
 			} catch (e) {
-				return { state: 'refused', error: e instanceof Error ? e.message : String(e) };
+				return { state: e instanceof FirstUnconfirmed ? 'unconfirmed' : 'refused', error: e instanceof Error ? e.message : String(e) };
 			}
 		}
 		if (!s.conv) return { state: 'refused', code: 'unavailable', error: 'No session view for this terminal.' };
@@ -616,18 +661,26 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	/**
 	 * Delivers a prompt a row shows (4.4): sends it, and settles the row in the session the agent is in by then
 	 * (a draft's first prompt moves it to its thread). Refused: a row added here goes, one already there (a
-	 * resend) stays as it was. Otherwise the row is sent or unconfirmed, and the promptId is remembered as
-	 * handed over, so a client that lost the ack and repeats it is acked without a second send.
+	 * resend) stays as it was. Otherwise the row is sent or unconfirmed. The ledger has the prompt on disk before
+	 * it goes, so a client that lost the ack and repeats it is acked without a second send, also after a restart.
 	 */
 	async function deliver(s: Sess, p: { promptId: string; text: string; by?: string }, when: 'now' | 'steer'): Promise<{ receipt: Receipt; now: Sess }> {
 		if (p.by !== undefined) addRow(s, p.promptId, p.text, p.by);
-		const receipt = await sendPrompt(s, p.text, p.promptId, when);
+		const before = ledger.get(p.promptId);
+		// Sent once already, knowing it may arrive twice: either one there is this prompt.
+		const again = before?.state === 'sent' || before?.state === 'unconfirmed';
+		const mark = again ? before.mark : s.target.via === 'draft' ? EMPTY_MARK : (s.conv?.mark() ?? timeMark(d.clock.now()));
+		const entry = ledger.take({ promptId: p.promptId, agent: ledgerAgent(s), addr: s.target.addr, text: p.text, state: 'sending', ...(mark ? { mark } : {}), ...(before?.once ? { once: true } : {}) });
+		const receipt: Receipt = entry.once && !ledger.saved ? { state: 'refused', code: 'unavailable', error: UNRECORDED } : await sendPrompt(s, p.text, p.promptId, when);
 		const now = current(s);
+		const { state, started, code, error } = receipt;
+		// Not sent now: what was known of it before still holds (a row the queue goes on holding, a first send).
+		if (state === 'refused' && (again || before?.state === 'queued')) ledger.put(before);
+		else ledger.put({ ...(ledger.get(p.promptId) ?? entry), state, ...(started !== undefined ? { started } : {}), ...(code ? { code } : {}), ...(error ? { error } : {}) });
 		if (receipt.state === 'refused') {
 			if (p.by !== undefined) removeRow(now, p.promptId);
 			return { receipt, now };
 		}
-		handOver(p.promptId);
 		setRow(now, p.promptId, { state: receipt.state });
 		return { receipt, now };
 	}
@@ -679,7 +732,46 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		}
 	});
 
+	/** Each terminal's state when last heard of, and when a turn was seen to end there, by hc's clock for it. */
+	const wasIn = new Map<string, { state: string | undefined; ms: number | null }>();
+	const turnEnds = new Map<string, number>();
+	/** hc's own word for an end (`done`, since when) is kept too: the next turn takes it off the terminal. */
+	const keepDone = (t: HerdrTerminal | undefined): void => {
+		if (t?.status?.state === 'done' && t.statusMs !== null) turnEnds.set(t.address, t.statusMs);
+	};
+	for (const t of d.herdr.terminals()) {
+		wasIn.set(t.address, { state: t.status?.state, ms: t.statusMs });
+		keepDone(t);
+	}
+	/** Between two events nothing is missed; after a reset turns may have come and gone unseen. */
+	function seeTurnEnds(c: HerdrChange): void {
+		for (const a of c.removed) {
+			wasIn.delete(a);
+			turnEnds.delete(a);
+		}
+		for (const a of c.terms) {
+			const t = d.herdr.terminal(a);
+			const now = t?.status?.state;
+			const before = wasIn.get(a);
+			const was = before?.state;
+			wasIn.set(a, { state: now, ms: t?.statusMs ?? null });
+			if (c.reset && before?.ms !== t?.statusMs) turnEnds.delete(a);
+			if (!c.reset && (was === 'working' || was === 'blocked') && (now === 'idle' || now === 'done') && t!.statusMs !== null) turnEnds.set(a, t!.statusMs);
+			keepDone(t);
+		}
+	}
+
+	/** When the terminal's last turn ended, only where it is known: seen here, told by hc (`done`), or by the conversation. */
+	function lastTurnEnd(t: HerdrTerminal, s: Sess | undefined): string | undefined {
+		const said = s?.conv?.turnEndedAt;
+		const known = [turnEnds.get(t.address), t.status?.state === 'done' ? t.statusMs : null, said ? Date.parse(said) : null].filter((n): n is number => typeof n === 'number' && Number.isFinite(n));
+		return known.length ? new Date(Math.max(...known)).toISOString() : undefined;
+	}
+
 	const unwatch = d.herdr.watch((c) => {
+		seeTurnEnds(c);
+		// After a reset one that is gone may only be on a machine that does not answer.
+		if (!c.reset) for (const a of c.removed) endedTerms.add(a);
 		bindings = readBindings(d.herdr.terminals());
 		const touched = new Set(c.reset ? [...sessions.values()].map((s) => s.target.addr) : [...c.terms, ...c.removed]);
 		for (const s of [...sessions.values()]) {
@@ -868,54 +960,313 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		const s = sessionFor(ls, m.reqId, m.sessionKey);
 		if (!s) return;
 		if (!ls.link.v3) return err(ls, m.reqId, 'unsupported', 'Earlier turns are paged over protocol 3.');
+		const page = await pageBefore(s, m.before, m.turns, () => ls.open.has(s.key));
+		if (page === 'gone') return;
+		if (page === 'no-conversation') return err(ls, m.reqId, 'stale', `Session ${s.key} is not open.`);
+		// `before` names no turn any more: the page has the snapshot that read gave by now; the answer is no turns.
+		ls.link.v3!.rep(m.reqId, { sessionKey: s.key, turns: page.turns, earlier: page.earlier });
+	}
+
+	/**
+	 * The `want` turns before the turn `before`, read in when they are not held. `found` is false when no turn has
+	 * that id: the turn a tail began in the middle of, which the whole read gave its own id. The count is then the
+	 * newest snapshot's. 'gone': the session was let go, or `alive` said nobody waits any more.
+	 */
+	async function pageBefore(s: Sess, before: string, want: number, alive: () => boolean): Promise<{ found: boolean; turns: Turn3[]; from: number; earlier: number | 'unknown' } | 'gone' | 'no-conversation'> {
 		const conv = s.conv;
-		if (!conv) return err(ls, m.reqId, 'stale', `Session ${s.key} is not open.`);
+		if (!conv) return 'no-conversation';
 		// A transcript opened on its tail is being read whole: `before` is found among the ids that read gives.
 		if (conv.earlierUnknown) {
 			await conv.settled();
-			if (sessions.get(s.key) !== s || !ls.open.has(s.key)) return;
+			if (sessions.get(s.key) !== s || !alive()) return 'gone';
 		}
 		let all = projected3(s);
-		let i = all.findIndex((t) => t.id === m.before);
+		let i = all.findIndex((t) => t.id === before);
 		// The page reaches past the turns held (a page of the transcript: 100 turns, or 16 MiB, which a few long
 		// turns fill; a page of a thread): one more is read, and another while that brought too few, a handful at the most.
-		for (let n = 0; n < MORE_PAGES && i >= 0 && i < m.turns && conv.hasEarlier; n++) {
+		for (let n = 0; n < MORE_PAGES && i >= 0 && i < want && conv.hasEarlier; n++) {
 			const held = all.length;
 			const oldest = all[0]?.id;
-			await conv.earlier(m.turns).catch(() => {});
-			if (sessions.get(s.key) !== s) return;
+			await conv.earlier(want).catch(() => {});
+			if (sessions.get(s.key) !== s) return 'gone';
 			// The turns it brought in front are paged to, never patched. A turn the read brought at the end (the
 			// file grew meanwhile) is a change like any other.
 			sentInFront3(s, oldest);
 			schedule(s);
-			if (!ls.open.has(s.key)) return;
+			if (!alive()) return 'gone';
 			all = projected3(s);
-			i = all.findIndex((t) => t.id === m.before);
+			i = all.findIndex((t) => t.id === before);
 			if (all.length <= held) break;
 		}
-		// `before` names no turn any more: the turn a tail began in the middle of, which the whole read gave its
-		// own id. The page has that read's snapshot by now; the answer is no turns and that snapshot's count.
-		if (i < 0) return ls.link.v3!.rep(m.reqId, { sessionKey: s.key, turns: [], earlier: earlierOf(s, Track3.from(all, SNAPSHOT_TURNS, SNAPSHOT_BYTES)) });
-		const from = Math.max(0, i - Math.min(50, m.turns));
-		ls.link.v3!.rep(m.reqId, { sessionKey: s.key, turns: all.slice(from, i), earlier: earlierOf(s, from) });
+		if (i < 0) {
+			const from = Track3.from(all, SNAPSHOT_TURNS, SNAPSHOT_BYTES);
+			return { found: false, turns: [], from, earlier: earlierOf(s, from) };
+		}
+		const from = Math.max(0, i - Math.min(50, want));
+		return { found: true, turns: all.slice(from, i), from, earlier: earlierOf(s, from) };
 	}
 
 	async function onPrompt(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.prompt' }>, by: string): Promise<void> {
 		const s = sessionFor(ls, m.reqId, m.sessionKey);
 		if (!s || readOnly(ls, m.reqId, s)) return;
-		// The same prompt again: the agent has it, or is getting it now (the queue knows its own rows by their id).
-		if (handedOver.has(m.promptId) || s.rows.some((r) => r.promptId === m.promptId && r.state === 'sending')) return ls.link.send({ t: 'ack', reqId: m.reqId });
+		const known = ledger.get(m.promptId);
+		if (known && had(known)) {
+			if (!samePrompt(known, ledgerAgent(s), m.text)) return err(ls, m.reqId, 'prompt-id-used', ID_USED);
+			// The same prompt again: the agent has it, or is getting it now, or its queue holds it.
+			if (known.error === RESTARTED && !landed(s, m.promptId) && !rowsOf(s).some((r) => r.promptId === m.promptId)) {
+				addRow(s, m.promptId, m.text, by);
+				setRow(s, m.promptId, { state: 'unconfirmed' });
+			}
+			return ls.link.send({ t: 'ack', reqId: m.reqId });
+		}
 		if (m.when === 'queue') {
 			const agent = queueAgent(s.target);
 			if (!queue || !agent) return err(ls, m.reqId, 'unsupported', 'This session has no queue.');
 			// Held on the host: it goes when the agent is at rest, at once if it is now. The same id again is the same row.
-			queue.add(agent, m.promptId, m.text, by);
-			schedule(s);
+			hold(s, agent, m.promptId, m.text, by);
 			return ls.link.send({ t: 'ack', reqId: m.reqId });
 		}
 		const { receipt: r } = await deliver(s, { promptId: m.promptId, text: m.text, by }, m.when);
 		if (r.state === 'refused') return err(ls, m.reqId, r.code ?? 'unavailable', r.error ?? 'Not sent.');
 		ls.link.send({ t: 'ack', reqId: m.reqId });
+	}
+
+	const ID_USED = 'This promptId was used for another prompt or another session.';
+	const samePrompt = (e: LedgerEntry, agent: string, text: string): boolean => e.agent === agent && e.hash === promptHash(text);
+
+	const settleQueue = (): void => ledger.settleQueued((e) => !!queue?.has(e.agent, e.promptId));
+
+	/** Puts a prompt in the host's queue. The ledger has it first: at rest, the queue sends it before `add` returns. */
+	function hold(s: Sess, agent: string, promptId: string, text: string, by: string, once = false): void {
+		ledger.take({ promptId, agent, addr: s.target.addr, text, state: 'queued', ...(once ? { once } : {}) });
+		// Held, it would go at a time nobody could tell a repeat of it from.
+		if (once && !ledger.saved) return ledger.put({ ...ledger.get(promptId)!, state: 'refused', code: 'unavailable', error: UNRECORDED });
+		queue!.add(agent, promptId, text, by);
+		schedule(s);
+	}
+
+	// ---------- by address, for a client that follows no session ----------
+
+	/** `agent.send`s under way, by promptId. */
+	const sending = new Map<string, Promise<void>>();
+
+	/** The newest earlier prompt `e` repeats, but for the `done` ones: the same words to the same agent, lately or still in its queue. */
+	function twin(e: LedgerEntry, done: ReadonlySet<string>): LedgerEntry | undefined {
+		const all = ledger.of(e.agent);
+		const older = all.slice(0, all.findIndex((x) => x.promptId === e.promptId));
+		return older.reverse().find((x) => !done.has(x.promptId) && x.hash === e.hash && had(x) && (d.clock.now() - Date.parse(x.at) < REPEAT_MS || !!queue?.has(x.agent, x.promptId)));
+	}
+
+	/** Sends the prompt `e` was taken on for, or finds that it was sent already. The ledger says how it went. */
+	async function sendTaken(s: Sess, e: LedgerEntry, m: Extract<FeatureMessage, { t: 'agent.send' }>, by: string): Promise<void> {
+		const refuse = (code: string, error: string): void => ledger.put({ ...ledger.get(e.promptId)!, state: 'refused', code, error });
+		// Each earlier one is looked at in turn: one still being sent is waited for, and may turn out refused.
+		const done = new Set<string>();
+		for (let t = m.allowRepeat ? undefined : twin(e, done); t; t = twin(e, done)) {
+			await sending.get(t.promptId);
+			if (!had(ledger.get(t.promptId) ?? t)) continue;
+			await ready(s);
+			// Only the end of the turn it landed in says that the same words now are meant anew. While it is not
+			// known to have landed, another turn's end says nothing of it.
+			landed(current(s), t.promptId);
+			const then = ledger.get(t.promptId) ?? t;
+			if (then.landed !== undefined && current(s).conv?.endedWith(then.landed, then.mark)) {
+				done.add(then.promptId);
+				continue;
+			}
+			return ledger.put({ ...ledger.get(e.promptId)!, state: 'repeat', repeatOf: then.promptId });
+		}
+		await ready(s);
+		const now = current(s);
+		if (sessions.get(now.key) !== now) return refuse('exited', 'The session ended before it was sent.');
+		if (m.when !== 'queue') return void (await deliver(now, { promptId: m.promptId, text: m.text, by }, m.when));
+		if (!queue) return refuse('unsupported', 'This host has no queue.');
+		const status = queueStatus(e.agent);
+		// At rest with nothing before it, it goes straight away, and the receipt is the send's own.
+		if ((status === 'idle' || status === 'done') && !queue.rows(e.agent).some((r) => r.state === 'queued' || r.state === 'sending')) {
+			const { receipt } = await deliver(now, { promptId: m.promptId, text: m.text, by }, 'now');
+			if (receipt.state !== 'refused' || (receipt.code !== 'busy' && receipt.code !== 'blocked')) return;
+		}
+		hold(current(now), e.agent, m.promptId, m.text, by, true);
+	}
+
+	/** Terminals known to have ended that hc's state no longer holds. hc gives no address twice. */
+	const endedTerms = new Set<string>();
+	const hasEnded = (addr: string): boolean => {
+		const t = d.herdr.terminal(addr);
+		return t ? t.state !== 'live' : endedTerms.has(addr);
+	};
+
+	/** What is known of a prompt now. `s`: its agent's session, when it is held. */
+	function receiptOf(e: LedgerEntry, s: Sess | null): AgentReceipt {
+		if (e.state === 'repeat') {
+			const first = ledger.get(e.repeatOf!);
+			return first ? { ...receiptOf(first, s), promptId: e.promptId, repeatOf: first.promptId } : { promptId: e.promptId, addr: e.addr, at: e.at, state: 'unknown', reason: 'It repeated an earlier prompt that is no longer remembered.', repeatOf: e.repeatOf! };
+		}
+		const say = (state: AgentReceipt['state'], reason?: string, code?: string): AgentReceipt => ({
+			promptId: e.promptId, addr: targetOfAgent(e.agent)?.addr ?? e.addr, state, at: e.at, ...(e.started !== undefined ? { started: e.started } : {}),
+			...(code ? { code } : {}), ...(reason ? { reason: reason.slice(0, 400) } : {}),
+		});
+		if (s ? landed(s, e.promptId) : e.landed !== undefined) return say('landed');
+		const row = queue?.has(e.agent, e.promptId) ? queue.rows(e.agent).find((r) => r.promptId === e.promptId) : undefined;
+		if (row?.state === 'queued' || row?.state === 'sending') return say('queued');
+		if (row?.state === 'failed' && e.state === 'queued') return say('not-sent', `${row.error ?? 'It could not be sent.'} The host still holds it for the user to send or discard.`, 'unavailable');
+		switch (e.state) {
+			case 'claimed':
+			case 'sending':
+				return say('unknown', 'It is still being handed over.');
+			case 'sent':
+				return hasEnded(targetOfAgent(e.agent)?.addr ?? e.addr) ? say('unknown', 'Its agent ended before the conversation showed it.') : say('handed-over');
+			case 'unconfirmed':
+				return say('unknown', e.error ?? 'The agent has not confirmed it got it.');
+			case 'queued':
+				return say('not-sent', 'It was taken out of the queue.', 'removed');
+			case 'refused':
+				return say('not-sent', e.error ?? 'Not sent.', e.code ?? 'unavailable');
+		}
+	}
+
+	/** The session of an agent the ledger names, borrowed (`giveBack`), or null when it has none now. */
+	function borrowAgent(agent: string): Sess | null {
+		const tg = targetOfAgent(agent);
+		return tg ? keep(ensure(tg.key, tg)) : null;
+	}
+
+	async function onAgentRead(ls: LinkState, m: Extract<FeatureMessage, { t: 'agent.read' }>): Promise<void> {
+		const found = reach(m.addr);
+		if ('code' in found) return err(ls, m.reqId, found.code, found.reason);
+		const held = keep(ensure(found.tg.key, found.tg));
+		try {
+			await ready(held);
+			let s = current(held);
+			// A managed Codex nothing was said to has no conversation to wait for: it is read as an empty one.
+			if (s.conv && !s.conv.loaded) return err(ls, m.reqId, 'not-ready', s.conv.problem ?? 'The session is still being read. Ask again.');
+			let turns = projected3(s);
+			let from = turns.length;
+			if (m.before !== undefined) {
+				const page = await pageBefore(s, m.before, m.turns, () => true);
+				if (page === 'gone') return err(ls, m.reqId, 'not-ready', 'The session changed while it was read. Ask again.');
+				if (page === 'no-conversation' || !page.found) return err(ls, m.reqId, 'stale', `The session has no turn ${m.before} now.`);
+				({ turns, from } = page);
+			}
+			s = current(s);
+			const cut = Track3.from(turns, m.turns, SNAPSHOT_BYTES);
+			const problem = problemOf(s);
+			ls.link.v3!.rep(m.reqId, {
+				sessionKey: s.key, addr: s.target.addr, agent: agentOf(s), info: infoOf(s),
+				turns: turns.slice(cut), earlier: earlierOf(s, m.before === undefined ? cut : from + cut),
+				pending: pendingOf(s), messages: messagesOf(s), ...(problem ? { problem: problem.slice(0, 400) } : {}),
+			} satisfies AgentPage);
+		} finally {
+			giveBack(current(held));
+		}
+	}
+
+	/** The prompts on their way to a session, oldest first: what the ledger knows, and the rows it does not. */
+	function messagesOf(s: Sess): AgentPage['messages'] {
+		const out: AgentPage['messages'] = [];
+		const known = new Set<string>();
+		for (const e of ledger.of(ledgerAgent(s))) {
+			known.add(e.promptId);
+			if (e.state === 'refused' || e.state === 'repeat' || (e.state === 'queued' && !had(e))) continue;
+			const r = receiptOf(e, s);
+			// One the conversation never showed (a slash command it does not write down) is not waited for all day.
+			if (r.state === 'landed' || (r.state !== 'queued' && r.state !== 'not-sent' && d.clock.now() - Date.parse(e.at) > MESSAGE_SHOWN_MS)) continue;
+			out.push({ ...r, text: e.text.slice(0, 400) });
+		}
+		for (const r of rowsOf(s)) {
+			if (known.has(r.promptId)) continue;
+			const state = r.state === 'queued' || r.state === 'sending' ? 'queued' : r.state === 'failed' ? 'not-sent' : r.state === 'unconfirmed' ? 'unknown' : 'handed-over';
+			out.push({ promptId: r.promptId, addr: s.target.addr, state, at: r.at, text: r.text.slice(0, 400), ...(r.error ? { reason: r.error.slice(0, 400) } : {}) });
+		}
+		return out;
+	}
+
+	async function onAgentScreen(ls: LinkState, m: Extract<FeatureMessage, { t: 'agent.screen' }>): Promise<void> {
+		const t = d.herdr.terminal(m.addr);
+		if (!t || !allow(t)) return err(ls, m.reqId, 'unknown-terminal', `Could not find ${m.addr}.`);
+		// A managed Codex shows itself in its TUI, not in its server's terminal.
+		const tg = targetOf(t, bindings);
+		const addr = tg.via === 'none' ? t.address : tg.addr;
+		if (tg.via === 'none' && !isAgentTerminal(t)) return err(ls, m.reqId, 'not-agent', `${m.addr} runs no agent.`);
+		try {
+			const r = await d.request<{ text?: unknown; complete?: unknown }>('terminal.read', { terminal: addr, lines: m.lines ?? 0 });
+			const text = typeof r?.text === 'string' ? r.text : '';
+			const partial = r?.complete === false || text.length > SCREEN_CHARS;
+			ls.link.v3!.rep(m.reqId, { addr, text: text.slice(-SCREEN_CHARS), at: new Date(d.clock.now()).toISOString(), ...(partial ? { partial: true } : {}) } satisfies AgentScreen);
+		} catch (e) {
+			err(ls, m.reqId, (e as { kind?: unknown } | null)?.kind === 'not_found' ? 'unknown-terminal' : 'unavailable', e instanceof Error ? e.message : String(e));
+		}
+	}
+
+	/** The session a terminal's address reaches, or why there is none. */
+	function reach(addr: string): { tg: Exclude<Target, { via: 'none' }>; agent: string } | { code: string; reason: string } {
+		const t = d.herdr.terminal(addr);
+		if (!t) return { code: 'unknown-terminal', reason: `Could not find ${addr}.` };
+		if (t.state !== 'live') return { code: 'exited', reason: `${addr} has ended.` };
+		const tg = targetOf(t, bindings);
+		const agent = queueAgent(tg);
+		if (tg.via === 'none' || !agent) return { code: 'no-session', reason: tg.via === 'none' && tg.why ? tg.why : 'No session view for this terminal.' };
+		return { tg, agent };
+	}
+
+	async function onAgentSend(ls: LinkState, m: Extract<FeatureMessage, { t: 'agent.send' }>, by: string): Promise<void> {
+		const reply = (r: AgentReceipt): void => {
+			log('info', `session: ${ls.link.device.kind} ${by} sends ${m.promptId} to ${m.addr} (${m.text.length} characters, "${firstLine(m.text, 80)}"): ${r.state}${r.code ? ` (${r.code})` : ''}${r.repeatOf ? `, repeat of ${r.repeatOf}` : ''}`);
+			ls.link.v3!.rep(m.reqId, r);
+		};
+		const found = reach(m.addr);
+		if ('code' in found) return reply({ promptId: m.promptId, addr: m.addr, at: new Date(d.clock.now()).toISOString(), state: 'not-sent', ...found });
+		const { tg, agent } = found;
+		const known = ledger.get(m.promptId);
+		if (known && !samePrompt(known, agent, m.text)) return err(ls, m.reqId, 'prompt-id-used', ID_USED);
+		const s = keep(ensure(tg.key, tg));
+		try {
+			if (!known || (!had(known) && (known.state !== 'repeat' || m.allowRepeat))) {
+				// Taken on, and on disk, before anything is waited for: another like it that comes now finds it.
+				const e = ledger.take({ promptId: m.promptId, agent, addr: m.addr, text: m.text, state: 'claimed', once: true });
+				const run = sendTaken(s, e, m, by).catch((x: unknown) => {
+					const now = ledger.get(m.promptId)!;
+					ledger.put({ ...now, state: now.state === 'claimed' ? 'refused' : 'unconfirmed', error: x instanceof Error ? x.message : String(x) });
+				}).finally(() => {
+					sending.delete(m.promptId);
+					giveBack(current(s));
+				});
+				sending.set(m.promptId, run);
+			}
+			const run = sending.get(m.promptId);
+			if (run) await within(run, SEND_ANSWER_MS);
+			reply(receiptOf(ledger.get(m.promptId)!, current(s)));
+		} finally {
+			if (!sending.has(m.promptId)) giveBack(current(s));
+		}
+	}
+
+	/** Waits for `p`, for at most `ms`. */
+	function within(p: Promise<void>, ms: number): Promise<void> {
+		return new Promise((resolve) => {
+			const cancel = d.clock.after(ms, resolve);
+			void p.finally(() => {
+				cancel();
+				resolve();
+			});
+		});
+	}
+
+	async function onAgentReceipt(ls: LinkState, m: Extract<FeatureMessage, { t: 'agent.receipt' }>): Promise<void> {
+		const e = ledger.get(m.promptId);
+		const begun = e ? undefined : ledger.start(m.promptId);
+		if (begun && !begun.addr) return err(ls, m.reqId, 'start-unknown', 'It went with a start that may have happened. The same start asked for again finds it.');
+		if (!e) return err(ls, m.reqId, 'unknown-prompt', 'No prompt with this id is remembered.');
+		// Its conversation is read for it, unless what happened is known without.
+		const s = borrowAgent(e.agent);
+		try {
+			const open = (x: LedgerEntry | undefined): boolean => !!x && x.landed === undefined && (x.state === 'sending' || x.state === 'sent' || x.state === 'unconfirmed');
+			if (s && open(e.repeatOf ? ledger.get(e.repeatOf) : e)) await ready(s);
+			ls.link.v3!.rep(m.reqId, receiptOf(ledger.get(m.promptId) ?? e, s && current(s)));
+		} finally {
+			giveBack(s && current(s));
+		}
 	}
 
 	/** `session.queue`: an action on a row of the host's queue, or on a prompt sent from here that was not confirmed. */
@@ -925,6 +1276,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		const agent = queueAgent(s.target);
 		if (queue && agent && queue.has(agent, m.promptId)) {
 			const r = await queue.act(agent, m.promptId, m.action);
+			settleQueue();
 			schedule(s);
 			return r.ok ? ls.link.send({ t: 'ack', reqId: m.reqId }) : err(ls, m.reqId, r.code, r.error);
 		}
@@ -1018,27 +1370,208 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		else err(ls, m.reqId, r.code, r.error);
 	}
 
-	async function onStart(ls: LinkState, m: Extract<FeatureMessage, { t: 'term.start' }>): Promise<void> {
+	// ---------- term.start (./start.ts) ----------
+
+	/** Starts under way, by startId. */
+	const starting = new Map<string, { what: string; done: Promise<unknown> }>();
+
+	async function onStart(ls: LinkState, m: StartRequest, by: string): Promise<void> {
+		const { startId } = m;
+		if (startId === undefined) return start(ls, m, by, false);
+		const what = startWhat(m);
+		const other = (): void => err(ls, m.reqId, 'prompt-id-used', 'This startId was used for another start or prompt.');
+		const now = starting.get(startId);
+		if (now && now.what !== what) return other();
+		const sent = ledger.get(startId);
+		if (sent && (m.prompt === undefined || sent.hash !== promptHash(m.prompt))) return other();
+		// Taken on before anything is waited for: the same start asked for now waits its turn, and finds the terminal.
+		const done = (now?.done ?? Promise.resolve()).then(() => start(ls, m, by, true));
+		const mine = { what, done: done.catch(() => {}) };
+		starting.set(startId, mine);
+		try {
+			await done;
+		} finally {
+			if (starting.get(startId) === mine) starting.delete(startId);
+		}
+	}
+
+	/**
+	 * The terminal a startId started, asked of hc: its labels outlive the host. Finished ones count, but for a
+	 * Codex server that got no thread and is not `noted` in the ledger (its start was taken back). None is not
+	 * "never started": hc leaves out a machine that is slow to answer.
+	 */
+	async function startedBefore(startId: string, machine: string | null, noted: boolean): Promise<HerdrTerminal | undefined> {
+		const r = await d.request<{ terminals?: unknown[] } | null>('terminal.list', { all: true, labels: { [LABEL_START]: startId } });
+		const all = (Array.isArray(r?.terminals) ? r.terminals : []).map(parseTerminal).filter((t): t is HerdrTerminal => t?.labels[LABEL_START] === startId && machineOf(t.address) === machine);
+		return all.find((t) => t.state === 'live') ?? all.find((t) => noted || !t.labels['gjetr.codex'] || t.labels['gjetr.codex.thread']);
+	}
+
+	/** The folders the host knows on a machine: where its terminals are, and on this one Herdr's spaces. */
+	function foldersOn(machine: string | null): string[] {
+		return [...d.herdr.terminals().filter((t) => machineOf(t.address) === machine).map((t) => t.cwd), ...(machine === null ? d.herdr.spaces().map((x) => x.folder) : [])];
+	}
+
+	async function start(ls: LinkState, m: StartRequest, by: string, mayRepeat: boolean): Promise<void> {
+		const who = `${ls.link.device.kind} ${by}`;
+		const wanted = `${m.agent} in ${m.cwd}${m.machine ? ` on ${m.machine}` : ''}${m.origin ? ` (${m.origin})` : ''}${m.prompt ? `, ${m.prompt.length} characters, "${firstLine(m.prompt, 80)}"` : ''}`;
+		const fail = (code: string, message: string, folders?: string[]): void => {
+			log('info', `session: ${who} starts ${wanted}: ${code === 'start-unknown' ? 'may have started' : `not started (${code})`}: ${message}`);
+			if (folders && ls.link.v3) ls.link.v3.rep(m.reqId, { message, folders }, code);
+			else err(ls, m.reqId, code, message);
+		};
+		const promptId = m.startId ?? `start-${d.clock.now().toString(36)}-${++promptSeq}`;
+		const prompt = m.agent === 'shell' ? undefined : m.prompt;
+		const options: StartOptions = { ...(m.model ? { model: m.model } : {}), ...(m.effort ? { effort: m.effort } : {}), ...(m.agent !== 'shell' && d.skipPermissions?.(m.origin) ? { skipPermissions: true } : {}) };
+		// The phone names the host's own machine too: that is this machine, not another one.
+		const machine = m.machine && m.machine !== d.hostId ? m.machine : undefined;
+		const on = machine ? { on: machine } : {};
+		if (m.agent === 'shell' && (m.model || m.effort)) return fail('unsupported', 'A shell takes no model or effort.');
+		if (m.agent === 'codex' && machine) return fail('unavailable', WHY.remoteCodex);
+		const maybe = (why: string): void => fail('start-unknown', `${why.replace(/\.$/, '')}. It may have started; nothing more was done. The same startId finds it once hc lists it, and never starts another.`);
+		const noted = mayRepeat ? ledger.start(m.startId!) : undefined;
+		if (noted && noted.what !== startWhat(m)) return fail('prompt-id-used', 'This startId was used for another start.');
+		/** hc was asked to run it, and then: it gave a terminal. */
+		let asked = false;
+		let started = false;
+		const running = (): void => {
+			if (m.startId) {
+				ledger.putStart(m.startId, startWhat(m));
+				if (!ledger.saved) {
+					ledger.dropStart(m.startId);
+					throw new Error('This host cannot write down what it starts, so nothing was started: a repeat could not be told from the first.');
+				}
+			}
+			asked = true;
+		};
 		try {
 			let addr = '';
-			const labels = m.spaceId ? { 'herdr.space': m.spaceId } : undefined;
-			// The phone names the host's own machine too: that is this machine, not another one.
-			const machine = m.machine && m.machine !== d.hostId ? m.machine : undefined;
-			const on = machine ? { on: machine } : {};
-			const run = async (argv: string[]) => {
-				const r = await d.request<Record<string, unknown>>('terminal.run', { argv, cwd: m.cwd, ...(m.name ? { name: m.name } : {}), ...(labels ? { labels } : {}), ...on });
-				return typeof r?.address === 'string' ? r.address : '';
-			};
-			if (m.agent === 'codex') {
-				if (machine) return err(ls, m.reqId, 'unavailable', WHY.remoteCodex);
-				addr = (await d.managed.start({ cwd: m.cwd, ...(m.spaceId ? { spaceId: m.spaceId } : {}), ...(m.name ? { name: m.name } : {}) })).addr;
-			} else if (m.agent === 'claude') addr = await run(['claude', ...(m.prompt ? [m.prompt] : [])]);
-			else if (m.agent === 'codex-plain') addr = await run(['codex', ...(m.prompt ? [m.prompt] : [])]);
-			else addr = await run(['sh', '-c', 'exec "${SHELL:-sh}" -l']);
-			if (!addr) return err(ls, m.reqId, 'unavailable', 'hc answered without a terminal address.');
-			ls.link.send({ t: 'term.started', reqId: m.reqId, addr, lineId: `hc:${addr}` });
+			let state: 'running' | 'ended' | 'unknown' = 'running';
+			let binding: ManagedBinding | null = null;
+			let trust: Trust | undefined;
+			let before: HerdrTerminal | undefined;
+			try {
+				if (mayRepeat) before = await startedBefore(m.startId!, machine ?? null, !!noted);
+			} catch (e) {
+				if (!noted) throw e;
+				if (!noted.addr) return maybe(e instanceof Error ? e.message : String(e));
+			}
+			const again = !!before || !!noted?.addr;
+			if (!again && noted) return maybe('An earlier try was not answered, and hc does not list its terminal');
+			if (again) {
+				if (before && before.labels[LABEL_START_WHAT] !== startWhat(m)) return fail('prompt-id-used', 'This startId was used for another start.');
+				addr = before?.address ?? noted!.addr!;
+				before ??= d.herdr.terminal(addr);
+				state = before?.state === 'live' ? 'running' : before || hasEnded(addr) ? 'ended' : 'unknown';
+				if (state === 'ended') endedTerms.add(addr);
+				if (before) binding = readBindings([before]).get(before.labels['gjetr.codex'] ?? '') ?? null;
+			} else {
+				// Looked up before anything is started. A machine that does not say (null) is left to say no to the start itself.
+				// A client without a startId is from before names were looked up: its folder is a path, as it was.
+				const named = m.startId !== undefined && isFolderName(m.cwd) ? folderNamed(m.cwd, foldersOn(machine ?? null)) : { folder: m.cwd };
+				if ('code' in named) {
+					return fail(named.code, named.code === 'no-folder' ? `No folder called ${m.cwd} is known on ${machine ?? d.hostId}. Nothing was started; give its path.` : `${named.folders.length} folders are called ${m.cwd} on ${machine ?? d.hostId}. Nothing was started; give the path of one.`, named.folders);
+				}
+				const folder = await lookAtFolder(d.request, named.folder, m.agent, on);
+				if (folder?.cwd === null) return fail('no-folder', `There is no folder ${named.folder} on ${machine ?? d.hostId}. Nothing was started.`);
+				const cwd = folder?.cwd ?? named.folder;
+				if (m.agent === 'claude') trust = folder?.trust ?? 'unknown';
+				const labels = {
+					...(m.origin ? { [LABEL_ORIGIN]: m.origin } : {}),
+					...(m.startId ? { [LABEL_START]: m.startId, [LABEL_START_WHAT]: startWhat(m) } : {}),
+				};
+				if (m.agent === 'codex') {
+					({ addr, binding } = await d.managed.start({ cwd, ...(m.spaceId ? { spaceId: m.spaceId } : {}), ...(m.name ? { name: m.name } : {}), labels, options, running }));
+				} else {
+					const argv = m.agent === 'shell' ? ['sh', '-c', 'exec "${SHELL:-sh}" -l'] : agentArgv(m.agent, options, prompt);
+					const all = { ...(m.spaceId ? { 'herdr.space': m.spaceId } : {}), ...labels };
+					running();
+					const r = await d.request<Record<string, unknown>>('terminal.run', { argv, cwd, ...(m.name ? { name: m.name } : {}), ...(Object.keys(all).length ? { labels: all } : {}), ...on });
+					addr = typeof r?.address === 'string' ? r.address : '';
+				}
+			}
+			if (!addr) throw new Error('hc answered without a terminal address');
+			started = true;
+			if (m.startId) ledger.putStart(m.startId, startWhat(m), addr);
+			// An agent that ends at once (a flag it does not know, no login) is told of, not taken for one at work.
+			if (m.startId && !again && !(binding && prompt !== undefined) && (await endsAtOnce(addr))) state = 'ended';
+			let message: AgentReceipt | undefined;
+			if (prompt !== undefined && binding) {
+				const first = await firstMessage(binding, promptId, prompt, by);
+				if (first.reason === NOT_CONFIRMED) {
+					// Its server is taken away again, and the thread never had a turn.
+					if (m.startId) ledger.dropStart(m.startId);
+					return fail('unavailable', NOT_CONFIRMED);
+				}
+				message = first;
+				addr = first.addr;
+			} else if (prompt !== undefined && m.agent === 'claude') {
+				// It went with the program's own words: everything the session says comes after.
+				const e = ledger.get(promptId) ?? ledger.take({ promptId, agent: addr, addr, text: prompt, state: 'sent', mark: EMPTY_MARK });
+				message = receiptOf(e, null);
+			} else if (prompt !== undefined && m.agent === 'codex') {
+				// Its server is not there to ask.
+				const e = ledger.get(promptId);
+				message = e ? receiptOf(e, null) : { promptId, addr, state: 'unknown', at: new Date(d.clock.now()).toISOString(), reason: 'It is not known whether it was sent.' };
+			}
+			if (hasEnded(addr)) state = 'ended';
+			log('info', `session: ${who} starts ${wanted}: ${again ? 'already ' : ''}${addr}${state === 'running' ? '' : ` (${state})`}${trust && trust !== 'trusted' ? `, folder ${trust}` : ''}${options.skipPermissions && !again ? ', without permission prompts' : ''}${message ? `, message ${promptId} ${message.state}` : ''}`);
+			ls.link.send({ t: 'term.started', reqId: m.reqId, addr, lineId: `hc:${addr}`, ...(again ? { again: true as const } : {}), ...(m.startId ? { state } : {}), ...(trust ? { trust } : {}), ...(message ? { message } : {}) });
 		} catch (e) {
-			err(ls, m.reqId, 'unavailable', e instanceof Error ? e.message : String(e));
+			const why = e instanceof Error ? e.message : String(e);
+			if (m.startId && asked) {
+				if (started || !nothingStarted(e)) return maybe(why);
+				ledger.dropStart(m.startId);
+			}
+			fail('unavailable', why);
+		}
+	}
+
+	/** Looks at a terminal just started: whether it ends within START_LOOK_MS. Its agent reporting is answer enough. */
+	async function endsAtOnce(addr: string): Promise<boolean> {
+		const over = (): boolean => d.herdr.terminal(addr)?.state === 'finished';
+		if (over() || d.herdr.terminal(addr)?.status) return over();
+		await new Promise<void>((resolve) => {
+			const done = (): void => {
+				cancel();
+				off();
+				resolve();
+			};
+			const cancel = d.clock.after(START_LOOK_MS, done);
+			const off = d.herdr.watch(() => {
+				if (over() || d.herdr.terminal(addr)?.status) done();
+			});
+		});
+		return over();
+	}
+
+	/** The first message to a managed Codex just started, once its server listens. Asked for again, it is not sent again. */
+	async function firstMessage(b: ManagedBinding, promptId: string, text: string, by: string): Promise<AgentReceipt> {
+		const live = targetOfAgent(`codex:${b.bindingId}`);
+		const tg = live ?? { via: 'draft' as const, key: `codex:${b.bindingId}:new`, addr: b.server, binding: b };
+		const agent = `codex:${b.bindingId}`;
+		const s = keep(ensure(tg.key, tg));
+		try {
+			const known = ledger.get(promptId);
+			if ((!known || !had(known)) && tg.via === 'draft') {
+				const e = ledger.take({ promptId, agent, addr: b.server, text, state: 'claimed', once: true });
+				const run = (async () => {
+					await untilListening(d.connectCodex, b.sock, d.clock);
+					await deliver(current(s), { promptId, text, by }, 'now');
+				})().catch((x: unknown) => {
+					const now = ledger.get(promptId) ?? e;
+					ledger.put({ ...now, state: now.state === 'claimed' ? 'refused' : 'unconfirmed', error: x instanceof Error ? x.message : String(x) });
+				}).finally(() => {
+					sending.delete(promptId);
+					giveBack(current(s));
+				});
+				sending.set(promptId, run);
+			}
+			const run = sending.get(promptId);
+			if (run) await within(run, SEND_ANSWER_MS);
+			const now = ledger.get(promptId);
+			return now ? receiptOf(now, current(s)) : { promptId, addr: current(s).target.addr, state: 'unknown', at: new Date(d.clock.now()).toISOString(), reason: 'It is not known whether it was sent.' };
+		} finally {
+			if (!sending.has(promptId)) giveBack(current(s));
 		}
 	}
 
@@ -1088,16 +1621,22 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	}
 
 	async function engineAnswer(addr: string, requestId: string, a: WaitingAnswer | 'approve' | 'deny', origin: string, once: boolean): Promise<AnswerResult> {
+		/** One line per answer: who, what to, what was approved, and how it went. */
+		const done = (r: AnswerResult, card?: PendingRequest | null): AnswerResult => {
+			const what = typeof a === 'string' ? `${a}${once ? ' once' : ''}` : JSON.stringify(a);
+			log('info', `session: ${origin} answers ${requestId} on ${addr} with ${what}${card?.id === requestId ? ` ("${summaryOf(card)}")` : ''}: ${r.outcome}${r.code ? ` (${r.code})` : ''}`);
+			return r;
+		};
 		// Voice, CoS and the CLI answer only with requireTap off (04 §6).
-		if (d.settings.get().requireTap) return { outcome: 'refused', code: 'tap-required', error: WHY.tapRequired };
+		if (d.settings.get().requireTap) return done({ outcome: 'refused', code: 'tap-required', error: WHY.tapRequired });
 		const s = borrow(addr);
-		if (!s) return { outcome: 'gone', code: 'request-gone', error: 'Already answered' };
+		if (!s) return done({ outcome: 'gone', code: 'request-gone', error: 'Already answered' });
 		try {
 			await ready(s);
 			// Allow always is the default: the lasting approval when one is offered (§7, §11), unless "just this once".
 			const w = a === 'approve' || a === 'deny' ? verdict(s, a, !once) : a;
-			log('info', `session: ${origin} answers ${requestId} on ${addr}`);
-			return answer(s, requestId, w);
+			const card = pendingOf(s);
+			return done(answer(s, requestId, w), card);
 		} finally {
 			giveBack(s);
 		}
@@ -1170,16 +1709,21 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	// What the queue file holds goes on from here, with no device connected.
 	queue?.restore();
+	settleQueue();
 
 	return {
 		extras(t): TermExtras {
 			const tg = targetOf(t, bindings);
-			if (tg.via === 'none') return tg.why ? { sessionWhy: tg.why } : {};
-			const s = sessions.get(tg.key);
+			const s = tg.via === 'none' ? undefined : sessions.get(tg.key);
+			const ended = lastTurnEnd(t, s);
+			const agentKey = queueAgent(tg);
+			const held = queue && agentKey ? queue.rows(agentKey).filter((r) => r.state !== 'sending').length : 0;
+			const more = { ...(ended ? { lastTurnEndedAt: ended } : {}), ...(held ? { heldMessages: held } : {}) };
+			if (tg.via === 'none') return { ...(tg.why ? { sessionWhy: tg.why } : {}), ...more };
 			const p = s ? pendingOf(s) : null;
 			const agent = tg.via === 'transcript' ? 'claude-code' : 'codex';
-			if (!p || (tg.via === 'transcript' && t.status?.state !== 'blocked')) return { session: agent };
-			return { session: agent, request: { id: p.id, kind: p.kind, summary: summaryOf(p), decidable: p.kind === 'codex-command' && p.state === 'open' && decidable(p.decisions) } };
+			if (!p || (tg.via === 'transcript' && t.status?.state !== 'blocked')) return { session: agent, ...more };
+			return { session: agent, ...more, request: { id: p.id, kind: p.kind, summary: summaryOf(p), decidable: p.kind === 'codex-command' && p.state === 'open' && decidable(p.decisions) } };
 		},
 		hidden(t) {
 			if (t.labels['gjetr.codex.role'] !== 'server') return false;
@@ -1257,9 +1801,17 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 							broadcastSettings();
 							return ls.link.send({ t: 'ack', reqId: m.reqId });
 						case 'term.start':
-							return run(onStart(ls, m));
+							return run(onStart(ls, m, by));
 						case 'term.stop':
 							return run(onStop(ls, m));
+						case 'agent.read':
+							return run(onAgentRead(ls, m));
+						case 'agent.screen':
+							return run(onAgentScreen(ls, m));
+						case 'agent.send':
+							return run(onAgentSend(ls, m, by));
+						case 'agent.receipt':
+							return run(onAgentReceipt(ls, m));
 						case 'claude.hook':
 							if (!d.hook) return err(ls, m.reqId, 'unavailable', 'The hook cannot be installed from here.');
 							return run(d.hook(m.machine ?? null, m.action).then((r) => ls.link.send({ t: 'claude.hook.state', reqId: m.reqId, ...r } as HostBody)));

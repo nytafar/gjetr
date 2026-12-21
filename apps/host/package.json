@@ -21,6 +21,7 @@
     "@gjetr/codex": "0.1.0",
     "@gjetr/targets-hc": "0.1.0",
     "@gjetr/hc": "0.1.0",
+    "@gjetr/mcp": "0.1.0",
     "@gjetr/herdr": "0.1.0",
     "@gjetr/conversation": "0.1.0",
     "@gjetr/usage": "0.1.0",
@@ -29,6 +30,7 @@
     "@gjetr/plugin": "0.1.0"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
     "@types/ws": "^8.18.2"
   }
 }

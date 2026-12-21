@@ -3,6 +3,7 @@
 // ignored by receivers, so additions do not bump the version.
 import { z } from 'zod';
 import { Cut, PendingRequest, PromptRow, RequestKind, SessionInfo, Turn, TurnPatch, WaitingAnswer } from '@gjetr/conversation';
+import { AgentReceipt } from './v3/receipt.ts';
 
 export const PROTOCOL = 1;
 export const MAX_MESSAGE_BYTES = 256 * 1024;
@@ -136,6 +137,15 @@ export const Term = z.object({
 	size: z.object({ cols: count, rows: count }).optional(),
 	/** Design 10: the account (an id in `usage.accounts`) of an agent on the host's own machine whose login is known. */
 	account: id.optional(),
+	/**
+	 * When its last turn ended (ISO), only where that is known: the host saw it stop working, hc says `done`, or
+	 * its conversation says so. `statusAt` is not that: it is when the state it is in now began.
+	 */
+	lastTurnEndedAt: z.string().optional(),
+	/** What asked for it, when a client said (`term.start`'s `origin`). */
+	origin: z.string().max(100).optional(),
+	/** Prompts the host's queue holds for it; absent when none. */
+	heldMessages: count.optional(),
 });
 
 /** Binary frames (design 04, 4.4): `[streamId u32 LE][kind u8][payload]` on the same WebSocket. */
@@ -324,14 +334,56 @@ export const HostSetting = m('host.setting', { reqId: id, requireTap: z.boolean(
 export const TermStart = m('term.start', {
 	reqId: id,
 	machine: z.string().min(1).max(100).optional(),
+	/**
+	 * An absolute path, `~/…`, or with a `startId` a folder's bare name: one the host knows on that machine (its terminals' folders,
+	 * Herdr's spaces). None or several: error{no-folder | ambiguous-folder} with `folders` to choose from.
+	 */
 	cwd: z.string().min(1).max(4096),
 	agent: StartAgent,
 	spaceId: z.string().min(1).max(200).optional(),
 	name: z.string().min(1).max(32).optional(),
+	/** Sent for every agent; a managed Codex gets it from the host once its server listens. A shell has no use for it. */
 	prompt: promptText.optional(),
+	/**
+	 * The start's own id: asked for again, the first terminal is answered and none is started. It is also the
+	 * promptId of `prompt` (`agent.receipt`). For something else than the first time: error{prompt-id-used}.
+	 * error{start-unknown}: it may have started, at this try or an earlier one, and nothing more was done. Asked
+	 * for again it is found or stays unknown; it is never started twice. Any other error: nothing was started.
+	 */
+	startId: id.optional(),
+	/** What asked for it, kept as a label on the terminal (Term.origin). */
+	origin: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/).optional(),
+	/** In the agent's own words. Not for a shell. */
+	model: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:/[\]@-]{0,99}$/).optional(),
+	effort: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/).optional(),
 });
 /** → ack. kill = kill, then remove. */
 export const TermStop = m('term.stop', { reqId: id, addr, how: z.enum(['interrupt', 'kill']) });
+/**
+ * An agent's session by its terminal, for a client that follows none: its newest turns, or those before the turn
+ * `before` → AgentPage (v3/agent.ts) | error{unknown-terminal | exited | no-session | not-ready | stale}. Waits a
+ * while for a session nobody has open. Marks nothing as seen.
+ */
+export const AgentRead = m('agent.read', { reqId: id, addr, turns: turnCount, before: id.optional() });
+/**
+ * The text an agent's terminal shows, also one with no session view → AgentScreen | error{unknown-terminal |
+ * not-agent | unavailable}. `lines` of history above the screen too: hc scrolls a full-screen program for them,
+ * so leave them out unless they are needed.
+ */
+export const AgentScreenRequest = m('agent.screen', { reqId: id, addr, lines: count.max(2000).optional() });
+/**
+ * To an agent's session by its terminal, from a client that follows no session → AgentReceipt (v3/agent.ts) |
+ * error{prompt-id-used}: the id was another prompt's, or another session's. now: at rest; steer: into the
+ * running turn; queue: at once if at rest, else held by the host until it is. The same words to the same
+ * session are not typed again while the host still holds the first, nor within ten minutes of it unless it
+ * landed and the turn it landed in has ended, or `allowRepeat`.
+ */
+export const AgentSend = m('agent.send', { reqId: id, addr, promptId: id, text: promptText, when: z.enum(['now', 'steer', 'queue']), allowRepeat: z.boolean().optional() });
+/**
+ * What became of a prompt sent through this host, by any client → AgentReceipt | error{unknown-prompt |
+ * start-unknown}: start-unknown, it went with a `term.start` that may have happened.
+ */
+export const AgentReceiptRequest = m('agent.receipt', { reqId: id, promptId: id });
 /** What is in the middle of the screen (sent after 300 ms of quiet). Session view: the top visible turn, the card shown, following. */
 export const UiFocus = m('ui.focus', {
 	rev: count,
@@ -431,7 +483,22 @@ export const TermWaiting = m('term.waiting', {
 	reqId: id,
 	waiting: z.array(z.object({ addr, name: z.string().max(200).optional(), request: PendingRequest })).max(200),
 });
-export const TermStarted = m('term.started', { reqId: id, addr, lineId: id.optional() });
+export const TermStarted = m('term.started', {
+	reqId: id,
+	addr,
+	lineId: id.optional(),
+	/** This startId had started it already; nothing was started now. */
+	again: z.literal(true).optional(),
+	/**
+	 * With a startId, its terminal when this was answered. ended: its agent is gone, also one that ended at once.
+	 * unknown: it was started, and hc does not say how it is now (its machine does not answer).
+	 */
+	state: z.enum(['running', 'ended', 'unknown']).optional(),
+	/** Claude: whether its folder is trusted, looked up before the start. Untrusted, it asks before it reads the prompt. */
+	trust: z.enum(['trusted', 'untrusted', 'unknown']).optional(),
+	/** What became of `prompt`; absent for an agent with no session view to follow it in (codex-plain). */
+	message: AgentReceipt.optional(),
+});
 // ---------- design 10: usage of every Claude and Codex account (feature `usage`) ----------
 
 /** ISO-8601, as `statusAt` and `changedAt` already are. */
@@ -501,6 +568,7 @@ export const ClaudeHookState = m('claude.hook.state', {
 /** Error codes of the session feature (`error{reqId, code}`). */
 export const SESSION_ERRORS = [
 	'unknown-terminal', 'no-session', 'busy', 'not-working', 'blocked', 'tap-required', 'request-gone', 'unsupported', 'stale', 'too-many-sessions', 'unavailable',
+	'prompt-id-used', 'unknown-prompt', 'exited', 'not-ready', 'not-agent', 'no-folder', 'ambiguous-folder', 'start-unknown',
 ] as const;
 
 export const ClientMessage = z.discriminatedUnion('t', [
@@ -508,6 +576,7 @@ export const ClientMessage = z.discriminatedUnion('t', [
 	WorkspaceSync, TermLooking, TermMark, TermAttach, TermDetach,
 	SessionOpen, SessionClose, SessionEarlier, SessionPrompt, SessionQueue, SessionAnswer, SessionInterrupt, SessionSetting,
 	SessionComplete, SessionItem, SessionReadMarkdown, SessionReadImage, TermDecide, TermPending, TermAnswer, HostSetting, TermStart, TermStop, UiFocus, ClaudeHook,
+	AgentRead, AgentScreenRequest, AgentSend, AgentReceiptRequest,
 ]);
 export const HostMessage = z.discriminatedUnion('t', [
 	Welcome, SnapshotMsg, Lines, CallAccepted, CallRejected, CallEnded, CallParked, CallWake, CallResumed, EventMsg, ErrorMsg, LineScreen, LineHistory,

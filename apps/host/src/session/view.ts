@@ -271,24 +271,3 @@ function hash(s: string): string {
 	for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
 	return (h >>> 0).toString(36);
 }
-
-// ---------- landing (4.4) ----------
-
-const norm = (s: string) => s.replace(/\[Image #\d+\]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
-
-/** A turn's prompt or steer with the same words lands a row: whitespace and [Image #n] ignored, one may hold the other. */
-export function sameWords(a: string, b: string): boolean {
-	const x = norm(a);
-	const y = norm(b);
-	return !!x && !!y && (x === y || x.includes(y) || y.includes(x));
-}
-
-/** The texts the newest turns brought (prompts and steers), to land rows against. */
-export function recentTexts(s: ConversationState, turns = 3): string[] {
-	const out: string[] = [];
-	for (const t of s.turns.slice(-turns)) {
-		if (t.prompt?.text) out.push(t.prompt.text);
-		for (const e of t.entries) if (e.t === 'steer') out.push(e.text);
-	}
-	return out;
-}

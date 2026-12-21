@@ -1,0 +1,16 @@
+{
+	"dir": "host",
+	"opens": "pages",
+	"header": {
+		"t": "rep",
+		"rid": "m6",
+		"code": "ambiguous-folder"
+	},
+	"body": {
+		"message": "2 folders are called api on box. Nothing was started; give the path of one.",
+		"folders": [
+			"/home/user/code/api",
+			"/home/user/work/api"
+		]
+	}
+}

@@ -1,0 +1,21 @@
+{
+	"dir": "host",
+	"opens": "pages",
+	"answers": "term.start",
+	"header": {
+		"t": "rep",
+		"rid": "m5"
+	},
+	"body": {
+		"addr": "t21",
+		"lineId": "hc:t21",
+		"state": "running",
+		"trust": "untrusted",
+		"message": {
+			"promptId": "m-91aa",
+			"addr": "t21",
+			"state": "handed-over",
+			"at": "2026-12-16T10:04:00.000Z"
+		}
+	}
+}

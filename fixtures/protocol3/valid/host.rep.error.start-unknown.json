@@ -1,0 +1,12 @@
+{
+	"dir": "host",
+	"opens": "pages",
+	"header": {
+		"t": "rep",
+		"rid": "m8",
+		"code": "start-unknown"
+	},
+	"body": {
+		"message": "An earlier try was not answered, and hc does not list its terminal. It may have started; nothing more was done. The same startId finds it once hc lists it, and never starts another."
+	}
+}
