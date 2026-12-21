@@ -113,6 +113,21 @@ describe('read_agent_session', () => {
 		expect((await over).out).toMatchObject({ waited: { ended_by: 'turn_ended' }, turns: expect.arrayContaining([expect.objectContaining({ prompt: 'and now?', reply: 'this' })]) });
 	});
 
+	it('waits for the reply when hc says the turn is over before the conversation does', async () => {
+		const h = agentHost({ state: 'working', file: [said('hello')] });
+		const w = await mcpOver(h);
+		const { call } = await w.chat();
+		await call('read_agent_session', { session: 'box/t3' });
+		h.herdr.apply({ kind: 'event', event: { type: 'status', terminal: 't3', data: { status: { app: 'claude-code', state: 'idle' }, status_ms: h.clock.now() } } as never });
+		await new Promise((x) => setTimeout(x, 60));
+		const early = await call('read_agent_session', { session: 'box/t3' });
+		expect(early.out).toMatchObject({ summary: expect.stringContaining('the end of its reply may not be here yet'), turns: [{ reply: '' }] });
+		const over = call('read_agent_session', { session: 'box/t3', wait_seconds: 5 });
+		await new Promise((x) => setTimeout(x, 60));
+		await h.grow(replied('done now'), ended());
+		expect((await over).out).toMatchObject({ waited: { ended_by: 'turn_ended' }, turns: [{ running: false, reply: 'done now' }] });
+	});
+
 	it('shows the screen of a session without a conversation view, and says why', async () => {
 		const h = agentHost({ terms: [codexPlain], hc: (m) => (m.startsWith('terminal.') ? { text: `line\n${MARK}\n`, lines: ['line', MARK] } : undefined) });
 		const w = await mcpOver(h);
