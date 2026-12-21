@@ -8,7 +8,7 @@ import type { SessionPatch3, Turn3 } from '@gjetr/protocol/v3';
 import { BridgeClient, parseAppMessage, type AppMessage, type BridgePort, type PageMessage } from './bridge';
 import { HostQueue, LiveSenders, LiveSession, SessionRequests } from './live';
 import { CASE_EPOCH, caseSnap } from './testing/fixtures';
-import { mergeChanges } from './live';
+import { mergeChanges, onlyAppends } from './live';
 import type { FrameClock } from '../oncePerFrame';
 import { atOnce, handFrames } from '../testing/frames';
 
@@ -370,6 +370,26 @@ describe('LiveSession: its views draw at most once per frame', () => {
 		s.app.send({ v: 1, t: 'term', attention: 'working', link: true });
 		expect(steps).toEqual(['done', 'working']);
 		expect(s.changes).toEqual([]);
+	});
+
+	it('asks for the whole in order when turns come in front of those drawn', () => {
+		const s = setup('claude-working', 'working');
+		s.changes.length = 0;
+		s.patch({ turns: [{ id: 'front', full: turn('front', -1, 'front') }] });
+		s.patch({ turns: [{ id: 'end', full: turn('end', 99, 'end') }] });
+		expect(s.changes).toEqual([{ changedTurnIds: [], reset: true, earlier: true }, { changedTurnIds: ['end'], removedTurnIds: [], reset: false }]);
+	});
+
+	it('knows a change that only appends', () => {
+		expect(onlyAppends([], [], ['a', 'b'])).toBe(true);
+		expect(onlyAppends(['a', 'b'], [], ['a', 'b', 'c'])).toBe(true);
+		expect(onlyAppends(['a', 'b', 'c'], ['b'], ['a', 'c'])).toBe(true);
+		// The tail's cut turn goes, and the turns before the newest come.
+		expect(onlyAppends(['cut', 'd'], ['cut'], ['a', 'b', 'd'])).toBe(false);
+		expect(onlyAppends(['a', 'b'], [], ['b', 'a'])).toBe(false);
+		// Gone and back within a frame: taken out first, then drawn at the end.
+		expect(onlyAppends(['a', 'b'], ['a'], ['a', 'b'])).toBe(false);
+		expect(onlyAppends(['a', 'b'], ['b'], ['a', 'b'])).toBe(true);
 	});
 
 	it('merges a reset over everything that came with it', () => {

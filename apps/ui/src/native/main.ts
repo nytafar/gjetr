@@ -23,6 +23,7 @@ import { hostAnswer, hostVoiceService, loadHostSpeech, type HostSpeech } from '.
 import { autoRead, readingQueue, readOthers, rememberSpeakers, watchAutoRead } from './autoRead';
 import { provideReadAloud, ReadAloud } from '@plugin/readAloud/controller';
 import { HostQueue, LiveSenders, LiveSession, liveModels, SessionRequests } from './live';
+import { keepPlace } from './place';
 import { renderMarkdownFragment } from './obsidian-shim';
 import { imageUrl, Lightbox, placeOf, sessionImages } from './lightbox';
 import { imageLabel, type ShownImage } from '@plugin/native/turnRenderer';
@@ -269,6 +270,7 @@ async function startLive(port: BridgePort): Promise<void> {
 		else delete root.dataset.loading;
 		if (model.loaded && !root.dataset.snapshotMs) root.dataset.snapshotMs = String(Math.round(performance.now()));
 	};
+	model.onRedraw = (drawn, now) => keepPlace(surface, host, drawn, now);
 	model.on(showLoading);
 	showLoading();
 	bridge.ready();

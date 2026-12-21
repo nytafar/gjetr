@@ -66,6 +66,16 @@ export function mergeChanges(a: SessionChange, b: SessionChange): SessionChange 
 	return { changedTurnIds: [...new Set([...a.changedTurnIds, ...b.changedTurnIds])], ...(removed.length ? { removedTurnIds: removed } : {}), reset: false };
 }
 
+/**
+ * Whether the turns now are the ones drawn, in their order, with every new one after them. The view draws a turn
+ * it does not know at the end, so any other change needs the whole drawn again.
+ */
+export function onlyAppends(drawn: readonly string[], removed: readonly string[], now: readonly string[]): boolean {
+	const left = new Set(now);
+	const gone = new Set(removed);
+	return drawn.filter((id) => left.has(id) && !gone.has(id)).every((id, i) => now[i] === id);
+}
+
 /** One agent's session from the host, as the plugin's session model. */
 export class LiveSession implements SessionModelView {
 	readonly host = new HostSession3();
@@ -75,6 +85,10 @@ export class LiveSession implements SessionModelView {
 	/** What has changed since the views were last told. */
 	private waiting: SessionChange | null = null;
 	private readonly tell: ReturnType<typeof oncePerFrame>;
+	/** Before the whole is drawn again in order: notes the reader's place, and gives back what puts them there. */
+	onRedraw: (drawn: readonly string[], now: readonly string[]) => () => void = () => () => {};
+	/** The turns the views have drawn, in their order. */
+	private drawn: string[] = [];
 	state: ConversationState = { turns: [], raw: {} };
 	phase: SessionPhase = 'opening';
 	private phaseCode = '';
@@ -278,9 +292,17 @@ export class LiveSession implements SessionModelView {
 
 	private deliver(change: SessionChange): void {
 		// In the session's order, and only turns it still has: a turn can come and go between two frames.
-		const at = new Map(this.state.turns.map((t, i) => [t.id, i] as const));
+		const turns = this.state.turns.map((t) => t.id);
+		const at = new Map(turns.map((id, i) => [id, i] as const));
 		const changedTurnIds = change.changedTurnIds.filter((id) => at.has(id)).sort((a, b) => at.get(a)! - at.get(b)!);
-		for (const listener of [...this.listeners]) listener({ ...change, changedTurnIds });
+		// A session opened on its tail is said again once it is read whole, with turns in front of those drawn: drawn
+		// again in order, as when older turns are loaded, which keeps the reader's place.
+		const inOrder = change.reset || onlyAppends(this.drawn, change.removedTurnIds ?? [], turns);
+		const told: SessionChange = inOrder ? { ...change, changedTurnIds } : { changedTurnIds: [], reset: true, earlier: true };
+		const after = told.reset && told.earlier ? this.onRedraw(this.drawn, turns) : null;
+		this.drawn = turns;
+		for (const listener of [...this.listeners]) listener(told);
+		after?.();
 	}
 }
 

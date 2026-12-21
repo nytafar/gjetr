@@ -156,10 +156,60 @@ const CASES = [
 			await t.until('the newest twenty', 'document.querySelectorAll(".herdr-native-turn").length === 20');
 			await t.eval('document.querySelector(".herdr-native-turns").scrollTop = 0');
 			await t.until('the earlier-turns bar', '/480/.test(document.querySelector(".herdr-native-earlier")?.textContent ?? "")');
+			await sleep(200); // the scroll is seen a frame later: until then the view follows the end
+			const top = (i) => t.eval(`Math.round(document.querySelectorAll('.herdr-native-turn')[${i}].getBoundingClientRect().top)`);
+			const before = await top(0);
 			await t.click('.herdr-native-earlier-load');
 			await t.posted('earlier', (m) => req(m)?.t === 'session.earlier');
 			await t.until('a page in front', 'document.querySelectorAll(".herdr-native-turn").length === 40');
+			await sleep(500);
+			const after = await top(20);
+			if (Math.abs(after - before) > 2) throw new Error(`the reader was moved: ${before} -> ${after}`);
 			await t.shot('12-live-long-earlier');
+		},
+	},
+	{
+		// A long session opens on its tail and is said again once it is read whole: the turns before the tail come
+		// in a second snapshot, with an epoch of its own when what was shown first came from the phone's store.
+		name: 'tail-then-whole',
+		attention: 'idle',
+		make() {
+			const f = p3snap();
+			const turn = (id, n) => ({ id, n, live: false, prompt: `Ask ${id}`, headings: [], entries: [text(`x:${id}`, `Answer ${id}. ${'More of it. '.repeat(120)}`)] });
+			const whole = ['one', 'two', 'three', 'four', 'last'].map((id, i) => turn(id, i + 1));
+			return { ...f, whole, snap: { ...f.snap, turns: [turn('cut', 1), { ...whole.at(-1), n: 2 }], earlier: 'unknown' } };
+		},
+		async run(t) {
+			const order = '[...document.querySelectorAll(".herdr-native-turn")].map((e) => /Ask (cut|one|two|three|four|last)/.exec(e.textContent)?.[1]).join()';
+			await t.until('the tail', `${order} === 'cut,last'`);
+			await sleep(300);
+			await t.eval('window.__fake.whole()');
+			await t.until('the whole session', 'document.querySelectorAll(".herdr-native-turn").length === 5');
+			const drawn = await t.eval(order);
+			if (drawn !== 'one,two,three,four,last') throw new Error(`drawn in the order ${drawn}`);
+			await sleep(300);
+			const gap = await t.eval('(() => { const e = document.querySelector(".herdr-native-turns"); return e.scrollHeight - e.clientHeight - e.scrollTop; })()');
+			if (gap > 24) throw new Error(`the view left the end: ${gap} px short of it`);
+		},
+	},
+	{
+		name: 'tail-then-whole-reading',
+		attention: 'idle',
+		make() {
+			return CASES.find((c) => c.name === 'tail-then-whole').make();
+		},
+		async run(t) {
+			const top = '(() => { const e = [...document.querySelectorAll(".herdr-native-turn")].find((x) => /Ask last/.test(x.textContent)); return Math.round(e.getBoundingClientRect().top); })()';
+			await t.until('the tail', 'document.querySelectorAll(".herdr-native-turn").length === 2');
+			await sleep(300);
+			await t.eval('(() => { const e = document.querySelector(".herdr-native-turns"); e.scrollTop -= 200; })()');
+			await sleep(300);
+			const before = await t.eval(top);
+			await t.eval('window.__fake.whole()');
+			await t.until('the whole session', 'document.querySelectorAll(".herdr-native-turn").length === 5');
+			await sleep(500);
+			const after = await t.eval(top);
+			if (Math.abs(after - before) > 2) throw new Error(`the reader was moved: ${before} -> ${after}`);
 		},
 	},
 	{

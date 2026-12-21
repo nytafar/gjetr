@@ -30,6 +30,8 @@
 	window.__fake = {
 		send,
 		patch,
+		/** The case's whole session, said again as a snapshot in another epoch. */
+		whole: () => sub({ t: 'sub.snap', epoch: `${epoch}-whole`, rev: 3, body: { ...fixture.snap, turns: fixture.whole, earlier: 0 } }),
 		term: (attention, link = true) => {
 			send({ v: 1, t: 'term', attention, link });
 			// The host's queue: at rest, the oldest held prompt goes.
