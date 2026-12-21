@@ -89,7 +89,7 @@ function world() {
 	const host = (deps: Partial<SessionDeps> = {}) => {
 		const h: ReturnType<typeof agentHost> = agentHost({
 			dir, terms: terms.filter((t) => t.state === 'live'), hc,
-			deps: { connectCodex: connect, managed: new ManagedCodex({ request: (async (m: string, p: Record<string, unknown> = {}) => hc(m, p)) as never, connect, newId: () => `b${++ids}`, now: () => 0 }), ...deps },
+			deps: { connectCodex: connect, managed: new ManagedCodex({ request: (async (m: string, p: Record<string, unknown> = {}) => hc(m, p)) as never, connect, newId: () => `b${++ids}`, now: () => 0, ...(deps.skipPermissions ? { skipPermissions: deps.skipPermissions } : {}) }), ...deps },
 		});
 		hosts = [h];
 		const c = h.link();
@@ -416,6 +416,14 @@ describe('term.start: managed Codex', () => {
 			{ cwd: join(w.home, 'code/demo') },
 		]);
 		expect(h.logs.find((l) => l.includes('starts'))).toBe(`session: cli mcp starts claude in ${join(w.home, 'code/demo')} (mcp), 1 characters, "x": t1, folder untrusted, without permission prompts, message start-${h.logs.join().match(/start-(\S+)/)![1]} handed-over`);
+	});
+
+	it('follows the setting at its first message, not the one it was started under', async () => {
+		const w = world();
+		await w.host({ skipPermissions: () => true }).start({ origin: 'mcp', agent: 'codex' });
+		expect(w.terms[0]!.labels).toMatchObject({ 'gjetr.codex.permissions': 'skip' });
+		await w.host({ skipPermissions: () => false }).c.send('p1', 'x', { addr: 't1' });
+		expect(w.codex.find((x) => x.method === 'thread/start')!.params).toEqual({ cwd: join(w.home, 'code/demo') });
 	});
 
 	it('starts without asking for permission only when its binding says so', () => {
