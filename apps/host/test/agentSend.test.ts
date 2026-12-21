@@ -119,6 +119,34 @@ describe('agent.send: landing', () => {
 		expect(await c.receipt('p1')).toMatchObject({ state: 'landed' });
 	});
 
+	describe('of a long prompt', () => {
+		const long = (end: string, chars = 5000) => `Look at this log: ${'line of it, '.repeat(chars / 12)}${end}`;
+
+		it('is only of the one said, when two begin alike', async () => {
+			for (const chars of [1200, 5000]) {
+				const h = agentHost();
+				const c = h.link();
+				await c.send('a', long('Fix the first error.', chars));
+				await c.send('b', long('Fix the other error.', chars));
+				await h.grow(said(long('Fix the first error.', chars)));
+				expect((await c.receipt('b')).state).toBe('handed-over');
+				expect((await c.receipt('a')).state).toBe('landed');
+			}
+		});
+
+		it('is seen when Claude joined it with others that waited, and not when it says less or something else', async () => {
+			const h = agentHost();
+			const c = h.link();
+			await c.send('p1', long('Fix it.'));
+			await h.grow(said(`first this\n${long('Leave it be.')}\nthen that`));
+			expect((await c.receipt('p1')).state).toBe('handed-over');
+			await h.grow(ended(), said(long('Fix it.').slice(0, 3000)));
+			expect((await c.receipt('p1')).state).toBe('handed-over');
+			await h.grow(ended(), said(`first this\n${long('Fix it.')}\nthen that`));
+			expect((await c.receipt('p1')).state).toBe('landed');
+		});
+	});
+
 	it('gives the same words sent twice a prompt each', async () => {
 		const h = agentHost();
 		const c = h.link();

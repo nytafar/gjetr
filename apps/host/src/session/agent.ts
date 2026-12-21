@@ -14,7 +14,7 @@ import { ThreadConversation, type Changed } from './thread.ts';
 import { TranscriptConversation, type OpenTiming } from './transcript.ts';
 import { turns3 } from './turns3.ts';
 import { UNANSWERED } from './managed.ts';
-import { endedSince, isPrompt, markOf, newestEnd, saidSince, type Mark } from './since.ts';
+import { endedSince, isPrompt, markOf, newestEnd, saidSince, type Kept, type Mark } from './since.ts';
 import { claudeCard, codexCard, CODEX_MODES, codexReply, DECISION_TEXT, type CodexModels, type CodexSent } from './view.ts';
 
 /** How a prompt went: sent, maybe sent (its answer never came), or not sent with the reason as a wire code. */
@@ -72,7 +72,7 @@ export interface AgentConversation {
 	 * The prompt in the conversation that was sent with `clientId`, or null. An agent that keeps no id of ours
 	 * is asked for the words instead, among what came after `since` and is not `taken` by another prompt.
 	 */
-	landed(clientId: string, text: string, since: Mark | undefined, taken: ReadonlySet<string>): string | null;
+	landed(clientId: string, sent: Kept, since: Mark | undefined, taken: ReadonlySet<string>): string | null;
 	/** Sends a prompt: `now` starts a turn at rest, `steer` joins the one that runs. */
 	prompt(text: string, clientId: string, when: 'now' | 'steer'): Promise<Receipt>;
 	/** Stops the turn that runs; nothing when none does. `terminal`: the one it was asked from, when a terminal
@@ -201,9 +201,9 @@ export class ClaudeAgent implements AgentConversation {
 		const resting = t?.status?.state === 'idle' || t?.status?.state === 'done';
 		return endedSince(this.#conv.pluginTurns, mark, resting ? t.statusMs : null);
 	}
-	landed(_clientId: string, text: string, since: Mark | undefined, taken: ReadonlySet<string>): string | null {
+	landed(_clientId: string, sent: Kept, since: Mark | undefined, taken: ReadonlySet<string>): string | null {
 		if (!since) return null;
-		return saidSince(this.#conv.pluginTurns, since).find((p) => !taken.has(p.key) && isPrompt(p.text, text))?.key ?? null;
+		return saidSince(this.#conv.pluginTurns, since).find((p) => !taken.has(p.key) && isPrompt(p.text, sent))?.key ?? null;
 	}
 	async prompt(text: string, _clientId: string, when: 'now' | 'steer'): Promise<Receipt> {
 		const st = this.#o.terminal()?.status?.state;

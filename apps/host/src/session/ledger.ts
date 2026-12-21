@@ -7,14 +7,13 @@ import { existsSync, readFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Clock } from '@gjetr/protocol';
 import { writeAtomic } from './queue.ts';
-import type { Mark } from './since.ts';
+import { kept, type Kept, type Mark } from './since.ts';
 
 export const LEDGER_FILE = 'sent-prompts.json';
 /** How many prompts are remembered. */
 export const LEDGER_KEPT = 500;
 /** And for how long. */
 const KEEP_MS = 7 * 24 * 60 * 60_000;
-const KEPT_TEXT = 2000;
 
 export const RESTARTED = 'The host restarted while it was being sent, so the agent may have it.';
 
@@ -25,14 +24,12 @@ export const RESTARTED = 'The host restarted while it was being sent, so the age
  */
 export type LedgerState = 'claimed' | 'queued' | 'sending' | 'sent' | 'unconfirmed' | 'refused' | 'repeat';
 
-export interface LedgerEntry {
+export interface LedgerEntry extends Kept {
 	promptId: string;
 	/** What its queue is kept under: the agent, whatever session it is in. */
 	agent: string;
 	addr: string;
 	hash: string;
-	/** Its first characters. */
-	text: string;
 	/** When it was taken on, then when it was handed over. */
 	at: string;
 	state: LedgerState;
@@ -78,7 +75,7 @@ export class SendLedger {
 	/** Takes a prompt on: as the newest one, or in its own place when it was taken on already and is not handed over yet. On disk when it returns. */
 	take(p: { promptId: string; agent: string; addr: string; text: string; state: LedgerState; mark?: Mark }): LedgerEntry {
 		const { text, ...rest } = p;
-		const e: LedgerEntry = { ...rest, hash: promptHash(text), text: text.slice(0, KEPT_TEXT), at: this.#now() };
+		const e: LedgerEntry = { ...rest, hash: promptHash(text), ...kept(text), at: this.#now() };
 		const had = this.#entries.get(p.promptId)?.state;
 		if (had !== 'claimed' && had !== 'queued') this.#entries.delete(p.promptId);
 		this.#entries.set(p.promptId, e);

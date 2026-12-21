@@ -2,6 +2,7 @@
 // the prompt is among what came since, and whether a turn has ended since. A mark names places in the
 // conversation, not times on the host's clock, so an agent on a machine whose clock is off answers the same.
 // Pure: the plugin's turns in, facts out.
+import { createHash } from 'node:crypto';
 import type { Turn as PluginTurn } from '@gjetr/plugin/turns';
 
 /** Where a conversation stood. */
@@ -75,19 +76,34 @@ export function newestEnd(turns: readonly PluginTurn[], running: boolean): strin
 
 const flat = (s: string): string => s.replace(/\[Image #\d+\]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 const lines = (s: string): string => `\n${s.replace(/\[Image #\d+\]/g, '').split('\n').map((l) => flat(l)).filter(Boolean).join('\n')}\n`;
-/** Past this many characters the start of a prompt is enough: either side may have been cut. */
-const LONG = 1000;
+const KEPT_TEXT = 2000;
+const sum = (s: string): string => createHash('sha256').update(s).digest('hex');
+
+/** A prompt's words as they are remembered: the first of them, and the length and hash of them all, however long. */
+export interface Kept {
+	/** Its first characters. */
+	text: string;
+	/** All of it as it is compared (`flat`): how long, and its hash. */
+	chars: number;
+	sum: string;
+}
+export function kept(text: string): Kept {
+	const all = flat(text);
+	return { text: text.slice(0, KEPT_TEXT), chars: all.length, sum: sum(all) };
+}
 
 /**
  * Whether a prompt in the conversation is the one sent: the same words, or all of them as whole lines of it
- * (Claude joins the prompts that waited in its own queue). A word inside a sentence is not.
+ * (Claude joins the prompts that waited in its own queue). A word inside a sentence is not. Two long ones that
+ * only begin alike are two.
  */
-export function isPrompt(said: string, sent: string): boolean {
+export function isPrompt(said: string, sent: Kept): boolean {
 	const x = flat(said);
-	const y = flat(sent);
-	if (!x || !y) return false;
-	if (x === y) return true;
-	if (y.length >= LONG && x.includes(y.slice(0, LONG))) return true;
-	if (x.length >= LONG && y.startsWith(x)) return true;
-	return lines(said).includes(lines(sent));
+	if (!sent.chars || x.length < sent.chars) return false;
+	if (x.length === sent.chars) return sum(x) === sent.sum;
+	const head = flat(sent.text);
+	if (head.length === sent.chars) return lines(said).includes(lines(sent.text));
+	// Only its start is kept: what stands there in the joined prompt, at its whole length, must be it.
+	for (let i = head ? x.indexOf(head) : -1; i >= 0; i = x.indexOf(head, i + 1)) if (sum(x.slice(i, i + sent.chars)) === sent.sum) return true;
+	return false;
 }

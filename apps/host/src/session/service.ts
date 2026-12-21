@@ -568,7 +568,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		const taken = new Set<string>();
 		for (const x of ledger.of(e.agent)) {
 			if (x.hash !== e.hash || (x.state !== 'sending' && x.state !== 'sent' && x.state !== 'unconfirmed')) continue;
-			const key = x.landed ?? s.conv.landed(clientIdOf(x.promptId), x.text, x.mark, taken);
+			const key = x.landed ?? s.conv.landed(clientIdOf(x.promptId), x, x.mark, taken);
 			if (key === null) continue;
 			taken.add(key);
 			if (x.landed === undefined) ledger.put({ ...x, landed: key });
