@@ -22,7 +22,7 @@ describe('term.start: the words', () => {
 		await start({});
 		expect(w.terms[2]!.argv).toEqual(['claude']);
 		expect(await start({ agent: 'shell', model: 'opus' })).toMatchObject({ t: 'error', code: 'unsupported' });
-		expect(agentArgv('claude', { skipPermissions: true }, 'x')).toEqual(['claude', '--dangerously-skip-permissions', '--', 'x']);
+		expect(agentArgv('claude', { permissions: 'skip' }, 'x')).toEqual(['claude', '--dangerously-skip-permissions', '--', 'x']);
 	});
 
 	it('takes no model, effort or origin that could be read as something else', () => {
@@ -312,11 +312,11 @@ describe('term.start: managed Codex', () => {
 
 	it('runs without asking for permission only for the origin the host’s own setting names', async () => {
 		const w = world();
-		const { start, h } = w.host({ skipPermissions: (origin) => origin === 'mcp' });
+		const { start, h } = w.host({ permissions: (origin) => (origin === 'mcp' ? 'skip' : undefined) });
 		await start({ origin: 'mcp', prompt: 'x' });
 		await start({ prompt: 'x' });
 		// Asking for it over the wire changes nothing: there is no such field.
-		await start({ prompt: 'x', skipPermissions: true });
+		await start({ prompt: 'x', permissions: 'skip' });
 		await start({ origin: 'mcp', agent: 'codex-plain' });
 		await start({ origin: 'mcp', agent: 'shell' });
 		expect(w.terms.map((t) => t.argv.filter((a) => a.startsWith('--dangerously')))).toEqual([['--dangerously-skip-permissions'], [], [], ['--dangerously-bypass-approvals-and-sandbox'], []]);
@@ -329,11 +329,27 @@ describe('term.start: managed Codex', () => {
 		expect(h.logs.find((l) => l.includes('starts'))).toBe(`session: cli mcp starts claude in ${join(w.home, 'code/demo')} (mcp), 1 characters, "x": t1, folder untrusted, without permission prompts, message start-${h.logs.join().match(/start-(\S+)/)![1]} handed-over`);
 	});
 
+	it('starts them in the agent’s own automatic mode when the setting says so', async () => {
+		const w = world();
+		const { start } = w.host({ permissions: () => 'auto' });
+		await start({ origin: 'mcp', prompt: 'x' });
+		await start({ origin: 'mcp', agent: 'codex-plain' });
+		expect(w.terms[0]!.argv).toEqual(['claude', '--permission-mode=auto', '--', 'x']);
+		expect(w.terms[1]!.argv).toEqual(['codex', '-c', 'approval_policy=on-request', '-c', 'approvals_reviewer=auto_review']);
+		await start({ origin: 'mcp', agent: 'codex', prompt: 'y' });
+		expect(w.codex.find((x) => x.method === 'thread/start')!.params).toEqual({ cwd: join(w.home, 'code/demo'), approvalPolicy: 'on-request', approvalsReviewer: 'auto_review' });
+		// Started under `skip`, and the setting is `auto` when its first message comes: the one that lets less through.
+		const v = world();
+		await v.host({ permissions: () => 'skip' }).start({ origin: 'mcp', agent: 'codex' });
+		await v.host({ permissions: () => 'auto' }).c.send('p1', 'x', { addr: 't1' });
+		expect(v.codex.find((x) => x.method === 'thread/start')!.params).toMatchObject({ approvalsReviewer: 'auto_review' });
+	});
+
 	it('follows the setting at its first message, not the one it was started under', async () => {
 		const w = world();
-		await w.host({ skipPermissions: () => true }).start({ origin: 'mcp', agent: 'codex' });
+		await w.host({ permissions: () => 'skip' }).start({ origin: 'mcp', agent: 'codex' });
 		expect(w.terms[0]!.labels).toMatchObject({ 'gjetr.codex.permissions': 'skip' });
-		await w.host({ skipPermissions: () => false }).c.send('p1', 'x', { addr: 't1' });
+		await w.host({ permissions: () => undefined }).c.send('p1', 'x', { addr: 't1' });
 		expect(w.codex.find((x) => x.method === 'thread/start')!.params).toEqual({ cwd: join(w.home, 'code/demo') });
 	});
 
@@ -341,6 +357,6 @@ describe('term.start: managed Codex', () => {
 		const base = { address: 't1', name: null, argv: [], cwd: '/w', state: 'live', status: null, labels: { 'gjetr.codex': 'b', 'gjetr.codex.role': 'server', 'gjetr.codex.sock': '/s', 'gjetr.codex.bin': '/c' } };
 		const read = (labels: Record<string, string>) => readBindings([{ ...base, labels: { ...base.labels, ...labels } } as never]).get('b')!.options;
 		expect(read({})).toEqual({});
-		expect(read({ 'gjetr.codex.permissions': 'skip' })).toEqual({ skipPermissions: true });
+		expect(read({ 'gjetr.codex.permissions': 'skip' })).toEqual({ permissions: 'skip' });
 	});
 });

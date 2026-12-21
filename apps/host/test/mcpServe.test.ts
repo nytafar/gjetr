@@ -16,7 +16,7 @@ afterEach(closeAll);
 
 async function fakeHost(mcp: Partial<HostConfig['mcp']>, dir = ownDirs()): Promise<{ host: RunningHost; logs: string[]; dir: string }> {
 	const logs: string[] = [];
-	const host = await serve({ fake: true, hosts: ['127.0.0.1'], port: 0, config: { ...structuredClone(DEFAULT_CONFIG), mcp: { enabled: true, skipPermissions: false, port: 0, ...mcp } }, log: (_l, m) => void logs.push(m) });
+	const host = await serve({ fake: true, hosts: ['127.0.0.1'], port: 0, config: { ...structuredClone(DEFAULT_CONFIG), mcp: { enabled: true, permissions: 'own', port: 0, ...mcp } }, log: (_l, m) => void logs.push(m) });
 	alsoClose(() => host.stop());
 	return { host, logs, dir };
 }

@@ -93,7 +93,7 @@ export async function mcpOver(h: ReturnType<typeof agentHost>, o: { machines?: u
 	open.push(() => state.host.stop());
 	const logs: string[] = [];
 	const run = await startMcp({
-		config: { enabled: true, skipPermissions: false, port: 0, ...o.config }, endpoint: () => state.endpoint, stateDir: dir, instructions: 'About it.', version: '1.2.3', clock: h.clock,
+		config: { enabled: true, permissions: 'own', port: 0, ...o.config }, endpoint: () => state.endpoint, stateDir: dir, instructions: 'About it.', version: '1.2.3', clock: h.clock,
 		log: (_l, m) => void logs.push(m),
 	});
 	if (!run.ok) throw new Error(run.why);

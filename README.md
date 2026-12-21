@@ -230,8 +230,9 @@ Config is `~/.config/gjetr-host/config.json` (`listen`, `codex`, `cos`, `policy`
 `"voice": {"language": "nb"}` sets the call's language (provisional, see above). The CoS runs on
 `gpt-6.2-sol` at `medium` effort; `cos.model`, `cos.effort` and `cos.serviceTier: "priority"` (Codex's
 Fast mode) change that (`cos init` copies them into the folder's `.codex/config.toml`).
-`"mcp": {"skipPermissions": true}` starts agents asked for with the origin `mcp` without permission prompts;
-left out, they start in the agent's own permission mode.
+`"mcp": {"permissions": "auto"}` starts agents asked for with the origin `mcp` in Claude's auto mode, or with Codex's auto
+review; `"skip"` starts them without any permission prompts or sandbox (Claude Code then wants its warning accepted once
+in a terminal); left out (`"own"`), they ask as the agent does by default.
 `"live": {"cos": "mediated", "sessions": "mediated"}` (or `GJETR_PROVIDER=mediated`) is a
 developer switch back to the two-agent call.
 
@@ -253,7 +254,7 @@ here: put a gateway that does it in front, and let only the gateway reach the po
 | `allowedOrigins` | `[]` | host names a browser's `Origin` may have; requests without one pass |
 | `defaultAgent` | `"claude"` | started when the chat names none; or `"codex"` |
 | `maxMessageChars` | `32000` | the longest message a chat may send, at most 100000 |
-| `skipPermissions` | `false` | see above; it is yours to set, and no chat can see or change it |
+| `permissions` | `"own"` | `"own"`, `"auto"` or `"skip"`, see above; it is yours to set, and no chat can see or change it |
 
 A key it does not know or a value of the wrong kind keeps the server from starting; the host runs on, and its log says
 why. `~/.config/gjetr-host/prompts/mcp.extra.md` is added to what the server tells chats about itself, for your own

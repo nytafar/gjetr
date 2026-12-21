@@ -153,8 +153,8 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 		});
 		const connectCodex = (sock: string) =>
 			connectAppServer(() => unixSocketChannel(sock), { client: { name: 'gjetr-live', title: 'Gjetr', version: '0.1.0' }, clock: systemClock, unhandled: 'leave' });
-		const skipPermissions = (origin: string | undefined) => origin === 'mcp' && cfg.mcp.skipPermissions;
-		const managed = new ManagedCodex({ request, connect: connectCodex, newId: () => randomUUID(), now: () => Date.now(), skipPermissions });
+		const permissions = (origin: string | undefined) => (origin === 'mcp' && cfg.mcp.permissions !== 'own' ? cfg.mcp.permissions : undefined);
+		const managed = new ManagedCodex({ request, connect: connectCodex, newId: () => randomUUID(), now: () => Date.now(), permissions });
 		const bindings = () => readBindings(h.state.terminals());
 
 		// Design 09 (ADR-0001..0003): the fused provider, GPT-Live on the Codex session's own thread,
@@ -210,7 +210,7 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 		session = createSessionService({
 			herdr: h.state, request, clock: systemClock, hostId: hostName(), connectCodex, settings, log, localTranscripts: new LocalTranscriptSource(), trace: debug,
 			queueDir: stateDir(),
-			skipPermissions,
+			permissions,
 			managed,
 			...(fusedCos ? { cosSession: () => (cosSess.state() ? cosSess.binding() : null) } : {}),
 			hook: claudeHook(request, hostName()),

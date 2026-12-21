@@ -9,7 +9,7 @@ import { checkConfig, type McpConfig } from '../src/config.ts';
 import { startMcp } from '../src/index.ts';
 
 const TOKEN = 'a-token-of-some-length-0123';
-const base: McpConfig = { enabled: true, skipPermissions: false };
+const base: McpConfig = { enabled: true, permissions: 'own' };
 const LIST = { jsonrpc: '2.0', id: 1, method: 'tools/list' };
 const META = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientInfo': { name: 'raw', version: '1' }, 'io.modelcontextprotocol/clientCapabilities': {} };
 const LIST_2026 = { ...LIST, params: { _meta: META } };

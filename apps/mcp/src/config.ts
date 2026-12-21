@@ -5,7 +5,7 @@ import { z } from 'zod';
 /** What config.json may hold under `mcp`. Only the first two are the host's own; the rest is checked here. */
 export interface McpConfig {
 	enabled: boolean;
-	skipPermissions: boolean;
+	permissions: 'own' | 'auto' | 'skip';
 	host?: string;
 	port?: number;
 	token?: string;
@@ -26,7 +26,7 @@ const hostname = z.string().regex(/^(?:\[[0-9a-f:.]+\]|[a-z0-9](?:[a-z0-9._-]*[a
 
 const Schema = z.strictObject({
 	enabled: z.boolean(),
-	skipPermissions: z.boolean(),
+	permissions: z.enum(['own', 'auto', 'skip']),
 	host: z.string().min(1).default('127.0.0.1'),
 	port: z.number().int().min(0).max(65535).default(DEFAULT_PORT),
 	token: z.string().min(24, 'needs at least 24 characters').max(400).regex(/^[\x21-\x7e]+$/, 'may hold only printable ASCII, without spaces').optional(),

@@ -25,7 +25,7 @@ import type { TranscriptSource } from '@gjetr/plugin/transcripts';
 import { Track3, type View3 } from './track3.ts';
 import { MAX_SESSION_SUBS, type AgentPage, type AgentReceipt, type AgentScreen, type SubEndCode, type Turn3 } from '@gjetr/protocol/v3';
 import type { OpenTiming } from './transcript.ts';
-import { agentArgv, LABEL_ORIGIN, LABEL_START, LABEL_START_WHAT, folderNamed, isFolderName, lookAtFolder, startWhat, type StartOptions, type StartRequest, type Trust } from './start.ts';
+import { agentArgv, LABEL_ORIGIN, LABEL_START, LABEL_START_WHAT, folderNamed, isFolderName, lookAtFolder, startWhat, type StartOptions, type Permissions, type StartRequest, type Trust } from './start.ts';
 import { decidable, denyDecision, lastingDecision, sessionInfo, summaryOf } from './view.ts';
 import { nothingStarted } from './hcErrors.ts';
 import { ClaudeAgent, CodexAgent, type AgentConversation, type AnswerResult, type Receipt } from './agent.ts';
@@ -160,8 +160,8 @@ export interface SessionDeps {
 	 * host's machine is read through hc `file.read` like any other.
 	 */
 	localTranscripts?: TranscriptSource;
-	/** Whether an agent started for this origin (`term.start`) runs without asking for permission: the host's own setting. Left out: never. */
-	skipPermissions?: (origin: string | undefined) => boolean;
+	/** How an agent started for this origin (`term.start`) asks for permission: the host's own setting. Left out: as it does itself. */
+	permissions?: (origin: string | undefined) => Permissions | undefined;
 	/** How long a queued prompt handed over waits for its turn to start before the next may go (the plugin's default when left out). */
 	queueTurnGraceMs?: number;
 }
@@ -1417,7 +1417,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		};
 		const promptId = m.startId ?? `start-${d.clock.now().toString(36)}-${++promptSeq}`;
 		const prompt = m.agent === 'shell' ? undefined : m.prompt;
-		const options: StartOptions = { ...(m.model ? { model: m.model } : {}), ...(m.effort ? { effort: m.effort } : {}), ...(m.agent !== 'shell' && d.skipPermissions?.(m.origin) ? { skipPermissions: true } : {}) };
+		const permissions = m.agent === 'shell' ? undefined : d.permissions?.(m.origin);
+		const options: StartOptions = { ...(m.model ? { model: m.model } : {}), ...(m.effort ? { effort: m.effort } : {}), ...(permissions ? { permissions } : {}) };
 		// The phone names the host's own machine too: that is this machine, not another one.
 		const machine = m.machine && m.machine !== d.hostId ? m.machine : undefined;
 		const on = machine ? { on: machine } : {};
@@ -1510,7 +1511,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 				message = e ? receiptOf(e, null) : { promptId, addr, state: 'unknown', at: new Date(d.clock.now()).toISOString(), reason: 'It is not known whether it was sent.' };
 			}
 			if (hasEnded(addr)) state = 'ended';
-			log('info', `session: ${who} starts ${wanted}: ${again ? 'already ' : ''}${addr}${state === 'running' ? '' : ` (${state})`}${trust && trust !== 'trusted' ? `, folder ${trust}` : ''}${options.skipPermissions && !again ? ', without permission prompts' : ''}${message ? `, message ${promptId} ${message.state}` : ''}`);
+			log('info', `session: ${who} starts ${wanted}: ${again ? 'already ' : ''}${addr}${state === 'running' ? '' : ` (${state})`}${trust && trust !== 'trusted' ? `, folder ${trust}` : ''}${permissions && !again ? (permissions === 'skip' ? ', without permission prompts' : ', permissions auto') : ''}${message ? `, message ${promptId} ${message.state}` : ''}`);
 			ls.link.send({ t: 'term.started', reqId: m.reqId, addr, lineId: `hc:${addr}`, ...(again ? { again: true as const } : {}), ...(m.startId ? { state } : {}), ...(trust ? { trust } : {}), ...(message ? { message } : {}) });
 		} catch (e) {
 			const why = e instanceof Error ? e.message : String(e);
