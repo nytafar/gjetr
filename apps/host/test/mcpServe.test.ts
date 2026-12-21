@@ -21,7 +21,7 @@ async function fakeHost(mcp: Partial<HostConfig['mcp']>, dir = ownDirs()): Promi
 }
 const alive = async (url: string): Promise<boolean> => (await fetch(url.replace(/^ws/, 'http')).catch(() => null)) !== null;
 const taken = async (): Promise<{ server: Server; port: number }> => {
-	const server = createServer();
+	const server = createServer((c) => c.destroy()); // one left open would keep it from closing
 	await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
 	alsoClose(() => new Promise<void>((r) => server.close(() => r())));
 	return { server, port: (server.address() as { port: number }).port };

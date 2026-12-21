@@ -32,7 +32,11 @@ export function ownDirs(): string {
 const open: Array<() => Promise<void> | void> = [];
 /** Call after each test. */
 export async function closeAll(): Promise<void> {
-	for (const f of open.splice(0).reverse()) await f();
+	for (const f of open.splice(0).reverse()) {
+		let t: NodeJS.Timeout | undefined;
+		const late = new Promise<never>((_r, reject) => (t = setTimeout(() => reject(new Error(`does not close: ${f}`)), 4000)));
+		await Promise.race([f(), late]).finally(() => clearTimeout(t));
+	}
 }
 export const alsoClose = (f: () => Promise<void> | void): void => void open.push(f);
 
