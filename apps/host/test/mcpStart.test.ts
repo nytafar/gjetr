@@ -44,9 +44,9 @@ describe('start_agent_session', () => {
 	});
 
 	it('leaves skipping permissions to the host', async () => {
-		const { w, start } = await begin({ deps: { skipPermissions: (origin) => origin === 'mcp' } });
+		const { w, start } = await begin({ deps: { permissions: (origin) => (origin === 'mcp' ? 'auto' : undefined) } });
 		await start();
-		expect(w.terms[0]!.argv).toContain('--dangerously-skip-permissions');
+		expect(w.terms[0]!.argv).toContain('--permission-mode=auto');
 		// The SDK refuses an argument the tool does not have, in words of its own (not our JSON).
 		await expect(start({ skip_permissions: true, message: 'Something else' })).rejects.toThrow('Input vali');
 		expect(w.terms).toHaveLength(1);

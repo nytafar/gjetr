@@ -8,7 +8,7 @@
 import type { AppServer } from '@gjetr/codex';
 import type { HerdrTerminal } from '@gjetr/herdr';
 import type { Clock } from '@gjetr/protocol';
-import { LABEL_ORIGIN, type StartOptions } from './start.ts';
+import { LABEL_ORIGIN, type StartOptions, type Permissions } from './start.ts';
 
 export const L = {
 	id: 'gjetr.codex',
@@ -29,7 +29,7 @@ export const L = {
 	/** What its thread is to start with, until it has one. */
 	model: 'gjetr.codex.model',
 	effort: 'gjetr.codex.effort',
-	/** `skip`: its thread runs without asking for permission, if the host's setting still says so when it starts. */
+	/** `auto` or `skip` (start.ts), if the host's setting still says so when its thread starts. */
 	permissions: 'gjetr.codex.permissions',
 } as const;
 export const SPACE_LABEL = 'herdr.space';
@@ -104,7 +104,7 @@ export function readBindings(terminals: Iterable<HerdrTerminal>): Map<string, Ma
 			local: !s.address.includes('/'),
 			cos: lab(s, L.cos),
 			origin: lab(s, LABEL_ORIGIN),
-			options: { ...(lab(s, L.model) ? { model: lab(s, L.model)! } : {}), ...(lab(s, L.effort) ? { effort: lab(s, L.effort)! } : {}), ...(lab(s, L.permissions) === 'skip' ? { skipPermissions: true } : {}) },
+			options: { ...(lab(s, L.model) ? { model: lab(s, L.model)! } : {}), ...(lab(s, L.effort) ? { effort: lab(s, L.effort)! } : {}), ...(isPermissions(lab(s, L.permissions)) ? { permissions: lab(s, L.permissions) as Permissions } : {}) },
 		});
 	}
 	return out;
@@ -127,14 +127,22 @@ export function hcName(name: string, max: number): string {
 	return /^t[0-9a-z]{1,6}$/.test(n) && /\d/.test(n) ? `a-${n}`.slice(0, max) : n;
 }
 
-/** `thread/start` for a binding: its folder, and what it was started with. `maySkip`: the host's setting now, for its origin. */
-function threadStart(b: ManagedBinding, maySkip: boolean): Record<string, unknown> {
-	const { model, effort, skipPermissions } = b.options ?? {};
+const isPermissions = (x: string | null): boolean => x === 'auto' || x === 'skip';
+const THREAD_PERMISSIONS: Record<Permissions, Record<string, unknown>> = {
+	auto: { approvalPolicy: 'on-request', approvalsReviewer: 'auto_review' },
+	skip: { approvalPolicy: 'never', sandbox: 'danger-full-access' },
+};
+
+/** `thread/start` for a binding: its folder, and what it was started with. `now`: the host's setting now, for its origin. */
+function threadStart(b: ManagedBinding, now: Permissions | undefined): Record<string, unknown> {
+	const { model, effort, permissions } = b.options ?? {};
+	// Of what it was started under and what is set now, the one that lets less through.
+	const as = permissions && now ? (permissions === 'skip' && now === 'skip' ? 'skip' : 'auto') : undefined;
 	return {
 		cwd: b.cwd,
 		...(model ? { model } : {}),
 		...(effort ? { config: { model_reasoning_effort: effort } } : {}),
-		...(skipPermissions && maySkip ? { approvalPolicy: 'never', sandbox: 'danger-full-access' } : {}),
+		...(as ? THREAD_PERMISSIONS[as] : {}),
 	};
 }
 
@@ -206,8 +214,8 @@ export interface ManagedDeps {
 	newId: () => string;
 	now: () => number;
 	program?: string;
-	/** Whether an agent started for this origin runs without asking for permission, by the host's setting now. Left out: never. */
-	skipPermissions?: (origin: string | undefined) => boolean;
+	/** How an agent started for this origin asks for permission, by the host's setting now. Left out: as it does itself. */
+	permissions?: (origin: string | undefined) => Permissions | undefined;
 }
 
 const b64 = (s: unknown) => (typeof s === 'string' ? new TextDecoder().decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0))) : '');
@@ -237,7 +245,7 @@ export class ManagedCodex {
 	}
 
 	#threadStart(b: ManagedBinding): Record<string, unknown> {
-		return threadStart(b, this.#d.skipPermissions?.(b.origin ?? undefined) ?? false);
+		return threadStart(b, this.#d.permissions?.(b.origin ?? undefined));
 	}
 
 	async preflight(cwd: string): Promise<Preflight> {
@@ -264,7 +272,7 @@ export class ManagedCodex {
 				...(o.cos ? { [L.cos]: o.cos } : {}),
 				...(o.options?.model ? { [L.model]: o.options.model } : {}),
 				...(o.options?.effort ? { [L.effort]: o.options.effort } : {}),
-				...(o.options?.skipPermissions ? { [L.permissions]: 'skip' } : {}),
+				...(o.options?.permissions ? { [L.permissions]: o.options.permissions } : {}),
 				...o.labels,
 			};
 			o.running?.();

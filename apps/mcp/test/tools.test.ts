@@ -10,7 +10,7 @@ import { startMcp } from '../src/index.ts';
 const prompt = readFileSync(new URL('../../../prompts/mcp.md', import.meta.url), 'utf8').trim();
 
 it('is this list of tools, the same in both eras, and says nothing it should not', async () => {
-	const run = await startMcp({ config: { enabled: true, skipPermissions: true, port: 0 }, endpoint: () => '', stateDir: mkdtempSync(join(tmpdir(), 'gjetr-mcp-')), instructions: prompt, version: '1', log: () => {} });
+	const run = await startMcp({ config: { enabled: true, permissions: 'skip', port: 0 }, endpoint: () => '', stateDir: mkdtempSync(join(tmpdir(), 'gjetr-mcp-')), instructions: prompt, version: '1', log: () => {} });
 	if (!run.ok) throw new Error(run.why);
 	try {
 		const list = async (o: ConstructorParameters<typeof Client>[1]) => {

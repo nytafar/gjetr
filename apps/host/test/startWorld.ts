@@ -85,7 +85,7 @@ export function world() {
 	const host = (deps: Partial<SessionDeps> = {}) => {
 		const h: ReturnType<typeof agentHost> = agentHost({
 			dir, terms: terms.filter((t) => t.state === 'live'), hc,
-			deps: { connectCodex: connect, managed: new ManagedCodex({ request: (async (m: string, p: Record<string, unknown> = {}) => hc(m, p)) as never, connect, newId: () => `b${++ids}`, now: () => 0, ...(deps.skipPermissions ? { skipPermissions: deps.skipPermissions } : {}) }), ...deps },
+			deps: { connectCodex: connect, managed: new ManagedCodex({ request: (async (m: string, p: Record<string, unknown> = {}) => hc(m, p)) as never, connect, newId: () => `b${++ids}`, now: () => 0, ...(deps.permissions ? { permissions: deps.permissions } : {}) }), ...deps },
 		});
 		hosts = [h];
 		const c = h.link();
