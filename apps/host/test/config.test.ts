@@ -45,6 +45,8 @@ describe('loadConfig', () => {
 		expect(read(undefined)).toEqual({ enabled: false, skipPermissions: false });
 		expect(read({ skipPermissions: 'false', enabled: 1 })).toEqual({ enabled: false, skipPermissions: false });
 		expect(read({ skipPermissions: true })).toEqual({ enabled: false, skipPermissions: true });
+		// The rest is passed on as it is: the MCP server checks it, and does not start with what it cannot read.
+		expect(read({ enabled: true, port: 'x', nope: 1 })).toEqual({ enabled: true, skipPermissions: false, port: 'x', nope: 1 });
 	});
 
 	it('defaults to English and no user name', () => {

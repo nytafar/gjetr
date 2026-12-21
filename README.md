@@ -231,9 +231,34 @@ Config is `~/.config/gjetr-host/config.json` (`listen`, `codex`, `cos`, `policy`
 `gpt-6.2-sol` at `medium` effort; `cos.model`, `cos.effort` and `cos.serviceTier: "priority"` (Codex's
 Fast mode) change that (`cos init` copies them into the folder's `.codex/config.toml`).
 `"mcp": {"skipPermissions": true}` starts agents asked for with the origin `mcp` without permission prompts;
-left out, they start in the agent's own permission mode (`mcp.enabled` is for the MCP server, which is not here yet).
+left out, they start in the agent's own permission mode.
 `"live": {"cos": "mediated", "sessions": "mediated"}` (or `GJETR_PROVIDER=mediated`) is a
 developer switch back to the two-agent call.
+
+### Chats that reach your agents (MCP)
+
+With `"mcp": {"enabled": true}` the host also runs an MCP server at `http://127.0.0.1:7422/mcp` (Streamable HTTP, no
+sessions). A chat such as claude.ai or ChatGPT can then find your agent sessions, read them, start one, send to one
+and answer what one waits on. **Whoever reaches that port can start agents on your machines**, and there is no OAuth
+here: put a gateway that does it in front, and let only the gateway reach the port. The keys under `mcp`:
+
+| Key | Default | What |
+|---|---|---|
+| `enabled` | `false` | the host runs the server; off, nothing listens |
+| `host` | `"127.0.0.1"` | the address to listen on, or `"tailscale"` for this machine's tailnet address |
+| `port` | `7422` | |
+| `token` | none | a bearer token every request must carry, 24 characters or more |
+| `trustNetwork` | `false` | `true` says that everyone who can reach `host` may start agents. An address other than loopback needs this or `token`; without either the server does not start |
+| `allowedHosts` | `[]` | names the `Host` header may have besides `localhost` and the address: the gateway's own, when it forwards it. Names only, without scheme or port |
+| `allowedOrigins` | `[]` | host names a browser's `Origin` may have; requests without one pass |
+| `defaultAgent` | `"claude"` | started when the chat names none; or `"codex"` |
+| `maxMessageChars` | `32000` | the longest message a chat may send, at most 100000 |
+| `skipPermissions` | `false` | see above; it is yours to set, and no chat can see or change it |
+
+A key it does not know or a value of the wrong kind keeps the server from starting; the host runs on, and its log says
+why. `~/.config/gjetr-host/prompts/mcp.extra.md` is added to what the server tells chats about itself, for your own
+rules about which work goes where. `gjetr mcp [--port N] [--host ADDR]` runs the same server as its own process,
+for development.
 
 ## Inside
 
@@ -243,6 +268,7 @@ every implementation is tested against.
 | Path | What |
 |---|---|
 | `apps/host` | `gjetr`: the CLI, the host, the herdr front, and `serve --fake` with a made-up workspace; built into one executable with Bun (`scripts/build-bun-exe.sh`) |
+| `apps/mcp` | the MCP server: five tools over protocol 3 to the host, inside it or as `gjetr mcp` |
 | `packages/engine` | `LiveEngine`: calls, lines, handoffs, parking and the speech queue, behind ports for the voice, the targets and the log |
 | `packages/codex` | the `codex app-server` client, the mediated GPT-Live voice and the fused provider (GPT-Live on a Codex session's own thread) |
 | `harness/cos` | the template `gjetr cos init` writes into a Chief of Staff's harness folder |

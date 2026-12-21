@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEFAULT_LANGUAGE, DEFAULT_POLICY, type EnginePolicy } from '@gjetr/engine';
+import type { McpConfig } from '@gjetr/mcp';
 import { configDir } from './platform.ts';
 import { assetPath } from './assets.ts';
 
@@ -21,7 +22,7 @@ export interface HostConfig {
 	sessions: { hc: boolean };
 	/** The MCP server, for chats that reach the agents of this host. Set here only: no client can change it. */
 	mcp: {
-		/** Read by the server, which is not part of the host yet. */
+		/** The host runs it. Off, nothing listens for it. */
 		enabled: boolean;
 		/**
 		 * Agents started with the origin `mcp` run without asking for permission (Claude's
@@ -29,7 +30,8 @@ export interface HostConfig {
 		 * them. Off, they start in the agent's own permission mode.
 		 */
 		skipPermissions: boolean;
-	};
+		/** Where it listens, who may ask and the rest: apps/mcp/src/config.ts, which checks them before it starts. */
+	} & McpConfig;
 	policy: EnginePolicy;
 	/** The user, for the prompts' `{{user}}`; without a name they say "the user". */
 	user: { name?: string };
@@ -76,7 +78,7 @@ export function loadConfig(dir = configDir()): HostConfig {
 		cos: { ...DEFAULT_CONFIG.cos, ...raw.cos },
 		sessions: { ...DEFAULT_CONFIG.sessions, ...raw.sessions },
 		// Only the word true turns these on: a mistyped value is not a yes.
-		mcp: { enabled: raw.mcp?.enabled === true, skipPermissions: raw.mcp?.skipPermissions === true },
+		mcp: { ...raw.mcp, enabled: raw.mcp?.enabled === true, skipPermissions: raw.mcp?.skipPermissions === true },
 		policy: { ...DEFAULT_CONFIG.policy, ...raw.policy },
 		user: { ...DEFAULT_CONFIG.user, ...raw.user },
 		voice: { ...DEFAULT_CONFIG.voice, ...raw.voice },

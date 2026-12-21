@@ -25,6 +25,8 @@ const HELP = `gjetr ${VERSION}
                                                answer it through the host: approve is the lasting
                                                option (Allow always) unless --once; refused (exit 3)
                                                while Require tap for approval is on
+  mcp [--port N] [--host ADDR]                 run the MCP server as its own process, for the host running
+                                               here (with mcp.enabled in config.json the host runs it)
   usage [--json] [--emails] [--timeout S]      read the Claude and Codex accounts on this machine (cswap,
                                                Claude and Codex logins, the statusline spool, rollouts,
                                                probes) and print them; emails hidden unless --emails
@@ -102,6 +104,10 @@ export async function main(argv: string[]): Promise<number> {
 		case 'status': {
 			const { runClientCommand } = await import('./clientCommands.ts');
 			return runClientCommand(cmd, rest);
+		}
+		case 'mcp': {
+			const { mcpCommand } = await import('./mcp.ts');
+			return mcpCommand(rest);
 		}
 		case 'usage': {
 			const { runUsageCommand } = await import('./usage/command.ts');
