@@ -16,6 +16,7 @@ import {
 	encodeJson,
 	encodeTerm,
 	Parts,
+	RepError,
 	SUBPROTOCOL_3,
 	TermInfo,
 	WelcomeBody,
@@ -206,6 +207,9 @@ describe('protocol 3 on the host', () => {
 		expect(AgentReceipt.parse(sent.body)).toMatchObject({ promptId: 'p1', state: 'not-sent', code: 'no-session' });
 		expect((await ask('m3', { t: 'agent.receipt', promptId: 'never' })).header.code).toBe('unknown-prompt');
 		expect((await ask('m4', { t: 'agent.screen', addr: 'nope' })).header.code).toBe('unknown-terminal');
+		const none = await ask('m5', { t: 'term.start', cwd: 'no-such-name', agent: 'shell', startId: 's1' });
+		expect(none.header.code).toBe('no-folder');
+		expect(RepError.parse(none.body).folders).toContain('/home/user/notes');
 		c.send({ t: 'sub', sub: 1 }, { kind: 'workspace' });
 		const ws = await c.find((g) => g.header.t === 'sub.snap' && g.header.sub === 1);
 		expect(WorkspaceSnap.parse(ws.body).terms.find((t) => t.addr === 't4')).toMatchObject({ attention: 'done', turn: 12, seenTurn: 11 });

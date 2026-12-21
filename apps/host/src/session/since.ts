@@ -51,11 +51,26 @@ export function saidSince(turns: readonly PluginTurn[], m: Mark): Array<{ key: s
 	];
 }
 
-/** Whether a turn is known to have ended since the mark: it says how it ended, or another came after it. */
-export function endedSince(turns: readonly PluginTurn[], m: Mark): boolean {
+/**
+ * Whether a turn is known to have ended since the mark: it says how it ended, or another came after it. Not
+ * every Claude turn writes that down, so the newest one has also ended when its agent has been at rest since
+ * (`restingSince`, ms by the agent's own clock) a time after it began.
+ */
+export function endedSince(turns: readonly PluginTurn[], m: Mark, restingSince: number | null = null): boolean {
 	const { base, newer } = after(turns, m);
 	const last = turns.at(-1);
-	return [...(base && m.running ? [base] : []), ...newer].some((t) => t.outcome !== undefined || t !== last);
+	const running = base && m.running ? [base] : [];
+	return [...running, ...newer].some((t) => {
+		if (t.outcome !== undefined || t !== last) return true;
+		const began = t === base ? m.at : t.ts;
+		return restingSince !== null && began !== undefined && restingSince > Date.parse(began);
+	});
+}
+
+/** When the newest turn that is not still going ended, if it says so: never an older one's end in its place. */
+export function newestEnd(turns: readonly PluginTurn[], running: boolean): string | undefined {
+	const last = turns.at(-1);
+	return (running && last?.outcome === undefined ? turns.at(-2) : last)?.endedTs;
 }
 
 const flat = (s: string): string => s.replace(/\[Image #\d+\]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();

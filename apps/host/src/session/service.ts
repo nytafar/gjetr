@@ -712,9 +712,9 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	});
 
 	/** Each terminal's state when last heard of, and when a turn was seen to end there, by hc's clock for it. */
-	const wasIn = new Map<string, string | undefined>();
+	const wasIn = new Map<string, { state: string | undefined; ms: number | null }>();
 	const turnEnds = new Map<string, number>();
-	for (const t of d.herdr.terminals()) wasIn.set(t.address, t.status?.state);
+	for (const t of d.herdr.terminals()) wasIn.set(t.address, { state: t.status?.state, ms: t.statusMs });
 	/** Between two events nothing is missed; after a reset turns may have come and gone unseen. */
 	function seeTurnEnds(c: HerdrChange): void {
 		for (const a of c.removed) {
@@ -724,8 +724,10 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		for (const a of c.terms) {
 			const t = d.herdr.terminal(a);
 			const now = t?.status?.state;
-			const was = wasIn.get(a);
-			wasIn.set(a, now);
+			const before = wasIn.get(a);
+			const was = before?.state;
+			wasIn.set(a, { state: now, ms: t?.statusMs ?? null });
+			if (c.reset && before?.ms !== t?.statusMs) turnEnds.delete(a);
 			if (!c.reset && (was === 'working' || was === 'blocked') && (now === 'idle' || now === 'done') && t!.statusMs !== null) turnEnds.set(a, t!.statusMs);
 		}
 	}
@@ -1342,9 +1344,9 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	}
 
 	/** The terminal a startId started, asked of hc: its labels outlive the host. Finished ones count, but for a Codex server that got no thread. */
-	async function startedBefore(startId: string): Promise<HerdrTerminal | undefined> {
+	async function startedBefore(startId: string, machine: string | null): Promise<HerdrTerminal | undefined> {
 		const r = await d.request<{ terminals?: unknown[] } | null>('terminal.list', { all: true, labels: { [LABEL_START]: startId } });
-		const all = (Array.isArray(r?.terminals) ? r.terminals : []).map(parseTerminal).filter((t): t is HerdrTerminal => t?.labels[LABEL_START] === startId);
+		const all = (Array.isArray(r?.terminals) ? r.terminals : []).map(parseTerminal).filter((t): t is HerdrTerminal => t?.labels[LABEL_START] === startId && machineOf(t.address) === machine);
 		return all.find((t) => t.state === 'live') ?? all.find((t) => !t.labels['gjetr.codex'] || t.labels['gjetr.codex.thread']);
 	}
 
@@ -1373,14 +1375,15 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			let addr = '';
 			let binding: ManagedBinding | null = null;
 			let trust: Trust | undefined;
-			const before = mayRepeat ? await startedBefore(m.startId!) : undefined;
+			const before = mayRepeat ? await startedBefore(m.startId!, machine ?? null) : undefined;
 			if (before) {
 				if (before.labels[LABEL_START_WHAT] !== startWhat(m)) return fail('prompt-id-used', 'This startId was used for another start.');
 				addr = before.address;
 				binding = readBindings([before]).get(before.labels['gjetr.codex'] ?? '') ?? null;
 			} else {
 				// Looked up before anything is started. A machine that does not say (null) is left to say no to the start itself.
-				const named = isFolderName(m.cwd) ? folderNamed(m.cwd, foldersOn(machine ?? null)) : { folder: m.cwd };
+				// A client without a startId is from before names were looked up: its folder is a path, as it was.
+				const named = m.startId !== undefined && isFolderName(m.cwd) ? folderNamed(m.cwd, foldersOn(machine ?? null)) : { folder: m.cwd };
 				if ('code' in named) {
 					return fail(named.code, named.code === 'no-folder' ? `No folder called ${m.cwd} is known on ${machine ?? d.hostId}. Nothing was started; give its path.` : `${named.folders.length} folders are called ${m.cwd} on ${machine ?? d.hostId}. Nothing was started; give the path of one.`, named.folders);
 				}

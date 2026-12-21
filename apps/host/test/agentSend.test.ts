@@ -124,6 +124,27 @@ describe('agent.send: repeats', () => {
 		expect(h.typed()).toEqual(['continue', 'continue', 'continue']);
 	});
 
+	// Some turns of Claude's end without a record of it: hc's word that it rests since then stands in.
+	it('sees a turn end that Claude did not write down, and not one from before the prompt', async () => {
+		const h = agentHost();
+		const c = h.link();
+		const rest = async (state: string, ms: number) => {
+			h.herdr.apply({ kind: 'event', event: { seq: 0, type: 'status', terminal: 't3', data: { status: { app: 'claude-code', state }, status_ms: ms } } });
+			await h.settle();
+		};
+		await c.send('p1', 'continue');
+		const mine = said('continue');
+		await h.grow(mine, replied('done'));
+		const began = Date.parse((JSON.parse(mine) as { timestamp: string }).timestamp);
+		await rest('idle', began - 1);
+		expect(await c.send('p2', 'continue')).toMatchObject({ repeatOf: 'p1' });
+		await rest('working', began + 10);
+		expect(await c.send('p3', 'continue')).toMatchObject({ repeatOf: 'p1' });
+		await rest('idle', began + 5000);
+		expect((await c.send('p4', 'continue')).repeatOf).toBeUndefined();
+		expect(h.typed()).toEqual(['continue', 'continue']);
+	});
+
 	it('types them again after ten minutes', async () => {
 		const h = agentHost();
 		const c = h.link();

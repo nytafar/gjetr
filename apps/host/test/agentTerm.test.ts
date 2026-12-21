@@ -51,6 +51,20 @@ describe('Term.lastTurnEndedAt', () => {
 		expect(f.row('t4')?.lastTurnEndedAt).toBeUndefined();
 	});
 
+	it('is not an older turn’s end when the newest does not say, nor one from before a gap', async () => {
+		const h = agentHost({ file: [said('one'), replied('a'), ended(), said('two'), replied('b')], terms: [claude('idle', { status_ms: T })] });
+		const f = feed(h);
+		await h.link().ask({ t: 'agent.read', addr: 't3', turns: 1 });
+		await h.settle();
+		expect(f.row()?.lastTurnEndedAt).toBeUndefined();
+		await f.status('working', T + 1000);
+		await f.status('idle', T + 2000);
+		expect(f.row()?.lastTurnEndedAt).toBe(iso(T + 2000));
+		h.herdr.apply({ kind: 'missed', seq: 9, terminals: [claude('idle', { status_ms: T + 9000 })] });
+		await h.settle();
+		expect(f.row()?.lastTurnEndedAt).toBeUndefined();
+	});
+
 	it('comes from the conversation once that is read', async () => {
 		const h = agentHost({ file: [said('hello'), replied('hi'), ended()] });
 		const f = feed(h);

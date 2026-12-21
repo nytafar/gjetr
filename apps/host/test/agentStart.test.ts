@@ -176,11 +176,11 @@ describe('term.start: a folder’s name', () => {
 		const w = world();
 		w.terms.push(at('t1', join(w.home, 'code/demo')), at('t2', join(w.home, 'code/demo')), at('mac/t3', '/Users/user/demo'));
 		const { start, h } = w.host();
-		expect(await start({ cwd: 'demo' })).toMatchObject({ t: 'term.started' });
+		expect(await start({ cwd: 'demo', startId: 's1' })).toMatchObject({ t: 'term.started' });
 		expect(w.terms.at(-1)!.cwd).toBe(join(w.home, 'code/demo'));
 		await h.settle();
 		h.herdr.apply({ kind: 'doc', value: { spaces: [{ id: 's', name: 'S', folder: `${join(w.home, 'code/demo/src')}/`, tabs: [] }] } });
-		await start({ cwd: 'SRC' });
+		await start({ cwd: 'SRC', startId: 's2' });
 		expect(w.terms.at(-1)!.cwd).toBe(join(w.home, 'code/demo/src'));
 	});
 
@@ -188,10 +188,17 @@ describe('term.start: a folder’s name', () => {
 		const w = world();
 		w.terms.push(at('t1', '/w/a/api'), at('t2', '/w/b/api'), at('t3', '/w/web'), at('mac/t4', '/Users/user/ios'));
 		const { start } = w.host();
-		expect(await start({ cwd: 'api' })).toEqual({ message: expect.stringContaining('Nothing was started'), folders: ['/w/a/api', '/w/b/api'] });
-		expect(await start({ cwd: 'ios' })).toEqual({ message: expect.stringContaining('Nothing was started'), folders: ['/w/a/api', '/w/b/api', '/w/web'] });
-		expect(await start({ cwd: 'nope', machine: 'mac' })).toMatchObject({ folders: ['/Users/user/ios'] });
+		expect(await start({ cwd: 'api', startId: 's1' })).toEqual({ message: expect.stringContaining('Nothing was started'), folders: ['/w/a/api', '/w/b/api'] });
+		expect(await start({ cwd: 'ios', startId: 's2' })).toEqual({ message: expect.stringContaining('Nothing was started'), folders: ['/w/a/api', '/w/b/api', '/w/web'] });
+		expect(await start({ cwd: 'nope', machine: 'mac', startId: 's3' })).toMatchObject({ folders: ['/Users/user/ios'] });
 		expect(w.terms).toHaveLength(4);
+	});
+
+	it('is a path from the home folder to a client that sends no startId, as before', async () => {
+		const w = world();
+		w.terms.push(at('t1', '/w/code'));
+		await w.host().start({ cwd: 'code' });
+		expect(w.terms.at(-1)!.cwd).toBe(join(w.home, 'code'));
 	});
 });
 

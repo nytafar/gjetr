@@ -318,7 +318,7 @@ export const TermStart = m('term.start', {
 	reqId: id,
 	machine: z.string().min(1).max(100).optional(),
 	/**
-	 * An absolute path, `~/…`, or a folder's bare name: one the host knows on that machine (its terminals' folders,
+	 * An absolute path, `~/…`, or with a `startId` a folder's bare name: one the host knows on that machine (its terminals' folders,
 	 * Herdr's spaces). None or several: error{no-folder | ambiguous-folder} with `folders` to choose from.
 	 */
 	cwd: z.string().min(1).max(4096),

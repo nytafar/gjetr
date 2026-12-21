@@ -14,7 +14,7 @@ import { ThreadConversation, type Changed } from './thread.ts';
 import { TranscriptConversation, type OpenTiming } from './transcript.ts';
 import { turns3 } from './turns3.ts';
 import { UNANSWERED } from './managed.ts';
-import { endedSince, isPrompt, markOf, saidSince, type Mark } from './since.ts';
+import { endedSince, isPrompt, markOf, newestEnd, saidSince, type Mark } from './since.ts';
 import { claudeCard, codexCard, CODEX_MODES, codexReply, DECISION_TEXT, type CodexModels, type CodexSent } from './view.ts';
 
 /** How a prompt went: sent, maybe sent (its answer never came), or not sent with the reason as a wire code. */
@@ -64,7 +64,7 @@ export interface AgentConversation {
 	answer(requestId: string, a: WaitingAnswer, voice: boolean): AnswerResult;
 	/** Where the conversation stands now, for `landed` and `endedSince`; null while its newest turns are not read. */
 	mark(): Mark | null;
-	/** When the newest turn that says when it ended did so (ISO), if one is held. */
+	/** When the newest finished turn ended (ISO), where it says so. */
 	readonly turnEndedAt: string | undefined;
 	/** Whether a turn is known to have ended since the mark. */
 	endedSince(mark: Mark): boolean;
@@ -181,10 +181,12 @@ export class ClaudeAgent implements AgentConversation {
 		return this.loaded ? markOf(this.#conv.pluginTurns, this.runningHint ?? false) : null;
 	}
 	get turnEndedAt(): string | undefined {
-		return this.#conv.pluginTurns.findLast((t) => t.endedTs !== undefined)?.endedTs;
+		return newestEnd(this.#conv.pluginTurns, this.runningHint ?? false);
 	}
 	endedSince(mark: Mark): boolean {
-		return endedSince(this.#conv.pluginTurns, mark);
+		const t = this.#o.terminal();
+		const resting = t?.status?.state === 'idle' || t?.status?.state === 'done';
+		return endedSince(this.#conv.pluginTurns, mark, resting ? t.statusMs : null);
 	}
 	landed(_clientId: string, text: string, since: Mark | undefined, taken: ReadonlySet<string>): string | null {
 		if (!since) return null;
@@ -375,7 +377,7 @@ export class CodexAgent implements AgentConversation {
 		return this.loaded ? markOf(this.#conv.thread.thread.turns, this.working) : null;
 	}
 	get turnEndedAt(): string | undefined {
-		return this.#conv.thread.thread.turns.findLast((t) => t.endedTs !== undefined)?.endedTs;
+		return newestEnd(this.#conv.thread.thread.turns, this.working);
 	}
 	endedSince(mark: Mark): boolean {
 		return endedSince(this.#conv.thread.thread.turns, mark);
