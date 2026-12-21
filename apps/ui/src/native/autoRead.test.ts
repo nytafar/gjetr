@@ -71,12 +71,14 @@ describe('reading answers aloud by themselves', () => {
 			status = s;
 			listener();
 		};
-		watchAutoRead({ status: () => status, on: (l) => ((listener = l), () => {}), root, mode: () => 'open', draw: () => buttons.push(...undrawn.splice(0)), later: (fn) => waits.push(fn) });
+		const draw = () => void buttons.push(...undrawn.splice(0));
+		watchAutoRead({ status: () => status, on: (l) => ((listener = l), () => {}), root, mode: () => 'open', draw, later: (fn) => waits.push(fn) });
 		undrawn = [button('b')];
 		set('blocked');
 		set('working');
 		// This turn ends without an answer of its own: b, from before it, is not read.
 		set('done');
+		draw(); // the frame comes, and only then the wait is over
 		waits.forEach((run) => run());
 		expect(pressed).toEqual([]);
 	});
