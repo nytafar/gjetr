@@ -6,7 +6,7 @@
 // from it.
 import { posix } from 'node:path';
 import type { FeatureLink, FeatureMessage } from '@gjetr/engine';
-import { isAgentTerminal, parseTerminal, type HerdrState, type HerdrTerminal } from '@gjetr/herdr';
+import { isAgentTerminal, parseTerminal, type HerdrChange, type HerdrState, type HerdrTerminal } from '@gjetr/herdr';
 import type { Clock, HostBody } from '@gjetr/protocol';
 import { MAX_MESSAGE_BYTES } from '@gjetr/protocol';
 import {
@@ -170,7 +170,7 @@ interface Sess {
 	key: string;
 	target: Exclude<Target, { via: 'none' }>;
 	conv: AgentConversation | null;
-	/** The waiting request the workspace last showed (its Term.request). */
+	/** What the workspace last showed of it: its Term.request and when its last turn ended. */
 	sentPending: string;
 	rows: PromptRow[];
 	rowTimers: Map<string, () => void>;
@@ -341,6 +341,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		},
 		changed(agent) {
 			for (const s of sessions.values()) if (queueAgent(s.target) === agent) schedule(s);
+			// Term.heldMessages.
+			touch();
 		},
 	});
 	/** The session changed, or its agent's status may have: the queue reads it again. */
@@ -356,7 +358,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			return s;
 		}
 		s = {
-			key, target: tg, conv: null, sentPending: 'null',
+			key, target: tg, conv: null, sentPending: '[null,null]',
 			rows: [], rowTimers: new Map(), links: new Set(), timer: null, linger: null, removed: new Set(), track3: new Track3(),
 			loadWaiters: new Set(),
 		};
@@ -540,10 +542,10 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		afterChange(s);
 	}
 
-	/** After a change: the workspace's Term.request. */
+	/** After a change: the workspace's Term.request and Term.lastTurnEndedAt. */
 	function afterChange(s: Sess): void {
 		pokeQueue(s);
-		const json = JSON.stringify(pendingOf(s));
+		const json = JSON.stringify([pendingOf(s), s.conv?.turnEndedAt]);
 		if (json !== s.sentPending) {
 			s.sentPending = json;
 			touch();
@@ -707,7 +709,34 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		}
 	});
 
+	/** Each terminal's state when last heard of, and when a turn was seen to end there, by hc's clock for it. */
+	const wasIn = new Map<string, string | undefined>();
+	const turnEnds = new Map<string, number>();
+	for (const t of d.herdr.terminals()) wasIn.set(t.address, t.status?.state);
+	/** Between two events nothing is missed; after a reset turns may have come and gone unseen. */
+	function seeTurnEnds(c: HerdrChange): void {
+		for (const a of c.removed) {
+			wasIn.delete(a);
+			turnEnds.delete(a);
+		}
+		for (const a of c.terms) {
+			const t = d.herdr.terminal(a);
+			const now = t?.status?.state;
+			const was = wasIn.get(a);
+			wasIn.set(a, now);
+			if (!c.reset && (was === 'working' || was === 'blocked') && (now === 'idle' || now === 'done') && t!.statusMs !== null) turnEnds.set(a, t!.statusMs);
+		}
+	}
+
+	/** When the terminal's last turn ended, only where it is known: seen here, told by hc (`done`), or by the conversation. */
+	function lastTurnEnd(t: HerdrTerminal, s: Sess | undefined): string | undefined {
+		const said = s?.conv?.turnEndedAt;
+		const known = [turnEnds.get(t.address), t.status?.state === 'done' ? t.statusMs : null, said ? Date.parse(said) : null].filter((n): n is number => typeof n === 'number' && Number.isFinite(n));
+		return known.length ? new Date(Math.max(...known)).toISOString() : undefined;
+	}
+
 	const unwatch = d.herdr.watch((c) => {
+		seeTurnEnds(c);
 		bindings = readBindings(d.herdr.terminals());
 		const touched = new Set(c.reset ? [...sessions.values()].map((s) => s.target.addr) : [...c.terms, ...c.removed]);
 		for (const s of [...sessions.values()]) {
@@ -1544,12 +1573,16 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	return {
 		extras(t): TermExtras {
 			const tg = targetOf(t, bindings);
-			if (tg.via === 'none') return tg.why ? { sessionWhy: tg.why } : {};
-			const s = sessions.get(tg.key);
+			const s = tg.via === 'none' ? undefined : sessions.get(tg.key);
+			const ended = lastTurnEnd(t, s);
+			const agentKey = queueAgent(tg);
+			const held = queue && agentKey ? queue.rows(agentKey).filter((r) => r.state !== 'sending').length : 0;
+			const more = { ...(ended ? { lastTurnEndedAt: ended } : {}), ...(held ? { heldMessages: held } : {}) };
+			if (tg.via === 'none') return { ...(tg.why ? { sessionWhy: tg.why } : {}), ...more };
 			const p = s ? pendingOf(s) : null;
 			const agent = tg.via === 'transcript' ? 'claude-code' : 'codex';
-			if (!p || (tg.via === 'transcript' && t.status?.state !== 'blocked')) return { session: agent };
-			return { session: agent, request: { id: p.id, kind: p.kind, summary: summaryOf(p), decidable: p.kind === 'codex-command' && p.state === 'open' && decidable(p.decisions) } };
+			if (!p || (tg.via === 'transcript' && t.status?.state !== 'blocked')) return { session: agent, ...more };
+			return { session: agent, ...more, request: { id: p.id, kind: p.kind, summary: summaryOf(p), decidable: p.kind === 'codex-command' && p.state === 'open' && decidable(p.decisions) } };
 		},
 		hidden(t) {
 			if (t.labels['gjetr.codex.role'] !== 'server') return false;

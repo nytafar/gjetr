@@ -34,7 +34,7 @@ function world() {
 			const [cmd, ...args] = p.argv as string[];
 			// ManagedCodex's own look at the machine asks for codex, which is not there: answered as if it were.
 			if (args[2] === 'sh' && args[3] === 'codex') return { stdout: Buffer.from('os=Linux\nbin=/bin/codex\nver=codex-cli 0.178.0\nlisten=1\nremote=1\ndir=/run/x\nok\n').toString('base64') };
-			if (p.on === 'away') throw new Error('unreachable');
+			if (p.on === 'mac') throw new Error('unreachable');
 			const r = spawnSync(cmd!, args, { env: { PATH: process.env.PATH, HOME: home }, cwd: home });
 			return { code: r.status, stdout: r.stdout.toString('base64') };
 		}
@@ -158,7 +158,7 @@ describe('term.start: the folder', () => {
 
 	it('leaves it to the start itself when the machine does not say', async () => {
 		const w = world();
-		expect(await w.host().start({ machine: 'away' })).toMatchObject({ addr: 'away/t1', trust: 'unknown' });
+		expect(await w.host().start({ machine: 'mac' })).toMatchObject({ addr: 'mac/t1', trust: 'unknown' });
 	});
 
 	it('does not take a neighbour’s trust for the folder’s', () => {

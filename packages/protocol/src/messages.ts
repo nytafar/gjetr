@@ -137,6 +137,15 @@ export const Term = z.object({
 	size: z.object({ cols: count, rows: count }).optional(),
 	/** Design 10: the account (an id in `usage.accounts`) of an agent on the host's own machine whose login is known. */
 	account: id.optional(),
+	/**
+	 * When its last turn ended (ISO), only where that is known: the host saw it stop working, hc says `done`, or
+	 * its conversation says so. `statusAt` is not that: it is when the state it is in now began.
+	 */
+	lastTurnEndedAt: z.string().optional(),
+	/** What asked for it, when a client said (`term.start`'s `origin`). */
+	origin: z.string().max(100).optional(),
+	/** Prompts the host's queue holds for it; absent when none. */
+	heldMessages: count.optional(),
 });
 
 /** Binary frames (design 04, 4.4): `[streamId u32 LE][kind u8][payload]` on the same WebSocket. */

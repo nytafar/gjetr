@@ -64,6 +64,8 @@ export interface AgentConversation {
 	answer(requestId: string, a: WaitingAnswer, voice: boolean): AnswerResult;
 	/** Where the conversation stands now, for `landed` and `endedSince`; null while its newest turns are not read. */
 	mark(): Mark | null;
+	/** When the newest turn that says when it ended did so (ISO), if one is held. */
+	readonly turnEndedAt: string | undefined;
 	/** Whether a turn is known to have ended since the mark. */
 	endedSince(mark: Mark): boolean;
 	/**
@@ -177,6 +179,9 @@ export class ClaudeAgent implements AgentConversation {
 	}
 	mark(): Mark | null {
 		return this.loaded ? markOf(this.#conv.pluginTurns, this.runningHint ?? false) : null;
+	}
+	get turnEndedAt(): string | undefined {
+		return this.#conv.pluginTurns.findLast((t) => t.endedTs !== undefined)?.endedTs;
 	}
 	endedSince(mark: Mark): boolean {
 		return endedSince(this.#conv.pluginTurns, mark);
@@ -368,6 +373,9 @@ export class CodexAgent implements AgentConversation {
 
 	mark(): Mark | null {
 		return this.loaded ? markOf(this.#conv.thread.thread.turns, this.working) : null;
+	}
+	get turnEndedAt(): string | undefined {
+		return this.#conv.thread.thread.turns.findLast((t) => t.endedTs !== undefined)?.endedTs;
 	}
 	endedSince(mark: Mark): boolean {
 		return endedSince(this.#conv.thread.thread.turns, mark);
