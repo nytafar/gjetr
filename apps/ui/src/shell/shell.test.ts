@@ -3,11 +3,12 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseShellMessage, ShellClient, ShellRequestError, type PanelMessage, type PrefsMessage, type ShellPageMessage, type ShellRequest, type WorldMessage } from './bridge.ts';
-import { applyHostSheet, applySet, prefValue, setMessage, startLive } from './live.ts';
+import { applyHostSheet, applySet, prefValue, setMessage } from './live.ts';
 import { agentRows, findAgents, fromWorld, groupsOf, orderRows, PRESETS, presetFor, stepFrom, type ListEntry } from './model.ts';
 import { USAGE_PREFS } from '../gallery/usagePrefs.js';
 import { WorkspaceCopy, worldWith, type Term } from './workspace.ts';
 import type { SubMessage } from './bridge.ts';
+import { startLive } from './live.ts';
 import { handFrames } from '../testing/frames.ts';
 
 const dir = new URL('../../../../fixtures/bridge/shell/', import.meta.url);

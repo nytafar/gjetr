@@ -6,10 +6,11 @@ import { CODEX_VOCABULARY } from '@plugin/agents/codex/vocabulary';
 import type { SessionChange } from '@plugin/native/sessionModel';
 import type { SessionPatch3, Turn3 } from '@gjetr/protocol/v3';
 import { BridgeClient, parseAppMessage, type AppMessage, type BridgePort, type PageMessage } from './bridge';
-import { HostQueue, LiveSenders, LiveSession, mergeChanges, SessionRequests } from './live';
+import { HostQueue, LiveSenders, LiveSession, SessionRequests } from './live';
+import { CASE_EPOCH, caseSnap } from './testing/fixtures';
+import { mergeChanges } from './live';
 import type { FrameClock } from '../oncePerFrame';
 import { atOnce, handFrames } from '../testing/frames';
-import { CASE_EPOCH, caseSnap } from './testing/fixtures';
 
 const BRIDGE = join(import.meta.dirname, '../../../../fixtures/bridge');
 
