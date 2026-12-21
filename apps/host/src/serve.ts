@@ -11,7 +11,7 @@ import { loadConfig, loadPrompt, type HostConfig } from './config.ts';
 import { DeviceRegistry } from './devices.ts';
 import { fileLineStore } from './fileLineStore.ts';
 import { authorizeLocal, createLocalToken } from './localToken.ts';
-import { runMcp } from './mcp.ts';
+import { keepMcp } from './mcp.ts';
 import { hostName, resolveHosts, runtimeDir, stateDir } from './platform.ts';
 import { serveLink3 } from './v3/link3.ts';
 
@@ -46,7 +46,7 @@ export interface RunningHost {
 	localToken: string;
 	engine: LiveEngine;
 	/** Where the MCP server listens, when it runs. */
-	mcp?: string;
+	readonly mcp: string | undefined;
 	stop(): Promise<void>;
 }
 
@@ -103,15 +103,17 @@ export async function serve(opts: ServeOptions = {}): Promise<RunningHost> {
 	const localEndpointFile = join(runtimeDir(), 'local.endpoint');
 	if (loopback) writeFileSync(localEndpointFile, formatEndpoint(loopback, localToken) + '\n', { mode: 0o600 });
 	// Chats reach this host's agents through it. It is a client like the others: whatever befalls it, the host runs on.
-	const mcp = cfg.mcp.enabled && loopback ? await runMcp(cfg.mcp, () => formatEndpoint(loopback, localToken), log) : undefined;
+	const mcp = cfg.mcp.enabled && loopback ? await keepMcp(cfg.mcp, () => formatEndpoint(loopback, localToken), log) : undefined;
 
 	return {
 		endpoints,
 		localToken,
 		engine,
-		...(mcp?.ok ? { mcp: mcp.url } : {}),
+		get mcp() {
+			return mcp?.url();
+		},
 		async stop() {
-			if (mcp?.ok) await mcp.stop().catch(() => {});
+			await mcp?.stop().catch(() => {});
 			await engine.shutdown();
 			await transport.close();
 			await composition.close();

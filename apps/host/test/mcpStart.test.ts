@@ -1,5 +1,5 @@
 // start_agent_session end to end, on a fake hc that keeps its terminals and looks at folders for real.
-import { mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { SessionDeps } from '../src/session/service.ts';
@@ -47,7 +47,8 @@ describe('start_agent_session', () => {
 		const { w, start } = await begin({ deps: { skipPermissions: (origin) => origin === 'mcp' } });
 		await start();
 		expect(w.terms[0]!.argv).toContain('--dangerously-skip-permissions');
-		await expect(start({ skip_permissions: true })).resolves.toMatchObject({ isError: true }).catch(() => {});
+		// The SDK refuses an argument the tool does not have, in words of its own (not our JSON).
+		await expect(start({ skip_permissions: true, message: 'Something else' })).rejects.toThrow('Input vali');
 		expect(w.terms).toHaveLength(1);
 	});
 
@@ -150,6 +151,43 @@ describe('start_agent_session', () => {
 		expect(w.terms).toHaveLength(5);
 		// The one machine that knows the folder is where it goes.
 		expect((await start({ folder: 'only-mac' })).out).toMatchObject({ started: true, session_id: 'mac/t6' });
+	});
+
+	it('takes a path for one on its own machine, and says where else that path is known', async () => {
+		const w = world();
+		const at = (address: string, cwd: string) => ({ address, argv: ['sh'], cwd, state: 'live', labels: {}, status: null, turn: 0, title: '', pid: 1, foreground: null }) as never;
+		const here = join(w.home, 'code/demo');
+		w.terms.push(at('mac/t1', here), at('mac/t2', '/x/only-mac'));
+		const { start } = await begin({ w });
+		expect((await start()).out.session_id).toMatch(/^box\//);
+		expect((await start({ folder: '/x/only-mac' })).out).toMatchObject({ started: false, reason: 'folder_missing', candidates: [{ machine: 'mac', folder: '/x/only-mac' }] });
+		expect((await start({ folder: '/x/only-mac', machine: 'mac' })).out.session_id).toMatch(/^mac\//);
+	});
+
+	it('says that another name makes it a new start, and it does', async () => {
+		const { w, start } = await begin();
+		w.o.runFails = Object.assign(new Error('no answer'), { kind: 'timeout' });
+		await start();
+		w.o.runFails = null;
+		w.terms.splice(0);
+		expect((await start()).out).toMatchObject({ reason: 'start_unknown', summary: expect.stringContaining('a different name makes this a new start') });
+		expect((await start({ name: 'second' })).out).toMatchObject({ started: true });
+		expect((await start({ name: 'second' })).out).toMatchObject({ already_started: true, summary: expect.stringContaining('give it a different name') });
+		expect(w.terms).toHaveLength(1);
+		await expect(start({ name: 'Third try' })).rejects.toThrow('Input vali');
+		expect(w.terms).toHaveLength(1);
+	});
+
+	it('sets a damaged list of starts aside, says which file, and goes on', async () => {
+		const dir = ownDirs();
+		const file = join(dir, 'mcp-starts.json');
+		writeFileSync(file, '');
+		const { w, m, start } = await begin({ dir });
+		expect((await start()).out).toMatchObject({ started: true });
+		expect(existsSync(`${file}.bad`)).toBe(true);
+		expect(m.logs.join('\n')).toContain(file);
+		expect((await start()).out).toMatchObject({ already_started: true });
+		expect(w.terms).toHaveLength(1);
 	});
 
 	it('refuses to start what it cannot write down', async () => {

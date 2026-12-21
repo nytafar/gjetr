@@ -8,7 +8,7 @@ import { gotNoAnswer, say, why, wordsOf, type Call, type Said, type ToolResult }
 import type { Workspace } from './link.ts';
 import type { AnswerInput, sendInput, Session, startInput } from './schemas.ts';
 import { askedHash, type KnownStart, type StartTarget } from './starts.ts';
-import { DELIVERY, decisionsOf, findSession, foldersLike, forLong, idOf, isFolderName, knownFolders, label, lastingOf, machineNames, nearFolders, oneLine, requestOf, span, whyNot, type Card, type Folder } from './view.ts';
+import { DELIVERY, decisionsOf, findSession, foldersLike, forLong, idOf, isFolderName, knownFolders, label, lastingOf, machineNames, nearFolders, oneLine, requestOf, span, stateOf, whyNot, type Card, type Folder } from './view.ts';
 
 /** How long a message that was typed is watched for in the conversation. */
 const LAND_MS = 8000;
@@ -60,6 +60,8 @@ export async function send(c: Call, a: z.infer<ReturnType<typeof sendInput>>): P
 	const found = findSession(ws, a.session);
 	if (!found.ok) return no(found.summary, found.reason, c.candidates(ws, found));
 	const asked = idOf(ws, found.addr);
+	// hc may go on saying that a Codex waiting on an approval works: a message steered in would wait unread.
+	if (a.when === 'now' && found.term && stateOf(found.term) === 'blocked') return no(`${asked} is waiting on an answer (see session.request).`, 'blocked', { session: c.session(ws, found.addr) });
 	const id = `mcp-${randomUUID()}`;
 	const working = found.term?.status?.state === 'working';
 	let when: 'now' | 'steer' | 'queue' = a.when === 'now' ? (working ? 'steer' : 'now') : 'queue';
@@ -148,7 +150,7 @@ function sent(c: Call, ws: Workspace, asked: string, r: AgentReceipt): ToolResul
 type StartArgs = z.infer<ReturnType<typeof startInput>>;
 type Target = { ok: true; target: StartTarget } | { ok: false; summary: string; reason: string; candidates?: Folder[] };
 
-/** Where it goes: the machine named, else the one machine that knows the folder, else the host's own. */
+/** Where it goes: the machine named, else for a folder's name the one machine that knows it, else the host's own. A path says nothing of its machine. */
 function targetOf(c: Call, ws: Workspace, a: StartArgs): Target {
 	const agent = a.agent ?? c.d.settings.defaultAgent;
 	const cwd = a.folder.trim().replace(/(?<=.)\/+$/, '');
@@ -160,7 +162,7 @@ function targetOf(c: Call, ws: Workspace, a: StartArgs): Target {
 		const m = ws.machines.find((x) => x.name === a.machine) ?? ws.machines.find((x) => x.name.toLowerCase() === a.machine!.toLowerCase());
 		if (!m) return { ok: false, summary: `There is no machine "${oneLine(a.machine, 80)}". Machines: ${machineNames(ws)}.`, reason: 'unknown_machine' };
 		machine = m.name;
-	} else {
+	} else if (isFolderName(cwd)) {
 		const like = foldersLike(known, cwd);
 		const on = [...new Set(like.map((f) => f.machine))];
 		if (on.length > 1) return { ok: false, summary: `${said} is on ${on.length} machines: ${on.join(', ')}.`, reason: 'folder_ambiguous', candidates: like };
@@ -215,7 +217,7 @@ export async function start(c: Call, a: StartArgs): Promise<ToolResult> {
 	const maybe = (detail: string): ToolResult => {
 		c.log(`${what}: start_unknown`);
 		return say({
-			summary: 'The start is not confirmed. A session may exist, and nothing more was done. The same call again looks for it and never starts a second one; find_agent_sessions with origin "chat" lists it once it shows.',
+			summary: 'The start is not confirmed. A session may exist, and nothing more was done. The same call again looks for it and never starts a second one; find_agent_sessions with origin "chat" lists it once it shows. If it never does, a different name makes this a new start.',
 			reason: 'start_unknown', first_message: { delivery: 'unknown', message_id: s.startId }, detail,
 		}, true);
 	};
@@ -238,7 +240,7 @@ export async function start(c: Call, a: StartArgs): Promise<ToolResult> {
 		if (rep.code === 'start-unknown' || rep.code === 'prompt-id-used' || (known && !REFUSED.has(rep.code))) return maybe(wordsOf(rep.body));
 		note(() => starts.forget(s.startId));
 		c.log(`${what}: not started (${rep.code})`);
-		return refusedStart(ws, s, rep.code, rep.body, no);
+		return refusedStart(ws, s, a.name, rep.code, rep.body, no);
 	}
 	const b = RepBodies['term.start'].safeParse(rep.body);
 	if (!b.success) return maybe('The host answered in a form this server cannot read.');
@@ -268,7 +270,7 @@ export async function start(c: Call, a: StartArgs): Promise<ToolResult> {
 	if (again) {
 		const ago = span(Math.max(0, (c.now - Date.parse(s.at)) / 1000));
 		if (ended) return say({ summary: `This was already started ${ago} ago as ${id}, and that session has ended. Nothing was started now; the same call again starts a new one.`, ...out, reason: 'session_ended' });
-		return say({ summary: `This was already started ${ago} ago as ${id}. No second session was started. ${state === 'unknown' ? 'Its machine does not say how it is now.' : first}`, ...out });
+		return say({ summary: `This was already started ${ago} ago as ${id}. No second session was started. ${state === 'unknown' ? 'Its machine does not say how it is now.' : first} For another one like it on purpose, give it a different name.`, ...out });
 	}
 	const began = `Started ${id} (${s.agent}) on ${s.machine}`;
 	if (ended) return say({ summary: `${began}, but its agent ended at once. The same call again starts a new one.`, ...out, reason: 'ended_at_once' });
@@ -279,11 +281,13 @@ export async function start(c: Call, a: StartArgs): Promise<ToolResult> {
 	return say({ summary: `${began}. ${first}`, ...out, ...(delivery === 'not_sent' ? { reason: 'first_message_not_sent' } : {}) });
 }
 
-function refusedStart(ws: Workspace, s: KnownStart, code: string, body: unknown, no: (summary: string, reason: string, more?: Record<string, unknown>) => ToolResult): ToolResult {
+function refusedStart(ws: Workspace, s: KnownStart, name: string | undefined, code: string, body: unknown, no: (summary: string, reason: string, more?: Record<string, unknown>) => ToolResult): ToolResult {
 	const said = `"${oneLine(s.cwd, 120)}"`;
 	const detail = wordsOf(body);
 	const folders = (RepError.safeParse(body).data?.folders ?? []).map((folder) => ({ machine: s.machine, folder }));
 	const near = () => nearFolders(knownFolders(ws).filter((f) => f.machine === s.machine), s.cwd);
+	/** The same path on other machines: it was looked for on this one only. */
+	const elsewhere = () => foldersLike(knownFolders(ws), s.cwd).filter((f) => f.machine !== s.machine);
 	const list = (candidates: Folder[]) => (candidates.length ? { candidates: candidates.slice(0, 20) } : {});
 	switch (code) {
 		case 'ambiguous-folder':
@@ -291,9 +295,9 @@ function refusedStart(ws: Workspace, s: KnownStart, code: string, body: unknown,
 		case 'no-folder':
 			return isFolderName(s.cwd)
 				? no(`No folder named ${said} is known on ${s.machine}.`, 'folder_not_found', list(near()))
-				: no(`${said} does not exist on ${s.machine}.`, 'folder_missing', list(near()));
+				: no(`${said} does not exist on ${s.machine}.`, 'folder_missing', list([...elsewhere(), ...near()]));
 		default:
-			return no(`${s.machine} could not start ${s.agent}.`, code === 'unavailable' && s.agent === 'codex' && s.machine !== ws.host ? 'agent_unavailable' : reasonOf(code), { detail });
+			return no(`${s.machine} could not start ${s.agent}; detail says why.${name ? ` A name that another session has is refused.` : ''}`, code === 'unavailable' && s.agent === 'codex' && s.machine !== ws.host ? 'agent_unavailable' : reasonOf(code), { detail });
 	}
 }
 

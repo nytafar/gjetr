@@ -23,6 +23,40 @@ export async function runMcp(config: HostConfig['mcp'], endpoint: () => string, 
 	return run;
 }
 
+/** How often an address that is not on this machine yet is tried again. */
+export const TRY_AGAIN_MS = 15_000;
+
+/** Runs it beside the host until `stop`. An address that comes later (Tailscale, a Docker network) is waited for. */
+export async function keepMcp(config: HostConfig['mcp'], endpoint: () => string, log: Log, everyMs = TRY_AGAIN_MS): Promise<{ url(): string | undefined; stop(): Promise<void> }> {
+	let stopped = false;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let trying: Promise<void> | undefined;
+	let run = await runMcp(config, endpoint, log);
+	const again = (): void => {
+		if (stopped || run.ok || !run.later) return;
+		timer = setTimeout(() => {
+			trying = (async () => {
+				// Said once, above; from here only what is new.
+				run = await runMcp(config, endpoint, (level, msg) => (msg.startsWith('mcp: not started: ') ? undefined : log(level, msg)));
+				if (!run.ok && !run.later) log('error', `mcp: not started: ${run.why}`);
+				again();
+			})();
+		}, everyMs);
+		timer.unref();
+	};
+	if (!run.ok && run.later) log('info', 'mcp: tried again until the address is there');
+	again();
+	return {
+		url: () => (run.ok ? run.url : undefined),
+		async stop() {
+			stopped = true;
+			clearTimeout(timer);
+			await trying;
+			if (run.ok) await run.stop();
+		},
+	};
+}
+
 /** `gjetr mcp`: its own process, for the host running here, whatever `mcp.enabled` says. */
 export async function mcpCommand(args: string[]): Promise<number> {
 	const { values } = parseArgs({ args, options: { port: { type: 'string' }, host: { type: 'string' } } });

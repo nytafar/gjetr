@@ -31,9 +31,12 @@ export class Starts {
 	readonly #path: string;
 	readonly #clock: Clock;
 
-	constructor(path: string, clock: Clock) {
+	readonly #warn: (msg: string) => void;
+
+	constructor(path: string, clock: Clock, warn: (msg: string) => void = () => {}) {
 		this.#path = path;
 		this.#clock = clock;
+		this.#warn = warn;
 	}
 
 	/** The start any of these hashes was for. */
@@ -57,7 +60,10 @@ export class Starts {
 		this.#write(Object.fromEntries(Object.entries(this.#read()).map(([h, s]) => [h, s.startId === startId ? { ...s, settled: true } : s])));
 	}
 
-	/** Read each time: the host's server and `gjetr mcp` beside it share the file. An unreadable file throws. */
+	/**
+	 * Read each time: the host's server and `gjetr mcp` beside it share the file. One that cannot be read throws.
+	 * One that holds something else (cut short by a power failure) is set aside: kept, it would refuse every start.
+	 */
 	#read(): Record<string, KnownStart> {
 		let text: string;
 		try {
@@ -66,10 +72,20 @@ export class Starts {
 			if ((e as { code?: unknown }).code === 'ENOENT') return {};
 			throw e;
 		}
-		const file = JSON.parse(text) as { v?: unknown; starts?: Record<string, KnownStart> };
-		if (file.v !== 1 || typeof file.starts !== 'object' || !file.starts) throw new Error(`${this.#path} is not a list of starts`);
+		let starts: Record<string, KnownStart> | undefined;
+		try {
+			const file = JSON.parse(text) as { v?: unknown; starts?: Record<string, KnownStart> } | null;
+			if (file?.v === 1 && typeof file.starts === 'object' && file.starts) starts = file.starts;
+		} catch {
+			/* set aside below */
+		}
+		if (!starts) {
+			renameSync(this.#path, `${this.#path}.bad`);
+			this.#warn(`${this.#path} is not a list of starts; kept as ${this.#path}.bad, and a new one is begun`);
+			return {};
+		}
 		const now = this.#clock.now();
-		return Object.fromEntries(Object.entries(file.starts).filter(([, s]) => now - Date.parse(s.at) < (s.settled ? SAME_START_MS : UNSETTLED_MS)));
+		return Object.fromEntries(Object.entries(starts).filter(([, s]) => now - Date.parse(s.at) < (s.settled ? SAME_START_MS : UNSETTLED_MS)));
 	}
 
 	#write(starts: Record<string, KnownStart>): void {

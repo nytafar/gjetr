@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fakeClock, type Term } from '@gjetr/protocol';
@@ -28,6 +28,12 @@ describe('findSession', () => {
 	it('leaves an id it does not see to the host, which knows where an agent went', () => {
 		expect(findSession(ws(), 'box/t9')).toEqual({ ok: true, addr: 't9' });
 		expect(findSession(ws(), 'mac/t9')).toEqual({ ok: true, addr: 'mac/t9' });
+		// hc counts on with letters after the first digit.
+		expect(findSession(ws(), 'box/t1y7')).toEqual({ ok: true, addr: 't1y7' });
+		expect(findSession(ws(), 'mac/t1bc')).toEqual({ ok: true, addr: 'mac/t1bc' });
+		const down = { ...ws(), machines: [{ name: 'box', state: 'local' }, { name: 'mac', state: 'unreachable' }] as never };
+		expect(findSession(down, 'mac/t1y7')).toMatchObject({ reason: 'machine_unreachable' });
+		expect(findSession(ws(), 'mac/tests')).toMatchObject({ reason: 'unknown_session' });
 	});
 });
 
@@ -86,9 +92,14 @@ describe('the list of starts', () => {
 		s.forget('2');
 		expect(s.find('b', 'c')).toBeUndefined();
 	});
-	it('does not take a file it cannot read for an empty one', () => {
+	it('sets a damaged file aside with a word about it, and does not take one it cannot read for an empty one', () => {
 		const path = join(mkdtempSync(join(tmpdir(), 'gjetr-starts-')), 's.json');
 		writeFileSync(path, '{"v":');
+		const said: string[] = [];
+		expect(new Starts(path, fakeClock(), (m) => void said.push(m)).find('a')).toBeUndefined();
+		expect(readFileSync(`${path}.bad`, 'utf8')).toBe('{"v":');
+		expect(said).toEqual([expect.stringContaining(path)]);
+		mkdirSync(path);
 		expect(() => new Starts(path, fakeClock()).find('a')).toThrow();
 	});
 });

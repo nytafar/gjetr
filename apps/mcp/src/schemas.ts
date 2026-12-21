@@ -28,7 +28,7 @@ export const Session = loose({
 		summary: z.string(),
 		answerable: z.boolean().describe('answer_agent_request can answer it now.'),
 	}).optional(),
-	held_messages: z.number().int().optional().describe('Messages waiting for its turn to end.'),
+	held_messages: z.number().int().optional().describe('Messages the host holds for it: waiting for its turn to end, or failed. Reading the session shows which.'),
 	origin: z.literal('chat').optional().describe('Started through this server.'),
 	limited: z.string().optional().describe('Why only its screen can be read and nothing sent to it.'),
 });
@@ -133,9 +133,9 @@ export const startInput = (max: number, defaultAgent: string) =>
 	z.strictObject({
 		folder: z.string().min(1).max(4096).describe('Absolute path, ~/path, or a folder name such as a repo name.'),
 		message: messageArg(max, 'The first message: a complete brief.'),
-		machine: z.string().max(100).optional().describe('Machine name. Left out: the one machine that knows the folder, else the machine Gjetr runs on.'),
+		machine: z.string().max(100).optional().describe('Machine name. Left out: for a folder name, the one machine that knows it; for a path, the machine Gjetr runs on.'),
 		agent: z.enum(['claude', 'codex']).optional().describe(`Default: ${defaultAgent}.`),
-		name: z.string().min(1).max(32).optional().describe('A short name for the session, to find it by later.'),
+		name: z.string().regex(/^[a-z][a-z0-9._-]{0,31}$/, 'is lowercase letters, digits, - _ and . only, and begins with a letter').optional().describe('A short name to find the session by later: lowercase letters, digits, - _ and . only, such as "lint-setup". No other running session may have it. A different name also makes a start like an earlier one a new start.'),
 		model: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:/[\]@-]{0,99}$/).optional().describe("Leave out for the agent's default."),
 		effort: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/).optional().describe("Leave out for the agent's default."),
 	});

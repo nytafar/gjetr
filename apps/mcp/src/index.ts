@@ -30,7 +30,12 @@ export interface McpOptions {
 	clock?: Clock;
 }
 
-export type McpRun = { ok: true; url: string; port: number; stop(): Promise<void> } | { ok: false; why: string };
+export type McpRun = { ok: true; url: string; port: number; stop(): Promise<void> } | {
+	ok: false;
+	why: string;
+	/** The address is not on this machine yet (a network that comes up after the host): worth another try. */
+	later?: true;
+};
 
 const realClock: Clock = {
 	now: () => Date.now(),
@@ -48,7 +53,7 @@ export async function startMcp(o: McpOptions): Promise<McpRun> {
 		const { settings } = c;
 		const clock = o.clock ?? realClock;
 		const link = new HostLink({ endpoint: o.endpoint, device: o.device ?? 'mcp', clock, version: o.version });
-		const deps = { link, clock, settings, log: o.log, starts: new Starts(join(o.stateDir, 'mcp-starts.json'), clock) };
+		const deps = { link, clock, settings, log: o.log, starts: new Starts(join(o.stateDir, 'mcp-starts.json'), clock, (msg) => o.log('warn', `mcp: ${msg}`)) };
 		const about = { version: o.version, instructions: o.instructions };
 		const http = await listen(settings, (agent) => mcpServer(deps, about, agent), o.log);
 		return {
@@ -60,6 +65,6 @@ export async function startMcp(o: McpOptions): Promise<McpRun> {
 			},
 		};
 	} catch (e) {
-		return { ok: false, why: why(e) };
+		return { ok: false, why: why(e), ...((e as { code?: unknown } | null)?.code === 'EADDRNOTAVAIL' ? { later: true as const } : {}) };
 	}
 }

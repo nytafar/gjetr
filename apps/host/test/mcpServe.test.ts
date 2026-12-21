@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { wsConnect3 } from '@gjetr/transport';
 import { DEFAULT_CONFIG, type HostConfig } from '../src/config.ts';
 import { DeviceRegistry } from '../src/devices.ts';
+import { keepMcp } from '../src/mcp.ts';
 import { serve, type RunningHost } from '../src/serve.ts';
 import { alsoClose, chat, closeAll, LIST, ownDirs, post } from './mcpWorld.ts';
 
@@ -60,6 +61,34 @@ describe('the host with mcp.enabled', () => {
 	});
 });
 
+describe('an address that is not there yet', () => {
+	// 192.0.2.1 is for documentation: no machine has it.
+	const config = () => ({ ...structuredClone(DEFAULT_CONFIG.mcp), enabled: true, port: 0, host: '192.0.2.1', trustNetwork: true });
+	it('is tried again until it is, and the log says so once', async () => {
+		const { host } = await fakeHost({ enabled: false });
+		const logs: string[] = [];
+		const c = config();
+		const mcp = await keepMcp(c, () => `${host.endpoints[0]!}#${host.localToken}`, (_l, m) => void logs.push(m), 10);
+		alsoClose(() => mcp.stop());
+		expect(mcp.url()).toBeUndefined();
+		await new Promise((r) => setTimeout(r, 100));
+		expect(logs).toEqual([expect.stringContaining('EADDRNOTAVAIL'), 'mcp: tried again until the address is there']);
+		c.host = '127.0.0.1'; // it is there now
+		for (let i = 0; i < 200 && !mcp.url(); i++) await new Promise((r) => setTimeout(r, 10));
+		expect((await (await chat(mcp.url()!)).call('find_agent_sessions')).isError).toBe(false);
+	});
+	it('is not tried after the stop', async () => {
+		const logs: string[] = [];
+		const c = config();
+		const mcp = await keepMcp(c, () => 'ws://127.0.0.1:1#x', (_l, m) => void logs.push(m), 10);
+		await mcp.stop();
+		c.host = '127.0.0.1';
+		await new Promise((r) => setTimeout(r, 60));
+		expect(mcp.url()).toBeUndefined();
+		expect(logs).toHaveLength(2);
+	});
+});
+
 describe('its link to the host', () => {
 	it('is its own: the command line and the MCP server do not cut each other off', async () => {
 		const { host } = await fakeHost({});
@@ -98,6 +127,7 @@ describe('answer_agent_request', () => {
 		expect(read.summary).toContain('is waiting on an answer');
 		expect(read.request).toMatchObject({ kind: 'command', answerable: true, command: expect.any(String), decisions: expect.arrayContaining(['approve']) });
 		expect(read.summary).not.toContain(read.request.command);
+		expect(await call('send_to_agent_session', { session: codex.id, message: 'And lint', when: 'now' })).toMatchObject({ isError: true, out: { delivery: 'not_sent', reason: 'blocked', session: { request: { id: read.request.id } } } });
 		const args = { session: codex.id, request_id: read.request.id };
 		expect(await call('answer_agent_request', { ...args, request_id: 'old', decision: 'approve' })).toMatchObject({ isError: true, out: { outcome: 'not_answered', reason: 'request_gone', request: { id: read.request.id } } });
 		const done = await call('answer_agent_request', { ...args, decision: 'approve' });

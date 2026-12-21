@@ -43,6 +43,8 @@ interface Open {
 export class HostLink {
 	readonly #o: LinkOptions;
 	#open: Open | null = null;
+	/** The last connection made, shown its workspace or not. */
+	#newest: Client3 | null = null;
 	#opening: Promise<Open> | null = null;
 	#watchers = new Set<() => void>();
 	#closed = false;
@@ -82,7 +84,7 @@ export class HostLink {
 
 	close(): void {
 		this.#closed = true;
-		this.#open?.client.close('bye');
+		this.#newest?.close('bye'); // also one that has not shown its workspace yet
 		this.#open = null;
 	}
 
@@ -111,6 +113,11 @@ export class HostLink {
 		} catch (e) {
 			throw new HostDown(e instanceof Error ? e.message : String(e));
 		}
+		if (this.#closed) {
+			client.close('bye');
+			throw new HostDown('the MCP server is stopping');
+		}
+		this.#newest = client;
 		return new Promise<Open>((resolve, reject) => {
 			const fail = (why: string) => {
 				cancel();

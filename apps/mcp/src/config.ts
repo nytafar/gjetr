@@ -54,12 +54,12 @@ const LOOPBACK_NAMES = ['localhost', '127.0.0.1', '[::1]'];
 const isLoopback = (address: string): boolean => address === '::1' || /^127(?:\.\d{1,3}){3}$/.test(address);
 
 /** The settings, or why the MCP server may not start with them. `resolve`: a configured address as one to listen on. */
-export function checkConfig(raw: McpConfig, resolve: (host: string) => string | null = (h) => h): { ok: true; settings: McpSettings } | { ok: false; why: string } {
+export function checkConfig(raw: McpConfig, resolve: (host: string) => string | null = (h) => h): { ok: true; settings: McpSettings } | { ok: false; why: string; later?: true } {
 	const r = Schema.safeParse(raw);
 	if (!r.success) return { ok: false, why: `config.json: ${r.error.issues.map((i) => `${['mcp', ...i.path].join('.')}: ${i.message}`).join('; ')}` };
 	const c = r.data;
 	const address = c.host === 'localhost' ? '127.0.0.1' : resolve(c.host);
-	if (!address) return { ok: false, why: `mcp.host "${c.host}" has no address on this machine now` };
+	if (!address) return { ok: false, why: `mcp.host "${c.host}" has no address on this machine now`, later: true };
 	const loopback = isLoopback(address);
 	if (!loopback && c.token === undefined && !c.trustNetwork) {
 		return { ok: false, why: `mcp.host is ${address}, which other machines can reach, and whoever reaches it can start agents. Set mcp.token, or mcp.trustNetwork: true if the network itself is trusted` };

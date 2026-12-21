@@ -92,6 +92,9 @@ export function matches(t: Term, query: string): boolean {
 const ORDER: Record<Session['state'], number> = { blocked: 0, error: 1, working: 2, unknown: 3, idle: 3 };
 export const byNeed = (a: Term, b: Term): number => ORDER[stateOf(a)] - ORDER[stateOf(b)] || Date.parse(b.statusAt ?? '1970-01-01') - Date.parse(a.statusAt ?? '1970-01-01');
 
+/** A terminal's own id at the end of an address, as hc counts them: a digit first, then digits and most letters (t7, t1y7). */
+const TERMINAL = /\/t[1-9][0-9b-df-hjkmnp-tv-z]*$/;
+
 export type Found =
 	/** `term`: its row, missing for a terminal the host does not list (an agent that moved to another). */
 	| { ok: true; addr: string; term?: Term }
@@ -119,7 +122,7 @@ export function findSession(ws: Workspace, arg: string): Found {
 	if (own && !q.includes('/')) return reach(own);
 	// An id of a terminal that is not listed: gone, or moved (the host knows), or on a machine that does not answer.
 	const slash = q.indexOf('/');
-	if (slash > 0 && /\/t\d+$/.test(q)) {
+	if (slash > 0 && TERMINAL.test(q)) {
 		const machine = q.slice(0, slash);
 		if (!ws.machines.some((m) => m.name === machine)) return { ok: false, reason: 'unknown_machine', summary: `There is no machine "${oneLine(machine, 80)}". Machines: ${machineNames(ws)}.`, candidates: [] };
 		if (unreachable(ws, machine)) return { ok: false, reason: 'machine_unreachable', summary: `${machine} is unreachable.`, candidates: [] };
