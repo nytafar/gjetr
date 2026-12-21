@@ -3,7 +3,7 @@
 // the host, which is what every answer about a delivery rests on, and it never sends one twice.
 import type { Clock, Machine, Space, Term } from '@gjetr/protocol';
 import { WorkspacePatchBody, WorkspaceSnap, type PageRequest } from '@gjetr/protocol/v3';
-import { wsConnect3, type Client3, type Rep3 } from '@gjetr/transport';
+import { wsConnect3, type Client3, type Got3, type Rep3 } from '@gjetr/transport';
 
 /** The host could not be reached: the request never left. */
 export class HostDown extends Error {
@@ -96,6 +96,9 @@ export class HostLink {
 		if (this.#closed) throw new HostDown('the MCP server is stopping');
 		const { clock } = this.#o;
 		let client: Client3;
+		// The host says its settings right behind its welcome, before the client is in hand here.
+		const early: Got3[] = [];
+		let take = (m: Got3): void => void early.push(m);
 		try {
 			client = await wsConnect3(this.#o.endpoint(), {
 				device: { kind: 'cli', name: this.#o.device },
@@ -103,6 +106,7 @@ export class HostLink {
 				caps: ['subs'],
 				after: clock.after,
 				timeoutMs: CONNECT_MS,
+				onMessage: (m) => take(m),
 			});
 		} catch (e) {
 			throw new HostDown(e instanceof Error ? e.message : String(e));
@@ -124,7 +128,7 @@ export class HostLink {
 				if (this.#open === open) this.#open = null;
 				fail(`the link closed: ${c.code} ${c.reason}`);
 			});
-			client.on(({ header, body }) => {
+			take = ({ header, body }) => {
 				if (header.t === 'host.settings') ws.requireTap = (body as { requireTap?: unknown } | undefined)?.requireTap === true;
 				else if (header.t === 'sub.end') fail('the host has no terminals to show (is herdr-core installed there?)');
 				else if (header.t === 'sub.snap') {
@@ -145,7 +149,8 @@ export class HostLink {
 					ws.spaces = p.data.spaces ?? ws.spaces;
 				} else return;
 				for (const w of [...this.#watchers]) w();
-			});
+			};
+			for (const m of early) take(m);
 			client.sub(1, { kind: 'workspace' });
 		});
 	}

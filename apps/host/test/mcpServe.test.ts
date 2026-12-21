@@ -124,6 +124,8 @@ describe('a host that wants a tap', () => {
 		const { request } = (await call('read_agent_session', { session: 'api', wait_seconds: 5 })).out;
 		expect(request).toMatchObject({ answerable: false, not_answerable_because: expect.stringContaining('tap') });
 		expect(await call('answer_agent_request', { session: 'api', request_id: request.id, decision: 'approve' })).toMatchObject({ isError: true, out: { outcome: 'not_answered', reason: 'tap_required' } });
+		await new Promise((r) => setTimeout(r, 400)); // the row follows the card
+		expect((await call('find_agent_sessions', { query: 'api' })).out.sessions.find((s: any) => s.request?.id === request.id).request.answerable).toBe(false);
 	});
 });
 
