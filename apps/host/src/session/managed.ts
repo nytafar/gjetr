@@ -156,6 +156,9 @@ export function parsePreflight(stdout: string): Preflight {
 	return { ok: true, codex, version, dir };
 }
 
+/** How a request to an App Server fails when its answer never came, rather than was no. */
+export const UNANSWERED = /timeout|no answer|ended|closed/i;
+
 type Request = <T = unknown>(method: string, params?: Record<string, unknown>, opts?: { timeoutMs?: number }) => Promise<T>;
 
 export interface ManagedDeps {
@@ -174,6 +177,9 @@ const addressOf = (r: unknown): string => {
 	if (typeof o.address === 'string') return o.address;
 	return typeof o.terminal === 'object' && o.terminal !== null && typeof (o.terminal as Record<string, unknown>).address === 'string' ? ((o.terminal as Record<string, unknown>).address as string) : '';
 };
+
+/** The first message was asked for and its answer never came: Codex may have it. */
+export class FirstUnconfirmed extends Error {}
 
 export class ManagedCodex {
 	readonly #d: ManagedDeps;
@@ -238,7 +244,7 @@ export class ManagedCodex {
 			const threadId = await forCall;
 			const as = await this.#d.connect(b.sock);
 			try {
-				await as.request('turn/start', { threadId, input: [{ type: 'text', text, text_elements: [] }], clientUserMessageId }, { timeoutMs: 30_000 });
+				await this.#turn(as, threadId, text, clientUserMessageId);
 			} finally {
 				as.close();
 			}
@@ -266,13 +272,22 @@ export class ManagedCodex {
 					}
 				});
 			});
-			await as.request('turn/start', { threadId, input: [{ type: 'text', text, text_elements: [] }], clientUserMessageId }, { timeoutMs: 30_000 });
+			await this.#turn(as, threadId, text, clientUserMessageId);
 			await Promise.race([started, new Promise((r) => setTimeout(r, 10_000))]);
 			await this.#d.request('terminal.label', { terminal: b.server, labels: { [L.thread]: threadId } });
 			return { threadId, tui: await this.#tui(b, threadId, spaceId, keep) };
 		} finally {
 			this.#starting.delete(b.bindingId);
 			as?.close();
+		}
+	}
+
+	async #turn(as: AppServer, threadId: string, text: string, clientUserMessageId: string): Promise<void> {
+		try {
+			await as.request('turn/start', { threadId, input: [{ type: 'text', text, text_elements: [] }], clientUserMessageId }, { timeoutMs: 30_000 });
+		} catch (e) {
+			const message = e instanceof Error ? e.message : String(e);
+			throw UNANSWERED.test(message) ? new FirstUnconfirmed(message) : e;
 		}
 	}
 

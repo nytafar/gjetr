@@ -1514,6 +1514,90 @@
             "action"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
+              "const": "agent.send"
+            },
+            "reqId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "addr": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "promptId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100000
+            },
+            "when": {
+              "type": "string",
+              "enum": [
+                "now",
+                "steer",
+                "queue"
+              ]
+            },
+            "allowRepeat": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "reqId",
+            "addr",
+            "promptId",
+            "text",
+            "when"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
+              "const": "agent.receipt"
+            },
+            "reqId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "promptId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "reqId",
+            "promptId"
+          ],
+          "additionalProperties": false
         }
       ]
     },

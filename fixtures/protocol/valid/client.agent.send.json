@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "t": "agent.send",
+  "reqId": "m-1",
+  "addr": "mac/t7",
+  "promptId": "m-8fd2",
+  "text": "Also handle empty input files.",
+  "when": "queue"
+}

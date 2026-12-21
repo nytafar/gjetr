@@ -315,6 +315,15 @@ export const TermStart = m('term.start', {
 });
 /** → ack. kill = kill, then remove. */
 export const TermStop = m('term.stop', { reqId: id, addr, how: z.enum(['interrupt', 'kill']) });
+/**
+ * To an agent's session by its terminal, from a client that follows no session → AgentReceipt (v3/agent.ts) |
+ * error{prompt-id-used}: the id was another prompt's, or another session's. now: at rest; steer: into the
+ * running turn; queue: at once if at rest, else held by the host until it is. The same words to the same
+ * session within ten minutes are not typed again unless a turn has ended there since, or `allowRepeat`.
+ */
+export const AgentSend = m('agent.send', { reqId: id, addr, promptId: id, text: promptText, when: z.enum(['now', 'steer', 'queue']), allowRepeat: z.boolean().optional() });
+/** What became of a prompt sent through this host, by any client → AgentReceipt | error{unknown-prompt}. */
+export const AgentReceiptRequest = m('agent.receipt', { reqId: id, promptId: id });
 /** What is in the middle of the screen (sent after 300 ms of quiet). Session view: the top visible turn, the card shown, following. */
 export const UiFocus = m('ui.focus', {
 	rev: count,
@@ -483,6 +492,7 @@ export const ClaudeHookState = m('claude.hook.state', {
 /** Error codes of the session feature (`error{reqId, code}`). */
 export const SESSION_ERRORS = [
 	'unknown-terminal', 'no-session', 'busy', 'not-working', 'blocked', 'tap-required', 'request-gone', 'unsupported', 'stale', 'too-many-sessions', 'unavailable',
+	'prompt-id-used', 'unknown-prompt',
 ] as const;
 
 export const ClientMessage = z.discriminatedUnion('t', [
@@ -490,6 +500,7 @@ export const ClientMessage = z.discriminatedUnion('t', [
 	WorkspaceSync, TermLooking, TermMark, TermAttach, TermDetach,
 	SessionOpen, SessionClose, SessionEarlier, SessionPrompt, SessionQueue, SessionAnswer, SessionInterrupt, SessionSetting,
 	SessionComplete, SessionItem, SessionReadMarkdown, SessionReadImage, TermDecide, TermPending, TermAnswer, HostSetting, TermStart, TermStop, UiFocus, ClaudeHook,
+	AgentSend, AgentReceiptRequest,
 ]);
 export const HostMessage = z.discriminatedUnion('t', [
 	Welcome, SnapshotMsg, Lines, CallAccepted, CallRejected, CallEnded, CallParked, CallWake, CallResumed, EventMsg, ErrorMsg, LineScreen, LineHistory,

@@ -262,6 +262,17 @@ export function buildV3Fixtures(v1: (name: string) => Record<string, unknown>) {
 		dir: 'host', opens: 'pages', answers: 'session.earlier', header: { t: 'rep', rid: 'p1-10' },
 		body: { sessionKey: session.sessionKey, turns: session.turns.slice(0, 1), earlier: 0 },
 	};
+	// By address, for a client that follows no session.
+	valid['client.req.agent.send'] = { dir: 'client', opens: 'pages', header: { t: 'req', rid: 'm1' }, body: asReq(v1('client.agent.send.json')) };
+	valid['client.req.agent.receipt'] = { dir: 'client', opens: 'pages', header: { t: 'req', rid: 'm2' }, body: asReq(v1('client.agent.receipt.json')) };
+	valid['host.rep.receipt'] = {
+		dir: 'host', opens: 'pages', answers: 'agent.send', header: { t: 'rep', rid: 'm1' },
+		body: { promptId: 'm-8fd2', addr: 'mac/t7', state: 'handed-over', at: '2026-12-16T10:04:00.000Z', started: true },
+	};
+	valid['host.rep.receipt.repeat'] = {
+		dir: 'host', opens: 'pages', answers: 'agent.receipt', header: { t: 'rep', rid: 'm2' },
+		body: { promptId: 'm-8fd4', addr: 'mac/t7', state: 'not-sent', at: '2026-12-16T10:04:00.000Z', code: 'blocked', reason: 'The agent is waiting on an answer.', repeatOf: 'm-8fd2' },
+	};
 	valid['host.rep.error'] = { dir: 'host', opens: 'pages', header: { t: 'rep', rid: 'p1-9', code: 'request-gone' }, body: { message: 'The request was answered elsewhere.' } };
 
 	// ---- calls, lines, terminals, usage: v1's content (section 8) ----

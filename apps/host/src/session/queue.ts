@@ -88,7 +88,8 @@ function readFile(path: string, log?: HostQueueDeps['log']): QueueFile {
 	}
 }
 
-function writeAtomic(path: string, file: QueueFile): void {
+/** Writes a state file whole or not at all, readable by its owner only. */
+export function writeAtomic(path: string, file: unknown): void {
 	mkdirSync(dirname(path), { recursive: true });
 	const tmp = `${path}.${process.pid}.tmp`;
 	writeFileSync(tmp, JSON.stringify(file), { mode: 0o600 });

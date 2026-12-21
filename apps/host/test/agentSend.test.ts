@@ -1,0 +1,250 @@
+// agent.send and agent.receipt: a prompt to a session nobody has open, what became of it, and that a repeat
+// is not typed twice, also when two come at once and when the host restarts in the middle.
+import { readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { LEDGER_FILE, RESTARTED } from '../src/session/ledger.ts';
+import { REPEAT_MS, SEND_ANSWER_MS } from '../src/session/service.ts';
+import { agentHost, claude, ended, micro, replied, said } from './agentHost.ts';
+
+const hang = () => new Promise<never>(() => {});
+
+describe('agent.send: the receipt', () => {
+	it('types at rest, with hc’s word on whether the agent began, and says landed once the conversation has it', async () => {
+		const h = agentHost({ hc: (m) => (m === 'terminal.send' ? { started: false, turn: 1 } : undefined) });
+		const c = h.link();
+		expect(await c.send('p1', 'run the tests')).toMatchObject({ promptId: 'p1', addr: 't3', state: 'handed-over', started: false });
+		expect(h.calls.filter((x) => x.method === 'terminal.send')).toEqual([{ method: 'terminal.send', terminal: 't3', text: 'run the tests', if: 'idle' }]);
+		await h.grow(said('run the tests'));
+		expect(await c.receipt('p1')).toMatchObject({ promptId: 'p1', state: 'landed' });
+	});
+
+	it('holds it while the agent works, and says so until it has gone', async () => {
+		const h = agentHost({ state: 'working' });
+		const c = h.link();
+		expect(await c.send('p1', 'later')).toMatchObject({ state: 'queued' });
+		expect(await c.receipt('p1')).toMatchObject({ state: 'queued' });
+		expect(h.typed()).toEqual([]);
+		await h.status('idle');
+		expect(h.typed()).toEqual(['later']);
+		expect(await c.receipt('p1')).toMatchObject({ state: 'handed-over' });
+	});
+
+	it('says a held one the user took out was not sent', async () => {
+		const h = agentHost({ state: 'working' });
+		const c = h.link();
+		await c.send('p1', 'later');
+		const phone = h.link('phone', 'phone');
+		phone.open('t3');
+		await h.settle();
+		await phone.rawSend({ t: 'session.queue', reqId: 'd', sessionKey: 'claude:cs1', promptId: 'p1', action: 'discard' });
+		expect(await c.receipt('p1')).toMatchObject({ state: 'not-sent', code: 'removed' });
+	});
+
+	it('says why it was not sent', async () => {
+		const h = agentHost({ state: 'blocked', terms: [claude('blocked'), claude('idle', { address: 't4', labels: {} })] });
+		const c = h.link();
+		expect(await c.send('p1', 'x', { when: 'now' })).toMatchObject({ state: 'not-sent', code: 'blocked' });
+		expect(await c.send('p2', 'x', { addr: 't9' })).toMatchObject({ state: 'not-sent', code: 'unknown-terminal' });
+		const none = await c.send('p3', 'x', { addr: 't4' });
+		expect(none).toMatchObject({ state: 'not-sent', code: 'no-session' });
+		expect(none.reason).toMatch(/hook/);
+		expect(h.typed()).toEqual([]);
+		// Not sent leaves nothing behind it: the same id may go once the agent is at rest.
+		await h.status('idle');
+		expect(await c.send('p1', 'x', { when: 'now' })).toMatchObject({ state: 'handed-over' });
+	});
+
+	it('answers unknown in time when hc does not, and the receipt settles later', async () => {
+		let answer = (_: unknown): void => {};
+		const h = agentHost({ hc: (m) => (m === 'terminal.send' ? new Promise((r) => (answer = r)) : undefined) });
+		const c = h.link();
+		const first = c.post({ t: 'agent.send', addr: 't3', promptId: 'p1', text: 'one', when: 'queue' });
+		await h.settle();
+		expect(first()).toBeUndefined();
+		await h.step(SEND_ANSWER_MS);
+		expect(first()).toMatchObject({ promptId: 'p1', state: 'unknown' });
+		answer({ started: true });
+		await h.settle();
+		expect(await c.receipt('p1')).toMatchObject({ state: 'handed-over', started: true });
+	});
+
+	it('says unknown when hc took the send and never answered', async () => {
+		const h = agentHost({ hc: (m) => { if (m === 'terminal.send') throw Object.assign(new Error('no answer'), { kind: 'timeout' }); } });
+		const c = h.link();
+		expect(await c.send('p1', 'one')).toMatchObject({ state: 'unknown', reason: 'no answer' });
+		await h.grow(said('one'));
+		expect(await c.receipt('p1')).toMatchObject({ state: 'landed' });
+	});
+
+	it('has no receipt for an id it never saw', async () => {
+		const c = agentHost().link();
+		expect(c.error(await c.receipt('nope'))).toBe('unknown-prompt');
+	});
+});
+
+describe('agent.send: landing', () => {
+	it('does not take a prompt that was there before, or a word inside another, for the one sent', async () => {
+		const h = agentHost({ file: [said('ok'), replied('fine'), ended()] });
+		const c = h.link();
+		expect(await c.send('p1', 'ok')).toMatchObject({ state: 'handed-over' });
+		await h.grow(said('look at the tokens'), replied('looking'));
+		expect(await c.receipt('p1')).toMatchObject({ state: 'handed-over' });
+		await h.grow(ended(), said('ok'));
+		expect(await c.receipt('p1')).toMatchObject({ state: 'landed' });
+	});
+
+	it('gives the same words sent twice a prompt each', async () => {
+		const h = agentHost();
+		const c = h.link();
+		await c.send('p1', 'continue');
+		await c.send('p2', 'continue', { allowRepeat: true });
+		expect(h.typed()).toEqual(['continue', 'continue']);
+		await h.grow(said('continue'));
+		expect((await c.receipt('p1')).state).toBe('landed');
+		expect((await c.receipt('p2')).state).toBe('handed-over');
+		await h.grow(ended(), said('continue'));
+		expect((await c.receipt('p2')).state).toBe('landed');
+	});
+});
+
+describe('agent.send: repeats', () => {
+	it('types the same words once, until a turn has ended there or the caller allows it', async () => {
+		const h = agentHost();
+		const c = h.link();
+		await c.send('p1', 'continue');
+		expect(await c.send('p2', 'continue')).toMatchObject({ promptId: 'p2', repeatOf: 'p1', state: 'handed-over' });
+		await h.grow(said('continue'), replied('on it'));
+		expect(await c.send('p3', 'continue')).toMatchObject({ promptId: 'p3', repeatOf: 'p1', state: 'landed' });
+		expect(await c.receipt('p2')).toMatchObject({ repeatOf: 'p1', state: 'landed' });
+		expect(h.typed()).toEqual(['continue']);
+		await h.grow(ended());
+		expect(await c.send('p4', 'continue')).toMatchObject({ promptId: 'p4', state: 'handed-over' });
+		expect(await c.send('p5', 'continue', { allowRepeat: true })).toMatchObject({ promptId: 'p5', state: 'handed-over' });
+		expect(h.typed()).toEqual(['continue', 'continue', 'continue']);
+	});
+
+	it('types them again after ten minutes', async () => {
+		const h = agentHost();
+		const c = h.link();
+		await c.send('p1', 'continue');
+		await h.step(REPEAT_MS);
+		expect((await c.send('p2', 'continue')).repeatOf).toBeUndefined();
+		expect(h.typed()).toHaveLength(2);
+	});
+
+	it('types once when two come at once, before the session is read and while the send hangs', async () => {
+		let answer = (_: unknown): void => {};
+		const h = agentHost({ hc: (m) => (m === 'terminal.send' ? new Promise((r) => (answer = r)) : undefined) });
+		const a = h.link('a');
+		const b = h.link('b');
+		const first = a.post({ t: 'agent.send', addr: 't3', promptId: 'p1', text: 'deploy', when: 'queue' });
+		const second = b.post({ t: 'agent.send', addr: 't3', promptId: 'p2', text: 'deploy', when: 'queue' });
+		const same = b.post({ t: 'agent.send', addr: 't3', promptId: 'p1', text: 'deploy', when: 'queue' });
+		await h.settle();
+		expect(h.typed()).toEqual(['deploy']);
+		answer({ started: true });
+		await h.settle();
+		expect(first()).toMatchObject({ promptId: 'p1', state: 'handed-over' });
+		expect(second()).toMatchObject({ promptId: 'p2', repeatOf: 'p1', state: 'handed-over' });
+		expect(same()).toMatchObject({ promptId: 'p1', state: 'handed-over' });
+		expect(h.typed()).toEqual(['deploy']);
+	});
+
+	it('sends the second of two at once when the first was refused', async () => {
+		let fail = true;
+		const h = agentHost({ hc: (m) => { if (m === 'terminal.send' && fail) { fail = false; throw new Error('the core said no'); } } });
+		const c = h.link();
+		const first = c.post({ t: 'agent.send', addr: 't3', promptId: 'p1', text: 'deploy', when: 'queue' });
+		const second = c.post({ t: 'agent.send', addr: 't3', promptId: 'p2', text: 'deploy', when: 'queue' });
+		await h.settle();
+		expect(first()).toMatchObject({ state: 'not-sent', reason: 'the core said no' });
+		expect(second()).toMatchObject({ state: 'handed-over' });
+	});
+
+	it('counts what another client sent', async () => {
+		const h = agentHost();
+		const phone = h.link('phone', 'phone');
+		phone.open('t3');
+		await h.settle();
+		await phone.rawSend({ t: 'session.prompt', reqId: 'r', sessionKey: 'claude:cs1', promptId: 'x1', text: 'deploy', when: 'now' });
+		expect(await h.link().send('p1', 'deploy')).toMatchObject({ repeatOf: 'x1' });
+		expect(h.typed()).toEqual(['deploy']);
+	});
+});
+
+describe('agent.send: a host restart', () => {
+	it('remembers what was sent before it', async () => {
+		const h = agentHost();
+		await h.link().send('p1', 'deploy');
+		h.svc.close();
+		const next = agentHost({ dir: h.dir, file: h.file });
+		const c = next.link();
+		expect(await c.send('p2', 'deploy')).toMatchObject({ repeatOf: 'p1', state: 'handed-over' });
+		expect(next.typed()).toEqual([]);
+		await next.grow(said('deploy'));
+		expect(await c.receipt('p1')).toMatchObject({ state: 'landed' });
+		await next.grow(ended());
+		expect(await c.send('p3', 'deploy')).toMatchObject({ state: 'handed-over' });
+		expect(next.typed()).toEqual(['deploy']);
+	});
+
+	it('does not type a prompt again that was being typed when the host stopped', async () => {
+		const h = agentHost({ hc: (m) => (m === 'terminal.send' ? hang() : undefined) });
+		h.link().post({ t: 'agent.send', addr: 't3', promptId: 'p1', text: 'deploy', when: 'queue' });
+		await h.settle();
+		expect(h.typed()).toEqual(['deploy']);
+		// The first host is gone without a word: nothing of it is closed.
+		const next = agentHost({ dir: h.dir, file: h.file });
+		const c = next.link();
+		expect(await c.send('p1', 'deploy')).toMatchObject({ state: 'unknown', reason: RESTARTED });
+		expect(await c.send('p2', 'deploy')).toMatchObject({ state: 'unknown', repeatOf: 'p1' });
+		// A client that follows the session and repeats its prompt: acked, shown as not confirmed, not typed.
+		const phone = next.link('phone', 'phone');
+		phone.open('t3');
+		await next.settle();
+		await phone.rawSend({ t: 'session.prompt', reqId: 'r', sessionKey: 'claude:cs1', promptId: 'p1', text: 'deploy', when: 'now' });
+		expect(phone.of('ack').map((a) => a.reqId)).toContain('r');
+		await next.settle();
+		expect(phone.held().rows).toMatchObject([{ promptId: 'p1', state: 'unconfirmed' }]);
+		expect(next.typed()).toEqual([]);
+	});
+
+	it('says a prompt it had not begun to type was not sent, and sends it when asked again', async () => {
+		const h = agentHost({ readWaits: hang });
+		h.link().post({ t: 'agent.send', addr: 't3', promptId: 'p1', text: 'deploy', when: 'queue' });
+		await micro();
+		expect(h.typed()).toEqual([]);
+		const next = agentHost({ dir: h.dir, file: h.file });
+		const c = next.link();
+		expect(await c.receipt('p1')).toMatchObject({ state: 'not-sent' });
+		expect(await c.send('p1', 'deploy')).toMatchObject({ state: 'handed-over' });
+		expect(next.typed()).toEqual(['deploy']);
+	});
+
+	it('keeps an unreadable file beside the new one, and its own for its owner only', async () => {
+		const h = agentHost();
+		const path = join(h.dir, LEDGER_FILE);
+		writeFileSync(path, 'not json');
+		const next = agentHost({ dir: h.dir });
+		await next.link().send('p1', 'x');
+		expect(readFileSync(`${path}.bad`, 'utf8')).toBe('not json');
+		expect(statSync(path).mode & 0o777).toBe(0o600);
+	});
+});
+
+describe('a promptId used before', () => {
+	it('is refused for other words or another session, by every way of sending', async () => {
+		const h = agentHost({ terms: [claude('idle'), claude('idle', { address: 't5' })] });
+		const c = h.link();
+		await c.send('p1', 'one');
+		expect(c.error(await c.send('p1', 'two'))).toBe('prompt-id-used');
+		expect(c.error(await c.send('p1', 'one', { addr: 't5' }))).toBe('prompt-id-used');
+		const phone = h.link('phone', 'phone');
+		phone.open('t3');
+		await h.settle();
+		for (const when of ['now', 'queue'] as const) await phone.rawSend({ t: 'session.prompt', reqId: `r-${when}`, sessionKey: 'claude:cs1', promptId: 'p1', text: 'two', when });
+		expect(phone.of('error').map((e) => [e.reqId, e.code])).toEqual([['r-now', 'prompt-id-used'], ['r-queue', 'prompt-id-used']]);
+		expect(h.typed()).toEqual(['one']);
+	});
+});

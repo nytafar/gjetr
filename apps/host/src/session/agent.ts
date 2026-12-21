@@ -13,10 +13,18 @@ import type { CodexRequest } from './codexThread.ts';
 import { ThreadConversation, type Changed } from './thread.ts';
 import { TranscriptConversation, type OpenTiming } from './transcript.ts';
 import { turns3 } from './turns3.ts';
-import { claudeCard, codexCard, CODEX_MODES, codexReply, DECISION_TEXT, recentTexts, sameWords, type CodexModels, type CodexSent } from './view.ts';
+import { UNANSWERED } from './managed.ts';
+import { endedSince, isPrompt, markOf, saidSince, type Mark } from './since.ts';
+import { claudeCard, codexCard, CODEX_MODES, codexReply, DECISION_TEXT, type CodexModels, type CodexSent } from './view.ts';
 
 /** How a prompt went: sent, maybe sent (its answer never came), or not sent with the reason as a wire code. */
-export type Receipt = { state: 'sent' | 'unconfirmed' | 'refused'; error?: string; code?: string };
+export type Receipt = {
+	state: 'sent' | 'unconfirmed' | 'refused';
+	error?: string;
+	code?: string;
+	/** hc's word on whether the agent began working on it; absent where hc was not asked or does not know. */
+	started?: boolean;
+};
 export type AnswerResult = { outcome: 'sent' | 'refused' | 'gone' | 'uncertain'; sent?: string; error?: string; code?: string };
 export type Outcome = { ok: true } | { ok: false; code: 'unsupported' | 'unavailable'; error: string };
 export type SettingName = 'model' | 'effort' | 'mode';
@@ -54,8 +62,15 @@ export interface AgentConversation {
 	readonly waitingCallId: string | undefined;
 	/** One answer to the card shown now. `requestId` must still be it; the first answer to a request wins (U120). */
 	answer(requestId: string, a: WaitingAnswer, voice: boolean): AnswerResult;
-	/** Whether a prompt sent with `clientId` (or its words, where the agent keeps no id) is in the conversation. */
-	landed(clientId: string, text: string): boolean;
+	/** Where the conversation stands now, for `landed` and `endedSince`; null while its newest turns are not read. */
+	mark(): Mark | null;
+	/** Whether a turn is known to have ended since the mark. */
+	endedSince(mark: Mark): boolean;
+	/**
+	 * The prompt in the conversation that was sent with `clientId`, or null. An agent that keeps no id of ours
+	 * is asked for the words instead, among what came after `since` and is not `taken` by another prompt.
+	 */
+	landed(clientId: string, text: string, since: Mark | undefined, taken: ReadonlySet<string>): string | null;
 	/** Sends a prompt: `now` starts a turn at rest, `steer` joins the one that runs. */
 	prompt(text: string, clientId: string, when: 'now' | 'steer'): Promise<Receipt>;
 	/** Stops the turn that runs; nothing when none does. `terminal`: the one it was asked from, when a terminal
@@ -74,7 +89,6 @@ export interface AgentConversation {
 
 type Request = <T = unknown>(method: string, params?: Record<string, unknown>, opts?: { timeoutMs?: number }) => Promise<T>;
 
-const unconfirmedError = /timeout|no answer|ended|closed/i;
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 // ---------- Claude Code: the transcript, and the terminal through hc ----------
@@ -161,9 +175,15 @@ export class ClaudeAgent implements AgentConversation {
 		if (this.card(false)?.id !== requestId) return { outcome: 'gone', code: 'request-gone', error: 'Already answered' };
 		return { outcome: 'refused', code: 'unsupported', error: 'Answering this request from here comes later. Answer in the terminal.' };
 	}
-	landed(_clientId: string, text: string): boolean {
-		// Claude keeps no id of ours: a prompt has landed when its words are among the newest prompts.
-		return recentTexts(this.#conv.state).some((t) => sameWords(t, text));
+	mark(): Mark | null {
+		return this.loaded ? markOf(this.#conv.pluginTurns, this.runningHint ?? false) : null;
+	}
+	endedSince(mark: Mark): boolean {
+		return endedSince(this.#conv.pluginTurns, mark);
+	}
+	landed(_clientId: string, text: string, since: Mark | undefined, taken: ReadonlySet<string>): string | null {
+		if (!since) return null;
+		return saidSince(this.#conv.pluginTurns, since).find((p) => !taken.has(p.key) && isPrompt(p.text, text))?.key ?? null;
 	}
 	async prompt(text: string, _clientId: string, when: 'now' | 'steer'): Promise<Receipt> {
 		const st = this.#o.terminal()?.status?.state;
@@ -171,8 +191,8 @@ export class ClaudeAgent implements AgentConversation {
 		if (when === 'now' && st === 'working') return { state: 'refused', code: 'busy', error: 'The agent is working. Steer it, or wait.' };
 		if (when === 'steer' && st !== 'working') return { state: 'refused', code: 'not-working', error: 'The agent is not working.' };
 		try {
-			await this.#o.request('terminal.send', { terminal: this.#o.addr(), text, ...(when === 'now' && st === 'idle' ? { if: 'idle' } : {}) });
-			return { state: 'sent' };
+			const r = await this.#o.request<{ started?: unknown } | null>('terminal.send', { terminal: this.#o.addr(), text, ...(when === 'now' && st === 'idle' ? { if: 'idle' } : {}) });
+			return { state: 'sent', ...(typeof r?.started === 'boolean' ? { started: r.started } : {}) };
 		} catch (e) {
 			const error = message(e);
 			const kind = (e as { kind?: unknown } | null)?.kind;
@@ -346,8 +366,14 @@ export class CodexAgent implements AgentConversation {
 		return { outcome: 'sent', sent: DECISION_TEXT[a.decision] };
 	}
 
-	landed(clientId: string): boolean {
-		return this.#conv.thread.landed.has(clientId);
+	mark(): Mark | null {
+		return this.loaded ? markOf(this.#conv.thread.thread.turns, this.working) : null;
+	}
+	endedSince(mark: Mark): boolean {
+		return endedSince(this.#conv.thread.thread.turns, mark);
+	}
+	landed(clientId: string): string | null {
+		return this.#conv.thread.landed.has(clientId) ? clientId : null;
 	}
 
 	async prompt(text: string, clientId: string, when: 'now' | 'steer'): Promise<Receipt> {
@@ -359,7 +385,7 @@ export class CodexAgent implements AgentConversation {
 				await this.#conv.request('turn/start', { input, clientUserMessageId: clientId }, 30_000);
 				return { state: 'sent' };
 			} catch (e) {
-				return unconfirmedError.test(String(e)) ? { state: 'unconfirmed' } : { state: 'refused', error: message(e) };
+				return UNANSWERED.test(String(e)) ? { state: 'unconfirmed' } : { state: 'refused', error: message(e) };
 			}
 		}
 		if (!live?.live) return { state: 'refused', code: 'not-working', error: 'The agent is not working.' };
@@ -367,7 +393,7 @@ export class CodexAgent implements AgentConversation {
 			await this.#conv.request('turn/steer', { expectedTurnId: live.id, input, clientUserMessageId: clientId }, 30_000);
 			return { state: 'sent' };
 		} catch (e) {
-			if (unconfirmedError.test(String(e))) return { state: 'unconfirmed' };
+			if (UNANSWERED.test(String(e))) return { state: 'unconfirmed' };
 			return { state: 'refused', ...(/no active turn/i.test(String(e)) ? { code: 'not-working' } : {}), error: message(e) };
 		}
 	}
