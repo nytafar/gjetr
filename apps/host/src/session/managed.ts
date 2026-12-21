@@ -7,6 +7,8 @@
 // to our own call; no thread is made without a prompt from the user.
 import type { AppServer } from '@gjetr/codex';
 import type { HerdrTerminal } from '@gjetr/herdr';
+import type { Clock } from '@gjetr/protocol';
+import { LABEL_ORIGIN, type StartOptions } from './start.ts';
 
 export const L = {
 	id: 'gjetr.codex',
@@ -24,6 +26,11 @@ export const L = {
 	cos: 'gjetr.codex.cos',
 	/** On a TUI: its server's address, so both are one line (targets-hc MANAGED.server). */
 	server: 'gjetr.codex.server',
+	/** What its thread is to start with, until it has one. */
+	model: 'gjetr.codex.model',
+	effort: 'gjetr.codex.effort',
+	/** `skip`: its thread runs without asking for permission. */
+	permissions: 'gjetr.codex.permissions',
 } as const;
 export const SPACE_LABEL = 'herdr.space';
 
@@ -51,6 +58,10 @@ export interface ManagedBinding {
 	local: boolean;
 	/** The harness folder, when this is a Chief of Staff's session. */
 	cos?: string | null;
+	/** What asked for it (LABEL_ORIGIN). */
+	origin?: string | null;
+	/** What its thread is to start with. */
+	options?: StartOptions;
 }
 
 const lab = (t: HerdrTerminal, k: string): string | null => {
@@ -92,6 +103,8 @@ export function readBindings(terminals: Iterable<HerdrTerminal>): Map<string, Ma
 			cwd: s.cwd,
 			local: !s.address.includes('/'),
 			cos: lab(s, L.cos),
+			origin: lab(s, LABEL_ORIGIN),
+			options: { ...(lab(s, L.model) ? { model: lab(s, L.model)! } : {}), ...(lab(s, L.effort) ? { effort: lab(s, L.effort)! } : {}), ...(lab(s, L.permissions) === 'skip' ? { skipPermissions: true } : {}) },
 		});
 	}
 	return out;
@@ -112,6 +125,31 @@ export function serverArgv(dir: string, codex: string, bindingId: string, gen: n
 export function hcName(name: string, max: number): string {
 	const n = name.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9_-]+/g, '-').replace(/^[-_]+|[-_]+$/g, '').slice(0, max).replace(/[-_]+$/, '');
 	return /^t[0-9a-z]{1,6}$/.test(n) && /\d/.test(n) ? `a-${n}`.slice(0, max) : n;
+}
+
+/** `thread/start` for a binding: its folder, and what it was started with. */
+function threadStart(b: ManagedBinding): Record<string, unknown> {
+	const { model, effort, skipPermissions } = b.options ?? {};
+	return {
+		cwd: b.cwd,
+		...(model ? { model } : {}),
+		...(effort ? { config: { model_reasoning_effort: effort } } : {}),
+		...(skipPermissions ? { approvalPolicy: 'never', sandbox: 'danger-full-access' } : {}),
+	};
+}
+
+/** Waits until a server just started listens on its socket; throws what it last said when it does not. */
+export async function untilListening(connect: (sock: string) => Promise<AppServer>, sock: string, clock: Clock, ms = 15_000): Promise<void> {
+	const end = clock.now() + ms;
+	for (;;) {
+		try {
+			(await connect(sock)).close();
+			return;
+		} catch (e) {
+			if (clock.now() >= end) throw e;
+			await new Promise<void>((r) => clock.after(250, r));
+		}
+	}
 }
 
 export function tuiArgv(codex: string, sock: string, threadId: string): string[] {
@@ -199,9 +237,9 @@ export class ManagedCodex {
 	/**
 	 * Step 2: the server terminal. Returns its address and the binding it carries; the session opens
 	 * empty on it. `cos`: the harness folder of a Chief of Staff (labelled, so the host finds it).
-	 * `keep`: hc recovers the terminal in place when it is lost.
+	 * `keep`: hc recovers the terminal in place when it is lost. `labels`: more of them, for the server.
 	 */
-	async start(o: { cwd: string; spaceId?: string; name?: string; cos?: string; keep?: boolean }): Promise<{ addr: string; bindingId: string; binding: ManagedBinding }> {
+	async start(o: { cwd: string; spaceId?: string; name?: string; cos?: string; keep?: boolean; labels?: Record<string, string>; options?: StartOptions }): Promise<{ addr: string; bindingId: string; binding: ManagedBinding }> {
 		const pf = await this.preflight(o.cwd);
 		if (!pf.ok) throw new Error(pf.reason);
 		for (let attempt = 0; ; attempt++) {
@@ -212,6 +250,10 @@ export class ManagedCodex {
 				[L.sock]: sock, [L.bin]: pf.codex, [L.ver]: pf.version, [L.started]: String(Math.floor(this.#d.now())),
 				...(o.name ? { [L.name]: o.name } : {}),
 				...(o.cos ? { [L.cos]: o.cos } : {}),
+				...(o.options?.model ? { [L.model]: o.options.model } : {}),
+				...(o.options?.effort ? { [L.effort]: o.options.effort } : {}),
+				...(o.options?.skipPermissions ? { [L.permissions]: 'skip' } : {}),
+				...o.labels,
 			};
 			try {
 				const r = await this.#d.request('terminal.run', { argv: serverArgv(pf.dir, pf.codex, bindingId, 1), cwd: o.cwd, name: serverName(bindingId), labels, ...(o.keep ? { keep: true } : {}) });
@@ -219,7 +261,7 @@ export class ManagedCodex {
 				if (!addr) throw new Error('hc answered without a terminal address');
 				const binding: ManagedBinding = {
 					bindingId, gen: 1, sock, bin: pf.codex, version: pf.version, scope: labels[L.scope]!, thread: null, server: addr, tui: null,
-					name: o.name ?? null, cwd: o.cwd, local: true, cos: o.cos ?? null,
+					name: o.name ?? null, cwd: o.cwd, local: true, cos: o.cos ?? null, origin: o.labels?.[LABEL_ORIGIN] ?? null, options: o.options ?? {},
 				};
 				return { addr, bindingId, binding };
 			} catch (e) {
@@ -256,7 +298,7 @@ export class ManagedCodex {
 			as = await this.#d.connect(b.sock);
 			let threadId: string;
 			try {
-				const r = await as.request<{ thread?: { id?: string } }>('thread/start', { cwd: b.cwd }, { timeoutMs: 30_000 });
+				const r = await as.request<{ thread?: { id?: string } }>('thread/start', threadStart(b), { timeoutMs: 30_000 });
 				threadId = r?.thread?.id ?? '';
 				if (!threadId) throw new Error('no thread');
 			} catch {
@@ -305,7 +347,7 @@ export class ManagedCodex {
 			const as = await this.#d.connect(b.sock);
 			let threadId: string;
 			try {
-				const r = await as.request<{ thread?: { id?: string } }>('thread/start', { cwd: b.cwd }, { timeoutMs: 30_000 });
+				const r = await as.request<{ thread?: { id?: string } }>('thread/start', threadStart(b), { timeoutMs: 30_000 });
 				threadId = r?.thread?.id ?? '';
 				if (!threadId) throw new Error(NOT_CONFIRMED);
 			} catch (e) {
@@ -348,7 +390,7 @@ export class ManagedCodex {
 	async #tui(b: ManagedBinding, threadId: string, spaceId?: string, keep?: boolean): Promise<string | null> {
 		const tuiLabels: Record<string, string> = {
 			[L.id]: b.bindingId, [L.role]: 'tui', [L.scope]: b.scope, [L.thread]: threadId, [L.gen]: String(b.gen), [L.server]: b.server,
-			...(spaceId ? { [SPACE_LABEL]: spaceId } : {}), ...(b.cos ? { [L.cos]: b.cos } : {}),
+			...(spaceId ? { [SPACE_LABEL]: spaceId } : {}), ...(b.cos ? { [L.cos]: b.cos } : {}), ...(b.origin ? { [LABEL_ORIGIN]: b.origin } : {}),
 		};
 		// hc takes 1-32 of a-z 0-9 - _ (and refuses the rest, so the TUI would never come): the name given in
 		// that form ("Gjetr chief" is gjetr-chief), else the folder and a short id.

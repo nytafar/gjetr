@@ -284,6 +284,14 @@ export function buildV3Fixtures(v1: (name: string) => Record<string, unknown>) {
 		dir: 'host', opens: 'pages', answers: 'agent.screen', header: { t: 'rep', rid: 'm4' },
 		body: { addr: 't7', text: 'Do you trust the files in this folder?\n> 1. Yes, proceed', at: '2026-12-16T10:04:00.000Z', partial: true },
 	};
+	valid['client.req.term.start.once'] = {
+		dir: 'client', opens: 'pages', header: { t: 'req', rid: 'm5' },
+		body: { t: 'term.start', cwd: '~/code/demo', agent: 'claude', prompt: '- Set up linting.', startId: 'm-91aa', origin: 'mcp', model: 'opus', effort: 'high' },
+	};
+	valid['host.rep.started'] = {
+		dir: 'host', opens: 'pages', answers: 'term.start', header: { t: 'rep', rid: 'm5' },
+		body: { addr: 't21', lineId: 'hc:t21', trust: 'untrusted', message: { promptId: 'm-91aa', addr: 't21', state: 'handed-over', at: '2026-12-16T10:04:00.000Z' } },
+	};
 	valid['host.rep.error'] = { dir: 'host', opens: 'pages', header: { t: 'rep', rid: 'p1-9', code: 'request-gone' }, body: { message: 'The request was answered elsewhere.' } };
 
 	// ---- calls, lines, terminals, usage: v1's content (section 8) ----

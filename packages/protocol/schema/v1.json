@@ -1370,6 +1370,23 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 100000
+            },
+            "startId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "origin": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,31}$"
+            },
+            "model": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/[\\]@-]{0,99}$"
+            },
+            "effort": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,31}$"
             }
           },
           "required": [
@@ -9778,6 +9795,71 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200
+            },
+            "again": {
+              "type": "boolean",
+              "const": true
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "trusted",
+                "untrusted",
+                "unknown"
+              ]
+            },
+            "message": {
+              "type": "object",
+              "properties": {
+                "promptId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "addr": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "landed",
+                    "handed-over",
+                    "queued",
+                    "not-sent",
+                    "unknown"
+                  ]
+                },
+                "at": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "started": {
+                  "type": "boolean"
+                },
+                "code": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60
+                },
+                "reason": {
+                  "type": "string",
+                  "maxLength": 400
+                },
+                "repeatOf": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "promptId",
+                "addr",
+                "state",
+                "at"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [

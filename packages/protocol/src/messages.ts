@@ -3,6 +3,7 @@
 // ignored by receivers, so additions do not bump the version.
 import { z } from 'zod';
 import { Cut, PendingRequest, PromptRow, RequestKind, SessionInfo, Turn, TurnPatch, WaitingAnswer } from '@gjetr/conversation';
+import { AgentReceipt } from './v3/receipt.ts';
 
 export const PROTOCOL = 1;
 export const MAX_MESSAGE_BYTES = 256 * 1024;
@@ -311,7 +312,18 @@ export const TermStart = m('term.start', {
 	agent: StartAgent,
 	spaceId: z.string().min(1).max(200).optional(),
 	name: z.string().min(1).max(32).optional(),
+	/** Sent for every agent; a managed Codex gets it from the host once its server listens. A shell has no use for it. */
 	prompt: promptText.optional(),
+	/**
+	 * The start's own id: asked for again, the first terminal is answered and none is started. It is also the
+	 * promptId of `prompt` (`agent.receipt`). For something else than the first time: error{prompt-id-used}.
+	 */
+	startId: id.optional(),
+	/** What asked for it, kept as a label on the terminal (Term.origin). */
+	origin: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/).optional(),
+	/** In the agent's own words. Not for a shell. */
+	model: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:/[\]@-]{0,99}$/).optional(),
+	effort: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/).optional(),
 });
 /** → ack. kill = kill, then remove. */
 export const TermStop = m('term.stop', { reqId: id, addr, how: z.enum(['interrupt', 'kill']) });
@@ -434,7 +446,17 @@ export const TermWaiting = m('term.waiting', {
 	reqId: id,
 	waiting: z.array(z.object({ addr, name: z.string().max(200).optional(), request: PendingRequest })).max(200),
 });
-export const TermStarted = m('term.started', { reqId: id, addr, lineId: id.optional() });
+export const TermStarted = m('term.started', {
+	reqId: id,
+	addr,
+	lineId: id.optional(),
+	/** This startId had started it already; nothing was started now. */
+	again: z.literal(true).optional(),
+	/** Claude: whether its folder is trusted, looked up before the start. Untrusted, it asks before it reads the prompt. */
+	trust: z.enum(['trusted', 'untrusted', 'unknown']).optional(),
+	/** What became of `prompt`; absent for an agent with no session view to follow it in (codex-plain). */
+	message: AgentReceipt.optional(),
+});
 // ---------- design 10: usage of every Claude and Codex account (feature `usage`) ----------
 
 /** ISO-8601, as `statusAt` and `changedAt` already are. */
@@ -504,7 +526,7 @@ export const ClaudeHookState = m('claude.hook.state', {
 /** Error codes of the session feature (`error{reqId, code}`). */
 export const SESSION_ERRORS = [
 	'unknown-terminal', 'no-session', 'busy', 'not-working', 'blocked', 'tap-required', 'request-gone', 'unsupported', 'stale', 'too-many-sessions', 'unavailable',
-	'prompt-id-used', 'unknown-prompt', 'exited', 'not-ready', 'not-agent',
+	'prompt-id-used', 'unknown-prompt', 'exited', 'not-ready', 'not-agent', 'no-folder',
 ] as const;
 
 export const ClientMessage = z.discriminatedUnion('t', [

@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import type { AppServer } from '@gjetr/codex';
 import type { Clock } from '@gjetr/protocol';
 import type { HerdrTerminal } from '@gjetr/herdr';
-import { L, type ManagedBinding, type ManagedCodex } from './managed.ts';
+import { L, untilListening, type ManagedBinding, type ManagedCodex } from './managed.ts';
 
 export interface CosSessionState {
 	/** The harness folder. */
@@ -94,16 +94,9 @@ export function cosSession(d: CosSessionDeps): CosSession {
 	};
 
 	async function listening(sock: string): Promise<void> {
-		const end = d.clock.now() + (d.listenMs ?? 15_000);
-		for (;;) {
-			try {
-				(await d.connect(sock)).close();
-				return;
-			} catch (e) {
-				if (d.clock.now() >= end) throw new Error(`the Chief of Staff's Codex did not start listening: ${e instanceof Error ? e.message : String(e)}`);
-				await new Promise<void>((r) => d.clock.after(250, r));
-			}
-		}
+		await untilListening(d.connect, sock, d.clock, d.listenMs).catch((e: unknown) => {
+			throw new Error(`the Chief of Staff's Codex did not start listening: ${e instanceof Error ? e.message : String(e)}`);
+		});
 	}
 
 	async function run(broken?: string): Promise<ManagedBinding> {

@@ -6,7 +6,7 @@
 // from it.
 import { posix } from 'node:path';
 import type { FeatureLink, FeatureMessage } from '@gjetr/engine';
-import { isAgentTerminal, type HerdrState, type HerdrTerminal } from '@gjetr/herdr';
+import { isAgentTerminal, parseTerminal, type HerdrState, type HerdrTerminal } from '@gjetr/herdr';
 import type { Clock, HostBody } from '@gjetr/protocol';
 import { MAX_MESSAGE_BYTES } from '@gjetr/protocol';
 import {
@@ -17,7 +17,7 @@ import type { SessionFeature } from '../herdr/front.ts';
 import type { TermExtras } from '../herdr/workspaceFeed.ts';
 import { promptHash, RESTARTED, SendLedger, type LedgerEntry } from './ledger.ts';
 import { EMPTY_MARK, timeMark } from './since.ts';
-import { FirstUnconfirmed, readBindings, type ManagedBinding, type ManagedCodex } from './managed.ts';
+import { FirstUnconfirmed, NOT_CONFIRMED, readBindings, untilListening, type ManagedBinding, type ManagedCodex } from './managed.ts';
 import { PromptHeldBack, PromptUnconfirmed } from '@gjetr/plugin/queue';
 import { HostQueues, type AgentStatus } from './queue.ts';
 import { createTranscriptSources } from './sources.ts';
@@ -25,6 +25,7 @@ import type { TranscriptSource } from '@gjetr/plugin/transcripts';
 import { Track3, type View3 } from './track3.ts';
 import { MAX_SESSION_SUBS, type AgentPage, type AgentReceipt, type AgentScreen, type SubEndCode, type Turn3 } from '@gjetr/protocol/v3';
 import type { OpenTiming } from './transcript.ts';
+import { agentArgv, LABEL_ORIGIN, LABEL_START, LABEL_START_WHAT, lookAtFolder, startWhat, type StartOptions, type StartRequest, type Trust } from './start.ts';
 import { decidable, denyDecision, lastingDecision, sessionInfo, summaryOf } from './view.ts';
 import { ClaudeAgent, CodexAgent, type AgentConversation, type AnswerResult, type Receipt } from './agent.ts';
 import type { AppServer, CosThreadSource } from '@gjetr/codex';
@@ -1021,7 +1022,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			return first ? { ...receiptOf(first, s), promptId: e.promptId, repeatOf: first.promptId } : { promptId: e.promptId, addr: e.addr, at: e.at, state: 'unknown', reason: 'It repeated an earlier prompt that is no longer remembered.', repeatOf: e.repeatOf! };
 		}
 		const say = (state: AgentReceipt['state'], reason?: string, code?: string): AgentReceipt => ({
-			promptId: e.promptId, addr: s?.target.addr ?? e.addr, state, at: e.at, ...(e.started !== undefined ? { started: e.started } : {}),
+			promptId: e.promptId, addr: targetOfAgent(e.agent)?.addr ?? e.addr, state, at: e.at, ...(e.started !== undefined ? { started: e.started } : {}),
 			...(code ? { code } : {}), ...(reason ? { reason: reason.slice(0, 400) } : {}),
 		});
 		if (s ? landed(s, e.promptId) : e.landed !== undefined) return say('landed');
@@ -1284,27 +1285,130 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		else err(ls, m.reqId, r.code, r.error);
 	}
 
-	async function onStart(ls: LinkState, m: Extract<FeatureMessage, { t: 'term.start' }>): Promise<void> {
+	// ---------- term.start (./start.ts) ----------
+
+	/** Starts under way, by startId. */
+	const starting = new Map<string, { what: string; done: Promise<unknown> }>();
+
+	async function onStart(ls: LinkState, m: StartRequest, by: string): Promise<void> {
+		const { startId } = m;
+		if (startId === undefined) return start(ls, m, by, false);
+		const what = startWhat(m);
+		const other = (): void => err(ls, m.reqId, 'prompt-id-used', 'This startId was used for another start or prompt.');
+		const now = starting.get(startId);
+		if (now && now.what !== what) return other();
+		const sent = ledger.get(startId);
+		if (sent && (m.prompt === undefined || sent.hash !== promptHash(m.prompt))) return other();
+		// Taken on before anything is waited for: the same start asked for now waits its turn, and finds the terminal.
+		const done = (now?.done ?? Promise.resolve()).then(() => start(ls, m, by, true));
+		const mine = { what, done: done.catch(() => {}) };
+		starting.set(startId, mine);
+		try {
+			await done;
+		} finally {
+			if (starting.get(startId) === mine) starting.delete(startId);
+		}
+	}
+
+	/** The terminal a startId started, asked of hc: its labels outlive the host. Finished ones count, but for a Codex server that got no thread. */
+	async function startedBefore(startId: string): Promise<HerdrTerminal | undefined> {
+		const r = await d.request<{ terminals?: unknown[] } | null>('terminal.list', { all: true, labels: { [LABEL_START]: startId } });
+		const all = (Array.isArray(r?.terminals) ? r.terminals : []).map(parseTerminal).filter((t): t is HerdrTerminal => t?.labels[LABEL_START] === startId);
+		return all.find((t) => t.state === 'live') ?? all.find((t) => !t.labels['gjetr.codex'] || t.labels['gjetr.codex.thread']);
+	}
+
+	async function start(ls: LinkState, m: StartRequest, by: string, mayRepeat: boolean): Promise<void> {
+		const who = `${ls.link.device.kind} ${by}`;
+		const wanted = `${m.agent} in ${m.cwd}${m.machine ? ` on ${m.machine}` : ''}${m.origin ? ` (${m.origin})` : ''}${m.prompt ? `, ${m.prompt.length} characters, "${firstLine(m.prompt, 80)}"` : ''}`;
+		const fail = (code: string, message: string): void => {
+			log('info', `session: ${who} starts ${wanted}: not started (${code}): ${message}`);
+			err(ls, m.reqId, code, message);
+		};
+		const promptId = m.startId ?? `start-${d.clock.now().toString(36)}-${++promptSeq}`;
+		const prompt = m.agent === 'shell' ? undefined : m.prompt;
+		const options: StartOptions = { ...(m.model ? { model: m.model } : {}), ...(m.effort ? { effort: m.effort } : {}) };
+		// The phone names the host's own machine too: that is this machine, not another one.
+		const machine = m.machine && m.machine !== d.hostId ? m.machine : undefined;
+		const on = machine ? { on: machine } : {};
+		if (m.agent === 'shell' && (m.model || m.effort)) return fail('unsupported', 'A shell takes no model or effort.');
+		if (m.agent === 'codex' && machine) return fail('unavailable', WHY.remoteCodex);
 		try {
 			let addr = '';
-			const labels = m.spaceId ? { 'herdr.space': m.spaceId } : undefined;
-			// The phone names the host's own machine too: that is this machine, not another one.
-			const machine = m.machine && m.machine !== d.hostId ? m.machine : undefined;
-			const on = machine ? { on: machine } : {};
-			const run = async (argv: string[]) => {
-				const r = await d.request<Record<string, unknown>>('terminal.run', { argv, cwd: m.cwd, ...(m.name ? { name: m.name } : {}), ...(labels ? { labels } : {}), ...on });
-				return typeof r?.address === 'string' ? r.address : '';
-			};
-			if (m.agent === 'codex') {
-				if (machine) return err(ls, m.reqId, 'unavailable', WHY.remoteCodex);
-				addr = (await d.managed.start({ cwd: m.cwd, ...(m.spaceId ? { spaceId: m.spaceId } : {}), ...(m.name ? { name: m.name } : {}) })).addr;
-			} else if (m.agent === 'claude') addr = await run(['claude', ...(m.prompt ? [m.prompt] : [])]);
-			else if (m.agent === 'codex-plain') addr = await run(['codex', ...(m.prompt ? [m.prompt] : [])]);
-			else addr = await run(['sh', '-c', 'exec "${SHELL:-sh}" -l']);
-			if (!addr) return err(ls, m.reqId, 'unavailable', 'hc answered without a terminal address.');
-			ls.link.send({ t: 'term.started', reqId: m.reqId, addr, lineId: `hc:${addr}` });
+			let binding: ManagedBinding | null = null;
+			let trust: Trust | undefined;
+			const before = mayRepeat ? await startedBefore(m.startId!) : undefined;
+			if (before) {
+				if (before.labels[LABEL_START_WHAT] !== startWhat(m)) return fail('prompt-id-used', 'This startId was used for another start.');
+				addr = before.address;
+				binding = readBindings([before]).get(before.labels['gjetr.codex'] ?? '') ?? null;
+			} else {
+				// Looked up before anything is started. A machine that does not say (null) is left to say no to the start itself.
+				const folder = await lookAtFolder(d.request, m.cwd, m.agent, on);
+				if (folder?.cwd === null) return fail('no-folder', `There is no folder ${m.cwd} on ${machine ?? d.hostId}. Nothing was started.`);
+				const cwd = folder?.cwd ?? m.cwd;
+				if (m.agent === 'claude') trust = folder?.trust ?? 'unknown';
+				const labels = {
+					...(m.origin ? { [LABEL_ORIGIN]: m.origin } : {}),
+					...(m.startId ? { [LABEL_START]: m.startId, [LABEL_START_WHAT]: startWhat(m) } : {}),
+				};
+				if (m.agent === 'codex') {
+					({ addr, binding } = await d.managed.start({ cwd, ...(m.spaceId ? { spaceId: m.spaceId } : {}), ...(m.name ? { name: m.name } : {}), labels, options }));
+				} else {
+					const argv = m.agent === 'shell' ? ['sh', '-c', 'exec "${SHELL:-sh}" -l'] : agentArgv(m.agent, options, prompt);
+					const all = { ...(m.spaceId ? { 'herdr.space': m.spaceId } : {}), ...labels };
+					const r = await d.request<Record<string, unknown>>('terminal.run', { argv, cwd, ...(m.name ? { name: m.name } : {}), ...(Object.keys(all).length ? { labels: all } : {}), ...on });
+					addr = typeof r?.address === 'string' ? r.address : '';
+				}
+			}
+			if (!addr) return fail('unavailable', 'hc answered without a terminal address.');
+			let message: AgentReceipt | undefined;
+			if (prompt !== undefined && binding) {
+				const first = await firstMessage(binding, promptId, prompt, by);
+				if (first.reason === NOT_CONFIRMED) return fail('unavailable', NOT_CONFIRMED);
+				message = first;
+				addr = first.addr;
+			} else if (prompt !== undefined && m.agent === 'claude') {
+				// It went with the program's own words: everything the session says comes after.
+				const e = ledger.get(promptId) ?? ledger.take({ promptId, agent: addr, addr, text: prompt, state: 'sent', mark: EMPTY_MARK });
+				message = receiptOf(e, null);
+			}
+			log('info', `session: ${who} starts ${wanted}: ${before ? 'already ' : ''}${addr}${trust && trust !== 'trusted' ? `, folder ${trust}` : ''}${message ? `, message ${promptId} ${message.state}` : ''}`);
+			ls.link.send({ t: 'term.started', reqId: m.reqId, addr, lineId: `hc:${addr}`, ...(before ? { again: true as const } : {}), ...(trust ? { trust } : {}), ...(message ? { message } : {}) });
 		} catch (e) {
-			err(ls, m.reqId, 'unavailable', e instanceof Error ? e.message : String(e));
+			const kind = (e as { kind?: unknown } | null)?.kind;
+			const why = e instanceof Error ? e.message : String(e);
+			fail('unavailable', (kind === 'timeout' || kind === 'disconnected') && m.startId ? `${why}. It may have started: the same startId finds it.` : why);
+		}
+	}
+
+	/** The first message to a managed Codex just started, once its server listens. Asked for again, it is not sent again. */
+	async function firstMessage(b: ManagedBinding, promptId: string, text: string, by: string): Promise<AgentReceipt> {
+		const live = targetOfAgent(`codex:${b.bindingId}`);
+		const tg = live ?? { via: 'draft' as const, key: `codex:${b.bindingId}:new`, addr: b.server, binding: b };
+		const agent = `codex:${b.bindingId}`;
+		const s = keep(ensure(tg.key, tg));
+		try {
+			const known = ledger.get(promptId);
+			if ((!known || !had(known)) && tg.via === 'draft') {
+				const e = ledger.take({ promptId, agent, addr: b.server, text, state: 'claimed' });
+				const run = (async () => {
+					await untilListening(d.connectCodex, b.sock, d.clock);
+					await deliver(current(s), { promptId, text, by }, 'now');
+				})().catch((x: unknown) => {
+					const now = ledger.get(promptId) ?? e;
+					ledger.put({ ...now, state: now.state === 'claimed' ? 'refused' : 'unconfirmed', error: x instanceof Error ? x.message : String(x) });
+				}).finally(() => {
+					sending.delete(promptId);
+					giveBack(current(s));
+				});
+				sending.set(promptId, run);
+			}
+			const run = sending.get(promptId);
+			if (run) await within(run, SEND_ANSWER_MS);
+			const now = ledger.get(promptId);
+			return now ? receiptOf(now, current(s)) : { promptId, addr: current(s).target.addr, state: 'unknown', at: new Date(d.clock.now()).toISOString(), reason: 'It is not known whether it was sent.' };
+		} finally {
+			if (!sending.has(promptId)) giveBack(current(s));
 		}
 	}
 
@@ -1517,7 +1621,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 							broadcastSettings();
 							return ls.link.send({ t: 'ack', reqId: m.reqId });
 						case 'term.start':
-							return run(onStart(ls, m));
+							return run(onStart(ls, m, by));
 						case 'term.stop':
 							return run(onStop(ls, m));
 						case 'agent.read':

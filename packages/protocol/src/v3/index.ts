@@ -5,3 +5,4 @@ export * from './session.ts';
 export * from './turnPatch.ts';
 export * from './voice.ts';
 export * from './agent.ts';
+export * from './receipt.ts';

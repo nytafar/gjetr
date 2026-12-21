@@ -8,7 +8,8 @@
 import { z } from 'zod';
 import * as v1 from '../messages.ts';
 import { SessionAnswered, SessionImage, SessionMarkdown, TermStarted, TermWaiting } from '../messages.ts';
-import { AgentPage, AgentReceipt, AgentScreen } from './agent.ts';
+import { AgentPage, AgentScreen } from './agent.ts';
+import { AgentReceipt } from './receipt.ts';
 import { SessionPage3, SessionPatch3, SessionSnap3 } from './session.ts';
 
 export const PROTOCOL_3 = 3;
