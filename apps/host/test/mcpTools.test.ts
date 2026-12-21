@@ -96,6 +96,23 @@ describe('read_agent_session', () => {
 		expect((await over).out).toMatchObject({ waited: { ended_by: 'turn_ended' }, turns: [{ running: false, reply: 'done now' }] });
 	});
 
+	it('does not take a turn that has only just begun for one that ended', async () => {
+		const h = agentHost({ file: [said('hello'), replied('hi'), ended()] });
+		const w = await mcpOver(h);
+		const { call } = await w.chat();
+		await call('read_agent_session', { session: 'box/t3' });
+		// The message is in the conversation; hc still says the session rests.
+		const line = JSON.parse(said('and now?')) as { timestamp: string };
+		line.timestamp = new Date(h.clock.now()).toISOString();
+		await h.grow(JSON.stringify(line));
+		const r = await call('read_agent_session', { session: 'box/t3' });
+		expect(r.out.summary).toContain('has just got a message and has not begun its answer');
+		const over = call('read_agent_session', { session: 'box/t3', wait_seconds: 5 });
+		await new Promise((x) => setTimeout(x, 60));
+		await h.grow(replied('this'), ended());
+		expect((await over).out).toMatchObject({ waited: { ended_by: 'turn_ended' }, turns: expect.arrayContaining([expect.objectContaining({ prompt: 'and now?', reply: 'this' })]) });
+	});
+
 	it('shows the screen of a session without a conversation view, and says why', async () => {
 		const h = agentHost({ terms: [codexPlain], hc: (m) => (m.startsWith('terminal.') ? { text: `line\n${MARK}\n`, lines: ['line', MARK] } : undefined) });
 		const w = await mcpOver(h);

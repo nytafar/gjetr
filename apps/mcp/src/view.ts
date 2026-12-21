@@ -270,7 +270,7 @@ export interface Folder {
 /** The folders the host knows: where its terminals are, and Herdr's spaces on its own machine. */
 export function knownFolders(ws: Workspace): Folder[] {
 	const all = [...[...ws.terms.values()].map((t) => ({ machine: t.machine, folder: t.cwd })), ...ws.spaces.map((s) => ({ machine: ws.host, folder: s.folder }))];
-	const seen = new Map(all.map((f) => ({ ...f, folder: f.folder.replace(/(?<=.)\/+$/, '') })).filter((f) => f.folder.startsWith('/')).map((f) => [`${f.machine}\n${f.folder}`, f]));
+	const seen = new Map(all.map((f) => ({ ...f, folder: f.folder.replace(/(?<=.)\/+$/, '') })).filter((f) => f.folder.startsWith('/') && !f.folder.endsWith(' (deleted)')).map((f) => [`${f.machine}\n${f.folder}`, f]));
 	return [...seen.values()].sort((a, b) => a.machine.localeCompare(b.machine) || a.folder.localeCompare(b.folder));
 }
 export const isFolderName = (folder: string): boolean => !folder.includes('/') && !['~', '.', '..'].includes(folder);
