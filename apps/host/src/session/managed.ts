@@ -216,6 +216,9 @@ const addressOf = (r: unknown): string => {
 	return typeof o.terminal === 'object' && o.terminal !== null && typeof (o.terminal as Record<string, unknown>).address === 'string' ? ((o.terminal as Record<string, unknown>).address as string) : '';
 };
 
+/** How many times hc is asked to set the thread label. */
+const LABEL_TRIES = 3;
+
 /** The first message was asked for and its answer never came: Codex may have it. */
 export class FirstUnconfirmed extends Error {}
 
@@ -225,6 +228,8 @@ export class ManagedCodex {
 	readonly #starting = new Set<string>();
 	/** Threads started for a call that have no turn yet, by binding (threadForCall). */
 	readonly #forCall = new Map<string, Promise<string>>();
+	/** Threads that took a first message, or may have, by binding: what is said next goes there, whatever became of the label. */
+	readonly #begun = new Map<string, string>();
 	constructor(deps: ManagedDeps) {
 		this.#d = deps;
 	}
@@ -298,16 +303,19 @@ export class ManagedCodex {
 		let as: AppServer | null = null;
 		try {
 			as = await this.#d.connect(b.sock);
-			let threadId: string;
-			try {
-				const r = await as.request<{ thread?: { id?: string } }>('thread/start', threadStart(b), { timeoutMs: 30_000 });
-				threadId = r?.thread?.id ?? '';
-				if (!threadId) throw new Error('no thread');
-			} catch {
-				await this.#d.request('terminal.kill', { terminal: b.server }).catch(() => {});
-				throw new Error(NOT_CONFIRMED);
+			const begun = this.#begun.get(b.bindingId);
+			let threadId = begun ?? '';
+			if (!begun) {
+				try {
+					const r = await as.request<{ thread?: { id?: string } }>('thread/start', threadStart(b), { timeoutMs: 30_000 });
+					threadId = r?.thread?.id ?? '';
+					if (!threadId) throw new Error('no thread');
+				} catch {
+					await this.#d.request('terminal.kill', { terminal: b.server }).catch(() => {});
+					throw new Error(NOT_CONFIRMED);
+				}
+				await this.#d.request('terminal.label', { terminal: b.server, labels: { [L.first]: threadId } }).catch(() => {});
 			}
-			await this.#d.request('terminal.label', { terminal: b.server, labels: { [L.first]: threadId } }).catch(() => {});
 			const started = new Promise<void>((resolve) => {
 				const off = as!.on('turn/started', (p: { threadId?: string }) => {
 					if (p?.threadId === threadId) {
@@ -316,14 +324,36 @@ export class ManagedCodex {
 					}
 				});
 			});
-			await this.#turn(as, threadId, text, clientUserMessageId);
+			try {
+				await this.#turn(as, threadId, text, clientUserMessageId);
+				this.#begun.set(b.bindingId, threadId);
+			} catch (e) {
+				if (e instanceof FirstUnconfirmed) this.#begun.set(b.bindingId, threadId);
+				throw e;
+			}
+			// Codex has the message: nothing after this makes it not sent.
 			await Promise.race([started, new Promise((r) => setTimeout(r, 10_000))]);
-			await this.#d.request('terminal.label', { terminal: b.server, labels: { [L.thread]: threadId } });
-			return { threadId, tui: await this.#tui(b, threadId, spaceId, keep) };
+			return { threadId, tui: await this.#commit(b, threadId, spaceId, keep) };
 		} finally {
 			this.#starting.delete(b.bindingId);
 			as?.close();
 		}
+	}
+
+	/**
+	 * The thread label on the server, asked for again when hc fails, then the TUI. The TUI carries the thread
+	 * too (readBindings), so it is started also when the label could not be set.
+	 */
+	async #commit(b: ManagedBinding, threadId: string, spaceId?: string, keep?: boolean): Promise<string | null> {
+		for (let i = 0; i < LABEL_TRIES; i++) {
+			try {
+				await this.#d.request('terminal.label', { terminal: b.server, labels: { [L.thread]: threadId } });
+				break;
+			} catch {
+				/* once more, then without it */
+			}
+		}
+		return this.#tui(b, threadId, spaceId, keep);
 	}
 
 	async #turn(as: AppServer, threadId: string, text: string, clientUserMessageId: string): Promise<void> {
@@ -342,7 +372,8 @@ export class ManagedCodex {
 	 * (the first handoff). Asked again before that, it returns the same thread.
 	 */
 	async threadForCall(b: ManagedBinding, keep?: boolean): Promise<string> {
-		if (b.thread) return b.thread;
+		const has = b.thread ?? this.#begun.get(b.bindingId);
+		if (has) return has;
 		const had = this.#forCall.get(b.bindingId);
 		if (had) return had;
 		const p = (async () => {
@@ -361,10 +392,8 @@ export class ManagedCodex {
 			const off = as.on('turn/started', (p: { threadId?: string }) => {
 				if (p?.threadId !== threadId) return;
 				off();
-				void (async () => {
-					await this.#d.request('terminal.label', { terminal: b.server, labels: { [L.thread]: threadId } });
-					await this.#tui(b, threadId, space, keep);
-				})().catch(() => {}).finally(() => as.close());
+				this.#begun.set(b.bindingId, threadId);
+				void this.#commit(b, threadId, space, keep).catch(() => {}).finally(() => as.close());
 			});
 			as.onEnd(() => this.#forCall.delete(b.bindingId));
 			return threadId;

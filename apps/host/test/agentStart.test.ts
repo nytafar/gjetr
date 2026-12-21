@@ -25,7 +25,7 @@ function world() {
 	let hosts: Array<ReturnType<typeof agentHost>> = [];
 	const dir = mkdtempSync(join(tmpdir(), 'gjetr-agent-'));
 	const codex: Array<{ method: string; params: Record<string, unknown> }> = [];
-	const o = { runWaits: null as null | (() => Promise<void>), refuseConnects: 0, turnFails: null as null | Error, preflight: true, runFails: null as null | Error, runs: true, slow: false, dies: false };
+	const o = { runWaits: null as null | (() => Promise<void>), refuseConnects: 0, turnFails: null as null | Error, preflight: true, runFails: null as null | Error, runs: true, slow: false, dies: false, labelFails: 0 };
 	const tell = (type: string, terminal: string, data: unknown): void => {
 		for (const h of hosts) h.herdr.apply({ kind: 'event', event: { seq: 0, type, terminal, data } });
 	};
@@ -51,6 +51,7 @@ function world() {
 		}
 		if (method === 'terminal.list') return { terminals: terms.filter((t) => !(o.slow && t.address.includes('/')) && (p.all || t.state === 'live') && Object.entries((p.labels ?? {}) as Record<string, string>).every(([k, v]) => t.labels[k] === v)) };
 		if (method === 'terminal.label') {
+			if ((p.labels as object)['gjetr.codex.thread' as never] && o.labelFails-- > 0) throw Object.assign(new Error('no answer'), { kind: 'timeout' });
 			const t = terms.find((x) => x.address === p.terminal)!;
 			t.labels = { ...t.labels, ...(p.labels as Record<string, string>) };
 			tell('labels', t.address, { labels: t.labels });
@@ -348,6 +349,18 @@ describe('term.start: managed Codex', () => {
 		expect(await c.receipt('s1')).toMatchObject({ state: 'handed-over' });
 		expect(w.codex.filter((x) => x.method === 'turn/start')).toHaveLength(1);
 		expect(w.terms).toHaveLength(2);
+	});
+
+	it.each([1, 3])('is sent once also when the thread label fails %i times after Codex took it', async (labelFails) => {
+		const w = world();
+		w.o.labelFails = labelFails;
+		const ask = { agent: 'codex', prompt: 'write the tests', startId: 's1' };
+		const { start, c } = w.host();
+		expect(await start(ask)).toMatchObject({ t: 'term.started', addr: 't2', message: { state: 'handed-over' } });
+		expect(await start(ask)).toMatchObject({ again: true, message: { state: 'handed-over' } });
+		expect(await w.host().start(ask)).toMatchObject({ again: true, message: { state: 'handed-over' } });
+		expect(await c.receipt('s1')).toMatchObject({ state: 'handed-over' });
+		expect(w.codex.map((x) => x.method).filter((m) => /start$/.test(m))).toEqual(['thread/start', 'turn/start']);
 	});
 
 	it('started without one is an empty session to read, and takes its first by address, at the address it had then', async () => {
