@@ -102,6 +102,14 @@ export class SendLedger {
 		return e;
 	}
 
+	/** Settles the prompts said to be queued that the queue does not hold (`held`): they were taken out, and are kept no longer than others. */
+	settleQueued(held: (e: LedgerEntry) => boolean): void {
+		const gone = [...this.#entries.values()].filter((e) => e.state === 'queued' && !held(e));
+		if (!gone.length) return;
+		for (const e of gone) this.#entries.set(e.promptId, { ...e, state: 'refused', code: 'removed', error: 'It was taken out of the queue.' });
+		this.#save();
+	}
+
 	/** Puts an entry in the place of the one with its id. */
 	put(e: LedgerEntry): void {
 		this.#entries.set(e.promptId, e);

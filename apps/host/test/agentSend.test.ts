@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:f
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { LEDGER_FILE, RESTARTED, UNRECORDED } from '../src/session/ledger.ts';
+import { QUEUE_FILE } from '../src/session/queue.ts';
 import { REPEAT_MS, SEND_ANSWER_MS } from '../src/session/service.ts';
 import { agentHost, claude, ended, micro, replied, said } from './agentHost.ts';
 
@@ -39,6 +40,22 @@ describe('agent.send: the receipt', () => {
 		await h.settle();
 		await phone.rawSend({ t: 'session.queue', reqId: 'd', sessionKey: 'claude:cs1', promptId: 'p1', action: 'discard' });
 		expect(await c.receipt('p1')).toMatchObject({ state: 'not-sent', code: 'removed' });
+		const kept = () => (JSON.parse(readFileSync(join(h.dir, LEDGER_FILE), 'utf8')) as { sent: Array<{ promptId: string; state: string }> }).sent.map((e) => [e.promptId, e.state]);
+		expect(kept()).toEqual([['p1', 'refused']]);
+		// Settled, it goes with the old ones.
+		await h.step(8 * 24 * 60 * 60_000);
+		await c.send('p2', 'something else');
+		expect(kept().map(([id]) => id)).toEqual(['p2']);
+	});
+
+	it('says so too of one the queue no longer had when the host started again', async () => {
+		const h = agentHost({ state: 'working' });
+		await h.link().send('p1', 'later');
+		h.svc.close();
+		rmSync(join(h.dir, QUEUE_FILE));
+		const next = agentHost({ dir: h.dir, file: h.file });
+		expect(await next.link().receipt('p1')).toMatchObject({ state: 'not-sent', code: 'removed' });
+		expect(readFileSync(join(h.dir, LEDGER_FILE), 'utf8')).toContain('"state":"refused"');
 	});
 
 	it('says why it was not sent', async () => {

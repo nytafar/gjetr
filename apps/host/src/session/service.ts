@@ -1020,6 +1020,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	const ID_USED = 'This promptId was used for another prompt or another session.';
 	const samePrompt = (e: LedgerEntry, agent: string, text: string): boolean => e.agent === agent && e.hash === promptHash(text);
 
+	const settleQueue = (): void => ledger.settleQueued((e) => !!queue?.has(e.agent, e.promptId));
+
 	/** Puts a prompt in the host's queue. The ledger has it first: at rest, the queue sends it before `add` returns. */
 	function hold(s: Sess, agent: string, promptId: string, text: string, by: string, once = false): void {
 		ledger.take({ promptId, agent, addr: s.target.addr, text, state: 'queued', ...(once ? { once } : {}) });
@@ -1072,7 +1074,6 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			if (receipt.state !== 'refused' || (receipt.code !== 'busy' && receipt.code !== 'blocked')) return;
 		}
 		hold(current(now), e.agent, m.promptId, m.text, by, true);
-
 	}
 
 	/** Terminals known to have ended that hc's state no longer holds. hc gives no address twice. */
@@ -1261,6 +1262,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		const agent = queueAgent(s.target);
 		if (queue && agent && queue.has(agent, m.promptId)) {
 			const r = await queue.act(agent, m.promptId, m.action);
+			settleQueue();
 			schedule(s);
 			return r.ok ? ls.link.send({ t: 'ack', reqId: m.reqId }) : err(ls, m.reqId, r.code, r.error);
 		}
@@ -1693,6 +1695,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	// What the queue file holds goes on from here, with no device connected.
 	queue?.restore();
+	settleQueue();
 
 	return {
 		extras(t): TermExtras {
