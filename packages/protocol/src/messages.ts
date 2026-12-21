@@ -375,8 +375,8 @@ export const AgentScreenRequest = m('agent.screen', { reqId: id, addr, lines: co
  * To an agent's session by its terminal, from a client that follows no session → AgentReceipt (v3/agent.ts) |
  * error{prompt-id-used}: the id was another prompt's, or another session's. now: at rest; steer: into the
  * running turn; queue: at once if at rest, else held by the host until it is. The same words to the same
- * session are not typed again while the host still holds the first, nor within ten minutes of it unless it
- * landed and the turn it landed in has ended, or `allowRepeat`.
+ * session are not typed again while the host still holds the first, nor within a minute of it, nor within ten
+ * unless it landed and the turn it landed in has ended. `allowRepeat` sends them all the same.
  */
 export const AgentSend = m('agent.send', { reqId: id, addr, promptId: id, text: promptText, when: z.enum(['now', 'steer', 'queue']), allowRepeat: z.boolean().optional() });
 /**

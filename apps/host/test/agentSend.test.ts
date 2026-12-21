@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { LEDGER_FILE, RESTARTED, UNRECORDED } from '../src/session/ledger.ts';
 import { QUEUE_FILE } from '../src/session/queue.ts';
-import { REPEAT_MS, SEND_ANSWER_MS } from '../src/session/service.ts';
+import { REPEAT_LEAST_MS, REPEAT_MS, SEND_ANSWER_MS } from '../src/session/service.ts';
 import { agentHost, claude, ended, micro, replied, said } from './agentHost.ts';
 
 const hang = () => new Promise<never>(() => {});
@@ -215,6 +215,9 @@ describe('agent.send: repeats', () => {
 		expect(await c.receipt('p2')).toMatchObject({ repeatOf: 'p1', state: 'landed' });
 		expect(h.typed()).toEqual(['continue']);
 		await h.grow(ended());
+		// A turn can be over before a client repeats the call that began it.
+		expect(await c.send('p3b', 'continue')).toMatchObject({ repeatOf: 'p1', state: 'landed' });
+		await h.step(REPEAT_LEAST_MS);
 		expect(await c.send('p4', 'continue')).toMatchObject({ promptId: 'p4', state: 'handed-over' });
 		expect(await c.send('p5', 'continue', { allowRepeat: true })).toMatchObject({ promptId: 'p5', state: 'handed-over' });
 		expect(h.typed()).toEqual(['continue', 'continue', 'continue']);
@@ -230,6 +233,7 @@ describe('agent.send: repeats', () => {
 		expect(await c.send('p3', 'and test it', { when: 'steer' })).toMatchObject({ repeatOf: 'p1', state: 'landed' });
 		expect(h.typed()).toEqual(['and test it']);
 		await h.grow(ended());
+		await h.step(REPEAT_LEAST_MS);
 		expect((await c.send('p4', 'and test it', { when: 'steer' })).repeatOf).toBeUndefined();
 		expect(h.typed()).toHaveLength(2);
 	});
@@ -272,6 +276,7 @@ describe('agent.send: repeats', () => {
 		await rest('working', began + 10);
 		expect(await c.send('p3', 'continue')).toMatchObject({ repeatOf: 'p1' });
 		await rest('idle', began + 5000);
+		await h.step(REPEAT_LEAST_MS);
 		expect((await c.send('p4', 'continue')).repeatOf).toBeUndefined();
 		expect(h.typed()).toEqual(['continue', 'continue']);
 	});
@@ -337,6 +342,7 @@ describe('agent.send: a host restart', () => {
 		await next.grow(said('deploy'));
 		expect(await c.receipt('p1')).toMatchObject({ state: 'landed' });
 		await next.grow(ended());
+		await next.step(REPEAT_LEAST_MS);
 		expect(await c.send('p3', 'deploy')).toMatchObject({ state: 'handed-over' });
 		expect(next.typed()).toEqual(['deploy']);
 	});
