@@ -93,6 +93,34 @@ const CASES = [
 		},
 	},
 	{
+		name: 'code-copy',
+		attention: 'done',
+		make() {
+			const f = p3snap();
+			const long = `const line = '${'wide '.repeat(30)}';`;
+			const body = ['One line:', '```sh\nnpm test\n```', 'A wide one:', '```js\n' + long + '\n\tconst b = 2;\n```', '| a | b |\n|---|---|\n| 1 | 2 |', 'After.'].join('\n\n');
+			return { ...f, snap: { ...f.snap, turns: [{ id: 'u-code', n: 1, live: false, outcome: 'completed', prompt: 'Show me code', headings: [], entries: [text('x:code', body)] }], earlier: null } };
+		},
+		async run(t) {
+			await t.until('both code blocks have a button', 'document.querySelectorAll(".gj-code > .gj-code-copy").length === 2');
+			await t.eval('window.__copied = []; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (s) => { window.__copied.push(s); } } })');
+			if (await t.eval('!!document.querySelector("table button")')) throw new Error('a table has a copy button');
+			const moved = await t.eval(`(() => {
+				const box = document.querySelectorAll('.gj-code')[1], pre = box.querySelector('pre'), at = () => box.querySelector('.gj-code-copy').getBoundingClientRect().left;
+				const before = at();
+				pre.scrollLeft = 1e6;
+				return { scrolled: pre.scrollLeft, by: at() - before, right: innerWidth - box.querySelector('.gj-code-copy').getBoundingClientRect().right };
+			})()`);
+			if (!(moved.scrolled > 100) || moved.by !== 0 || moved.right < 0) throw new Error(`the button moved with the code: ${JSON.stringify(moved)}`);
+			await t.shot('12-live-code-copy');
+			await t.eval('document.querySelectorAll(".gj-code-copy")[1].click()');
+			await t.until('it says so', 'document.querySelectorAll(".gj-code-copy")[1].getAttribute("aria-label") === "Copied"');
+			const copied = await t.eval('window.__copied');
+			if (copied.length !== 1 || !copied[0].startsWith("const line = 'wide ") || !copied[0].endsWith('\n\tconst b = 2;')) throw new Error(`copied: ${JSON.stringify(copied)}`);
+			await t.until('it goes back', 'document.querySelectorAll(".gj-code-copy")[1].getAttribute("aria-label") === "Copy code"', 4000);
+		},
+	},
+	{
 		name: 'codex-approval',
 		attention: 'blocked',
 		make: () => withCase('codex-approval'),

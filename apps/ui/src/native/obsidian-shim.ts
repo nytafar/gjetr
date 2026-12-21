@@ -7,6 +7,7 @@ import { marked } from 'marked';
 import { renderMarkdownWithFileLinks, type MarkdownFileReference } from '@gjetr/conversation';
 // Only the icons the plugin's source and ours name (build.mjs, `gjetr:icons`), not all of Lucide.
 import { icons } from 'gjetr:icons';
+import { addCodeCopy } from './codeCopy';
 
 // -- Component: real (the lifecycle the plugin hangs listeners and rendered Markdown on) ----------
 export class Component {
@@ -339,6 +340,7 @@ export function renderMarkdownFragment(markdown: string, openFile?: (path: strin
 		a.setAttribute('target', '_blank');
 		a.setAttribute('rel', 'noopener nofollow');
 	}
+	addCodeCopy(fragment, setIcon);
 	return fragment;
 }
 

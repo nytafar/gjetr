@@ -222,6 +222,50 @@ a {
 	padding: 10px 12px;
 }
 
+/* A code block's copy button (codeCopy.ts): over the block's corner, outside what scrolls sideways, and always
+   shown, for a finger has no hover. The code's end keeps clear of it once it is scrolled all the way. */
+.gj-code {
+	position: relative;
+}
+
+:root .markdown-rendered .gj-code > pre:not(.herdr-native-session-header-mascot) {
+	padding-inline-end: 44px;
+}
+
+.gj-code > .gj-code-copy {
+	align-items: center;
+	/* The block's own ground, on the page's where that is see-through, so code passes under the button. */
+	background: linear-gradient(var(--gj-code-fill), var(--gj-code-fill)), var(--background-primary);
+	border: 0;
+	border-radius: var(--radius-s);
+	box-shadow: none;
+	color: var(--text-muted);
+	display: flex;
+	height: 32px;
+	inset-block-start: 4px;
+	inset-inline-end: 4px;
+	justify-content: center;
+	padding: 0;
+	position: absolute;
+	user-select: none;
+	width: 32px;
+}
+
+/* The finger's target is larger than the button drawn. */
+.gj-code > .gj-code-copy::after {
+	content: '';
+	inset: -6px;
+	position: absolute;
+}
+
+.gj-code > .gj-code-copy[data-state='copied'] {
+	color: var(--text-success);
+}
+
+.gj-code > .gj-code-copy[data-state='failed'] {
+	color: var(--text-error);
+}
+
 .markdown-rendered pre code {
 	background: none;
 	padding: 0;
