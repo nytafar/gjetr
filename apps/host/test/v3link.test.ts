@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import {
+	AgentPage,
+	AgentReceipt,
 	AlertsBody,
 	bodyJson,
 	decodeTransport,
@@ -183,6 +185,30 @@ describe('protocol 3 on the host', () => {
 		await c.find((g) => g.header.rid === 'r4');
 		await wait(400);
 		expect(c.since(n).some((g) => g.header.t === 'sub.patch')).toBe(false);
+		c.ws.close();
+	});
+
+	// t4's last turn is unseen: a client that follows nothing reads its session, and it stays unseen.
+	it('answers the requests by address to a client without subscriptions, and leaves a turn unseen', async () => {
+		const { token, url } = await start();
+		const c = await client(url);
+		c.send({ t: 'hello' }, hello(token));
+		await c.find((g) => g.header.t === 'welcome');
+		const ask = async (rid: string, body: Record<string, unknown>) => {
+			c.send({ t: 'req', rid }, body);
+			return c.find((g) => g.header.t === 'rep' && g.header.rid === rid);
+		};
+		const page = await ask('m1', { t: 'agent.read', addr: 't4', turns: 1 });
+		expect(page.header.code).toBeUndefined();
+		expect(AgentPage.parse(page.body)).toMatchObject({ addr: 't4', agent: 'claude-code', turns: [{ prompt: expect.any(String) }] });
+		const sent = await ask('m2', { t: 'agent.send', addr: 't3', promptId: 'p1', text: 'hello', when: 'queue' });
+		expect(sent.header.code).toBeUndefined();
+		expect(AgentReceipt.parse(sent.body)).toMatchObject({ promptId: 'p1', state: 'not-sent', code: 'no-session' });
+		expect((await ask('m3', { t: 'agent.receipt', promptId: 'never' })).header.code).toBe('unknown-prompt');
+		expect((await ask('m4', { t: 'agent.screen', addr: 'nope' })).header.code).toBe('unknown-terminal');
+		c.send({ t: 'sub', sub: 1 }, { kind: 'workspace' });
+		const ws = await c.find((g) => g.header.t === 'sub.snap' && g.header.sub === 1);
+		expect(WorkspaceSnap.parse(ws.body).terms.find((t) => t.addr === 't4')).toMatchObject({ attention: 'done', turn: 12, seenTurn: 11 });
 		c.ws.close();
 	});
 

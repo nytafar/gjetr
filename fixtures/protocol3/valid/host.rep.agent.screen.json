@@ -1,0 +1,15 @@
+{
+	"dir": "host",
+	"opens": "pages",
+	"answers": "agent.screen",
+	"header": {
+		"t": "rep",
+		"rid": "m4"
+	},
+	"body": {
+		"addr": "t7",
+		"text": "Do you trust the files in this folder?\n> 1. Yes, proceed",
+		"at": "2026-12-16T10:04:00.000Z",
+		"partial": true
+	}
+}

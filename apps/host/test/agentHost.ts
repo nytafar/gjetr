@@ -17,10 +17,17 @@ const label = JSON.stringify({ v: 1, session: 'cs1', pid: 42, transcript: '/w/.c
 export const claude = (state: string, o: Record<string, unknown> = {}) => ({ address: 't3', argv: ['claude'], cwd: '/w', state: 'live', labels: { 'obsidian-herdr.session': label }, status: { app: 'claude-code', state }, turn: 0, title: '', pid: 1, foreground: { pid: 42, cwd: '/w' }, ...o });
 let n = 0;
 const at = (): string => new Date(Date.parse('2026-12-12T10:00:00Z') + ++n * 1000).toISOString();
-export const said = (text: string) => JSON.stringify({ type: 'user', uuid: `u${++n}`, parentUuid: null, origin: { kind: 'human' }, message: { role: 'user', content: text }, timestamp: at(), sessionId: 'cs1' });
-export const replied = (text: string) => JSON.stringify({ type: 'assistant', uuid: `a${++n}`, parentUuid: null, message: { id: `m${n}`, role: 'assistant', content: [{ type: 'text', text }] }, timestamp: at(), sessionId: 'cs1' });
+/** A transcript line, which follows the one made before it, as Claude's records do. */
+let last: string | null = null;
+const line = (id: string, o: Record<string, unknown>): string => {
+	const text = JSON.stringify({ ...o, uuid: id, parentUuid: last, timestamp: at(), sessionId: 'cs1' });
+	last = id;
+	return text;
+};
+export const said = (text: string) => line(`u${++n}`, { type: 'user', origin: { kind: 'human' }, message: { role: 'user', content: text } });
+export const replied = (text: string) => line(`a${++n}`, { type: 'assistant', message: { id: `m${n}`, role: 'assistant', content: [{ type: 'text', text }] } });
 /** Claude's record of a turn that ended by itself. */
-export const ended = () => JSON.stringify({ type: 'system', subtype: 'turn_duration', durationMs: 1000, uuid: `d${++n}`, parentUuid: null, timestamp: at(), sessionId: 'cs1', isMeta: false });
+export const ended = () => line(`d${++n}`, { type: 'system', subtype: 'turn_duration', durationMs: 1000, isMeta: false });
 
 export type Handler = (method: string, params: Record<string, unknown>) => unknown;
 

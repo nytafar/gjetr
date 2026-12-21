@@ -6,7 +6,7 @@
 // from it.
 import { posix } from 'node:path';
 import type { FeatureLink, FeatureMessage } from '@gjetr/engine';
-import type { HerdrState, HerdrTerminal } from '@gjetr/herdr';
+import { isAgentTerminal, type HerdrState, type HerdrTerminal } from '@gjetr/herdr';
 import type { Clock, HostBody } from '@gjetr/protocol';
 import { MAX_MESSAGE_BYTES } from '@gjetr/protocol';
 import {
@@ -23,7 +23,7 @@ import { HostQueues, type AgentStatus } from './queue.ts';
 import { createTranscriptSources } from './sources.ts';
 import type { TranscriptSource } from '@gjetr/plugin/transcripts';
 import { Track3, type View3 } from './track3.ts';
-import { MAX_SESSION_SUBS, type AgentReceipt, type SubEndCode, type Turn3 } from '@gjetr/protocol/v3';
+import { MAX_SESSION_SUBS, type AgentPage, type AgentReceipt, type AgentScreen, type SubEndCode, type Turn3 } from '@gjetr/protocol/v3';
 import type { OpenTiming } from './transcript.ts';
 import { decidable, denyDecision, lastingDecision, sessionInfo, summaryOf } from './view.ts';
 import { ClaudeAgent, CodexAgent, type AgentConversation, type AnswerResult, type Receipt } from './agent.ts';
@@ -40,6 +40,10 @@ export const READY_MS = 8_000;
 export const REPEAT_MS = 10 * 60_000;
 /** The longest `agent.send` waits before it answers with what it knows; the send goes on. */
 export const SEND_ANSWER_MS = 20_000;
+/** How long `agent.read` tells of a prompt the conversation does not show. */
+const MESSAGE_SHOWN_MS = 60 * 60_000;
+/** The most text of a screen that is sent: the newest. */
+const SCREEN_CHARS = 200_000;
 /** The most pages of a transcript one `session.earlier` reads to fill its answer. */
 export const MORE_PAGES = 4;
 const SNAPSHOT_BYTES = 192 * 1024;
@@ -891,36 +895,50 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		const s = sessionFor(ls, m.reqId, m.sessionKey);
 		if (!s) return;
 		if (!ls.link.v3) return err(ls, m.reqId, 'unsupported', 'Earlier turns are paged over protocol 3.');
+		const page = await pageBefore(s, m.before, m.turns, () => ls.open.has(s.key));
+		if (page === 'gone') return;
+		if (page === 'no-conversation') return err(ls, m.reqId, 'stale', `Session ${s.key} is not open.`);
+		// `before` names no turn any more: the page has the snapshot that read gave by now; the answer is no turns.
+		ls.link.v3!.rep(m.reqId, { sessionKey: s.key, turns: page.turns, earlier: page.earlier });
+	}
+
+	/**
+	 * The `want` turns before the turn `before`, read in when they are not held. `found` is false when no turn has
+	 * that id: the turn a tail began in the middle of, which the whole read gave its own id. The count is then the
+	 * newest snapshot's. 'gone': the session was let go, or `alive` said nobody waits any more.
+	 */
+	async function pageBefore(s: Sess, before: string, want: number, alive: () => boolean): Promise<{ found: boolean; turns: Turn3[]; from: number; earlier: number | 'unknown' } | 'gone' | 'no-conversation'> {
 		const conv = s.conv;
-		if (!conv) return err(ls, m.reqId, 'stale', `Session ${s.key} is not open.`);
+		if (!conv) return 'no-conversation';
 		// A transcript opened on its tail is being read whole: `before` is found among the ids that read gives.
 		if (conv.earlierUnknown) {
 			await conv.settled();
-			if (sessions.get(s.key) !== s || !ls.open.has(s.key)) return;
+			if (sessions.get(s.key) !== s || !alive()) return 'gone';
 		}
 		let all = projected3(s);
-		let i = all.findIndex((t) => t.id === m.before);
+		let i = all.findIndex((t) => t.id === before);
 		// The page reaches past the turns held (a page of the transcript: 100 turns, or 16 MiB, which a few long
 		// turns fill; a page of a thread): one more is read, and another while that brought too few, a handful at the most.
-		for (let n = 0; n < MORE_PAGES && i >= 0 && i < m.turns && conv.hasEarlier; n++) {
+		for (let n = 0; n < MORE_PAGES && i >= 0 && i < want && conv.hasEarlier; n++) {
 			const held = all.length;
 			const oldest = all[0]?.id;
-			await conv.earlier(m.turns).catch(() => {});
-			if (sessions.get(s.key) !== s) return;
+			await conv.earlier(want).catch(() => {});
+			if (sessions.get(s.key) !== s) return 'gone';
 			// The turns it brought in front are paged to, never patched. A turn the read brought at the end (the
 			// file grew meanwhile) is a change like any other.
 			sentInFront3(s, oldest);
 			schedule(s);
-			if (!ls.open.has(s.key)) return;
+			if (!alive()) return 'gone';
 			all = projected3(s);
-			i = all.findIndex((t) => t.id === m.before);
+			i = all.findIndex((t) => t.id === before);
 			if (all.length <= held) break;
 		}
-		// `before` names no turn any more: the turn a tail began in the middle of, which the whole read gave its
-		// own id. The page has that read's snapshot by now; the answer is no turns and that snapshot's count.
-		if (i < 0) return ls.link.v3!.rep(m.reqId, { sessionKey: s.key, turns: [], earlier: earlierOf(s, Track3.from(all, SNAPSHOT_TURNS, SNAPSHOT_BYTES)) });
-		const from = Math.max(0, i - Math.min(50, m.turns));
-		ls.link.v3!.rep(m.reqId, { sessionKey: s.key, turns: all.slice(from, i), earlier: earlierOf(s, from) });
+		if (i < 0) {
+			const from = Track3.from(all, SNAPSHOT_TURNS, SNAPSHOT_BYTES);
+			return { found: false, turns: [], from, earlier: earlierOf(s, from) };
+		}
+		const from = Math.max(0, i - Math.min(50, want));
+		return { found: true, turns: all.slice(from, i), from, earlier: earlierOf(s, from) };
 	}
 
 	async function onPrompt(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.prompt' }>, by: string): Promise<void> {
@@ -1031,18 +1049,92 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		return tg ? keep(ensure(tg.key, tg)) : null;
 	}
 
+	async function onAgentRead(ls: LinkState, m: Extract<FeatureMessage, { t: 'agent.read' }>): Promise<void> {
+		const found = reach(m.addr);
+		if ('code' in found) return err(ls, m.reqId, found.code, found.reason);
+		const held = keep(ensure(found.tg.key, found.tg));
+		try {
+			await ready(held);
+			let s = current(held);
+			// A managed Codex nothing was said to has no conversation to wait for: it is read as an empty one.
+			if (s.conv && !s.conv.loaded) return err(ls, m.reqId, 'not-ready', s.conv.problem ?? 'The session is still being read. Ask again.');
+			let turns = projected3(s);
+			let from = turns.length;
+			if (m.before !== undefined) {
+				const page = await pageBefore(s, m.before, m.turns, () => true);
+				if (page === 'gone') return err(ls, m.reqId, 'not-ready', 'The session changed while it was read. Ask again.');
+				if (page === 'no-conversation' || !page.found) return err(ls, m.reqId, 'stale', `The session has no turn ${m.before} now.`);
+				({ turns, from } = page);
+			}
+			s = current(s);
+			const cut = Track3.from(turns, m.turns, SNAPSHOT_BYTES);
+			const problem = problemOf(s);
+			ls.link.v3!.rep(m.reqId, {
+				sessionKey: s.key, addr: s.target.addr, agent: agentOf(s), info: infoOf(s),
+				turns: turns.slice(cut), earlier: earlierOf(s, m.before === undefined ? cut : from + cut),
+				pending: pendingOf(s), messages: messagesOf(s), ...(problem ? { problem: problem.slice(0, 400) } : {}),
+			} satisfies AgentPage);
+		} finally {
+			giveBack(current(held));
+		}
+	}
+
+	/** The prompts on their way to a session, oldest first: what the ledger knows, and the rows it does not. */
+	function messagesOf(s: Sess): AgentPage['messages'] {
+		const out: AgentPage['messages'] = [];
+		const known = new Set<string>();
+		for (const e of ledger.of(ledgerAgent(s))) {
+			known.add(e.promptId);
+			if (e.state === 'refused' || e.state === 'repeat' || (e.state === 'queued' && !had(e))) continue;
+			const r = receiptOf(e, s);
+			// One the conversation never showed (a slash command it does not write down) is not waited for all day.
+			if (r.state === 'landed' || (r.state !== 'queued' && r.state !== 'not-sent' && d.clock.now() - Date.parse(e.at) > MESSAGE_SHOWN_MS)) continue;
+			out.push({ ...r, text: e.text.slice(0, 400) });
+		}
+		for (const r of rowsOf(s)) {
+			if (known.has(r.promptId)) continue;
+			const state = r.state === 'queued' || r.state === 'sending' ? 'queued' : r.state === 'failed' ? 'not-sent' : r.state === 'unconfirmed' ? 'unknown' : 'handed-over';
+			out.push({ promptId: r.promptId, addr: s.target.addr, state, at: r.at, text: r.text.slice(0, 400), ...(r.error ? { reason: r.error.slice(0, 400) } : {}) });
+		}
+		return out;
+	}
+
+	async function onAgentScreen(ls: LinkState, m: Extract<FeatureMessage, { t: 'agent.screen' }>): Promise<void> {
+		const t = d.herdr.terminal(m.addr);
+		if (!t || !allow(t)) return err(ls, m.reqId, 'unknown-terminal', `Could not find ${m.addr}.`);
+		// A managed Codex shows itself in its TUI, not in its server's terminal.
+		const tg = targetOf(t, bindings);
+		const addr = tg.via === 'none' ? t.address : tg.addr;
+		if (tg.via === 'none' && !isAgentTerminal(t)) return err(ls, m.reqId, 'not-agent', `${m.addr} runs no agent.`);
+		try {
+			const r = await d.request<{ text?: unknown; complete?: unknown }>('terminal.read', { terminal: addr, lines: m.lines ?? 0 });
+			const text = typeof r?.text === 'string' ? r.text : '';
+			const partial = r?.complete === false || text.length > SCREEN_CHARS;
+			ls.link.v3!.rep(m.reqId, { addr, text: text.slice(-SCREEN_CHARS), at: new Date(d.clock.now()).toISOString(), ...(partial ? { partial: true } : {}) } satisfies AgentScreen);
+		} catch (e) {
+			err(ls, m.reqId, (e as { kind?: unknown } | null)?.kind === 'not_found' ? 'unknown-terminal' : 'unavailable', e instanceof Error ? e.message : String(e));
+		}
+	}
+
+	/** The session a terminal's address reaches, or why there is none. */
+	function reach(addr: string): { tg: Exclude<Target, { via: 'none' }>; agent: string } | { code: string; reason: string } {
+		const t = d.herdr.terminal(addr);
+		if (!t) return { code: 'unknown-terminal', reason: `Could not find ${addr}.` };
+		if (t.state !== 'live') return { code: 'exited', reason: `${addr} has ended.` };
+		const tg = targetOf(t, bindings);
+		const agent = queueAgent(tg);
+		if (tg.via === 'none' || !agent) return { code: 'no-session', reason: tg.via === 'none' && tg.why ? tg.why : 'No session view for this terminal.' };
+		return { tg, agent };
+	}
+
 	async function onAgentSend(ls: LinkState, m: Extract<FeatureMessage, { t: 'agent.send' }>, by: string): Promise<void> {
 		const reply = (r: AgentReceipt): void => {
 			log('info', `session: ${ls.link.device.kind} ${by} sends ${m.promptId} to ${m.addr} (${m.text.length} characters, "${firstLine(m.text, 80)}"): ${r.state}${r.code ? ` (${r.code})` : ''}${r.repeatOf ? `, repeat of ${r.repeatOf}` : ''}`);
 			ls.link.v3!.rep(m.reqId, r);
 		};
-		const none = (code: string, reason: string): void => reply({ promptId: m.promptId, addr: m.addr, at: new Date(d.clock.now()).toISOString(), state: 'not-sent', code, reason });
-		const t = d.herdr.terminal(m.addr);
-		if (!t) return none('unknown-terminal', `Could not find ${m.addr}.`);
-		if (t.state !== 'live') return none('exited', `${m.addr} has ended.`);
-		const tg = targetOf(t, bindings);
-		const agent = queueAgent(tg);
-		if (tg.via === 'none' || !agent) return none('no-session', tg.via === 'none' && tg.why ? tg.why : 'No session view for this terminal.');
+		const found = reach(m.addr);
+		if ('code' in found) return reply({ promptId: m.promptId, addr: m.addr, at: new Date(d.clock.now()).toISOString(), state: 'not-sent', ...found });
+		const { tg, agent } = found;
 		const known = ledger.get(m.promptId);
 		if (known && !samePrompt(known, agent, m.text)) return err(ls, m.reqId, 'prompt-id-used', ID_USED);
 		const s = keep(ensure(tg.key, tg));
@@ -1428,6 +1520,10 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 							return run(onStart(ls, m));
 						case 'term.stop':
 							return run(onStop(ls, m));
+						case 'agent.read':
+							return run(onAgentRead(ls, m));
+						case 'agent.screen':
+							return run(onAgentScreen(ls, m));
 						case 'agent.send':
 							return run(onAgentSend(ls, m, by));
 						case 'agent.receipt':

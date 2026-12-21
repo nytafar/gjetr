@@ -1524,6 +1524,82 @@
             },
             "t": {
               "type": "string",
+              "const": "agent.read"
+            },
+            "reqId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "addr": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "turns": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "before": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "reqId",
+            "addr",
+            "turns"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
+              "const": "agent.screen"
+            },
+            "reqId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "addr": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "lines": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2000
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "reqId",
+            "addr"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
               "const": "agent.send"
             },
             "reqId": {

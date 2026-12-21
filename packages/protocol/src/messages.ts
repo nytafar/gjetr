@@ -316,6 +316,18 @@ export const TermStart = m('term.start', {
 /** → ack. kill = kill, then remove. */
 export const TermStop = m('term.stop', { reqId: id, addr, how: z.enum(['interrupt', 'kill']) });
 /**
+ * An agent's session by its terminal, for a client that follows none: its newest turns, or those before the turn
+ * `before` → AgentPage (v3/agent.ts) | error{unknown-terminal | exited | no-session | not-ready | stale}. Waits a
+ * while for a session nobody has open. Marks nothing as seen.
+ */
+export const AgentRead = m('agent.read', { reqId: id, addr, turns: turnCount, before: id.optional() });
+/**
+ * The text an agent's terminal shows, also one with no session view → AgentScreen | error{unknown-terminal |
+ * not-agent | unavailable}. `lines` of history above the screen too: hc scrolls a full-screen program for them,
+ * so leave them out unless they are needed.
+ */
+export const AgentScreenRequest = m('agent.screen', { reqId: id, addr, lines: count.max(2000).optional() });
+/**
  * To an agent's session by its terminal, from a client that follows no session → AgentReceipt (v3/agent.ts) |
  * error{prompt-id-used}: the id was another prompt's, or another session's. now: at rest; steer: into the
  * running turn; queue: at once if at rest, else held by the host until it is. The same words to the same
@@ -492,7 +504,7 @@ export const ClaudeHookState = m('claude.hook.state', {
 /** Error codes of the session feature (`error{reqId, code}`). */
 export const SESSION_ERRORS = [
 	'unknown-terminal', 'no-session', 'busy', 'not-working', 'blocked', 'tap-required', 'request-gone', 'unsupported', 'stale', 'too-many-sessions', 'unavailable',
-	'prompt-id-used', 'unknown-prompt',
+	'prompt-id-used', 'unknown-prompt', 'exited', 'not-ready', 'not-agent',
 ] as const;
 
 export const ClientMessage = z.discriminatedUnion('t', [
@@ -500,7 +512,7 @@ export const ClientMessage = z.discriminatedUnion('t', [
 	WorkspaceSync, TermLooking, TermMark, TermAttach, TermDetach,
 	SessionOpen, SessionClose, SessionEarlier, SessionPrompt, SessionQueue, SessionAnswer, SessionInterrupt, SessionSetting,
 	SessionComplete, SessionItem, SessionReadMarkdown, SessionReadImage, TermDecide, TermPending, TermAnswer, HostSetting, TermStart, TermStop, UiFocus, ClaudeHook,
-	AgentSend, AgentReceiptRequest,
+	AgentRead, AgentScreenRequest, AgentSend, AgentReceiptRequest,
 ]);
 export const HostMessage = z.discriminatedUnion('t', [
 	Welcome, SnapshotMsg, Lines, CallAccepted, CallRejected, CallEnded, CallParked, CallWake, CallResumed, EventMsg, ErrorMsg, LineScreen, LineHistory,

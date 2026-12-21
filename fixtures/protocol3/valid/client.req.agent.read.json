@@ -1,0 +1,14 @@
+{
+	"dir": "client",
+	"opens": "pages",
+	"header": {
+		"t": "req",
+		"rid": "m3"
+	},
+	"body": {
+		"t": "agent.read",
+		"addr": "t7",
+		"turns": 10,
+		"before": "u-1"
+	}
+}

@@ -273,6 +273,17 @@ export function buildV3Fixtures(v1: (name: string) => Record<string, unknown>) {
 		dir: 'host', opens: 'pages', answers: 'agent.receipt', header: { t: 'rep', rid: 'm2' },
 		body: { promptId: 'm-8fd4', addr: 'mac/t7', state: 'not-sent', at: '2026-12-16T10:04:00.000Z', code: 'blocked', reason: 'The agent is waiting on an answer.', repeatOf: 'm-8fd2' },
 	};
+	valid['client.req.agent.read'] = { dir: 'client', opens: 'pages', header: { t: 'req', rid: 'm3' }, body: asReq(v1('client.agent.read.before.json')) };
+	valid['client.req.agent.screen'] = { dir: 'client', opens: 'pages', header: { t: 'req', rid: 'm4' }, body: asReq(v1('client.agent.screen.json')) };
+	const { rows: _rows, ...read } = session;
+	valid['host.rep.agent.page'] = {
+		dir: 'host', opens: 'pages', answers: 'agent.read', header: { t: 'rep', rid: 'm3' },
+		body: { ...read, turns: read.turns.slice(1), earlier: 5, messages: [{ promptId: 'm-8fd2', addr: 't7', state: 'queued', at: '2026-12-16T10:04:00.000Z', text: 'Also handle empty input files.' }] },
+	};
+	valid['host.rep.agent.screen'] = {
+		dir: 'host', opens: 'pages', answers: 'agent.screen', header: { t: 'rep', rid: 'm4' },
+		body: { addr: 't7', text: 'Do you trust the files in this folder?\n> 1. Yes, proceed', at: '2026-12-16T10:04:00.000Z', partial: true },
+	};
 	valid['host.rep.error'] = { dir: 'host', opens: 'pages', header: { t: 'rep', rid: 'p1-9', code: 'request-gone' }, body: { message: 'The request was answered elsewhere.' } };
 
 	// ---- calls, lines, terminals, usage: v1's content (section 8) ----
