@@ -177,6 +177,11 @@ export class LiveSession implements SessionModelView {
 		return () => this.listeners.delete(listener);
 	}
 
+	/** Draws what waits for its frame now: before something that reads the page. */
+	drawNow(): void {
+		this.tell.flush();
+	}
+
 	/** For what follows the session's steps and draws nothing: told at every message. */
 	onEach(listener: () => void): () => void {
 		this.eachListeners.add(listener);

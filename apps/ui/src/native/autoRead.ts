@@ -52,6 +52,8 @@ export function watchAutoRead(o: {
 	on: (listener: () => void) => () => void;
 	root: HTMLElement;
 	mode: () => AutoRead;
+	/** Draws what still waits for its frame: the last answer's button is found on the page. */
+	draw?: () => void;
 	/** Where the reading goes: after what is read now (`readingQueue`); at once when left out. */
 	queue?: (start: () => void) => void;
 	later?: (fn: () => void, ms: number) => void;
@@ -67,7 +69,10 @@ export function watchAutoRead(o: {
 	let before: HTMLElement | null = was === 'working' ? last() : null;
 	return o.on(() => {
 		const now = o.status();
-		if (now === 'working' && was !== 'working') before = last();
+		if (now === 'working' && was !== 'working') {
+			if (o.mode() !== 'off') o.draw?.();
+			before = last();
+		}
 		const ended = was === 'working' && now !== 'working' && now !== 'blocked' && now !== 'unknown';
 		was = now;
 		if (!ended || o.mode() === 'off') return;
