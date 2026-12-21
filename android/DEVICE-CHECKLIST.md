@@ -120,9 +120,9 @@ Layout and drawers
       done and working every 10 s without the list jumping elsewhere.
 - [ ] **Long press in the right drawer**: Pin/Unpin, Mark unread, Call. Pin: the row moves up and stays
       after a restart (host `herdr.pinned`). Merk som ulest: herdr-app shows it unread too. An error shows under the row.
-- [ ] **Gestures vs. back**: with CoS, the native view, the call screen or Settings in the middle a sideways drag from
-      anywhere opens a drawer: rightward the workspace, leftward the agents (the right one used to open only
-      from 👤). Over a terminal only a drag from an edge does. A swipe closes an open drawer. Back closes an
+- [ ] **Gestures vs. back**: a sideways drag inward from an edge (64 dp, the outer ~24 are Android's back) opens a
+      drawer: from the left the workspace, from the right the agents. The same over CoS, the native view and a
+      terminal. On the call screen and in Settings a drag from anywhere does. A swipe closes an open drawer. Back closes an
       open drawer first, then leaves the app. Note any clash with Android's back gesture on the edges.
 - [ ] **Workspace folded**: spaces and "Outside spaces" start folded with a count (and an orange dot when an
       agent in them waits); a tap folds them open and shut. A tab with one terminal shows just the terminal.
@@ -323,8 +323,10 @@ Frame and bar
       terminal. The agent stays in the view it was left in until the app restarts. A new agent opens in the
       default for its type (Settings → Views: Claude Code, Codex).
 - [ ] **Back**: from the terminal, Back goes to the native view only when that is the agent's default.
-- [ ] **No buttons for the panels**: they open with a swipe from either edge (anywhere in CoS and the native
-      view; from the edge only over the terminal).
+- [ ] **No buttons for the panels**: they open with a swipe in from either edge, in every view.
+- [ ] **The middle is the page's**: in the native view a wide code block and a wide table scroll sideways both ways
+      from the middle of the screen, and no panel comes. Text is selected with a long press and a drag, also when
+      the press is near an edge.
 
 Call
 - [ ] **Two lines** (default): during a call the strip sits above the bar: line, state (Ringing, Listening,

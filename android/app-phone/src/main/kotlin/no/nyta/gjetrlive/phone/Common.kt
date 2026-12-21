@@ -133,36 +133,41 @@ val CallView.parked: Boolean get() = phase == CallPhase.PARKED || phase == CallP
 
 // ---------- edge swipes ----------
 
-/** How far in from each edge a swipe that opens a side panel may start. */
-val EDGE_ZONE = 40.dp
+/**
+ * How far in from each edge a swipe that opens a side panel may start. Under gesture navigation the outermost
+ * ~24 dp are the system's back gesture, so what is left to hit is 40 dp.
+ */
+val EDGE_ZONE = 64.dp
 /** How far it has to go inward before the panel opens. */
 val EDGE_OPEN_AFTER = 48.dp
 
 /**
- * Swipes that open the side panels from any screen. Over a list ([anywhere]) a horizontal drag from
- * anywhere opens one: rightward the workspace, leftward the agents. It is watched in the Main pass,
- * after the content, so a row that scrolls sideways (chips, code) keeps its own drags. Over a terminal,
- * whose own drags would otherwise win, only a drag from an edge zone counts, watched in the Initial
- * pass before the content sees it and consumed once taken. Either way the panel opens once the drag
- * has gone [EDGE_OPEN_AFTER] inward; taps, vertical drags and drags after a long press (text selection,
- * [SWIPE_REST_MS]) are left alone. Under gesture navigation
- * the outermost ~24 dp of each edge are the system's back gesture; the zone reaches past that. Only the
- * panels in [sides] open (a docked panel does not, #10); a drag toward another is left to the content.
+ * Swipes that open the side panels: a sideways drag inward from an edge zone ([EDGE_ZONE]), the workspace from
+ * the left and the agents from the right. A drag that starts between the zones is the content's, so code and
+ * tables scroll sideways and text is selected there; the frame cannot see what in a web page scrolls. With
+ * [anywhere] a drag from anywhere opens one, as on the call screen and in settings.
+ *
+ * It is watched in the Main pass, after content that has claimed the drag. Over a terminal ([overTerminal]),
+ * whose own drags would otherwise win, it is watched in the Initial pass, before the content sees it. Either way
+ * it is consumed once taken, and the panel opens once the drag has gone [EDGE_OPEN_AFTER] inward; taps, vertical
+ * drags and drags after a long press (text selection, [SWIPE_REST_MS]) are left alone, in the zones too. Only
+ * the panels in [sides] open (a docked panel does not, #10); a drag toward another is left to the content.
  */
 @Composable
 fun Modifier.edgeSwipes(
     enabled: Boolean = true,
     anywhere: Boolean = false,
+    overTerminal: Boolean = false,
     sides: Set<DrawerSide> = DrawerSide.entries.toSet(),
     onOpen: (DrawerSide) -> Unit,
 ): Modifier {
     val open by rememberUpdatedState(onOpen)
     if (!enabled || sides.isEmpty()) return this
-    return pointerInput(anywhere, sides) {
+    return pointerInput(anywhere, overTerminal, sides) {
         val zone = EDGE_ZONE.toPx()
         val threshold = EDGE_OPEN_AFTER.toPx()
         val slop = viewConfiguration.touchSlop
-        val pass = if (anywhere) PointerEventPass.Main else PointerEventPass.Initial
+        val pass = if (overTerminal) PointerEventPass.Initial else PointerEventPass.Main
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = pass)
             val edge = edgeSideAt(down.position.x, size.width.toFloat(), zone)?.takeIf { it in sides }
@@ -174,8 +179,8 @@ fun Modifier.edgeSwipes(
             while (true) {
                 val change = awaitPointerEvent(pass).changes.firstOrNull { it.id == down.id } ?: break
                 if (!change.pressed) break
-                // Over a list, a drag the content took (a row scrolling sideways) is the content's.
-                if (anywhere && !taken && change.isConsumed) break
+                // A drag the content claimed (a row scrolling sideways) is the content's.
+                if (!overTerminal && !taken && change.isConsumed) break
                 val d = change.positionChange()
                 dx += d.x
                 dy += d.y

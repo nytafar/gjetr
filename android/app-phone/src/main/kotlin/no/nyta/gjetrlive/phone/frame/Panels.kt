@@ -2,7 +2,7 @@
 // left and the agents from the right, each holding a web page (the gallery's panel, drawn from the app's
 // state). Only a panel the layout overlays is here (#10: a docked one sits beside the middle, Docks.kt), at
 // the width the layout gives it. The pages are composed and loaded from the start and kept off-screen, so a
-// panel is drawn when it slides in. A panel opens with a swipe from the middle (edgeSwipes in the frame) or
+// panel is drawn when it slides in. A panel opens with a swipe in from its edge (edgeSwipes in the frame) or
 // the bar's pill, and closes with a swipe toward its edge, a tap on the scrim, or back.
 //
 // Who takes a drag on an open panel is decided before the page sees it (as in the F0 preview): a sideways

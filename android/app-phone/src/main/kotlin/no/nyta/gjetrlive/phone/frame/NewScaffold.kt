@@ -276,7 +276,7 @@ fun NewScaffold(
     }
     fun panelMessage(side: DrawerSide): String = ShellCodec.panel(pinOffer(layout, side)?.wire, rowVoice.takeIf { side == DrawerSide.AGENTS })
 
-    val swipeOpens = if (cosViews != null) cosViews.shown != PaneView.TERMINAL else center !is Center.Terminal || centerTab == AgentTab.SESSION
+    val terminalShown = if (cosViews != null) cosViews.shown == PaneView.TERMINAL else center is Center.Terminal && centerTab != AgentTab.SESSION
     var picking by remember { mutableStateOf(false) }
     val callTarget = focused ?: assistTarget(state.lines)
 
@@ -303,7 +303,7 @@ fun NewScaffold(
         DockedFrame(layout, frame, windowWidth, page) {
             Column(
                 Modifier.weight(1f).fillMaxSize().background(gj.canvas)
-                    .edgeSwipes(enabled = panels.open == null && !PageOverlay.open, anywhere = swipeOpens, sides = overlaid) { side -> openPanel(side) }
+                    .edgeSwipes(enabled = panels.open == null && !PageOverlay.open, overTerminal = terminalShown, sides = overlaid) { side -> openPanel(side) }
                     .windowInsetsPadding(middleInsets).imePadding(),
             ) {
                 val twoLines = ui.barLines == BarLines.TWO
