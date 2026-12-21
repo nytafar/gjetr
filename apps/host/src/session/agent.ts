@@ -14,7 +14,7 @@ import { ThreadConversation, type Changed } from './thread.ts';
 import { TranscriptConversation, type OpenTiming } from './transcript.ts';
 import { turns3 } from './turns3.ts';
 import { UNANSWERED } from './managed.ts';
-import { endedSince, isPrompt, markOf, newestEnd, saidSince, type Kept, type Mark } from './since.ts';
+import { endedWith, isPrompt, markOf, newestEnd, saidSince, type Kept, type Mark } from './since.ts';
 import { claudeCard, codexCard, CODEX_MODES, codexReply, DECISION_TEXT, type CodexModels, type CodexSent } from './view.ts';
 
 /** How a prompt went: sent, maybe sent (its answer never came), or not sent with the reason as a wire code. */
@@ -62,17 +62,18 @@ export interface AgentConversation {
 	readonly waitingCallId: string | undefined;
 	/** One answer to the card shown now. `requestId` must still be it; the first answer to a request wins (U120). */
 	answer(requestId: string, a: WaitingAnswer, voice: boolean): AnswerResult;
-	/** Where the conversation stands now, for `landed` and `endedSince`; null while its newest turns are not read. */
+	/** Where the conversation stands now, for `landed`; null while its newest turns are not read. */
 	mark(): Mark | null;
 	/** When the newest finished turn ended (ISO), where it says so. */
 	readonly turnEndedAt: string | undefined;
-	/** Whether a turn is known to have ended since the mark. */
-	endedSince(mark: Mark): boolean;
+	/** Whether the turn a prompt landed in (`landed`'s answer, and the mark it was sent at) is known to have ended. */
+	endedWith(landed: string, mark: Mark | undefined): boolean;
 	/**
 	 * The prompt in the conversation that was sent with `clientId`, or null. An agent that keeps no id of ours
-	 * is asked for the words instead, among what came after `since` and is not `taken` by another prompt.
+	 * is asked for the words instead, among what came after `since`, may be one handed over at `sent.at`, and is
+	 * not `taken` by another prompt.
 	 */
-	landed(clientId: string, sent: Kept, since: Mark | undefined, taken: ReadonlySet<string>): string | null;
+	landed(clientId: string, sent: Kept & { at: string }, since: Mark | undefined, taken: ReadonlySet<string>): string | null;
 	/** Sends a prompt: `now` starts a turn at rest, `steer` joins the one that runs. */
 	prompt(text: string, clientId: string, when: 'now' | 'steer'): Promise<Receipt>;
 	/** Stops the turn that runs; nothing when none does. `terminal`: the one it was asked from, when a terminal
@@ -196,14 +197,14 @@ export class ClaudeAgent implements AgentConversation {
 	get turnEndedAt(): string | undefined {
 		return newestEnd(this.#conv.pluginTurns, this.runningHint ?? false);
 	}
-	endedSince(mark: Mark): boolean {
+	endedWith(landed: string, mark: Mark | undefined): boolean {
 		const t = this.#o.terminal();
 		const resting = t?.status?.state === 'idle' || t?.status?.state === 'done';
-		return endedSince(this.#conv.pluginTurns, mark, resting ? t.statusMs : null);
+		return endedWith(this.#conv.pluginTurns, landed, mark, resting ? t.statusMs : null);
 	}
-	landed(_clientId: string, sent: Kept, since: Mark | undefined, taken: ReadonlySet<string>): string | null {
+	landed(_clientId: string, sent: Kept & { at: string }, since: Mark | undefined, taken: ReadonlySet<string>): string | null {
 		if (!since) return null;
-		return saidSince(this.#conv.pluginTurns, since).find((p) => !taken.has(p.key) && isPrompt(p.text, sent))?.key ?? null;
+		return saidSince(this.#conv.pluginTurns, since, sent.at).find((p) => !taken.has(p.key) && isPrompt(p.text, sent))?.key ?? null;
 	}
 	async prompt(text: string, _clientId: string, when: 'now' | 'steer'): Promise<Receipt> {
 		const st = this.#o.terminal()?.status?.state;
@@ -391,8 +392,9 @@ export class CodexAgent implements AgentConversation {
 	get turnEndedAt(): string | undefined {
 		return newestEnd(this.#conv.thread.thread.turns, this.working);
 	}
-	endedSince(mark: Mark): boolean {
-		return endedSince(this.#conv.thread.thread.turns, mark);
+	endedWith(clientId: string): boolean {
+		const turn = this.#conv.thread.landed.get(clientId);
+		return turn !== undefined && endedWith(this.#conv.thread.thread.turns, turn, undefined);
 	}
 	landed(clientId: string): string | null {
 		return this.#conv.thread.landed.has(clientId) ? clientId : null;

@@ -153,10 +153,36 @@ describe('agent.send: landing', () => {
 		await c.send('p1', 'continue');
 		await c.send('p2', 'continue', { allowRepeat: true });
 		expect(h.typed()).toEqual(['continue', 'continue']);
+		// One of them is there, and nothing says which.
 		await h.grow(said('continue'));
-		expect((await c.receipt('p1')).state).toBe('landed');
+		expect((await c.receipt('p1')).state).toBe('handed-over');
 		expect((await c.receipt('p2')).state).toBe('handed-over');
 		await h.grow(ended(), said('continue'));
+		expect((await c.receipt('p1')).state).toBe('landed');
+		expect((await c.receipt('p2')).state).toBe('landed');
+	});
+
+	it('knows the first of two by what was said before the second was sent', async () => {
+		const h = agentHost();
+		const c = h.link();
+		await c.send('p1', 'continue');
+		await h.grow(said('continue'), replied('on it'));
+		await c.send('p2', 'continue', { allowRepeat: true });
+		expect((await c.receipt('p1')).state).toBe('landed');
+		expect((await c.receipt('p2')).state).toBe('handed-over');
+	});
+
+	it('does not take what is said long after for one that never came, and gives it to the one sent then', async () => {
+		const h = agentHost();
+		const c = h.link();
+		const saidAt = (text: string, ms: number) => JSON.stringify({ ...(JSON.parse(said(text)) as object), timestamp: new Date(ms).toISOString() });
+		await c.send('p1', 'continue');
+		await h.step(REPEAT_MS + 60_000);
+		await h.grow(saidAt('continue', h.clock.now()), ended());
+		expect((await c.receipt('p1')).state).toBe('handed-over');
+		await c.send('p2', 'continue');
+		await h.grow(saidAt('continue', h.clock.now()));
+		expect((await c.receipt('p1')).state).toBe('handed-over');
 		expect((await c.receipt('p2')).state).toBe('landed');
 	});
 });
@@ -175,6 +201,41 @@ describe('agent.send: repeats', () => {
 		expect(await c.send('p4', 'continue')).toMatchObject({ promptId: 'p4', state: 'handed-over' });
 		expect(await c.send('p5', 'continue', { allowRepeat: true })).toMatchObject({ promptId: 'p5', state: 'handed-over' });
 		expect(h.typed()).toEqual(['continue', 'continue', 'continue']);
+	});
+
+	it('does not type a steer again while the agent works on it, though the turn it was sent into has ended', async () => {
+		const h = agentHost({ state: 'working', file: [said('build it'), replied('building')] });
+		const c = h.link();
+		expect(await c.send('p1', 'and test it', { when: 'steer' })).toMatchObject({ state: 'handed-over' });
+		await h.grow(ended());
+		expect(await c.send('p2', 'and test it', { when: 'steer' })).toMatchObject({ repeatOf: 'p1' });
+		await h.grow(said('and test it'), replied('testing'));
+		expect(await c.send('p3', 'and test it', { when: 'steer' })).toMatchObject({ repeatOf: 'p1', state: 'landed' });
+		expect(h.typed()).toEqual(['and test it']);
+		await h.grow(ended());
+		expect((await c.send('p4', 'and test it', { when: 'steer' })).repeatOf).toBeUndefined();
+		expect(h.typed()).toHaveLength(2);
+	});
+
+	it.each([['unknown', { kind: 'timeout' }], ['handed-over', null]])('is not released by another turn’s end while it is %s', async (state, fails) => {
+		const h = agentHost({ hc: (m) => { if (m === 'terminal.send' && fails) throw Object.assign(new Error('no answer'), fails); } });
+		const c = h.link();
+		expect(await c.send('p1', 'deploy')).toMatchObject({ state });
+		await h.grow(said('what is this?'), replied('a repo'), ended());
+		expect(await c.send('p2', 'deploy')).toMatchObject({ state, repeatOf: 'p1' });
+		expect(h.typed()).toEqual(['deploy']);
+		await c.send('p3', 'deploy', { allowRepeat: true });
+		expect(h.typed()).toHaveLength(2);
+	});
+
+	it('finds one the host still holds, however long ago it was sent', async () => {
+		const h = agentHost({ state: 'working' });
+		const c = h.link();
+		await c.send('p1', 'then deploy');
+		await h.step(REPEAT_MS + 60_000);
+		expect(await c.send('p2', 'then deploy')).toMatchObject({ state: 'queued', repeatOf: 'p1' });
+		await h.status('idle');
+		expect(h.typed()).toEqual(['then deploy']);
 	});
 
 	// Some turns of Claude's end without a record of it: hc's word that it rests since then stands in.

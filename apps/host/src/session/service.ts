@@ -563,16 +563,28 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	function landed(s: Sess, promptId: string): boolean {
 		const e = ledger.get(promptId);
 		if (!e || e.landed !== undefined) return !!e;
-		if (!s.conv) return false;
-		// The same words sent twice are two prompts: the first one there is the first one's.
-		const taken = new Set<string>();
-		for (const x of ledger.of(e.agent)) {
-			if (x.hash !== e.hash || (x.state !== 'sending' && x.state !== 'sent' && x.state !== 'unconfirmed')) continue;
-			const key = x.landed ?? s.conv.landed(clientIdOf(x.promptId), x, x.mark, taken);
-			if (key === null) continue;
-			taken.add(key);
-			if (x.landed === undefined) ledger.put({ ...x, landed: key });
-		}
+		const conv = s.conv;
+		if (!conv) return false;
+		const same = ledger.of(e.agent).filter((x) => x.hash === e.hash && (x.state === 'sending' || x.state === 'sent' || x.state === 'unconfirmed')).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+		const settled = same.flatMap((x) => (x.landed === undefined ? [] : [x.landed]));
+		const open = same.filter((x) => x.landed === undefined);
+		/** A prompt in the conversation for as many of these as there are, each its own: the oldest takes the first. */
+		const seats = (these: LedgerEntry[]): Map<LedgerEntry, string> => {
+			const taken = new Set(settled);
+			const out = new Map<LedgerEntry, string>();
+			for (const x of these) {
+				const key = conv.landed(clientIdOf(x.promptId), x, x.mark, taken);
+				if (key === null) continue;
+				taken.add(key);
+				out.set(x, key);
+			}
+			return out;
+		};
+		// The same words sent twice are two prompts, and one of them seen may be either's: only one that what is
+		// seen cannot do without has landed. What is known stays known.
+		const all = seats(open).size;
+		const sure = all ? open.filter((x) => seats(open.filter((y) => y !== x)).size < all) : [];
+		for (const [x, key] of seats(sure)) ledger.put({ ...x, landed: key });
 		return ledger.get(promptId)?.landed !== undefined;
 	}
 
@@ -1015,23 +1027,30 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	/** `agent.send`s under way, by promptId. */
 	const sending = new Map<string, Promise<void>>();
 
-	/** The earlier prompt `e` repeats, if any: the same words to the same agent, lately. */
-	function twin(e: LedgerEntry): LedgerEntry | undefined {
+	/** The newest earlier prompt `e` repeats, but for the `done` ones: the same words to the same agent, lately or still in its queue. */
+	function twin(e: LedgerEntry, done: ReadonlySet<string>): LedgerEntry | undefined {
 		const all = ledger.of(e.agent);
 		const older = all.slice(0, all.findIndex((x) => x.promptId === e.promptId));
-		return older.reverse().find((x) => x.hash === e.hash && had(x) && d.clock.now() - Date.parse(x.at) < REPEAT_MS);
+		return older.reverse().find((x) => !done.has(x.promptId) && x.hash === e.hash && had(x) && (d.clock.now() - Date.parse(x.at) < REPEAT_MS || !!queue?.has(x.agent, x.promptId)));
 	}
 
 	/** Sends the prompt `e` was taken on for, or finds that it was sent already. The ledger says how it went. */
 	async function sendTaken(s: Sess, e: LedgerEntry, m: Extract<FeatureMessage, { t: 'agent.send' }>, by: string): Promise<void> {
 		const refuse = (code: string, error: string): void => ledger.put({ ...ledger.get(e.promptId)!, state: 'refused', code, error });
 		// Each earlier one is looked at in turn: one still being sent is waited for, and may turn out refused.
-		for (let t = m.allowRepeat ? undefined : twin(e); t; t = twin(e)) {
+		const done = new Set<string>();
+		for (let t = m.allowRepeat ? undefined : twin(e, done); t; t = twin(e, done)) {
 			await sending.get(t.promptId);
-			const then = ledger.get(t.promptId);
-			if (!then || !had(then)) continue;
+			if (!had(ledger.get(t.promptId) ?? t)) continue;
 			await ready(s);
-			if (then.state !== 'queued' && then.mark && current(s).conv?.endedSince(then.mark)) break;
+			// Only the end of the turn it landed in says that the same words now are meant anew. While it is not
+			// known to have landed, another turn's end says nothing of it.
+			landed(current(s), t.promptId);
+			const then = ledger.get(t.promptId) ?? t;
+			if (then.landed !== undefined && current(s).conv?.endedWith(then.landed, then.mark)) {
+				done.add(then.promptId);
+				continue;
+			}
 			return ledger.put({ ...ledger.get(e.promptId)!, state: 'repeat', repeatOf: then.promptId });
 		}
 		await ready(s);

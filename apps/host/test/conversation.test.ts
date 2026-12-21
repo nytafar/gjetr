@@ -177,7 +177,7 @@ describe('codex specifics', () => {
 		expect(t.prompt).toEqual({ text: 'run the tests', spoken: true });
 		expect(t.items[0]).toMatchObject({ t: 'tools', state: 'waiting', calls: [{ id: 'c', status: 'pending' }] });
 		expect(s.thread.pending()).toMatchObject({ key: '1:0', itemId: 'c', method: 'item/commandExecution/requestApproval' });
-		expect(s.thread.landed.has('gjetr:h:p1')).toBe(true);
+		expect(s.thread.landed.get('gjetr:h:p1')).toBe('tu');
 		expect(s.feed([inn({ method: 'serverRequest/resolved', params: { threadId: 'th', requestId: 0 } })])).toEqual({ changed: ['tu'], removed: [] });
 		t = project(s.state, 'all')[0]!;
 		expect(t.items[0]).toMatchObject({ state: 'running', calls: [{ status: 'running' }] });

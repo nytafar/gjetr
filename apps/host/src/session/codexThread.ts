@@ -54,8 +54,8 @@ export class CodexThread {
 	readonly thread: ThreadState = codex.emptyThread();
 	readonly facts: Facts = {};
 	readonly requests = new Map<string, CodexRequest>();
-	/** clientIds of user messages seen: a row with our id has landed (U71). */
-	readonly landed = new Set<string>();
+	/** clientIds of user messages seen, and the turn each is in: a row with our id has landed (U71). */
+	readonly landed = new Map<string, string>();
 	/** Older turns exist on the server (a page said nextCursor). */
 	moreBefore: string | null = null;
 	threadId: string | null = null;
@@ -101,7 +101,7 @@ export class CodexThread {
 	}
 
 	#folded(r: ReturnType<typeof codex.reduceSnapshot>): ThreadChange {
-		for (const m of r.messages) if (m.clientId) this.landed.add(m.clientId);
+		for (const m of r.messages) if (m.clientId) this.landed.set(m.clientId, m.turnId);
 		this.#drafts.touch(r.changedTurnIds);
 		return { changed: r.changedTurnIds, removed: r.removedTurnIds };
 	}

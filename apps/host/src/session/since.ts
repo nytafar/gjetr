@@ -1,6 +1,6 @@
 // What entered a conversation after a moment: a mark is taken when a prompt is sent, and asked later whether
-// the prompt is among what came since, and whether a turn has ended since. A mark names places in the
-// conversation, not times on the host's clock, so an agent on a machine whose clock is off answers the same.
+// the prompt is among what came since, and whether the turn it landed in has ended. A mark names places in the
+// conversation, not times on the host's clock, so an agent on a machine whose clock is a little off answers the same.
 // Pure: the plugin's turns in, facts out.
 import { createHash } from 'node:crypto';
 import type { Turn as PluginTurn } from '@gjetr/plugin/turns';
@@ -42,30 +42,39 @@ function after(turns: readonly PluginTurn[], m: Mark): { base: PluginTurn | null
 	return { base: null, newer: turns.filter((t) => t.ts !== undefined && Date.parse(t.ts) > at) };
 }
 
-/** The prompts and steers since the mark, each with a name that stays its own. */
-export function saidSince(turns: readonly PluginTurn[], m: Mark): Array<{ key: string; text: string }> {
+/** A prompt handed over shows within this long, or within this long of the end of the turn it was sent into. */
+export const SHOWS_WITHIN_MS = 10 * 60_000;
+
+const ms = (iso: string | undefined): number => (iso === undefined ? NaN : Date.parse(iso));
+const latest = (...times: number[]): number => Math.max(...times.filter((t) => Number.isFinite(t)));
+
+/**
+ * The prompts and steers since the mark that one handed over at `at` (ISO, the host's clock) may be, each with a
+ * name that stays its own. What is said later than SHOWS_WITHIN_MS is somebody's later words.
+ */
+export function saidSince(turns: readonly PluginTurn[], m: Mark, at: string): Array<{ key: string; text: string }> {
 	const { base, newer } = after(turns, m);
 	const steers = (t: PluginTurn, from: number) => steersOf(t).map((text, i) => ({ key: `${t.id}#${i}`, text })).slice(from);
+	// The conversation's own newest time counts too: the agent's clock may be ahead of the host's.
+	const until = latest(ms(at), ms(m.at), ...(base && m.running ? [ms(base.endTs), ms(base.endedTs)] : [])) + SHOWS_WITHIN_MS;
 	return [
 		...(base ? steers(base, m.steers) : []),
-		...newer.flatMap((t) => [...(t.prompt ? [{ key: t.id, text: t.prompt }] : []), ...steers(t, 0)]),
+		...newer.filter((t) => !(ms(t.ts) > until)).flatMap((t) => [...(t.prompt ? [{ key: t.id, text: t.prompt }] : []), ...steers(t, 0)]),
 	];
 }
 
 /**
- * Whether a turn is known to have ended since the mark: it says how it ended, or another came after it. Not
- * every Claude turn writes that down, so the newest one has also ended when its agent has been at rest since
- * (`restingSince`, ms by the agent's own clock) a time after it began.
+ * Whether the turn a prompt landed in, by its name there (`saidSince`), is known to have ended: it says how it
+ * ended, or another came after it. Not every Claude turn writes that down, so the newest one has also ended when
+ * its agent has been at rest since (`restingSince`, ms by the agent's own clock) a time after it began. `m`: the
+ * mark the prompt was sent at.
  */
-export function endedSince(turns: readonly PluginTurn[], m: Mark, restingSince: number | null = null): boolean {
-	const { base, newer } = after(turns, m);
-	const last = turns.at(-1);
-	const running = base && m.running ? [base] : [];
-	return [...running, ...newer].some((t) => {
-		if (t.outcome !== undefined || t !== last) return true;
-		const began = t === base ? m.at : t.ts;
-		return restingSince !== null && began !== undefined && restingSince > Date.parse(began);
-	});
+export function endedWith(turns: readonly PluginTurn[], landed: string, m: Mark | undefined, restingSince: number | null = null): boolean {
+	const t = turns.find((x) => landed === x.id || landed.startsWith(`${x.id}#`));
+	if (!t) return false;
+	if (t.outcome !== undefined || t !== turns.at(-1)) return true;
+	const began = latest(ms(t.ts), t.id === m?.turn ? ms(m.at) : NaN);
+	return restingSince !== null && Number.isFinite(began) && restingSince > began;
 }
 
 /** When the newest turn that is not still going ended, if it says so: never an older one's end in its place. */
