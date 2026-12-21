@@ -729,7 +729,14 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	/** Each terminal's state when last heard of, and when a turn was seen to end there, by hc's clock for it. */
 	const wasIn = new Map<string, { state: string | undefined; ms: number | null }>();
 	const turnEnds = new Map<string, number>();
-	for (const t of d.herdr.terminals()) wasIn.set(t.address, { state: t.status?.state, ms: t.statusMs });
+	/** hc's own word for an end (`done`, since when) is kept too: the next turn takes it off the terminal. */
+	const keepDone = (t: HerdrTerminal | undefined): void => {
+		if (t?.status?.state === 'done' && t.statusMs !== null) turnEnds.set(t.address, t.statusMs);
+	};
+	for (const t of d.herdr.terminals()) {
+		wasIn.set(t.address, { state: t.status?.state, ms: t.statusMs });
+		keepDone(t);
+	}
 	/** Between two events nothing is missed; after a reset turns may have come and gone unseen. */
 	function seeTurnEnds(c: HerdrChange): void {
 		for (const a of c.removed) {
@@ -744,6 +751,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			wasIn.set(a, { state: now, ms: t?.statusMs ?? null });
 			if (c.reset && before?.ms !== t?.statusMs) turnEnds.delete(a);
 			if (!c.reset && (was === 'working' || was === 'blocked') && (now === 'idle' || now === 'done') && t!.statusMs !== null) turnEnds.set(a, t!.statusMs);
+			keepDone(t);
 		}
 	}
 

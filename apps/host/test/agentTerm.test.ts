@@ -51,6 +51,22 @@ describe('Term.lastTurnEndedAt', () => {
 		expect(f.row('t4')?.lastTurnEndedAt).toBeUndefined();
 	});
 
+	it('stays through the next turn when only hc’s done said it, also one from before the host looked, until a gap', async () => {
+		const h = agentHost({ file: [said('hello')], terms: [claude('done', { status_ms: T })] });
+		const f = feed(h);
+		await h.settle();
+		await f.status('working', T + 1000);
+		expect(f.row()?.lastTurnEndedAt).toBe(iso(T));
+		// Done with no word of the work before it: hc's own is enough.
+		await f.status('unknown', T + 2000);
+		await f.status('done', T + 3000);
+		await f.status('working', T + 4000);
+		expect(f.row()?.lastTurnEndedAt).toBe(iso(T + 3000));
+		h.herdr.apply({ kind: 'missed', seq: 9, terminals: [claude('working', { status_ms: T + 9000 })] });
+		await h.settle();
+		expect(f.row()?.lastTurnEndedAt).toBeUndefined();
+	});
+
 	it('is not an older turn’s end when the newest does not say, nor one from before a gap', async () => {
 		const h = agentHost({ file: [said('one'), replied('a'), ended(), said('two'), replied('b')], terms: [claude('idle', { status_ms: T })] });
 		const f = feed(h);
