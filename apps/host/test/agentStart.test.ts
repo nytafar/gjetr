@@ -169,6 +169,32 @@ describe('term.start: the folder', () => {
 	});
 });
 
+describe('term.start: a folder’s name', () => {
+	const at = (address: string, cwd: string) => ({ address, argv: ['sh'], cwd, state: 'live', labels: {}, status: null, turn: 0, title: '', pid: 1, foreground: null }) as unknown as Term;
+
+	it('is the one folder the host knows by it on that machine', async () => {
+		const w = world();
+		w.terms.push(at('t1', join(w.home, 'code/demo')), at('t2', join(w.home, 'code/demo')), at('mac/t3', '/Users/user/demo'));
+		const { start, h } = w.host();
+		expect(await start({ cwd: 'demo' })).toMatchObject({ t: 'term.started' });
+		expect(w.terms.at(-1)!.cwd).toBe(join(w.home, 'code/demo'));
+		await h.settle();
+		h.herdr.apply({ kind: 'doc', value: { spaces: [{ id: 's', name: 'S', folder: `${join(w.home, 'code/demo/src')}/`, tabs: [] }] } });
+		await start({ cwd: 'SRC' });
+		expect(w.terms.at(-1)!.cwd).toBe(join(w.home, 'code/demo/src'));
+	});
+
+	it('starts nothing when it is none or several, and gives the folders to choose from', async () => {
+		const w = world();
+		w.terms.push(at('t1', '/w/a/api'), at('t2', '/w/b/api'), at('t3', '/w/web'), at('mac/t4', '/Users/user/ios'));
+		const { start } = w.host();
+		expect(await start({ cwd: 'api' })).toEqual({ message: expect.stringContaining('Nothing was started'), folders: ['/w/a/api', '/w/b/api'] });
+		expect(await start({ cwd: 'ios' })).toEqual({ message: expect.stringContaining('Nothing was started'), folders: ['/w/a/api', '/w/b/api', '/w/web'] });
+		expect(await start({ cwd: 'nope', machine: 'mac' })).toMatchObject({ folders: ['/Users/user/ios'] });
+		expect(w.terms).toHaveLength(4);
+	});
+});
+
 describe('term.start: asked for twice', () => {
 	it('answers the first terminal, at once, later, and after a host restart', async () => {
 		const w = world();
@@ -227,6 +253,17 @@ describe('term.start: managed Codex', () => {
 		expect(await c.receipt('s1')).toMatchObject({ state: 'handed-over' });
 		expect(w.codex.filter((x) => x.method === 'turn/start')).toHaveLength(1);
 		expect(w.terms).toHaveLength(2);
+	});
+
+	it('started without one is an empty session to read, and takes its first by address, at the address it had then', async () => {
+		const w = world();
+		const { c, start } = w.host();
+		expect(await start({ agent: 'codex' })).toMatchObject({ addr: 't1' });
+		expect(await c.ask({ t: 'agent.read', addr: 't1', turns: 3 })).toMatchObject({ agent: 'codex', turns: [], earlier: 0, messages: [] });
+		expect(await c.send('p1', 'write the tests', { addr: 't1' })).toMatchObject({ state: 'handed-over', addr: 't2' });
+		expect(await c.send('p2', 'write the tests', { addr: 't1' })).toMatchObject({ repeatOf: 'p1' });
+		expect(await c.ask({ t: 'agent.read', addr: 't1', turns: 3 })).toMatchObject({ addr: 't2', messages: [{ promptId: 'p1', state: 'handed-over' }] });
+		expect(w.codex.filter((x) => x.method === 'turn/start')).toHaveLength(1);
 	});
 
 	it('sends it after a restart that came before it was sent, and never twice when it may have been', async () => {

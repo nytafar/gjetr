@@ -84,3 +84,22 @@ export function trustOf(claudeJson: string, folders: readonly string[]): Trust {
 	}
 	return 'untrusted';
 }
+
+/** The most folders offered to choose from. */
+const FOLDERS_OFFERED = 50;
+
+/** Whether a start's folder is only a name, to be looked for among the folders the host knows. */
+export const isFolderName = (cwd: string): boolean => !cwd.includes('/') && !['~', '.', '..'].includes(cwd);
+
+/**
+ * The folder a name means among `known` ones: the one called that, whatever its case where no other differs
+ * only by it. Else the ones it could mean, or every known one when there is none.
+ */
+export function folderNamed(name: string, known: readonly string[]): { folder: string } | { code: 'no-folder' | 'ambiguous-folder'; folders: string[] } {
+	const all = [...new Set(known.map((p) => p.replace(/(?<=.)\/+$/, '')).filter((p) => p.startsWith('/')))].sort();
+	const called = (same: (base: string) => boolean): string[] => all.filter((p) => same(p.slice(p.lastIndexOf('/') + 1)));
+	const exact = called((b) => b === name);
+	const found = exact.length ? exact : called((b) => b.toLowerCase() === name.toLowerCase());
+	if (found.length === 1) return { folder: found[0]! };
+	return found.length ? { code: 'ambiguous-folder', folders: found.slice(0, FOLDERS_OFFERED) } : { code: 'no-folder', folders: all.slice(0, FOLDERS_OFFERED) };
+}

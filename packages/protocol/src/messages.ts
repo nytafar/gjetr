@@ -317,6 +317,10 @@ export const HostSetting = m('host.setting', { reqId: id, requireTap: z.boolean(
 export const TermStart = m('term.start', {
 	reqId: id,
 	machine: z.string().min(1).max(100).optional(),
+	/**
+	 * An absolute path, `~/…`, or a folder's bare name: one the host knows on that machine (its terminals' folders,
+	 * Herdr's spaces). None or several: error{no-folder | ambiguous-folder} with `folders` to choose from.
+	 */
 	cwd: z.string().min(1).max(4096),
 	agent: StartAgent,
 	spaceId: z.string().min(1).max(200).optional(),
@@ -535,7 +539,7 @@ export const ClaudeHookState = m('claude.hook.state', {
 /** Error codes of the session feature (`error{reqId, code}`). */
 export const SESSION_ERRORS = [
 	'unknown-terminal', 'no-session', 'busy', 'not-working', 'blocked', 'tap-required', 'request-gone', 'unsupported', 'stale', 'too-many-sessions', 'unavailable',
-	'prompt-id-used', 'unknown-prompt', 'exited', 'not-ready', 'not-agent', 'no-folder',
+	'prompt-id-used', 'unknown-prompt', 'exited', 'not-ready', 'not-agent', 'no-folder', 'ambiguous-folder',
 ] as const;
 
 export const ClientMessage = z.discriminatedUnion('t', [

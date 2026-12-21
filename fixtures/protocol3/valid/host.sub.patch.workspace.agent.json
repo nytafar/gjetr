@@ -1,0 +1,30 @@
+{
+	"dir": "host",
+	"opens": "pages",
+	"what": {
+		"kind": "workspace"
+	},
+	"header": {
+		"t": "sub.patch",
+		"sub": 3,
+		"epoch": "h7-ws",
+		"rev": 9
+	},
+	"body": {
+		"terms": [
+			{
+				"addr": "t21",
+				"machine": "box",
+				"agent": "claude-code",
+				"isAgent": true,
+				"cwd": "/home/user/code/demo",
+				"attention": "working",
+				"turn": 2,
+				"pinned": false,
+				"lastTurnEndedAt": "2026-12-16T10:04:00.000Z",
+				"origin": "mcp",
+				"heldMessages": 1
+			}
+		]
+	}
+}

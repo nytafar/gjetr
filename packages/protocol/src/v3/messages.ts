@@ -200,7 +200,11 @@ export const RepBodies = {
 	'agent.receipt': AgentReceipt,
 } as const;
 export const RepOk = z.object({});
-export const RepError = z.object({ message: z.string().max(4000) });
+export const RepError = z.object({
+	message: z.string().max(4000),
+	/** `term.start` for a folder's name that the host knows none or several of: the folders to choose from. */
+	folders: z.array(z.string().max(4096)).max(50).optional(),
+});
 
 // ---------- shell-opened v1 content (section 8) ----------
 

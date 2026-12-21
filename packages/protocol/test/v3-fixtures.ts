@@ -163,6 +163,10 @@ export function buildV3Fixtures(v1: (name: string) => Record<string, unknown>) {
 	valid['client.sub.alerts'] = { dir: 'client', opens: 'shell', header: { t: 'sub', sub: 1 }, body: { kind: 'alerts' } };
 	valid['client.unsub'] = { dir: 'client', opens: 'pages', header: { t: 'unsub', sub: 2 } };
 	valid['host.sub.snap.workspace'] = { dir: 'host', opens: 'pages', what: { kind: 'workspace' }, header: { t: 'sub.snap', sub: 3, epoch: 'h7-ws', rev: Number(ws.rev) }, body: strip(ws, 'rev') };
+	valid['host.sub.patch.workspace.agent'] = {
+		dir: 'host', opens: 'pages', what: { kind: 'workspace' }, header: { t: 'sub.patch', sub: 3, epoch: 'h7-ws', rev: Number(wsPatch.rev) + 1 },
+		body: { terms: [{ addr: 't21', machine: 'box', agent: 'claude-code', isAgent: true, cwd: '/home/user/code/demo', attention: 'working', turn: 2, pinned: false, lastTurnEndedAt: '2026-12-16T10:04:00.000Z', origin: 'mcp', heldMessages: 1 }] },
+	};
 	valid['host.sub.patch.workspace'] = { dir: 'host', opens: 'pages', what: { kind: 'workspace' }, header: { t: 'sub.patch', sub: 3, epoch: 'h7-ws', rev: Number(wsPatch.rev) }, body: strip(wsPatch, 'rev') };
 	const session = sessionSnap(snap.info, snap.pending, snap.rows);
 	valid['host.sub.snap.session'] = { dir: 'host', opens: 'pages', what: { kind: 'session', addr: 't7' }, header: { t: 'sub.snap', sub: 2, epoch: 's-1c9e', rev: 41 }, body: session };
@@ -291,6 +295,10 @@ export function buildV3Fixtures(v1: (name: string) => Record<string, unknown>) {
 	valid['host.rep.started'] = {
 		dir: 'host', opens: 'pages', answers: 'term.start', header: { t: 'rep', rid: 'm5' },
 		body: { addr: 't21', lineId: 'hc:t21', trust: 'untrusted', message: { promptId: 'm-91aa', addr: 't21', state: 'handed-over', at: '2026-12-16T10:04:00.000Z' } },
+	};
+	valid['host.rep.error.folders'] = {
+		dir: 'host', opens: 'pages', header: { t: 'rep', rid: 'm6', code: 'ambiguous-folder' },
+		body: { message: '2 folders are called api on box. Nothing was started; give the path of one.', folders: ['/home/user/code/api', '/home/user/work/api'] },
 	};
 	valid['host.rep.error'] = { dir: 'host', opens: 'pages', header: { t: 'rep', rid: 'p1-9', code: 'request-gone' }, body: { message: 'The request was answered elsewhere.' } };
 

@@ -6,7 +6,7 @@
 // from it.
 import { posix } from 'node:path';
 import type { FeatureLink, FeatureMessage } from '@gjetr/engine';
-import { isAgentTerminal, parseTerminal, type HerdrChange, type HerdrState, type HerdrTerminal } from '@gjetr/herdr';
+import { isAgentTerminal, machineOf, parseTerminal, type HerdrChange, type HerdrState, type HerdrTerminal } from '@gjetr/herdr';
 import type { Clock, HostBody } from '@gjetr/protocol';
 import { MAX_MESSAGE_BYTES } from '@gjetr/protocol';
 import {
@@ -25,7 +25,7 @@ import type { TranscriptSource } from '@gjetr/plugin/transcripts';
 import { Track3, type View3 } from './track3.ts';
 import { MAX_SESSION_SUBS, type AgentPage, type AgentReceipt, type AgentScreen, type SubEndCode, type Turn3 } from '@gjetr/protocol/v3';
 import type { OpenTiming } from './transcript.ts';
-import { agentArgv, LABEL_ORIGIN, LABEL_START, LABEL_START_WHAT, lookAtFolder, startWhat, type StartOptions, type StartRequest, type Trust } from './start.ts';
+import { agentArgv, LABEL_ORIGIN, LABEL_START, LABEL_START_WHAT, folderNamed, isFolderName, lookAtFolder, startWhat, type StartOptions, type StartRequest, type Trust } from './start.ts';
 import { decidable, denyDecision, lastingDecision, sessionInfo, summaryOf } from './view.ts';
 import { ClaudeAgent, CodexAgent, type AgentConversation, type AnswerResult, type Receipt } from './agent.ts';
 import type { AppServer, CosThreadSource } from '@gjetr/codex';
@@ -1348,12 +1348,18 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		return all.find((t) => t.state === 'live') ?? all.find((t) => !t.labels['gjetr.codex'] || t.labels['gjetr.codex.thread']);
 	}
 
+	/** The folders the host knows on a machine: where its terminals are, and on this one Herdr's spaces. */
+	function foldersOn(machine: string | null): string[] {
+		return [...d.herdr.terminals().filter((t) => machineOf(t.address) === machine).map((t) => t.cwd), ...(machine === null ? d.herdr.spaces().map((x) => x.folder) : [])];
+	}
+
 	async function start(ls: LinkState, m: StartRequest, by: string, mayRepeat: boolean): Promise<void> {
 		const who = `${ls.link.device.kind} ${by}`;
 		const wanted = `${m.agent} in ${m.cwd}${m.machine ? ` on ${m.machine}` : ''}${m.origin ? ` (${m.origin})` : ''}${m.prompt ? `, ${m.prompt.length} characters, "${firstLine(m.prompt, 80)}"` : ''}`;
-		const fail = (code: string, message: string): void => {
+		const fail = (code: string, message: string, folders?: string[]): void => {
 			log('info', `session: ${who} starts ${wanted}: not started (${code}): ${message}`);
-			err(ls, m.reqId, code, message);
+			if (folders && ls.link.v3) ls.link.v3.rep(m.reqId, { message, folders }, code);
+			else err(ls, m.reqId, code, message);
 		};
 		const promptId = m.startId ?? `start-${d.clock.now().toString(36)}-${++promptSeq}`;
 		const prompt = m.agent === 'shell' ? undefined : m.prompt;
@@ -1374,9 +1380,13 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 				binding = readBindings([before]).get(before.labels['gjetr.codex'] ?? '') ?? null;
 			} else {
 				// Looked up before anything is started. A machine that does not say (null) is left to say no to the start itself.
-				const folder = await lookAtFolder(d.request, m.cwd, m.agent, on);
-				if (folder?.cwd === null) return fail('no-folder', `There is no folder ${m.cwd} on ${machine ?? d.hostId}. Nothing was started.`);
-				const cwd = folder?.cwd ?? m.cwd;
+				const named = isFolderName(m.cwd) ? folderNamed(m.cwd, foldersOn(machine ?? null)) : { folder: m.cwd };
+				if ('code' in named) {
+					return fail(named.code, named.code === 'no-folder' ? `No folder called ${m.cwd} is known on ${machine ?? d.hostId}. Nothing was started; give its path.` : `${named.folders.length} folders are called ${m.cwd} on ${machine ?? d.hostId}. Nothing was started; give the path of one.`, named.folders);
+				}
+				const folder = await lookAtFolder(d.request, named.folder, m.agent, on);
+				if (folder?.cwd === null) return fail('no-folder', `There is no folder ${named.folder} on ${machine ?? d.hostId}. Nothing was started.`);
+				const cwd = folder?.cwd ?? named.folder;
 				if (m.agent === 'claude') trust = folder?.trust ?? 'unknown';
 				const labels = {
 					...(m.origin ? { [LABEL_ORIGIN]: m.origin } : {}),
