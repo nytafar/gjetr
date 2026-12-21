@@ -40,6 +40,8 @@ export const ROW_LAND_MS = 20_000;
 export const READY_MS = 8_000;
 /** The same words to the same session within this long are one prompt, unless a turn ended between (agent.send). */
 export const REPEAT_MS = 10 * 60_000;
+/** And for this long whatever has ended: a client that repeats a call does so within it, and a short turn is over by then. */
+export const REPEAT_LEAST_MS = 60_000;
 /** The longest `agent.send` waits before it answers with what it knows; the send goes on. */
 export const SEND_ANSWER_MS = 20_000;
 /** How long a terminal just started is watched for ending at once, before the start is answered. */
@@ -1064,7 +1066,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			// known to have landed, another turn's end says nothing of it.
 			landed(current(s), t.promptId);
 			const then = ledger.get(t.promptId) ?? t;
-			if (then.landed !== undefined && current(s).conv?.endedWith(then.landed, then.mark)) {
+			if (d.clock.now() - Date.parse(then.at) >= REPEAT_LEAST_MS && then.landed !== undefined && current(s).conv?.endedWith(then.landed, then.mark)) {
 				done.add(then.promptId);
 				continue;
 			}

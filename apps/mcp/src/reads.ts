@@ -74,14 +74,20 @@ async function look(c: Call, addr: string, id: string, a: z.infer<typeof ReadInp
 	return { error: { summary: `The screen of ${id} could not be read.`, reason: 'unavailable', detail: wordsOf(rep.body) } };
 }
 
+/** How long a turn that shows nothing yet counts as just begun: hc says so a moment later than the conversation. */
+const BEGINNING_MS = 10_000;
+/** The newest turn has its message and nothing else, and hc still says the session rests. */
+const justBegun = (t: AgentPage['turns'][number] | undefined, now: number): boolean =>
+	!!t && !t.live && t.outcome === undefined && !t.entries.length && t.ts !== undefined && Math.abs(now - Date.parse(t.ts)) < BEGINNING_MS;
+
 /** What a wait is for: the turn is over and nothing is on its way in, or the session asks for something. */
-function restsNow(state: Session['state'] | undefined, l: Looked): 'turn_ended' | 'needs_answer' | null {
+function restsNow(state: Session['state'] | undefined, l: Looked, now: number): 'turn_ended' | 'needs_answer' | null {
 	if ('error' in l) return 'turn_ended';
 	const page = 'page' in l ? l.page : null;
 	if (state === 'blocked' || page?.pending) return 'needs_answer';
 	const last = page?.turns.at(-1);
 	// hc goes on saying `working` while background agents run, though the turn has said how it ended.
-	const working = last ? last.live || (state === 'working' && last.outcome === undefined) : state === 'working';
+	const working = last ? last.live || justBegun(last, now) || (state === 'working' && last.outcome === undefined) : state === 'working';
 	return working || page?.messages.some((m) => m.state === 'queued' || m.state === 'handed-over') ? null : 'turn_ended';
 }
 
@@ -98,7 +104,7 @@ export async function read(c: Call, a: z.infer<typeof ReadInput>): Promise<ToolR
 		if (a.wait_seconds && a.before_turn === undefined && !('error' in l)) {
 			const began = c.now;
 			const end = Math.min(began + a.wait_seconds * 1000, c.now + c.left - 1500);
-			let rests = restsNow(stateOfRow(await row(addrOf(l))), l);
+			let rests = restsNow(stateOfRow(await row(addrOf(l))), l, c.now);
 			if (!rests) {
 				while (!rests && c.now < end) {
 					await c.d.link.changed(Math.min(LOOK_AGAIN_MS, end - c.now));
@@ -108,7 +114,7 @@ export async function read(c: Call, a: z.infer<typeof ReadInput>): Promise<ToolR
 					});
 					if (!again) break;
 					l = again;
-					rests = restsNow(stateOfRow(await row(addrOf(l))), l);
+					rests = restsNow(stateOfRow(await row(addrOf(l))), l, c.now);
 				}
 				waited = { seconds: Math.round((c.now - began) / 100) / 10, ended_by: rests ?? 'timeout' };
 			}
@@ -143,7 +149,9 @@ function answer(c: Call, ws: Workspace, asked: string, addr: string, l: Exclude<
 		? 'was read, and is not in the list of sessions now'
 		: background
 			? 'has ended its last turn and is still marked as working, as when background agents run'
-			: stateWords(session);
+			: session.state === 'idle' && justBegun(last, c.now)
+				? 'has just got a message and has not begun its answer'
+				: stateWords(session);
 	const summary = [
 		id === asked ? '' : `${asked} is now ${id}.`,
 		waited?.ended_by === 'timeout' ? `Waited ${span(waited.seconds)}.` : '',
