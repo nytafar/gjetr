@@ -10,7 +10,7 @@ import { writeAtomic } from './queue.ts';
 import { kept, type Kept, type Mark } from './since.ts';
 
 export const LEDGER_FILE = 'sent-prompts.json';
-/** How many prompts are remembered. */
+/** How many prompts are remembered, and how many starts. */
 export const LEDGER_KEPT = 500;
 /** And for how long. */
 const KEEP_MS = 7 * 24 * 60 * 60_000;
@@ -44,6 +44,16 @@ export interface LedgerEntry extends Kept {
 	repeatOf?: string;
 }
 
+/** A start asked for with a `startId`: on disk before hc is asked, so one that may have run is not run again. */
+export interface StartEntry {
+	startId: string;
+	/** What was asked for (`startWhat`). */
+	what: string;
+	at: string;
+	/** The terminal hc answered with; absent while, or when, it is not known whether it started. */
+	addr?: string;
+}
+
 export const promptHash = (text: string): string => createHash('sha256').update(text.replace(/\r\n/g, '\n').trim()).digest('hex');
 
 const IN_FLIGHT = new Set<LedgerState>(['claimed', 'queued', 'sending']);
@@ -54,6 +64,8 @@ export class SendLedger {
 	readonly #log: (level: 'info' | 'warn', msg: string) => void;
 	/** By promptId, oldest first. */
 	readonly #entries = new Map<string, LedgerEntry>();
+	/** By startId, oldest first. */
+	readonly #starts = new Map<string, StartEntry>();
 
 	/** Without `dir` it lives as long as the host does. */
 	constructor(o: { dir?: string; clock: Clock; log?: (level: 'info' | 'warn', msg: string) => void }) {
@@ -89,6 +101,21 @@ export class SendLedger {
 		this.#save();
 	}
 
+	start(startId: string): StartEntry | undefined {
+		return this.#starts.get(startId);
+	}
+
+	/** Notes a start about to be asked for, then the terminal it gave. On disk when it returns. */
+	putStart(startId: string, what: string, addr?: string): void {
+		this.#starts.set(startId, { startId, what, at: this.#starts.get(startId)?.at ?? this.#now(), ...(addr ? { addr } : {}) });
+		this.#save();
+	}
+
+	/** Nothing was started: the same startId may start it. */
+	dropStart(startId: string): void {
+		if (this.#starts.delete(startId)) this.#save();
+	}
+
 	#now(): string {
 		return new Date(this.#clock.now()).toISOString();
 	}
@@ -96,7 +123,7 @@ export class SendLedger {
 	#load(): void {
 		if (!this.#path || !existsSync(this.#path)) return;
 		try {
-			const file = JSON.parse(readFileSync(this.#path, 'utf8')) as { v?: unknown; sent?: unknown };
+			const file = JSON.parse(readFileSync(this.#path, 'utf8')) as { v?: unknown; sent?: unknown; starts?: unknown };
 			if (file.v !== 1 || !Array.isArray(file.sent)) throw new Error('not a ledger');
 			for (const e of file.sent as LedgerEntry[]) {
 				if (typeof e?.promptId !== 'string' || typeof e.agent !== 'string' || typeof e.hash !== 'string' || typeof e.text !== 'string') continue;
@@ -104,6 +131,7 @@ export class SendLedger {
 				else if (e.state === 'sending') this.#entries.set(e.promptId, { ...e, state: 'unconfirmed', error: RESTARTED });
 				else this.#entries.set(e.promptId, e);
 			}
+			for (const s of Array.isArray(file.starts) ? (file.starts as StartEntry[]) : []) if (typeof s?.startId === 'string' && typeof s.what === 'string') this.#starts.set(s.startId, s);
 		} catch (e) {
 			// Unreadable: kept beside the new file, never overwritten in silence.
 			this.#log('warn', `sent prompts: ${this.#path} is unreadable (${e instanceof Error ? e.message : String(e)}); kept as ${LEDGER_FILE}.bad`);
@@ -121,9 +149,10 @@ export class SendLedger {
 			if (IN_FLIGHT.has(e.state)) continue;
 			if (this.#entries.size > LEDGER_KEPT || Date.parse(e.at) < old) this.#entries.delete(e.promptId);
 		}
+		for (const s of this.#starts.values()) if (this.#starts.size > LEDGER_KEPT || Date.parse(s.at) < old) this.#starts.delete(s.startId);
 		if (!this.#path) return;
 		try {
-			writeAtomic(this.#path, { v: 1, sent: [...this.#entries.values()] });
+			writeAtomic(this.#path, { v: 1, sent: [...this.#entries.values()], starts: [...this.#starts.values()] });
 		} catch (e) {
 			this.#log('warn', `sent prompts: could not write ${this.#path}: ${e instanceof Error ? e.message : String(e)}`);
 		}

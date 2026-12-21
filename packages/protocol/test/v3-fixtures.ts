@@ -294,7 +294,15 @@ export function buildV3Fixtures(v1: (name: string) => Record<string, unknown>) {
 	};
 	valid['host.rep.started'] = {
 		dir: 'host', opens: 'pages', answers: 'term.start', header: { t: 'rep', rid: 'm5' },
-		body: { addr: 't21', lineId: 'hc:t21', trust: 'untrusted', message: { promptId: 'm-91aa', addr: 't21', state: 'handed-over', at: '2026-12-16T10:04:00.000Z' } },
+		body: { addr: 't21', lineId: 'hc:t21', state: 'running', trust: 'untrusted', message: { promptId: 'm-91aa', addr: 't21', state: 'handed-over', at: '2026-12-16T10:04:00.000Z' } },
+	};
+	valid['host.rep.started.ended'] = {
+		dir: 'host', opens: 'pages', answers: 'term.start', header: { t: 'rep', rid: 'm7' },
+		body: { addr: 't21', lineId: 'hc:t21', again: true, state: 'ended', message: { promptId: 'm-91aa', addr: 't21', state: 'unknown', at: '2026-12-16T10:04:00.000Z', reason: 'Its agent ended before the conversation showed it.' } },
+	};
+	valid['host.rep.error.start-unknown'] = {
+		dir: 'host', opens: 'pages', header: { t: 'rep', rid: 'm8', code: 'start-unknown' },
+		body: { message: 'An earlier try was not answered, and hc does not list its terminal. It may have started; nothing more was done. The same startId finds it once hc lists it, and never starts another.' },
 	};
 	valid['host.rep.error.folders'] = {
 		dir: 'host', opens: 'pages', header: { t: 'rep', rid: 'm6', code: 'ambiguous-folder' },

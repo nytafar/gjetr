@@ -65,9 +65,9 @@ export function agentHost(o: { state?: string; dir?: string; file?: string[]; te
 		clock.advance(ms);
 		await micro();
 	};
-	/** Runs until nothing waits on the first seconds' timers (a cold session's read and its moment more). */
+	/** Runs until nothing waits on the first seconds' timers (a cold session's read and its moment more, the look at a start). */
 	const settle = async () => {
-		for (let i = 0; i < 5; i++) await step();
+		for (let i = 0; i < 10; i++) await step();
 	};
 	const status = async (state: string) => {
 		herdr.apply({ kind: 'event', event: { type: 'status', terminal: 't3', data: { status: { app: 'claude-code', state } } } as never });

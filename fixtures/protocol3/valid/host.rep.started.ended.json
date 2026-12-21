@@ -1,0 +1,22 @@
+{
+	"dir": "host",
+	"opens": "pages",
+	"answers": "term.start",
+	"header": {
+		"t": "rep",
+		"rid": "m7"
+	},
+	"body": {
+		"addr": "t21",
+		"lineId": "hc:t21",
+		"again": true,
+		"state": "ended",
+		"message": {
+			"promptId": "m-91aa",
+			"addr": "t21",
+			"state": "unknown",
+			"at": "2026-12-16T10:04:00.000Z",
+			"reason": "Its agent ended before the conversation showed it."
+		}
+	}
+}

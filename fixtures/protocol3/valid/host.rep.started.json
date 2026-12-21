@@ -9,6 +9,7 @@
 	"body": {
 		"addr": "t21",
 		"lineId": "hc:t21",
+		"state": "running",
 		"trust": "untrusted",
 		"message": {
 			"promptId": "m-91aa",

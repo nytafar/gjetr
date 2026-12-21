@@ -238,8 +238,9 @@ export class ManagedCodex {
 	 * Step 2: the server terminal. Returns its address and the binding it carries; the session opens
 	 * empty on it. `cos`: the harness folder of a Chief of Staff (labelled, so the host finds it).
 	 * `keep`: hc recovers the terminal in place when it is lost. `labels`: more of them, for the server.
+	 * `running`: called just before hc is asked to run it; until then nothing can have started.
 	 */
-	async start(o: { cwd: string; spaceId?: string; name?: string; cos?: string; keep?: boolean; labels?: Record<string, string>; options?: StartOptions }): Promise<{ addr: string; bindingId: string; binding: ManagedBinding }> {
+	async start(o: { cwd: string; spaceId?: string; name?: string; cos?: string; keep?: boolean; labels?: Record<string, string>; options?: StartOptions; running?: () => void }): Promise<{ addr: string; bindingId: string; binding: ManagedBinding }> {
 		const pf = await this.preflight(o.cwd);
 		if (!pf.ok) throw new Error(pf.reason);
 		for (let attempt = 0; ; attempt++) {
@@ -255,6 +256,7 @@ export class ManagedCodex {
 				...(o.options?.skipPermissions ? { [L.permissions]: 'skip' } : {}),
 				...o.labels,
 			};
+			o.running?.();
 			try {
 				const r = await this.#d.request('terminal.run', { argv: serverArgv(pf.dir, pf.codex, bindingId, 1), cwd: o.cwd, name: serverName(bindingId), labels, ...(o.keep ? { keep: true } : {}) });
 				const addr = addressOf(r);

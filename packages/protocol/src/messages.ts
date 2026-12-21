@@ -330,6 +330,8 @@ export const TermStart = m('term.start', {
 	/**
 	 * The start's own id: asked for again, the first terminal is answered and none is started. It is also the
 	 * promptId of `prompt` (`agent.receipt`). For something else than the first time: error{prompt-id-used}.
+	 * error{start-unknown}: it may have started, at this try or an earlier one, and nothing more was done. Asked
+	 * for again it is found or stays unknown; it is never started twice. Any other error: nothing was started.
 	 */
 	startId: id.optional(),
 	/** What asked for it, kept as a label on the terminal (Term.origin). */
@@ -360,7 +362,10 @@ export const AgentScreenRequest = m('agent.screen', { reqId: id, addr, lines: co
  * landed and the turn it landed in has ended, or `allowRepeat`.
  */
 export const AgentSend = m('agent.send', { reqId: id, addr, promptId: id, text: promptText, when: z.enum(['now', 'steer', 'queue']), allowRepeat: z.boolean().optional() });
-/** What became of a prompt sent through this host, by any client → AgentReceipt | error{unknown-prompt}. */
+/**
+ * What became of a prompt sent through this host, by any client → AgentReceipt | error{unknown-prompt |
+ * start-unknown}: start-unknown, it went with a `term.start` that may have happened.
+ */
 export const AgentReceiptRequest = m('agent.receipt', { reqId: id, promptId: id });
 /** What is in the middle of the screen (sent after 300 ms of quiet). Session view: the top visible turn, the card shown, following. */
 export const UiFocus = m('ui.focus', {
@@ -466,6 +471,11 @@ export const TermStarted = m('term.started', {
 	lineId: id.optional(),
 	/** This startId had started it already; nothing was started now. */
 	again: z.literal(true).optional(),
+	/**
+	 * With a startId, its terminal when this was answered. ended: its agent is gone, also one that ended at once.
+	 * unknown: it was started, and hc does not say how it is now (its machine does not answer).
+	 */
+	state: z.enum(['running', 'ended', 'unknown']).optional(),
 	/** Claude: whether its folder is trusted, looked up before the start. Untrusted, it asks before it reads the prompt. */
 	trust: z.enum(['trusted', 'untrusted', 'unknown']).optional(),
 	/** What became of `prompt`; absent for an agent with no session view to follow it in (codex-plain). */
@@ -540,7 +550,7 @@ export const ClaudeHookState = m('claude.hook.state', {
 /** Error codes of the session feature (`error{reqId, code}`). */
 export const SESSION_ERRORS = [
 	'unknown-terminal', 'no-session', 'busy', 'not-working', 'blocked', 'tap-required', 'request-gone', 'unsupported', 'stale', 'too-many-sessions', 'unavailable',
-	'prompt-id-used', 'unknown-prompt', 'exited', 'not-ready', 'not-agent', 'no-folder', 'ambiguous-folder',
+	'prompt-id-used', 'unknown-prompt', 'exited', 'not-ready', 'not-agent', 'no-folder', 'ambiguous-folder', 'start-unknown',
 ] as const;
 
 export const ClientMessage = z.discriminatedUnion('t', [

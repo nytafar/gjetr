@@ -27,6 +27,7 @@ import { MAX_SESSION_SUBS, type AgentPage, type AgentReceipt, type AgentScreen, 
 import type { OpenTiming } from './transcript.ts';
 import { agentArgv, LABEL_ORIGIN, LABEL_START, LABEL_START_WHAT, folderNamed, isFolderName, lookAtFolder, startWhat, type StartOptions, type StartRequest, type Trust } from './start.ts';
 import { decidable, denyDecision, lastingDecision, sessionInfo, summaryOf } from './view.ts';
+import { nothingStarted } from './hcErrors.ts';
 import { ClaudeAgent, CodexAgent, type AgentConversation, type AnswerResult, type Receipt } from './agent.ts';
 import type { AppServer, CosThreadSource } from '@gjetr/codex';
 
@@ -41,6 +42,8 @@ export const READY_MS = 8_000;
 export const REPEAT_MS = 10 * 60_000;
 /** The longest `agent.send` waits before it answers with what it knows; the send goes on. */
 export const SEND_ANSWER_MS = 20_000;
+/** How long a terminal just started is watched for ending at once, before the start is answered. */
+export const START_LOOK_MS = 1500;
 /** How long `agent.read` tells of a prompt the conversation does not show. */
 const MESSAGE_SHOWN_MS = 60 * 60_000;
 /** The most text of a screen that is sent: the newest. */
@@ -753,6 +756,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	const unwatch = d.herdr.watch((c) => {
 		seeTurnEnds(c);
+		// After a reset one that is gone may only be on a machine that does not answer.
+		if (!c.reset) for (const a of c.removed) endedTerms.add(a);
 		bindings = readBindings(d.herdr.terminals());
 		const touched = new Set(c.reset ? [...sessions.values()].map((s) => s.target.addr) : [...c.terms, ...c.removed]);
 		for (const s of [...sessions.values()]) {
@@ -1067,6 +1072,13 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		hold(current(now), e.agent, m.promptId, m.text, by);
 	}
 
+	/** Terminals known to have ended that hc's state no longer holds. hc gives no address twice. */
+	const endedTerms = new Set<string>();
+	const hasEnded = (addr: string): boolean => {
+		const t = d.herdr.terminal(addr);
+		return t ? t.state !== 'live' : endedTerms.has(addr);
+	};
+
 	/** What is known of a prompt now. `s`: its agent's session, when it is held. */
 	function receiptOf(e: LedgerEntry, s: Sess | null): AgentReceipt {
 		if (e.state === 'repeat') {
@@ -1086,7 +1098,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			case 'sending':
 				return say('unknown', 'It is still being handed over.');
 			case 'sent':
-				return say('handed-over');
+				return hasEnded(targetOfAgent(e.agent)?.addr ?? e.addr) ? say('unknown', 'Its agent ended before the conversation showed it.') : say('handed-over');
 			case 'unconfirmed':
 				return say('unknown', e.error ?? 'The agent has not confirmed it got it.');
 			case 'queued':
@@ -1225,6 +1237,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	async function onAgentReceipt(ls: LinkState, m: Extract<FeatureMessage, { t: 'agent.receipt' }>): Promise<void> {
 		const e = ledger.get(m.promptId);
+		const begun = e ? undefined : ledger.start(m.promptId);
+		if (begun && !begun.addr) return err(ls, m.reqId, 'start-unknown', 'It went with a start that may have happened. The same start asked for again finds it.');
 		if (!e) return err(ls, m.reqId, 'unknown-prompt', 'No prompt with this id is remembered.');
 		// Its conversation is read for it, unless what happened is known without.
 		const s = borrowAgent(e.agent);
@@ -1362,11 +1376,15 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		}
 	}
 
-	/** The terminal a startId started, asked of hc: its labels outlive the host. Finished ones count, but for a Codex server that got no thread. */
-	async function startedBefore(startId: string, machine: string | null): Promise<HerdrTerminal | undefined> {
+	/**
+	 * The terminal a startId started, asked of hc: its labels outlive the host. Finished ones count, but for a
+	 * Codex server that got no thread and is not `noted` in the ledger (its start was taken back). None is not
+	 * "never started": hc leaves out a machine that is slow to answer.
+	 */
+	async function startedBefore(startId: string, machine: string | null, noted: boolean): Promise<HerdrTerminal | undefined> {
 		const r = await d.request<{ terminals?: unknown[] } | null>('terminal.list', { all: true, labels: { [LABEL_START]: startId } });
 		const all = (Array.isArray(r?.terminals) ? r.terminals : []).map(parseTerminal).filter((t): t is HerdrTerminal => t?.labels[LABEL_START] === startId && machineOf(t.address) === machine);
-		return all.find((t) => t.state === 'live') ?? all.find((t) => !t.labels['gjetr.codex'] || t.labels['gjetr.codex.thread']);
+		return all.find((t) => t.state === 'live') ?? all.find((t) => noted || !t.labels['gjetr.codex'] || t.labels['gjetr.codex.thread']);
 	}
 
 	/** The folders the host knows on a machine: where its terminals are, and on this one Herdr's spaces. */
@@ -1378,7 +1396,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		const who = `${ls.link.device.kind} ${by}`;
 		const wanted = `${m.agent} in ${m.cwd}${m.machine ? ` on ${m.machine}` : ''}${m.origin ? ` (${m.origin})` : ''}${m.prompt ? `, ${m.prompt.length} characters, "${firstLine(m.prompt, 80)}"` : ''}`;
 		const fail = (code: string, message: string, folders?: string[]): void => {
-			log('info', `session: ${who} starts ${wanted}: not started (${code}): ${message}`);
+			log('info', `session: ${who} starts ${wanted}: ${code === 'start-unknown' ? 'may have started' : `not started (${code})`}: ${message}`);
 			if (folders && ls.link.v3) ls.link.v3.rep(m.reqId, { message, folders }, code);
 			else err(ls, m.reqId, code, message);
 		};
@@ -1390,15 +1408,37 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		const on = machine ? { on: machine } : {};
 		if (m.agent === 'shell' && (m.model || m.effort)) return fail('unsupported', 'A shell takes no model or effort.');
 		if (m.agent === 'codex' && machine) return fail('unavailable', WHY.remoteCodex);
+		const maybe = (why: string): void => fail('start-unknown', `${why.replace(/\.$/, '')}. It may have started; nothing more was done. The same startId finds it once hc lists it, and never starts another.`);
+		const noted = mayRepeat ? ledger.start(m.startId!) : undefined;
+		if (noted && noted.what !== startWhat(m)) return fail('prompt-id-used', 'This startId was used for another start.');
+		/** hc was asked to run it, and then: it gave a terminal. */
+		let asked = false;
+		let started = false;
+		const running = (): void => {
+			if (m.startId) ledger.putStart(m.startId, startWhat(m));
+			asked = true;
+		};
 		try {
 			let addr = '';
+			let state: 'running' | 'ended' | 'unknown' = 'running';
 			let binding: ManagedBinding | null = null;
 			let trust: Trust | undefined;
-			const before = mayRepeat ? await startedBefore(m.startId!, machine ?? null) : undefined;
-			if (before) {
-				if (before.labels[LABEL_START_WHAT] !== startWhat(m)) return fail('prompt-id-used', 'This startId was used for another start.');
-				addr = before.address;
-				binding = readBindings([before]).get(before.labels['gjetr.codex'] ?? '') ?? null;
+			let before: HerdrTerminal | undefined;
+			try {
+				if (mayRepeat) before = await startedBefore(m.startId!, machine ?? null, !!noted);
+			} catch (e) {
+				if (!noted) throw e;
+				if (!noted.addr) return maybe(e instanceof Error ? e.message : String(e));
+			}
+			const again = !!before || !!noted?.addr;
+			if (!again && noted) return maybe('An earlier try was not answered, and hc does not list its terminal');
+			if (again) {
+				if (before && before.labels[LABEL_START_WHAT] !== startWhat(m)) return fail('prompt-id-used', 'This startId was used for another start.');
+				addr = before?.address ?? noted!.addr!;
+				before ??= d.herdr.terminal(addr);
+				state = before?.state === 'live' ? 'running' : before || hasEnded(addr) ? 'ended' : 'unknown';
+				if (state === 'ended') endedTerms.add(addr);
+				if (before) binding = readBindings([before]).get(before.labels['gjetr.codex'] ?? '') ?? null;
 			} else {
 				// Looked up before anything is started. A machine that does not say (null) is left to say no to the start itself.
 				// A client without a startId is from before names were looked up: its folder is a path, as it was.
@@ -1415,33 +1455,68 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 					...(m.startId ? { [LABEL_START]: m.startId, [LABEL_START_WHAT]: startWhat(m) } : {}),
 				};
 				if (m.agent === 'codex') {
-					({ addr, binding } = await d.managed.start({ cwd, ...(m.spaceId ? { spaceId: m.spaceId } : {}), ...(m.name ? { name: m.name } : {}), labels, options }));
+					({ addr, binding } = await d.managed.start({ cwd, ...(m.spaceId ? { spaceId: m.spaceId } : {}), ...(m.name ? { name: m.name } : {}), labels, options, running }));
 				} else {
 					const argv = m.agent === 'shell' ? ['sh', '-c', 'exec "${SHELL:-sh}" -l'] : agentArgv(m.agent, options, prompt);
 					const all = { ...(m.spaceId ? { 'herdr.space': m.spaceId } : {}), ...labels };
+					running();
 					const r = await d.request<Record<string, unknown>>('terminal.run', { argv, cwd, ...(m.name ? { name: m.name } : {}), ...(Object.keys(all).length ? { labels: all } : {}), ...on });
 					addr = typeof r?.address === 'string' ? r.address : '';
 				}
 			}
-			if (!addr) return fail('unavailable', 'hc answered without a terminal address.');
+			if (!addr) throw new Error('hc answered without a terminal address');
+			started = true;
+			if (m.startId) ledger.putStart(m.startId, startWhat(m), addr);
+			// An agent that ends at once (a flag it does not know, no login) is told of, not taken for one at work.
+			if (m.startId && !again && !(binding && prompt !== undefined) && (await endsAtOnce(addr))) state = 'ended';
 			let message: AgentReceipt | undefined;
 			if (prompt !== undefined && binding) {
 				const first = await firstMessage(binding, promptId, prompt, by);
-				if (first.reason === NOT_CONFIRMED) return fail('unavailable', NOT_CONFIRMED);
+				if (first.reason === NOT_CONFIRMED) {
+					// Its server is taken away again, and the thread never had a turn.
+					if (m.startId) ledger.dropStart(m.startId);
+					return fail('unavailable', NOT_CONFIRMED);
+				}
 				message = first;
 				addr = first.addr;
 			} else if (prompt !== undefined && m.agent === 'claude') {
 				// It went with the program's own words: everything the session says comes after.
 				const e = ledger.get(promptId) ?? ledger.take({ promptId, agent: addr, addr, text: prompt, state: 'sent', mark: EMPTY_MARK });
 				message = receiptOf(e, null);
+			} else if (prompt !== undefined && m.agent === 'codex') {
+				// Its server is not there to ask.
+				const e = ledger.get(promptId);
+				message = e ? receiptOf(e, null) : { promptId, addr, state: 'unknown', at: new Date(d.clock.now()).toISOString(), reason: 'It is not known whether it was sent.' };
 			}
-			log('info', `session: ${who} starts ${wanted}: ${before ? 'already ' : ''}${addr}${trust && trust !== 'trusted' ? `, folder ${trust}` : ''}${options.skipPermissions && !before ? ', without permission prompts' : ''}${message ? `, message ${promptId} ${message.state}` : ''}`);
-			ls.link.send({ t: 'term.started', reqId: m.reqId, addr, lineId: `hc:${addr}`, ...(before ? { again: true as const } : {}), ...(trust ? { trust } : {}), ...(message ? { message } : {}) });
+			if (hasEnded(addr)) state = 'ended';
+			log('info', `session: ${who} starts ${wanted}: ${again ? 'already ' : ''}${addr}${state === 'running' ? '' : ` (${state})`}${trust && trust !== 'trusted' ? `, folder ${trust}` : ''}${options.skipPermissions && !again ? ', without permission prompts' : ''}${message ? `, message ${promptId} ${message.state}` : ''}`);
+			ls.link.send({ t: 'term.started', reqId: m.reqId, addr, lineId: `hc:${addr}`, ...(again ? { again: true as const } : {}), ...(m.startId ? { state } : {}), ...(trust ? { trust } : {}), ...(message ? { message } : {}) });
 		} catch (e) {
-			const kind = (e as { kind?: unknown } | null)?.kind;
 			const why = e instanceof Error ? e.message : String(e);
-			fail('unavailable', (kind === 'timeout' || kind === 'disconnected') && m.startId ? `${why}. It may have started: the same startId finds it.` : why);
+			if (m.startId && asked) {
+				if (started || !nothingStarted(e)) return maybe(why);
+				ledger.dropStart(m.startId);
+			}
+			fail('unavailable', why);
 		}
+	}
+
+	/** Looks at a terminal just started: whether it ends within START_LOOK_MS. Its agent reporting is answer enough. */
+	async function endsAtOnce(addr: string): Promise<boolean> {
+		const over = (): boolean => d.herdr.terminal(addr)?.state === 'finished';
+		if (over() || d.herdr.terminal(addr)?.status) return over();
+		await new Promise<void>((resolve) => {
+			const done = (): void => {
+				cancel();
+				off();
+				resolve();
+			};
+			const cancel = d.clock.after(START_LOOK_MS, done);
+			const off = d.herdr.watch(() => {
+				if (over() || d.herdr.terminal(addr)?.status) done();
+			});
+		});
+		return over();
 	}
 
 	/** The first message to a managed Codex just started, once its server listens. Asked for again, it is not sent again. */

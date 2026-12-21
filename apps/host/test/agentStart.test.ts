@@ -25,7 +25,7 @@ function world() {
 	let hosts: Array<ReturnType<typeof agentHost>> = [];
 	const dir = mkdtempSync(join(tmpdir(), 'gjetr-agent-'));
 	const codex: Array<{ method: string; params: Record<string, unknown> }> = [];
-	const o = { runWaits: null as null | (() => Promise<void>), refuseConnects: 0, turnFails: null as null | Error, preflight: true };
+	const o = { runWaits: null as null | (() => Promise<void>), refuseConnects: 0, turnFails: null as null | Error, preflight: true, runFails: null as null | Error, runs: true, slow: false, dies: false };
 	const tell = (type: string, terminal: string, data: unknown): void => {
 		for (const h of hosts) h.herdr.apply({ kind: 'event', event: { seq: 0, type, terminal, data } });
 	};
@@ -39,14 +39,17 @@ function world() {
 			return { code: r.status, stdout: r.stdout.toString('base64') };
 		}
 		if (method === 'terminal.run') {
+			if (!o.runs) throw o.runFails!;
 			const address = `${p.on ? `${String(p.on)}/` : ''}t${terms.length + 1}`;
 			const t = { address, argv: p.argv, cwd: p.cwd, state: 'live', labels: p.labels ?? {}, status: null, turn: 0, title: '', pid: 1, foreground: null, name: p.name ?? null } as unknown as Term;
 			terms.push(t);
 			await o.runWaits?.();
 			tell('created', address, t);
+			if (o.runFails) throw o.runFails;
+			if (o.dies) queueMicrotask(() => ((t.state = 'finished'), tell('finished', address, {})));
 			return t;
 		}
-		if (method === 'terminal.list') return { terminals: terms.filter((t) => (p.all || t.state === 'live') && Object.entries((p.labels ?? {}) as Record<string, string>).every(([k, v]) => t.labels[k] === v)) };
+		if (method === 'terminal.list') return { terminals: terms.filter((t) => !(o.slow && t.address.includes('/')) && (p.all || t.state === 'live') && Object.entries((p.labels ?? {}) as Record<string, string>).every(([k, v]) => t.labels[k] === v)) };
 		if (method === 'terminal.label') {
 			const t = terms.find((x) => x.address === p.terminal)!;
 			t.labels = { ...t.labels, ...(p.labels as Record<string, string>) };
@@ -241,6 +244,91 @@ describe('term.start: asked for twice', () => {
 		expect(await start({ startId: 's1', prompt: 'two' })).toMatchObject({ t: 'error', code: 'prompt-id-used' });
 		expect(await start({ startId: 's1', prompt: 'one', agent: 'codex' })).toMatchObject({ t: 'error', code: 'prompt-id-used' });
 		expect(w.terms).toHaveLength(1);
+	});
+});
+
+describe('term.start: one that may have started', () => {
+	const lost = (message = 'lost the line to mac during the call') => Object.assign(new Error(message), { kind: 'unavailable', hint: 'it may have happened there; check, then retry' });
+
+	it('says so, starts no other while hc does not list it, and finds it once it does', async () => {
+		const w = world();
+		const { start, c } = w.host();
+		const ask = { machine: 'mac', startId: 's1', prompt: 'set it up' };
+		Object.assign(w.o, { runFails: lost(), slow: true });
+		expect(await start(ask)).toMatchObject({ t: 'error', code: 'start-unknown', message: expect.stringContaining('may have started') });
+		w.o.runFails = null;
+		expect(await start(ask)).toMatchObject({ t: 'error', code: 'start-unknown', message: expect.stringContaining('nothing more was done') });
+		expect(c.error(await c.receipt('s1'))).toBe('start-unknown');
+		expect(await w.host().start(ask)).toMatchObject({ code: 'start-unknown' });
+		expect(await start({ ...ask, prompt: 'something else' })).toMatchObject({ code: 'prompt-id-used' });
+		expect(w.terms.map((t) => t.address)).toEqual(['mac/t1']);
+		w.o.slow = false;
+		expect(await w.host().start(ask)).toMatchObject({ t: 'term.started', addr: 'mac/t1', again: true, state: 'running', message: { promptId: 's1', state: 'handed-over' } });
+		expect(w.terms).toHaveLength(1);
+	});
+
+	it('is not said of one hc answered, though its machine is slow to list it later', async () => {
+		const w = world();
+		const ask = { machine: 'mac', startId: 's1', prompt: 'set it up' };
+		await w.host().start(ask);
+		w.o.slow = true;
+		expect(await w.host().start(ask)).toMatchObject({ t: 'term.started', addr: 'mac/t1', again: true });
+		w.terms[0]!.state = 'finished';
+		expect(await w.host().start(ask)).toMatchObject({ t: 'term.started', addr: 'mac/t1', again: true, state: 'unknown' });
+		expect(w.terms).toHaveLength(1);
+	});
+
+	it('is not said when hc’s error proves nothing started: the same startId then starts it', async () => {
+		const w = world();
+		const { start } = w.host();
+		Object.assign(w.o, { runs: false, runFails: Object.assign(new Error('no program called claude'), { kind: 'spawn_failed' }) });
+		expect(await start({ startId: 's1' })).toMatchObject({ t: 'error', code: 'unavailable' });
+		expect(w.terms).toHaveLength(0);
+		w.o.runFails = Object.assign(new Error('the holder did not answer'), { kind: 'spawn_failed' });
+		expect(await start({ startId: 's2' })).toMatchObject({ t: 'error', code: 'start-unknown' });
+		Object.assign(w.o, { runs: true, runFails: null });
+		expect(await start({ startId: 's1' })).toMatchObject({ t: 'term.started', addr: 't1', state: 'running' });
+	});
+
+	it('is the same for a managed Codex', async () => {
+		const w = world();
+		w.o.runFails = Object.assign(new Error('registry persistence timed out'), { kind: 'unavailable' });
+		w.o.runs = false;
+		const ask = { agent: 'codex', prompt: 'x', startId: 's1' };
+		expect(await w.host().start(ask)).toMatchObject({ code: 'start-unknown' });
+		Object.assign(w.o, { runs: true, runFails: null });
+		expect(await w.host().start(ask)).toMatchObject({ code: 'start-unknown' });
+		expect(w.terms).toHaveLength(0);
+	});
+
+	it('is the old error to a client that sends no startId', async () => {
+		const w = world();
+		w.o.runFails = lost();
+		expect(await w.host().start()).toMatchObject({ t: 'error', code: 'unavailable', message: 'lost the line to mac during the call' });
+	});
+});
+
+describe('term.start: an agent that ends', () => {
+	it('at once is said to have, and its message not to be known to have arrived', async () => {
+		const w = world();
+		w.o.dies = true;
+		const { start, c } = w.host();
+		const ask = { startId: 's1', prompt: 'set it up' };
+		const over = { addr: 't1', state: 'ended', message: { state: 'unknown', reason: 'Its agent ended before the conversation showed it.' } };
+		expect(await start(ask)).toMatchObject(over);
+		expect(await start(ask)).toMatchObject({ ...over, again: true });
+		expect(await w.host().start(ask)).toMatchObject({ ...over, again: true });
+		expect(await c.receipt('s1')).toMatchObject({ state: 'unknown' });
+		expect(w.terms).toHaveLength(1);
+	});
+
+	it('later leaves a prompt it was not seen to get unknown', async () => {
+		const h = agentHost();
+		const c = h.link();
+		expect(await c.send('p1', 'deploy')).toMatchObject({ state: 'handed-over' });
+		h.herdr.apply({ kind: 'event', event: { seq: 0, type: 'finished', terminal: 't3', data: {} } });
+		await h.settle();
+		expect(await c.receipt('p1')).toMatchObject({ state: 'unknown' });
 	});
 });
 

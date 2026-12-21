@@ -13,6 +13,7 @@ import type { CodexRequest } from './codexThread.ts';
 import { ThreadConversation, type Changed } from './thread.ts';
 import { TranscriptConversation, type OpenTiming } from './transcript.ts';
 import { turns3 } from './turns3.ts';
+import { nothingTyped } from './hcErrors.ts';
 import { UNANSWERED } from './managed.ts';
 import { endedWith, isPrompt, markOf, newestEnd, saidSince, type Kept, type Mark } from './since.ts';
 import { claudeCard, codexCard, CODEX_MODES, codexReply, DECISION_TEXT, type CodexModels, type CodexSent } from './view.ts';
@@ -93,19 +94,6 @@ export interface AgentConversation {
 type Request = <T = unknown>(method: string, params?: Record<string, unknown>, opts?: { timeoutMs?: number }) => Promise<T>;
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-
-/**
- * hc's errors to a `terminal.send` that prove nothing was typed: it says them before it types (hc input.rs,
- * remote.rs). Any other may come after, `unavailable` too: the line to another machine fell during the call, or
- * hc could not save what it had just done. Of those only the ones that say so are sure: a machine never
- * reached, and our own client with no connection to ask on. Words hc changes one day read as not sure.
- */
-const BEFORE_TYPING = new Set(['status_mismatch', 'blocked', 'finished', 'not_found', 'invalid_params', 'machine_unknown', 'needs_update', 'unknown_method']);
-const NEVER_ASKED = /^(\S+ is unreachable: |still connecting to |\S+ needs a login typed by a person$|herdr-core is not connected$)/;
-function nothingTyped(e: unknown): boolean {
-	const { kind, hint } = (e ?? {}) as { kind?: unknown; hint?: unknown };
-	return (typeof kind === 'string' && BEFORE_TYPING.has(kind)) || (typeof hint === 'string' && hint.startsWith('nothing was typed')) || NEVER_ASKED.test(message(e));
-}
 
 // ---------- Claude Code: the transcript, and the terminal through hc ----------
 

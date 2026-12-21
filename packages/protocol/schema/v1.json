@@ -9824,6 +9824,14 @@
               "type": "boolean",
               "const": true
             },
+            "state": {
+              "type": "string",
+              "enum": [
+                "running",
+                "ended",
+                "unknown"
+              ]
+            },
             "trust": {
               "type": "string",
               "enum": [

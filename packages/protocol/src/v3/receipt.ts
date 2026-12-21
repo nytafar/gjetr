@@ -9,7 +9,7 @@ const Id = z.string().min(1).max(200);
  * - handed-over: the agent or its terminal took it; the conversation does not show it (yet).
  * - queued: the host holds it until the agent is at rest.
  * - not-sent: the agent does not have it. `code` and `reason` say why.
- * - unknown: the agent may have it. `reason` says what is known. Ask for the receipt again later.
+ * - unknown: the agent may have it, or had it and ended before the conversation showed it. `reason` says what is known. Ask for the receipt again later.
  */
 export const AgentReceipt = z.object({
 	promptId: Id,
