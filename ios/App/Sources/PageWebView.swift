@@ -110,6 +110,9 @@ class PageHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDele
     static var microphoneAllowed = true
     /** Errors the page logged (tests read them). */
     private(set) var consoleErrors: [String] = []
+    /** When the page first committed: WebKit's content process is up and the document is arriving (tests read it). */
+    private(set) var committedAt: Date?
+    private let createdAt = Date()
 
     /** What the page posts on the bridge. */
     var onMessage: ((String) -> Void)?
@@ -259,8 +262,28 @@ class PageHost: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDele
 
     /** The web content process died (memory, a crash): only this page goes; load it again, and it says ready. */
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        Self.log.error("\(self.name, privacy: .public): web content process gone, reloading")
+        Self.log.error("\(self.name, privacy: .public): web content process gone after \(self.since, privacy: .public), reloading")
         webView.load(URLRequest(url: url))
+    }
+
+    /** Seconds since this page was made, for the log (how long WebKit took to get here). */
+    private var since: String { String(format: "%.1f s", Date().timeIntervalSince(createdAt)) }
+
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        Self.log.info("\(self.name, privacy: .public): load started after \(self.since, privacy: .public)")
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        Self.log.info("\(self.name, privacy: .public): committed after \(self.since, privacy: .public)")
+        if committedAt == nil { committedAt = Date() }
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        Self.log.info("\(self.name, privacy: .public): loaded after \(self.since, privacy: .public)")
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        Self.log.error("\(self.name, privacy: .public): load failed before commit after \(self.since, privacy: .public): \(error.localizedDescription, privacy: .public)")
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
