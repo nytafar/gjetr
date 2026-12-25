@@ -5,6 +5,7 @@
 import { fromWorld, type ListData } from './model.ts';
 import { NOTIFY_FLAGS, ShellClient, type LiveKind, type PanelMessage, type PrefsMessage, type SetName, type ShellAppMessage, type ShellPageMessage, type ShellPort, type ShellRequest, type WorldMessage } from './bridge.ts';
 import { WorkspaceCopy, worldWith } from './workspace.ts';
+import { oncePerFrame, type FrameClock } from '../oncePerFrame.ts';
 import { FONT_ATTRS, FONT_CHOICES, type FontRole } from '../../../../packages/theme/src/fonts.ts';
 
 /** The font settings by their pref names (`fontUi` …) and the role each is. */
@@ -215,11 +216,13 @@ export function applyHostSheet(doc: Document, css: string | null | undefined): v
 }
 
 /**
- * Connects to the app's bridge (`window.gjetrBridge`) and calls [onChange] with the kind of each message that
- * changes what the page draws (`back` goes to [Live.onBack] instead), and with each `focus` and `step`. Null, with the reason on <html
- * data-error>, when the page is not in the app.
+ * Connects to the app's bridge (`window.gjetrBridge`) and calls [onChange] when what the page draws has changed:
+ * at most once per frame, however many messages came. The kind is then `world` or `prefs` when either is among
+ * them (a full draw, which covers the panel too), and `panel` when only the panel moved. Each `focus` and `step`
+ * comes as it is, after what waited is drawn; `back` goes to [Live.onBack] instead. Null, with the reason on
+ * <html data-error>, when the page is not in the app.
  */
-export function startLive(onChange: (kind: Exclude<ShellAppMessage['t'], 'back' | 'sub' | 'reply'>, message?: ShellAppMessage) => void): Live | null {
+export function startLive(onChange: (kind: Exclude<ShellAppMessage['t'], 'back' | 'sub' | 'reply'>, message?: ShellAppMessage) => void, clock?: FrameClock): Live | null {
 	const port = (window as unknown as { gjetrBridge?: ShellPort }).gjetrBridge;
 	if (!port) {
 		document.documentElement.dataset.error = 'no bridge: this page runs inside the phone app';
@@ -236,14 +239,28 @@ export function startLive(onChange: (kind: Exclude<ShellAppMessage['t'], 'back' 
 	// The app's world, and the workspace the page follows itself; the lists are both together.
 	let base: WorldMessage | null = null;
 	const ws = new WorkspaceCopy();
+	let changed: 'world' | 'prefs' | 'panel' | null = null;
+	const draw = oncePerFrame(() => {
+		const kind = changed;
+		changed = null;
+		if (kind) onChange(kind);
+	}, clock);
+	const change = (kind: 'world' | 'prefs' | 'panel') => {
+		if (kind !== 'panel' || !changed) changed = kind;
+		draw();
+	};
 	const client = new ShellClient(port, (m) => {
 		if (m.t === 'back') return live.onBack?.();
-		if (m.t === 'focus' || m.t === 'step') return onChange(m.t, m);
+		if (m.t === 'focus' || m.t === 'step') {
+			// Both act on the rows as they are drawn.
+			draw.flush();
+			return onChange(m.t, m);
+		}
 		if (m.t === 'sub') {
 			if (ws.apply(m.m, m.m.body) === 'resync') client.post({ v: 1, t: 'resync' });
 			if (!base) return;
 			live.data = fromWorld(worldWith(base, ws.view));
-			return onChange('world');
+			return change('world');
 		}
 		if (m.t === 'world') {
 			base = m;
@@ -253,7 +270,7 @@ export function startLive(onChange: (kind: Exclude<ShellAppMessage['t'], 'back' 
 			live.prefs = m;
 			applyHostSheet(document, m.hostTheme?.css);
 		}
-		onChange(m.t);
+		change(m.t);
 	});
 	client.ready();
 	return live;

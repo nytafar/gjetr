@@ -26,6 +26,7 @@ import { HostQueue, LiveSenders, LiveSession, liveModels, nativeQueueOn, Session
 import { renderMarkdownFragment } from './obsidian-shim';
 import { imageUrl, Lightbox, placeOf, sessionImages } from './lightbox';
 import { imageLabel, type ShownImage } from '@plugin/native/turnRenderer';
+import { keepPlace } from './place';
 import type { ImageEntry } from '@plugin/native/conversation';
 
 const params = new URLSearchParams(location.search);
@@ -202,7 +203,7 @@ async function startLive(port: BridgePort): Promise<void> {
 	});
 	let wasConnected = model.connected;
 	if (wasConnected) void loadSpeech();
-	model.on(() => {
+	model.onEach(() => {
 		if (model.connected === wasConnected) return;
 		wasConnected = model.connected;
 		voice.changed();
@@ -240,7 +241,7 @@ async function startLive(port: BridgePort): Promise<void> {
 		...images,
 	});
 	await surface.attach(host);
-	watchAutoRead({ status: () => model.agentStatus, on: (l) => model.on(l), root: host, mode: () => autoRead(localStorage), queue: readings });
+	watchAutoRead({ status: () => model.agentStatus, on: (l) => model.onEach(l), draw: () => model.drawNow(), root: host, mode: () => autoRead(localStorage), queue: readings });
 	// The prompt box's draft outlives the page (draft.ts): put back now, saved as it changes, and once more
 	// right after a send has taken the sent text out of the box.
 	const drafts = new DraftKeeper(window.localStorage, addr, surface);
@@ -270,6 +271,7 @@ async function startLive(port: BridgePort): Promise<void> {
 		else delete root.dataset.loading;
 		if (model.loaded && !root.dataset.snapshotMs) root.dataset.snapshotMs = String(Math.round(performance.now()));
 	};
+	model.onRedraw = (drawn, now) => keepPlace(surface, host, drawn, now);
 	model.on(showLoading);
 	showLoading();
 	bridge.ready();

@@ -8,6 +8,9 @@ import type { SessionPatch3, Turn3 } from '@gjetr/protocol/v3';
 import { BridgeClient, parseAppMessage, type AppMessage, type BridgePort, type PageMessage } from './bridge';
 import { HostQueue, LiveSenders, LiveSession, nativeQueueOn, SessionRequests } from './live';
 import { CASE_EPOCH, caseSnap } from './testing/fixtures';
+import { mergeChanges, onlyAppends } from './live';
+import type { FrameClock } from '../oncePerFrame';
+import { atOnce, handFrames } from '../testing/frames';
 
 const BRIDGE = join(import.meta.dirname, '../../../../fixtures/bridge');
 
@@ -30,9 +33,9 @@ class FakeApp implements BridgePort {
 	}
 }
 
-function setup(name: string, attention: 'idle' | 'working' | 'blocked' | 'done' = 'idle') {
+function setup(name: string, attention: 'idle' | 'working' | 'blocked' | 'done' = 'idle', clock: FrameClock = atOnce) {
 	const app = new FakeApp();
-	const model = new LiveSession({ claude: CLAUDE_FORMAT, codex: CODEX_VOCABULARY });
+	const model = new LiveSession({ claude: CLAUDE_FORMAT, codex: CODEX_VOCABULARY }, clock);
 	const bridge = new BridgeClient(app, (m) => model.receive(m), 200);
 	model.onResync = () => bridge.post({ v: 1, t: 'resync' });
 	// As main.ts: the senders and the queue ask through protocol 3's requests.
@@ -338,5 +341,89 @@ describe('fixtures/bridge (shared with SessionBridgeTest.kt and SessionBridge3Te
 		const page = (name: string) => JSON.parse(readFileSync(join(BRIDGE, `page.${name}.json`), 'utf8')) as PageMessage;
 		const { app } = setup('codex-approval', 'blocked');
 		expect(app.posted[0]).toEqual(page('ready'));
+	});
+});
+
+describe('LiveSession: its views draw at most once per frame', () => {
+	const reply = (n: number): SessionPatch3 => ({ turns: [{ id: 'grown', full: turn('grown', 90, `line ${n}`) }] });
+	const turn = (id: string, n: number, text: string): Turn3 => ({ id, n, live: true, entries: [{ key: 'a', kind: 'text', messageId: 'a', text }] }) as unknown as Turn3;
+
+	it('tells them once of 200 waiting patches, of a state that is what one draw each ends on', () => {
+		const frames = handFrames();
+		const waited = setup('claude-working', 'working', frames.clock);
+		const each = setup('claude-working', 'working');
+		frames.run();
+		waited.changes.length = 0;
+		each.changes.length = 0;
+		for (let i = 0; i < 200; i++) for (const s of [waited, each]) s.patch(reply(i));
+		expect(waited.changes).toEqual([]);
+		// What acts on the session (a prompt's sender, an answer) reads it as it is, drawn or not.
+		expect(waited.model.state).toEqual(each.model.state);
+		frames.run();
+		expect(waited.changes).toEqual([{ changedTurnIds: ['grown'], reset: false }]);
+		expect(each.changes).toHaveLength(200);
+		frames.run();
+		expect(waited.changes).toHaveLength(1);
+	});
+
+	it('names the turns in the session’s order, and none that came and went before the frame', () => {
+		const frames = handFrames();
+		const s = setup('claude-working', 'working', frames.clock);
+		frames.run();
+		s.changes.length = 0;
+		s.patch({ turns: [{ id: 'b', full: turn('b', 92, 'b') }] });
+		s.patch({ turns: [{ id: 'gone', full: turn('gone', 93, 'gone') }] });
+		s.patch({ turns: [{ id: 'a', full: turn('a', 91, 'a') }], removed: ['gone'] });
+		frames.run();
+		expect(s.changes).toEqual([{ changedTurnIds: ['a', 'b'], removedTurnIds: ['gone'], reset: false }]);
+	});
+
+	it('draws what waited before older turns come in front, and those by themselves', () => {
+		const frames = handFrames();
+		const s = setup('claude-working', 'working', frames.clock);
+		frames.run();
+		s.changes.length = 0;
+		s.patch(reply(1));
+		s.model.earlierPage({ sessionKey: s.open.sessionKey, turns: [turn('older', -1, 'older')], earlier: 0 });
+		expect(s.changes.map((c) => [c.changedTurnIds, c.reset, c.earlier])).toEqual([[['grown'], false, undefined], [[], true, true]]);
+	});
+
+	it('tells what follows the steps at every message: a turn that ended unseen is still an ended turn', () => {
+		const frames = handFrames();
+		const s = setup('claude-working', 'working', frames.clock);
+		const steps: Array<string | null> = [];
+		frames.run();
+		s.changes.length = 0;
+		s.model.onEach(() => steps.push(s.model.attention));
+		s.app.send({ v: 1, t: 'term', attention: 'done', link: true });
+		s.app.send({ v: 1, t: 'term', attention: 'working', link: true });
+		expect(steps).toEqual(['done', 'working']);
+		expect(s.changes).toEqual([]);
+	});
+
+	it('asks for the whole in order when turns come in front of those drawn', () => {
+		const s = setup('claude-working', 'working');
+		s.changes.length = 0;
+		s.patch({ turns: [{ id: 'front', full: turn('front', -1, 'front') }] });
+		s.patch({ turns: [{ id: 'end', full: turn('end', 99, 'end') }] });
+		expect(s.changes).toEqual([{ changedTurnIds: [], reset: true, earlier: true }, { changedTurnIds: ['end'], removedTurnIds: [], reset: false }]);
+	});
+
+	it('knows a change that only appends', () => {
+		expect(onlyAppends([], [], ['a', 'b'])).toBe(true);
+		expect(onlyAppends(['a', 'b'], [], ['a', 'b', 'c'])).toBe(true);
+		expect(onlyAppends(['a', 'b', 'c'], ['b'], ['a', 'c'])).toBe(true);
+		// The tail's cut turn goes, and the turns before the newest come.
+		expect(onlyAppends(['cut', 'd'], ['cut'], ['a', 'b', 'd'])).toBe(false);
+		expect(onlyAppends(['a', 'b'], [], ['b', 'a'])).toBe(false);
+		// Gone and back within a frame: taken out first, then drawn at the end.
+		expect(onlyAppends(['a', 'b'], ['a'], ['a', 'b'])).toBe(false);
+		expect(onlyAppends(['a', 'b'], ['b'], ['a', 'b'])).toBe(true);
+	});
+
+	it('merges a reset over everything that came with it', () => {
+		const some = { changedTurnIds: ['a'], removedTurnIds: ['x'], reset: false };
+		expect(mergeChanges(some, { changedTurnIds: [], reset: true })).toEqual({ changedTurnIds: [], reset: true });
+		expect(mergeChanges({ changedTurnIds: [], reset: true }, some)).toEqual({ changedTurnIds: [], reset: true });
 	});
 });

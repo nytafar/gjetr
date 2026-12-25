@@ -7,6 +7,7 @@ import type { Turn3 } from '@gjetr/protocol/v3';
 import { BridgeClient, type AppMessage, type BridgePort, type PageMessage } from './bridge';
 import { HostSession3, pluginInfo, pluginTurn3, type SubMessage } from './hostSession3';
 import { LiveSenders, LiveSession, SessionRequests } from './live';
+import { atOnce } from '../testing/frames';
 import { p3sub as sub } from './testing/fixtures';
 
 const BRIDGE = join(import.meta.dirname, '../../../../fixtures/bridge');
@@ -155,7 +156,7 @@ class FakeApp implements BridgePort {
 describe('the page over protocol 3', () => {
 	function setup() {
 		const app = new FakeApp();
-		const model = new LiveSession({ claude: CLAUDE_FORMAT, codex: CODEX_VOCABULARY });
+		const model = new LiveSession({ claude: CLAUDE_FORMAT, codex: CODEX_VOCABULARY }, atOnce);
 		const bridge = new BridgeClient(app, (m) => model.receive(m), 200);
 		const requests = new SessionRequests(bridge, model);
 		const senders = new LiveSenders(requests, model);

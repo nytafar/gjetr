@@ -1,13 +1,15 @@
 // The shell pages' end of the bridge (design 07, F3a) against fixtures/bridge/shell, which the app's tests
 // (ShellBridgeTest.kt) read too; and how the panels arrange what the app sends.
 import { readFileSync, readdirSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseShellMessage, ShellClient, ShellRequestError, type PanelMessage, type PrefsMessage, type ShellPageMessage, type ShellRequest, type WorldMessage } from './bridge.ts';
 import { applyHostSheet, applySet, liveRows, prefValue, setMessage } from './live.ts';
 import { agentRows, findAgents, fromWorld, groupsOf, orderRows, PRESETS, presetFor, stepFrom, type ListEntry } from './model.ts';
 import { USAGE_PREFS } from '../gallery/usagePrefs.js';
 import { WorkspaceCopy, worldWith, type Term } from './workspace.ts';
 import type { SubMessage } from './bridge.ts';
+import { startLive } from './live.ts';
+import { handFrames } from '../testing/frames.ts';
 
 const dir = new URL('../../../../fixtures/bridge/shell/', import.meta.url);
 const fixture = (name: string): unknown => JSON.parse(readFileSync(new URL(`${name}.json`, dir), 'utf8'));
@@ -467,5 +469,60 @@ describe('the host’s theme on the page', () => {
 		expect(kids[0]!.textContent).toContain('#333333');
 		applyHostSheet(doc, null);
 		expect(kids).toHaveLength(0);
+	});
+});
+
+describe('a live page draws at most once per frame', () => {
+	function page() {
+		const frames = handFrames();
+		const port = { postMessage: () => {}, onmessage: null as ((e: { data: unknown }) => void) | null };
+		vi.stubGlobal('window', { gjetrBridge: port });
+		vi.stubGlobal('document', { getElementById: () => null });
+		const drawn: string[] = [];
+		const live = startLive((kind) => drawn.push(kind), frames.clock)!;
+		const send = (m: unknown) => port.onmessage!({ data: JSON.stringify(m) });
+		send(fixture('app.prefs'));
+		send(fixture('app.world.base'));
+		const snap = fixture('app.sub.workspace') as { m: { epoch: string; rev: number; body: { terms: Term[] } } };
+		send(snap);
+		let rev = snap.m.rev;
+		const patch = (term: Partial<Term>) => send({ v: 1, t: 'sub', m: { t: 'sub.patch', epoch: snap.m.epoch, rev: ++rev, body: { terms: [{ ...snap.m.body.terms[0]!, ...term }] } } });
+		return { frames, live, drawn, send, patch };
+	}
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('draws 200 waiting patches once, on the newest', () => {
+		const { frames, live, drawn, patch } = page();
+		frames.run();
+		expect(drawn).toHaveLength(1);
+		for (let i = 0; i < 200; i++) patch({ name: `name ${i}` });
+		expect(drawn).toHaveLength(1);
+		frames.run();
+		expect(drawn).toEqual(['world', 'world']);
+		expect([...live.data!.agents, ...live.data!.shells].some((x) => x.name === 'name 199')).toBe(true);
+	});
+
+	it('says panel only when nothing but the panel moved', () => {
+		const { frames, drawn, send, patch } = page();
+		frames.run();
+		drawn.length = 0;
+		send(fixture('app.panel'));
+		frames.run();
+		expect(drawn).toEqual(['panel']);
+		patch({ name: 'x' });
+		send(fixture('app.panel'));
+		frames.run();
+		expect(drawn).toEqual(['panel', 'world']);
+	});
+
+	it('draws what waits before a step, which goes by the rows drawn', () => {
+		const { frames, drawn, send, patch } = page();
+		frames.run();
+		drawn.length = 0;
+		patch({ name: 'x' });
+		send(fixture('app.step'));
+		expect(drawn).toEqual(['world', 'step']);
+		frames.run();
+		expect(drawn).toHaveLength(2);
 	});
 });

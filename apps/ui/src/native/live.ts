@@ -16,6 +16,7 @@ import { BridgeError, type AppMessage, type Attention, type BridgeClient, type Q
 import { HostSession3, pluginInfo, Turn3Cache, type HostView3 } from './hostSession3';
 import { agentStatus, hostAnswer, waitingFacts, withPendingInput, type WaitingFacts } from './waiting';
 import type { SessionPage3 } from '@gjetr/protocol/v3';
+import { oncePerFrame, type FrameClock } from '../oncePerFrame';
 
 /** The vocabulary each agent is shown with: the plugin's Claude format and its Codex vocabulary. */
 export interface Vocabularies {
@@ -55,11 +56,39 @@ function phaseProblem(phase: SessionPhase, code: string, message: string, senten
 	return null;
 }
 
+/**
+ * Two changes as one, for a view that draws both at once. A reset covers whatever came with it. A turn that went
+ * and came back is in both lists: the view takes it out first, then draws it.
+ */
+export function mergeChanges(a: SessionChange, b: SessionChange): SessionChange {
+	if (a.reset || b.reset) return { changedTurnIds: [], reset: true };
+	const removed = [...new Set([...(a.removedTurnIds ?? []), ...(b.removedTurnIds ?? [])])];
+	return { changedTurnIds: [...new Set([...a.changedTurnIds, ...b.changedTurnIds])], ...(removed.length ? { removedTurnIds: removed } : {}), reset: false };
+}
+
+/**
+ * Whether the turns now are the ones drawn, in their order, with every new one after them. The view draws a turn
+ * it does not know at the end, so any other change needs the whole drawn again.
+ */
+export function onlyAppends(drawn: readonly string[], removed: readonly string[], now: readonly string[]): boolean {
+	const left = new Set(now);
+	const gone = new Set(removed);
+	return drawn.filter((id) => left.has(id) && !gone.has(id)).every((id, i) => now[i] === id);
+}
+
 /** One agent's session from the host, as the plugin's session model. */
 export class LiveSession implements SessionModelView {
 	readonly host = new HostSession3();
 	private readonly turns = new Turn3Cache();
 	private readonly listeners = new Set<(change: SessionChange) => void>();
+	private readonly eachListeners = new Set<() => void>();
+	/** What has changed since the views were last told. */
+	private waiting: SessionChange | null = null;
+	private readonly tell: ReturnType<typeof oncePerFrame>;
+	/** Before the whole is drawn again in order: notes the reader's place, and gives back what puts them there. */
+	onRedraw: (drawn: readonly string[], now: readonly string[]) => () => void = () => () => {};
+	/** The turns the views have drawn, in their order. */
+	private drawn: string[] = [];
 	state: ConversationState = { turns: [], raw: {} };
 	phase: SessionPhase = 'opening';
 	private phaseCode = '';
@@ -76,7 +105,16 @@ export class LiveSession implements SessionModelView {
 	onResync: () => void = () => {};
 	onLoadEarlier: () => void = () => {};
 
-	constructor(private readonly vocabularies: Vocabularies) {}
+	constructor(
+		private readonly vocabularies: Vocabularies,
+		clock?: FrameClock,
+	) {
+		this.tell = oncePerFrame(() => {
+			const change = this.waiting;
+			this.waiting = null;
+			if (change) this.deliver(change);
+		}, clock);
+	}
 
 	get view(): HostView3 | null {
 		return this.host.view;
@@ -147,9 +185,21 @@ export class LiveSession implements SessionModelView {
 		this.onLoadEarlier();
 	}
 
+	/** For what draws: told at most once per frame, of everything that changed since. */
 	on(listener: (change: SessionChange) => void): () => void {
 		this.listeners.add(listener);
 		return () => this.listeners.delete(listener);
+	}
+
+	/** Draws what waits for its frame now: before something that reads the page. */
+	drawNow(): void {
+		this.tell.flush();
+	}
+
+	/** For what follows the session's steps and draws nothing: told at every message. */
+	onEach(listener: () => void): () => void {
+		this.eachListeners.add(listener);
+		return () => this.eachListeners.delete(listener);
 	}
 
 	/** One message from the app. */
@@ -192,12 +242,15 @@ export class LiveSession implements SessionModelView {
 
 	/** Protocol 3's answer to `session.earlier`: older turns in front. */
 	earlierPage(page: SessionPage3): void {
+		// The view keeps the reader's place around older turns by what it has drawn: what waited is drawn first,
+		// and the older turns by themselves.
+		this.tell.flush();
 		this.loadingEarlier = false;
 		const change = this.host.page(page);
 		this.emit(change ? { changedTurnIds: [], reset: true, earlier: true } : { changedTurnIds: [], reset: false });
+		this.tell.flush();
 	}
 
-	/** Rebuilds the plugin's state from the host's, then tells the surface what moved. */
 	private setPhase(phase: SessionPhase, code: string, message: string, sentence = false): void {
 		this.phase = phase;
 		this.phaseCode = code;
@@ -205,6 +258,7 @@ export class LiveSession implements SessionModelView {
 		this.phaseSentence = sentence;
 	}
 
+	/** Rebuilds the plugin's state from the host's at once; the views hear what moved at the next frame. */
 	private emit(change: SessionChange): void {
 		const view = this.view;
 		const pendingNow = view?.pending?.id ?? null;
@@ -231,7 +285,24 @@ export class LiveSession implements SessionModelView {
 		// The turn the card reads its call from changes with the request, not with a patch.
 		const last = turns.at(-1)?.id;
 		if (last && pendingMoved && !change.changedTurnIds.includes(last)) change = { ...change, changedTurnIds: [...change.changedTurnIds, last] };
-		for (const listener of [...this.listeners]) listener(change);
+		this.waiting = this.waiting ? mergeChanges(this.waiting, change) : change;
+		this.tell();
+		for (const listener of [...this.eachListeners]) listener();
+	}
+
+	private deliver(change: SessionChange): void {
+		// In the session's order, and only turns it still has: a turn can come and go between two frames.
+		const turns = this.state.turns.map((t) => t.id);
+		const at = new Map(turns.map((id, i) => [id, i] as const));
+		const changedTurnIds = change.changedTurnIds.filter((id) => at.has(id)).sort((a, b) => at.get(a)! - at.get(b)!);
+		// A session opened on its tail is said again once it is read whole, with turns in front of those drawn: drawn
+		// again in order, as when older turns are loaded, which keeps the reader's place.
+		const inOrder = change.reset || onlyAppends(this.drawn, change.removedTurnIds ?? [], turns);
+		const told: SessionChange = inOrder ? { ...change, changedTurnIds } : { changedTurnIds: [], reset: true, earlier: true };
+		const after = told.reset && told.earlier ? this.onRedraw(this.drawn, turns) : null;
+		this.drawn = turns;
+		for (const listener of [...this.listeners]) listener(told);
+		after?.();
 	}
 }
 
@@ -506,12 +577,12 @@ export class HostQueue implements QueueFace {
 		/** Whether a prompt from the box is held here at all ({@link nativeQueueOn}); read per send. */
 		private readonly enabled: () => boolean = () => true,
 	) {
-		model.on(() => {
-			// A row the host took and now shows is the host's from here on.
+		model.onEach(() => {
+			// A row the host took and now shows is the host's from here on, also when it goes again before a frame.
 			const shown = new Set(model.rows.map((r) => r.promptId));
 			this.added = this.added.filter((r) => r.sending || r.error !== null || !shown.has(r.id));
-			this.changed();
 		});
+		model.on(() => this.changed());
 	}
 
 	/** The host's queued rows, then this page's not yet there. */

@@ -58,6 +58,31 @@ describe('reading answers aloud by themselves', () => {
 		expect(pressed).toEqual(['c']);
 	});
 
+	it('knows the last answer when the next turn begins before that answer is drawn', () => {
+		const pressed: string[] = [];
+		const button = (id: string) => ({ click: () => pressed.push(id) });
+		const buttons = [button('a')];
+		const root = { querySelectorAll: () => buttons } as unknown as HTMLElement;
+		let status = 'working';
+		let listener = () => {};
+		const waits: Array<() => void> = [];
+		let undrawn: Array<ReturnType<typeof button>> = [];
+		const set = (s: string) => {
+			status = s;
+			listener();
+		};
+		const draw = () => void buttons.push(...undrawn.splice(0));
+		watchAutoRead({ status: () => status, on: (l) => ((listener = l), () => {}), root, mode: () => 'open', draw, later: (fn) => waits.push(fn) });
+		undrawn = [button('b')];
+		set('blocked');
+		set('working');
+		// This turn ends without an answer of its own: b, from before it, is not read.
+		set('done');
+		draw(); // the frame comes, and only then the wait is over
+		waits.forEach((run) => run());
+		expect(pressed).toEqual([]);
+	});
+
 	it('reads one after another: a reading waits for the one before it to end', () => {
 		const reader = { reading: false, listeners: new Set<() => void>(), onChange(l: () => void) { this.listeners.add(l); return () => this.listeners.delete(l); } };
 		const queue = readingQueue(reader);

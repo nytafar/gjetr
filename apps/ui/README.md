@@ -48,6 +48,18 @@ and waiting request where one matters) through `testing/fake-bridge.js`, clicks 
 what the page sends the app, and saves `shots/12-live-*.png`. It fails on a console error, an icon missing from
 the bundle, or Markdown that gets through unsanitised.
 
+## At most one draw per frame
+
+Android stops the pages of a hidden app. What the app posts meanwhile waits, and comes one message after another
+when the page wakes. Every message is applied as it comes, and the drawing waits for the frame
+(`src/oncePerFrame.ts`): `startLive` does it for the shell's pages, `LiveSession` for the native view. What must
+see every step (reading aloud, the held prompts) listens with `LiveSession.onEach`.
+
+```sh
+npm run one-draw -w @gjetr/ui     # 200 waiting patches: at most 3 draws, the same page, the reader's place kept
+node apps/ui/one-draw.mjs --times --cpu 6 --patches 1000     # only the times, on a slower processor
+```
+
 | Page | What it shows |
 |---|---|
 | `tokens.html` | The design tokens in both themes. |
