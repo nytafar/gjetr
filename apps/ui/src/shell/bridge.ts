@@ -185,6 +185,8 @@ export interface PrefsMessage {
 	read: 'follow' | 's' | 'm' | 'l';
 	/** The display that applies (ADR-0020): `ink` on an e-ink screen. Optional: an older app does not send it (screen). */
 	display?: 'screen' | 'ink';
+	/** Zen: secondary detail is put away (counts, ages, rings, second lines). What applies and the choice are one value: there is no auto. Optional for an older app (off). */
+	zen?: 'off' | 'on';
 	/** The same mode in the older words, for a page that reads only that. */
 	resolved: 'natt' | 'dag';
 	// The choices, as the settings page shows and sets them.

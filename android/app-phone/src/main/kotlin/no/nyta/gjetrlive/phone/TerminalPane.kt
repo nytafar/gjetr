@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -31,6 +32,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import no.nyta.gjetrlive.phone.theme.GjScaled
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -126,7 +128,10 @@ private fun LiveTerminal(client: CallClient, state: ClientState, addr: String, l
         // Clipped: the Ghostty view clips to its grid, not to its own bounds, and sizes the grid for the
         // height it predicts during a keyboard transition, so without this it can paint over the rail below
         // (which still takes the touches). Compose does not clip an AndroidView by itself.
-        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(LocalGjTheme.current.terminal.termBg)) {
+        // On a tablet's pane (600dp and wider) a margin of the terminal's own ground around the grid, so the text
+        // does not run into the pane's edges; a phone keeps every column. The grid is sized from what is left.
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(LocalGjTheme.current.terminal.termBg)) {
+            val wide = maxWidth >= 600.dp
             TerminalSurface(
                 engine,
                 TerminalProps(
@@ -144,7 +149,7 @@ private fun LiveTerminal(client: CallClient, state: ClientState, addr: String, l
                     onKeys = { keys = it },
                     onTap = { if (!keptDown && !imeUp) ask = KeyboardAsk(true, ask.n + 1) },
                 ),
-                Modifier.fillMaxSize(),
+                Modifier.fillMaxSize().then(if (wide) Modifier.padding(horizontal = GjScaled.space5, vertical = GjScaled.space4) else Modifier),
             )
         }
         if (!hardwareKeyboard) {

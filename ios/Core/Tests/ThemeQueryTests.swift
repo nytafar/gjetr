@@ -13,6 +13,13 @@ final class ThemeQueryTests: XCTestCase {
         XCTAssertEqual(theme.query.map(\.0), keys)
     }
 
+    func testZenIsOffUnlessItIsChosen() {
+        let p = prefs()
+        XCTAssertEqual(ResolvedTheme.resolve(p, systemDark: false, tablet: true, tables: .fallback).zen, "off")
+        p.set("zen", "on")
+        XCTAssertEqual(ResolvedTheme.resolve(p, systemDark: false, tablet: true, tables: .fallback).zen, "on")
+    }
+
     func testTheDisplayIsAScreenUnlessInkIsChosen() {
         let p = prefs()
         XCTAssertEqual(ResolvedTheme.resolve(p, systemDark: false, tablet: true, tables: .fallback).display, "screen")

@@ -39,6 +39,8 @@ data class ResolvedTheme(
     val reading: String,
     /** `screen` or `ink` (ADR-0020): an ink display has no washes, shadows or motion. */
     val display: String = "screen",
+    /** `off` or `on`: zen puts the pages' secondary detail away (axes.css `data-zen`). */
+    val zen: String = "off",
     val palette: GjPalette,
     /** The terminal's colours: [palette], or the fixed one the setting picks. */
     val terminal: GjPalette,
@@ -140,6 +142,7 @@ object ThemeResolver {
             shape = shape,
             reading = reading,
             display = display,
+            zen = ui.zen.wire,
             palette = palette,
             terminal = terminal(ui, palette, host),
             scale = GjScale(

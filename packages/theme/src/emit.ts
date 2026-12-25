@@ -69,7 +69,7 @@ export function emitScalesCss(): string {
 				`--gj-block-gap: ${t.blockGap}px;`,
 				`--gj-prose: ${rem(t.prose)};`,
 				`--gj-prose-leading: ${t.proseLeading};`,
-				`--gj-measure: ${t.measure}px;`,
+				`--gj-measure: ${t.measure}ch;`,
 			]),
 		);
 	}
@@ -79,7 +79,7 @@ export function emitScalesCss(): string {
 	}
 	// After the densities, so a reading size that is set wins over the density's own.
 	for (const [name, [size, leading, measure]] of Object.entries(READING)) {
-		out.push(block(`:root[data-read='${name}']`, [`--gj-prose: ${rem(size)};`, `--gj-prose-leading: ${leading};`, `--gj-measure: ${measure}px;`]));
+		out.push(block(`:root[data-read='${name}']`, [`--gj-prose: ${rem(size)};`, `--gj-prose-leading: ${leading};`, `--gj-measure: ${measure}ch;`]));
 	}
 	// The agent states' glyphs (states.ts), as strings a sheet's `content` can take.
 	out.push(block(':root', AGENT_STATES.map((st) => `--gj-glyph-${st}: '${STATE_GLYPHS[st]}';`)));

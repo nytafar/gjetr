@@ -55,21 +55,24 @@ class HybridLogicTest {
     fun `pages load from the app's own origin, in the theme that applies`() {
         val night = ThemeResolver.resolve(UiPrefs(), systemDark = false, tablet = false, host = null)
         assertEquals(
-            "https://appassets.androidplatform.net/assets/ui/native.html?embed=1&live=1&theme=default&mode=dark&oled=0&dens=standard&shape=soft&read=follow&display=screen&fontUi=geist&fontRead=ui&fontMono=adwaita&addr=t7",
+            "https://appassets.androidplatform.net/assets/ui/native.html?embed=1&live=1&theme=default&mode=dark&oled=0&dens=standard&shape=soft&read=follow&display=screen&zen=off&fontUi=geist&fontRead=ui&fontMono=adwaita&addr=t7",
             HybridPages.session(night, addr = "t7"),
         )
         val tablet = ThemeResolver.resolve(UiPrefs(appearance = Appearance.LIGHT, lightTheme = "claude", readingSize = ReadingPick.L, fontUi = "space", fontRead = "newsreader", fontMono = "iosevka"), systemDark = true, tablet = true, host = null)
         assertEquals(
-            "https://appassets.androidplatform.net/assets/ui/native.html?embed=1&live=1&theme=claude&mode=light&oled=0&dens=airy&shape=round&read=l&display=screen&fontUi=space&fontRead=newsreader&fontMono=iosevka&addr=a%26b",
+            "https://appassets.androidplatform.net/assets/ui/native.html?embed=1&live=1&theme=claude&mode=light&oled=0&dens=airy&shape=round&read=l&display=screen&zen=off&fontUi=space&fontRead=newsreader&fontMono=iosevka&addr=a%26b",
             HybridPages.session(tablet, addr = "a&b"),
         )
         assertEquals(
-            "https://appassets.androidplatform.net/assets/ui/native.html?embed=1&document=1&theme=default&mode=dark&oled=0&dens=standard&shape=soft&read=follow&display=screen&fontUi=geist&fontRead=ui&fontMono=adwaita",
+            "https://appassets.androidplatform.net/assets/ui/native.html?embed=1&document=1&theme=default&mode=dark&oled=0&dens=standard&shape=soft&read=follow&display=screen&zen=off&fontUi=geist&fontRead=ui&fontMono=adwaita",
             HybridPages.document(night),
         )
         // An e-ink reader's session page is on the ink display too, as its panels are (ADR-0020).
         val ink = ThemeResolver.resolve(UiPrefs(), systemDark = false, tablet = true, host = null, einkDevice = true)
         assertTrue(HybridPages.session(ink, addr = "t7").contains("&display=ink&"))
+        // Zen reaches the session page as it reaches the panels, on any display.
+        val zen = ThemeResolver.resolve(UiPrefs(zen = no.nyta.gjetrlive.phone.ZenPick.ON), systemDark = false, tablet = false, host = null)
+        assertTrue(HybridPages.session(zen, addr = "t7").contains("&display=screen&zen=on&"))
         // Every key a page reads its theme from (fixtures/theme/query.json, theme-attrs.js THEME_QUERY), in its order.
         val dir = java.io.File(System.getProperty("gjetr.themeFixtures") ?: "../../fixtures/theme")
         val keys = Regex("\"([A-Za-z]+)\"").findAll(java.io.File(dir, "query.json").readText()).map { it.groupValues[1] }.toList()

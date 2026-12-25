@@ -290,6 +290,7 @@ object ShellCodec {
         put("shape", theme.shape)
         put("read", theme.reading)
         put("display", theme.display)
+        put("zen", theme.zen)
         put("resolved", theme.legacy)
         // The choices, for the settings page.
         put("appearance", ui.appearance.wire)

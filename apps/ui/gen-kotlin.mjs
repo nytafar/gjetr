@@ -227,7 +227,7 @@ export function tokensKotlin(css, theme) {
 	const dFields = densityFields(DENSITY.standard);
 	const density = (id, t) => `GjDensity(${kstr(id)}, ${densityFields(t).map(([k, , v]) => `${k} = ${v}`).join(', ')})`;
 	const shape = (id, r) => `GjShape(${kstr(id)}, radius = ${fmt(r)}.dp, ${RADIUS_STEPS.map((k, i) => `${camel(`radius-${RADIUS_NAMES[i]}`)} = ${fmt(r * k)}.dp`).join(', ')})`;
-	const reading = (id, [size, leading, measure]) => `GjReading(${kstr(id)}, prose = ${fmt(size)}.sp, proseLeading = ${fmt(leading)}f, measure = ${fmt(measure)}.dp)`;
+	const reading = (id, [size, leading, measure]) => `GjReading(${kstr(id)}, prose = ${fmt(size)}.sp, proseLeading = ${fmt(leading)}f, measure = ${measure})`;
 
 	return (
 		HEADER +
@@ -283,8 +283,8 @@ export function tokensKotlin(css, theme) {
 		`data class GjDensity(\n    val id: String,\n${dFields.map(([k, t]) => `    val ${k}: ${t},`).join('\n')}\n)\n\n` +
 		'/** A shape: one radius and its steps. */\n@Immutable\n' +
 		`data class GjShape(val id: String, val radius: Dp, ${RADIUS_NAMES.map((n) => `val ${camel(`radius-${n}`)}: Dp`).join(', ')})\n\n` +
-		"/** The native view's own type, where it is set apart from the density. */\n@Immutable\n" +
-		'data class GjReading(val id: String, val prose: TextUnit, val proseLeading: Float, val measure: Dp)\n\n' +
+		"/** The native view's own type, where it is set apart from the density; measure is in characters of the reading font. */\n@Immutable\n" +
+		'data class GjReading(val id: String, val prose: TextUnit, val proseLeading: Float, val measure: Int)\n\n' +
 		'object GjScales {\n' +
 		`    val densities: List<GjDensity> = listOf(\n${Object.entries(DENSITY).map(([id, t]) => `        ${density(id, t)},`).join('\n')}\n    )\n` +
 		`    val shapes: List<GjShape> = listOf(\n${Object.entries(RADIUS).map(([id, r]) => `        ${shape(id, r)},`).join('\n')}\n    )\n` +

@@ -39,6 +39,20 @@ describe('the display attribute (ADR-0020)', () => {
 	});
 });
 
+describe('the zen attribute', () => {
+	it('is set when zen is on and cleared when it is off, which is the default', () => {
+		const r = root();
+		applyThemeAttrs(r, { zen: 'on' });
+		expect(r.dataset).toEqual({ zen: 'on' });
+		applyThemeAttrs(r, { zen: 'off' });
+		expect(r.dataset).toEqual({});
+	});
+
+	it('comes from the address, beside the display it does not depend on', () => {
+		expect(themeChoicesFromQuery('?display=ink&zen=on')).toEqual({ display: 'ink', zen: 'on' });
+	});
+});
+
 describe('fixtures/theme/query.json (shared with HybridLogicTest.kt and ThemeQueryTests.swift)', () => {
 	it('names every key a page reads its theme from, so each app puts all of them in a page address', () => {
 		const keys = JSON.parse(readFileSync(new URL('../../../fixtures/theme/query.json', import.meta.url), 'utf8'));
