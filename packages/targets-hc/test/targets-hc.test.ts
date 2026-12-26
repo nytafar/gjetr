@@ -43,7 +43,7 @@ function fakeHc(over: Partial<HcCli> & { sendResult?: HcSendResult } = {}) {
 			return { status: 'done' };
 		},
 		screen: async () => 'line 1\nline 2\n',
-		readFile: async (machine, path) => {
+		readTail: async (machine, path) => {
 			calls.push(`read ${machine ?? 'local'} ${path}`);
 			return claudeTranscript;
 		},
