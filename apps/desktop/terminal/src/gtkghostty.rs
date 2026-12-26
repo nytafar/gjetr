@@ -24,6 +24,10 @@ unsafe extern "C" {
     fn gtk_ghostty_terminal_set_padding(t: *mut Raw, x: u32, y: u32);
     fn gtk_ghostty_terminal_set_scrollback_lines(t: *mut Raw, lines: u32);
     fn gtk_ghostty_terminal_set_cursor_blink(t: *mut Raw, blink: glib::ffi::gboolean);
+    fn gtk_ghostty_terminal_get_selected_text(t: *mut Raw) -> *mut c_char;
+    fn gtk_ghostty_terminal_select_all(t: *mut Raw);
+    fn gtk_ghostty_terminal_copy_clipboard(t: *mut Raw);
+    fn gtk_ghostty_terminal_paste_clipboard(t: *mut Raw);
     fn gtk_ghostty_terminal_set_colors(
         t: *mut Raw,
         fg: *const gdk::ffi::GdkRGBA,
@@ -157,5 +161,22 @@ impl Terminal for GtkGhostty {
     }
     fn on_event(&self, f: Box<dyn Fn(Event)>) {
         *self.listener.borrow_mut() = Some(f);
+    }
+    fn selection(&self) -> Option<String> {
+        let raw = unsafe { gtk_ghostty_terminal_get_selected_text(self.raw()) };
+        if raw.is_null() {
+            return None;
+        }
+        let text: String = unsafe { from_glib_full(raw) };
+        Some(text.lines().map(str::trim_end).collect::<Vec<_>>().join("\n").trim_end().to_owned()).filter(|t| !t.is_empty())
+    }
+    fn select_all(&self) {
+        unsafe { gtk_ghostty_terminal_select_all(self.raw()) }
+    }
+    fn copy(&self) {
+        unsafe { gtk_ghostty_terminal_copy_clipboard(self.raw()) }
+    }
+    fn paste(&self) {
+        unsafe { gtk_ghostty_terminal_paste_clipboard(self.raw()) }
     }
 }

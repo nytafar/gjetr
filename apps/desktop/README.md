@@ -35,11 +35,18 @@ WAV file as the microphone against a WebRTC answerer on this machine: no host, n
 
 - `gtkghostty`, the default: libghostty-vt drawn by GTK and Pango, through
   [gtkghostty](https://github.com/mfat/gtkghostty).
-- `ghostty-rs`: Ghostty 1.3.1 ported to Rust, with its own OpenGL renderer
-  ([ghostty-rs](https://git.comff.net/ddidderr/ghostty-rs), pinned). Its picture is Ghostty's. Selection, copy
-  and paste, the mouse for programs, and links are not in our adapter yet.
+- `ghostty-rs`: Ghostty 1.3.1 ported to Rust, in our fork ([nytafar/ghostty-rs](https://github.com/nytafar/ghostty-rs),
+  pinned). It is Ghostty's own terminal surface, fed by us: its picture, and its marking (drag, double and triple
+  click, Shift to extend, Ctrl+Alt for a rectangle, Shift over a program that has the mouse), copy and paste
+  (Ctrl+Shift+C/V, Ctrl+Insert, Shift+Insert, the middle click, bracketed paste, a question before an unsafe
+  paste, OSC 52), the mouse for programs, Ctrl and click on links, search through the trait, the kitty keyboard and the input
+  method. Your `~/.config/ghostty/config` counts for what belongs to the terminal (keys, scrolling, the cursor);
+  the font, colours and padding are the app's. A flick on the touchpad runs on and dies down.
 
       GJETR_FEATURES=ghostty-rs ./run.sh --engine ghostty-rs
+
+Each engine is a cargo feature of `gjetr-terminal` and `gjetr-linux`; `gtkghostty` is on by default. Without
+libghostty-vt: `cargo build --release -p gjetr-linux --no-default-features --features ghostty-rs`.
 
 ## Tests
 

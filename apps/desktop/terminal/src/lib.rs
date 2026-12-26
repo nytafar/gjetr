@@ -5,7 +5,11 @@
 //! come out.
 #[cfg(feature = "ghostty-rs")]
 mod ghostty_rs;
+#[cfg(feature = "gtkghostty")]
 mod gtkghostty;
+
+#[cfg(not(any(feature = "gtkghostty", feature = "ghostty-rs")))]
+compile_error!("gjetr-terminal needs an engine: the feature gtkghostty, ghostty-rs or both");
 
 use gtk::gdk::RGBA;
 
@@ -44,6 +48,30 @@ pub enum Event<'a> {
     Reply(&'a [u8]),
     /// The grid the widget has room for now.
     Grid(Grid),
+    /// What the program calls itself (OSC 0 and 2).
+    Title(&'a str),
+    /// The working folder the program reports (OSC 7), as it gave it: a path or a `file://` URL.
+    Folder(&'a str),
+    /// The program rang the bell.
+    Bell,
+    /// The person asked to open a link (Ctrl and click, or a key): a URL or a file path. The app opens it.
+    Link(&'a str),
+    /// Something waits for the person's yes; [`Terminal::answer`] gives it.
+    Ask(Ask<'a>),
+    /// Search in the history: how many hits, and which one is selected, from 0. `None`: not known (yet).
+    Found { total: Option<usize>, selected: Option<usize> },
+}
+
+/// What a terminal asks before it does it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub enum Ask<'a> {
+    /// A paste that could run commands by itself (a line break, or the end of a bracketed paste); the text.
+    Paste(&'a str),
+    /// The program wants to read the clipboard (OSC 52).
+    ClipboardRead,
+    /// The program wants to put this on the clipboard (OSC 52).
+    ClipboardWrite(&'a str),
 }
 
 /// Main thread only, as GTK is.
@@ -66,6 +94,24 @@ pub trait Terminal {
     fn text(&self) -> String;
     /// One listener; a new one takes the place of the last.
     fn on_event(&self, f: Box<dyn Fn(Event)>);
+
+    /// The marked text as it is copied: no trailing blanks, a wrapped line whole. None: nothing is marked.
+    fn selection(&self) -> Option<String> {
+        None
+    }
+    /// Marks the screen and all its history.
+    fn select_all(&self) {}
+    /// The marked text to the clipboard.
+    fn copy(&self) {}
+    /// The clipboard to the program, as a paste (bracketed if it asked), with the usual care for unsafe text.
+    fn paste(&self) {}
+    /// The person's answer to the last [`Event::Ask`].
+    fn answer(&self, _yes: bool) {}
+    /// Finds `needle` in the screen and the history and selects the hit nearest the bottom; empty ends the
+    /// search. Hits come as [`Event::Found`].
+    fn search(&self, _needle: &str) {}
+    /// The next hit up (`older`) or down.
+    fn search_next(&self, _older: bool) {}
 }
 
 /// A ground darker than the middle is a dark look, as a program asking with mode 2031 is to hear it.
@@ -74,6 +120,7 @@ pub(crate) fn dark(l: &Look) -> bool {
 }
 
 /// `CSI ? 997 ; 1 n` for dark, `2` for light.
+#[cfg(feature = "gtkghostty")]
 pub(crate) fn scheme_report(dark: bool) -> &'static [u8] {
     if dark { b"\x1b[?997;1n" } else { b"\x1b[?997;2n" }
 }
@@ -81,14 +128,17 @@ pub(crate) fn scheme_report(dark: bool) -> &'static [u8] {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Engine {
     /// libghostty-vt drawn by GTK, with Pango's text (github.com/mfat/gtkghostty).
+    #[cfg(feature = "gtkghostty")]
     GtkGhostty,
-    /// A Rust port of Ghostty 1.3.1, its own renderer drawing in a GL area.
+    /// A Rust port of Ghostty 1.3.1 (our fork): Ghostty's own surface, fed by us, drawing in a GL area.
     #[cfg(feature = "ghostty-rs")]
     GhosttyRs,
 }
 
 impl Engine {
+    /// The first is the default.
     pub const ALL: &[Engine] = &[
+        #[cfg(feature = "gtkghostty")]
         Engine::GtkGhostty,
         #[cfg(feature = "ghostty-rs")]
         Engine::GhosttyRs,
@@ -96,6 +146,7 @@ impl Engine {
 
     pub fn name(self) -> &'static str {
         match self {
+            #[cfg(feature = "gtkghostty")]
             Engine::GtkGhostty => "gtkghostty",
             #[cfg(feature = "ghostty-rs")]
             Engine::GhosttyRs => "ghostty-rs",
@@ -106,6 +157,7 @@ impl Engine {
     }
     pub fn open(self, look: &Look) -> Box<dyn Terminal> {
         match self {
+            #[cfg(feature = "gtkghostty")]
             Engine::GtkGhostty => Box::new(gtkghostty::GtkGhostty::new(look)),
             #[cfg(feature = "ghostty-rs")]
             Engine::GhosttyRs => Box::new(ghostty_rs::GhosttyRs::new(look)),
