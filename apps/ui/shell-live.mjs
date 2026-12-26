@@ -2,17 +2,12 @@
 // page (testing/fake-shell.js) and fed fixtures/bridge/shell: the agents panel, the workspace panel and the
 // settings page as the app loads them, in headless Chromium at a phone's size. Checks what the reader sees
 // and what the page posts the app, takes a screenshot of each case into shots/, and fails on a console error.
-//   node shell-live.mjs [case-prefix]      (after `node build.mjs`; CHROMIUM=/path to pick the browser)
-import { existsSync, readFileSync } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
+//   node shell-live.mjs [case-prefix] [--no-shots]      (after `node build.mjs`; CHROMIUM=/path to pick the browser)
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { openChromium, sleep } from './cdp.mjs';
+import { runCases, sleep } from './testing/harness.mjs';
 
-const here = new URL('.', import.meta.url).pathname;
-const fixtures = join(here, '../../fixtures/bridge/shell');
-const shots = join(here, 'shots');
-const only = process.argv[2] ?? '';
-const fake = readFileSync(join(here, 'testing/fake-shell.js'), 'utf8');
+const fixtures = new URL('../../fixtures/bridge/shell', import.meta.url).pathname;
 const fixture = (name) => JSON.parse(readFileSync(join(fixtures, `${name}.json`), 'utf8'));
 
 /** The fixture's world with more machines than the chip row has room for. */
@@ -374,70 +369,8 @@ const CASES = [
 	},
 ];
 
-await mkdir(shots, { recursive: true });
-if (!existsSync(join(here, 'dist/agents.html'))) {
-	console.error('no dist/: run `node build.mjs` first');
-	process.exit(1);
-}
-const browser = await openChromium();
-let failed = 0;
-try {
-	for (const c of CASES.filter((x) => x.name.startsWith(only))) {
-		const data = { world: c.world ? c.world() : fixture('app.world'), prefs: c.prefs ? c.prefs() : fixture('app.prefs') };
-		const { identifier } = await browser.page('Page.addScriptToEvaluateOnNewDocument', { source: fake.replace('})(__FIXTURE__);', () => `})(${JSON.stringify(data)});`) });
-		await browser.page('Page.navigate', { url: `file://${join(here, `dist/${c.page}.html`)}?embed=1&live=1` });
-		const t = {
-			eval: browser.evaluate,
-			async until(what, expression, ms = 4000) {
-				for (let waited = 0; ; waited += 100) {
-					if (await browser.evaluate(`!!(${expression})`).catch(() => false)) return;
-					if (waited >= ms) throw new Error(`${what}: not after ${ms} ms`);
-					await sleep(100);
-				}
-			},
-			async click(selector) {
-				await t.until(`${selector} to click`, `document.querySelector(${JSON.stringify(selector)})`);
-				await browser.evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
-			},
-			async longPress(selector) {
-				await t.until(`${selector} to press`, `document.querySelector(${JSON.stringify(selector)})`);
-				const { x, y } = await browser.evaluate(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-				await browser.page('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-				await sleep(700);
-				await browser.page('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-			},
-			async posted(what, test, ms = 4000) {
-				for (let waited = 0; ; waited += 100) {
-					const all = await browser.evaluate('window.__posted');
-					if (all.some(test)) return;
-					if (waited >= ms) throw new Error(`${what}: not posted (${JSON.stringify(all.map((m) => m.t))})`);
-					await sleep(100);
-				}
-			},
-			async shot(name) {
-				await sleep(200);
-				// The fonts load from the bundle; font-display: block draws no text until they have.
-				await browser.evaluate('document.fonts.ready.then(() => true)');
-				const { data: png } = await browser.page('Page.captureScreenshot', { format: 'png' });
-				await writeFile(join(shots, `${name}.png`), Buffer.from(png, 'base64'));
-			},
-		};
-		let problem = null;
-		try {
-			await t.until('the page', 'document.documentElement.dataset.ready === "1" || document.documentElement.dataset.error');
-			const error = await browser.evaluate('document.documentElement.dataset.error ?? null');
-			if (error) throw new Error(error);
-			await c.run(t);
-		} catch (error) {
-			problem = error instanceof Error ? error.message : String(error);
-		}
-		const errors = browser.errors();
-		if (errors.length) problem = [problem, ...errors].filter(Boolean).join('\n  ');
-		await browser.page('Page.removeScriptToEvaluateOnNewDocument', { identifier });
-		if (problem) failed++;
-		console.log(`${problem ? 'FAIL' : 'ok  '} ${c.name}${problem ? `\n  ${problem}` : ''}`);
-	}
-} finally {
-	await browser.close();
-}
-process.exit(failed ? 1 : 0);
+await runCases(CASES, async (t, c) => {
+	await t.fake('fake-shell', { world: c.world ? c.world() : fixture('app.world'), prefs: c.prefs ? c.prefs() : fixture('app.prefs') });
+	await t.open(c.page, 'embed=1&live=1');
+	await c.run(t);
+});

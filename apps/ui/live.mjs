@@ -5,18 +5,14 @@
 // at a phone's size. Checks what the reader sees and what the
 // page sends the app, takes a screenshot of each case into shots/, and fails on a console error or an icon
 // the bundle lacks.
-//   node live.mjs [case-prefix]      (after `node build.mjs`; CHROMIUM=/path to pick the browser)
-import { existsSync, readFileSync } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
+//   node live.mjs [case-prefix] [--no-shots]      (after `node build.mjs`; CHROMIUM=/path to pick the browser)
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { openChromium, sleep } from './cdp.mjs';
+import { runCases, sleep } from './testing/harness.mjs';
 
 const here = new URL('.', import.meta.url).pathname;
 const sessions = join(here, '../../fixtures/session');
 const p3 = join(here, '../../fixtures/protocol3/valid');
-const shots = join(here, 'shots');
-const only = process.argv[2] ?? '';
-const fake = readFileSync(join(here, 'testing/fake-bridge.js'), 'utf8');
 
 const json = (path) => JSON.parse(readFileSync(path, 'utf8'));
 /** fixtures/protocol3's session snapshot: its header's epoch and rev, its body. */
@@ -48,6 +44,9 @@ const HOSTILE = [
 
 /** The protocol 3 request a posted message carries, if it is one. */
 const req = (m) => (m.t === 'req' ? m.body : null);
+/** Whether the page itself sent a prompt that was the host's to send. */
+const sentItself = (t) => t.eval('window.__fake.requests().some((m) => m.t === "req" && m.body.t === "session.prompt" && m.body.when !== "queue")');
+const BOX = '.herdr-native-prompt-input';
 
 /** What the shell serves at `/gjetr-image/<sessionKey>/<record>/<index>` in the images case: the README's phone pictures. */
 const IMAGE_FILES = { 'u-1': 'native-view.webp', 'r-a': 'agents.webp', 'r-b': 'appearance.webp', 'r-c': 'appearance-landscape.webp' };
@@ -66,20 +65,20 @@ const CASES = [
 			await t.until('the turns are drawn', 'document.querySelectorAll(".herdr-native-turn").length >= 2');
 			// The host's count of the turn's failed calls (protocol 3 `failedCalls`), as a line at the turn's end.
 			await t.until('the failed-call line', '/1 tool call in this turn failed/.test(document.querySelector(".herdr-native-turn").textContent)');
-			await t.until('the live turn finishes from the script', '[...document.querySelectorAll(".herdr-native-turn")].at(-1).textContent.length > 40', 8000);
+			await t.until('the live turn finishes from the script', '/The tests pass now/.test([...document.querySelectorAll(".herdr-native-turn")].at(-1).textContent)', 8000);
 			await t.shot('12-live-claude-working');
 			// Working: Stop interrupts; a typed prompt waits in the host's queue (ADR-0010).
 			await t.until('Stop shows while the agent works', '!document.querySelector(".herdr-native-prompt-stop")?.classList.contains("herdr-is-hidden")');
 			await t.click('.herdr-native-prompt-stop');
 			await t.posted('interrupt', (m) => req(m)?.t === 'session.interrupt');
-			await t.type('Then run the linter too');
+			await t.type(BOX, 'Then run the linter too');
 			await t.click('.herdr-native-prompt-send');
 			await t.posted('the prompt, for the host to hold', (m) => req(m)?.t === 'session.prompt' && m.body.when === 'queue' && m.body.text === 'Then run the linter too');
 			await t.until('the prompt is held as a queued row', 'document.querySelectorAll(".herdr-native-queue-row").length === 1');
 			await t.shot('12-live-claude-queued');
-			if ((await t.requests()).some((m) => req(m)?.t === 'session.prompt' && m.body.when !== 'queue')) throw new Error('the page sent a queued prompt itself');
+			if (await sentItself(t)) throw new Error('the page sent a queued prompt itself');
 			// A second one, discarded on its row: the host's queue drops it.
-			await t.type('And this one, never mind');
+			await t.type(BOX, 'And this one, never mind');
 			await t.click('.herdr-native-prompt-send');
 			await t.until('both are held', 'document.querySelectorAll(".herdr-native-queue-row").length === 2');
 			await t.eval('document.querySelectorAll(".herdr-native-queue-discard")[1].click()');
@@ -89,7 +88,7 @@ const CASES = [
 			await t.eval('window.__fake.term("done")');
 			await t.until('the queue empties', 'document.querySelectorAll(".herdr-native-queue-row").length === 0', 6000);
 			await t.until('the queued prompt starts a turn', '[...document.querySelectorAll(".herdr-native-turn")].some((el) => el.textContent.includes("Then run the linter too"))', 6000);
-			if ((await t.requests()).some((m) => req(m)?.t === 'session.prompt' && m.body.when !== 'queue')) throw new Error('the page sent a queued prompt itself');
+			if (await sentItself(t)) throw new Error('the page sent a queued prompt itself');
 		},
 	},
 	{
@@ -155,7 +154,7 @@ const CASES = [
 		make: () => ({ ...withCase('codex-first-message', { turns: [], earlier: 0 }), rotate: true }),
 		async run(t) {
 			await t.until('the empty line', '/No turns in this session yet/.test(document.body.textContent)');
-			await t.type('Write a haiku about sheep');
+			await t.type(BOX, 'Write a haiku about sheep');
 			await t.click('.herdr-native-prompt-send');
 			await t.posted('the first prompt', (m) => req(m)?.t === 'session.prompt' && m.body.when === 'now');
 			await t.until('the rotation brings the thread and its answer', 'document.querySelectorAll(".herdr-native-turn").length >= 1', 8000);
@@ -401,92 +400,18 @@ const CASES = [
 	},
 ];
 
-/** Serves `/gjetr-image/…` as the shell does: the case's files, 404 for the rest. */
-async function serveImages(browser, on) {
-	if (!on) {
-		browser.on('Fetch.requestPaused', null);
-		await browser.page('Fetch.disable');
-		return;
-	}
-	browser.on('Fetch.requestPaused', ({ requestId, request }) => {
-		const record = decodeURIComponent(new URL(request.url).pathname.split('/')[3] ?? '');
-		const file = IMAGE_FILES[record];
-		const body = file ? readFileSync(join(here, '../../images', file)).toString('base64') : '';
-		void browser.page('Fetch.fulfillRequest', {
-			requestId,
-			responseCode: file ? 200 : 404,
-			responseHeaders: [{ name: 'Content-Type', value: file ? 'image/webp' : 'text/plain' }, { name: 'Cache-Control', value: 'max-age=86400' }],
-			body,
-		});
-	});
-	await browser.page('Fetch.enable', { patterns: [{ urlPattern: '*/gjetr-image/*' }] });
+/** `/gjetr-image/…` as the shell serves it: the case's files, 404 for the rest. */
+function image({ pathname }) {
+	const file = IMAGE_FILES[decodeURIComponent(pathname.split('/')[3] ?? '')];
+	return file ? { type: 'image/webp', body: readFileSync(join(here, '../../images', file)) } : null;
 }
 
-await mkdir(shots, { recursive: true });
-if (!existsSync(join(here, 'dist/native.html'))) {
-	console.error('no dist/native.html: run `node build.mjs` first');
-	process.exit(1);
-}
-const browser = await openChromium();
-let failed = 0;
-try {
-	for (const c of CASES.filter((x) => x.name.startsWith(only))) {
-		const fixture = { ...c.make(), attention: c.attention };
-		await serveImages(browser, c.images);
-		const { identifier } = await browser.page('Page.addScriptToEvaluateOnNewDocument', { source: fake.replace('})(__FIXTURE__);', () => `})(${JSON.stringify(fixture)});`) });
-		await browser.page('Page.navigate', { url: `file://${join(here, 'dist/native.html')}?embed=1&live=1&${c.query ?? 'theme=natt'}&addr=${fixture.snap.addr}` });
-		const t = {
-			eval: browser.evaluate,
-			async until(what, expression, ms = 4000) {
-				for (let waited = 0; ; waited += 100) {
-					if (await browser.evaluate(`!!(${expression})`).catch(() => false)) return;
-					if (waited >= ms) throw new Error(`${what}: not after ${ms} ms`);
-					await sleep(100);
-				}
-			},
-			async click(selector) {
-				await t.until(`${selector} to click`, `document.querySelector(${JSON.stringify(selector)})`);
-				await browser.evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
-			},
-			async type(text) {
-				await browser.evaluate('document.querySelector(".herdr-native-prompt-input").focus()');
-				await browser.page('Input.insertText', { text });
-			},
-			requests: () => browser.evaluate('window.__fake.requests()'),
-			async posted(what, test, ms = 4000) {
-				for (let waited = 0; ; waited += 100) {
-					const all = await browser.evaluate('window.__posted');
-					if (all.some(test)) return;
-					if (waited >= ms) throw new Error(`${what}: not posted (${JSON.stringify(all.map((m) => m.t))})`);
-					await sleep(100);
-				}
-			},
-			async shot(name) {
-				await sleep(200);
-				// The fonts load from the bundle; font-display: block draws no text until they have.
-				await browser.evaluate('document.fonts.ready.then(() => true)');
-				const { data } = await browser.page('Page.captureScreenshot', { format: 'png' });
-				await writeFile(join(shots, `${name}.png`), Buffer.from(data, 'base64'));
-			},
-		};
-		let problem = null;
-		try {
-			await t.until('the page', 'document.documentElement.dataset.ready === "1" || document.documentElement.dataset.error');
-			const error = await browser.evaluate('document.documentElement.dataset.error ?? null');
-			if (error) throw new Error(error);
-			await c.run(t);
-			const missing = await browser.evaluate('[...document.querySelectorAll("[data-missing-icon]")].map((e) => e.dataset.missingIcon)');
-			if (missing.length) throw new Error(`icons missing from the bundle: ${[...new Set(missing)].join(', ')}`);
-		} catch (error) {
-			problem = error instanceof Error ? error.message : String(error);
-		}
-		const errors = browser.errors();
-		if (errors.length) problem = [problem, ...errors].filter(Boolean).join('\n  ');
-		await browser.page('Page.removeScriptToEvaluateOnNewDocument', { identifier });
-		if (problem) failed++;
-		console.log(`${problem ? 'FAIL' : 'ok  '} ${c.name}${problem ? `\n  ${problem}` : ''}`);
-	}
-} finally {
-	await browser.close();
-}
-process.exit(failed ? 1 : 0);
+await runCases(CASES, async (t, c) => {
+	const fixture = { ...c.make(), attention: c.attention };
+	if (c.images) await t.route('*/gjetr-image/*', image);
+	await t.fake('fake-bridge', fixture);
+	await t.open('native', `embed=1&live=1&${c.query ?? 'theme=natt'}&addr=${fixture.snap.addr}`);
+	await c.run(t);
+	const missing = await t.eval('[...document.querySelectorAll("[data-missing-icon]")].map((e) => e.dataset.missingIcon)');
+	if (missing.length) throw new Error(`icons missing from the bundle: ${[...new Set(missing)].join(', ')}`);
+});
