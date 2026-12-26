@@ -8,7 +8,7 @@
 import type { AppServer } from '@gjetr/codex';
 import type { HerdrTerminal } from '@gjetr/herdr';
 import type { Clock } from '@gjetr/protocol';
-import { LABEL_ORIGIN, type StartOptions, type Permissions } from './start.ts';
+import type { StartOptions, Permissions } from './agentArgv.ts';
 
 export const L = {
 	id: 'gjetr.codex',
@@ -29,14 +29,17 @@ export const L = {
 	/** What its thread is to start with, until it has one. */
 	model: 'gjetr.codex.model',
 	effort: 'gjetr.codex.effort',
-	/** `auto` or `skip` (start.ts), if the host's setting still says so when its thread starts. */
+	/** `auto` or `skip` (agentArgv.ts), if the host's setting still says so when its thread starts. */
 	permissions: 'gjetr.codex.permissions',
 } as const;
 export const SPACE_LABEL = 'herdr.space';
+/** Who asked for the start (`term.start`'s `origin`). On a managed Codex both terminals carry it. */
+export const LABEL_ORIGIN = 'gjetr.origin';
 
 export const MIN_CODEX_VERSION = '0.172.0';
 export const TESTED_CODEX_VERSIONS = ['0.172.0', '0.174.0'];
 export const MAX_SOCKET_PATH_BYTES = 99;
+export const REMOTE_CODEX = 'The session view for Codex on other machines comes later.';
 export const NOT_CONFIRMED = 'Codex did not confirm the new thread. Nothing was started.';
 
 export interface ManagedBinding {

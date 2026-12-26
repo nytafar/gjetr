@@ -66,7 +66,7 @@ export interface Outgoing {
 /** A start asked for with a `startId`: on disk before hc is asked, so one that may have run is not run again. */
 export interface StartEntry {
 	startId: string;
-	/** What was asked for (`startWhat`). */
+	/** What was asked for, in a few characters. */
 	what: string;
 	at: string;
 	/** The terminal hc answered with; absent while, or when, it is not known whether it started. */
