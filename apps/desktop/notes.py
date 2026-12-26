@@ -28,8 +28,10 @@ def call(conn, sender, path, iface, method, params, inv):
         n = last
         print(json.dumps({'id': n, 'title': p[3], 'body': p[4], 'actions': p[5], 'hints': sorted(p[6]), 'expires': p[7]}, ensure_ascii=False), flush=True)
         inv.return_value(GLib.Variant('(u)', (n,)))
-        if a.press and a.press in p[5]:
-            GLib.timeout_add(500, lambda: conn.emit_signal(None, PATH, NAME, 'ActionInvoked', GLib.Variant('(us)', (n, a.press))) and False)
+        # Allow and Deny name the request they are about: `allow req-1`.
+        key = next((k for k in p[5][::2] if a.press and k.split(' ')[0] == a.press), None)
+        if key:
+            GLib.timeout_add(500, lambda: conn.emit_signal(None, PATH, NAME, 'ActionInvoked', GLib.Variant('(us)', (n, key))) and False)
     elif method == 'CloseNotification':
         print(json.dumps({'closed': p[0]}), flush=True)
         inv.return_value(None)

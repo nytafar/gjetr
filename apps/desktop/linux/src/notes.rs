@@ -14,11 +14,11 @@ const NAME: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
 
 /// What the reader did with one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Did {
     Open,
-    Allow,
-    Deny,
+    /// Allowed, or denied, the request that the notification was about.
+    Decided(bool, String),
 }
 
 type Heard = dyn Fn(&str, Did, Option<String>);
@@ -31,13 +31,22 @@ pub struct Notes {
     markup: Cell<bool>,
     token: RefCell<Option<String>>,
     heard: Box<Heard>,
+    /// Heard for as long as this lives.
+    signals: RefCell<Option<gio::SignalSubscription>>,
 }
 
 impl Notes {
     /// None where there is no session bus. `heard` gets the agent's address and a token for the window, if any.
     pub fn new(heard: Box<Heard>) -> Option<Rc<Notes>> {
         let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).ok()?;
-        let n = Rc::new(Notes { bus, shown: RefCell::default(), markup: Cell::new(false), token: RefCell::default(), heard });
+        let n = Rc::new(Notes {
+            bus,
+            shown: RefCell::default(),
+            markup: Cell::new(false),
+            token: RefCell::default(),
+            heard,
+            signals: RefCell::default(),
+        });
         let me = Rc::downgrade(&n);
         let subscription =
             n.bus.subscribe_to_signal(Some(NAME), Some(NAME), None, Some(PATH), None, gio::DBusSignalFlags::NONE, move |s| {
@@ -45,8 +54,7 @@ impl Notes {
                     n.signal(s.signal_name, s.parameters);
                 }
             });
-        // For as long as the app runs.
-        std::mem::forget(subscription);
+        *n.signals.borrow_mut() = Some(subscription);
         let me = n.clone();
         n.call("GetCapabilities", None, move |r| {
             let can: Vec<String> = r.and_then(|v| v.child_value(0).get()).unwrap_or_default();
@@ -73,9 +81,11 @@ impl Notes {
         match (name, word.as_deref()) {
             ("ActivationToken", Some(t)) => *self.token.borrow_mut() = Some(t.to_owned()),
             ("ActionInvoked", Some(action)) => {
-                let did = match action {
-                    "allow" => Did::Allow,
-                    "deny" => Did::Deny,
+                // The request is named in the button itself: the one that was pressed may be about an earlier one
+                // than what the notification has become since.
+                let did = match action.split_once(' ') {
+                    Some(("allow", request)) => Did::Decided(true, request.to_owned()),
+                    Some(("deny", request)) => Did::Decided(false, request.to_owned()),
                     _ => Did::Open,
                 };
                 let addr = tag.split_once(':').map_or("", |t| t.1).to_owned();
@@ -87,12 +97,12 @@ impl Notes {
     }
 
     pub fn show(self: &Rc<Self>, n: &Note) {
-        let mut actions = vec![];
+        let mut actions: Vec<String> = vec![];
         if n.addr.is_some() {
-            actions.extend(["default", "Open"]);
+            actions.extend(["default".into(), "Open".into()]);
         }
-        if n.decide {
-            actions.extend(["allow", "Allow", "deny", "Deny"]);
+        if let Some(r) = &n.decide {
+            actions.extend([format!("allow {r}"), "Allow".into(), format!("deny {r}"), "Deny".into()]);
         }
         let hints = glib::VariantDict::new(None);
         hints.insert("desktop-entry", crate::APP_ID);

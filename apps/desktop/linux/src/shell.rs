@@ -38,6 +38,8 @@ const SCALES: [u64; 9] = [70, 85, 100, 115, 130, 150, 170, 185, 200];
 const IMAGE_WAIT: Ms = 30_000;
 const STOP_WAIT: Ms = 20_000;
 const FILE_WAIT: Ms = 20_000;
+/// Between looks for a host on this machine while there is none.
+const HOST_AGAIN: Duration = Duration::from_secs(3);
 
 pub struct Options {
     pub engine: Engine,
@@ -86,6 +88,8 @@ pub struct Shell {
     /// The Markdown files asked for, and the session page that asked for the one that is open.
     asked_files: RefCell<HashMap<AskId, PageId>>,
     reading_for: Cell<Option<PageId>>,
+    /// A look for this machine's host is due.
+    looks: Cell<bool>,
     /// The terminal whose question is on the screen.
     waiting: RefCell<Option<Rc<dyn Terminal>>>,
     /// How far into the settings the reader is.
@@ -188,6 +192,7 @@ pub fn open(app: &gtk::Application, o: Options) -> Rc<Shell> {
             sheet: RefCell::default(),
             asked_files: RefCell::default(),
             reading_for: Cell::new(None),
+            looks: Cell::new(false),
             waiting: RefCell::default(),
             depth: Cell::new(0),
             notes: RefCell::default(),
@@ -241,8 +246,13 @@ impl Shell {
         });
         // Omarchy sends its copy and paste keys with Shift to a window that says it is a terminal; without, Super+C
         // would be Ctrl+C there and interrupt the agent.
-        window.connect_map(|_| {
+        let s = Rc::downgrade(self);
+        window.connect_map(move |_| {
             glib::timeout_add_local_once(Duration::from_millis(200), desktop::be_a_terminal);
+            // Back after it was closed: the terminal in the middle was let go meanwhile.
+            if let Some(s) = s.upgrade() {
+                s.settle();
+            }
         });
         self.win.settle();
         self.link_changed();
@@ -275,6 +285,7 @@ impl Shell {
         for a in self.agents.take() {
             self.let_go(a);
         }
+        self.images.take();
         self.win.middle.set_visible_child_name("nothing");
         self.start();
     }
@@ -283,11 +294,29 @@ impl Shell {
         self.paired.borrow().clone().or_else(link::local_host)
     }
 
-    /// The window goes: nothing is to be heard after it.
-    pub fn close(self: &Rc<Self>) {
+    /// The window is closed, whether or not the app stays: nobody sees a call or a dictation any more, so neither
+    /// goes on, and no terminal is kept at the size of a window that is not there.
+    pub fn rest(self: &Rc<Self>) {
         // The host would keep the voice service on the line for a while, waiting for this to come back.
         self.turn(|c| c.voice_act("hangUp"));
+        self.hush();
+        self.close_over();
+        let terms: Vec<_> = self.agents.borrow_mut().iter_mut().filter_map(|a| a.term.take()).collect();
+        for (id, t) in terms {
+            self.win.middle.remove(&t.widget());
+            if let Some(id) = id {
+                self.turn(|c| c.term(id, TermIn::Close));
+            }
+        }
+    }
+
+    pub fn close(self: &Rc<Self>) {
         self.turn(|c| c.front(false));
+    }
+
+    /// Takes the microphone from the pages.
+    fn hush(&self) {
+        self.views.borrow().values().for_each(pages::hush);
     }
 
     /// Whether the app goes on without its window, for the notifications.
@@ -351,7 +380,32 @@ impl Shell {
             Out::Link => eprintln!("link {:?}", self.core.borrow().link()),
             Out::Note(n) => eprintln!("note {}", n.id),
             Out::Answer(id, a) => eprintln!("{id:?}: {} ({} bytes)", a.code.as_deref().unwrap_or("ok"), a.body.len()),
-            Out::Ask(id, Ask::Http { .. }) => eprintln!("{id:?} asks for a request"),
+            Out::Ask(id, ask) => {
+                let what = match ask {
+                    Ask::Open(key) | Ask::Go(key) => key,
+                    Ask::Call(line) => line,
+                    Ask::Http { .. } => "a request",
+                    Ask::Markdown { .. } => "a file",
+                    Ask::Set { name, .. } => name,
+                    _ => "something small",
+                };
+                eprintln!("{id:?} asks for {what}");
+            }
+            // An offer and an answer hold the call's keys.
+            Out::Media(m) => {
+                let what = match m {
+                    Media::Offer { .. } => "an offer",
+                    Media::Answer { .. } => "the answer",
+                    Media::Close(_) => "to end",
+                    Media::Mic(true) => "to listen",
+                    Media::Mic(false) => "to stop listening",
+                    Media::Playback(true) => "to play",
+                    Media::Playback(false) => "to stop playing",
+                    Media::Music(true) => "music",
+                    Media::Music(false) => "no music",
+                };
+                eprintln!("the sound is asked for {what}");
+            }
             Out::Save(_) => eprintln!("save"),
             other => eprintln!("{other:?}"),
         }
@@ -363,7 +417,7 @@ impl Shell {
         }
         match out {
             Out::Connect(to) => {
-                let (s, k) = (self.clone(), self.clone());
+                let s = self.clone();
                 let hear = move |h: Heard| {
                     s.turn(|c| match h {
                         Heard::Up => c.wire(WireIn::Up),
@@ -371,7 +425,7 @@ impl Shell {
                         Heard::Down { code, reason } => c.wire(WireIn::Down { code, reason }),
                     })
                 };
-                self.link.connect(&to, hear, move |conn| k.link.keep(conn));
+                self.link.connect(&to, hear);
             }
             Out::Send(b) => self.link.send(&b),
             Out::Hangup { code, reason } => self.link.hangup(code, &reason),
@@ -429,13 +483,29 @@ impl Shell {
         };
         self.win.say_nothing(title, text);
         self.facts();
-        // A host that started again may be somewhere else.
-        if link.state == LinkState::Down && self.paired.borrow().is_none() {
-            let to = link::local_host();
-            if to.is_some() {
-                self.turn(|c| c.moved(to));
-            }
+        if link.state == LinkState::Down {
+            self.look_for_host();
         }
+    }
+
+    /// This machine's host may have started again somewhere else, or not have started at all yet.
+    fn look_for_host(self: &Rc<Self>) {
+        if self.paired.borrow().is_some() || self.core.borrow().link().state != LinkState::Down {
+            return;
+        }
+        if let Some(to) = link::local_host() {
+            return self.turn(|c| c.moved(Some(to)));
+        }
+        if self.looks.replace(true) {
+            return;
+        }
+        let s = Rc::downgrade(self);
+        glib::timeout_add_local_once(HOST_AGAIN, move || {
+            if let Some(s) = s.upgrade() {
+                s.looks.set(false);
+                s.look_for_host();
+            }
+        });
     }
 
     fn answered(self: &Rc<Self>, id: AskId, a: &Answer) {
@@ -446,6 +516,7 @@ impl Shell {
         let page = self.asked_files.borrow_mut().remove(&id);
         if let Some(page) = page {
             match serde_json::from_str::<Value>(&a.body).ok().filter(|_| a.code.is_none()) {
+                Some(_) if !self.views.borrow().contains_key(&page) => return,
                 Some(o) => return self.read_file(page, o["name"].as_str().unwrap_or_default(), o["text"].as_str().unwrap_or_default()),
                 None => self.turn(|c| c.tell(page, bridge::markdown_closed())),
             }
@@ -554,7 +625,9 @@ impl Shell {
         let (path, sheet, scale) = {
             let c = self.core.borrow();
             let a = c.applied();
-            (page.path() + &a.query() + &format!("&scale={}", a.scale), c.sheet(), a.scale)
+            // What a page keeps for an agent of a paired host is not for one of the same name elsewhere.
+            let host = self.paired.borrow().as_ref().map(|e| format!("&host={}", glib::Uri::escape_string(&e.url, None, false)));
+            (page.path() + &host.unwrap_or_default() + &a.query() + &format!("&scale={}", a.scale), c.sheet(), a.scale)
         };
         let session = matches!(page, Page::Session { .. });
         let mut id = None;
@@ -685,15 +758,15 @@ impl Shell {
             let c = self.core.borrow();
             (format!("native.html?embed=1&document=1{}", c.applied().query()), c.sheet())
         };
-        let (shown, text) = (Rc::new(RefCell::new(None::<webkit6::WebView>)), text.to_owned());
+        let (shown, text) = (Rc::new(glib::WeakRef::<webkit6::WebView>::new()), text.to_owned());
         let to = shown.clone();
         let said = move |m: String| {
-            if let Some(v) = to.borrow().as_ref().filter(|_| m == "ready") {
-                pages::post(v, &text);
+            if let Some(v) = to.upgrade().filter(|_| m == "ready") {
+                pages::post(&v, &text);
             }
         };
         let v = self.pages.open(&path, self.ground(), css.as_deref(), Some(Box::new(said)));
-        *shown.borrow_mut() = Some(v.clone());
+        shown.set(Some(&v));
         let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let title =
             gtk::Label::builder().label(name).xalign(0.).ellipsize(gtk::pango::EllipsizeMode::Middle).css_classes(["title"]).build();
@@ -860,7 +933,9 @@ impl Shell {
         let (name, voice, problem) = {
             let core = self.core.borrow();
             let view = core.call();
-            self.on_call.set(view.call.is_some());
+            if !self.on_call.replace(view.call.is_some()) && view.call.is_some() {
+                self.hush();
+            }
             let name = view.call.map(|c| core.line_name(&c.line)).unwrap_or_default();
             (name, if core.call_in_panel() { Value::Null } else { core.voice() }, view.error.cloned())
         };
@@ -889,10 +964,12 @@ impl Shell {
 
     fn decide(self: &Rc<Self>, allow: bool) {
         if let Some(addr) = self.current() {
-            self.turn(|c| {
-                c.decide(&addr, allow);
-            });
+            let mut said = Ok(());
+            self.turn(|c| said = c.decide(&addr, None, allow).map(drop));
             self.facts();
+            if let Err(no) = said {
+                self.win.note(no);
+            }
         }
     }
 
@@ -930,6 +1007,9 @@ impl Shell {
 
     /// The session's own microphone; in a terminal the desktop's dictation, which types where the keyboard is.
     fn dictate(&self) {
+        if self.on_call.get() {
+            return self.win.note("The call has the microphone.");
+        }
         let terminal = self.agents.borrow().last().is_some_and(|a| self.terminal_shown(a) == Some(true));
         if !terminal {
             return self.in_session(pages::DICTATE);
@@ -947,13 +1027,13 @@ impl Shell {
                 self.raise(token.as_deref());
                 self.show(&self.key_of(addr), None);
             }
-            Did::Allow | Did::Deny => {
-                let mut asked = None;
-                self.turn(|c| asked = c.decide(addr, did == Did::Allow));
-                if asked.is_none() {
+            Did::Decided(allow, request) => {
+                let mut said = Ok(());
+                self.turn(|c| said = c.decide(addr, Some(&request), allow).map(drop));
+                if let Err(no) = said {
                     self.raise(token.as_deref());
                     self.show(&self.key_of(addr), None);
-                    self.win.note("It no longer waits for that answer.");
+                    self.win.note(no);
                 }
             }
         }

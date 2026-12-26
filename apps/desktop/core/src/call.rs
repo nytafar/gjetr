@@ -15,6 +15,8 @@ use crate::Ms;
 const GRACE: Ms = 30_000;
 const MAX_CAPTIONS: usize = 20;
 const MAX_ATTENTION: usize = 20;
+/// The host may take this long to answer an offer: it has a voice service to wake.
+const ANSWER_WAIT: Ms = 45_000;
 /// Gathering may take this long (Android waits as long).
 const OFFER_WAIT: Ms = 25_000;
 const EMPTY_RETRY: Ms = 500;
@@ -246,6 +248,8 @@ pub struct Current {
     /// The peer's last state, as reported; a new peer counts as connecting.
     state: MediaState,
     offer: Option<Offering>,
+    /// The offer is with the host, which is to answer by then.
+    answer_by: Option<Ms>,
 }
 
 #[derive(Debug, Clone)]
@@ -374,7 +378,8 @@ impl Call {
             // What finished while the link was down was missed: music must not play on for it.
             c.working.clear();
             let there = calls.is_some_and(|all| all.iter().any(|x| x["callId"] == c.id.as_str()));
-            if c.stage != Stage::Starting && !there {
+            // One the host has not been told of yet is not for it to know.
+            if !(c.stage == Stage::Starting && c.answer_by.is_none()) && !there {
                 self.end(Some(Problem::new("call-gone", "the call ended while the link was down")));
             }
         }
@@ -406,11 +411,15 @@ impl Call {
             Some((_, Some(at))) if now >= at => self.make_offer(),
             _ => {}
         }
+        if self.call.as_ref().and_then(|c| c.answer_by).is_some_and(|at| now >= at) {
+            self.unanswered();
+        }
         self.settle(now);
         let c = self.call.as_ref();
+        let answer = c.and_then(|c| c.answer_by);
         let offer = c.and_then(|c| c.offer.as_ref()).map(|o| o.again.map_or(o.until, |at| at.min(o.until)));
         let quiet = c.filter(|c| !c.working.is_empty()).and_then(|c| c.spoke).map(|at| at + WORK_QUIET).filter(|at| *at > now);
-        [self.lost, offer, quiet].into_iter().flatten().min()
+        [self.lost, offer, answer, quiet].into_iter().flatten().min()
     }
 
     /// A message from the host. False when it is not the call's.
@@ -425,7 +434,7 @@ impl Call {
                 // A repeat, or about a call or peer that is gone.
                 let (Some(c), Some(sdp)) = (c, sdp()) else { return true };
                 let Some(peer) = c.peer else { return true };
-                c.stage = Stage::Connecting;
+                (c.stage, c.answer_by) = (Stage::Connecting, None);
                 if t == "call.accepted" {
                     c.work_music = b.get("workMusic").and_then(Value::as_bool);
                 }
@@ -519,6 +528,7 @@ impl Call {
             held: false,
             since: None,
             work_music: None,
+            answer_by: None,
             working: BTreeSet::new(),
             spoke: None,
             peer: None,
@@ -569,6 +579,13 @@ impl Call {
         ok
     }
 
+    /// What was said and what went wrong, with another host.
+    pub fn forget(&mut self) {
+        self.captions.clear();
+        self.attention.clear();
+        self.error = None;
+    }
+
     /// Text to a line, as a spoken handoff would be (`line.send`). False without a host.
     pub fn send_text(&mut self, now: Ms, line: &str, text: &str) -> bool {
         if !self.up || text.is_empty() {
@@ -605,7 +622,7 @@ impl Call {
                         None => ("call.start", json!({"callId": id, "lineId": c.line, "media": media})),
                         Some(why) => ("call.resume", json!({"callId": id, "media": media, "why": why.name()})),
                     };
-                    c.offer = None;
+                    (c.offer, c.answer_by) = (None, Some(now + ANSWER_WAIT));
                     self.put(t, body);
                     self.error = self.error.take().filter(|e| e.code != RESUME_FAILED);
                 }
@@ -672,10 +689,21 @@ impl Call {
     }
 
     /// A resume that never reached the host: its peer goes and the call stays parked, as the host's is.
+    /// The offer went, and nothing came back.
+    fn unanswered(&mut self) {
+        let Some(c) = &self.call else { return };
+        if c.stage == Stage::Resuming {
+            return self.park_again(Some("the host did not answer"));
+        }
+        let body = json!({"callId": c.id});
+        self.put("call.end", body);
+        self.end(Some(Problem::new("no-answer", "the host did not answer the call")));
+    }
+
     fn park_again(&mut self, why: Option<&str>) {
         self.close_peer();
         let c = self.call.as_mut().expect("resuming");
-        (c.stage, c.offer) = (Stage::Parked, None);
+        (c.stage, c.offer, c.answer_by) = (Stage::Parked, None, None);
         if let Some(why) = why {
             self.error = Some(Problem::new(RESUME_FAILED, &format!("could not bring the voice back: {why}")));
         }

@@ -17,16 +17,16 @@ pub enum Heard {
 #[derive(Default)]
 pub struct Link {
     session: RefCell<Option<soup::Session>>,
-    conn: RefCell<Option<soup::WebsocketConnection>>,
+    conn: Rc<RefCell<Option<soup::WebsocketConnection>>>,
     /// Which connection is the one asked for last; what comes from another is dropped.
     turn: Rc<Cell<u32>>,
 }
 
 impl Link {
-    pub fn connect(&self, to: &Endpoint, hear: impl Fn(Heard) + 'static, keep: impl Fn(soup::WebsocketConnection) + 'static) {
+    pub fn connect(&self, to: &Endpoint, hear: impl Fn(Heard) + 'static) {
         self.drop_conn();
         let turn = self.turn.get();
-        let current = self.turn.clone();
+        let (current, conn_of, still) = (self.turn.clone(), self.conn.clone(), self.turn.clone());
         let hear = Rc::new(move |h| {
             if current.get() == turn {
                 hear(h)
@@ -43,6 +43,10 @@ impl Link {
                     return hear(Heard::Down { code: None, reason: e.message().into() });
                 }
             };
+            // Another was asked for while this one was on its way.
+            if still.get() != turn {
+                return conn.close(1000, None);
+            }
             conn.set_max_incoming_payload_size(MAX_MESSAGE as u64);
             let h = hear.clone();
             conn.connect_message(move |_, _, bytes| h(Heard::Bytes(bytes.clone())));
@@ -51,13 +55,9 @@ impl Link {
                 let code = Some(c.close_code()).filter(|c| *c != 0);
                 h(Heard::Down { code, reason: c.close_data().unwrap_or_default().into() });
             });
-            keep(conn);
+            *conn_of.borrow_mut() = Some(conn);
             hear(Heard::Up);
         });
-    }
-
-    pub fn keep(&self, c: soup::WebsocketConnection) {
-        *self.conn.borrow_mut() = Some(c);
     }
 
     pub fn send(&self, bytes: &[u8]) {

@@ -1,6 +1,6 @@
 //! A speech service's request from the session page (design 12), made from here: no CORS in the way. The page
-//! holds the keys; this only carries it. The rules are ios/App/Sources/PageHttp.swift's: https only, also after a
-//! redirect, GET and POST, and an answer of at most 24 MB.
+//! holds the keys; this only carries it. https only, GET and POST, an answer of at most 24 MB, and no redirect to
+//! another site: the key is meant for the one it was sent to.
 use gjetr_core::Answer;
 use gtk::glib;
 use serde_json::{Value, json};
@@ -37,15 +37,27 @@ async fn send(session: &soup::Session, o: &Value) -> Result<Value, Answer> {
             let body = glib::base64_decode(text("body").unwrap_or_default());
             m.set_request_body_from_bytes(text("contentType"), Some(&glib::Bytes::from_owned(body)));
         }
-        let got = session.send_and_read_future(&m, glib::Priority::DEFAULT).await;
-        let bytes = got.map_err(|e| Answer { code: Some("unreachable".into()), body: json!({"message": e.message()}).to_string() })?;
+        let failed = |e: glib::Error| Answer { code: Some("unreachable".into()), body: json!({"message": e.message()}).to_string() };
+        let answer = session.send_future(&m, glib::Priority::DEFAULT).await.map_err(failed)?;
         let status = m.status_code();
         if let (300..400, Some(to)) = (status, m.response_headers().and_then(|h| h.one("Location"))) {
-            url = uri.parse_relative(&to, glib::UriFlags::NONE).map_err(|_| refused("Not an address."))?.to_str().into();
+            let next = uri.parse_relative(&to, glib::UriFlags::NONE).map_err(|_| refused("Not an address."))?;
+            if (next.scheme(), next.host(), next.port()) != (uri.scheme(), uri.host(), uri.port()) {
+                return Err(refused("It sent the request on to another site."));
+            }
+            url = next.to_str().into();
             continue;
         }
-        if bytes.len() > MAX_BYTES {
-            return Err(refused(format!("The answer is too big: {} bytes.", bytes.len())));
+        let mut bytes = vec![];
+        loop {
+            let part = answer.read_bytes_future(256 * 1024, glib::Priority::DEFAULT).await.map_err(failed)?;
+            if part.is_empty() {
+                break;
+            }
+            bytes.extend_from_slice(&part);
+            if bytes.len() > MAX_BYTES {
+                return Err(refused("The answer is too big."));
+            }
         }
         return Ok(if o["binary"] == true && (200..300).contains(&status) {
             json!({"status": status, "text": "", "bytes": glib::base64_encode(&bytes).as_str()})

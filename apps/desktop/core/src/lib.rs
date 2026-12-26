@@ -270,6 +270,8 @@ pub struct Core {
     usage_again: Ms,
     alerts: Alerts,
     follow_again: Option<Ms>,
+    /// The answers on their way: which request each is for.
+    deciding: BTreeMap<AskId, String>,
     call: Call,
     /// The second of the call last told.
     call_second: u64,
@@ -296,6 +298,7 @@ impl Core {
     pub fn new(app: App, tables: Tables) -> Core {
         let (prefs, desktop) = (Prefs::default(), Desktop::default());
         let mut core = Core {
+            deciding: BTreeMap::new(),
             call: Call::new(app.seed),
             call_second: 0,
             app,
@@ -419,6 +422,7 @@ impl Core {
         }
         if self.host.is_some() {
             self.voice_act("hangUp");
+            self.call.forget();
             self.current = None;
             // Until the new one says what it has, a panel would show the old one's agents under its name.
             let gone = || bridge::SubMessage { head: Map::from_iter([("t".into(), "sub.end".into())]), body: String::new() };
@@ -625,7 +629,7 @@ impl Core {
                 self.tell_worlds();
             }
             // Answers to what goes as a message of its own rather than as a `req`.
-            "session.answered" | "claude.hook.state" => {
+            "session.answered" | "claude.hook.state" | "ack" => {
                 let mut body = m.object();
                 if let Some(Value::String(id)) = body.remove("reqId") {
                     self.answer(&id, Answer { code: None, body: Value::Object(body).to_string() });
@@ -1035,14 +1039,37 @@ impl Core {
         self.alerts.waiting()
     }
 
-    /// Answers an agent's request. [`Out::Answer`] says how it went; none when there is nothing to answer.
-    pub fn decide(&mut self, addr: &str, allow: bool) -> Option<AskId> {
-        let request = self.alerts.decidable(addr)?.to_owned();
-        self.alerts.answered(&request);
+    /// Answers an agent's request: the one named, or without a name the one that has stood there for the reader to
+    /// see. [`Out::Answer`] says how it went. Else a sentence on why nothing was answered.
+    pub fn decide(&mut self, addr: &str, named: Option<&str>, allow: bool) -> Result<AskId, &'static str> {
+        let now = self.alerts.decidable(addr).filter(|r| named.is_none_or(|n| n == *r));
+        let request = now.ok_or("It no longer waits for that answer.")?.to_owned();
+        if named.is_none() && !self.alerts.seen(&request, self.now) {
+            return Err("It just asked something new. Have a look first.");
+        }
+        if self.link.state != LinkState::Up {
+            return Err("The host is not connected.");
+        }
+        self.alerts.answered(&request, true);
         let body = json!({"addr": addr, "requestId": request, "decision": if allow { "approve" } else { "deny" }});
         let id = self.new_ask();
+        self.deciding.insert(id, request);
         self.message("term.decide", body, From::Shell(id), 20_000);
-        Some(id)
+        Ok(id)
+    }
+
+    /// How a decision went. One that was not given can be given again.
+    fn decided(&mut self, id: AskId, mut a: Answer) -> Answer {
+        let Some(request) = self.deciding.remove(&id) else { return a };
+        let said: Value = serde_json::from_str(&a.body).unwrap_or_default();
+        if a.code.is_none() && said["ok"] == false {
+            a = Answer::refused("refused", said["error"].as_str().unwrap_or("The agent did not take the answer."));
+        }
+        if a.code.is_some() {
+            self.alerts.answered(&request, false);
+            self.out.push_back(Out::Waiting);
+        }
+        a
     }
 
     fn alerted(&mut self, m: &SubMessage) {
@@ -1157,14 +1184,9 @@ impl Core {
                 }
             }
         } else if t == "host.setting" && p.page == Page::Settings {
-            // The host answers with `host.settings`, which comes back in the prefs.
+            // What it is now comes back in the prefs, by `host.settings`.
             body.remove("t");
-            self.count += 1;
-            body.insert("reqId".into(), format!("d{}", self.count).into());
-            let sent = self.put("host.setting", Some(Value::Object(body)));
-            let a =
-                if sent { Answer { code: None, body: "{}".into() } } else { Answer::refused("link-lost", "The host is not connected.") };
-            return self.out.push_back(own(a));
+            return self.message("host.setting", Value::Object(body), From::Page(id, req), 20_000);
         } else if t == "claude.hook" {
             body.remove("t");
             return self.message("claude.hook", Value::Object(body), From::Page(id, req), 60_000);
@@ -1206,7 +1228,10 @@ impl Core {
     fn answer(&mut self, rid: &str, a: Answer) {
         match self.requests.remove(rid).map(|r| r.from) {
             Some(From::Page(page, req)) => self.tell(page, bridge::reply(&req, &a)),
-            Some(From::Shell(id)) => self.out.push_back(Out::Answer(id, a)),
+            Some(From::Shell(id)) => {
+                let a = self.decided(id, a);
+                self.out.push_back(Out::Answer(id, a));
+            }
             Some(From::Nobody) | None => {}
         }
     }
