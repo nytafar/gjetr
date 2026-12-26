@@ -10,8 +10,8 @@ import { isAgentTerminal, machineOf, parseTerminal, type HerdrChange, type Herdr
 import type { Clock, HostBody } from '@gjetr/protocol';
 import { MAX_MESSAGE_BYTES } from '@gjetr/protocol';
 import {
-	emptyBase, firstLine, markdownFileReferences, utf8Length, WIRE_LIMITS,
-	type CodexDecision, type ConversationState, type PendingRequest, type PromptRow, type SessionInfo, type WaitingAnswer,
+	firstLine, markdownFileReferences, utf8Length, WIRE_LIMITS,
+	type CodexDecision, type PendingRequest, type PromptRow, type SessionInfo, type WaitingAnswer,
 } from '@gjetr/conversation';
 import type { SessionFeature } from '../herdr/front.ts';
 import type { TermExtras } from '../herdr/workspaceFeed.ts';
@@ -256,11 +256,10 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	};
 
 	const agentOf = (s: Sess): 'claude-code' | 'codex' => s.conv?.agent ?? (s.target.via === 'transcript' ? 'claude-code' : 'codex');
-	const stateOf = (s: Sess): ConversationState => s.conv?.state ?? emptyBase();
 	const terminalOf = (s: Sess) => d.herdr.terminal(s.target.addr);
 	/** SessionInfo, with the account the session runs on when the host knows it (design 10). */
 	const infoOf = (s: Sess): SessionInfo => {
-		const info = sessionInfo(agentOf(s), stateOf(s), terminalOf(s), s.conv?.models, s.target.via === 'cos');
+		const info = sessionInfo(agentOf(s), s.conv ?? { facts: {}, raw: {} }, terminalOf(s), s.conv?.models, s.target.via === 'cos');
 		const account = d.accounts?.of(s.target.via === 'cos' ? undefined : terminalOf(s), s.target.via === 'cos');
 		return account ? { ...info, account } : info;
 	};
@@ -513,10 +512,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	}
 
 	function earlierOf(s: Sess, firstIndex: number): number | 'unknown' {
-		const st = stateOf(s);
-		// Opened on its tail, or a thread with older pages: the turns before are counted once read.
-		if (s.conv?.earlierUnknown) return 'unknown';
-		return st.earlierIds.length + firstIndex;
+		const earlier = s.conv?.earlier ?? 0;
+		return earlier === 'unknown' ? earlier : earlier + firstIndex;
 	}
 
 	function problemOf(s: Sess): string | null {
@@ -836,10 +833,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	// ---------- protocol 3 (design 11, section 4.2) ----------
 
-	/** The plugin's turns of `s` as protocol 3 carries them, numbered as v1's are. */
-	function projected3(s: Sess): Turn3[] {
-		return s.conv ? s.conv.turns3(stateOf(s).earlierIds.length) : [];
-	}
+	const turnsOf = (s: Sess): Turn3[] => s.conv?.turns() ?? [];
 
 	function view3(s: Sess): View3 {
 		return {
@@ -847,7 +841,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			addr: s.target.addr,
 			agent: agentOf(s),
 			info: infoOf(s),
-			turns: projected3(s),
+			turns: turnsOf(s),
 			earlier: (i) => earlierOf(s, i),
 			pending: pendingOf(s),
 			rows: rowsOf(s),
@@ -880,7 +874,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	/** The turns a page read brought in front of `oldest` count as sent, and so does the count before them. */
 	function sentInFront3(s: Sess, oldest: string | undefined): void {
-		const all = projected3(s);
+		const all = turnsOf(s);
 		s.track3.sentAlready(all.slice(0, Math.max(0, all.findIndex((x) => x.id === oldest))));
 		s.track3.earlierAlready(earlierOf(s, 0));
 	}
@@ -967,25 +961,25 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		const conv = s.conv;
 		if (!conv) return 'no-conversation';
 		// A transcript opened on its tail is being read whole: `before` is found among the ids that read gives.
-		if (conv.earlierUnknown) {
+		if (conv.earlier === 'unknown') {
 			await conv.settled();
 			if (sessions.get(s.key) !== s || !alive()) return 'gone';
 		}
-		let all = projected3(s);
+		let all = turnsOf(s);
 		let i = all.findIndex((t) => t.id === before);
 		// The page reaches past the turns held (a page of the transcript: 100 turns, or 16 MiB, which a few long
 		// turns fill; a page of a thread): one more is read, and another while that brought too few, a handful at the most.
 		for (let n = 0; n < MORE_PAGES && i >= 0 && i < want && conv.hasEarlier; n++) {
 			const held = all.length;
 			const oldest = all[0]?.id;
-			await conv.earlier(want).catch(() => {});
+			await conv.loadEarlier(want).catch(() => {});
 			if (sessions.get(s.key) !== s) return 'gone';
 			// The turns it brought in front are paged to, never patched. A turn the read brought at the end (the
 			// file grew meanwhile) is a change like any other.
 			sentInFront3(s, oldest);
 			schedule(s);
 			if (!alive()) return 'gone';
-			all = projected3(s);
+			all = turnsOf(s);
 			i = all.findIndex((t) => t.id === before);
 			if (all.length <= held) break;
 		}
@@ -1132,7 +1126,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			let s = current(held);
 			// A managed Codex nothing was said to has no conversation to wait for: it is read as an empty one.
 			if (s.conv && !s.conv.loaded) return err(ls, m.reqId, 'not-ready', s.conv.problem ?? 'The session is still being read. Ask again.');
-			let turns = projected3(s);
+			let turns = turnsOf(s);
 			let from = turns.length;
 			if (m.before !== undefined) {
 				const page = await pageBefore(s, m.before, m.turns, () => true);
@@ -1313,12 +1307,12 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		// Its words and its plans (Claude's ExitPlanMode), as the page shows them.
 		const md = (e: Turn3['entries'][number]): string | null =>
 			e.kind === 'text' ? e.text : e.kind === 'tool' && e.name.toLowerCase() === 'exitplanmode' && typeof e.input.plan === 'string' ? e.input.plan : null;
-		const linked = projected3(s).some((turn) => turn.entries.some((e) => {
+		const linked = turnsOf(s).some((turn) => turn.entries.some((e) => {
 			const text = md(e);
 			return text !== null && /\.md/i.test(text) && markdownFileReferences(text).some((file) => file.path === m.reference);
 		}));
 		if (!linked) return err(ls, m.reqId, 'unlinked-file', 'This file is no longer linked from the session.');
-		const cwd = stateOf(s).facts.cwd || terminalOf(s)?.cwd || '';
+		const cwd = s.conv?.facts.cwd || terminalOf(s)?.cwd || '';
 		if (!posix.isAbsolute(m.reference) && !posix.isAbsolute(cwd)) return err(ls, m.reqId, 'file-unavailable', 'The session’s working directory is unavailable.');
 		const path = posix.isAbsolute(m.reference) ? m.reference : posix.resolve(cwd, m.reference);
 		const machine = s.target.via === 'transcript' ? s.target.machine : null;
