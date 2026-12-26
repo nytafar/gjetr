@@ -80,6 +80,13 @@ fun rememberMainNav(home: Center?, onShow: () -> Unit): MainNav {
     return nav
 }
 
+/**
+ * Whether [request] waits for the main screen while the screen on top is [route]: the main screen takes every
+ * request but the usage page's, so any other screen makes way for it. No route yet: the main screen is coming.
+ */
+internal fun opensMainFirst(request: UiRequest, route: String?): Boolean =
+    request !is UiRequest.OpenUsage && route != null && route != Screens.MAIN
+
 /** Intents: a notification opens a line or a terminal, the call notification the call, the assistant calls CoS. */
 @Composable
 fun HandleUiRequests(

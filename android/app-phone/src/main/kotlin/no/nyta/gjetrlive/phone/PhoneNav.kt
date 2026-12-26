@@ -35,6 +35,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -160,12 +161,15 @@ private fun Main(client: CallClient, requests: StateFlow<UiRequest?>, consumed: 
 
     fun openSettings() = nav.navigate(Screens.SETTINGS) { launchSingleTop = true }
     fun openUsage() = nav.navigate(Screens.USAGE) { launchSingleTop = true }
-    // The usage widget's tap: the usage page, whatever screen is up.
+    // The usage widget's tap: the usage page, whatever screen is up. Anything else (a notification, the assistant)
+    // is the main screen's to take, so a screen over it goes.
     LaunchedEffect(requests) {
-        requests.collect { r ->
+        requests.filterNotNull().collect { r ->
             if (r is UiRequest.OpenUsage) {
                 consumed(r)
                 openUsage()
+            } else if (opensMainFirst(r, nav.currentDestination?.route)) {
+                if (!nav.popBackStack(Screens.MAIN, inclusive = false)) nav.navigate(Screens.MAIN)
             }
         }
     }
