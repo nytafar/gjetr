@@ -158,7 +158,7 @@ class Link3 internal constructor(
             add("calls")
             add("alerts")
             if ("term" in features) add("term")
-            if (features.any { it == "workspace" || it == "session" || it == "ui" }) add("subs")
+            if ("session" in features || "ui" in features) add("subs")
             if ("usage" in features) add("usage")
             if ("park" in features) add("park")
             if ("session-markdown" in features) add("session-markdown")
@@ -247,7 +247,7 @@ class Link3 internal constructor(
                 val caps = (body["caps"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }?.toSet() ?: emptySet()
                 val granted = features.filter { f ->
                     when (f) {
-                        "workspace", "session", "ui" -> "subs" in caps
+                        "session", "ui" -> "subs" in caps
                         else -> f in caps
                     }
                 }
