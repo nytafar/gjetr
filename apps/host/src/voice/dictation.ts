@@ -4,6 +4,8 @@
 import { claudeVoiceBackend, claudeVoiceLacks, VoiceError, type BackendTake, type DictationHost, type VoiceBackend } from '@gjetr/plugin/voice';
 import { agentOf, type HerdrTerminal } from '@gjetr/herdr';
 import type { VoiceProgress, VoiceRequest } from '@gjetr/protocol/v3';
+import { existsSync, readFileSync } from 'node:fs';
+import { trustOf, trustedFolders } from '../session/folders.ts';
 import type { SpeechConfig } from './speech.ts';
 
 /** What a voice request comes to: a `rep`'s code (none when it went well) and body. */
@@ -62,17 +64,33 @@ interface Run {
 
 /**
  * Where Claude dictates: a folder Claude Code trusts already, or it stops at the trust question nobody sees.
- * The folder of a live Claude agent here, the one that changed status last; empty for hc's default when none runs.
+ * The folder of a live Claude agent here, the one that changed status last. An agent can run where the question comes
+ * every time (Claude never records it for the home folder), so only one that `trusted` has counts; with none, any
+ * folder it has. Empty for hc's default when there is no such folder.
  */
-export function dictationFolder(terminals: readonly Pick<HerdrTerminal, 'address' | 'state' | 'cwd' | 'status' | 'argv' | 'statusMs'>[]): string {
+export function dictationFolder(
+	terminals: readonly Pick<HerdrTerminal, 'address' | 'state' | 'cwd' | 'status' | 'argv' | 'statusMs'>[],
+	trusted: { has(folder: string): boolean; any(): string | undefined },
+): string {
 	let best: { cwd: string; at: number } | null = null;
 	for (const t of terminals) {
 		const agent = agentOf(t);
-		if (t.state !== 'live' || !t.cwd || t.address.includes('/') || (agent !== 'claude' && agent !== 'claude-code')) continue;
+		if (t.state !== 'live' || !t.cwd || t.address.includes('/') || (agent !== 'claude' && agent !== 'claude-code') || !trusted.has(t.cwd)) continue;
 		const at = t.statusMs ?? 0;
 		if (!best || at > best.at) best = { cwd: t.cwd, at };
 	}
-	return best?.cwd ?? '';
+	return best?.cwd ?? trusted.any() ?? '';
+}
+
+/** What Claude Code on this machine has recorded as trusted, read anew each time: a folder may just have been accepted. */
+export function claudeTrust(file: string): { has(folder: string): boolean; any(): string | undefined } {
+	let text = '';
+	try {
+		text = readFileSync(file, 'utf8');
+	} catch {
+		// No Claude here, or no record yet: nothing is trusted.
+	}
+	return { has: (folder) => trustOf(text, [folder]) === 'trusted', any: () => trustedFolders(text).find((p) => existsSync(p)) };
 }
 
 /** s16le at 16 kHz, base64, as the samples the backend takes (exact back to the same integers). */
