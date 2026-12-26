@@ -15,7 +15,6 @@ import { agentArgv, type Permissions, type StartOptions } from './agentArgv.ts';
 import type { Ended } from './ended.ts';
 import { folderNamed, isFolderName, lookAtFolder, type Trust } from './folders.ts';
 import { nothingStarted } from './hcErrors.ts';
-import type { SendLedger } from './ledger.ts';
 import { LABEL_ORIGIN, NOT_CONFIRMED, readBindings, REMOTE_CODEX, SPACE_LABEL, type ManagedBinding, type ManagedCodex } from './managed.ts';
 
 /** The `startId` a terminal was started for, and what was asked then. */
@@ -53,6 +52,18 @@ export interface FirstMessages {
 	known(addr: string, promptId: string): AgentReceipt;
 }
 
+/** The starts asked for with a startId, on disk. */
+export interface StartNotes {
+	/** `addr`: the terminal hc answered with; absent while, or when, it is not known whether it started. */
+	start(startId: string): { what: string; addr?: string } | undefined;
+	/** hc is about to be asked for it. Throws when that cannot be written down: then it must not be. */
+	beginStart(startId: string, what: string): void;
+	/** The terminal it gave, or was found to have given. */
+	startGave(startId: string, what: string, addr: string): void;
+	/** Nothing was started: the same startId may start it. */
+	dropStart(startId: string): void;
+}
+
 export interface StartsDeps {
 	herdr: HerdrState;
 	request: <T = unknown>(method: string, params?: Record<string, unknown>, opts?: { timeoutMs?: number }) => Promise<T>;
@@ -60,8 +71,7 @@ export interface StartsDeps {
 	/** The name of the host's own machine. */
 	hostId: string;
 	managed: Pick<ManagedCodex, 'start'>;
-	/** Where starts with a startId are noted, on disk. */
-	notes: Pick<SendLedger, 'start' | 'beginStart' | 'startGave' | 'dropStart'>;
+	notes: StartNotes;
 	firstMessages: FirstMessages;
 	/** Terminals known to have ended, also those hc's state no longer holds. */
 	ended: Pick<Ended, 'has' | 'add'>;

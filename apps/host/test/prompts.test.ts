@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LEDGER_FILE, RESTARTED } from '../src/session/ledger.ts';
 import { QUEUE_FILE, RESTORED_IN_FLIGHT, type QueueAction } from '../src/session/queue.ts';
-import { REPEAT_LEAST_MS, ROW_LAND_MS, SEND_ANSWER_MS } from '../src/session/service.ts';
+import { REPEAT_LEAST_MS, ROW_LAND_MS, SEND_ANSWER_MS } from '../src/session/prompts.ts';
 import { agentHost, ended, newTranscript, said, type Handler } from './agentHost.ts';
 import { world } from './startWorld.ts';
 import { filesWritten, forgetFiles, moments } from './stateFiles.ts';

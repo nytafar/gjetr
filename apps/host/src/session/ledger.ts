@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import type { Clock } from '@gjetr/protocol';
 import type { Receipt } from './agent.ts';
 import { writeAtomic } from './queue.ts';
+import type { StartNotes } from './start.ts';
 import { EMPTY_MARK, kept, type Kept, type Mark } from './since.ts';
 
 export const LEDGER_FILE = 'sent-prompts.json';
@@ -77,7 +78,7 @@ export const promptHash = (text: string): string => createHash('sha256').update(
 
 const IN_FLIGHT = new Set<LedgerState>(['claimed', 'queued', 'sending']);
 
-export class SendLedger {
+export class SendLedger implements StartNotes {
 	readonly #path: string | null;
 	readonly #clock: Clock;
 	readonly #log: (level: 'info' | 'warn', msg: string) => void;
@@ -183,7 +184,6 @@ export class SendLedger {
 		return this.#starts.get(startId);
 	}
 
-	/** hc is about to be asked for it. Throws when that cannot be written down: then it must not be. */
 	beginStart(startId: string, what: string): void {
 		this.#putStart(startId, what);
 		if (this.#saved) return;
@@ -191,12 +191,10 @@ export class SendLedger {
 		throw new Error(START_UNRECORDED);
 	}
 
-	/** The terminal it gave, or was found to have given. */
 	startGave(startId: string, what: string, addr: string): void {
 		this.#putStart(startId, what, addr);
 	}
 
-	/** Nothing was started: the same startId may start it. */
 	dropStart(startId: string): void {
 		if (this.#starts.delete(startId)) this.#save();
 	}

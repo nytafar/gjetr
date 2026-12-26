@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LEDGER_FILE, RESTARTED, UNRECORDED } from '../src/session/ledger.ts';
 import { QUEUE_FILE } from '../src/session/queue.ts';
-import { REPEAT_LEAST_MS, REPEAT_MS, SEND_ANSWER_MS } from '../src/session/service.ts';
+import { REPEAT_LEAST_MS, REPEAT_MS, SEND_ANSWER_MS } from '../src/session/prompts.ts';
 import { agentHost, claude, ended, micro, newTranscript, replied, said } from './agentHost.ts';
 import { filesWritten, forgetFiles } from './stateFiles.ts';
 

@@ -28,6 +28,9 @@ export type Source =
 
 export type Target = Source | { via: 'none'; why?: string; agent?: 'claude-code' | 'codex' };
 
+/** A managed Codex nothing was said to yet. */
+export const draftOf = (b: ManagedBinding): Source => ({ via: 'draft', key: `codex:${b.bindingId}:new`, addr: b.server, binding: b });
+
 /** The source for one terminal, from its labels and the bindings. */
 export function resolveTarget(t: HerdrTerminal, bindings: Map<string, ManagedBinding>): Target {
 	const bindingId = t.labels['gjetr.codex'];
@@ -36,7 +39,7 @@ export function resolveTarget(t: HerdrTerminal, bindings: Map<string, ManagedBin
 		if (!b) return { via: 'none', why: WHY.noServer, agent: 'codex' };
 		if (!b.local) return { via: 'none', why: WHY.remoteCodex, agent: 'codex' };
 		if (b.thread) return { via: 'thread', key: `codex:${b.bindingId}:${b.thread}`, addr: b.tui ?? b.server, binding: b };
-		return { via: 'draft', key: `codex:${b.bindingId}:new`, addr: b.server, binding: b };
+		return draftOf(b);
 	}
 	const app = t.status?.app ?? '';
 	const label = t.labels[CLAUDE_LABEL];
