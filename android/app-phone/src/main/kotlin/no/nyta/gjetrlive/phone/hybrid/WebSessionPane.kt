@@ -117,7 +117,7 @@ fun WebSessionPane(
         )
     }
     // The page's image viewer is open: Back closes it, not the session.
-    BackHandler(enabled = PageOverlay.open) { link.post(BridgeCodec.back()) }
+    BackHandler(enabled = PageOverlay.open) { link.post(SessionCodec.back()) }
     DisposableEffect(bridge) {
         bridge.start()
         onDispose {
@@ -144,7 +144,7 @@ fun WebSessionPane(
     markdown?.let { file ->
         MarkdownDocument(client::readMarkdown, file, theme, sheet, textScale, onClose = {
             markdown = null
-            link.post(BridgeCodec.markdownClosed())
+            link.post(SessionCodec.markdownClosed())
         })
     }
 }

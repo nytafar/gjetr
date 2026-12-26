@@ -26,8 +26,8 @@ import no.nyta.gjetrlive.core.Protocol
 import no.nyta.gjetrlive.core.Protocol3
 import no.nyta.gjetrlive.core.RequestException
 import no.nyta.gjetrlive.core.Subs3
-import no.nyta.gjetrlive.phone.hybrid.BridgeCodec
-import no.nyta.gjetrlive.phone.hybrid.SessionBridge3
+import no.nyta.gjetrlive.phone.hybrid.SessionCodec
+import no.nyta.gjetrlive.phone.hybrid.str
 
 /** What a shell page may ask the host (#34): start an agent, interrupt or stop one, pin it or mark it unread. */
 private val HOST_REQUESTS = setOf("term.start", "term.stop", "term.mark")
@@ -102,7 +102,7 @@ class ShellPageBridge(
     /** Follows the workspace again: the store hands over what it holds, then what comes, each as the host sent it. */
     private fun follow() {
         release?.invoke()
-        release = subs.subscribe(Protocol3.WHAT_WORKSPACE) { m -> scope.launch { post?.invoke(SessionBridge3.sub(m)) } }
+        release = subs.subscribe(Protocol3.WHAT_WORKSPACE) { m -> scope.launch { post?.invoke(SessionCodec.sub(m)) } }
     }
 
     // ---------- requests ----------
@@ -120,9 +120,9 @@ class ShellPageBridge(
 
     /** The `reply` to [r]: the host's answer, the app's own, or `unsupported`. A new agent may take a while to start on another machine, so it waits longer. */
     private suspend fun answer(r: Request): String = when {
-        page == "settings" && r.t in APP_REQUESTS -> SessionBridge3.reply(r.id, appRequest(r))
-        r.t in HOST_REQUESTS -> SessionBridge3.reply(r.id, subs.request(r.body.toString(), if (r.t == "term.start") 35_000 else 20_000))
-        else -> BridgeCodec.error(r.id, "unsupported", "A shell page cannot ask for ${r.t ?: "that"}.")
+        page == "settings" && r.t in APP_REQUESTS -> SessionCodec.reply(r.id, appRequest(r))
+        r.t in HOST_REQUESTS -> SessionCodec.reply(r.id, subs.request(r.body.toString(), if (r.t == "term.start") 35_000 else 20_000))
+        else -> SessionCodec.error(r.id, "unsupported", "A shell page cannot ask for ${r.t ?: "that"}.")
     }
 
     /** One of [APP_REQUESTS]. The host's `host.settings` that follows comes to the page in the next prefs. */
@@ -161,5 +161,4 @@ class ShellPageBridge(
 
     private fun failed(code: String, message: String) = Subs3.Rep(code, buildJsonObject { put("message", message) }.toString())
     private fun HookAction.wire(): String = (Protocol.json.encodeToJsonElement(HookAction.serializer(), this) as JsonPrimitive).content
-    private fun JsonObject.str(k: String): String? = (get(k) as? JsonPrimitive)?.takeIf { it.isString }?.content
 }

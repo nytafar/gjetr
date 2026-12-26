@@ -239,6 +239,9 @@ object Protocol3 {
     /** The canonical `sub` body for the workspace (the shell pages follow it themselves). */
     const val WHAT_WORKSPACE = """{"kind":"workspace"}"""
 
+    /** The canonical `sub` body for the session of the terminal at [addr]. */
+    fun whatSession(addr: String): String = """{"kind":"session","addr":${JsonPrimitive(addr)}}"""
+
     fun body(m: Transport3.Control): JsonElement? = if (m.body.isEmpty()) null else Protocol.json.parseToJsonElement(m.body.decodeToString())
 
     fun termInfo(m: Transport3.Control): TermInfo3 = Protocol.json.decodeFromString(TermInfo3.serializer(), m.body.decodeToString())
