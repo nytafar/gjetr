@@ -55,14 +55,25 @@ impl Store {
         let mut done = Done::default();
         if !self.held.contains_key(what) {
             while self.held.len() >= MAX_HELD
-                && let Some(old) = self.held.iter().filter(|(_, h)| h.pages.is_empty()).min_by_key(|(_, h)| h.idle_since).map(|(w, _)| w.clone())
+                && let Some(old) =
+                    self.held.iter().filter(|(_, h)| h.pages.is_empty()).min_by_key(|(_, h)| h.idle_since).map(|(w, _)| w.clone())
             {
                 self.end(&old, &mut done);
             }
             let sub = FIRST + self.count;
             self.count += 1;
             done.send.push((header("sub", sub), what.into()));
-            let new = Held { sub, epoch: None, rev: None, snap: None, patches: vec![], patch_bytes: 0, asked: true, pages: vec![], idle_since: now };
+            let new = Held {
+                sub,
+                epoch: None,
+                rev: None,
+                snap: None,
+                patches: vec![],
+                patch_bytes: 0,
+                asked: true,
+                pages: vec![],
+                idle_since: now,
+            };
             self.held.insert(what.into(), new);
         }
         let h = self.held.get_mut(what).expect("held above");
@@ -93,7 +104,8 @@ impl Store {
     /// Ends what nobody has followed for a while. Returns when to look again.
     pub fn tick(&mut self, now: Ms) -> (Done, Option<Ms>) {
         let mut done = Done::default();
-        let due: Vec<String> = self.held.iter().filter(|(_, h)| h.pages.is_empty() && now >= h.idle_since + RELEASE).map(|(w, _)| w.clone()).collect();
+        let due: Vec<String> =
+            self.held.iter().filter(|(_, h)| h.pages.is_empty() && now >= h.idle_since + RELEASE).map(|(w, _)| w.clone()).collect();
         due.iter().for_each(|w| self.end(w, &mut done));
         (done, self.held.values().filter(|h| h.pages.is_empty()).map(|h| h.idle_since + RELEASE).min())
     }
@@ -125,7 +137,9 @@ impl Store {
     /// A `sub.*` message.
     pub fn take(&mut self, m: Control) -> Done {
         let mut done = Done::default();
-        let Some((what, h)) = m.num("sub").and_then(|n| self.held.iter_mut().find(|(_, h)| h.sub == n)) else { return done };
+        let Some((what, h)) = m.num("sub").and_then(|n| self.held.iter_mut().find(|(_, h)| h.sub == n)) else {
+            return done;
+        };
         let (epoch, rev, body) = (m.header.get("epoch").cloned(), m.num("rev"), m.text());
         let ended = m.t() == "sub.end";
         let whole = (header("sub", h.sub), what.clone());

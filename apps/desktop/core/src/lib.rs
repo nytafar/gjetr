@@ -59,7 +59,9 @@ pub enum Page {
     Workspace,
     Settings,
     /// The session of the agent in a terminal.
-    Session { addr: String },
+    Session {
+        addr: String,
+    },
 }
 
 impl Page {
@@ -103,7 +105,10 @@ pub enum Out {
     /// One binary message.
     Send(Vec<u8>),
     /// Close the connection; nothing more is heard from it.
-    Hangup { code: u16, reason: String },
+    Hangup {
+        code: u16,
+        reason: String,
+    },
     /// Hand a text to a page's `gjetrBridge.onmessage`.
     Page(PageId, String),
     Term(TermId, TermOut),
@@ -173,10 +178,19 @@ struct Request {
 /// Where the connection is. Only one place says it, so the parts cannot disagree.
 enum Conn {
     None,
-    Retry { at: Ms },
+    Retry {
+        at: Ms,
+    },
     /// Asked for; the hello goes when it opens, and the welcome must come in time.
-    Opening { until: Ms },
-    Open { welcomed: bool, until: Ms, heard: bool, parts: Parts },
+    Opening {
+        until: Ms,
+    },
+    Open {
+        welcomed: bool,
+        until: Ms,
+        heard: bool,
+        parts: Parts,
+    },
 }
 
 pub struct Core {
@@ -421,8 +435,12 @@ impl Core {
     }
 
     fn put_with(&mut self, header: Map<String, Value>, body: String) -> bool {
-        let Conn::Open { .. } = self.conn else { return false };
-        let Ok(parts) = wire::encode(&header, body.as_bytes()) else { return false };
+        let Conn::Open { .. } = self.conn else {
+            return false;
+        };
+        let Ok(parts) = wire::encode(&header, body.as_bytes()) else {
+            return false;
+        };
         self.out.extend(parts.into_iter().map(Out::Send));
         true
     }
@@ -431,11 +449,14 @@ impl Core {
         match m.t() {
             "welcome" => {
                 let b = Value::Object(m.object());
-                let Conn::Open { welcomed, until, .. } = &mut self.conn else { return };
+                let Conn::Open { welcomed, until, .. } = &mut self.conn else {
+                    return;
+                };
                 (*welcomed, *until) = (true, self.now + PING);
                 self.attempt = 0;
                 let text = |v: &Value| v.as_str().map(str::to_owned);
-                self.link = Link { state: LinkState::Up, host: text(&b["host"]["name"]), version: text(&b["host"]["version"]), problem: None };
+                self.link =
+                    Link { state: LinkState::Up, host: text(&b["host"]["name"]), version: text(&b["host"]["version"]), problem: None };
                 self.lines = b["snapshot"]["lines"].as_array().cloned().unwrap_or_default();
                 let term = b["caps"].as_array().is_some_and(|c| c.iter().any(|c| c == "term"));
                 self.terms.link(self.now, Some(term));
@@ -462,7 +483,9 @@ impl Core {
             }
             "term.info" => {
                 let info = m.object();
-                let Some(addr) = info.get("addr").and_then(Value::as_str).map(str::to_owned) else { return };
+                let Some(addr) = info.get("addr").and_then(Value::as_str).map(str::to_owned) else {
+                    return;
+                };
                 let live = info.get("live") == Some(&Value::Bool(true));
                 self.infos.insert(addr.clone(), info);
                 if live {
@@ -554,7 +577,9 @@ impl Core {
     }
 
     pub fn close_page(&mut self, id: PageId) {
-        let Some(p) = self.pages.remove(&id) else { return };
+        let Some(p) = self.pages.remove(&id) else {
+            return;
+        };
         self.store.leave(self.now, id);
         for take in p.takes {
             self.request(None, json!({"t": "voice.take.cancel", "take": take}).to_string(), 5_000);
@@ -592,8 +617,12 @@ impl Core {
     }
 
     pub fn page_said(&mut self, id: PageId, text: &str) {
-        let Some(said) = bridge::read(text) else { return };
-        let Some(p) = self.pages.get_mut(&id) else { return };
+        let Some(said) = bridge::read(text) else {
+            return;
+        };
+        let Some(p) = self.pages.get_mut(&id) else {
+            return;
+        };
         match said {
             Said::Ready => {
                 p.ready = true;
@@ -630,7 +659,8 @@ impl Core {
             self.count += 1;
             body.insert("reqId".into(), format!("d{}", self.count).into());
             let sent = self.put("host.setting", Some(Value::Object(body)));
-            let a = if sent { Answer { code: None, body: "{}".into() } } else { Answer::refused("link-lost", "The host is not connected.") };
+            let a =
+                if sent { Answer { code: None, body: "{}".into() } } else { Answer::refused("link-lost", "The host is not connected.") };
             return self.out.push_back(own(a));
         } else if !SHELL_REQUESTS.contains(&t.as_str()) {
             return self.out.push_back(own(Answer::refused("unsupported", &format!("A shell page cannot ask for {t}."))));
@@ -666,7 +696,9 @@ impl Core {
     }
 
     fn follow(&mut self, id: PageId) {
-        let Some(p) = self.pages.get(&id).filter(|p| p.ready) else { return };
+        let Some(p) = self.pages.get(&id).filter(|p| p.ready) else {
+            return;
+        };
         if let Page::Session { .. } = p.page {
             self.out.push_back(Out::Page(id, bridge::opening()));
         }
@@ -686,7 +718,9 @@ impl Core {
 
     /// A state message goes when it differs from the last of its kind.
     fn state(&mut self, id: PageId, kind: &'static str, message: String) {
-        let Some(p) = self.pages.get_mut(&id).filter(|p| p.ready) else { return };
+        let Some(p) = self.pages.get_mut(&id).filter(|p| p.ready) else {
+            return;
+        };
         if p.last.get(kind) != Some(&message) {
             p.last.insert(kind, message.clone());
             self.out.push_back(Out::Page(id, message));

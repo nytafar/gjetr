@@ -9,10 +9,15 @@ use crate::Ms;
 pub(crate) enum Said {
     Ready,
     Resync,
-    Request { id: String, body: Map<String, Value> },
+    Request {
+        id: String,
+        body: Map<String, Value>,
+    },
     /// Anything the shell itself answers, and the id when the page waits for one.
     Ask(Ask),
-    Unknown { id: Option<String> },
+    Unknown {
+        id: Option<String>,
+    },
 }
 
 /// What a page asks of the shell.
@@ -23,7 +28,10 @@ pub enum Ask {
     /// A line to call.
     Call(String),
     /// A setting; `None` clears it.
-    Set { name: String, value: Option<Value> },
+    Set {
+        name: String,
+        value: Option<Value>,
+    },
     /// `settings`, `back`, `usage`, `pair`, …
     Go(String),
     Pin,
@@ -181,7 +189,11 @@ fn row(l: &Value, host: Option<&str>) -> Value {
         o["note"] = text("subtitle").map_or("CoS".into(), |s| format!("CoS · {}", s.trim())).into();
         return o;
     }
-    for (name, value) in [("agent", l["agent"].as_str()), ("cwd", l["cwd"].as_str()), ("where", l["where"].as_str().or(l["subtitle"].as_str()).filter(|s| !s.trim().is_empty()))] {
+    for (name, value) in [
+        ("agent", l["agent"].as_str()),
+        ("cwd", l["cwd"].as_str()),
+        ("where", l["where"].as_str().or(l["subtitle"].as_str()).filter(|s| !s.trim().is_empty())),
+    ] {
         if let Some(v) = value {
             o[name] = v.into();
         }

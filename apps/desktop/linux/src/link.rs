@@ -27,7 +27,11 @@ impl Link {
         self.drop_conn();
         let turn = self.turn.get();
         let current = self.turn.clone();
-        let hear = Rc::new(move |h| if current.get() == turn { hear(h) });
+        let hear = Rc::new(move |h| {
+            if current.get() == turn {
+                hear(h)
+            }
+        });
         let session = self.session.borrow_mut().get_or_insert_with(soup::Session::new).clone();
         let Ok(message) = soup::Message::new("GET", &to.url) else {
             return hear(Heard::Down { code: None, reason: "The host's address does not hold.".into() });
@@ -35,7 +39,9 @@ impl Link {
         glib::spawn_future_local(async move {
             let conn = match session.websocket_connect_async_future(&message, None, &[SUBPROTOCOL], glib::Priority::DEFAULT).await {
                 Ok(c) => c,
-                Err(e) => return hear(Heard::Down { code: None, reason: e.message().into() }),
+                Err(e) => {
+                    return hear(Heard::Down { code: None, reason: e.message().into() });
+                }
             };
             conn.set_max_incoming_payload_size(MAX_MESSAGE as u64);
             let h = hear.clone();

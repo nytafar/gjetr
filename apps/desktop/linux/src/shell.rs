@@ -71,8 +71,20 @@ fn now() -> Ms {
 
 pub fn open(app: &gtk::Application, o: Options) {
     let prefs: Map<String, Value> = serde_json::from_str(include_str!("prefs.json")).expect("prefs.json is an object");
-    let me = App { kind: "local".into(), device: glib::host_name().into(), name: "gjetr-linux".into(), version: env!("CARGO_PKG_VERSION").into() };
-    let note = gtk::Label::builder().halign(gtk::Align::Center).valign(gtk::Align::End).margin_bottom(18).css_classes(["note"]).visible(false).wrap(true).build();
+    let me = App {
+        kind: "local".into(),
+        device: glib::host_name().into(),
+        name: "gjetr-linux".into(),
+        version: env!("CARGO_PKG_VERSION").into(),
+    };
+    let note = gtk::Label::builder()
+        .halign(gtk::Align::Center)
+        .valign(gtk::Align::End)
+        .margin_bottom(18)
+        .css_classes(["note"])
+        .visible(false)
+        .wrap(true)
+        .build();
     let float = gtk::Box::builder().overflow(gtk::Overflow::Hidden).css_classes(["float"]).visible(false).build();
     let s = Rc::new(Shell {
         core: RefCell::new(Core::new(me)),
@@ -113,7 +125,8 @@ impl Shell {
         let float = self.float.clone();
         self.side.connect_get_child_position(move |side, child| {
             let (w, h) = (FLOAT_WIDTH.min(side.width() - 2 * FLOAT_GAP), side.height() - 2 * FLOAT_GAP);
-            (child == float.upcast_ref::<gtk::Widget>()).then(|| gdk::Rectangle::new(side.width() - w - FLOAT_GAP, FLOAT_GAP, w.max(1), h.max(1)))
+            (child == float.upcast_ref::<gtk::Widget>())
+                .then(|| gdk::Rectangle::new(side.width() - w - FLOAT_GAP, FLOAT_GAP, w.max(1), h.max(1)))
         });
         self.side.add_overlay(&self.note);
         let paned = gtk::Paned::builder().position(330).wide_handle(false).shrink_start_child(false).build();
@@ -262,7 +275,18 @@ impl Shell {
         let mut path = page.path();
         if matches!(page, Page::Session { .. }) {
             let p = self.prefs.borrow();
-            for (name, of) in [("theme", "theme"), ("mode", "mode"), ("dens", "dens"), ("shape", "shape"), ("read", "read"), ("display", "display"), ("zen", "zen"), ("fontUi", "fontUi"), ("fontRead", "fontRead"), ("fontMono", "fontMono")] {
+            for (name, of) in [
+                ("theme", "theme"),
+                ("mode", "mode"),
+                ("dens", "dens"),
+                ("shape", "shape"),
+                ("read", "read"),
+                ("display", "display"),
+                ("zen", "zen"),
+                ("fontUi", "fontUi"),
+                ("fontRead", "fontRead"),
+                ("fontMono", "fontMono"),
+            ] {
                 path += &format!("&{name}={}", p[of].as_str().unwrap_or_default());
             }
             path += &format!("&oled={}&scale={}", p["oled"] == true, p["scale"]);
@@ -308,7 +332,9 @@ impl Shell {
 
     /// Puts an agent in the middle: its session, or its terminal when `terminal` or its settings say so.
     fn show(self: &Rc<Self>, key: &str, terminal: Option<bool>) {
-        let Some(addr) = key.strip_prefix("term:") else { return self.say(Some("Only agents with a terminal open here yet.")) };
+        let Some(addr) = key.strip_prefix("term:") else {
+            return self.say(Some("Only agents with a terminal open here yet."));
+        };
         let at = self.agents.borrow().iter().position(|a| a.addr == addr);
         let mut agent = match at {
             Some(i) => self.agents.borrow_mut().remove(i),
@@ -341,7 +367,7 @@ impl Shell {
         self.middle.remove(&a.view);
         self.views.borrow_mut().remove(&a.page);
         if let Some((_, t)) = &a.term {
-            self.middle.remove(&t.widget().parent().unwrap_or(t.widget()));
+            self.middle.remove(&t.widget());
         }
         self.turn(|c| {
             c.close_page(a.page);
@@ -374,11 +400,8 @@ impl Shell {
         };
         let shown = match (terminal, term) {
             (false, _) => view.upcast(),
-            (true, Some(t)) => t.widget().parent().unwrap_or(t.widget()),
-            (true, None) => {
-                let t = self.attach(&addr);
-                t.widget().parent().unwrap_or(t.widget())
-            }
+            (true, Some(t)) => t.widget(),
+            (true, None) => self.attach(&addr).widget(),
         };
         // Facts about the terminal come all the time; the keyboard moves only when the middle does.
         if self.middle.visible_child().as_ref() != Some(&shown) {
@@ -390,8 +413,7 @@ impl Shell {
     fn attach(self: &Rc<Self>, addr: &str) -> Rc<dyn Terminal> {
         let t: Rc<dyn Terminal> = self.o.engine.open(&self.o.look).into();
         let w = t.widget();
-        let scroller = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).hexpand(true).vexpand(true).child(&w).build();
-        self.middle.add_child(&scroller);
+        self.middle.add_child(&w);
         // Attached once it has been given room, so that the first paint is drawn at the right size.
         let (s, term, addr) = (self.clone(), t.clone(), addr.to_owned());
         w.add_tick_callback(move |w, _| {
@@ -410,11 +432,14 @@ impl Shell {
             term.on_event(Box::new(move |e| {
                 let Some(s) = s.upgrade() else { return };
                 s.turn(|c| {
-                    c.term(id, match e {
-                        Event::Keys(b) => TermIn::Keys(b),
-                        Event::Reply(b) => TermIn::Reply(b),
-                        Event::Grid(g) => TermIn::Grid(Grid { cols: g.cols, rows: g.rows }),
-                    })
+                    c.term(
+                        id,
+                        match e {
+                            Event::Keys(b) => TermIn::Keys(b),
+                            Event::Reply(b) => TermIn::Reply(b),
+                            Event::Grid(g) => TermIn::Grid(Grid { cols: g.cols, rows: g.rows }),
+                        },
+                    )
                 });
             }));
             glib::ControlFlow::Break
@@ -459,7 +484,7 @@ impl Shell {
         let agents = self.agents.borrow();
         let Some(a) = agents.last() else { return };
         match &a.term {
-            Some((_, t)) if self.terminal_shown(a) == Some(true) => drop(t.widget().grab_focus()),
+            Some((_, t)) if self.terminal_shown(a) == Some(true) => t.focus(),
             _ if self.terminal_shown(a) == Some(true) => {}
             _ => pages::focus_prompt(&a.view),
         }

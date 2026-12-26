@@ -29,7 +29,10 @@ pub enum TermState {
     Live,
     /// The program ended, or the host let go. It attaches again when the terminal is live again.
     Closed(String),
-    Failed { code: String, message: String },
+    Failed {
+        code: String,
+        message: String,
+    },
 }
 
 /// What an emulator is to do, in order.
@@ -96,7 +99,8 @@ pub struct Terms {
 
 impl Terms {
     pub fn open(&mut self, now: Ms, id: TermId, addr: &str, grid: Grid) {
-        let new = Term { addr: addr.into(), grid, stream: None, req: None, automatic: false, state: TermState::Waiting, tried: 0, retry: None };
+        let new =
+            Term { addr: addr.into(), grid, stream: None, req: None, automatic: false, state: TermState::Waiting, tried: 0, retry: None };
         self.open.insert(id, new);
         self.attach(now, id);
     }
@@ -117,12 +121,15 @@ impl Terms {
     }
 
     fn attach(&mut self, now: Ms, id: TermId) {
-        let Some(t) = self.open.get_mut(&id) else { return };
+        let Some(t) = self.open.get_mut(&id) else {
+            return;
+        };
         (t.req, t.retry) = (None, None);
         match self.ready {
             None => return self.set(id, TermState::Waiting),
             Some(false) => {
-                return self.set(id, TermState::Failed { code: "unsupported".into(), message: "The host does not stream terminals.".into() });
+                return self
+                    .set(id, TermState::Failed { code: "unsupported".into(), message: "The host does not stream terminals.".into() });
             }
             Some(true) => {}
         }
@@ -167,7 +174,9 @@ impl Terms {
     }
 
     pub fn attached(&mut self, b: &Map<String, Value>) {
-        let Some(stream) = b.get("streamId").and_then(Value::as_u64).map(|n| n as u32) else { return };
+        let Some(stream) = b.get("streamId").and_then(Value::as_u64).map(|n| n as u32) else {
+            return;
+        };
         let req = b.get("reqId").and_then(Value::as_str);
         let early = self.early.remove(&stream).unwrap_or_default();
         self.early_bytes -= early.iter().map(|(_, p)| p.len()).sum::<usize>();
@@ -188,7 +197,9 @@ impl Terms {
 
     pub fn closed(&mut self, b: &Map<String, Value>) {
         let stream = b.get("streamId").and_then(Value::as_u64).map(|n| n as u32);
-        let Some((id, t)) = self.open.iter_mut().find(|(_, t)| t.stream.is_some() && t.stream == stream) else { return };
+        let Some((id, t)) = self.open.iter_mut().find(|(_, t)| t.stream.is_some() && t.stream == stream) else {
+            return;
+        };
         let id = *id;
         t.stream = None;
         self.set(id, TermState::Closed(b.get("reason").and_then(Value::as_str).unwrap_or("closed").into()));
@@ -197,10 +208,15 @@ impl Terms {
     /// An `error` that answers a `term.attach`.
     pub fn refused(&mut self, b: &Map<String, Value>) {
         let text = |name: &str| b.get(name).and_then(Value::as_str);
-        let Some((id, t)) = self.open.iter_mut().find(|(_, t)| t.req.is_some() && t.req.as_deref() == text("reqId")) else { return };
+        let Some((id, t)) = self.open.iter_mut().find(|(_, t)| t.req.is_some() && t.req.as_deref() == text("reqId")) else {
+            return;
+        };
         let id = *id;
         t.req = None;
-        self.set(id, TermState::Failed { code: text("code").unwrap_or("error").into(), message: text("message").unwrap_or_default().into() });
+        self.set(
+            id,
+            TermState::Failed { code: text("code").unwrap_or("error").into(), message: text("message").unwrap_or_default().into() },
+        );
     }
 
     pub fn frame(&mut self, stream: u32, kind: u8, payload: Vec<u8>) {
@@ -223,7 +239,9 @@ impl Terms {
     }
 
     pub fn happened(&mut self, id: TermId, event: TermIn) {
-        let Some(t) = self.open.get_mut(&id) else { return };
+        let Some(t) = self.open.get_mut(&id) else {
+            return;
+        };
         let mut frame = |kind: u8, payload: &[u8]| {
             if let Some(stream) = t.stream {
                 self.send.push(Send::Frame(wire::term(stream, kind, payload)));

@@ -4,6 +4,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use gjetr_terminal::{Engine, Event, Grid, Look, Terminal};
+use gtk::prelude::*;
 
 const LOOK: &str = "foreground = #e6d9db\nbackground = #2c2525\npalette = 1=#fd6883\n";
 
@@ -67,6 +68,24 @@ fn holds(engine: Engine) {
     t.feed(b"\x1b[?2026h\x1b[Hall ");
     t.feed(b"at once\x1b[?2026l");
     assert_eq!(t.text(), "all at once");
+
+    // `focus` takes the keyboard from whoever has it, to what reads the keys, however deep that is.
+    let (both, other) = (gtk::Box::new(gtk::Orientation::Vertical, 0), gtk::Entry::new());
+    both.append(&other);
+    both.append(&t.widget());
+    let w = gtk::Window::builder().child(&both).build();
+    w.present();
+    other.grab_focus();
+    let main = gtk::glib::MainContext::default();
+    for _ in 0..200 {
+        main.iteration(false);
+    }
+    t.focus();
+    let focus = gtk::prelude::GtkWindowExt::focus(&w).expect("something has the focus");
+    assert!(focus.is_ancestor(&t.widget()) || focus == t.widget(), "{} kept the focus", focus.type_());
+    let reads = |c: gtk::glib::Object| c.is::<gtk::EventControllerKey>();
+    assert!(focus.observe_controllers().into_iter().flatten().any(reads), "{} has the focus and reads no keys", focus.type_());
+    w.destroy();
 
     // A recording says the same in one piece and in small ones.
     let claude = recording("claude-code.bin");

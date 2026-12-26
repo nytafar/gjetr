@@ -41,13 +41,23 @@ type Listener = Rc<RefCell<Option<Box<dyn Fn(Event)>>>>;
 
 pub struct GtkGhostty {
     widget: gtk::Widget,
+    /// It scrolls as GTK's own widgets do, from outside.
+    outer: gtk::ScrolledWindow,
     listener: Listener,
 }
 
 impl GtkGhostty {
     pub fn new(look: &Look) -> Self {
         let widget: gtk::Widget = unsafe { from_glib_none(gtk_ghostty_terminal_new()) };
-        let t = GtkGhostty { widget, listener: Rc::default() };
+        let outer = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_width(true)
+            .propagate_natural_height(true)
+            .hexpand(true)
+            .vexpand(true)
+            .child(&widget)
+            .build();
+        let t = GtkGhostty { widget, outer, listener: Rc::default() };
         unsafe {
             gtk_ghostty_terminal_set_scrollback_lines(t.raw(), 5000);
             gtk_ghostty_terminal_set_cursor_blink(t.raw(), 0);
@@ -84,7 +94,10 @@ impl GtkGhostty {
 
 impl Terminal for GtkGhostty {
     fn widget(&self) -> gtk::Widget {
-        self.widget.clone()
+        self.outer.clone().upcast()
+    }
+    fn focus(&self) {
+        self.widget.grab_focus();
     }
     fn reset(&self) {
         unsafe { gtk_ghostty_terminal_reset(self.raw()) }
@@ -108,7 +121,9 @@ impl Terminal for GtkGhostty {
         unsafe { gtk_ghostty_terminal_set_grid_size(self.raw(), g.cols as u32, g.rows as u32) }
     }
     fn grid(&self) -> Grid {
-        unsafe { Grid { cols: gtk_ghostty_terminal_get_columns(self.raw()) as u16, rows: gtk_ghostty_terminal_get_rows(self.raw()) as u16 } }
+        unsafe {
+            Grid { cols: gtk_ghostty_terminal_get_columns(self.raw()) as u16, rows: gtk_ghostty_terminal_get_rows(self.raw()) as u16 }
+        }
     }
     fn text(&self) -> String {
         let s: Option<glib::GString> = unsafe { from_glib_full(gtk_ghostty_terminal_get_text(self.raw())) };

@@ -84,7 +84,9 @@ pub fn stats(xs: &[f64]) -> Value {
 pub fn tree() -> Vec<u32> {
     let mut parents: Vec<(u32, u32)> = vec![];
     for e in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
-        let Some(pid) = e.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
+        let Some(pid) = e.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else {
+            continue;
+        };
         if let Some(ppid) = stat(pid).and_then(|f| f.get(1)?.parse().ok()) {
             parents.push((pid, ppid));
         }
@@ -106,11 +108,8 @@ fn stat(pid: u32) -> Option<Vec<String>> {
 }
 
 pub fn cpu_ms(pids: &[u32]) -> f64 {
-    let ticks: u64 = pids
-        .iter()
-        .filter_map(|p| stat(*p))
-        .map(|f| f[11].parse::<u64>().unwrap_or(0) + f[12].parse::<u64>().unwrap_or(0))
-        .sum();
+    let ticks: u64 =
+        pids.iter().filter_map(|p| stat(*p)).map(|f| f[11].parse::<u64>().unwrap_or(0) + f[12].parse::<u64>().unwrap_or(0)).sum();
     ticks as f64 * 10.
 }
 

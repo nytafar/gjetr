@@ -6,6 +6,13 @@ publish.workspace = true
 
 [dependencies]
 gtk = { workspace = true }
+libc = "0.2"
+ghostty-config = { git = "https://git.comff.net/ddidderr/ghostty-rs", rev = "c7b3166", optional = true }
+ghostty-font = { git = "https://git.comff.net/ddidderr/ghostty-rs", rev = "c7b3166", optional = true }
+ghostty-input = { git = "https://git.comff.net/ddidderr/ghostty-rs", rev = "c7b3166", optional = true }
+ghostty-renderer = { git = "https://git.comff.net/ddidderr/ghostty-rs", rev = "c7b3166", optional = true }
+ghostty-terminal = { git = "https://git.comff.net/ddidderr/ghostty-rs", rev = "c7b3166", optional = true }
+ghostty-vt = { git = "https://git.comff.net/ddidderr/ghostty-rs", rev = "c7b3166", optional = true }
 
 [build-dependencies]
 pkg-config = "0.3"
@@ -14,3 +21,7 @@ pkg-config = "0.3"
 [[test]]
 name = "contract"
 harness = false
+
+[features]
+# A second engine to hold beside the first: a port of Ghostty to Rust, with its renderer as a crate.
+ghostty-rs = ["dep:ghostty-config", "dep:ghostty-font", "dep:ghostty-input", "dep:ghostty-renderer", "dep:ghostty-terminal", "dep:ghostty-vt"]

@@ -59,7 +59,10 @@ impl Shell {
     }
     fn welcome(&mut self) {
         self.on(|c| c.wire(WireIn::Up));
-        self.host(json!({"t": "welcome"}), json!({"host": {"name": "box", "version": "1"}, "caps": ["subs", "term"], "snapshot": {"lines": []}}));
+        self.host(
+            json!({"t": "welcome"}),
+            json!({"host": {"name": "box", "version": "1"}, "caps": ["subs", "term"], "snapshot": {"lines": []}}),
+        );
     }
     fn up() -> Shell {
         let mut s = Shell::new();
@@ -80,7 +83,9 @@ impl Shell {
     fn told(&mut self, page: PageId) -> Vec<Value> {
         let (mine, rest) = std::mem::take(&mut self.out).into_iter().partition(|o| matches!(o, Out::Page(p, _) if *p == page));
         self.out = rest;
-        let text = |o| if let Out::Page(_, t) = o { serde_json::from_str(&t).unwrap() } else { unreachable!() };
+        let text = |o| {
+            if let Out::Page(_, t) = o { serde_json::from_str(&t).unwrap() } else { unreachable!() }
+        };
         Vec::into_iter(mine).map(text).collect()
     }
     fn page(&mut self, page: Page) -> PageId {
@@ -309,7 +314,10 @@ fn a_terminal_attaches_paints_and_gives_credit() {
     s.on(|c| c.term(id, TermIn::Grid(Grid { cols: 81, rows: 24 })));
     let frames: Vec<_> = s.sent().into_iter().map(|m| (m.1["kind"].as_u64().unwrap(), m.2)).collect();
     let bytes = |b: &[u8]| Value::from(b.to_vec());
-    assert_eq!(frames, [(1, bytes(&[5, 0, 0, 0])), (0, bytes(b"ls\r")), (6, bytes(b"\x1b[0n")), (4, bytes(&[1])), (3, bytes(&[81, 0, 24, 0]))]);
+    assert_eq!(
+        frames,
+        [(1, bytes(&[5, 0, 0, 0])), (0, bytes(b"ls\r")), (6, bytes(b"\x1b[0n")), (4, bytes(&[1])), (3, bytes(&[81, 0, 24, 0]))]
+    );
 
     // A new link: attached again with the latest grid, and credit for the old stream is worth nothing.
     s.on(|c| c.wire(WireIn::Down { code: None, reason: String::new() }));

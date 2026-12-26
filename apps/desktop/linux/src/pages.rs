@@ -86,12 +86,17 @@ impl Pages {
         v.set_background_color(&background);
         // Nothing but our own pages loads in here; a link elsewhere is for the browser.
         v.connect_decide_policy(|_, d, kind| {
-            let Some(uri) = d.downcast_ref::<webkit6::NavigationPolicyDecision>().and_then(|n| n.navigation_action()?.request()?.uri()) else { return false };
+            let Some(uri) = d.downcast_ref::<webkit6::NavigationPolicyDecision>().and_then(|n| n.navigation_action()?.request()?.uri())
+            else {
+                return false;
+            };
             if uri.starts_with("gjetr://app/") || uri.starts_with("about:") {
                 return false;
             }
             d.ignore();
-            if matches!(kind, webkit6::PolicyDecisionType::NavigationAction | webkit6::PolicyDecisionType::NewWindowAction) && uri.starts_with("http") {
+            if matches!(kind, webkit6::PolicyDecisionType::NavigationAction | webkit6::PolicyDecisionType::NewWindowAction)
+                && uri.starts_with("http")
+            {
                 gio::AppInfo::launch_default_for_uri(&uri, gio::AppLaunchContext::NONE).ok();
             }
             true

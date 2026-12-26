@@ -38,8 +38,14 @@ C
   ;;
 stop) there; kill "$SWAY_PID"; rm -f "$dir/env" ;;
 run) there; "$@" >"$dir/app.log" 2>&1 & echo $! ;;
-# The keyboard is new to the app each time; without the pause it misses the first key.
-type) there; wtype -s 200 -d 12 -- "$1" ;;
+# The keyboard is new to the app each time; without the pause it misses the first key. wtype puts each new
+# letter on the next physical key, from Escape on; ten at a time stay on the row of digits.
+type) there
+  rest=$1
+  while [ -n "$rest" ]; do
+    part=${rest:0:10}; rest=${rest:10}
+    wtype -s 200 -d 12 -- "$part"
+  done ;;
 key) there; wtype -s 200 "$@" -s 50 ;;
 size) there; swaymsg -q "[app_id=\"no.nyta.gjetr.linux\"] resize set $1 $2" ;;
 shot) there; grim "$1" ;;

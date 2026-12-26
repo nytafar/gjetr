@@ -45,15 +45,8 @@ pub fn open(app: &gtk::Application, a: Options) {
     if let Some(g) = a.grid {
         term.want_grid(g);
     }
-    let scroller = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).hexpand(true).vexpand(true).build();
-    scroller.set_child(Some(&widget));
-    if a.grid.is_some() && a.size.is_none() {
-        scroller.set_propagate_natural_width(true);
-        scroller.set_propagate_natural_height(true);
-    }
-
     let stack = gtk::Stack::new();
-    stack.add_named(&scroller, Some("terminal"));
+    stack.add_named(&widget, Some("terminal"));
     let overlay = gtk::Overlay::new();
     let float = gtk::Box::builder()
         .halign(gtk::Align::End)
@@ -92,12 +85,7 @@ pub fn open(app: &gtk::Application, a: Options) {
     }
     stack.set_visible_child_name("terminal");
 
-    let window = gtk::ApplicationWindow::builder()
-        .application(app)
-        .title(&a.title)
-        .decorated(false)
-        .child(&overlay)
-        .build();
+    let window = gtk::ApplicationWindow::builder().application(app).title(&a.title).decorated(false).child(&overlay).build();
     let (w, h) = a.size.unwrap_or(if a.grid.is_some() { (-1, -1) } else { (1400, 900) });
     window.set_default_size(w, h);
 
@@ -105,13 +93,13 @@ pub fn open(app: &gtk::Application, a: Options) {
         // Only this window is composited then, so the compositor's other work stays out of the numbers.
         // The terminal keeps the size it was asked for.
         if a.grid.is_some() {
-            scroller.set_halign(gtk::Align::Start);
-            scroller.set_valign(gtk::Align::Start);
+            widget.set_halign(gtk::Align::Start);
+            widget.set_valign(gtk::Align::Start);
         }
         window.fullscreen();
     }
     window.present();
-    widget.grab_focus();
+    term.focus();
 
     if let Some((work, secs)) = a.bench {
         let run = bench::Run { work, secs, shot: a.shot };

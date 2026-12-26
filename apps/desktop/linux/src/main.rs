@@ -16,7 +16,7 @@ use gtk::{gio, glib};
 const HELP: &str = "gjetr-linux [--open term:<addr>] [--terminal] [--engine E] [--font F] [--font-size N] [--size WxH]
 gjetr-linux --probe [-- program…]           a program of this machine, no host
 gjetr-linux --bench W [--secs N] [--grid CxR]  idle flood paced ink dense light echo correct
-gjetr-linux --emit ink|dense|light SECS     a workload as a program's output
+gjetr-linux --emit ink|dense|light|correct SECS    a workload as a program's output
   --no-pages --float --still --separate --fullscreen --title T --shot P [--after SECS]";
 
 /// Omarchy's current theme, else Ghostty's own dark.
@@ -33,6 +33,10 @@ fn emit(work: &str, secs: f64) {
     let hz = if work == "ink" { 20. } else { 60. };
     let t0 = Instant::now();
     let mut out = std::io::stdout().lock();
+    if work == "correct" {
+        out.write_all(&bench::correct()).and_then(|_| out.flush()).ok();
+        return std::thread::sleep(Duration::from_secs_f64(secs));
+    }
     for n in 0..(secs * hz) as usize {
         let s = match work {
             "ink" => bench::ink_frame(n, rows),
@@ -54,14 +58,23 @@ fn main() -> glib::ExitCode {
     while let Some(k) = args.next() {
         let mut v = || args.next().unwrap_or_else(|| panic!("{k} needs a value\n{HELP}"));
         let num = |s: String| s.parse::<f64>().unwrap_or_else(|_| panic!("{s} is no number\n{HELP}"));
-        let pair = |s: String| s.split_once('x').and_then(|(a, b)| Some((a.parse::<u16>().ok()?, b.parse::<u16>().ok()?))).unwrap_or_else(|| panic!("{s} is not AxB\n{HELP}"));
+        let pair = |s: String| {
+            s.split_once('x')
+                .and_then(|(a, b)| Some((a.parse::<u16>().ok()?, b.parse::<u16>().ok()?)))
+                .unwrap_or_else(|| panic!("{s} is not AxB\n{HELP}"))
+        };
         match k.as_str() {
             "--emit" => {
                 let work = v();
                 emit(&work, num(v()));
                 return glib::ExitCode::SUCCESS;
             }
-            "--engine" => engine = { let n = v(); Engine::named(&n).unwrap_or_else(|| panic!("no engine {n}")) },
+            "--engine" => {
+                engine = {
+                    let n = v();
+                    Engine::named(&n).unwrap_or_else(|| panic!("no engine {n}"))
+                }
+            }
             "--font" => font = v(),
             "--font-size" => font_size = num(v()),
             "--open" => open = Some(v()),
@@ -95,10 +108,39 @@ fn main() -> glib::ExitCode {
     app.connect_activate(move |app| {
         if probe || work.is_some() {
             let bench = work.clone().map(|w| (w, secs));
-            probe::open(app, probe::Options { engine, look: look.clone(), bench, grid, size, pages: !no_pages, float, still, share, fullscreen, shot: shot.clone(), title: title.clone(), run: run.clone() });
+            probe::open(
+                app,
+                probe::Options {
+                    engine,
+                    look: look.clone(),
+                    bench,
+                    grid,
+                    size,
+                    pages: !no_pages,
+                    float,
+                    still,
+                    share,
+                    fullscreen,
+                    shot: shot.clone(),
+                    title: title.clone(),
+                    run: run.clone(),
+                },
+            );
         } else {
             let shot = shot.clone().map(|p| (p, after));
-            shell::open(app, shell::Options { engine, look: look.clone(), open: open.clone(), terminal, size: size.unwrap_or((1400, 900)), share, shot, log: std::env::var_os("GJETR_LOG").is_some() });
+            shell::open(
+                app,
+                shell::Options {
+                    engine,
+                    look: look.clone(),
+                    open: open.clone(),
+                    terminal,
+                    size: size.unwrap_or((1400, 900)),
+                    share,
+                    shot,
+                    log: std::env::var_os("GJETR_LOG").is_some(),
+                },
+            );
         }
     });
     app.run_with_args::<&str>(&[])

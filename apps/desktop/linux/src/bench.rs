@@ -5,10 +5,10 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
+use gjetr_terminal::{Grid, Terminal};
 use gtk::gdk;
 use gtk::glib::{self, ControlFlow};
 use gtk::prelude::*;
-use gjetr_terminal::{Grid, Terminal};
 use serde_json::{Value, json};
 
 use crate::meter::{self, Meter};
@@ -64,6 +64,11 @@ pub fn dense_frame(n: usize, cols: usize, rows: usize) -> String {
     s + "\x1b[0m\x1b[?2026l"
 }
 
+/// A recording of Claude Code and a box that shows the widths, to look at.
+pub fn correct() -> Vec<u8> {
+    [b"\x1b[2J\x1b[H".as_slice(), &fixture("claude-code.bin"), width_box().as_bytes()].concat()
+}
+
 /// Each row's right border lines up only when the widths match grapheme clustering (mode 2027).
 fn width_box() -> String {
     let rows: [(&str, &str, usize); 7] = [
@@ -98,7 +103,8 @@ pub fn start(run: Run, term: Rc<dyn Terminal>, window: gtk::Window, extra: Value
     let tree = Rc::new(meter::tree());
 
     let finish = {
-        let (meter, begin, tree, term, widget, window) = (meter.clone(), begin.clone(), tree.clone(), term.clone(), widget.clone(), window.clone());
+        let (meter, begin, tree, term, widget, window) =
+            (meter.clone(), begin.clone(), tree.clone(), term.clone(), widget.clone(), window.clone());
         let (shot, work) = (run.shot.clone(), work.clone());
         move |more: Value| {
             let (t0, cpu0) = begin.get();
@@ -211,8 +217,7 @@ pub fn start(run: Run, term: Rc<dyn Terminal>, window: gtk::Window, extra: Value
             let (t, m, c, n) = (term.clone(), meter.clone(), clock.clone(), Cell::new(0u64));
             glib::timeout_add_local(Duration::from_millis(83), move || {
                 if n.get() >= 120 {
-                    let ms: Vec<f64> =
-                        asked.borrow().iter().filter_map(|(f, at)| Some((m.shown_from(*f)? - at) as f64 / 1000.)).collect();
+                    let ms: Vec<f64> = asked.borrow().iter().filter_map(|(f, at)| Some((m.shown_from(*f)? - at) as f64 / 1000.)).collect();
                     finish(json!({"feedToShownMs": meter::stats(&ms)}));
                     return ControlFlow::Break;
                 }
@@ -223,9 +228,7 @@ pub fn start(run: Run, term: Rc<dyn Terminal>, window: gtk::Window, extra: Value
             });
         }
         "correct" => {
-            term.feed(b"\x1b[2J\x1b[H");
-            term.feed(&fixture("claude-code.bin"));
-            term.feed(width_box().as_bytes());
+            term.feed(&correct());
             go();
             glib::timeout_add_local_once(Duration::from_millis(900), move || finish(json!({})));
         }

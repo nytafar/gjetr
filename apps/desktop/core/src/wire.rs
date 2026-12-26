@@ -77,7 +77,9 @@ pub fn decode(b: &[u8]) -> Result<Message, Broken> {
                 return broken("a header longer than its message");
             }
             let (head, body) = rest.split_at(hlen);
-            let Ok(header) = serde_json::from_slice::<Header>(head) else { return broken("a header that is not a JSON object") };
+            let Ok(header) = serde_json::from_slice::<Header>(head) else {
+                return broken("a header that is not a JSON object");
+            };
             if header.get("t").and_then(Value::as_str).is_none_or(str::is_empty) {
                 return broken("a control message without a name");
             }
@@ -172,9 +174,12 @@ impl std::fmt::Debug for Endpoint {
 
 impl Endpoint {
     pub fn parse(text: &str) -> Result<Endpoint, Broken> {
-        let Some((url, token)) = text.trim().split_once('#') else { return broken("an endpoint without a token") };
+        let Some((url, token)) = text.trim().split_once('#') else {
+            return broken("an endpoint without a token");
+        };
         let scheme = url.split_once("://").map_or("", |(s, _)| s);
-        let named = scheme.starts_with(|c: char| c.is_ascii_alphabetic()) && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c));
+        let named =
+            scheme.starts_with(|c: char| c.is_ascii_alphabetic()) && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c));
         match percent(token) {
             Some(token) if named && !token.is_empty() => Ok(Endpoint { url: url.into(), token }),
             _ => broken("a bad endpoint"),
@@ -255,7 +260,9 @@ mod tests {
                     assert_eq!((stream as u64, kind as u64, &p), (f["streamId"].as_u64().unwrap(), f["kind"].as_u64().unwrap(), &payload));
                     assert_eq!(term(stream, kind, &p), bytes);
                 }
-                Message::Pipe { pipe, data } => assert_eq!((pipe as u64, data), (f["pipe"].as_u64().unwrap(), payload)),
+                Message::Pipe { pipe, data } => {
+                    assert_eq!((pipe as u64, data), (f["pipe"].as_u64().unwrap(), payload))
+                }
                 Message::Control(_) => panic!("{} is a frame", f["name"]),
             }
         }
@@ -279,8 +286,8 @@ mod tests {
 
     #[test]
     fn endpoints() {
-        let e = Endpoint::parse(" ws://100.79.124.57:7421/v1#abc%2Bd+e ").unwrap();
-        assert_eq!((e.url.as_str(), e.token()), ("ws://100.79.124.57:7421/v1", "abc+d+e"));
+        let e = Endpoint::parse(" ws://100.64.0.7:7421/v1#abc%2Bd+e ").unwrap();
+        assert_eq!((e.url.as_str(), e.token()), ("ws://100.64.0.7:7421/v1", "abc+d+e"));
         assert!(!format!("{e:?}").contains("abc"), "the token stays out of logs");
         for bad in ["ws://host:1/v1", "ws://host:1/v1#", "host:1/v1#tok", "ws://h/v1#%zz"] {
             assert!(Endpoint::parse(bad).is_err(), "{bad}");
