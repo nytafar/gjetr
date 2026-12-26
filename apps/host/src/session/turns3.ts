@@ -2,8 +2,8 @@
 // that stays while the turn grows, long strings cut with the cut's path, and the turn's number and whether
 // it is still going. Pure.
 //
-// What v1's projection adds and protocol 3 does not: the call a request waits on (the page reads it off
-// `pending`), the grouping of calls into runs and v1's own entry kinds (the page draws the plugin's).
+// What is not here: the call a request waits on (the page reads it off `pending`), and calls grouped into
+// runs (the page's drawing).
 import { cutText, headBytes, WIRE_LIMITS } from '@gjetr/conversation';
 import type { Turn as PluginTurn, TurnEntry } from '@gjetr/plugin/turns';
 import type { Cut3, Entry3, Turn3 } from '@gjetr/protocol/v3';
@@ -163,7 +163,7 @@ export function turns3(turns: readonly PluginTurn[], o: Turns3Options): Turn3[] 
 	const last = turns.length - 1;
 	return turns.map((t, i) => {
 		const newest = i === last;
-		// As v1's projection: a Codex turn is live until it ends; a Claude turn only while newest, and the
+		// A Codex turn is live until it ends; a Claude turn only while newest, and the
 		// newest only while the runtime does not say it stopped.
 		const live = !t.outcome && (o.agent === 'codex' || newest) && (newest ? (o.working ?? true) : true);
 		const images = o.promptImages?.(t.id);

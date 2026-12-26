@@ -1,0 +1,14 @@
+{
+  "earlier": 0,
+  "facts": {
+    "model": {
+      "value": "Opus 5",
+      "asOf": "command"
+    }
+  },
+  "raw": {
+    "user": 2
+  },
+  "pending": null,
+  "inAgent": []
+}
