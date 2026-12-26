@@ -19,7 +19,7 @@ async function setup() {
 		settings: { get: () => ({ requireTap: false, parkAfterSec: 15 }), set: () => {} },
 	});
 	const inbox: HostMessage[] = [];
-	const fs = svc.join({ device: { id: 'p', kind: 'phone', name: 'Pixel' }, features: new Set(['workspace', 'term', 'session', 'ui']), send: (b: HostBody) => inbox.push(parseHostMessage(JSON.parse(JSON.stringify(hostMessage(b))))!), sendBinary: () => {} });
+	const fs = svc.join({ device: { id: 'p', kind: 'phone', name: 'Pixel' }, send: (b: HostBody) => inbox.push(parseHostMessage(JSON.parse(JSON.stringify(hostMessage(b))))!), sendBinary() {}, sub() {}, end() {}, rep() {} });
 	const send = async (m: Record<string, unknown>) => {
 		fs.message({ v: 1, ...m } as unknown as FeatureMessage);
 		for (let i = 0; i < 40; i++) await Promise.resolve();

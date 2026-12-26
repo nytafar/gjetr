@@ -180,7 +180,7 @@ export function mediatedProvider(voice: VoiceProvider, targets: Targets): LivePr
 
 // ---------- Features (design 04, 4.1) ----------
 
-/** Client messages that belong to an opt-in feature: the link routes them to the feature session, not the engine. */
+/** Client messages that belong to a feature: the link routes them to the feature session, not the engine. */
 export type FeatureMessage = Extract<ClientMessage, { t: (typeof FEATURE_MESSAGE_TYPES)[number] }>;
 export const FEATURE_MESSAGE_TYPES = [
 	'workspace.sync', 'term.looking', 'term.mark', 'term.attach', 'term.detach',
@@ -190,19 +190,12 @@ export const FEATURE_MESSAGE_TYPES = [
 ] as const;
 export const FEATURE_MESSAGES: ReadonlySet<string> = new Set(FEATURE_MESSAGE_TYPES);
 
-/** One device link with features turned on, as the feature session sees it. */
+/** One device link, as the feature session sees it. Every feature of the host is on for every link. */
 export interface FeatureLink {
 	readonly device: Device;
-	/** The features turned on for this link (asked for and offered). */
-	readonly features: ReadonlySet<string>;
+	/** A message in v1's vocabulary; the link says it in its own (design 11). */
 	send(body: HostBody): void;
 	sendBinary(data: Uint8Array): void;
-	/** A protocol 3 link (design 11): what has no v1 form. Absent on a v1 link. */
-	readonly v3?: FeatureLink3;
-}
-
-/** What a feature sends a protocol 3 link beyond v1's messages (design 11, sections 4 and 5). */
-export interface FeatureLink3 {
 	/** A subscription's snapshot or patch; `body` is the subscription's content (a session's, here). */
 	sub(sub: number, t: 'sub.snap' | 'sub.patch', epoch: string, rev: number, body: unknown): void;
 	/** The subscription ended on the host's side. */
@@ -215,7 +208,7 @@ export interface FeatureLink3 {
 export interface FeatureSession {
 	message(msg: FeatureMessage): void;
 	binary(data: Uint8Array): void;
-	/** A protocol 3 link follows a session (design 11, 4.2): `epoch` and `rev` are what it holds, if anything. */
+	/** The link follows a session (design 11, 4.2): `epoch` and `rev` are what it holds, if anything. */
 	sub?(sub: number, addr: string, epoch?: string, rev?: number): void;
 	unsub?(sub: number): void;
 	close(): void;
@@ -227,7 +220,6 @@ export interface FeatureSession {
  * (apps/host v3/link3.ts); the engine itself offers only `park`.
  */
 export interface Features {
-	offered(): readonly string[];
 	open(link: FeatureLink): FeatureSession;
 }
 

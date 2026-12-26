@@ -549,7 +549,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		if (!s.links.size) s.track3.dirty();
 		else {
 			const p = s.track3.patch(view3(s));
-			if (p) for (const ls of s.links) ls.link.v3!.sub(ls.subs.get(s.key)!, 'sub.patch', s.track3.epoch, s.track3.rev, p);
+			if (p) for (const ls of s.links) ls.link.sub(ls.subs.get(s.key)!, 'sub.patch', s.track3.epoch, s.track3.rev, p);
 		}
 		// The workspace's request and the row timers care too.
 		afterChange(s);
@@ -841,7 +841,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	const err = (ls: LinkState, reqId: string, code: string, message: string) => ls.link.send({ t: 'error', reqId, code, message: message.slice(0, 400), fatal: false });
 
 	function failOpen(ls: LinkState, who: Who, code: string, message: string): void {
-		ls.link.v3!.end(who.sub, SUB_END[code] ?? 'host', message.slice(0, 400));
+		ls.link.end(who.sub, SUB_END[code] ?? 'host', message.slice(0, 400));
 	}
 
 	// ---------- protocol 3 (design 11, section 4.2) ----------
@@ -870,14 +870,14 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		const sub = ls.subs.get(s.key);
 		if (sub === undefined) return;
 		const body = s.track3.snapshot(view3(s), SNAPSHOT_TURNS, SNAPSHOT_BYTES, replaces);
-		ls.link.v3!.sub(sub, 'sub.snap', s.track3.epoch, s.track3.rev, body);
+		ls.link.sub(sub, 'sub.snap', s.track3.epoch, s.track3.rev, body);
 	}
 
 	/** The session is gone for this link: its subscription ends. */
 	function closed(ls: LinkState, key: string, reason: 'no-session' | 'exited' | 'switched'): void {
 		const sub = ls.subs.get(key);
 		ls.subs.delete(key);
-		if (sub !== undefined) ls.link.v3!.end(sub, reason);
+		if (sub !== undefined) ls.link.end(sub, reason);
 	}
 
 	/** A rotation: the link's subscription follows the agent to its next session. */
@@ -913,7 +913,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		if (!ls.open.has(tg.key) && ls.open.size >= MAX_SESSION_SUBS) return failOpen(ls, reqId, 'too-many-sessions', `At most ${MAX_SESSION_SUBS} open sessions per link.`);
 		// One subscription per session and link: another for the same session takes its place.
 		const had = ls.subs.get(tg.key);
-		if (had !== undefined && had !== reqId.sub) ls.link.v3!.end(had, 'switched');
+		if (had !== undefined && had !== reqId.sub) ls.link.end(had, 'switched');
 		ls.subs.set(tg.key, reqId.sub);
 		const s = keep(ensure(tg.key, tg));
 		if (s.conv && !s.conv.loaded && !s.links.has(ls)) {
@@ -961,12 +961,11 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	async function earlier(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.earlier' }>): Promise<void> {
 		const s = sessionFor(ls, m.reqId, m.sessionKey);
 		if (!s) return;
-		if (!ls.link.v3) return err(ls, m.reqId, 'unsupported', 'Earlier turns are paged over protocol 3.');
 		const page = await pageBefore(s, m.before, m.turns, () => ls.open.has(s.key));
 		if (page === 'gone') return;
 		if (page === 'no-conversation') return err(ls, m.reqId, 'stale', `Session ${s.key} is not open.`);
 		// `before` names no turn any more: the page has the snapshot that read gave by now; the answer is no turns.
-		ls.link.v3!.rep(m.reqId, { sessionKey: s.key, turns: page.turns, earlier: page.earlier });
+		ls.link.rep(m.reqId, { sessionKey: s.key, turns: page.turns, earlier: page.earlier });
 	}
 
 	/**
@@ -1154,7 +1153,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			s = current(s);
 			const cut = Track3.from(turns, m.turns, SNAPSHOT_BYTES);
 			const problem = problemOf(s);
-			ls.link.v3!.rep(m.reqId, {
+			ls.link.rep(m.reqId, {
 				sessionKey: s.key, addr: s.target.addr, agent: agentOf(s), info: infoOf(s),
 				turns: turns.slice(cut), earlier: earlierOf(s, m.before === undefined ? cut : from + cut),
 				pending: pendingOf(s), messages: messagesOf(s), ...(problem ? { problem: problem.slice(0, 400) } : {}),
@@ -1195,7 +1194,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			const r = await d.request<{ text?: unknown; complete?: unknown }>('terminal.read', { terminal: addr, lines: m.lines ?? 0 });
 			const text = typeof r?.text === 'string' ? r.text : '';
 			const partial = r?.complete === false || text.length > SCREEN_CHARS;
-			ls.link.v3!.rep(m.reqId, { addr, text: text.slice(-SCREEN_CHARS), at: new Date(d.clock.now()).toISOString(), ...(partial ? { partial: true } : {}) } satisfies AgentScreen);
+			ls.link.rep(m.reqId, { addr, text: text.slice(-SCREEN_CHARS), at: new Date(d.clock.now()).toISOString(), ...(partial ? { partial: true } : {}) } satisfies AgentScreen);
 		} catch (e) {
 			err(ls, m.reqId, (e as { kind?: unknown } | null)?.kind === 'not_found' ? 'unknown-terminal' : 'unavailable', e instanceof Error ? e.message : String(e));
 		}
@@ -1215,7 +1214,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	async function onAgentSend(ls: LinkState, m: Extract<FeatureMessage, { t: 'agent.send' }>, by: string): Promise<void> {
 		const reply = (r: AgentReceipt): void => {
 			log('info', `session: ${ls.link.device.kind} ${by} sends ${m.promptId} to ${m.addr} (${m.text.length} characters, "${firstLine(m.text, 80)}"): ${r.state}${r.code ? ` (${r.code})` : ''}${r.repeatOf ? `, repeat of ${r.repeatOf}` : ''}`);
-			ls.link.v3!.rep(m.reqId, r);
+			ls.link.rep(m.reqId, r);
 		};
 		const found = reach(m.addr);
 		if ('code' in found) return reply({ promptId: m.promptId, addr: m.addr, at: new Date(d.clock.now()).toISOString(), state: 'not-sent', ...found });
@@ -1265,7 +1264,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		try {
 			const open = (x: LedgerEntry | undefined): boolean => !!x && x.landed === undefined && (x.state === 'sending' || x.state === 'sent' || x.state === 'unconfirmed');
 			if (s && open(e.repeatOf ? ledger.get(e.repeatOf) : e)) await ready(s);
-			ls.link.v3!.rep(m.reqId, receiptOf(ledger.get(m.promptId) ?? e, s && current(s)));
+			ls.link.rep(m.reqId, receiptOf(ledger.get(m.promptId) ?? e, s && current(s)));
 		} finally {
 			giveBack(s && current(s));
 		}
@@ -1418,7 +1417,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		const wanted = `${m.agent} in ${m.cwd}${m.machine ? ` on ${m.machine}` : ''}${m.origin ? ` (${m.origin})` : ''}${m.prompt ? `, ${m.prompt.length} characters, "${firstLine(m.prompt, 80)}"` : ''}`;
 		const fail = (code: string, message: string, folders?: string[]): void => {
 			log('info', `session: ${who} starts ${wanted}: ${code === 'start-unknown' ? 'may have started' : `not started (${code})`}: ${message}`);
-			if (folders && ls.link.v3) ls.link.v3.rep(m.reqId, { message, folders }, code);
+			if (folders) ls.link.rep(m.reqId, { message, folders }, code);
 			else err(ls, m.reqId, code, message);
 		};
 		const promptId = m.startId ?? `start-${d.clock.now().toString(36)}-${++promptSeq}`;
@@ -1704,7 +1703,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	}
 
 	function broadcastSettings(): void {
-		for (const ls of links) if (ls.link.features.has('session')) ls.link.send(settingsMessage());
+		for (const ls of links) ls.link.send(settingsMessage());
 		// Answerable.voice follows the setting.
 		for (const s of sessions.values()) schedule(s);
 		touch();
@@ -1739,7 +1738,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		join(link) {
 			const ls: LinkState = { link, open: new Set(), subs: new Map<string, number>() };
 			links.add(ls);
-			if (link.features.has('session')) link.send(settingsMessage());
+			link.send(settingsMessage());
 			const by = link.device.name;
 			const run = (p: Promise<void>) => void p.catch((e: unknown) => log('warn', `session: ${String(e)}`));
 			return {
@@ -1824,7 +1823,6 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 					}
 				},
 				sub(sub, addr, epoch, rev) {
-					if (!link.v3) return;
 					openSession(ls, { sub, ...(epoch !== undefined ? { epoch } : {}), ...(rev !== undefined ? { rev } : {}) }, addr);
 				},
 				unsub(sub) {
