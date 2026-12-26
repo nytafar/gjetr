@@ -6,8 +6,8 @@ page. It talks to the host on this machine, or to one it is paired with. Under c
     pkg/install.sh                    # for you alone: ~/.local/bin/gjetr-app and the launcher entry
     cd pkg && makepkg -si             # or as an Arch package
 
-It needs `gtk4`, `webkitgtk-6.0` and `libsecret`; `gst-plugins-good` for dictation, reading aloud and the waiting
-music; and to build, Rust, Node, `cmake` and `clang`.
+It needs `gtk4`, `webkitgtk-6.0`, `libsecret` and `libghostty-vt`; `gst-plugins-good` for dictation, reading aloud
+and the waiting music; and to build, Rust, Node, `git`, `meson`, `cmake` and `clang`.
 
 ## With Omarchy
 
@@ -58,12 +58,14 @@ Opening an agent's terminal gives it this window's size, as in every Gjetr app.
 
 ## Terminal engines
 
-Both are cargo features; at least one has to be on.
+The app has both, and Settings → Views picks one. What is open changes over at once, with its history. What one
+can do, the other is to do too: `tests/contract.rs` holds them to the same. For those who build with one, they are
+cargo features.
 
-- `ghostty-rs`, in the package: Ghostty 1.3.1 ported to Rust ([our fork](https://github.com/nytafar/ghostty-rs)),
+- `ghostty-rs`: Ghostty 1.3.1 ported to Rust ([our fork](https://github.com/nytafar/ghostty-rs)),
   its own surface fed by us, with its marking, clipboard, mouse, links, key bindings and search.
-- `gtkghostty`, on in a plain `cargo build`: libghostty-vt drawn by GTK and Pango, through
-  [gtkghostty](https://github.com/mfat/gtkghostty). A C library, which `setup.sh` builds.
+- `gtkghostty`: libghostty-vt drawn by GTK and Pango, through [gtkghostty](https://github.com/mfat/gtkghostty). A C
+  library, which `setup.sh` builds at a pinned commit and which goes into the program.
 
 ## Trying things
 

@@ -284,8 +284,10 @@ export interface PrefsMessage {
 	assist: 'callCos' | 'openApp';
 	/** Whether the app is Android's digital assistant (the gesture reaches it only then). Read only. */
 	assistant: boolean;
-	/** Which renderer draws terminals. */
-	terminalEngine: 'ghostty' | 'termlib';
+	/** Which renderer draws terminals: `ghostty` or `termlib`, or one of [engines]. */
+	terminalEngine: string;
+	/** The renderers there are to pick from, by name. Only from an app that names its own (Linux). */
+	engines?: string[];
 	/** Whether the screen stays on while the app is open: never, while charging, or always. Only from an app that can (iOS). */
 	keepAwake?: 'off' | 'charging' | 'on';
 	/** The panels' header: machine chips and the arrange row, two menus, or auto (menus where a panel is narrow). Only from an app that keeps it (iOS). */

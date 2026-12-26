@@ -97,6 +97,8 @@ describe('shell bridge', () => {
 		expect(setMessage('assist', 'dance')).toBeNull();
 		expect(setMessage('terminalEngine', 'termlib')).toEqual(fixture('page.set.terminal-engine'));
 		expect(setMessage('terminalEngine', 'xterm')).toBeNull();
+		expect(setMessage('terminalEngine', 'gtkghostty', ['ghostty-rs', 'gtkghostty'])).toMatchObject({ value: 'gtkghostty' });
+		expect(setMessage('terminalEngine', 'termlib', ['ghostty-rs', 'gtkghostty'])).toBeNull();
 		expect(setMessage('keepAwake', 'charging')).toEqual({ v: 1, t: 'set', name: 'keepAwake', value: 'charging' });
 		expect(setMessage('keepAwake', 'sometimes')).toBeNull();
 		expect(setMessage('filters', 'menus')).toEqual({ v: 1, t: 'set', name: 'filters', value: 'menus' });

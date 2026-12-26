@@ -4,7 +4,8 @@
 #   DESTDIR=… PREFIX=/usr pkg/install.sh     into a package (PKGBUILD)
 #   pkg/install.sh --build         builds and leaves it at that
 #   pkg/install.sh --remove        takes the user's install away again; settings stay
-# To build it needs Rust, Node, cmake and clang; to run, gtk4, webkitgtk-6.0 and libsecret, and gst-plugins-good for dictation and reading aloud.
+# To build it needs Rust, Node, git, meson, cmake and clang; to run, gtk4, webkitgtk-6.0, libsecret and libghostty-vt,
+# and gst-plugins-good for dictation, reading aloud and the waiting music.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd -P)"
 prefix="${DESTDIR:-}${PREFIX:-$HOME/.local}"
@@ -20,9 +21,12 @@ fi
 cd "$here"
 [ -d ../../node_modules ] || (cd ../.. && npm ci)
 node pages/build.mjs
-# shellcheck disable=SC2086
-cargo build --release -p gjetr-linux --bin gjetr-app ${GJETR_CARGO:---no-default-features --features ghostty-rs}
-bin="${CARGO_TARGET_DIR:-target}/release/gjetr-app"
+target="$(realpath -m "${CARGO_TARGET_DIR:-target}")"
+# Both terminal engines, and the choice between them in the settings.
+./setup.sh "$target/engines"
+PKG_CONFIG_PATH="$target/engines/gtkghostty/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" \
+  cargo build --release -p gjetr-linux --bin gjetr-app --features ghostty-rs
+bin="$target/release/gjetr-app"
 [ "${1:-}" != --build ] || exit 0
 
 # Whole or not at all: an app that runs keeps the files it started with.

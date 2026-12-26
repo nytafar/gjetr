@@ -65,6 +65,8 @@ pub struct App {
     pub version: String,
     /// Local time's distance from UTC in seconds, at a time.
     pub offset: fn(Ms) -> i64,
+    /// The terminal engines the shell has, by name, the first the default. The settings offer them when there are two.
+    pub engines: Vec<&'static str>,
     /// Another number each time the app starts: the names it gives its calls are never used again.
     pub seed: u64,
 }
@@ -199,6 +201,8 @@ pub struct Link {
 const RETRY: [Ms; 4] = [1_000, 2_000, 5_000, 5_000];
 const CONNECT_TIMEOUT: Ms = 10_000;
 const PING: Ms = 10_000;
+/// Kept as the shell names them: which there are is the shell's, and not known here.
+const ENGINE: &str = "terminalEngine";
 const CAPS: [&str; 8] = ["subs", "term", "session-markdown", "alerts", "usage", "voice", "calls", "park"];
 /// The usage row's clock times and ages go on without the host.
 const USAGE_AGAIN: Ms = 60_000;
@@ -900,6 +904,14 @@ impl Core {
 
     /// A setting, from a page or a key. False when it is not one, or cannot be that.
     pub fn set(&mut self, name: &str, value: Option<Value>) -> bool {
+        if name == ENGINE {
+            let holds = value.as_ref().is_none_or(|v| self.app.engines.iter().any(|e| v == *e));
+            if holds {
+                self.keep(ENGINE, value.unwrap_or_default());
+                self.looked();
+            }
+            return holds;
+        }
         let before = self.prefs.clone();
         let took = self.prefs.set(name, value, &self.tables);
         if self.prefs != before {
@@ -915,6 +927,13 @@ impl Core {
             self.prefs.set_own(name, value);
             self.out.push_back(Out::Save(self.prefs.text()));
         }
+    }
+
+    /// The terminal engine the reader wants, of those there are.
+    pub fn engine(&self) -> Option<&'static str> {
+        let wanted = self.prefs.own(ENGINE).as_str();
+        let all = &self.app.engines;
+        all.iter().find(|e| Some(**e) == wanted).or(all.first()).copied()
     }
 
     pub fn setting(&self, name: &str) -> Value {
@@ -1290,6 +1309,8 @@ impl Core {
         let world = bridge::world(l.state.name(), l.host.as_deref(), self.current.as_deref(), &self.lines, usage, self.now);
         let mut prefs = self.applied.message(&self.prefs, &self.tables, &self.desktop);
         prefs.insert("version".into(), self.app.version.clone().into());
+        prefs.insert(ENGINE.into(), self.engine().into());
+        prefs.insert("engines".into(), self.app.engines.clone().into());
         prefs.insert("v".into(), 1.into());
         prefs.insert("t".into(), "prefs".into());
         for (name, of) in [("requireTap", "requireTap"), ("parkAfter", "parkAfterSec")] {

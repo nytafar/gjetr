@@ -573,7 +573,11 @@ function mainSections() {
 				(isLive && live.prefs?.termKeys === undefined
 					? ''
 					: item('Terminal keys', 'What the keys say. They send the same', seg('termKeys', [['text', 'Ctrl, Alt'], ['mac', 'Mac symbols']], pick('termKeys', 'text')), ' data-stack')) +
-				(desk() ? '' : item('Terminal engine', 'Ghostty handles Claude Code’s synchronized redraws. termlib is kept for comparison', seg('terminalEngine', [['ghostty', 'Ghostty'], ['termlib', 'termlib']], app().terminalEngine))) +
+				(desk()
+					? (app().engines?.length ?? 0) > 1
+						? item('Terminal engine', 'What draws the terminals. Both are Ghostty inside, and what is open changes over at once', seg('terminalEngine', app().engines.map((e) => [e, e]), app().terminalEngine), ' data-stack')
+						: ''
+					: item('Terminal engine', 'Ghostty handles Claude Code’s synchronized redraws. termlib is kept for comparison', seg('terminalEngine', [['ghostty', 'Ghostty'], ['termlib', 'termlib']], app().terminalEngine))) +
 				// Only an app that can keep the screen on sends keepAwake (iOS).
 				(app().keepAwake === undefined
 					? ''

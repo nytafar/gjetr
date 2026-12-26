@@ -33,7 +33,7 @@ const HELP: &str = "gjetr-app                       opens Gjetr, or brings it to
 gjetr-app open term:<addr>      opens an agent
 gjetr-app <action>              what a key does: agent.find, view.toggle, agent.approve, voice.dictate, … (keys.json)
 gjetr-app gjetr://pair?e=…      fills in the form for pairing with a host
-  --engine E    the terminal's engine
+  --engine E    what draws the terminals, this time (Settings, Views has the lasting choice)
   --size WxH    the window's first size";
 
 /// The words of a command line, after the program's own name.
@@ -143,7 +143,7 @@ fn main() -> glib::ExitCode {
         let first = held.borrow().is_none();
         if first {
             let o = shell::Options {
-                engine: said.engine.unwrap_or(Engine::ALL[0]),
+                engine: said.engine,
                 look: Look::from_ghostty_theme("monospace", 9., "").expect("no theme is one"),
                 size: said.size.unwrap_or((1400, 900)),
                 share: true,

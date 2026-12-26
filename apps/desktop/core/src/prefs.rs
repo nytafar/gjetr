@@ -64,8 +64,7 @@ const KNOWN: &[(&str, &str, &str)] = &[
 ];
 
 /// What a page reads and this app has one answer to: there is no phone around it.
-const FIXED: &str = r#"{"railKeys": 11, "assist": "openApp", "terminalEngine": "ghostty",
-    "battery": "unrestricted", "assistant": false, "holdStreams": [
+const FIXED: &str = r#"{"railKeys": 11, "assist": "openApp", "battery": "unrestricted", "assistant": false, "holdStreams": [
     {"name": "ABM Lofi", "url": "https://stream.audiobookmanager.com/listen/lofi/radio.mp3"},
     {"name": "Nightride Chillsynth", "url": "https://stream.nightride.fm/chillsynth.mp3"},
     {"name": "Ambient Sleeping Pill", "url": "https://radio.stereoscenic.com/asp-h"}]}"#;
@@ -217,8 +216,22 @@ mod tests {
         let sample: Map<String, Value> = serde_json::from_str(sample).unwrap();
         let said = Prefs::default().message(&Tables::default());
         // Said by what applies now (theme.rs), or by the core about the host.
-        let elsewhere =
-            ["v", "t", "theme", "mode", "oled", "dens", "shape", "read", "display", "resolved", "hostTheme", "version", "canNotify"];
+        let elsewhere = [
+            "v",
+            "t",
+            "theme",
+            "mode",
+            "oled",
+            "dens",
+            "shape",
+            "read",
+            "display",
+            "resolved",
+            "hostTheme",
+            "version",
+            "canNotify",
+            "terminalEngine",
+        ];
         let host = ["requireTap", "parkAfter", "hostVersion", "live", "liveOptions", "einkDetected", "keepAwake", "termKeys"];
         let missing: Vec<_> =
             sample.keys().filter(|k| !said.contains_key(*k) && !elsewhere.contains(&k.as_str()) && !host.contains(&k.as_str())).collect();

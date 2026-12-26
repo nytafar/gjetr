@@ -42,7 +42,8 @@ const FILE_WAIT: Ms = 20_000;
 const HOST_AGAIN: Duration = Duration::from_secs(3);
 
 pub struct Options {
-    pub engine: Engine,
+    /// The one asked for on the command line, until another is picked in the settings.
+    pub engine: Option<Engine>,
     pub look: Look,
     pub size: (i32, i32),
     /// All pages in one web process.
@@ -79,6 +80,9 @@ pub struct Shell {
     watches: RefCell<Vec<Box<dyn std::any::Any>>>,
     keys: RefCell<Keys>,
     views: RefCell<HashMap<PageId, webkit6::WebView>>,
+    /// What draws the terminals, and what the settings said when that was decided.
+    engine: Cell<Engine>,
+    picked: Cell<Option<&'static str>>,
     /// The latest last; the last one is in the middle.
     agents: RefCell<Vec<Agent>>,
     win: Rc<Window>,
@@ -126,6 +130,7 @@ pub fn open(app: &gtk::Application, o: Options) -> Rc<Shell> {
         name: "gjetr-linux".into(),
         version: env!("CARGO_PKG_VERSION").into(),
         offset,
+        engines: Engine::ALL.iter().map(|e| e.name()).collect(),
         seed: glib::random_int().into(),
     };
     let s = Rc::new_cyclic(|weak: &Weak<Shell>| {
@@ -186,6 +191,8 @@ pub fn open(app: &gtk::Application, o: Options) -> Rc<Shell> {
             watches: RefCell::default(),
             keys: RefCell::default(),
             views: RefCell::default(),
+            engine: Cell::new(o.engine.unwrap_or(Engine::ALL[0])),
+            picked: Cell::new(None),
             agents: RefCell::default(),
             win: Rc::new(Window::new(app, o.size, frame, tells)),
             panels: RefCell::default(),
@@ -301,6 +308,11 @@ impl Shell {
         self.turn(|c| c.voice_act("hangUp"));
         self.hush();
         self.close_over();
+        self.drop_terminals();
+    }
+
+    /// Lets every terminal here go. The one in the middle comes back with the next [`Shell::settle`].
+    fn drop_terminals(self: &Rc<Self>) {
         let terms: Vec<_> = self.agents.borrow_mut().iter_mut().filter_map(|a| a.term.take()).collect();
         for (id, t) in terms {
             self.win.middle.remove(&t.widget());
@@ -610,6 +622,7 @@ impl Shell {
         self.cue();
         let ground = self.ground();
         self.views.borrow().values().for_each(|v| v.set_background_color(&ground));
+        self.pick_engine();
         let look = self.look();
         for a in self.agents.borrow().iter() {
             a.view.set_zoom_level(scale as f64 / 100.);
@@ -617,6 +630,20 @@ impl Shell {
                 t.set_look(&look);
             }
         }
+    }
+
+    /// Another engine from the settings draws from now on: what is open is attached anew, history and all.
+    fn pick_engine(self: &Rc<Self>) {
+        let now = self.core.borrow().engine();
+        let before = self.picked.replace(now);
+        // The first time it is only what the file says, and the command line goes before that.
+        if before == now || (before.is_none() && self.o.engine.is_some()) {
+            return;
+        }
+        let Some(e) = now.and_then(Engine::named).filter(|e| *e != self.engine.get()) else { return };
+        self.engine.set(e);
+        self.drop_terminals();
+        self.settle();
     }
 
     // ---------- pages ----------
@@ -1257,7 +1284,7 @@ impl Shell {
     }
 
     fn attach(self: &Rc<Self>, addr: &str) -> Rc<dyn Terminal> {
-        let t: Rc<dyn Terminal> = self.o.engine.open(&self.look()).into();
+        let t: Rc<dyn Terminal> = self.engine.get().open(&self.look()).into();
         let w = t.widget();
         self.win.middle.add_child(&w);
         if let Some(a) = self.agents.borrow_mut().iter_mut().find(|a| a.addr == addr) {

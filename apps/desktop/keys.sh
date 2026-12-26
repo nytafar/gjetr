@@ -14,7 +14,7 @@ for e in "$@"; do
   if [ "$e" = ghostty ]; then
     pid=$(./nested.sh run ghostty --config-default-files=false --gtk-single-instance=false -e "${prog[@]}")
   else
-    pid=$(LD_LIBRARY_PATH="$root/prefix/lib" ./nested.sh run "$bin" --engine "$e" --no-pages -- "${prog[@]}")
+    pid=$(./nested.sh run "$bin" --engine "$e" --no-pages -- "${prog[@]}")
   fi
   sleep 2
   for _ in 1 2 3; do ./nested.sh type "$text"; ./nested.sh key -k Return; done

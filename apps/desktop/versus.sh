@@ -9,11 +9,10 @@ work=$1 secs=${2:-6}; shift; shift || true
 engines=("$@"); [ ${#engines[@]} -gt 0 ] || engines=(ghostty gtkghostty)
 root="${GJETR_PROBE_DIR:-$HOME/scratch/linux-client}"
 GJETR_BIN=gjetr-probe ./run.sh --emit light 0
-bin="$root/target/release/gjetr-probe" lib="$root/prefix/lib"
+bin="$root/target/release/gjetr-probe"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 cat >"$tmp/prog" <<P
 #!/bin/bash
-export LD_LIBRARY_PATH=$lib
 sleep 2; touch $tmp/go; $bin --emit $work $secs; touch $tmp/done; sleep 1
 P
 chmod +x "$tmp/prog"
@@ -37,7 +36,7 @@ for e in "${engines[@]}"; do
   if [ "$e" = ghostty ]; then
     app "GJETR=1 $trace" "ghostty --config-default-files=false --config-file=$tmp/ghostty.conf -e $tmp/prog"
   else
-    app "LD_LIBRARY_PATH=$lib $trace" "$bin --engine $e --no-pages --grid 120x40 -- $tmp/prog"
+    app "$trace" "$bin --engine $e --no-pages --grid 120x40 -- $tmp/prog"
   fi
   pid=$(./nested.sh run "$tmp/app")
   for _ in {1..100}; do [ -e "$tmp/go" ] && break; sleep 0.05; done

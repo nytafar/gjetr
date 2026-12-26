@@ -17,8 +17,15 @@ fn endpoint() -> Endpoint {
 
 impl Shell {
     fn new() -> Shell {
-        let app =
-            App { kind: "local".into(), device: "test".into(), name: "gjetr-test".into(), version: "0".into(), offset: |_| 0, seed: 1 };
+        let app = App {
+            kind: "local".into(),
+            device: "test".into(),
+            name: "gjetr-test".into(),
+            version: "0".into(),
+            offset: |_| 0,
+            engines: vec!["one", "two"],
+            seed: 1,
+        };
         Shell { core: Core::new(app, theme::Tables::default()), now: 1_000_000, wake: None, sent: vec![], out: vec![] }
     }
     /// As a shell does it: the time, the event, then everything it is told to do.
@@ -618,4 +625,23 @@ fn a_window_that_changed_while_its_terminal_was_attached_has_its_say() {
     s.host(json!({"t": "term.attached"}), json!({"reqId": req, "streamId": 3}));
     let sizes: Vec<_> = s.sent().into_iter().filter(|m| m.0 == "frame").map(|m| m.2).collect();
     assert_eq!(sizes, [json!([100, 0, 30, 0])]);
+}
+
+#[test]
+fn the_reader_picks_the_terminal_engine_of_those_there_are() {
+    let mut s = Shell::up();
+    let page = s.page(Page::Settings);
+    let prefs = |s: &mut Shell| s.told(page).into_iter().rfind(|m| m["t"] == "prefs").unwrap();
+    let p = prefs(&mut s);
+    assert_eq!((&p["terminalEngine"], &p["engines"]), (&json!("one"), &json!(["one", "two"])));
+    s.out.clear();
+    s.say(page, json!({"v": 1, "t": "set", "name": "terminalEngine", "value": "two"}));
+    assert_eq!(s.core.engine(), Some("two"));
+    assert!(s.out.contains(&Out::Look) && s.out.iter().any(|o| matches!(o, Out::Save(t) if t.contains("two"))));
+    assert_eq!(prefs(&mut s)["terminalEngine"], "two");
+    s.say(page, json!({"v": 1, "t": "set", "name": "terminalEngine", "value": "three"}));
+    assert_eq!(s.core.engine(), Some("two"));
+    // A file that names one that is gone.
+    s.on(|c| c.settings(Prefs::read(r#"{"terminalEngine": "three"}"#).unwrap()));
+    assert_eq!(s.core.engine(), Some("one"));
 }

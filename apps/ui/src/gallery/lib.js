@@ -45,7 +45,7 @@ const pickAxis = (name) => pick(name, AXES[name].default);
 
 export function setPick(name, value) {
 	if (live?.prefs) {
-		const m = setMessage(name, value);
+		const m = setMessage(name, value, live.prefs?.engines);
 		if (m) {
 			live.prefs = applySet(live.prefs, m);
 			live.post(m);

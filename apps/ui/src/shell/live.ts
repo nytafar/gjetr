@@ -106,8 +106,11 @@ export function liveRows(prefs: Pick<PrefsMessage, 'live' | 'liveOptions'>): Liv
 
 const NUMBERS = new Set(['scale', 'termFont', 'railKeys']);
 
+/** Android's terminal engines; an app with others says which (`prefs.engines`). */
+const ANDROID_ENGINES = ['ghostty', 'termlib'];
+
 /** What a page's `setPick(name, value)` posts in the app; null for a choice that is the page's own. */
-export function setMessage(name: string, value: string): Extract<ShellPageMessage, { t: 'set' }> | null {
+export function setMessage(name: string, value: string, engines: readonly string[] = ANDROID_ENGINES): Extract<ShellPageMessage, { t: 'set' }> | null {
 	if (isFlag(name)) return { v: 1, t: 'set', name, value: value !== 'off' };
 	const axis = axisOfSetting(name);
 	if (axis) return settingValues(axis).includes(value) ? { v: 1, t: 'set', name: name as SetName, value } : null;
@@ -119,7 +122,7 @@ export function setMessage(name: string, value: string): Extract<ShellPageMessag
 		case 'assist':
 			return value === 'callCos' || value === 'openApp' ? { v: 1, t: 'set', name, value } : null;
 		case 'terminalEngine':
-			return value === 'ghostty' || value === 'termlib' ? { v: 1, t: 'set', name, value } : null;
+			return engines.includes(value) ? { v: 1, t: 'set', name, value } : null;
 		case 'keepAwake':
 			return ['off', 'charging', 'on'].includes(value) ? { v: 1, t: 'set', name, value } : null;
 		case 'filters':
