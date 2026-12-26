@@ -62,10 +62,21 @@ The app has both, and Settings → Views picks one. What is open changes over at
 can do, the other is to do too: `tests/contract.rs` holds them to the same. For those who build with one, they are
 cargo features.
 
-- `ghostty-rs`: Ghostty 1.3.1 ported to Rust ([our fork](https://github.com/nytafar/ghostty-rs)),
-  its own surface fed by us, with its marking, clipboard, mouse, links, key bindings and search.
+- `ghostty-rs`, the default: Ghostty 1.3.1 ported to Rust ([our fork](https://github.com/nytafar/ghostty-rs)),
+  its own surface fed by us, with its marking, clipboard, mouse, links, key bindings and search. It draws as
+  Ghostty does, pixel for pixel.
 - `gtkghostty`: libghostty-vt drawn by GTK and Pango, through [gtkghostty](https://github.com/mfat/gtkghostty). A C
-  library, which `setup.sh` builds at a pinned commit and which goes into the program.
+  library, which `setup.sh` builds at a pinned commit and which goes into the program. Our adapter adds what
+  the widget leaves to its user: the number of search hits, links on Ctrl and a click (from the line's text
+  when the program gave none), and the question before a paste that could run a command.
+
+Beside Ghostty 1.4 with the same font and size, gtkghostty draws differently in two ways that cannot be changed
+from outside the widget:
+
+- Its cells are a pixel wider at many sizes: it rounds the font's width up, where Ghostty rounds to the nearest
+  pixel (7 px against 6 at JetBrainsMono 9, scale 1).
+- Symbols that can be either text or emoji, such as ⏺ (U+23FA), come out as colour emoji two cells wide, because
+  Pango picks the emoji font for them. Ghostty, and ghostty-rs, draw them as text from the terminal's font.
 
 ## Trying things
 

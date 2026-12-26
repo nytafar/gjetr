@@ -17,12 +17,22 @@ fn main() {
     gtk::init().expect("a display");
     let term: Rc<dyn gjetr_terminal::Terminal> = engine.open(&looks[0]).into();
     term.want_grid(Grid { cols: 100, rows: 30 });
-    let recording = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../fixtures/terminal/claude-code.bin");
-    term.feed(&std::fs::read(recording).expect("the recording"));
+    // LOOK_TEXT=<text>: that instead of the recording, to set one line beside another terminal's.
+    if let Ok(text) = std::env::var("LOOK_TEXT") {
+        term.feed(text.replace('\n', "\r\n").as_bytes());
+    } else {
+        let recording = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../fixtures/terminal/claude-code.bin");
+        term.feed(&std::fs::read(recording).expect("the recording"));
+    }
     // The sixteen and the cursor, so a change of palette shows too.
     term.feed(b"\r\n");
     (0..16).for_each(|i| term.feed(format!("\x1b[{}m {i:>2} ", if i < 8 { 40 + i } else { 92 + i }).as_bytes()));
     term.feed(b"\x1b[0m\r\n");
+    // LOOK_SEARCH=<needle>: search for it after a second, to photograph the hits.
+    if let Ok(needle) = std::env::var("LOOK_SEARCH") {
+        let t = term.clone();
+        glib::timeout_add_seconds_local_once(1, move || t.search(&needle));
+    }
     let w = gtk::Window::builder().title("look").child(&term.widget()).build();
     w.present();
     let next = std::cell::Cell::new(0);
