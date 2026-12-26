@@ -1,0 +1,30 @@
+{
+  "earlier": 0,
+  "facts": {
+    "cwd": "/home/user/project",
+    "version": "2.1.318",
+    "model": {
+      "value": "claude-sonnet-5-5",
+      "label": "Sonnet 5.5",
+      "asOf": "reply"
+    },
+    "effort": {
+      "value": "low",
+      "asOf": "reply"
+    },
+    "mode": {
+      "value": "default",
+      "asOf": "prompt"
+    },
+    "context": {
+      "used": 20987
+    }
+  },
+  "raw": {
+    "queue-operation": 4,
+    "attachment": 2,
+    "user": 2
+  },
+  "pending": null,
+  "inAgent": []
+}

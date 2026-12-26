@@ -1,0 +1,21 @@
+{
+  "earlier": 0,
+  "facts": {
+    "cwd": "/home/user/project",
+    "version": "2.1.318",
+    "model": {
+      "value": "claude-opus-5-5",
+      "asOf": "reply"
+    }
+  },
+  "raw": {
+    "system": 1
+  },
+  "pending": {
+    "callId": "toolu_01DBwHJgTofWVTm4to6jQHcb",
+    "name": "Bash",
+    "input": {},
+    "turn": "3203531b-51ee-400e-b1d8-e4dc66840907"
+  },
+  "inAgent": []
+}

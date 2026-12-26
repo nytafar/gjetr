@@ -10,8 +10,8 @@ import { isAgentTerminal, type HerdrChange, type HerdrState, type HerdrTerminal 
 import type { Clock, HostBody } from '@gjetr/protocol';
 import { MAX_MESSAGE_BYTES } from '@gjetr/protocol';
 import {
-	emptyBase, firstLine, markdownFileReferences, project, utf8Length, WIRE_LIMITS,
-	type CodexDecision, type ConversationState, type Item, type PendingRequest, type PromptRow, type SessionInfo, type Turn, type WaitingAnswer,
+	firstLine, markdownFileReferences, utf8Length, WIRE_LIMITS,
+	type CodexDecision, type PendingRequest, type PromptRow, type SessionInfo, type WaitingAnswer,
 } from '@gjetr/conversation';
 import type { SessionFeature } from '../herdr/front.ts';
 import type { TermExtras } from '../herdr/workspaceFeed.ts';
@@ -226,10 +226,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		pending(addr: string): Promise<PendingRequest | null>;
 		/** Every terminal waiting on an answer that the session view can show (or the one at `addr`), with its card. */
 		waiting(addr?: string): Promise<Array<{ addr: string; name?: string; request: PendingRequest }>>;
-		prompt(addr: string, text: string, origin: 'voice' | 'cos'): Promise<Receipt>;
 		/** approve is the lasting option when one is offered (05 §7), the plain one with `once`. */
 		answer(addr: string, requestId: string, answer: WaitingAnswer | 'approve' | 'deny', origin: 'voice' | 'cos' | 'cli', opts?: { once?: boolean }): Promise<AnswerResult>;
-		read(addr: string): Turn | null;
 		/** The first line of the last answer in the terminal's session, once its source has loaded (as `pending`). */
 		answerLine(addr: string): Promise<string | null>;
 		/** The last answer in the terminal's session as Markdown (its final text), for reading aloud (design 12). */
@@ -256,11 +254,10 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	};
 
 	const agentOf = (s: Sess): 'claude-code' | 'codex' => s.conv?.agent ?? (s.target.via === 'transcript' ? 'claude-code' : 'codex');
-	const stateOf = (s: Sess): ConversationState => s.conv?.state ?? emptyBase();
 	const terminalOf = (s: Sess) => d.herdr.terminal(s.target.addr);
 	/** SessionInfo, with the account the session runs on when the host knows it (design 10). */
 	const infoOf = (s: Sess): SessionInfo => {
-		const info = sessionInfo(agentOf(s), stateOf(s), terminalOf(s), s.conv?.models, s.target.via === 'cos');
+		const info = sessionInfo(agentOf(s), s.conv ?? { facts: {}, raw: {} }, terminalOf(s), s.conv?.models, s.target.via === 'cos');
 		const account = d.accounts?.of(s.target.via === 'cos' ? undefined : terminalOf(s), s.target.via === 'cos');
 		return account ? { ...info, account } : info;
 	};
@@ -499,14 +496,6 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	// ---------- projection, snapshots, patches ----------
 
-	function projected(s: Sess): Turn[] {
-		const st = stateOf(s);
-		const t = terminalOf(s);
-		const waitingCallId = s.conv?.waitingCallId;
-		const work = s.conv ? s.conv.runningHint : t?.status ? t.status.state === 'working' || t.status.state === 'blocked' : undefined;
-		return project(st, 'all', { limits: WIRE_LIMITS, ...(work !== undefined ? { working: work } : {}), ...(waitingCallId ? { waitingCallId } : {}) });
-	}
-
 	/** The card a session shows for what its agent waits on now. */
 	function pendingOf(s: Sess): PendingRequest | null {
 		return s.conv?.card(!d.settings.get().requireTap) ?? null;
@@ -521,10 +510,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	}
 
 	function earlierOf(s: Sess, firstIndex: number): number | 'unknown' {
-		const st = stateOf(s);
-		// Opened on its tail, or a thread with older pages: the turns before are counted once read.
-		if (s.conv?.earlierUnknown) return 'unknown';
-		return st.earlierIds.length + firstIndex;
+		const earlier = s.conv?.earlier ?? 0;
+		return earlier === 'unknown' ? earlier : earlier + firstIndex;
 	}
 
 	function problemOf(s: Sess): string | null {
@@ -844,9 +831,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	// ---------- protocol 3 (design 11, section 4.2) ----------
 
-	/** The plugin's turns of `s` as protocol 3 carries them, numbered as v1's are. */
 	function projected3(s: Sess): Turn3[] {
-		return s.conv ? s.conv.turns3(stateOf(s).earlierIds.length) : [];
+		return s.conv?.turns() ?? [];
 	}
 
 	function view3(s: Sess): View3 {
@@ -975,7 +961,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		const conv = s.conv;
 		if (!conv) return 'no-conversation';
 		// A transcript opened on its tail is being read whole: `before` is found among the ids that read gives.
-		if (conv.earlierUnknown) {
+		if (conv.earlier === 'unknown') {
 			await conv.settled();
 			if (sessions.get(s.key) !== s || !alive()) return 'gone';
 		}
@@ -986,7 +972,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		for (let n = 0; n < MORE_PAGES && i >= 0 && i < want && conv.hasEarlier; n++) {
 			const held = all.length;
 			const oldest = all[0]?.id;
-			await conv.earlier(want).catch(() => {});
+			await conv.loadEarlier(want).catch(() => {});
 			if (sessions.get(s.key) !== s) return 'gone';
 			// The turns it brought in front are paged to, never patched. A turn the read brought at the end (the
 			// file grew meanwhile) is a change like any other.
@@ -1326,7 +1312,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			return text !== null && /\.md/i.test(text) && markdownFileReferences(text).some((file) => file.path === m.reference);
 		}));
 		if (!linked) return err(ls, m.reqId, 'unlinked-file', 'This file is no longer linked from the session.');
-		const cwd = stateOf(s).facts.cwd || terminalOf(s)?.cwd || '';
+		const cwd = s.conv?.facts.cwd || terminalOf(s)?.cwd || '';
 		if (!posix.isAbsolute(m.reference) && !posix.isAbsolute(cwd)) return err(ls, m.reqId, 'file-unavailable', 'The session’s working directory is unavailable.');
 		const path = posix.isAbsolute(m.reference) ? m.reference : posix.resolve(cwd, m.reference);
 		const machine = s.target.via === 'transcript' ? s.target.machine : null;
@@ -1525,7 +1511,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		if (!s) return null;
 		try {
 			await ready(s);
-			return answerLineOf(projected(s).at(-1));
+			return s.conv?.answerLine() ?? null;
 		} finally {
 			giveBack(s);
 		}
@@ -1704,45 +1690,11 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			answerLine: engineAnswerLine,
 			answerText: engineAnswerText,
 			waiting: engineWaiting,
-			read(addr) {
-				const s = borrow(addr);
-				try {
-					return s ? (projected(s).at(-1) ?? null) : null;
-				} finally {
-					giveBack(s);
-				}
-			},
-			async prompt(addr, text, origin) {
-				const s = borrow(addr);
-				if (!s) return { state: 'refused', code: 'no-session', error: 'No session view for this terminal.' };
-				try {
-					const promptId = `${origin}-${d.clock.now().toString(36)}-${++promptSeq}`;
-					return (await deliver(s, { promptId, text, by: origin === 'voice' ? 'talt' : 'CoS' }, working(s) ? 'steer' : 'now')).receipt;
-				} finally {
-					giveBack(current(s));
-				}
-			},
 			answer(addr, requestId, a, origin, opts) {
 				return engineAnswer(addr, requestId, a, origin, opts?.once === true);
 			},
 		},
 	};
-}
-
-/** A turn's answer in one line, for a notification: the last final text (or the last text), its words without Markdown. */
-export function answerLineOf(t: Turn | undefined): string | null {
-	const texts = (t?.items ?? []).filter((i): i is Extract<Item, { t: 'text' }> => i.t === 'text');
-	const answer = [...texts].reverse().find((x) => x.phase === 'final') ?? texts.at(-1);
-	if (!answer) return null;
-	const words = answer.md
-		.split('\n')
-		.map((l) => l.replace(/^\s*(#{1,6}\s+|[-*+]\s+|>\s*|\d+[.)]\s+)/, '').trim())
-		.filter((l) => l && !/^(```|---|\|)/.test(l))
-		.join('\n')
-		.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-		.replace(/[*_`~]+/g, '');
-	const line = firstLine(words, 400).trim();
-	return line || null;
 }
 
 /** An image's type by how its base64 starts, for one the transcript gave none: the types a shell serves. */

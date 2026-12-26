@@ -1,19 +1,23 @@
-// What a source becomes on this host: the golden for fixtures/conversation/<agent>/<case>/turns.json. The
-// plugin's reducers fold the source (a Claude transcript's lines, a Codex App Server recording), the host's
-// projection (src/session/fromPlugin.ts) makes the draft, and project() the wire's turns.
+// What a source becomes on this host: the plugin's reducers fold it (a Claude transcript's lines, a Codex App
+// Server recording), turns3 makes the turns a page gets, and what the host reads beside them is the golden for
+// fixtures/conversation/<agent>/<case>/golden.json.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { project, type ConversationState } from '@gjetr/conversation';
 import { agentFormat } from '@gjetr/plugin/session';
-import { claude, turnWindow } from '@gjetr/plugin/turns';
+import { claude, earlierTurnCount, turnWindow } from '@gjetr/plugin/turns';
+import type { Turn3 } from '@gjetr/protocol/v3';
 import { CodexThread, type ThreadChange } from '../src/session/codexThread.ts';
-import { claudeFacts, Drafts, TitleReader } from '../src/session/fromPlugin.ts';
-import { claudePending } from '../src/session/view.ts';
+import { claudeFacts, TitleReader, type Facts } from '../src/session/facts.ts';
+import { turns3 } from '../src/session/turns3.ts';
+import { claudeWaiting } from '../src/session/view.ts';
 
 /** Something that folds a source piece by piece, as the host does while it is read. */
 export interface Fold<I> {
 	feed(batch: readonly I[]): ThreadChange;
-	readonly state: ConversationState;
+	/** The turns as protocol 3 carries them. */
+	turns(): Turn3[];
+	readonly facts: Facts;
+	readonly raw: Record<string, number>;
 }
 
 export function claudeLines(dir: string): string[] {
@@ -23,7 +27,6 @@ export function claudeLines(dir: string): string[] {
 /** A Claude transcript's lines, folded as the plugin's TranscriptConversation folds them (one page held). */
 export class ClaudeFold implements Fold<string> {
 	readonly transcript = claude.emptyTranscript();
-	#drafts = new Drafts('claude-code');
 	#titles = new TitleReader();
 
 	constructor() {
@@ -33,14 +36,17 @@ export class ClaudeFold implements Fold<string> {
 	feed(lines: readonly string[]): ThreadChange {
 		const r = claude.reduce(this.transcript, [...lines]);
 		this.#titles.feed(lines);
-		this.#drafts.touch([...r.changedTurnIds, ...r.removedTurnIds]);
 		return { changed: r.changedTurnIds, removed: r.removedTurnIds };
 	}
 
-	get state(): ConversationState {
-		const s = this.#drafts.sync(this.transcript);
-		s.facts = claudeFacts(agentFormat('claude')!.sessionInfo(this.transcript), this.#titles.title);
-		return s;
+	turns(): Turn3[] {
+		return turns3(this.transcript.turns, { agent: 'claude-code', before: earlierTurnCount(this.transcript) });
+	}
+	get facts(): Facts {
+		return claudeFacts(agentFormat('claude')!.sessionInfo(this.transcript), this.#titles.title);
+	}
+	get raw(): Record<string, number> {
+		return this.transcript.raw;
 	}
 }
 
@@ -122,20 +128,27 @@ export class CodexFold implements Fold<RecordedLine> {
 		return { changed: [...changed], removed: [...removed] };
 	}
 
-	get state(): ConversationState {
-		return this.thread.state;
+	turns(): Turn3[] {
+		return turns3(this.thread.thread.turns, { agent: 'codex', before: 0, promptImages: (id) => this.thread.promptImages(id) });
+	}
+	get facts(): Facts {
+		return this.thread.facts;
+	}
+	get raw(): Record<string, number> {
+		return this.thread.raw;
 	}
 }
 
+/** What the host reads in a source beside its turns, whose rules are tested in the plugin and in turns3.test.ts. */
 export function golden(agent: 'claude' | 'codex', dir: string): unknown {
 	if (agent === 'claude') {
 		const f = new ClaudeFold();
 		f.feed(claudeLines(dir));
-		const s = f.state;
-		return { turns: project(s, 'all'), earlier: s.earlierIds.length, facts: s.facts, raw: s.raw, pending: claudePending(s), inAgent: [...(f.transcript.pendingQueue ?? [])] };
+		const call = claudeWaiting(f.transcript.turns);
+		const pending = call && { ...call, input: {}, turn: f.transcript.turns.at(-1)!.id };
+		return { earlier: earlierTurnCount(f.transcript), facts: f.facts, raw: f.raw, pending, inAgent: [...(f.transcript.pendingQueue ?? [])] };
 	}
 	const f = new CodexFold();
 	f.feed(codexRecording(dir));
-	const s = f.state;
-	return { turns: project(s, 'all'), earlier: s.earlierIds.length, facts: s.facts, raw: s.raw, pending: f.thread.pending(), landed: [...f.thread.landed.keys()] };
+	return { earlier: 0, facts: f.facts, raw: f.raw, pending: f.thread.pending(), landed: [...f.thread.landed.keys()] };
 }
