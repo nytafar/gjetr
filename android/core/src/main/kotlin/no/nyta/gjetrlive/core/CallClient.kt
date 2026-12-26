@@ -380,7 +380,6 @@ class CallClient(
             is HostMessage.LineHistory -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.Ack -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.SessionAnswered -> pending.remove(m.reqId)?.complete(m)
-            is HostMessage.TermStarted -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.ClaudeHookState -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.SessionMarkdown -> pending.remove(m.reqId)?.complete(m)
             is HostMessage.SessionImage -> pending.remove(m.reqId)?.complete(m)
@@ -408,9 +407,6 @@ class CallClient(
                 set { copy(call = call.copy(phase = CallPhase.CONNECTING)) }
                 acceptAnswer(peer, call.callId, m.media)
             }
-            is HostMessage.UiNavigate -> Unit // phase 3
-            // v1's workspace: protocol 3 carries it as a subscription the pages hold (Subs3).
-            is HostMessage.Workspace, is HostMessage.WorkspacePatch -> Unit
             is HostMessage.TermAttached, is HostMessage.TermClosed -> terms.onMessage(m)
         }
     }
@@ -651,11 +647,6 @@ class CallClient(
         send(ClientMessage.LineSend(lineId, newId(), text))
     }.await()
 
-    /** Asks the host for a fresh snapshot. */
-    fun sync() {
-        scope.launch { send(ClientMessage.Sync) }
-    }
-
     /**
      * Whether [addr] is in the middle with the app in front and the screen on (`term.looking`). Looking
      * at another terminal stops looking at the last; the host hears it again after a reconnect.
@@ -682,7 +673,6 @@ class CallClient(
     /** The terminal in the middle with the app in front (what [setLooking] said last), for muting its notifications. */
     val looking: StateFlow<String?> = mutableLooking.asStateFlow()
 
-    /** Marks [addr] unread and/or (un)pins it (`term.mark`, answered by `ack`). Throws [RequestException]. */
     /** A Markdown file the session's turns link to (`session.readMarkdown`; feature `session-markdown`). */
     suspend fun readMarkdown(sessionKey: String, reference: String, timeoutMs: Long = REQUEST_TIMEOUT_MS): HostMessage.SessionMarkdown {
         if (Feature.SESSION_MARKDOWN.wire !in state.value.hostFeatures) throw RequestException("unsupported", "This host does not support Markdown previews.")
@@ -698,20 +688,7 @@ class CallClient(
         request(timeoutMs) { ClientMessage.SessionReadImage(it, sessionKey, record, index) } as? HostMessage.SessionImage
             ?: throw RequestException("unsupported", "This host does not send images.")
 
-    suspend fun markTerm(addr: String, unread: Boolean = false, pinned: Boolean? = null, timeoutMs: Long = REQUEST_TIMEOUT_MS) {
-        request(timeoutMs) { ClientMessage.TermMark(it, addr, unread.takeIf { u -> u }, pinned) }
-    }
-
-    // ---------- spec 04 phase 2: start, stop, decide, settings, focus ----------
-
-    /** Starts an agent or a shell (`term.start`); returns `term.started`. Throws [RequestException]. */
-    suspend fun startTerm(start: (String) -> ClientMessage.TermStart, timeoutMs: Long = 30_000): HostMessage.TermStarted =
-        request(timeoutMs) { start(it) } as HostMessage.TermStarted
-
-    /** Interrupts or kills (and removes) a terminal (`term.stop`). Throws [RequestException]. */
-    suspend fun stopTerm(addr: String, how: StopHow, timeoutMs: Long = 20_000) {
-        request(timeoutMs) { ClientMessage.TermStop(it, addr, how) }
-    }
+    // ---------- spec 04 phase 2: decide, settings, focus ----------
 
     /**
      * Godkjenn/Avslå from the notification (`term.decide`). Returns the host's answer (`ack` or

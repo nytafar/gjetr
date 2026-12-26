@@ -73,10 +73,10 @@ class Link3Test {
             wire(),
         )
         host("""{"t":"ack"}""", """{"reqId":"r2"}""")
-        // v1's workspace and what no version knows are nothing to CallClient.
+        // What the app has no word for is nothing to CallClient.
         host("""{"t":"workspace"}""", """{"rev":1,"machines":[],"spaces":[],"terms":[]}""")
         host("""{"t":"later.thing"}""", "{}")
         link.close()
-        assertEquals(listOf(HostMessage.Ack("r2")), link.incoming.toList().filter { it !is HostMessage.Workspace })
+        assertEquals(listOf(HostMessage.Ack("r2")), link.incoming.toList())
     }
 }

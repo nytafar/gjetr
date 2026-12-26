@@ -40,7 +40,7 @@ import kotlin.math.roundToInt
 @Composable
 internal fun MarkdownDocument(
     read: suspend (sessionKey: String, reference: String) -> HostMessage.SessionMarkdown,
-    file: PageMessage.Markdown,
+    file: MarkdownLink,
     theme: ResolvedTheme,
     /** The host's theme as a sheet, when the theme is the host's. */
     sheet: String?,
