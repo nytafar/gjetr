@@ -85,7 +85,7 @@ public struct ResolvedTheme: Equatable {
     /** The old attribute (`natt`, `dag`), for a page that reads only that. */
     public var legacy: String { dark ? "natt" : "dag" }
 
-    /** The page address's theme query (theme-attrs.js THEME_QUERY). */
+    /** The page address's theme query (fixtures/theme/query.json). */
     public var query: [(String, String)] {
         [("theme", theme), ("mode", mode), ("oled", oled ? "1" : "0"), ("dens", density), ("shape", shape), ("read", reading),
          ("display", display), ("zen", zen), ("fontUi", fontUi), ("fontRead", fontRead), ("fontMono", fontMono)]
