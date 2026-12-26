@@ -1,8 +1,5 @@
 package no.nyta.gjetrlive.phone.shell
 
-import androidx.webkit.JavaScriptExecutionException
-import androidx.webkit.JavaScriptReplyProxy
-import androidx.webkit.WebViewOutcomeReceiver
 import java.io.File
 import kotlin.concurrent.thread
 import kotlinx.coroutines.CoroutineScope
@@ -10,7 +7,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.job
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -85,54 +81,35 @@ class ShellPageBridgeTest {
     }
 
     /** What one loaded page is sent. */
-    private class Loaded : JavaScriptReplyProxy() {
+    private class Loaded {
         val got = mutableListOf<String>()
-        override fun postMessage(message: String) { got += message }
-        override fun postMessage(arrayBuffer: ByteArray) = error("only text goes to a page")
-        override fun executeJavaScript(script: String, receiver: WebViewOutcomeReceiver<String, JavaScriptExecutionException>?) = error("only text goes to a page")
     }
 
-    /** A shell page on the screen, wired as ShellPage wires it: its scope ends when it leaves. */
-    private class Page(test: TestScope, private val subs: Subs3, private val page: String = "agents", private val client: () -> CallClient? = { null }) {
+    /** A shell page on the screen, held as ShellPage holds it: its scope ends when it leaves. */
+    private class Page(test: TestScope, subs: Subs3, page: String = "agents", client: () -> CallClient? = { null }) {
         private val scope = CoroutineScope(test.backgroundScope.coroutineContext + Job(test.backgroundScope.coroutineContext.job))
         /** What reached the frame. */
         val heard = mutableListOf<ShellMessage>()
-        private val link = ShellLink()
-        private val workspace = ShellWorkspace(subs, scope, link)
+        private val bridge = ShellPageBridge(page, scope, subs, client) { heard += it }
         private var world = "world 1"
         private var prefs = "prefs 1"
         private var panel: String? = null
+
+        init { show() }
 
         fun show(world: String = this.world, prefs: String = this.prefs, panel: String? = this.panel) {
             this.world = world
             this.prefs = prefs
             this.panel = panel
-            link.send("world", world)
-            link.send("prefs", prefs)
-            panel?.let { link.send("panel", it) }
+            bridge.show(world, prefs, panel)
         }
 
-        fun back() = link.event(ShellCodec.back())
-
-        fun says(text: String, from: Loaded) {
-            ShellCodec.request(text)?.let { r ->
-                scope.launch { link.event(ShellCodec.answer(r, if (page == "settings") ({ appRequest(client(), it) }) else null) { body, timeout -> subs.request(body, timeout) }) }
-                return
-            }
-            val m = ShellCodec.decode(text) ?: return
-            if (m == ShellMessage.Ready) {
-                link.ready(from, listOfNotNull("world" to world, "prefs" to prefs, panel?.let { "panel" to it }).toMap())
-                workspace.follow()
-            } else if (m == ShellMessage.Resync) {
-                workspace.follow()
-            } else {
-                heard += m
-            }
-        }
+        fun back() = bridge.back()
+        fun says(text: String, from: Loaded) = bridge.receive(text) { from.got += it }
 
         /** The page leaves the screen. */
         fun leaves() {
-            workspace.stop()
+            bridge.stop()
             scope.cancel()
         }
     }
