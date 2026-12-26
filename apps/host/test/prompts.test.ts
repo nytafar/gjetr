@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LEDGER_FILE, RESTARTED } from '../src/session/ledger.ts';
 import { QUEUE_FILE, RESTORED_IN_FLIGHT, type QueueAction } from '../src/session/queue.ts';
-import { ROW_LAND_MS, SEND_ANSWER_MS } from '../src/session/service.ts';
+import { REPEAT_LEAST_MS, ROW_LAND_MS, SEND_ANSWER_MS } from '../src/session/service.ts';
 import { agentHost, ended, newTranscript, said, type Handler } from './agentHost.ts';
 import { world } from './startWorld.ts';
 import { filesWritten, forgetFiles, moments } from './stateFiles.ts';
@@ -57,6 +57,7 @@ async function follow(h: Host) {
 			return answer();
 		},
 		rows: () => phone.held().rows.map((r) => [r.promptId, r.state]),
+		session: () => phone.held().sessionKey,
 	};
 }
 
@@ -277,6 +278,59 @@ describe('the same words by session.prompt and agent.send at the same time', () 
 			expect(await h.link('chat2').receipt('p1'), first).toMatchObject({ state: 'handed-over' });
 			expect(h.typed(), first).toEqual(['deploy']);
 		}
+	});
+});
+
+describe('the row of a prompt that was sent', () => {
+	it('goes after its time to land when the conversation never shows the prompt', async () => {
+		const h = agentHost();
+		const phone = await follow(h);
+		phone.prompt('x1', '/compact');
+		await h.settle();
+		await h.step(ROW_LAND_MS - 5000);
+		expect(phone.rows()).toEqual([['x1', 'sent']]);
+		await h.step(5000);
+		await h.settle();
+		expect(phone.rows()).toEqual([]);
+		// What is known of the prompt is not the row's.
+		expect(await h.link().receipt('x1')).toMatchObject({ state: 'handed-over' });
+	});
+
+	it('goes along to the agent’s next session, and has the whole time to land there', async () => {
+		const h = agentHost();
+		const phone = await follow(h);
+		phone.prompt('x1', '/clear');
+		await h.settle();
+		await h.step(ROW_LAND_MS - 5000);
+		const label = JSON.stringify({ v: 1, session: 'cs2', pid: 42, transcript: '/w/.claude/cs2.jsonl' });
+		h.herdr.apply({ kind: 'event', event: { type: 'labels', terminal: 't3', data: { labels: { 'obsidian-herdr.session': label } } } as never });
+		await h.settle();
+		expect([phone.session(), phone.rows()]).toEqual(['claude:cs2', [['x1', 'sent']]]);
+		await h.step(ROW_LAND_MS - 5000);
+		expect(phone.rows()).toEqual([['x1', 'sent']]);
+		await h.step(5000);
+		await h.settle();
+		expect(phone.rows()).toEqual([]);
+	});
+});
+
+describe('a prompt found to be a repeat', () => {
+	it('stays one when its id is asked for again, also when the words by now would be meant anew, unless it is said to go', async () => {
+		const h = agentHost();
+		const c = h.link();
+		await c.send('p1', 'deploy');
+		expect(await c.send('p2', 'deploy')).toMatchObject({ repeatOf: 'p1' });
+		await h.grow(said('deploy'), ended());
+		await h.step(REPEAT_LEAST_MS);
+		expect(await c.send('p2', 'deploy')).toMatchObject({ repeatOf: 'p1', state: 'landed' });
+		expect(h.typed()).toEqual(['deploy']);
+		expect(await c.send('p2', 'deploy', { allowRepeat: true })).toMatchObject({ promptId: 'p2', state: 'handed-over' });
+		expect(h.typed()).toEqual(['deploy', 'deploy']);
+		// Without it an id of its own is a prompt of its own by now.
+		await h.grow(said('deploy'), ended());
+		await h.step(REPEAT_LEAST_MS);
+		expect(await c.send('p3', 'deploy')).not.toHaveProperty('repeatOf');
+		expect(h.typed()).toHaveLength(3);
 	});
 });
 
