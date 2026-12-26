@@ -3,7 +3,7 @@
 // exactly one above the last. Patches carry the whole Term of each changed terminal and go out at
 // most every 250 ms. A reset in hc (a new snapshot, `missed`) sends the whole workspace again.
 import type { Clock, HostBody, Machine, Space, Term } from '@gjetr/protocol';
-import { LABEL_ORIGIN } from '../session/start.ts';
+import { LABEL_ORIGIN } from '../session/managed.ts';
 import { agentOf, isAgentTerminal, machineOf, seenTurn, type HerdrState, type HerdrTerminal } from '@gjetr/herdr';
 
 export const PATCH_EVERY_MS = 250;
