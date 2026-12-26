@@ -22,7 +22,7 @@ import { DraftKeeper } from './draft';
 import { hostAnswer, hostVoiceService, loadHostSpeech, type HostSpeech } from './hostVoice';
 import { autoRead, readingQueue, readOthers, rememberSpeakers, watchAutoRead } from './autoRead';
 import { provideReadAloud, ReadAloud } from '@plugin/readAloud/controller';
-import { HostQueue, LiveSenders, LiveSession, liveModels, nativeQueueOn, SessionRequests } from './live';
+import { askSession, HostQueue, LiveSenders, LiveSession, liveModels, loadEarlier, nativeQueueOn } from './live';
 import { renderMarkdownFragment } from './obsidian-shim';
 import { imageUrl, Lightbox, placeOf, sessionImages } from './lightbox';
 import { imageLabel, type ShownImage } from '@plugin/native/turnRenderer';
@@ -147,11 +147,11 @@ async function startLive(port: BridgePort): Promise<void> {
 		} else if (m.t === 'back') lightbox.close();
 		else model.receive(m);
 	});
-	const requests = new SessionRequests(bridge, model);
-	const senders = new LiveSenders(requests, model);
+	const ask = askSession(bridge, model);
+	const senders = new LiveSenders(ask, model);
 	model.onResync = () => bridge.post({ v: 1, t: 'resync' });
 	model.onLoadEarlier = () => {
-		requests.request({ t: 'earlier' }).catch((error: unknown) => {
+		loadEarlier(ask, model).catch((error: unknown) => {
 			model.receive({ v: 1, t: 'state', phase: model.phase, loadingEarlier: false });
 			new Notice(error instanceof Error ? error.message : String(error));
 		});
@@ -160,7 +160,7 @@ async function startLive(port: BridgePort): Promise<void> {
 	// The queue (ADR-0010): a prompt written while the agent works waits as a row on the host, which sends it
 	// when the turn ends, with this page open or not. Every device shows the same rows.
 	// Off in settings: a prompt goes at once, and Claude's own queue holds it while the turn runs.
-	const queue = new HostQueue(requests, model, senders, phone.notify, () => nativeQueueOn(localStorage));
+	const queue = new HostQueue(ask, model, senders, phone.notify, () => nativeQueueOn(localStorage));
 	const queues = { queue: () => queue as unknown as PaneQueue };
 	const addr = params.get('addr') ?? 'agent';
 	const openMarkdownFile = (reference: string) => {

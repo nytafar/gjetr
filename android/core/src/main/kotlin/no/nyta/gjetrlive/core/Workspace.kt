@@ -1,19 +1,10 @@
-// The workspace on the wire (spec 04, 4.2): machines → spaces → tabs → terminals, as the host builds it
-// from hc's terminals and herdr-app's document. Written from the spec's shapes; fixtures/protocol (the
-// host track's) is the check. Only the host computes `attention`; clients show it.
+// What the app itself knows of the host's terminals: the features a link asks for, a terminal's attention and
+// agent, and the row a notification is written from (AlertSetRules.termOf). The workspace and the sessions
+// are the pages' (Subs3 passes them on unopened).
 package no.nyta.gjetrlive.core
 
-import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.SerializationException
-import kotlinx.serialization.descriptors.PrimitiveKind
-import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
-import kotlinx.serialization.encoding.Decoder
-import kotlinx.serialization.encoding.Encoder
-import kotlinx.serialization.json.JsonDecoder
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
 
 /** What a link asks the host for in `hello` (spec 04, 4.1). The watch asks for nothing. */
 @Serializable
@@ -34,17 +25,9 @@ enum class Feature {
 @Serializable
 enum class MachineState { @SerialName("local") LOCAL, @SerialName("connected") CONNECTED, @SerialName("unreachable") UNREACHABLE }
 
-@Serializable
 data class Machine(val name: String, val state: MachineState, val why: String? = null)
 
-/** A tab of a space. [name] '' → show its 1-based position. [terminals] are addresses, layout order. */
-@Serializable
-data class Tab(val id: String, val name: String, val terminals: List<String>) {
-    init { terminals.forEach { requireId("terminals[]", it) } }
-}
-
-@Serializable
-data class Space(val id: String, val name: String, val folder: String, val tabs: List<Tab>)
+data class Space(val id: String, val name: String, val folder: String)
 
 /** What a terminal pays attention to, by the rule in `packages/herdr` (labels.md:20-27). */
 @Serializable
@@ -56,11 +39,9 @@ enum class TermAttention {
 }
 
 /** hc's status report (7501) as reported. */
-@Serializable
 data class TermStatus(val state: String, val kind: String? = null, val msg: String? = null)
 
-@Serializable
-data class TermSize(@Serializable(with = StrictInt::class) val cols: Int, @Serializable(with = StrictInt::class) val rows: Int) {
+data class TermSize(val cols: Int, val rows: Int) {
     init { require(cols >= 0 && rows >= 0) { "cols and rows must be >= 0" } }
 }
 
@@ -68,14 +49,13 @@ data class TermSize(@Serializable(with = StrictInt::class) val cols: Int, @Seria
  * One hc terminal. [addr] is `t7`, or `mac/t7` on a machine the host's core added. [machine] is the
  * host's name (welcome.host.name) for its own terminals. [lineId] is set when the terminal can be called.
  */
-@Serializable
 data class Term(
     val addr: String,
     val machine: String,
     val name: String? = null,
     val title: String? = null,
     val agent: String? = null,
-    @Serializable(with = StrictBoolean::class) val isAgent: Boolean,
+    val isAgent: Boolean,
     val cwd: String,
     val where: String? = null,
     val parent: String? = null,
@@ -83,9 +63,9 @@ data class Term(
     val tabId: String? = null,
     val status: TermStatus? = null,
     val attention: TermAttention,
-    @Serializable(with = StrictInt::class) val turn: Int,
-    @Serializable(with = StrictInt::class) val seenTurn: Int? = null,
-    @Serializable(with = StrictBoolean::class) val pinned: Boolean,
+    val turn: Int,
+    val seenTurn: Int? = null,
+    val pinned: Boolean,
     val statusAt: String? = null,
     val lineId: String? = null,
     /** The native view is offered (spec 05, 4.5): Claude Code with its session hook, or managed Codex. */
@@ -106,13 +86,30 @@ data class Term(
     }
 }
 
-/** `unread?: true` on `term.mark`: only the literal true is valid. */
-internal object TrueOnly : KSerializer<Boolean> {
-    override val descriptor = PrimitiveSerialDescriptor("TrueOnly", PrimitiveKind.BOOLEAN)
-    override fun serialize(encoder: Encoder, value: Boolean) = encoder.encodeBoolean(value)
-    override fun deserialize(decoder: Decoder): Boolean {
-        val p = (decoder as? JsonDecoder)?.decodeJsonElement() as? JsonPrimitive ?: return decoder.decodeBoolean()
-        if (p.isString || p.booleanOrNull != true) throw SerializationException("expected true, got ${p.content}")
-        return true
-    }
+@Serializable
+enum class SessionAgent {
+    @SerialName("claude-code") CLAUDE_CODE,
+    @SerialName("codex") CODEX;
+
+    val wire: String get() = serializer().descriptor.getElementName(ordinal)
+}
+
+/** `Term.request`: the waiting request in short, for the agent list and the notification (spec 05, 4.8). */
+data class TermRequest(
+    val id: String,
+    val kind: RequestKind,
+    val summary: String,
+    val decidable: Boolean,
+) {
+    init { requireId("id", id) }
+}
+
+@Serializable
+enum class RequestKind {
+    @SerialName("question") QUESTION,
+    @SerialName("permission") PERMISSION,
+    @SerialName("plan") PLAN,
+    @SerialName("trust") TRUST,
+    @SerialName("codex-command") CODEX_COMMAND,
+    @SerialName("other") OTHER,
 }
