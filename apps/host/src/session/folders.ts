@@ -36,6 +36,16 @@ export async function lookAtFolder(request: Request, cwd: string, agent: string,
 	return { cwd: cwd.startsWith('/') ? cwd : logical, trust };
 }
 
+/** The folders accepted in Claude's trust dialog, by its own record. */
+export function trustedFolders(claudeJson: string): string[] {
+	try {
+		const projects = (JSON.parse(claudeJson) as { projects?: Record<string, { hasTrustDialogAccepted?: unknown } | null> } | null)?.projects ?? {};
+		return Object.keys(projects).filter((p) => projects[p]?.hasTrustDialogAccepted === true);
+	} catch {
+		return [];
+	}
+}
+
 /** Claude's own record: the folder, or one it is in, was accepted in its trust dialog. */
 export function trustOf(claudeJson: string, folders: readonly string[]): Trust {
 	let projects: unknown;

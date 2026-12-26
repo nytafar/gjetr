@@ -1,6 +1,9 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { VoiceError, type BackendTake, type TakeContext, type VoiceBackend, type DictationHost } from '@gjetr/plugin/voice';
-import { dictationFolder, hostDictation, pcmSamples } from '../src/voice/dictation.ts';
+import { claudeTrust, dictationFolder, hostDictation, pcmSamples } from '../src/voice/dictation.ts';
 import { lastFinalText } from '../src/session/answer.ts';
 
 /** A backend that records what it is fed, and answers a finish with what it was told. */
@@ -120,9 +123,25 @@ describe('host dictation', () => {
 		const t = (address: string, cwd: string, statusMs: number, argv = ['claude'], state = 'live') => ({ address, cwd, statusMs, argv, state, status: null });
 		// hc names Claude `claude-code` once it reports.
 		const reported = { address: 't6', cwd: '/f', statusMs: 7, argv: ['/usr/bin/bash'], state: 'live', status: { state: 'idle', app: 'claude-code' } };
-		expect(dictationFolder([t('t1', '/a', 5), reported])).toBe('/f');
-		expect(dictationFolder([t('t1', '/a', 5), t('t2', '/b', 9), t('t3', '/c', 20, ['bash']), t('t4', '/d', 30, ['claude'], 'finished'), t('mac/t5', '/e', 40)])).toBe('/b');
-		expect(dictationFolder([])).toBe('');
+		const all = { has: () => true, any: () => undefined };
+		expect(dictationFolder([t('t1', '/a', 5), reported], all)).toBe('/f');
+		expect(dictationFolder([t('t1', '/a', 5), t('t2', '/b', 9), t('t3', '/c', 20, ['bash']), t('t4', '/d', 30, ['claude'], 'finished'), t('mac/t5', '/e', 40)], all)).toBe('/b');
+		expect(dictationFolder([], all)).toBe('');
+		// Claude asks in the home folder every time, however often it is answered.
+		const not = { has: (p: string) => p !== '/home/user', any: () => '/code' };
+		expect(dictationFolder([t('t1', '/a', 5), t('t2', '/home/user', 9)], not)).toBe('/a');
+		expect(dictationFolder([t('t2', '/home/user', 9)], not)).toBe('/code');
+	});
+
+	it("takes Claude's own record of the folders it trusts", () => {
+		const dir = mkdtempSync(join(tmpdir(), 'gjetr-trust-'));
+		const file = join(dir, '.claude.json');
+		expect(claudeTrust(file).has(dir)).toBe(false);
+		const projects = { '/home/user': { hasTrustDialogAccepted: false }, '/gone': { hasTrustDialogAccepted: true }, [dir]: { hasTrustDialogAccepted: true } };
+		writeFileSync(file, JSON.stringify({ projects }));
+		const trust = claudeTrust(file);
+		expect([trust.has('/home/user'), trust.has(dir), trust.has(join(dir, 'in')), trust.any()]).toEqual([false, true, true, dir]);
+		rmSync(dir, { recursive: true });
 	});
 
 	it("gives an agent's last answer as Markdown, and the setup with its keys", async () => {

@@ -1,6 +1,7 @@
 // Real composition: one `codex app-server` child (B10), GPT-Live through it, and the CoS thread.
 // The child is restarted when it dies; calls fail with provider-unavailable in between.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { combineFeatures, combineTargets, promptVars, renderPrompt, VoiceOpenError, type Features, type LiveProvider, type Targets, type VoiceProvider } from '@gjetr/engine';
 import type { LineInfo } from '@gjetr/protocol';
@@ -29,7 +30,7 @@ import { cosHcWrapper, fileSettings } from './session/settings.ts';
 import { usageFeatures } from '@gjetr/usage';
 import { hostUsage } from './usage/hostUsage.ts';
 import { hostThemeFeatures } from './theme/hostTheme.ts';
-import { dictationFolder, hostDictation, type Dictations } from './voice/dictation.ts';
+import { claudeTrust, dictationFolder, hostDictation, type Dictations } from './voice/dictation.ts';
 import { speechConfig } from './voice/speech.ts';
 
 type Log = (level: 'info' | 'warn' | 'error', msg: string) => void;
@@ -160,7 +161,7 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 			// Claude's own check (`claude auth status`) is given 20 s in the plugin, so hc's call waits past that.
 			host: () =>
 				h.hc.state === 'open'
-					? { id: hostName(), cwd: dictationFolder(h.state.terminals()), request: (method, params) => h.hc.request(method, (params ?? {}) as Record<string, unknown>, { timeoutMs: 30_000 }) }
+					? { id: hostName(), cwd: dictationFolder(h.state.terminals(), claudeTrust(join(process.env.CLAUDE_CONFIG_DIR?.trim() || homedir(), '.claude.json'))), request: (method, params) => h.hc.request(method, (params ?? {}) as Record<string, unknown>, { timeoutMs: 30_000 }) }
 					: null,
 			speech: () => speechConfig(configDir()),
 			// The session service is made below; asked only once a link is up.
