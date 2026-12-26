@@ -26,6 +26,7 @@ unsafe extern "C" {
     fn gtk_ghostty_terminal_set_scrollback_lines(t: *mut Raw, lines: u32);
     fn gtk_ghostty_terminal_set_cursor_blink(t: *mut Raw, blink: glib::ffi::gboolean);
     fn gtk_ghostty_terminal_get_selected_text(t: *mut Raw) -> *mut c_char;
+    fn gtk_ghostty_terminal_unselect_all(t: *mut Raw);
     fn gtk_ghostty_terminal_select_all(t: *mut Raw);
     fn gtk_ghostty_terminal_copy_clipboard(t: *mut Raw);
     fn gtk_ghostty_terminal_paste_clipboard(t: *mut Raw);
@@ -56,6 +57,35 @@ const TEXT_SYMBOLS: &str = "Noto Sans Symbols 2";
 
 /// Widths by grapheme cluster, as Ghostty has it by default; libghostty-vt starts without it.
 const CLUSTERS: &[u8] = b"\x1b[?2027h";
+
+/// The keys that belong to the terminal and not to the program in it, as `KEYS` in ghostty_rs.rs has them. The
+/// widget has none of its own: without these, Ctrl+Shift+C is Ctrl+C to the program.
+#[derive(Clone, Copy)]
+enum Key {
+    Copy,
+    Paste,
+    SelectAll,
+    /// By this many screens; infinite is all the way.
+    Scroll(f64),
+}
+
+fn key_of(key: gdk::Key, held: gdk::ModifierType) -> Option<Key> {
+    use gdk::ModifierType as M;
+    let held = held & (M::SHIFT_MASK | M::CONTROL_MASK | M::ALT_MASK | M::SUPER_MASK);
+    let (shift, ctrl, both) = (M::SHIFT_MASK, M::CONTROL_MASK, M::SHIFT_MASK | M::CONTROL_MASK);
+    Some(match key.to_lower() {
+        gdk::Key::c if held == both => Key::Copy,
+        gdk::Key::v if held == both => Key::Paste,
+        gdk::Key::a if held == both => Key::SelectAll,
+        gdk::Key::Insert | gdk::Key::KP_Insert if held == ctrl => Key::Copy,
+        gdk::Key::Insert | gdk::Key::KP_Insert if held == shift => Key::Paste,
+        gdk::Key::Page_Up | gdk::Key::KP_Page_Up if held == shift => Key::Scroll(-1.),
+        gdk::Key::Page_Down | gdk::Key::KP_Page_Down if held == shift => Key::Scroll(1.),
+        gdk::Key::Home | gdk::Key::KP_Home if held == shift => Key::Scroll(f64::NEG_INFINITY),
+        gdk::Key::End | gdk::Key::KP_End if held == shift => Key::Scroll(f64::INFINITY),
+        _ => return None,
+    })
+}
 
 /// The listener is taken out before it is called, so it may set a new one while it runs.
 type Listener = Rc<RefCell<Option<Rc<dyn Fn(Event)>>>>;
@@ -175,6 +205,25 @@ impl GtkGhostty {
             }
         });
         t.widget.add_controller(click);
+        let keys = gtk::EventControllerKey::builder().propagation_phase(gtk::PropagationPhase::Capture).build();
+        let (w, outer) = (t.widget.downgrade(), t.outer.downgrade());
+        keys.connect_key_pressed(move |_, key, _, held| {
+            let (Some(key), Some(w), Some(outer)) = (key_of(key, held), w.upgrade(), outer.upgrade()) else {
+                return glib::Propagation::Proceed;
+            };
+            let raw = w.as_ptr() as *mut Raw;
+            match key {
+                Key::Copy => unsafe { gtk_ghostty_terminal_copy_clipboard(raw) },
+                Key::Paste => unsafe { gtk_ghostty_terminal_paste_clipboard(raw) },
+                Key::SelectAll => unsafe { gtk_ghostty_terminal_select_all(raw) },
+                Key::Scroll(screens) => {
+                    let v = outer.vadjustment();
+                    v.set_value((v.value() + screens * v.page_size()).clamp(v.lower(), v.upper() - v.page_size()));
+                }
+            }
+            glib::Propagation::Stop
+        });
+        t.widget.add_controller(keys);
         let l = t.listener.clone();
         t.widget.connect_local("size-changed", false, move |v| {
             let n = |i: usize| v[i].get::<u32>().expect("a grid of numbers") as u16;
@@ -274,7 +323,10 @@ impl Terminal for GtkGhostty {
         // from the newest.
         unsafe { gtk_ghostty_terminal_search_set_pattern(self.raw(), pattern.as_ptr(), 0, 0) };
         if needle.is_empty() {
-            *self.search.borrow_mut() = Default::default();
+            // The widget shows a hit by selecting it. A selection of the user's own stays.
+            if !self.search.take().0.is_empty() {
+                unsafe { gtk_ghostty_terminal_unselect_all(self.raw()) }
+            }
             return tell(&self.listener, Event::Found { total: None, selected: None });
         }
         let needle = needle.to_ascii_lowercase();
@@ -301,5 +353,23 @@ impl Terminal for GtkGhostty {
             self.search.borrow_mut().2 = Some(to);
             tell(&self.listener, Event::Found { total: Some(total), selected: Some(to) });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn copying_never_interrupts_the_program() {
+        use gdk::ModifierType as M;
+        let both = M::SHIFT_MASK | M::CONTROL_MASK;
+        // With Shift the letter comes as a capital, and Caps Lock turns it back.
+        for c in [gdk::Key::c, gdk::Key::C] {
+            assert!(matches!(key_of(c, both), Some(Key::Copy)) && matches!(key_of(c, both | M::LOCK_MASK), Some(Key::Copy)));
+            assert!(key_of(c, M::CONTROL_MASK).is_none() && key_of(c, both | M::ALT_MASK).is_none());
+        }
+        assert!(matches!(key_of(gdk::Key::Insert, M::SHIFT_MASK), Some(Key::Paste)));
+        assert!(key_of(gdk::Key::Insert, M::empty()).is_none() && key_of(gdk::Key::Page_Up, M::empty()).is_none());
     }
 }

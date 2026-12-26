@@ -269,6 +269,7 @@ fn holds(engine: Engine) {
         t.search_next(false);
         found(4, 2);
         t.search("");
+        assert_eq!(t.selection(), None, "a search that ended leaves nothing selected");
 
         // The same with hits gone up into the history, above the screen.
         t.reset();
@@ -319,11 +320,28 @@ fn holds(engine: Engine) {
     c.keys.take();
     if std::env::var_os("GJETR_CONTRACT_TYPE").is_some() {
         // The main loop runs meanwhile: wtype's keyboard comes and goes, and GTK has to see it while it is there.
-        let mut wtype = std::process::Command::new("wtype").args(["-s", "300", "a", "-s", "300"]).spawn().expect("wtype");
-        pump_until(|| wtype.try_wait().is_ok_and(|s| s.is_some()), Duration::from_secs(5));
-        assert!(wtype.wait().is_ok_and(|s| s.success()), "wtype types");
+        let types = |words: &[&str]| {
+            let mut wtype = std::process::Command::new("wtype").args(["-s", "300"]).args(words).args(["-s", "300"]).spawn().expect("wtype");
+            pump_until(|| wtype.try_wait().is_ok_and(|s| s.is_some()), Duration::from_secs(5));
+            assert!(wtype.wait().is_ok_and(|s| s.success()), "wtype types");
+        };
+        types(&["a"]);
         pump_until(|| !c.keys.borrow().is_empty(), Duration::from_secs(3));
         assert_eq!(c.keys.take(), b"a", "a key typed reaches the program");
+        // Copying is the terminal's: to the program it would be Ctrl+C.
+        let clipboard = t.widget().clipboard();
+        for keys in [&["-M", "ctrl", "-M", "shift", "-k", "c"][..], &["-M", "ctrl", "-k", "Insert"]] {
+            clipboard.set_text("before");
+            t.select_all();
+            types(keys);
+            let copied = Rc::new(RefCell::new(None));
+            let to = copied.clone();
+            clipboard.read_text_async(None::<&gtk::gio::Cancellable>, move |s| *to.borrow_mut() = Some(s));
+            pump_until(|| copied.borrow().is_some(), Duration::from_secs(3));
+            let copied = copied.take().and_then(Result::ok).flatten().unwrap_or_default();
+            assert!(copied != "before" && copied.contains(t.text().lines().next().unwrap_or_default()), "{keys:?} copies: {copied:?}");
+            assert!(c.keys.take().is_empty(), "{keys:?} is not for the program");
+        }
     } else {
         println!("  (no key typed: set GJETR_CONTRACT_TYPE=1 on a screen of the test's own)");
     }

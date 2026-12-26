@@ -41,7 +41,8 @@ const KEYS: &[&str] = &[
     "keybind=ctrl+shift+c=copy_to_clipboard",
     "keybind=ctrl+shift+v=paste_from_clipboard",
     "keybind=ctrl+insert=copy_to_clipboard",
-    "keybind=shift+insert=paste_from_selection",
+    // Ghostty pastes the selection with it. The desktops' own Super+V (Omarchy's) sends it and means the clipboard.
+    "keybind=shift+insert=paste_from_clipboard",
     "keybind=ctrl+shift+a=select_all",
     "keybind=shift+page_up=scroll_page_up",
     "keybind=shift+page_down=scroll_page_down",
@@ -69,12 +70,12 @@ fn config(l: &Look) -> Config {
     ours.extend(KEYS.iter().map(|k| format!("--{k}")));
     c.load_iter(&mut VecIterator::new(ours)).expect("arguments of ours");
     if std::env::var_os("GJETR_NO_GHOSTTY_CONFIG").is_none()
+        && has_ghostty_config()
         && let Err(e) = c.load_default_files()
     {
         eprintln!("ghostty-rs: the user's config: {e}");
     }
-    // Padding is ours in logical pixels, Ghostty's in points at 96 dots an inch.
-    let pad = l.padding as f64 * 72. / 96.;
+    let pad = padding(l);
     let mut look = vec![
         "--font-family=".to_owned(),
         format!("--font-family={}", l.font),
@@ -95,6 +96,22 @@ fn config(l: &Look) -> Config {
     c.load_iter(&mut VecIterator::new(look)).expect("a look of ours");
     c.finalize().expect("a configuration of ours");
     c
+}
+
+/// Whether the user has a config for Ghostty. Without one, loading it would write Ghostty's template there.
+fn has_ghostty_config() -> bool {
+    use ghostty_config::file_load::{default_xdg_path, legacy_default_xdg_path};
+    [default_xdg_path(), legacy_default_xdg_path()].iter().flatten().any(|p| std::path::Path::new(&p.to_text_lossy()).exists())
+}
+
+/// The look's padding, which is in logical pixels, as Ghostty has it: whole points, 72 to 96 pixels.
+fn padding(l: &Look) -> u32 {
+    (l.padding * 72).div_ceil(96)
+}
+
+/// And what Ghostty makes of that on a screen of this scale, in the screen's own pixels.
+fn inset(l: &Look, scale: f64) -> u32 {
+    (padding(l) as f64 * 96. * scale / 72.).floor() as u32
 }
 
 /// GTK's own libepoxy knows every GL function by a variable `epoxy_<name>`.
@@ -467,7 +484,7 @@ impl Inner {
             .expect("a font, or the one built in");
         if self.face.size.get().width == 0 {
             let g = self.grid.get();
-            let pad = 2 * (self.look.borrow().padding as f32 * scale) as u32;
+            let pad = 2 * inset(&self.look.borrow(), scale as f64);
             self.face.size.set(SurfaceSize { width: g.cols as u32 * cell.width + pad, height: g.rows as u32 * cell.height + pad });
         }
         let in_area = self.area.is_realized();
@@ -1095,7 +1112,7 @@ impl Terminal for GhosttyRs {
         let i = &self.0;
         i.grid.set(g);
         let s = i.scale();
-        let pad = i.look.borrow().padding as f64;
+        let pad = 2 * inset(&i.look.borrow(), s);
         let cell = match i.core.borrow().clone() {
             Some(c) => {
                 let cell = c.size().cell;
@@ -1111,10 +1128,9 @@ impl Terminal for GhosttyRs {
                 (c.width, c.height)
             }
         };
-        let px = |cells: u16, one: u32| ((cells as u32 * one) as f64 / s + 2. * pad).ceil() as i32;
+        let px = |cells: u16, one: u32| ((cells as u32 * one + pad) as f64 / s).ceil() as i32;
         i.area.set_size_request(px(g.cols, cell.0), px(g.rows, cell.1));
-        let device =
-            SurfaceSize { width: g.cols as u32 * cell.0 + 2 * (pad * s) as u32, height: g.rows as u32 * cell.1 + 2 * (pad * s) as u32 };
+        let device = SurfaceSize { width: g.cols as u32 * cell.0 + pad, height: g.rows as u32 * cell.1 + pad };
         match i.core.borrow().clone() {
             Some(c) => {
                 i.face.size.set(device);
@@ -1173,5 +1189,21 @@ impl Terminal for GhosttyRs {
     }
     fn search_next(&self, older: bool) {
         self.0.bind(if older { "navigate_search:next" } else { "navigate_search:previous" });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Ghostty takes whole points only, and would keep its own two without a word.
+    #[test]
+    fn the_padding_is_the_looks() {
+        for px in [0, 8, 14] {
+            let look = Look { padding: px, ..Look::from_ghostty_theme("monospace", 12., "").expect("an empty theme") };
+            let c = config(&look);
+            assert_eq!((c.window_padding_x.top_left, c.window_padding_y.bottom_right), (padding(&look), padding(&look)));
+            assert!((px..=px + 1).contains(&inset(&look, 1.)));
+        }
     }
 }
