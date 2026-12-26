@@ -12,10 +12,10 @@
 import { AGENTS, FOCUSED } from './fixture.js';
 import { agentMark, icon } from './icons.js';
 import { applyTheme, esc, galleryBar, pick, ringAvatar, row, setPick, toggleSwitch, topBar, useLive } from './lib.js';
-import { THEMES } from '../../../../packages/theme/src/themes.ts';
+import { DEFAULT_THEME, THEMES } from '../../../../packages/theme/src/themes.ts';
 import { derive } from '../../../../packages/theme/src/derive.ts';
 import { cssVars } from '../../../../packages/theme/src/emit.ts';
-import { AXIS_DEFAULTS } from '../../../../packages/theme/src/scales.ts';
+import { AXES, axisOfSetting, settingValues } from '../../../../packages/theme/src/axes.ts';
 import { FONT_CHOICES, FONT_DEFAULTS, fontFamily } from '../../../../packages/theme/src/fonts.ts';
 import { keepFocus, pageKeys } from './keys.js';
 import { confirmSheet } from './sheets.js';
@@ -60,6 +60,11 @@ const item = (title, sub, control, attrs = '') =>
 	`<div class="gj-set-row"${attrs}><span class="gj-set-text"><span class="gj-set-name">${title}</span>${sub ? `<span class="gj-set-sub">${sub}</span>` : ''}</span>${control}</div>`;
 const seg = (name, options, value) =>
 	`<div class="gj-seg" data-inline role="group">${options.map(([v, text, ico]) => `<button data-set="${name}" data-value="${v}" aria-pressed="${String(String(value) === String(v))}">${ico ? icon(ico, 's') : ''}${text}</button>`).join('')}</div>`;
+/** An axis's value as the settings say it: its own word, but for these. */
+const axisWord = (value) => ({ ink: 'E-ink', follow: 'Density’s' })[value] ?? value[0].toUpperCase() + value.slice(1);
+/** The setting that decides an axis: auto where it has one, and its values. */
+const axisSeg = (axis) => seg(axis.setting, settingValues(axis).map((v) => [v, axisWord(v)]), pick(axis.setting, axis.auto ? 'auto' : axis.default));
+const autoText = ({ auto }) => `Auto: ${axisWord(auto.phone)} on a phone, ${axisWord(auto.tablet)} on a tablet`;
 const link = (title, sub, value, href = '') =>
 	`<a class="gj-set-row" ${href ? `href="${href}"` : 'role="button"'}><span class="gj-set-text"><span class="gj-set-name">${title}</span>${sub ? `<span class="gj-set-sub">${sub}</span>` : ''}</span><span class="gj-set-value">${value}</span>${icon('chevron-right', 's')}</a>`;
 /** Whether the app acts on this setting: one it leaves out of its settings is not offered (keepAwake, the gate's rules). */
@@ -356,15 +361,15 @@ function usageTier() {
 }
 
 /**
- * In the gallery the theme is the bar's choices (lib.js `applyTheme`: `theme` as day and night, `skin`, `oled`,
- * `dens`, `shape`, `read`): a choice here sets those too, so the page shows it. In the app the app resolves them.
+ * In the gallery the theme is the bar's choices (lib.js `applyTheme`: `theme` as day and night, `skin`, `oled`
+ * and the axes): a choice here sets those too, so the page shows it. In the app the app resolves them.
  */
 function toGallery(name, value) {
 	if (isLive) return;
 	// The gallery wears one theme (`skin`): the one picked for the mode it shows.
 	const skinOf = (mode) => {
-		const id = pick(mode === 'light' ? 'lightTheme' : 'darkTheme', 'default');
-		return THEMES.find((t) => t.id === id)?.[mode] ? id : 'default';
+		const id = pick(mode === 'light' ? 'lightTheme' : 'darkTheme', DEFAULT_THEME);
+		return THEMES.find((t) => t.id === id)?.[mode] ? id : DEFAULT_THEME;
 	};
 	if (name === 'appearance') {
 		setPick('theme', { auto: 'system', light: 'dag', dark: 'natt' }[value] ?? 'natt');
@@ -375,20 +380,11 @@ function toGallery(name, value) {
 		setPick('skin', skinOf(shownMode()));
 		return void applyTheme();
 	}
-	const to = {
-		oledBlack: ['oled', value === 'on' ? '1' : '0'],
-		densityAxis: ['dens', value === 'auto' ? AXIS_DEFAULTS.phone.density : value],
-		shapeAxis: ['shape', value === 'auto' ? AXIS_DEFAULTS.phone.shape : value],
-		displayAxis: ['display', value === 'auto' ? 'screen' : value],
-		zen: ['zen', value],
-		readingSize: ['read', value],
-		// The fonts have one name for the choice and the attribute: the gallery only has to redraw.
-		fontUi: ['fontUi', value],
-		fontRead: ['fontRead', value],
-		fontMono: ['fontMono', value],
-	}[name];
-	if (!to?.[1]) return;
-	setPick(to[0], to[1]);
+	const axis = axisOfSetting(name);
+	if (name === 'oledBlack') setPick('oled', value === 'on' ? '1' : '0');
+	// Auto is a phone's here.
+	else if (axis) setPick(axis.name, axis.auto && value === 'auto' ? axis.auto.phone : value);
+	else return;
 	applyTheme();
 }
 
@@ -492,14 +488,12 @@ function mainSections() {
 	const appearance = pick('appearance', 'dark');
 	const themes = themeChoices();
 	const nameOf = (id) => themes.find((t) => t.id === id)?.name ?? id;
-	const lightTheme = pick('lightTheme', 'default');
-	const darkTheme = pick('darkTheme', 'default');
+	const lightTheme = pick('lightTheme', DEFAULT_THEME);
+	const darkTheme = pick('darkTheme', DEFAULT_THEME);
 	const APPEARANCE = { auto: 'Auto', light: 'Light', dark: 'Dark' };
 	const shown = appearance === 'light' ? nameOf(lightTheme) : appearance === 'dark' ? nameOf(darkTheme) : `${nameOf(lightTheme)} and ${nameOf(darkTheme)}`;
 	const oledOn = pick('oledBlack', 'off') === 'on';
 	const credits = themes.filter((t) => t.credit && (t.id === lightTheme || t.id === darkTheme)).map((t) => esc(t.credit));
-	const device = (axis, names) => `Auto: ${names[AXIS_DEFAULTS.phone[axis]]} on a phone, ${names[AXIS_DEFAULTS.tablet[axis]]} on a tablet`;
-	const DENS = { compact: 'Compact', standard: 'Standard', airy: 'Airy' };
 	// The fonts (packages/theme/src/fonts.ts), each option's name drawn in its own font.
 	const fontSeg = (name, role) =>
 		seg(
@@ -510,7 +504,6 @@ function mainSections() {
 			}),
 			pick(name, FONT_DEFAULTS[role]),
 		).replace('class="gj-seg"', FONT_CHOICES[role].length > 3 ? 'class="gj-seg" data-wrap' : 'class="gj-seg"');
-	const SHAPE = { square: 'Square', soft: 'Soft', round: 'Round' };
 	const canvas = appearanceCanvas(themes, { light: lightTheme, dark: darkTheme }, oledOn);
 	return [
 		tier(
@@ -522,11 +515,11 @@ function mainSections() {
 				item('OLED black', 'Black grounds for the dark theme', toggleSwitch(oledOn, 'OLED black', 'oledBlack')) +
 				// The themes are small screens to pick from, between the section's two cards.
 				`</div>${themeStrip(themes, 'light', 'Light theme', lightTheme, oledOn)}${themeStrip(themes, 'dark', 'Dark theme', darkTheme, oledOn)}<div class="gj-set-card">` +
-				item('Display', `Auto: E-ink on an e-ink reader, else Screen. E-ink draws without colour washes, shadows or motion${isLive && live.prefs?.einkDetected ? `. Detected: ${esc(live.prefs.einkDetected)}` : ''}`, seg('displayAxis', [['auto', 'Auto'], ['screen', 'Screen'], ['ink', 'E-ink']], pick('displayAxis', 'auto')), ' data-stack') +
-				item('Zen', 'Puts away counts, ages, rings and second lines, and gives the text more room. What needs you still says so', seg('zen', [['off', 'Off'], ['on', 'On']], pick('zen', 'off')), ' data-stack') +
-				item('Density', device('density', DENS), seg('densityAxis', [['auto', 'Auto'], ...Object.entries(DENS)], pick('densityAxis', 'auto')), ' data-stack') +
-				item('Shape', device('shape', SHAPE), seg('shapeAxis', [['auto', 'Auto'], ...Object.entries(SHAPE)], pick('shapeAxis', 'auto')), ' data-stack') +
-				item('Reading size', 'The native view’s text', seg('readingSize', [['follow', 'Density’s'], ['s', 'S'], ['m', 'M'], ['l', 'L']], pick('readingSize', 'follow')), ' data-stack') +
+				item('Display', `Auto: E-ink on an e-ink reader, else Screen. E-ink draws without colour washes, shadows or motion${isLive && live.prefs?.einkDetected ? `. Detected: ${esc(live.prefs.einkDetected)}` : ''}`, axisSeg(AXES.display), ' data-stack') +
+				item('Zen', 'Puts away counts, ages, rings and second lines, and gives the text more room. What needs you still says so', axisSeg(AXES.zen), ' data-stack') +
+				item('Density', autoText(AXES.dens), axisSeg(AXES.dens), ' data-stack') +
+				item('Shape', autoText(AXES.shape), axisSeg(AXES.shape), ' data-stack') +
+				item('Reading size', 'The native view’s text', axisSeg(AXES.read), ' data-stack') +
 				item('UI font', 'The pages and the app’s own text', fontSeg('fontUi', 'ui'), ' data-stack') +
 				item('Reading font', 'The agent’s answers in the native view', fontSeg('fontRead', 'read'), ' data-stack') +
 				item('Mono font', 'Code and the terminal', fontSeg('fontMono', 'mono'), ' data-stack') +
