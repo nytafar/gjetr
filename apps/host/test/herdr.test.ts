@@ -26,14 +26,17 @@ const flush = async (n = 40) => {
 const bytes = (s: string) => new TextEncoder().encode(s);
 const str = (b: Uint8Array) => new TextDecoder().decode(b);
 
-async function setup(core = fakeWorkspaceCore().core, sessionPart?: SessionFeature) {
+/** The session part, with what reaches it in `got`. */
+const sessionPart = (got: string[] = []): SessionFeature => ({ extras: () => ({}), hidden: () => false, bind() {}, join: () => ({ message: (m) => void got.push(m.t), sub() {}, unsub() {}, close() {} }), close() {} });
+
+async function setup(core = fakeWorkspaceCore().core, session = sessionPart()) {
 	const clock = fakeClock(Date.parse('2026-12-12T12:00:00Z'));
 	const hub = startHerdr({ spawn: core.spawn, clock });
-	const front = herdrFeatures({ hub, clock, hostName: 'box', lineIdOf, ...(sessionPart ? { session: sessionPart } : {}) });
+	const front = herdrFeatures({ hub, clock, hostName: 'box', lineIdOf, session });
 	await flush();
 	const inbox: HostMessage[] = [];
 	const frames: Array<{ streamId: number; kind: number; payload: Uint8Array }> = [];
-	const session = front.open({
+	const opened = front.open({
 		device: { id: 'd1', kind: 'phone', name: 'p' },
 		// Every message must pass the wire schema.
 		send: (b: HostBody) => inbox.push(parseHostMessage(JSON.parse(JSON.stringify(hostMessage(b))))!),
@@ -46,11 +49,11 @@ async function setup(core = fakeWorkspaceCore().core, sessionPart?: SessionFeatu
 		rep() {},
 	});
 	const send = async (m: FeatureBody) => {
-		session.message({ v: 1, ...m } as FeatureMessage);
+		opened.message({ v: 1, ...m } as FeatureMessage);
 		await flush();
 	};
 	const of = <T extends HostMessage['t']>(t: T) => inbox.filter((m): m is Extract<HostMessage, { t: T }> => m.t === t);
-	return { clock, hub, front, core, session, inbox, frames, send, of };
+	return { clock, hub, front, core, session: opened, inbox, frames, send, of };
 }
 
 describe('workspace', () => {
@@ -70,7 +73,7 @@ describe('workspace', () => {
 		expect(byAddr.t1).toMatchObject({
 			machine: 'box', name: 'vault-2', agent: 'claude-code', isAgent: true, spaceId: 'sp-vault', tabId: 'tb-h1', attention: 'blocked',
 			status: { state: 'blocked', kind: 'permission', msg: 'approve Bash: npm test' }, turn: 4, seenTurn: 3, pinned: false,
-			lineId: 'hc:t1', session: 'claude-code', size: { cols: 52, rows: 30 }, where: 'vault / 1',
+			lineId: 'hc:t1', size: { cols: 52, rows: 30 }, where: 'vault / 1',
 		});
 		expect(byAddr.t3).toMatchObject({ agent: 'bash', isAgent: false, attention: 'idle', spaceId: 'sp-vault' });
 		expect(byAddr.t3!.lineId).toBeUndefined();
@@ -100,19 +103,13 @@ describe('workspace', () => {
 		expect(t.of('workspace').at(-1)!.rev).toBe(rev + 3);
 	});
 
-	it('workspace.sync answers with the whole workspace', async () => {
-		const t = await setup();
-		await t.send({ t: 'workspace.sync' });
-		expect(t.of('workspace')).toHaveLength(2);
-	});
-
 	it('leaves out title and where when the workspace would pass the limit', async () => {
 		const terminals = Array.from({ length: 50 }, (_, i) => ({ address: `t${i}`, state: 'live', argv: ['claude'], cwd: '/w', title: 'x'.repeat(100), labels: { where: 'y'.repeat(100) }, turn: 0 }));
 		const core = fakeCore({ terminals });
 		const clock = fakeClock();
 		const hub = startHerdr({ spawn: core.spawn, clock });
 		await flush();
-		const feed = workspaceFeed({ state: hub.state, clock, hostName: 'box', lineIdOf, trimBytes: 10_000 });
+		const feed = workspaceFeed({ state: hub.state, clock, hostName: 'box', lineIdOf, extras: () => ({}), hidden: () => false, trimBytes: 10_000 });
 		const got: HostBody[] = [];
 		feed.join((b) => got.push(b));
 		const w = got[0] as Extract<HostBody, { t: 'workspace' }>;
@@ -199,10 +196,9 @@ describe('terminal streams', () => {
 describe('the session part', () => {
 	it('gets every feature message but the terminals\' own', async () => {
 		const got: string[] = [];
-		const part: SessionFeature = { extras: () => ({}), hidden: () => false, bind() {}, join: () => ({ message: (m) => void got.push(m.t), sub() {}, unsub() {}, close() {} }), close() {} };
-		const t = await setup(undefined, part);
+		const t = await setup(undefined, sessionPart(got));
 		for (const type of FEATURE_MESSAGE_TYPES) await t.send({ t: type } as FeatureBody);
-		const own = ['workspace.sync', 'term.looking', 'term.mark', 'term.attach', 'term.detach'];
+		const own = ['term.looking', 'term.mark', 'term.attach', 'term.detach'];
 		expect(got).toEqual(FEATURE_MESSAGE_TYPES.filter((x) => !own.includes(x)));
 	});
 });
