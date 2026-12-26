@@ -45,7 +45,7 @@ describe('the fused CoS TUI in the workspace', () => {
 		let live: ManagedBinding | null = binding('srv', null);
 		const cos = { binding: () => live };
 		const feed = workspaceFeed({
-			state: hub.state, clock, hostName: 'desktop',
+			state: hub.state, clock, hostName: 'desktop', extras: () => ({}),
 			lineIdOf: cosLineIdOf(workspaceLineIdOf(hub.state), cos, 'cos'),
 			// As the session service hides a managed server once its binding has a TUI.
 			hidden: (t) => t.labels[L.role] === 'server' && live?.server === t.address && !!live.tui,

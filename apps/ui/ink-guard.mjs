@@ -2,14 +2,11 @@
 // colour that is not a grey, any shadow (a box-shadow with an offset or a blur, a text-shadow, a drop-shadow) and
 // any see-through wash of a fill, so a component that writes its own colour, a plugin style or an SVG fill cannot
 // bring colour, depth or a grey field back to an e-ink screen unnoticed. A ring (a shadow with only a spread) is
-// an edge, and stays. Reads computed styles, so it sees what is drawn, whatever
-// sheet or inline style set it. Run after `node build.mjs`.
-//   node ink-guard.mjs              CHROMIUM=/path node ink-guard.mjs        --list: every finding, not ten a page
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
-import { openChromium, sleep } from './cdp.mjs';
+// an edge, and stays. Reads computed styles, so it sees what is drawn, whatever sheet or inline style set it. Run after
+// `node build.mjs`.
+//   node ink-guard.mjs [case-prefix] [--list]      (--list: every finding, not ten a page; CHROMIUM=/path to pick the browser)
+import { runCases } from './testing/harness.mjs';
 
-const here = new URL('.', import.meta.url).pathname;
 const THEMES = ['ink-bare', 'ink-line'];
 // The pages an ink reader shows, at a phone's width and at an e-reader's (landscape, both panels).
 const PAGES = [
@@ -104,50 +101,17 @@ const PROBE = `(() => {
 	return out;
 })()`;
 
-let failed = 0;
-for (const width of WIDTHS) {
-	const { page, evaluate, errors, close } = await openChromium({ width, height: width === 412 ? 915 : 702 });
-	try {
-		for (const theme of THEMES) {
-			for (const [file, extra] of PAGES) {
-				if (!existsSync(join(here, `dist/${file}.html`))) continue;
-				const query = new URLSearchParams({ theme: 'dag', skin: theme, lightTheme: theme, displayAxis: 'ink', display: 'ink', ind: 'ring', density: 'roomy', notify: 'on', scale: '100', machine: 'all', ...Object.fromEntries(new URLSearchParams(extra)) });
-				await page('Page.navigate', { url: `file://${join(here, `dist/${file}.html`)}?${query}` });
-				await sleep(700);
-				const display = await evaluate('document.documentElement.dataset.display ?? ""');
-				const found = await evaluate(PROBE);
-				const label = `${theme} ${width}px ${file}${extra ? `?${extra}` : ''}`;
-				if (extra.includes('zen=on') && (await evaluate('document.documentElement.dataset.zen ?? ""')) !== 'on') {
-					console.log(`FAIL  ${label}: the page is not in zen`);
-					failed++;
-					continue;
-				}
-				if (display !== 'ink') {
-					console.log(`FAIL  ${label}: the page is not on the ink display`);
-					failed++;
-					continue;
-				}
-				const seen = new Map();
-				for (const f of found) {
-					const k = `${f.el} ${f.prop} ${f.value}`;
-					seen.set(k, (seen.get(k) ?? 0) + 1);
-				}
-				if (!seen.size) {
-					console.log(`ok    ${label}`);
-				} else {
-					failed++;
-					console.log(`FAIL  ${label}: ${seen.size} colours`);
-					[...seen].slice(0, list ? Infinity : 10).forEach(([k, n]) => console.log(`        ${k}${n > 1 ? ` (×${n})` : ''}`));
-				}
-				for (const e of errors()) console.log(`        console: ${e}`);
-			}
-		}
-	} finally {
-		await close();
+const cases = WIDTHS.flatMap((width) => THEMES.flatMap((theme) => PAGES.map(([page, extra]) => ({ name: `${theme} ${width}px ${page}${extra ? `?${extra}` : ''}`, width, theme, page, extra }))));
+
+await runCases(cases, async (t, { width, theme, page, extra }) => {
+	await t.size(width, width === 412 ? 915 : 702);
+	await t.open(page, new URLSearchParams({ theme: 'dag', skin: theme, lightTheme: theme, displayAxis: 'ink', display: 'ink', ind: 'ring', density: 'roomy', notify: 'on', scale: '100', machine: 'all', ...Object.fromEntries(new URLSearchParams(extra)) }));
+	if (extra.includes('zen=on') && (await t.eval('document.documentElement.dataset.zen ?? ""')) !== 'on') throw new Error('the page is not in zen');
+	if ((await t.eval('document.documentElement.dataset.display ?? ""')) !== 'ink') throw new Error('the page is not on the ink display');
+	const seen = new Map();
+	for (const f of await t.eval(PROBE)) {
+		const k = `${f.el} ${f.prop} ${f.value}`;
+		seen.set(k, (seen.get(k) ?? 0) + 1);
 	}
-}
-if (failed) {
-	console.log(`\n${failed} page(s) draw colour, a shadow or a wash on the ink display`);
-	process.exit(1);
-}
-console.log('\nno colour, shadow or wash on the ink display');
+	if (seen.size) throw new Error([`${seen.size} colours, shadows or washes`, ...[...seen].slice(0, list ? Infinity : 10).map(([k, n]) => `      ${k}${n > 1 ? ` (×${n})` : ''}`)].join('\n'));
+});

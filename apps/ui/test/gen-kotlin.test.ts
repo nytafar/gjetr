@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 // @ts-expect-error a plain ES module without types
 import { ICONS, argb, camel, elementPath, iconsKotlin, loadTheme, parseTokens, tokensKotlin } from '../gen-kotlin.mjs';
 import { icons } from 'lucide';
-import { AGENT_STATES, AXIS_DEFAULTS, DENSITY, INK_AXIS_DEFAULTS, STATE_GLYPHS, THEMES, deriveAll } from '../../../packages/theme/src/index.ts';
+import { AGENT_STATES, DENSITY, STATE_GLYPHS, THEMES, deriveAll } from '../../../packages/theme/src/index.ts';
 
 const css = readFileSync(new URL('../src/styles/tokens.css', import.meta.url), 'utf8');
 const theme = await loadTheme();
@@ -99,9 +99,9 @@ describe('gen-kotlin', () => {
 		expect(kt).toContain(`bar = ${DENSITY.airy.bar}.dp`);
 		expect(kt).toContain('GjShape("round", radius = 12.dp, radiusXs = 6.dp, radiusS = 12.dp, radiusM = 18.dp, radiusL = 24.dp, radiusXl = 36.dp)');
 		expect(kt).toContain('GjReading("m", prose = 16.sp, proseLeading = 1.55f, measure = 56)');
-		expect(kt).toContain(`const val PHONE_DENSITY: String = "${AXIS_DEFAULTS.phone.density}"`);
-		expect(kt).toContain(`const val TABLET_SHAPE: String = "${AXIS_DEFAULTS.tablet.shape}"`);
-		expect(kt).toContain(`const val INK_SHAPE: String = "${INK_AXIS_DEFAULTS.shape}"`);
+		expect(kt).toContain(`const val PHONE_DENSITY: String = "standard"`);
+		expect(kt).toContain(`const val TABLET_SHAPE: String = "round"`);
+		expect(kt).toContain(`const val INK_SHAPE: String = "square"`);
 	});
 
 	it('writes the state glyphs and a palette without washes for the ink display (ADR-0020)', () => {

@@ -3,7 +3,6 @@ import { contrast, distance } from '../src/color.ts';
 import { derive, deriveAll, FLOORS } from '../src/derive.ts';
 import { emitScalesCss, emitThemesCss } from '../src/emit.ts';
 import { fromOmarchy, parseColorsToml } from '../src/omarchy.ts';
-import { resolveAxes, resolveDisplay } from '../src/scales.ts';
 import { DEFAULT_THEME, THEMES } from '../src/themes.ts';
 import type { ColorRole } from '../src/types.ts';
 
@@ -110,19 +109,5 @@ describe('the outputs', () => {
 		expect(css).toContain('--gj-space-3: 6px;');
 		expect(css).toContain(":root[data-shape='round']");
 		expect(css.indexOf("[data-read='l']")).toBeGreaterThan(css.indexOf("[data-dens='airy']"));
-	});
-	it('resolves the axes from the device', () => {
-		expect(resolveAxes('phone', 'auto', 'auto')).toEqual({ density: 'standard', shape: 'soft' });
-		expect(resolveAxes('tablet', 'auto', 'auto')).toEqual({ density: 'airy', shape: 'round' });
-		expect(resolveAxes('tablet', 'compact', 'auto')).toEqual({ density: 'compact', shape: 'round' });
-	});
-	it('an ink display lays its own auto over the device class, and a screen moves nothing', () => {
-		expect(resolveAxes('phone', 'auto', 'auto', 'screen')).toEqual(resolveAxes('phone', 'auto', 'auto'));
-		expect(resolveAxes('tablet', 'auto', 'auto', 'screen')).toEqual(resolveAxes('tablet', 'auto', 'auto'));
-		expect(resolveAxes('tablet', 'auto', 'auto', 'ink')).toEqual({ density: 'standard', shape: 'square' });
-		expect(resolveAxes('phone', 'airy', 'auto', 'ink')).toEqual({ density: 'airy', shape: 'square' });
-		expect(resolveDisplay('auto', true)).toBe('ink');
-		expect(resolveDisplay('auto', false)).toBe('screen');
-		expect(resolveDisplay('screen', true)).toBe('screen');
 	});
 });

@@ -2,7 +2,7 @@
 // has the same over a real link).
 import { describe, expect, it } from 'vitest';
 import { AgentPage, AgentScreen } from '@gjetr/protocol/v3';
-import { READY_MS } from '../src/session/service.ts';
+import { READY_MS } from '../src/session/held.ts';
 import { agentHost, claude, ended, replied, said } from './agentHost.ts';
 
 const turnsOf = (n: number) => Array.from({ length: n }, (_, i) => [said(`question ${i + 1}`), replied(`answer ${i + 1}`), ended()]).flat();

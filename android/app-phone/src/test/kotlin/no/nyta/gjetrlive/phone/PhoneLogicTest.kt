@@ -10,7 +10,6 @@ import no.nyta.gjetrlive.core.LineKind
 import no.nyta.gjetrlive.core.LineSort
 import no.nyta.gjetrlive.core.LineState
 import no.nyta.gjetrlive.core.Subs3
-import no.nyta.gjetrlive.core.Term
 import no.nyta.gjetrlive.core.TermAttention
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -25,9 +24,6 @@ import java.time.ZoneId
 class PhoneLogicTest {
     private fun line(id: String, kind: LineKind = LineKind.SESSION, pinned: Boolean? = null) =
         LineInfo(id, kind, id, state = LineState.IDLE, unheard = 0, pinned = pinned)
-
-    private fun term(addr: String, lineId: String?) =
-        Term(addr = addr, machine = "m", isAgent = true, cwd = "/", attention = TermAttention.IDLE, turn = 0, pinned = false, lineId = lineId)
 
     private fun info(addr: String, live: Boolean, movedTo: String? = null) =
         no.nyta.gjetrlive.core.TermInfo3(addr, live, addr, "m", attention = TermAttention.IDLE, lineId = "hc:t5", movedTo = movedTo)

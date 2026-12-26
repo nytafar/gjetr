@@ -1,4 +1,4 @@
-// The theme a page reads from its address (theme-attrs.js THEME_QUERY), against fixtures/theme/query.json: the
+// The theme a page reads from its address (theme-attrs.js), against fixtures/theme/query.json: the
 // pages' test and android's HybridLogicTest read the same file, so an axis one app leaves out fails here.
 import Foundation
 import XCTest

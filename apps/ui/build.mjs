@@ -94,22 +94,9 @@ if (!app) {
 	}
 }
 
-// The theme is set before the first paint, from the query string or the last pick. `?embed=1` is the page
-// inside the phone app: no gallery chrome, and the app draws the frame around it (ui.css, html[data-embed]).
-// The font settings' attributes take only a choice that is not the default (packages/theme/src/fonts.ts).
-const { FONT_ATTRS, FONT_CHOICES, FONT_DEFAULTS } = await import('../../packages/theme/src/index.ts');
-const FONT_PICKS = Object.fromEntries(Object.entries(FONT_ATTRS).map(([role, a]) => [a.attr, FONT_CHOICES[role].map((c) => c.id).filter((id) => id !== FONT_DEFAULTS[role])]));
-const THEME =
-	"<script>try{var d=document.documentElement,q=new URLSearchParams(location.search),g=function(k){return q.get(k)||localStorage.getItem('gj.'+k)};if(q.get('embed'))d.dataset.embed='1';" +
-	// `theme` is a theme's id; `natt` and `dag`, its two old values, are the default theme's modes. The gallery
-	// keeps them as its day and night switch and names the theme in `skin`.
-	"var t=g('theme'),m=q.get('mode'),s=g('skin');if(t==='natt'||t==='dag'){m=m||(t==='dag'?'light':'dark');t=s||'default'}d.dataset.theme=t||s||'default';d.dataset.mode=m==='light'?'light':'dark';" +
-	// The fonts are named by their pref names (`fontUi`, `fontRead`, `fontMono`): the lab's `ui`, `mono` and `prose` are its own.
-	`if(g('oled')==='1')d.dataset.oled='1';var x=${JSON.stringify({ dens: ['compact', 'airy'], shape: ['square', 'round'], read: ['s', 'm', 'l'], fx: ['0'], display: ['ink'], zen: ['on'], ...FONT_PICKS })};for(var k in x){var v=g(k);if(x[k].indexOf(v)>=0)d.dataset[k]=v}` +
-	// The lab's alternatives (not in the app).
-	(app ? '' : "var a=g('alt');if(a&&a!=='none')d.dataset.alt=a;var l=g('dial');if(a==='d'&&l&&l!=='default')d.dataset.dial=l;") +
-	'}catch(e){}</script>' +
-	(hostTheme ? `<script>window.__gjHostTheme=${JSON.stringify(hostTheme).replace(/</g, '\\u003c')}</script>` : '');
+// The theme is set before the first paint (src/theme-attrs.js), and the gallery is told the host's theme.
+const { firstPaintScript } = await import('./src/theme-attrs.js');
+const THEME = `<script>${firstPaintScript({ lab: !app })}</script>` + (hostTheme ? `<script>window.__gjHostTheme=${JSON.stringify(hostTheme).replace(/</g, '\\u003c')}</script>` : '');
 const head = (title, sheets) =>
 	`<!doctype html>
 <html lang="en" data-theme="default" data-mode="dark">
@@ -236,6 +223,9 @@ if (hasPlugin) {
 `,
 	);
 	const inputs = Object.entries(result.metafile.inputs);
+	// The page reads what the host already checked. A schema here means that an import took a package's whole index.
+	const zod = inputs.filter(([p]) => p.includes('node_modules/zod/'));
+	if (zod.length) throw new Error(`app.js has zod in it (${zod.length} files): import the one module needed, not the index that brings the schemas`);
 	const kb = (test) => (inputs.filter(([p]) => test(p)).reduce((sum, [, v]) => sum + v.bytes, 0) / 1024).toFixed(0);
 	const fromPlugin = (p) => resolve(here, p).startsWith(join(plugin, 'src') + sep);
 	console.log(`native.html: plugin source ${kb(fromPlugin)} KB from ${inputs.filter(([p]) => fromPlugin(p)).length} files, stand-in ${kb((p) => p.startsWith('src/'))} KB`);

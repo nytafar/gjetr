@@ -1,17 +1,7 @@
-// Screenshots of every gallery page and variant at a phone viewport (412 × 915), into shots/. Drives
-// headless Chromium over the DevTools protocol (no test library) and fails on any console error.
-//   node shot.mjs [name-prefix]      CHROMIUM=/path node shot.mjs
-import { spawn } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-
-const here = new URL('.', import.meta.url).pathname;
-const shots = join(here, 'shots');
-const only = process.argv[2] ?? '';
-const W = 412;
-const H = 915;
+// Screenshots of every gallery page and variant at a phone viewport (412 × 915), into shots/, in headless
+// Chromium. Fails on any console error.
+//   node shot.mjs [name-prefix]      (after `node build.mjs`; CHROMIUM=/path to pick the browser)
+import { runCases, sleep } from './testing/harness.mjs';
 
 // name, page, query, options: full (the whole page, not one screen), act (a script run before the shot),
 // width (a viewport wider than the phone's, for options beside each other)
@@ -126,104 +116,13 @@ const LIST = [
 	// As the phone app's hybrid preview loads them (`?embed=1`: no gallery chrome; the app draws the frame).
 	['11-app-native', 'native', 'embed=1&theme=natt&rounds=12'],
 	['11-app-agents', 'agents', 'embed=1&theme=natt&v=A&preset=needs&open=all'],
-].filter(([name]) => name.startsWith(only));
+];
 
-await mkdir(shots, { recursive: true });
-const profile = await mkdtemp(join(tmpdir(), 'gjetr-ui-'));
-const chromium = spawn(process.env.CHROMIUM ?? 'chromium', [
-	'--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank',
-]);
-const wsUrl = await new Promise((resolve, reject) => {
-	let err = '';
-	chromium.stderr.on('data', (d) => {
-		err += d;
-		const m = /DevTools listening on (ws:\/\/\S+)/.exec(err);
-		if (m) resolve(m[1]);
-	});
-	chromium.on('exit', () => reject(new Error(`chromium exited: ${err}`)));
-	setTimeout(() => reject(new Error('no DevTools endpoint after 15 s')), 15000);
+await runCases(LIST.map(([name, page, query, opts = {}]) => ({ name, page, query, ...opts })), async (t, { name, page, query, act, type, full, width }) => {
+	if (width) await t.size(width, 915);
+	await t.open(page, query);
+	if (act) await t.eval(act);
+	if (type) await t.type('#session textarea', type);
+	if (act || type) await sleep(300);
+	await t.shot(name, { full });
 });
-
-const ws = new WebSocket(wsUrl);
-await new Promise((r) => ws.addEventListener('open', r, { once: true }));
-let nextId = 0;
-const waiting = new Map();
-let events = [];
-ws.addEventListener('message', (m) => {
-	const msg = JSON.parse(m.data);
-	if (msg.id && waiting.has(msg.id)) {
-		const { resolve, reject } = waiting.get(msg.id);
-		waiting.delete(msg.id);
-		if (msg.error) reject(new Error(msg.error.message));
-		else resolve(msg.result);
-	} else if (msg.method) events.push(msg);
-});
-const send = (method, params = {}, sessionId) =>
-	new Promise((resolve, reject) => {
-		const id = ++nextId;
-		waiting.set(id, { resolve, reject });
-		ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
-	});
-
-const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
-const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
-const page = (method, params) => send(method, params, sessionId);
-const metrics = (height, width = W) => page('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true });
-await page('Page.enable');
-await page('Runtime.enable');
-await metrics(H);
-await page('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-
-const evaluate = async (expression) => {
-	const r = await page('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-	if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
-	return r.result.value;
-};
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-let failed = 0;
-try {
-	for (const [name, file, query, opts = {}] of LIST) {
-		if (!existsSync(join(here, `dist/${file}.html`))) {
-			console.log(`skip  ${name} (no dist/${file}.html)`);
-			continue;
-		}
-		events = [];
-		await metrics(H, opts.width);
-		await page('Page.navigate', { url: `file://${join(here, `dist/${file}.html`)}${query ? `?${query}` : ''}` });
-		let state = '';
-		for (let i = 0; i < 100 && !state; i++) {
-			await sleep(100);
-			state = await evaluate('document.documentElement.dataset.ready ?? document.documentElement.dataset.error ?? ""').catch(() => '');
-		}
-		if (state !== '1') {
-			// Say why: a page that threw while drawing never becomes ready.
-			const threw = events.filter((e) => e.method === 'Runtime.exceptionThrown').map((e) => e.params.exceptionDetails.exception?.description ?? e.params.exceptionDetails.text);
-			throw new Error(`${name}: page not ready (${state || 'timeout'})${threw.length ? `\n  ${threw.join('\n  ')}` : ''}`);
-		}
-		await sleep(250);
-		if (opts.act) await evaluate(opts.act);
-		if (opts.type) await page('Input.insertText', { text: opts.type });
-		if (opts.act || opts.type) await sleep(300);
-		if (opts.full) {
-			const height = await evaluate('Math.ceil(document.documentElement.scrollHeight)');
-			await metrics(Math.max(H, height), opts.width);
-			await sleep(150);
-		}
-		// The fonts load from the bundle; font-display: block draws no text until they have.
-		await evaluate('document.fonts.ready.then(() => true)');
-		const { data } = await page('Page.captureScreenshot', { format: 'png' });
-		await writeFile(join(shots, `${name}.png`), Buffer.from(data, 'base64'));
-		const errors = events
-			.filter((e) => e.method === 'Runtime.exceptionThrown' || (e.method === 'Runtime.consoleAPICalled' && e.params.type === 'error'))
-			.map((e) => (e.method === 'Runtime.exceptionThrown' ? e.params.exceptionDetails.exception?.description ?? e.params.exceptionDetails.text : e.params.args.map((a) => a.value ?? a.description).join(' ')));
-		failed += errors.length;
-		console.log(`${errors.length ? 'ERROR' : 'wrote'} shots/${name}.png${errors.length ? `\n  ${errors.join('\n  ')}` : ''}`);
-	}
-} finally {
-	ws.close();
-	chromium.kill();
-	await sleep(200);
-	await rm(profile, { recursive: true, force: true }).catch(() => {});
-}
-process.exit(failed ? 1 : 0);
