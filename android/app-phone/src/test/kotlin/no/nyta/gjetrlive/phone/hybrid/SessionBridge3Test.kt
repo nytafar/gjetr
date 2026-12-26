@@ -36,6 +36,9 @@ class SessionBridge3Test {
         val failed = json(SessionBridge3.reply("w9", Subs3.Rep("busy", """{"message":"The agent is busy."}"""))).jsonObject
         assertEquals("busy", (failed.getValue("code") as JsonPrimitive).content)
         assertEquals("The agent is busy.", (failed.getValue("message") as JsonPrimitive).content)
+        assertEquals(json(fixture("app.reply.error")), json(BridgeCodec.error("w5", "busy", "The agent is working.")))
+        assertEquals(json(fixture("app.term")), json(BridgeCodec.term(TermFacts(TermAttention.WORKING, link = true, name = "t7"))))
+        assertEquals(json(fixture("app.term.gone")), json(BridgeCodec.term(TermFacts(null, link = false))))
     }
 
     @Test
@@ -77,5 +80,56 @@ class SessionBridge3Test {
         runCurrent()
         assertEquals("Run the tests", line)
         bridge.stop()
+    }
+
+    /** What the bridge posts, and calls, for these page messages alone (no `ready` before them). */
+    private fun TestScope.heard(vararg messages: String): List<String> {
+        val out = mutableListOf<String>()
+        val bridge = SessionBridge3(
+            this, Subs3(TestScope()), "t7", MutableStateFlow(TermFacts(null, true)),
+            onTerminal = { out += "terminal" },
+            onMarkdown = { out += "markdown ${it.sessionKey} ${it.reference}" },
+            onOverlay = { out += "overlay $it" },
+            post = { out += it },
+        )
+        for (m in messages) bridge.receive(m)
+        runCurrent()
+        return out
+    }
+
+    @Test
+    fun `a request the app does not know is answered unsupported, and what asks for no answer gets none`() = runTest(UnconfinedTestDispatcher()) {
+        for (m in listOf("""{"v":1,"t":"interrupt","id":"w5"}""", """{"v":1,"t":"later-thing","id":"w5","x":1}""")) assertEquals(
+            listOf("""{"v":1,"t":"reply","id":"w5","ok":false,"code":"unsupported","message":"Not over protocol 3."}"""),
+            heard(m),
+        )
+        assertEquals(
+            emptyList<String>(),
+            heard("""{"v":1,"t":"interrupt"}""", """{"v":1,"t":"later-thing"}""", """{"v":1}""", """{"v":2,"t":"interrupt","id":"w5"}""", "[]", "not json"),
+        )
+    }
+
+    @Test
+    fun `every sample of what the page says is one the app knows`() = runTest(UnconfinedTestDispatcher()) {
+        val samples = dir.listFiles { f -> f.name.startsWith("page.") }!!
+        assertTrue(samples.isNotEmpty())
+        for (f in samples) assertTrue(f.name, heard(f.readText()).none { "\"unsupported\"" in it })
+    }
+
+    @Test
+    fun `the page's own messages reach the pane, and one that cannot be read goes nowhere`() = runTest(UnconfinedTestDispatcher()) {
+        assertEquals(listOf("terminal"), heard(fixture("page.terminal")))
+        assertEquals(listOf(SessionBridge3.state("opening")), heard(fixture("page.resync")))
+        assertEquals(listOf("markdown k notes/a.md"), heard("""{"v":1,"t":"markdown","sessionKey":"k","reference":"notes/a.md"}"""))
+        assertEquals(listOf("overlay true", "overlay false"), heard("""{"v":1,"t":"overlay","open":true}""", """{"v":1,"t":"overlay","open":false}"""))
+        assertEquals(
+            emptyList<String>(),
+            heard(
+                """{"v":1,"t":"markdown","reference":"notes/a.md"}""",
+                """{"v":1,"t":"markdown","sessionKey":"k","reference":""}""",
+                """{"v":1,"t":"markdown","sessionKey":"k","reference":"${"x".repeat(4097)}"}""",
+                """{"v":1,"t":"overlay"}""",
+            ),
+        )
     }
 }

@@ -102,7 +102,7 @@ class NotifyLogicTest {
 
     // ---------- texts ----------
 
-    private val spaces = listOf(Space("sp1", "gjetr", "/home/user/code/gjetr", emptyList()))
+    private val spaces = listOf(Space("sp1", "gjetr", "/home/user/code/gjetr"))
 
     @Test
     fun `a decidable command gets Allow, Deny and Open, the rest only Open`() {

@@ -1,8 +1,0 @@
-{
-  "v": 1,
-  "t": "prompt",
-  "id": "w1",
-  "promptId": "p1",
-  "text": "Run the tests",
-  "when": "now"
-}

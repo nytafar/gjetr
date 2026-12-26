@@ -97,7 +97,7 @@ fun WebSessionPane(
         HostImages({ ref -> client.readImage(ref.sessionKey, ref.record, ref.index).let { HostImage.of(it.mediaType, it.data) } })
     }
     val link = remember(client, addr) { ReplyLink() }
-    var markdown by remember(client, addr) { mutableStateOf<PageMessage.Markdown?>(null) }
+    var markdown by remember(client, addr) { mutableStateOf<MarkdownLink?>(null) }
     val bridge = remember(client, addr) {
         SessionBridge3(
             scope = scope,

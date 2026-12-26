@@ -2,6 +2,7 @@
 // the bridge, and the senders it acts through. The surface, the waiting card, the queue's rows and the prompt
 // box are the plugin's own; the queue itself runs on the host (ADR-0010), and `HostQueue` is its face here; what is here is the seam: `SessionModelView` over the host's session
 // (protocol 3's subscription, hostSession3.ts), and `PromptSender`, `WaitingResponder`, `KeySender` and `SessionSettingsSender` over the bridge.
+import type { HostMessage } from '@gjetr/protocol';
 import type { PendingRequest as HostRequest, PromptRow } from '@gjetr/conversation';
 import type { AgentVocabulary } from '@plugin/agents/format';
 import type { ConversationState, SessionInfo, Turn } from '@plugin/native/conversation';
@@ -12,10 +13,10 @@ import type { SessionChange, SessionHandleOf, SessionModels, SessionModelView } 
 import type { BlockKind } from '@plugin/native/sessionWatcher';
 import type { SessionSetting, SessionSettingsSender, SettingChoice, SettingQuestion } from '@plugin/native/sessionSettings';
 import type { AgentStatus } from '@plugin/herdr/types.gen';
-import { BridgeError, type AppMessage, type Attention, type BridgeClient, type QueueAction, type Reply, type Requester, type RequestBody, type SessionPhase } from './bridge';
+import { BridgeError, type AppMessage, type Attention, type BridgeClient, type SessionPhase } from './bridge';
 import { HostSession3, pluginInfo, Turn3Cache, type HostView3 } from './hostSession3';
 import { agentStatus, hostAnswer, waitingFacts, withPendingInput, type WaitingFacts } from './waiting';
-import type { SessionPage3 } from '@gjetr/protocol/v3';
+import type { PageRequest, SessionPage3 } from '@gjetr/protocol/v3';
 import { oncePerFrame, type FrameClock } from '../oncePerFrame';
 
 /** The vocabulary each agent is shown with: the plugin's Claude format and its Codex vocabulary. */
@@ -311,6 +312,38 @@ export function liveModels(model: LiveSession): SessionModels {
 	return { acquire: (): SessionHandleOf<SessionModelView> => ({ model, release: () => {} }) };
 }
 
+type WithoutKey<R> = R extends { sessionKey: string } ? Omit<R, 'sessionKey'> : never;
+/** What the page can ask of its session: protocol 3's request, without the key of the session it is about. */
+export type SessionRequest = WithoutKey<PageRequest>;
+type QueueAction = Extract<SessionRequest, { t: 'session.queue' }>['action'];
+type SessionAnswered = Extract<HostMessage, { t: 'session.answered' }>;
+
+/** Asks the host about the session shown now and gives its answer's body; rejects with a {@link BridgeError}. */
+export type AskSession = (request: SessionRequest) => Promise<unknown>;
+
+const notOpen = (message: string) => new BridgeError('not-open', message);
+const NOT_OPEN = 'The session is not open yet.';
+
+/** The one way the page's requests leave for its session: with its key, and none before it is open. */
+export function askSession(bridge: BridgeClient, model: LiveSession): AskSession {
+	return async ({ t, ...request }) => {
+		const sessionKey = model.view?.sessionKey;
+		if (!sessionKey) throw notOpen(NOT_OPEN);
+		return (await bridge.request({ t: 'req', body: { t, sessionKey, ...request } })).body;
+	};
+}
+
+/** How many older turns one "Load earlier" asks for. */
+const EARLIER_TURNS = 20;
+
+/** Loads older turns in front of those the page holds. */
+export async function loadEarlier(ask: AskSession, model: LiveSession): Promise<void> {
+	if (!model.view) throw notOpen(NOT_OPEN);
+	const first = model.view.turns[0];
+	if (!first) throw notOpen('There are no turns to load before.');
+	model.earlierPage((await ask({ t: 'session.earlier', before: first.id, turns: EARLIER_TURNS })) as SessionPage3);
+}
+
 /** A failure in words for the prompt box and the card. */
 function readable(error: unknown): string {
 	if (error instanceof BridgeError) {
@@ -318,7 +351,7 @@ function readable(error: unknown): string {
 			case 'timeout':
 				return 'The phone did not hear back from the host.';
 			case 'not-open':
-				return 'The session is not open yet.';
+				return NOT_OPEN;
 			case 'busy':
 				return 'The agent is busy.';
 			case 'blocked':
@@ -363,7 +396,7 @@ export class LiveSenders implements PromptSender, WaitingResponder, KeySender {
 	private readonly mine = new Map<string, string>();
 
 	constructor(
-		private readonly bridge: Requester,
+		private readonly ask: AskSession,
 		private readonly model: LiveSession,
 	) {}
 
@@ -378,13 +411,13 @@ export class LiveSenders implements PromptSender, WaitingResponder, KeySender {
 		const when = this.model.agentStatus === 'working' ? 'steer' : 'now';
 		this.mine.set(promptId, text);
 		try {
-			await this.bridge.request({ t: 'prompt', promptId, text, when });
+			await this.ask({ t: 'session.prompt', promptId, text, when });
 		} catch (error) {
 			// The turn ended, or began, between what this page saw and what the host saw: once more, the other way.
 			const other = otherWay(error, when);
 			if (other) {
 				try {
-					await this.bridge.request({ t: 'prompt', promptId, text, when: other });
+					await this.ask({ t: 'session.prompt', promptId, text, when: other });
 					return;
 				} catch (again) {
 					this.mine.delete(promptId);
@@ -402,7 +435,7 @@ export class LiveSenders implements PromptSender, WaitingResponder, KeySender {
 
 	async interrupt(): Promise<void> {
 		try {
-			await this.bridge.request({ t: 'interrupt' });
+			await this.ask({ t: 'session.interrupt' });
 		} catch (error) {
 			throw new Error(readable(error));
 		}
@@ -436,7 +469,7 @@ export class LiveSenders implements PromptSender, WaitingResponder, KeySender {
 
 	private async queueAction(promptId: string, action: 'retry' | 'send-anyway'): Promise<void> {
 		try {
-			await this.bridge.request({ t: 'queue', promptId, action });
+			await this.ask({ t: 'session.queue', promptId, action });
 		} catch (error) {
 			throw new Error(readable(error));
 		}
@@ -448,14 +481,13 @@ export class LiveSenders implements PromptSender, WaitingResponder, KeySender {
 		if (!pending || pending.id !== requestId) throw new Error('Already answered.');
 		const wire = hostAnswer(answer, pending);
 		if (!wire) throw new Error('The host cannot take this answer from the phone.');
-		let reply;
+		let answered: Partial<SessionAnswered>;
 		try {
-			reply = await this.bridge.request({ t: 'answer', requestId, answer: wire });
+			answered = ((await this.ask({ t: 'session.answer', requestId, answer: wire })) ?? {}) as Partial<SessionAnswered>;
 		} catch (error) {
 			throw new Error(readable(error));
 		}
-		const answered = reply.answered;
-		if (!answered || answered.ok || answered.outcome === 'gone') return;
+		if (answered.ok || answered.outcome === 'gone') return;
 		throw new Error(answered.error || (answered.outcome === 'refused' ? 'The agent refused the answer.' : 'The answer may not have arrived.'));
 	}
 
@@ -464,7 +496,7 @@ export class LiveSenders implements PromptSender, WaitingResponder, KeySender {
 		const pending = this.model.pending;
 		if (keys.join(' ') !== 'Down Enter' || pending?.kind !== 'trust') throw new Error('Answer this in the terminal.');
 		try {
-			await this.bridge.request({ t: 'answer', requestId: pending.id, answer: { t: 'trust' } });
+			await this.ask({ t: 'session.answer', requestId: pending.id, answer: { t: 'trust' } });
 		} catch (error) {
 			throw new Error(readable(error));
 		}
@@ -481,7 +513,7 @@ export class LiveSenders implements PromptSender, WaitingResponder, KeySender {
 			const confirm = pickers[setting]?.confirm?.[value];
 			if (confirm && ask && !(await ask({ title: 'Change it?', body: confirm, confirm: 'Yes, change it', cancel: 'Cancel' }))) return;
 			try {
-				await this.bridge.request({ t: 'setting', setting, value });
+				await this.ask({ t: 'session.setting', setting, value, scope: 'session' });
 			} catch (error) {
 				throw new Error(readable(error));
 			}
@@ -495,53 +527,6 @@ export class LiveSenders implements PromptSender, WaitingResponder, KeySender {
 			setEffort: (_paneId, effort) => set('effort', effort),
 			setMode: (_paneId, mode, ask) => set('mode', mode, ask),
 		};
-	}
-}
-
-/** How many older turns one "Load earlier" asks for (`:core` `Sessions.EARLIER_TURNS`). */
-const EARLIER_TURNS = 20;
-
-/**
- * The page's requests as protocol 3's (v1's session requests without `v` and `reqId`, design 11 section 5),
- * in a `req`: the app sends those as they are and hands back the host's answer. What is not the session's
- * goes to the bridge as it is.
- */
-export class SessionRequests implements Requester {
-	constructor(
-		private readonly bridge: BridgeClient,
-		private readonly model: LiveSession,
-	) {}
-
-	async request(body: RequestBody): Promise<Reply> {
-		const sessionKey = this.model.view?.sessionKey;
-		if (!sessionKey) throw new BridgeError('not-open', 'The session is not open yet.');
-		switch (body.t) {
-			case 'prompt':
-				return this.req({ t: 'session.prompt', sessionKey, promptId: body.promptId, text: body.text, when: body.when });
-			case 'interrupt':
-				return this.req({ t: 'session.interrupt', sessionKey });
-			case 'queue':
-				return this.req({ t: 'session.queue', sessionKey, promptId: body.promptId, action: body.action });
-			case 'setting':
-				return this.req({ t: 'session.setting', sessionKey, setting: body.setting, value: body.value, scope: 'session' });
-			case 'answer': {
-				const reply = await this.req({ t: 'session.answer', sessionKey, requestId: body.requestId, answer: body.answer });
-				return { ...reply, answered: { v: 1, t: 'session.answered', reqId: 'x', ...(reply.body as object) } as Reply['answered'] };
-			}
-			case 'earlier': {
-				const first = this.model.host.view?.turns[0];
-				if (!first) throw new BridgeError('not-open', 'There are no turns to load before.');
-				const reply = await this.req({ t: 'session.earlier', sessionKey, before: first.id, turns: EARLIER_TURNS });
-				this.model.earlierPage(reply.body as SessionPage3);
-				return reply;
-			}
-			default:
-				return this.bridge.request(body);
-		}
-	}
-
-	private req(body: { t: string } & Record<string, unknown>): Promise<Reply> {
-		return this.bridge.request({ t: 'req', body });
 	}
 }
 
@@ -570,7 +555,7 @@ export class HostQueue implements QueueFace {
 	readonly pausedReason = null;
 
 	constructor(
-		private readonly bridge: Requester,
+		private readonly ask: AskSession,
 		private readonly model: LiveSession,
 		private readonly senders: LiveSenders,
 		private readonly notify: (message: string) => void = () => {},
@@ -663,7 +648,7 @@ export class HostQueue implements QueueFace {
 		this.added = this.added.map((r) => (r.id === row.id ? { ...row, sending: true } : r));
 		this.changed();
 		try {
-			await this.bridge.request({ t: 'prompt', promptId: row.id, text: row.text, when: 'queue' });
+			await this.ask({ t: 'session.prompt', promptId: row.id, text: row.text, when: 'queue' });
 		} catch (error) {
 			this.added = this.added.map((r) => (r.id === row.id ? { ...row, sending: false, error: readable(error) } : r));
 			this.changed();
@@ -688,7 +673,7 @@ export class HostQueue implements QueueFace {
 		}
 		this.gone.add(row.id);
 		this.changed();
-		void this.bridge.request({ t: 'queue', promptId: row.id, action }).then(
+		void this.ask({ t: 'session.queue', promptId: row.id, action }).then(
 			() => setTimeout(() => (this.gone.delete(row.id), this.changed()), SETTLE_MS),
 			(error: unknown) => {
 				this.gone.delete(row.id);
@@ -703,7 +688,7 @@ export class HostQueue implements QueueFace {
 		this.acting.add(id);
 		this.changed();
 		try {
-			await this.bridge.request({ t: 'queue', promptId: id, action });
+			await this.ask({ t: 'session.queue', promptId: id, action });
 		} catch (error) {
 			if (!(error instanceof BridgeError && error.code === 'stale')) this.notify(`Could not send the queued prompt (${readable(error)})`);
 		} finally {
