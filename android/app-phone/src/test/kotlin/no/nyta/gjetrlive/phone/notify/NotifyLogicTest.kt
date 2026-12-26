@@ -1,20 +1,10 @@
 package no.nyta.gjetrlive.phone.notify
 
+import no.nyta.gjetrlive.core.Alert3
 import no.nyta.gjetrlive.core.AlertMachine
+import no.nyta.gjetrlive.core.AlertRequest
 import no.nyta.gjetrlive.core.AlertSummary
 import no.nyta.gjetrlive.core.LinkState
-import no.nyta.gjetrlive.core.Machine
-import no.nyta.gjetrlive.core.MachineState
-import no.nyta.gjetrlive.core.RequestKind
-import no.nyta.gjetrlive.core.Space
-import no.nyta.gjetrlive.core.Term
-import no.nyta.gjetrlive.core.TermAttention
-import no.nyta.gjetrlive.core.TermAttention.BLOCKED
-import no.nyta.gjetrlive.core.TermAttention.DONE
-import no.nyta.gjetrlive.core.TermAttention.IDLE
-import no.nyta.gjetrlive.core.TermAttention.WORKING
-import no.nyta.gjetrlive.core.TermRequest
-import no.nyta.gjetrlive.core.TermStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -23,23 +13,15 @@ import org.junit.Test
 
 /** What notifies, what is held back, what it says, and the permanent notification (design 07 §3c, F3b). */
 class NotifyLogicTest {
-    private fun t(
-        addr: String,
-        a: TermAttention,
-        request: TermRequest? = null,
-        agent: Boolean = true,
-        status: TermStatus? = null,
-        parent: String? = null,
-        name: String? = null,
-    ) = Term(
-        addr = addr, machine = "xl", name = name, agent = "codex", isAgent = agent, cwd = "/home/user/code/$addr", attention = a, turn = 1,
-        pinned = false, request = request, status = status, parent = parent, spaceId = "sp1",
-    )
+    private fun alert(kind: String, addr: String, request: AlertRequest? = null, name: String? = null, parent: String? = null, message: String? = null, last: String? = null) =
+        Alert3("$kind:$addr", kind, "", addr, "xl", "codex", name, "gjetr / 1", parent = parent, request = request, message = message, last = last)
 
-    private val command = TermRequest("r1", RequestKind.CODEX_COMMAND, "npm test", decidable = true)
-    private val question = TermRequest("r2", RequestKind.QUESTION, "Which period should I reconcile?", decidable = false)
-    private val claude = TermRequest("r3", RequestKind.PERMISSION, "Bash: adb install -r app.apk", decidable = false)
-    private val error = TermStatus("error", msg = "API error 529: overloaded")
+    private fun permission(addr: String, request: AlertRequest? = command, name: String? = null, parent: String? = null) = alert("permission", addr, request, name, parent)
+    private fun error(addr: String, name: String? = null) = alert("error", addr, name = name, message = "API error 529: overloaded")
+
+    private val command = AlertRequest("r1", "codex-command", "npm test", decidable = true)
+    private val question = AlertRequest("r2", "question", "Which period should I reconcile?")
+    private val claude = AlertRequest("r3", "permission", "Bash: adb install -r app.apk")
 
     // ---------- gate ----------
 
@@ -53,33 +35,30 @@ class NotifyLogicTest {
         looking: String? = null,
     ) = GateInput(prefs, bell, muteUntil, now = 1_000, minuteOfDay = minute, inCall = inCall, looking = looking)
 
-    private val needs = Alert.Agent(t("a", BLOCKED, command), AlertKind.PERMISSION)
-    private val done = Alert.Done(t("a", DONE))
+    private val needs = permission("a")
+    private val done = alert("done", "a")
 
     @Test
-    fun `the bell and a mute stop everything but what takes notifications away`() {
+    fun `the bell and a mute stop everything`() {
         assertTrue(AlertGate.allows(needs, gate()))
         assertFalse(AlertGate.allows(needs, gate(bell = false)))
         assertFalse(AlertGate.allows(needs, gate(muteUntil = 2_000)))
         assertTrue(AlertGate.allows(needs, gate(muteUntil = 999))) // run out
-        assertTrue(AlertGate.allows(Alert.Clear("a"), gate(bell = false)))
-        assertTrue(AlertGate.allows(Alert.ClearDone("a"), gate(bell = false)))
-        assertTrue(AlertGate.allows(Alert.MachineBack("vps"), gate(bell = false)))
     }
 
     @Test
     fun `each kind is sent as the settings say`() {
         assertFalse(AlertGate.allows(needs, gate(NotifyPrefs(permission = false))))
-        assertFalse(AlertGate.allows(Alert.Agent(t("a", BLOCKED, question), AlertKind.QUESTION), gate(NotifyPrefs(question = false))))
-        assertFalse(AlertGate.allows(Alert.Agent(t("a", BLOCKED, status = error), AlertKind.ERROR), gate(NotifyPrefs(error = false))))
+        assertFalse(AlertGate.allows(alert("question", "a", question), gate(NotifyPrefs(question = false))))
+        assertFalse(AlertGate.allows(error("a"), gate(NotifyPrefs(error = false))))
         assertFalse(AlertGate.allows(done, gate(NotifyPrefs(done = false))))
-        assertFalse(AlertGate.allows(Alert.MachineDown(Machine("vps", MachineState.UNREACHABLE)), gate(NotifyPrefs(machineDown = false))))
+        assertFalse(AlertGate.allows(Alert3("m:vps", "machine-down", "", machine = "vps"), gate(NotifyPrefs(machineDown = false))))
         assertTrue(AlertGate.allows(done, gate()))
     }
 
     @Test
     fun `workers and the agent on screen are quiet by default`() {
-        val worker = Alert.Agent(t("w", BLOCKED, command, parent = "a"), AlertKind.PERMISSION)
+        val worker = permission("w", parent = "a")
         assertFalse(AlertGate.allows(worker, gate()))
         assertTrue(AlertGate.allows(worker, gate(NotifyPrefs(workers = true))))
         assertFalse(AlertGate.allows(needs, gate(looking = "a")))
@@ -95,73 +74,65 @@ class NotifyLogicTest {
         val quiet = NotifyPrefs(quiet = true)
         assertTrue(AlertGate.allows(needs, gate(quiet, minute = 23 * 60 + 30)))
         assertFalse(AlertGate.allows(done, gate(quiet, minute = 23 * 60 + 30)))
-        assertFalse(AlertGate.allows(Alert.Agent(t("a", BLOCKED, status = error), AlertKind.ERROR), gate(quiet, minute = 3 * 60)))
+        assertFalse(AlertGate.allows(error("a"), gate(quiet, minute = 3 * 60)))
         assertFalse(AlertGate.allows(needs, gate(quiet.copy(quietNeeds = false), minute = 6 * 60 + 59)))
         assertTrue(AlertGate.allows(done, gate(quiet, minute = 7 * 60)))
     }
 
     // ---------- texts ----------
 
-    private val spaces = listOf(Space("sp1", "gjetr", "/home/user/code/gjetr"))
-
     @Test
     fun `a decidable command gets Allow, Deny and Open, the rest only Open`() {
-        val n = NoteTexts.agent(t("a", BLOCKED, command, name = "device proof"), AlertKind.PERMISSION, spaces, answerFromNotification = true, at = 5)
+        val n = NoteTexts.agent(permission("a", name = "device proof"), answerFromNotification = true, at = 5)
         assertEquals("device proof needs permission", n.title)
         assertEquals("npm test", n.text)
         assertEquals("xl · gjetr", n.where)
         assertEquals(listOf(NoteAction.ALLOW, NoteAction.DENY, NoteAction.OPEN), n.actions)
         assertEquals("agent:a", n.tag)
-        assertEquals(listOf(NoteAction.OPEN), NoteTexts.agent(t("a", BLOCKED, command), AlertKind.PERMISSION, spaces, false, 5).actions)
+        assertEquals(listOf(NoteAction.OPEN), NoteTexts.agent(permission("a"), false, 5).actions)
         // Claude's permission is not decidable from here (the host marks it later).
-        assertEquals(listOf(NoteAction.OPEN), NoteTexts.agent(t("a", BLOCKED, claude), AlertKind.PERMISSION, spaces, true, 5).actions)
+        assertEquals(listOf(NoteAction.OPEN), NoteTexts.agent(permission("a", claude), true, 5).actions)
     }
 
     @Test
     fun `titles say who and what, the text is what the agent said`() {
-        val q = NoteTexts.agent(t("a", BLOCKED, question, name = "fiken reconciliation"), AlertKind.QUESTION, spaces, true, 5)
+        val q = NoteTexts.agent(alert("question", "a", question, name = "fiken reconciliation"), true, 5)
         assertEquals("fiken reconciliation asks", q.title)
         assertEquals("Which period should I reconcile?", q.text)
         assertEquals(listOf(NoteAction.OPEN), q.actions)
-        val e = NoteTexts.agent(t("a", BLOCKED, status = error, name = "review"), AlertKind.ERROR, spaces, true, 5)
+        val e = NoteTexts.agent(error("a", name = "review"), true, 5)
         assertEquals("review stopped", e.title)
         assertEquals("API error 529: overloaded", e.text)
         assertEquals(NoteState.ERROR, e.state)
         assertEquals("Unlock to see what it asks", q.hiddenText)
-        assertEquals("a needs you", NoteTexts.title(t("a", BLOCKED), AlertKind.PERMISSION))
-        assertEquals("a has a plan for you", NoteTexts.title(t("a", BLOCKED, TermRequest("p", RequestKind.PLAN, "", false)), AlertKind.PERMISSION))
+        assertEquals("a needs you", NoteTexts.agent(permission("a", null), true, 5).title)
+        assertEquals("a has a plan for you", NoteTexts.agent(permission("a", AlertRequest("p", "plan", "")), true, 5).title)
     }
 
     @Test
     fun `the shade puts the newest need first, then errors, then done`() {
-        val older = NoteTexts.agent(t("a", BLOCKED, command), AlertKind.PERMISSION, spaces, true, at = 1_000)
-        val newer = NoteTexts.agent(t("b", BLOCKED, question), AlertKind.QUESTION, spaces, true, at = 2_000)
-        val err = NoteTexts.agent(t("c", BLOCKED, status = error), AlertKind.ERROR, spaces, true, at = 3_000)
-        val d = NoteTexts.done(listOf(NoteTexts.doneEntry(t("d", DONE), spaces, "ok", 4_000)))!!
+        val older = NoteTexts.agent(permission("a"), true, at = 1_000)
+        val newer = NoteTexts.agent(alert("question", "b", question), true, at = 2_000)
+        val err = NoteTexts.agent(error("c"), true, at = 3_000)
+        val d = NoteTexts.done(listOf(NoteTexts.doneEntry(alert("done", "d", last = "ok"), 4_000)))!!
         assertEquals(listOf(newer.sortKey, older.sortKey, err.sortKey, d.sortKey), listOf(d.sortKey, err.sortKey, older.sortKey, newer.sortKey).sorted())
     }
 
     @Test
     fun `several done are one notification`() {
-        val digest = DoneDigest()
-        digest.add(NoteTexts.doneEntry(t("a", DONE, name = "release alpha.6"), spaces, "Published v0.3.0-alpha.6.", 1))
-        val one = NoteTexts.done(digest.entries)!!
+        fun entry(addr: String, name: String, last: String?, at: Long) = NoteTexts.doneEntry(alert("done", addr, name = name, last = last), at)
+        val one = NoteTexts.done(listOf(entry("a", "release alpha.6", "Published v0.3.0-alpha.6.", 1)))!!
         assertEquals("release alpha.6 is done", one.title)
         assertEquals("Published v0.3.0-alpha.6.", one.text)
         assertEquals("a", one.addr)
-        digest.add(NoteTexts.doneEntry(t("b", DONE, name = "tokens: day theme"), spaces, null, 2))
-        digest.add(NoteTexts.doneEntry(t("c", DONE, name = "c"), spaces, null, 3))
-        digest.add(NoteTexts.doneEntry(t("a", DONE, name = "release alpha.6"), spaces, "again", 4)) // moves to the front
-        val many = NoteTexts.done(digest.entries)!!
+        val three = listOf(entry("a", "release alpha.6", "again", 4), entry("c", "c", null, 3), entry("b", "tokens: day theme", null, 2))
+        val many = NoteTexts.done(three)!!
         assertEquals("release alpha.6, c and 1 more", many.title)
         assertEquals("3 done", many.where)
         assertEquals(listOf("release alpha.6: again", "c", "tokens: day theme"), many.lines)
         assertNull(many.addr)
-        assertTrue(digest.remove("c"))
-        assertFalse(digest.remove("c"))
-        assertEquals("release alpha.6 and tokens: day theme", NoteTexts.done(digest.entries)!!.title)
-        digest.clear()
-        assertNull(NoteTexts.done(digest.entries))
+        assertEquals("release alpha.6 and tokens: day theme", NoteTexts.done(three - three[1])!!.title)
+        assertNull(NoteTexts.done(emptyList()))
     }
 
     // ---------- the permanent notification ----------

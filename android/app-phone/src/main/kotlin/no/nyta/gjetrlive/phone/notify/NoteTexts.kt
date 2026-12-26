@@ -7,11 +7,7 @@
 // design 07 §3c, F3b.
 package no.nyta.gjetrlive.phone.notify
 
-import no.nyta.gjetrlive.core.AgentList
-import no.nyta.gjetrlive.core.Machine
-import no.nyta.gjetrlive.core.RequestKind
-import no.nyta.gjetrlive.core.Space
-import no.nyta.gjetrlive.core.Term
+import no.nyta.gjetrlive.core.Alert3
 
 /** The state a notification is tinted by (the small icon, the large icon's ring). */
 enum class NoteState { BLOCKED, ERROR, DONE }
@@ -62,58 +58,58 @@ object NoteTexts {
     fun agentTag(addr: String) = "agent:$addr"
     fun machineTag(name: String) = "machine:$name"
 
-    /** machine · space (the space's name, else where the host says it is). */
-    fun where(t: Term, spaces: List<Space>): String {
-        val space = t.spaceId?.let { id -> spaces.firstOrNull { it.id == id }?.name?.takeIf { it.isNotBlank() } }
-            ?: t.where?.substringBefore(" / ")?.takeIf { it.isNotBlank() }
-        return listOfNotNull(t.machine.takeIf { it.isNotBlank() }, space).joinToString(" · ")
-    }
+    /** What to call the agent: its name, else its address. */
+    fun name(a: Alert3): String = a.name?.takeIf { it.isNotBlank() } ?: a.addr.orEmpty()
 
-    /** The title: who and what, in one line. */
-    fun title(t: Term, kind: AlertKind): String {
-        val name = AgentList.displayName(t)
+    /** machine · space (the first part of where the host says it is). */
+    private fun where(a: Alert3): String =
+        listOfNotNull(a.machine?.takeIf { it.isNotBlank() }, a.where?.substringBefore(" / ")?.takeIf { it.isNotBlank() }).joinToString(" · ")
+
+    /** A waiting agent's title: who and what, in one line. */
+    private fun title(a: Alert3, kind: AlertKind): String {
+        val name = name(a)
         return when (kind) {
             AlertKind.QUESTION -> "$name asks"
             AlertKind.ERROR -> "$name stopped"
-            AlertKind.DONE -> "$name is done"
-            AlertKind.MACHINE -> "$name is unreachable"
-            AlertKind.PERMISSION -> when (t.request?.kind) {
+            else -> when (a.request?.kind) {
                 null -> "$name needs you"
-                RequestKind.PLAN -> "$name has a plan for you"
-                RequestKind.TRUST -> "$name asks to trust a folder"
+                "plan" -> "$name has a plan for you"
+                "trust" -> "$name asks to trust a folder"
                 else -> "$name needs permission"
             }
         }
     }
 
-    fun agent(t: Term, kind: AlertKind, spaces: List<Space>, answerFromNotification: Boolean, at: Long): Note {
-        val said = (t.request?.summary ?: t.status?.msg)?.trim()?.takeIf { it.isNotEmpty() }
-        val state = if (kind == AlertKind.ERROR) NoteState.ERROR else NoteState.BLOCKED
-        val decide = kind == AlertKind.PERMISSION && answerFromNotification && t.request?.decidable == true
+    /** A waiting agent's: a permission, a question or an error. */
+    fun agent(a: Alert3, answerFromNotification: Boolean, at: Long): Note {
+        val kind = AlertKind.of(a)
+        val error = kind == AlertKind.ERROR
+        val said = (if (error) a.message else a.request?.summary)?.trim()?.takeIf { it.isNotEmpty() }
+        val decide = kind == AlertKind.PERMISSION && answerFromNotification && a.request?.decidable == true
         return Note(
-            tag = agentTag(t.addr),
+            tag = agentTag(a.addr!!),
             kind = kind,
-            state = state,
-            title = title(t, kind),
-            text = said ?: if (kind == AlertKind.ERROR) "Stopped on an error" else "Waiting for you",
-            where = where(t, spaces),
-            hiddenText = if (kind == AlertKind.ERROR) "Unlock to see what happened" else "Unlock to see what it asks",
+            state = if (error) NoteState.ERROR else NoteState.BLOCKED,
+            title = title(a, kind),
+            text = said ?: if (error) "Stopped on an error" else "Waiting for you",
+            where = where(a),
+            hiddenText = if (error) "Unlock to see what happened" else "Unlock to see what it asks",
             actions = if (decide) listOf(NoteAction.ALLOW, NoteAction.DENY, NoteAction.OPEN) else listOf(NoteAction.OPEN),
-            sortKey = sortKey(if (kind == AlertKind.ERROR) 2 else 1, at),
-            addr = t.addr,
-            agent = t.agent,
-            lineId = t.lineId,
-            requestId = t.request?.id?.takeIf { decide },
+            sortKey = sortKey(if (error) 2 else 1, at),
+            addr = a.addr,
+            agent = a.agent,
+            lineId = a.lineId,
+            requestId = a.request?.id?.takeIf { decide },
         )
     }
 
-    fun machine(m: Machine, at: Long): Note = Note(
-        tag = machineTag(m.name),
+    fun machine(a: Alert3, at: Long): Note = Note(
+        tag = machineTag(a.machine!!),
         kind = AlertKind.MACHINE,
         state = NoteState.ERROR,
-        title = "${m.name} is unreachable",
-        text = m.why?.trim()?.takeIf { it.isNotEmpty() } ?: "Its agents are out of reach until it is back",
-        where = m.name,
+        title = "${a.machine} is unreachable",
+        text = a.why?.trim()?.takeIf { it.isNotEmpty() } ?: "Its agents are out of reach until it is back",
+        where = a.machine!!,
         hiddenText = "Its agents are out of reach until it is back",
         actions = emptyList(),
         sortKey = sortKey(2, at),
@@ -121,8 +117,8 @@ object NoteTexts {
         agent = null,
     )
 
-    fun doneEntry(t: Term, spaces: List<Space>, line: String?, at: Long) =
-        DoneEntry(t.addr, AgentList.displayName(t), where(t, spaces), line?.trim()?.takeIf { it.isNotEmpty() } ?: t.status?.msg?.trim()?.takeIf { it.isNotEmpty() }, t.agent, at, t.lineId)
+    /** Its line is the answer's first (`last`). */
+    fun doneEntry(a: Alert3, at: Long) = DoneEntry(a.addr!!, name(a), where(a), a.last?.trim()?.takeIf { it.isNotEmpty() }, a.agent, at, a.lineId)
 
     /** The done notification for [entries] (newest first), or null for none. */
     fun done(entries: List<DoneEntry>): DoneNote? {
@@ -162,29 +158,5 @@ object NoteTexts {
         0 -> ""
         1 -> names[0]
         else -> names.dropLast(1).joinToString(", ") + " and " + names.last()
-    }
-}
-
-/** The agents in the done notification, newest first. One per agent; one done notification for all of them. */
-class DoneDigest {
-    var entries: List<DoneEntry> = emptyList()
-        private set
-
-    @Synchronized
-    fun add(e: DoneEntry) {
-        entries = listOf(e) + entries.filter { it.addr != e.addr }
-    }
-
-    /** True when [addr] was in it. */
-    @Synchronized
-    fun remove(addr: String): Boolean {
-        val before = entries.size
-        entries = entries.filter { it.addr != addr }
-        return entries.size != before
-    }
-
-    @Synchronized
-    fun clear() {
-        entries = emptyList()
     }
 }

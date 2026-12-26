@@ -20,7 +20,6 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
-import no.nyta.gjetrlive.core.AgentList
 import no.nyta.gjetrlive.core.ClientState
 import no.nyta.gjetrlive.core.LineActivity
 import no.nyta.gjetrlive.core.LineInfo
@@ -29,11 +28,7 @@ import no.nyta.gjetrlive.core.LineOrder
 import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.LiveChoices
 import no.nyta.gjetrlive.core.LiveOptions
-import no.nyta.gjetrlive.core.MachineState
 import no.nyta.gjetrlive.core.Protocol
-import no.nyta.gjetrlive.core.RequestKind
-import no.nyta.gjetrlive.core.Term
-import no.nyta.gjetrlive.core.TermAttention
 import no.nyta.gjetrlive.core.UsageView
 import no.nyta.gjetrlive.phone.AssistAction
 import no.nyta.gjetrlive.phone.Center
@@ -336,29 +331,6 @@ object ShellCodec {
     /** Back, to a page that said it was inside its own pages. */
     fun back(): String = message("back") {}
 
-    /** A terminal as a row: its state is `error` when the agent reported one (the host's attention is then blocked). */
-    internal fun term(t: Term, offline: Boolean): JsonObject = buildJsonObject {
-        put("key", "term:" + t.addr)
-        put("addr", t.addr)
-        t.lineId?.let { put("lineId", it) }
-        put("machine", t.machine)
-        put("name", AgentList.displayName(t))
-        t.agent?.let { put("agent", it) }
-        t.spaceId?.let { put("space", it) }
-        t.tabId?.let { put("tab", it) }
-        put("state", if (t.status?.state == "error") "error" else t.attention.wire())
-        (t.request?.kind?.wire() ?: t.status?.kind)?.takeIf { it.isNotBlank() }?.let { put("kind", it) }
-        (t.request?.summary ?: t.status?.msg)?.takeIf { it.isNotBlank() }?.let { put("msg", it) }
-        AgentList.isoMs(t.statusAt)?.let { put("at", it) }
-        put("pinned", t.pinned)
-        t.parent?.let { put("parent", it) }
-        if (offline) put("offline", true)
-        put("cwd", t.cwd)
-        t.where?.takeIf { it.isNotBlank() }?.let { put("where", it) }
-        // Design 10: the usage account this agent spends from, by the id the world's usage view lists it under.
-        t.account?.let { put("account", it) }
-    }
-
     /** A line as a row: the Chief of Staff, or a session when the host sends no workspace. */
     internal fun line(l: LineInfo, host: String?): JsonObject = buildJsonObject {
         val cos = l.kind == LineKind.COS
@@ -388,9 +360,6 @@ object ShellCodec {
         }
     }
 
-    private fun TermAttention.wire(): String = Protocol.json.encodeToJsonElement(TermAttention.serializer(), this).let { (it as JsonPrimitive).content }
-    private fun MachineState.wire(): String = Protocol.json.encodeToJsonElement(MachineState.serializer(), this).let { (it as JsonPrimitive).content }
-    private fun RequestKind.wire(): String = Protocol.json.encodeToJsonElement(RequestKind.serializer(), this).let { (it as JsonPrimitive).content }
 
     private fun message(t: String, body: JsonObjectBuilder.() -> Unit): String = buildJsonObject {
         put("v", SHELL_VERSION)
