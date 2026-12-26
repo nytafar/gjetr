@@ -26,10 +26,17 @@ pub struct Look {
     pub fg: RGBA,
     pub bg: RGBA,
     pub cursor: RGBA,
+    /// The letter under the cursor; none: the engine's choice.
+    pub cursor_text: Option<RGBA>,
+    /// Marked text; none: the engine's choice, as for `selection_fg`.
+    pub selection_bg: Option<RGBA>,
+    pub selection_fg: Option<RGBA>,
     pub palette: [RGBA; 16],
 }
 
+/// More will come; whoever listens lets the ones it does not know pass.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum Event<'a> {
     /// What the person typed or pasted, as the program is to read it.
     Keys(&'a [u8]),
@@ -106,6 +113,9 @@ impl Look {
             fg: RGBA::WHITE,
             bg: RGBA::BLACK,
             cursor: RGBA::WHITE,
+            cursor_text: None,
+            selection_bg: None,
+            selection_fg: None,
             palette: [RGBA::BLACK; 16],
         };
         let mut cursor = None;
@@ -115,6 +125,9 @@ impl Look {
                 "foreground" => l.fg = v.parse().ok()?,
                 "background" => l.bg = v.parse().ok()?,
                 "cursor-color" => cursor = v.parse().ok(),
+                "cursor-text" => l.cursor_text = v.parse().ok(),
+                "selection-background" => l.selection_bg = v.parse().ok(),
+                "selection-foreground" => l.selection_fg = v.parse().ok(),
                 "palette" => {
                     let (i, c) = v.split_once('=')?;
                     if let Some(slot) = l.palette.get_mut(i.trim().parse::<usize>().ok()?) {
