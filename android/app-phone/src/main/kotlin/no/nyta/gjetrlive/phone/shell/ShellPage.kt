@@ -1,10 +1,8 @@
 // One shell page (design 07, F3a) in a WebView: the agents panel, the workspace panel or the settings page
 // from the APK (apps/ui, built by Gradle). What the page and the app say to each other is ShellPageBridge's;
-// here is the view, and a listener that answers the app's own origin and nothing else, as the native view's
-// does (WebSessionPane).
+// here is the view, as WebSessionPane is the session page's.
 package no.nyta.gjetrlive.phone.shell
 
-import android.annotation.SuppressLint
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -25,15 +23,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import no.nyta.gjetrlive.phone.R
 import no.nyta.gjetrlive.phone.graph
 import no.nyta.gjetrlive.phone.hybrid.HybridPages
+import no.nyta.gjetrlive.phone.hybrid.addPageBridge
 import no.nyta.gjetrlive.phone.hybrid.hybridWebView
-
-private const val BRIDGE_NAME = "gjetrBridge"
-private val BRIDGE_ORIGINS = setOf("https://${HybridPages.HOST}")
 
 /**
  * [page]: `agents`, `workspace` or `settings`. [world] and [prefs] are the messages as they would be sent
@@ -42,7 +37,6 @@ private val BRIDGE_ORIGINS = setOf("https://${HybridPages.HOST}")
  * page is sent Back (it said it was inside its own pages). [offscreen]: the page may sit outside the screen
  * until a panel slides in, and rasters anyway.
  */
-@SuppressLint("RequiresFeature") // WEB_MESSAGE_LISTENER is checked first thing.
 @Composable
 fun ShellPage(
     page: String,
@@ -70,10 +64,7 @@ fun ShellPage(
     AndroidView(
         factory = { context ->
             hybridWebView(context, HybridPages.shell(page), background, null, page, offscreen) {
-                WebViewCompat.addWebMessageListener(this, BRIDGE_NAME, BRIDGE_ORIGINS) { _, message, _, isMainFrame, proxy ->
-                    if (!isMainFrame) return@addWebMessageListener
-                    message.data?.let { bridge.receive(it, proxy::postMessage) }
-                }
+                addPageBridge(bridge::receive)
             }
         },
         update = { it.setBackgroundColor(background.toArgb()) },

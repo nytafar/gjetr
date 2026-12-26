@@ -30,6 +30,21 @@ import no.nyta.gjetrlive.core.ImageRef
 
 private const val TAG = "HybridWebView"
 
+/** The app's end of a page's bridge: the name the page finds on `window`, and the one origin it answers. */
+private const val BRIDGE_NAME = "gjetrBridge"
+private val BRIDGE_ORIGINS = setOf("https://${HybridPages.HOST}")
+
+/**
+ * Gives the page in this view its bridge: [receive] gets each message with the way to answer the page that sent
+ * it (a reload brings a new one). The app's own origin only, and never a frame inside the page. Main thread.
+ */
+@SuppressLint("RequiresFeature") // The panes only run where WEB_MESSAGE_LISTENER is supported.
+internal fun WebView.addPageBridge(receive: (text: String, reply: (String) -> Unit) -> Unit) {
+    WebViewCompat.addWebMessageListener(this, BRIDGE_NAME, BRIDGE_ORIGINS) { _, message, _, isMainFrame, proxy ->
+        if (isMainFrame) message.data?.let { receive(it, proxy::postMessage) }
+    }
+}
+
 /**
  * A sheet for a page before its first paint: the host's theme as custom properties (HostPalettes.css), which no
  * bundled sheet has. Added at document start where the WebView can, else once the page has loaded.
@@ -85,7 +100,7 @@ private fun imageResponse(images: HostImages?, ref: ImageRef?): WebResourceRespo
  * assets; a link anywhere else opens in a Custom Tab. [offscreen]: the view starts outside the screen
  * (the drawer) and rasters anyway, so it is drawn when it slides in.
  *
- * [before] runs on the new view before the page loads (the session pane adds its bridge there).
+ * [before] runs on the new view before the page loads (a page with a bridge gets it there).
  * [images]: where the page's `/gjetr-image/` URLs are answered from (the session pane's); null answers them 404.
  */
 @SuppressLint("SetJavaScriptEnabled")

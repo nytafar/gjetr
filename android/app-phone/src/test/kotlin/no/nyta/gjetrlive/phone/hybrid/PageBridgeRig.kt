@@ -1,4 +1,4 @@
-// What the tests of both pages' bridges (SessionBridge3Test, ShellPageBridgeTest) stand on: the host as the
+// What the tests of both pages' bridges (SessionPageBridgeTest, ShellPageBridgeTest) stand on: the host as the
 // store sees it, a page as one load of it, and the messages between them.
 package no.nyta.gjetrlive.phone.hybrid
 

@@ -1,5 +1,5 @@
 // The app's ends of the two page bridges, as text: what goes to a page and how a page's message is read.
-// Ported from android SessionBridge3.kt (the native view's bridge) and ShellCodec.kt (the agents panel, the
+// Ported from android SessionCodec.kt (the native view's bridge) and ShellCodec.kt (the agents panel, the
 // workspace panel and the settings page); both are checked against fixtures/bridge, as the Kotlin and TS
 // sides are. The pages are apps/ui/src/native/bridge.ts and apps/ui/src/shell/bridge.ts.
 import Foundation

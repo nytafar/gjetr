@@ -1,5 +1,5 @@
-// The app's end of a shell page's bridge while the page is up (design 07, F3a), as SessionBridge3 is the
-// session page's: what the page says comes in as text, and what it is sent goes out as text. Behind it: which
+// The app's end of a shell page's bridge while the page is up (design 07, F3a), as SessionPageBridge is
+// the session page's: what the page says comes in as text, and what it is sent goes out as text. Behind it: which
 // loaded page is talked to, what it was last sent (a world or prefs that did not change is not sent again), the
 // workspace it follows in the shell's store (Subs3), and its requests: the host's to answer, passed on unread
 // (start an agent, act on a row, #34), and the settings page's for what the host stores and for Claude's hook,
@@ -48,7 +48,7 @@ class ShellPageBridge(
     private val onMessage: (ShellMessage) -> Unit,
 ) {
     /** Where the page that last said `ready` listens; null before the first. */
-    private var post: ((String) -> Unit)? = null
+    private var reply: ((String) -> Unit)? = null
     /** The states as they stand, by kind and in the order `ready` sends them. */
     private var states: Map<String, String> = emptyMap()
     /** What each kind last sent. */
@@ -62,9 +62,7 @@ class ShellPageBridge(
     }
 
     /** Back, to a page that said it was inside its own pages: an event, sent each time. */
-    fun back() {
-        post?.invoke(ShellCodec.back())
-    }
+    fun back() = post(ShellCodec.back())
 
     /** A message from the page; [reply] posts to the page that sent it. */
     fun receive(text: String, reply: (String) -> Unit) {
@@ -72,13 +70,13 @@ class ShellPageBridge(
         val r = o?.let(::request)
         if (r != null) {
             // Its answer goes to the page that is ready then.
-            scope.launch { answer(r).let { post?.invoke(it) } }
+            scope.launch { post(answer(r)) }
             return
         }
         when (val m = ShellCodec.decode(text) ?: return) {
             ShellMessage.Ready -> {
                 // A reload says ready again: everything once more, to the page that asked.
-                post = reply
+                this.reply = reply
                 last.clear()
                 sendChanged()
                 follow()
@@ -94,15 +92,19 @@ class ShellPageBridge(
         release = null
     }
 
+    private fun post(text: String) {
+        reply?.invoke(text)
+    }
+
     private fun sendChanged() {
-        val post = post ?: return
+        if (reply == null) return
         for ((kind, message) in states) if (last.put(kind, message) != message) post(message)
     }
 
     /** Follows the workspace again: the store hands over what it holds, then what comes, each as the host sent it. */
     private fun follow() {
         release?.invoke()
-        release = subs.subscribe(Protocol3.WHAT_WORKSPACE) { m -> scope.launch { post?.invoke(SessionCodec.sub(m)) } }
+        release = subs.subscribe(Protocol3.WHAT_WORKSPACE) { m -> scope.launch { post(SessionCodec.sub(m)) } }
     }
 
     // ---------- requests ----------

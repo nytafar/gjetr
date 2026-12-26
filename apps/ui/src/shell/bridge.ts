@@ -14,7 +14,8 @@
 // them first (`back`) before it leaves the page.
 //
 // The transport is `WebViewCompat.addWebMessageListener` for the app's own origin, as in F2. The app's side
-// is android/app-phone/.../shell/ShellBridge.kt; both sides are checked against fixtures/bridge/shell.
+// is android/app-phone/.../shell/ShellPageBridge.kt, its words ShellCodec.kt; both sides are checked against
+// fixtures/bridge/shell.
 
 import type { Density, Display, Reading, Shape, Zen } from '../../../../packages/theme/src/axes.ts';
 import type { SubHead } from './workspace.ts';
