@@ -1006,14 +1006,14 @@ dependencies = [
 
 [[package]]
 name = "gjetr-core"
-version = "0.0.0"
+version = "0.4.2"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "gjetr-linux"
-version = "0.0.0"
+version = "0.4.2"
 dependencies = [
  "gjetr-core",
  "gjetr-terminal",
@@ -1027,7 +1027,7 @@ dependencies = [
 
 [[package]]
 name = "gjetr-pointer"
-version = "0.0.0"
+version = "0.4.2"
 dependencies = [
  "wayland-client",
  "wayland-protocols-wlr",
@@ -1035,7 +1035,7 @@ dependencies = [
 
 [[package]]
 name = "gjetr-terminal"
-version = "0.0.0"
+version = "0.4.2"
 dependencies = [
  "ghostty-config",
  "ghostty-font",

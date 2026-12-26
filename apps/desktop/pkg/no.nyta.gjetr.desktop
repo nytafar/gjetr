@@ -1,0 +1,23 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Gjetr
+GenericName=Coding agents
+Comment=Watch, answer and call the coding agents on your machines
+Exec=gjetr-app %u
+Icon=no.nyta.gjetr
+Terminal=false
+Categories=Development;
+Keywords=agent;claude;codex;terminal;
+MimeType=x-scheme-handler/gjetr;
+StartupNotify=true
+StartupWMClass=no.nyta.gjetr
+Actions=find;dictate;
+
+[Desktop Action find]
+Name=Find an agent
+Exec=gjetr-app agent.find
+
+[Desktop Action dictate]
+Name=Dictate
+Exec=gjetr-app voice.dictate
