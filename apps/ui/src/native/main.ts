@@ -26,7 +26,7 @@ import { askSession, HostQueue, LiveSenders, LiveSession, liveModels, loadEarlie
 import { renderMarkdownFragment } from './obsidian-shim';
 import { imageUrl, Lightbox, placeOf, sessionImages } from './lightbox';
 import { imageLabel, type ShownImage } from '@plugin/native/turnRenderer';
-import { keepPlace } from './place';
+import { keepEnd, keepPlace } from './place';
 import { applyHostSheet } from '../hostSheet.ts';
 import { applyThemeAttrs } from '../theme-attrs.js';
 import type { ImageEntry } from '@plugin/native/conversation';
@@ -247,6 +247,7 @@ async function startLive(port: BridgePort): Promise<void> {
 		...images,
 	});
 	await surface.attach(host);
+	keepEnd(surface, host);
 	watchAutoRead({ status: () => model.agentStatus, on: (l) => model.onEach(l), draw: () => model.drawNow(), root: host, mode: () => autoRead(localStorage), queue: readings });
 	// The prompt box's draft outlives the page (draft.ts): put back now, saved as it changes, and once more
 	// right after a send has taken the sent text out of the box.

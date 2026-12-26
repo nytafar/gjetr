@@ -13,6 +13,15 @@ pub const SESSION: &str = "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 
 pub const STOP: &str = "M7 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2v-10a2 2 0 0 1 2-2Z";
 pub const GEAR: &str = "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2zM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0Z";
 
+pub const MIC: &str = "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM19 10v2a7 7 0 0 1-14 0v-2M12 19v3";
+pub const MIC_OFF: &str =
+    "M2 2 22 22M18.89 13.23A7.12 7.12 0 0 0 19 12v-2M5 10v2a7 7 0 0 0 12 5M15 9.34V5a3 3 0 0 0-5.68-1.33M9 9v3a3 3 0 0 0 5.12 2.12M12 19v3";
+pub const HOLD: &str = "M15 4h2a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM7 4h2a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z";
+pub const PLAY: &str = "M6 3 20 12 6 21Z";
+pub const PHONE: &str = "M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z";
+pub const HANG_UP: &str = "M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91M22 2 2 22";
+pub const CHEVRON: &str = "m9 18 6-6-6-6";
+
 mod imp {
     use std::cell::RefCell;
 
@@ -99,6 +108,8 @@ pub struct Facts {
     pub terminal: Option<bool>,
     pub working: bool,
     pub decide: bool,
+    /// It can be called, and there is no call.
+    pub call: bool,
 }
 
 pub struct Bar {
@@ -111,6 +122,7 @@ pub struct Bar {
     view_icon: Icon,
     gear: gtk::Button,
     stop: gtk::Button,
+    call: gtk::Button,
     decide: [gtk::Button; 2],
     said: std::cell::RefCell<Option<Facts>>,
 }
@@ -136,6 +148,7 @@ impl Bar {
             view_icon,
             gear: button(&Icon::new(GEAR), "Settings", "app.settings"),
             stop: button(&Icon::new(STOP), "Interrupt", "agent.interrupt"),
+            call: button(&Icon::new(PHONE), "Call", "call.toggle"),
             decide: [word("Deny", "agent.deny", "deny"), word("Allow", "agent.approve", "allow")],
             said: Default::default(),
             widget,
@@ -144,7 +157,7 @@ impl Bar {
             sub,
         };
         let fill = gtk::Box::builder().hexpand(true).build();
-        let line: [&gtk::Widget; 11] = [
+        let line: [&gtk::Widget; 12] = [
             b.panels[0].upcast_ref(),
             b.dot.upcast_ref(),
             b.title.upcast_ref(),
@@ -153,17 +166,13 @@ impl Bar {
             b.decide[0].upcast_ref(),
             b.decide[1].upcast_ref(),
             b.stop.upcast_ref(),
+            b.call.upcast_ref(),
             b.view.upcast_ref(),
             b.gear.upcast_ref(),
             b.panels[1].upcast_ref(),
         ];
         line.iter().for_each(|w| b.widget.append(*w));
         b
-    }
-
-    /// Room at the end of the bar, for the call.
-    pub fn add_before_view(&self, w: &impl IsA<gtk::Widget>) {
-        self.widget.insert_child_after(w, self.stop.prev_sibling().as_ref());
     }
 
     pub fn show(&self, f: Facts) {
@@ -181,6 +190,7 @@ impl Bar {
         self.view.set_visible(f.terminal.is_some());
         self.view_icon.set(if f.terminal == Some(true) { SESSION } else { TERMINAL });
         self.stop.set_visible(f.working);
+        self.call.set_visible(f.call);
         self.decide.iter().for_each(|b| b.set_visible(f.decide));
         *self.said.borrow_mut() = Some(f);
     }

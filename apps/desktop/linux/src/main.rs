@@ -10,6 +10,8 @@ mod pages;
 mod pair;
 mod shell;
 mod shortcuts;
+mod sound;
+mod strip;
 mod style;
 mod window;
 

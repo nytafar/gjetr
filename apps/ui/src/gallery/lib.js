@@ -324,9 +324,11 @@ export function voiceStrip(voice, opts = {}) {
 	let controls;
 	if (mode === 'call') {
 		const off = state === 'ringing' ? ' disabled' : '';
+		// At a desk nobody listens for speech while the call is parked: the button that holds it brings the voice back.
+		const waits = state === 'hold' || (state === 'parked' && document.documentElement.dataset.platform === 'mac');
 		controls =
 			stripBtn(state === 'muted' ? 'Unmute' : 'Mute', state === 'muted' ? 'mic-off' : 'mic', ` data-mute${off} aria-pressed="${String(state === 'muted')}"`) +
-			stripBtn(state === 'hold' ? 'Resume' : 'Hold', state === 'hold' ? 'play' : 'pause', ` data-hold${off} aria-pressed="${String(state === 'hold')}"`) +
+			stripBtn(waits ? 'Resume' : 'Hold', waits ? 'play' : 'pause', ` data-hold${off} aria-pressed="${String(waits)}"`) +
 			endBtn();
 	} else if (mode === 'read') {
 		controls = stripBtn(state === 'paused' ? 'Resume' : 'Pause', state === 'paused' ? 'play' : 'pause') + endBtn('Stop reading', 'x');

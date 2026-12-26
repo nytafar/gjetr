@@ -31,7 +31,7 @@ const DEFAULTS: &[(&str, &str)] = &[
 ];
 
 /// Not on a key until the file says so.
-const SPARE: &[&str] = &["focus.prompt", "app.usage", "app.quit"];
+const SPARE: &[&str] = &["focus.prompt", "call.hold", "app.usage", "app.quit"];
 
 /// Copying and pasting in a terminal, and the character GTK writes by its number.
 const RESERVED: &[&str] = &["ctrl-shift-c", "ctrl-shift-v", "ctrl-shift-u", "ctrl-shift-a"];

@@ -17,7 +17,8 @@ fn endpoint() -> Endpoint {
 
 impl Shell {
     fn new() -> Shell {
-        let app = App { kind: "local".into(), device: "test".into(), name: "gjetr-test".into(), version: "0".into(), offset: |_| 0 };
+        let app =
+            App { kind: "local".into(), device: "test".into(), name: "gjetr-test".into(), version: "0".into(), offset: |_| 0, seed: 1 };
         Shell { core: Core::new(app, theme::Tables::default()), now: 1_000_000, wake: None, sent: vec![], out: vec![] }
     }
     /// As a shell does it: the time, the event, then everything it is told to do.
@@ -61,7 +62,8 @@ impl Shell {
         self.on(|c| c.wire(WireIn::Up));
         self.host(
             json!({"t": "welcome"}),
-            json!({"host": {"name": "box", "version": "1"}, "caps": ["subs", "term"], "snapshot": {"lines": []}}),
+            json!({"host": {"name": "box", "version": "1"}, "caps": ["subs", "term"], "mediaPlan": {"kind": "webrtc", "dataChannels": []},
+                "snapshot": {"lines": [{"id": "cos", "kind": "cos", "title": "Chief", "state": "idle"}]}}),
         );
     }
     fn up() -> Shell {
@@ -456,4 +458,81 @@ fn the_panels_are_placed_by_the_window_and_the_readers_picks() {
     assert_eq!(other.core.frame(), s.core.frame());
     s.on(|c| assert_eq!(c.drag(frame::Side::Workspace, 415., true), 420));
     assert_eq!(s.core.frame().place(frame::Side::Workspace).width, 420);
+}
+
+/// From the button in a panel to a call that is up. Gives its id.
+fn on_the_line(s: &mut Shell, panel: PageId) -> Value {
+    s.say(panel, json!({"v": 1, "t": "call", "lineId": "cos"}));
+    assert!(s.out.contains(&Out::Ask(panel, Ask::Call("cos".into()))));
+    s.on(|c| c.dial("cos"));
+    let Some(Out::Media(call::Media::Offer { peer, .. })) = s.out.iter().find(|o| matches!(o, Out::Media(_))) else {
+        panic!("no offer: {:?}", s.out)
+    };
+    let peer = *peer;
+    s.on(|c| c.media(peer, call::MediaIn::Offer(Ok("v=0".into()))));
+    let id = s.sent().into_iter().find(|m| m.0 == "call.start").expect("a call").2["callId"].clone();
+    s.host(json!({"t": "call.accepted"}), json!({"callId": id, "media": {"kind": "webrtc", "sdp": "v=0"}}));
+    s.on(|c| c.media(peer, call::MediaIn::State(call::MediaState::Connected)));
+    id
+}
+
+#[test]
+fn the_panels_show_a_call_and_its_buttons_work() {
+    let mut s = Shell::up();
+    let panel = s.page(Page::Agents);
+    s.told(panel);
+    let id = on_the_line(&mut s, panel);
+    let voice = |s: &mut Shell| s.told(panel).into_iter().rev().find(|m| m["t"] == "panel").map(|m| m["voice"].clone()).unwrap_or_default();
+    let v = voice(&mut s);
+    assert_eq!(
+        (&v["lineId"], &v["state"], &v["time"], &v["elsewhere"]),
+        (&json!("cos"), &json!("listening"), &json!("0:00"), &json!(true))
+    );
+
+    // Its time goes on by itself, and what is said shows.
+    s.on(|_| {});
+    assert!(s.wake.unwrap() <= s.now + 1_000);
+    s.after(2_000);
+    let said =
+        json!({"at": "", "lineId": "cos", "event": {"type": "transcript", "role": "assistant", "text": "Two left.", "final": false}});
+    s.host(json!({"t": "event"}), said);
+    let v = voice(&mut s);
+    assert_eq!(v["time"], "0:02");
+    assert_eq!(v["caption"]["text"], "Two left.");
+
+    s.sent();
+    s.say(panel, json!({"v": 1, "t": "voice", "act": "mute"}));
+    assert_eq!(voice(&mut s)["state"], "muted");
+    assert!(s.out.contains(&Out::Media(call::Media::Mic(false))));
+    s.say(panel, json!({"v": 1, "t": "voice", "act": "mute"}));
+    s.say(panel, json!({"v": 1, "t": "voice", "act": "hold"}));
+    assert_eq!(voice(&mut s)["state"], "hold");
+    s.say(panel, json!({"v": 1, "t": "voice", "act": "hold"}));
+
+    // The strip's name leads to the one on the line.
+    s.say(panel, json!({"v": 1, "t": "voice", "act": "open"}));
+    assert!(s.out.contains(&Out::Ask(panel, Ask::Open("line:cos".into()))));
+
+    // Parked, the same button brings the voice back.
+    s.host(json!({"t": "call.parked"}), json!({"callId": id}));
+    assert_eq!(voice(&mut s)["state"], "parked");
+    s.out.clear();
+    s.say(panel, json!({"v": 1, "t": "voice", "act": "hold"}));
+    assert!(s.out.iter().any(|o| matches!(o, Out::Media(call::Media::Offer { .. }))), "{:?}", s.out);
+
+    s.say(panel, json!({"v": 1, "t": "voice", "act": "hangUp"}));
+    assert!(s.ts().contains(&"call.end".to_owned()));
+    assert_eq!(voice(&mut s), Value::Null);
+}
+
+#[test]
+fn a_prompt_to_the_chief_of_staff_goes_by_its_line() {
+    let mut s = Shell::up();
+    let page = s.page(Page::Session { addr: "cos".into() });
+    s.sent();
+    s.say(page, json!({"v": 1, "t": "req", "id": "p1", "body": {"t": "session.prompt", "text": "Status?"}}));
+    let sent = s.sent();
+    let line = sent.iter().find(|m| m.0 == "line.send").expect("a message to the line");
+    assert_eq!((&line.2["lineId"], &line.2["text"]), (&json!("cos"), &json!("Status?")));
+    assert!(s.told(page).iter().any(|m| m["t"] == "reply" && m["id"] == "p1" && m["ok"] == true));
 }

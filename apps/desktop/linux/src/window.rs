@@ -9,6 +9,7 @@ use gtk::prelude::*;
 use gtk::{gdk, glib};
 
 use crate::bar::Bar;
+use crate::strip::Strip;
 
 const SEAM: i32 = 9;
 const SHEET: (i32, i32) = (820, 860);
@@ -45,6 +46,8 @@ pub struct Window {
     pub window: gtk::ApplicationWindow,
     over: gtk::Overlay,
     pub bar: Bar,
+    /// The call, under the bar.
+    pub strip: Strip,
     pub middle: gtk::Stack,
     nothing: gtk::Label,
     problem: gtk::Label,
@@ -64,13 +67,14 @@ impl Window {
         let block = |class: &str| gtk::Box::builder().css_classes([class]).overflow(gtk::Overflow::Hidden).build();
         let label = |class: &str| gtk::Label::builder().css_classes([class]).visible(false).wrap(true).build();
 
-        let bar = Bar::new();
+        let (bar, strip) = (Bar::new(), Strip::new());
         let middle = gtk::Stack::builder().vexpand(true).build();
         let nothing = gtk::Label::builder().css_classes(["nothing"]).wrap(true).justify(gtk::Justification::Center).build();
         middle.add_named(&nothing, Some("nothing"));
         let problem = label("problem");
         let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
         column.append(&bar.widget);
+        column.append(&strip.widget);
         column.append(&problem);
         column.append(&middle);
 
@@ -79,6 +83,7 @@ impl Window {
             window: gtk::ApplicationWindow::builder().application(app).title("Gjetr").decorated(false).child(&over).build(),
             over,
             bar,
+            strip,
             middle,
             nothing,
             problem,
