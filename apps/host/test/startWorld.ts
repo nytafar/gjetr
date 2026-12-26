@@ -22,7 +22,7 @@ export function world() {
 	let hosts: Array<ReturnType<typeof agentHost>> = [];
 	const dir = mkdtempSync(join(tmpdir(), 'gjetr-agent-'));
 	const codex: Array<{ method: string; params: Record<string, unknown> }> = [];
-	const o = { runWaits: null as null | (() => Promise<void>), refuseConnects: 0, turnFails: null as null | Error, preflight: true, runFails: null as null | Error, runs: true, slow: false, dies: false, labelFails: 0 };
+	const o = { runWaits: null as null | (() => Promise<void>), refuseConnects: 0, turnFails: null as null | Error, preflight: true, runFails: null as null | Error, runs: true, neverRuns: false, listFails: null as null | Error, slow: false, dies: false, threadFails: false, labelFails: 0 };
 	const tell = (type: string, terminal: string, data: unknown): void => {
 		for (const h of hosts) h.herdr.apply({ kind: 'event', event: { seq: 0, type, terminal, data } });
 	};
@@ -36,6 +36,7 @@ export function world() {
 			return { code: r.status, stdout: r.stdout.toString('base64') };
 		}
 		if (method === 'terminal.run') {
+			if (o.neverRuns) return new Promise(() => {});
 			if (!o.runs) throw o.runFails!;
 			const address = `${p.on ? `${String(p.on)}/` : ''}t${terms.length + 1}`;
 			const t = { address, argv: p.argv, cwd: p.cwd, state: 'live', labels: p.labels ?? {}, status: null, turn: 0, title: '', pid: 1, foreground: null, name: p.name ?? null } as unknown as Term;
@@ -46,6 +47,7 @@ export function world() {
 			if (o.dies) queueMicrotask(() => ((t.state = 'finished'), tell('finished', address, {})));
 			return t;
 		}
+		if (method === 'terminal.list' && o.listFails) throw o.listFails;
 		if (method === 'terminal.list') return { terminals: terms.filter((t) => !(o.slow && t.address.includes('/')) && (p.all || t.state === 'live') && Object.entries((p.labels ?? {}) as Record<string, string>).every(([k, v]) => t.labels[k] === v)) };
 		if (method === 'terminal.label') {
 			if ((p.labels as object)['gjetr.codex.thread' as never] && o.labelFails-- > 0) throw Object.assign(new Error('no answer'), { kind: 'timeout' });
@@ -71,6 +73,7 @@ export function world() {
 			close: () => {},
 			request: async (method: string, params: Record<string, unknown>) => {
 				codex.push({ method, params });
+				if (method === 'thread/start' && o.threadFails) throw new Error('no thread');
 				if (method === 'thread/start') return { thread: { id: 'th' } };
 				if (method === 'turn/start') {
 					if (o.turnFails) throw o.turnFails;
@@ -93,5 +96,5 @@ export function world() {
 		return { h, c, start };
 	};
 	const trust = (projects: Record<string, unknown>) => writeFileSync(join(home, '.claude.json'), JSON.stringify({ projects }));
-	return { home, terms, codex, o, host, trust };
+	return { home, dir, terms, codex, o, host, trust };
 }
