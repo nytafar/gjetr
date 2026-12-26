@@ -1,6 +1,6 @@
 // The app's settings (design 07, F3a): the gallery's settings page (apps/ui settings.html) on the shell
 // bridge, so it reads and writes the phone's settings, and asks the app for what the host stores and for
-// Claude's hook (ShellCodec.APP_REQUESTS). What the page cannot hold itself opens a small native page: the
+// Claude's hook (ShellPageBridge). What the page cannot hold itself opens a small native page: the
 // host's pairing and the watch's (PairingScreens.kt), and Android's choice of assistant. F3b: the notification settings,
 // the background connection (started here, since a foreground service needs a visible app), Android's
 // permission to notify, and Android's own pages for sound and battery. #10: the page lays out its two tiers
