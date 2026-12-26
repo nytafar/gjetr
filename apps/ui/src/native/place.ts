@@ -36,3 +36,37 @@ export function keepPlace(surface: PlacedSurface, root: HTMLElement, drawn: read
 		if (place) surface.restoreReadingPosition(place);
 	};
 }
+
+/**
+ * Keeps a view that follows the end at the end when something but the turn being written gets its real height: an
+ * image that came, a turn drawn for the first time. The surface goes to the end once, and the scroll that comes of
+ * it is told a frame later: when the session has grown in between, that scroll looks like the reader's own hand and
+ * the view stops following. WebKitGTK does this each time a session with an image is opened.
+ */
+export function keepEnd(surface: PlacedSurface, root: HTMLElement): void {
+	const turns = root.querySelector<HTMLElement>('.herdr-native-turns');
+	if (!turns) return;
+	const following = () => surface.readingPosition() === null;
+	/** How tall the session was when the view was last seen. */
+	let height = turns.scrollHeight;
+	const toEnd = () => {
+		turns.scrollTop = turns.scrollHeight;
+		height = turns.scrollHeight;
+	};
+	// Before the surface's own listener, which is on the element itself.
+	const onScroll = () => {
+		const wasAtEnd = turns.scrollTop + turns.clientHeight >= height - 1;
+		if (wasAtEnd && turns.scrollHeight > height && following()) toEnd();
+		height = turns.scrollHeight;
+	};
+	root.addEventListener('scroll', onScroll, { capture: true, passive: true });
+	const sizes = new ResizeObserver(() => following() && toEnd());
+	const watch = (n: Node) => n instanceof HTMLElement && sizes.observe(n);
+	turns.childNodes.forEach(watch);
+	new MutationObserver((changes) => {
+		for (const c of changes) {
+			c.addedNodes.forEach(watch);
+			c.removedNodes.forEach((n) => n instanceof HTMLElement && sizes.unobserve(n));
+		}
+	}).observe(turns, { childList: true });
+}

@@ -63,6 +63,7 @@ impl Pages {
         settings.set_enable_media_stream(true);
         // An answer is read aloud when it comes, without a click.
         settings.set_media_playback_requires_user_gesture(false);
+        settings.set_enable_write_console_messages_to_stdout(std::env::var_os("GJETR_LOG").is_some());
         // For trying dictation where nobody speaks.
         settings.set_enable_mock_capture_devices(std::env::var_os("GJETR_MOCK_MIC").is_some());
         let root = root();
