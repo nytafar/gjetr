@@ -69,6 +69,26 @@ fn holds(engine: Engine) {
     t.feed(b"at once\x1b[?2026l");
     assert_eq!(t.text(), "all at once");
 
+    // A new look keeps what is there, and the answer to "light or dark?" follows it. A program that asked
+    // (mode 2031) hears of a change between the two, once, and only then.
+    t.reset();
+    t.feed(b"kept\r\n");
+    let dark = Look::from_ghostty_theme("JetBrainsMono Nerd Font", 9., LOOK).unwrap();
+    let light = Look { bg: "#fafafa".parse().unwrap(), fg: "#202020".parse().unwrap(), ..dark.clone() };
+    c.replies.take();
+    t.feed(b"\x1b[?996n");
+    assert_eq!(c.replies.take(), b"\x1b[?997;1n");
+    t.set_look(&light);
+    assert_eq!(c.replies.take(), b"", "nobody asked to hear of it");
+    t.feed(b"\x1b[?996n");
+    assert_eq!(c.replies.take(), b"\x1b[?997;2n");
+    t.feed(b"\x1b[?2031h");
+    t.set_look(&dark);
+    assert_eq!(c.replies.take(), b"\x1b[?997;1n");
+    t.set_look(&Look { fg: "#ffffff".parse().unwrap(), ..dark.clone() });
+    assert_eq!(c.replies.take(), b"", "still dark");
+    assert_eq!(t.text(), "kept");
+
     // `focus` takes the keyboard from whoever has it, to what reads the keys, however deep that is.
     let (both, other) = (gtk::Box::new(gtk::Orientation::Vertical, 0), gtk::Entry::new());
     both.append(&other);

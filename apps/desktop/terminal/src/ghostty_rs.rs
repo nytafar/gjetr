@@ -28,7 +28,7 @@ use ghostty_vt::utf8_decoder::Utf8Decoder;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 
-use crate::{Event, Grid, Look, Terminal};
+use crate::{Event, Grid, Look, Terminal, dark, scheme_report};
 
 type Listener = Box<dyn Fn(Event)>;
 
@@ -74,6 +74,8 @@ fn config(l: &Look) -> Config {
         format!("--cursor-color={}", hex(&l.cursor)),
         "--cursor-style-blink=false".to_owned(),
     ];
+    let optional = [("cursor-text", l.cursor_text), ("selection-background", l.selection_bg), ("selection-foreground", l.selection_fg)];
+    args.extend(optional.iter().filter_map(|(k, c)| c.as_ref().map(|c| format!("--{k}={}", hex(c)))));
     args.extend(l.palette.iter().enumerate().map(|(i, c)| format!("--palette={i}={}", hex(c))));
     let mut c = Config::new_default();
     c.load_iter(&mut VecIterator::new(args)).expect("arguments of ours");
@@ -81,15 +83,19 @@ fn config(l: &Look) -> Config {
     c
 }
 
-fn emulator(c: &Config, g: Grid) -> Emulator {
-    let mut modes = ModePacked::default();
-    modes.set(Mode::GraphemeCluster, true);
-    let colors = Colors {
+fn colors(c: &Config) -> Colors {
+    Colors {
         background: DynamicRgb::init(c.background.to_terminal_rgb()),
         foreground: DynamicRgb::init(c.foreground.to_terminal_rgb()),
         cursor: c.cursor_color.and_then(|c| c.to_terminal_rgb()).map_or(DynamicRgb::UNSET, DynamicRgb::init),
         palette: DynamicPalette::init(c.palette.value),
-    };
+    }
+}
+
+fn emulator(c: &Config, g: Grid) -> Emulator {
+    let mut modes = ModePacked::default();
+    modes.set(Mode::GraphemeCluster, true);
+    let colors = colors(c);
     Emulator::new(TermOptions { default_modes: modes, colors, max_scrollback: 10_000_000, ..TermOptions::new(g.cols, g.rows) })
         .expect("a terminal")
 }
@@ -98,6 +104,7 @@ fn emulator(c: &Config, g: Grid) -> Emulator {
 struct Answering<'a> {
     screen: stream_readonly::Handler<'a>,
     replies: &'a mut Vec<u8>,
+    dark: bool,
 }
 
 impl Handler for Answering<'_> {
@@ -112,7 +119,7 @@ impl Handler for Answering<'_> {
                     let c = &t.screen().cursor;
                     self.replies.extend(format!("\x1b[{};{}R", c.y + 1, c.x + 1).bytes());
                 }
-                Request::ColorScheme => self.replies.extend(b"\x1b[?997;1n"),
+                Request::ColorScheme => self.replies.extend(scheme_report(self.dark)),
             },
             Action::DeviceAttributes(DeviceAttributeReq::Primary) => self.replies.extend(b"\x1b[?62;22c"),
             Action::DeviceAttributes(DeviceAttributeReq::Secondary) => self.replies.extend(b"\x1b[>1;10;0c"),
@@ -469,7 +476,11 @@ impl Terminal for GhosttyRs {
         {
             let mut st = self.0.state.lock().expect("no panic under it");
             let (parser, utf8decoder) = self.0.parsing.take();
-            let handler = Answering { screen: stream_readonly::Handler::new(&mut st.terminal), replies: &mut replies };
+            let handler = Answering {
+                screen: stream_readonly::Handler::new(&mut st.terminal),
+                replies: &mut replies,
+                dark: dark(&self.0.look.borrow()),
+            };
             let mut s = Stream { handler, parser, utf8decoder };
             if let Err(e) = s.next_slice(bytes) {
                 eprintln!("ghostty-rs: {e:?}");
@@ -482,9 +493,23 @@ impl Terminal for GhosttyRs {
         }
     }
     fn set_look(&self, look: &Look) {
-        *self.0.look.borrow_mut() = look.clone();
+        let was_dark = dark(&self.0.look.replace(look.clone()));
         self.0.drawn.take();
         let (c, font, _) = self.0.font();
+        // The colours drawn are the emulator's: new defaults under what the program has set itself (OSC 4, 10,
+        // 11), the history included. A program that asked (mode 2031) hears of a change between light and dark.
+        let tell = {
+            let mut st = self.0.state.lock().expect("no panic under it");
+            let (new, t) = (colors(&c), &mut st.terminal);
+            t.colors.background.default = new.background.default;
+            t.colors.foreground.default = new.foreground.default;
+            t.colors.cursor.default = new.cursor.default;
+            t.colors.palette.change_default(new.palette.original);
+            was_dark != dark(look) && t.modes.get(Mode::ReportColorScheme)
+        };
+        if tell {
+            self.0.say(Event::Reply(scheme_report(dark(look))));
+        }
         if let (Some(r), Ok(config)) = (&*self.0.renderer.borrow(), DerivedConfig::new(&c)) {
             r.set_font_grid(font);
             r.change_config(config).ok();

@@ -68,6 +68,16 @@ pub trait Terminal {
     fn on_event(&self, f: Box<dyn Fn(Event)>);
 }
 
+/// A ground darker than the middle is a dark look, as a program asking with mode 2031 is to hear it.
+pub(crate) fn dark(l: &Look) -> bool {
+    0.299 * l.bg.red() + 0.587 * l.bg.green() + 0.114 * l.bg.blue() < 0.5
+}
+
+/// `CSI ? 997 ; 1 n` for dark, `2` for light.
+pub(crate) fn scheme_report(dark: bool) -> &'static [u8] {
+    if dark { b"\x1b[?997;1n" } else { b"\x1b[?997;2n" }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Engine {
     /// libghostty-vt drawn by GTK, with Pango's text (github.com/mfat/gtkghostty).

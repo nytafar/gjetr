@@ -1,6 +1,6 @@
 //! gtkghostty: libghostty-vt's emulator drawn with GtkSnapshot and Pango. It does its own keys, input
 //! methods, selection, clipboard and scrolling.
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ffi::{c_char, c_void};
 use std::rc::Rc;
 
@@ -44,6 +44,10 @@ pub struct GtkGhostty {
     /// It scrolls as GTK's own widgets do, from outside.
     outer: gtk::ScrolledWindow,
     listener: Listener,
+    /// Whether the look is dark, once there is one.
+    dark: Rc<Cell<Option<bool>>>,
+    /// Replies to our own questions, kept from the program while we ask.
+    asking: Rc<RefCell<Option<Vec<u8>>>>,
 }
 
 impl GtkGhostty {
@@ -57,7 +61,7 @@ impl GtkGhostty {
             .vexpand(true)
             .child(&widget)
             .build();
-        let t = GtkGhostty { widget, outer, listener: Rc::default() };
+        let t = GtkGhostty { widget, outer, listener: Rc::default(), dark: Rc::default(), asking: Rc::default() };
         unsafe {
             gtk_ghostty_terminal_set_scrollback_lines(t.raw(), 5000);
             gtk_ghostty_terminal_set_cursor_blink(t.raw(), 0);
@@ -75,7 +79,16 @@ impl GtkGhostty {
             }
         };
         t.widget.connect_local("input", false, to(|b| Event::Keys(b)));
-        t.widget.connect_local("reply", false, to(|b| Event::Reply(b)));
+        t.widget.connect_local("reply", false, {
+            let (asking, pass) = (t.asking.clone(), to(|b| Event::Reply(b)));
+            move |v| {
+                if let Some(kept) = &mut *asking.borrow_mut() {
+                    kept.extend(&*v[1].get::<glib::Bytes>().expect("a reply carries bytes"));
+                    return None;
+                }
+                pass(v)
+            }
+        });
         let l = t.listener.clone();
         t.widget.connect_local("size-changed", false, move |v| {
             let n = |i: usize| v[i].get::<u32>().expect("a grid of numbers") as u16;
@@ -115,6 +128,19 @@ impl Terminal for GtkGhostty {
             gtk_ghostty_terminal_set_padding(self.raw(), l.padding, l.padding);
             let (fg, bg, cursor) = (l.fg.to_glib_none(), l.bg.to_glib_none(), l.cursor.to_glib_none());
             gtk_ghostty_terminal_set_colors(self.raw(), fg.0, bg.0, cursor.0, palette.as_ptr(), palette.len());
+        }
+        // libghostty-vt answers `CSI ? 996 n` from the ground itself, but leaves the news of a change to us: we
+        // ask the emulator whether the program wants it (mode 2031), out of the program's sight.
+        let dark = crate::dark(l);
+        if self.dark.replace(Some(dark)).is_some_and(|was| was != dark) {
+            *self.asking.borrow_mut() = Some(vec![]);
+            unsafe { gtk_ghostty_terminal_feed_data(self.raw(), b"\x1b[?2031$p".as_ptr(), 9) }
+            let said = self.asking.take().unwrap_or_default();
+            if said.windows(8).any(|w| w == b"2031;1$y") {
+                if let Some(f) = &*self.listener.borrow() {
+                    f(Event::Reply(crate::scheme_report(dark)));
+                }
+            }
         }
     }
     fn want_grid(&self, g: Grid) {
