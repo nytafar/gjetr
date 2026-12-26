@@ -1,5 +1,5 @@
 // The native view on one agent's session (`native.html?live=1&addr=…`), on the bridge of
-// android SessionBridge3.kt: the page reads the session itself; the app subscribes to it in the shell's store,
+// android SessionPageBridge.kt: the page reads the session itself; the app subscribes to it in the shell's store,
 // passes on each subscription message as the host sent it, and sends the page's requests (`req`) as they are,
 // handing back the host's answer. The phase the page shows comes from the headers alone.
 import Foundation

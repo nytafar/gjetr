@@ -42,7 +42,7 @@ import org.junit.Test
 
 /** The words of the shell pages' bridge (ShellPageBridgeTest: what is sent when), against fixtures/bridge/shell (the pages' tests read the same files). */
 @OptIn(ExperimentalCoroutinesApi::class)
-class ShellBridgeTest {
+class ShellCodecTest {
     private val bridge = File(System.getProperty("gjetr.bridgeFixtures") ?: "../../fixtures/bridge")
     private val dir = File(bridge, "shell")
     private val protocol = File(bridge, "../protocol/valid")

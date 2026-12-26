@@ -1,5 +1,5 @@
 // The shell pages' end of the bridge (design 07, F3a) against fixtures/bridge/shell, which the app's tests
-// (ShellBridgeTest.kt) read too; and how the panels arrange what the app sends.
+// (ShellCodecTest.kt) read too; and how the panels arrange what the app sends.
 import { readFileSync, readdirSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseShellMessage, ShellClient, ShellRequestError, type PanelMessage, type PrefsMessage, type ShellPageMessage, type ShellRequest, type WorldMessage } from './bridge.ts';
