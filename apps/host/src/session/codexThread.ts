@@ -7,10 +7,8 @@
 // - A message carries its connection (`epoch`). A snapshot makes its epoch the current one; anything from
 //   an older one changes nothing, and requests of an older connection are dropped at a new snapshot (the
 //   server delivers what is still pending again, U70).
-// - A call a request is open on is `pending` in the draft until the request resolves.
-import type { ConversationState, DraftTurn, Facts } from '@gjetr/conversation';
 import { codex, codexWire, type codex as CodexTypes } from '@gjetr/plugin/turns';
-import { Drafts } from './fromPlugin.ts';
+import type { Facts } from './facts.ts';
 
 const { eventThreadId, parseNotification, parseThread, parseTurnsPageResult } = codexWire;
 type WireTurn = codexWire.WireTurn;
@@ -40,7 +38,6 @@ export interface ThreadChange {
 }
 
 const NONE: ThreadChange = { changed: [], removed: [] };
-const TERMINAL = new Set(['done', 'failed', 'declined', 'interrupted']);
 
 /** Notifications that say nothing a session view shows; any other the plugin's parser does not read is counted. */
 const QUIET = new Set([
@@ -65,30 +62,15 @@ export class CodexThread {
 	#raw: Record<string, number> = {};
 	/** How many images each user message came with, by item id: the plugin's turn has a prompt's words only. */
 	#images = new Map<string, number>();
-	#drafts = new Drafts('codex', (t) => this.#overlay(t));
 
-	/** The draft the projection and the view read. */
-	get state(): ConversationState {
-		const s = this.#drafts.sync(this.thread);
-		s.raw = { ...this.thread.raw, ...this.#raw };
-		s.facts = this.facts;
-		return s;
+	/** What nothing reads, by type: the plugin's items and our notifications (U29). */
+	get raw(): Record<string, number> {
+		return { ...this.thread.raw, ...this.#raw };
 	}
 
 	/** How many images the prompt of turn `turnId` came with (the plugin's turn has its words only). */
 	promptImages(turnId: string): number | undefined {
 		return this.#images.get(this.thread.prompts.get(turnId) ?? '');
-	}
-
-	#overlay(t: DraftTurn): void {
-		// A prompt of images alone is a prompt, as Claude's is.
-		const images = this.#images.get(this.thread.prompts.get(t.id) ?? '');
-		if (images) t.prompt = { ...(t.prompt ?? { text: '' }), images };
-		for (const r of this.requests.values()) {
-			if (r.turnId !== t.id || !r.itemId) continue;
-			const e = t.byId.get(r.itemId);
-			if (e && e.t === 'call' && !TERMINAL.has(e.call.status)) e.call.status = 'pending';
-		}
 	}
 
 	/** Counts the images of the user messages among `items`, before the plugin folds them to their words. */
@@ -102,7 +84,6 @@ export class CodexThread {
 
 	#folded(r: ReturnType<typeof codex.reduceSnapshot>): ThreadChange {
 		for (const m of r.messages) if (m.clientId) this.landed.set(m.clientId, m.turnId);
-		this.#drafts.touch(r.changedTurnIds);
 		return { changed: r.changedTurnIds, removed: r.removedTurnIds };
 	}
 
@@ -130,8 +111,6 @@ export class CodexThread {
 			const paged = new Set(page.turns.map((t) => t.id));
 			turns.splice(0, turns.length, ...turns.filter((t) => !paged.has(t.id)), ...[...page.turns].reverse());
 		}
-		// Every turn may have changed place or lost a pending request.
-		this.#drafts.touch();
 		for (const t of turns) this.#seen(t.items);
 		return this.#folded(codex.reduceSnapshot(this.thread, epoch, turns));
 	}
@@ -246,7 +225,6 @@ export class CodexThread {
 
 	#touched(r: CodexRequest): ThreadChange {
 		if (!r.turnId || !r.itemId) return NONE;
-		this.#drafts.touch([r.turnId]);
 		return { changed: [r.turnId], removed: [] };
 	}
 
