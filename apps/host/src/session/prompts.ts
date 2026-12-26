@@ -217,6 +217,7 @@ export function createPrompts(d: PromptsDeps): Prompts {
 		endWait(promptId);
 		// Not landed in time: the row goes; the terminal shows what the agent got (ADR-0003).
 		if (state === 'sent') landing.set(promptId, clock.after(ROW_LAND_MS, () => {
+			landing.delete(promptId);
 			if (sessions.holds(s) && rowsIn(s).some((r) => r.promptId === promptId)) dropRow(s, promptId);
 		}));
 		sessions.schedule(s);
