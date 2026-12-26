@@ -110,6 +110,13 @@ class SessionBridge3Test {
     }
 
     @Test
+    fun `every sample of what the page says is one the app knows`() = runTest(UnconfinedTestDispatcher()) {
+        val samples = dir.listFiles { f -> f.name.startsWith("page.") }!!
+        assertTrue(samples.isNotEmpty())
+        for (f in samples) assertTrue(f.name, heard(f.readText()).none { "\"unsupported\"" in it })
+    }
+
+    @Test
     fun `the page's own messages reach the pane, and one that cannot be read goes nowhere`() = runTest(UnconfinedTestDispatcher()) {
         assertEquals(listOf("terminal"), heard(fixture("page.terminal")))
         assertEquals(listOf(SessionBridge3.state("opening")), heard(fixture("page.resync")))
