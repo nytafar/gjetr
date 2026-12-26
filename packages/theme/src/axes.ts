@@ -2,7 +2,8 @@
 // and what `auto` means. The pages set and read them through apps/ui/src/theme-attrs.js, whose script before the
 // first paint is generated from here, and emit.ts, gen-kotlin.mjs and gen-themes.mjs write the sheets' and the
 // shells' tables. A new axis or value starts here; the rules that select on it (axes.css) and the shells'
-// settings (UiPrefs.kt, ShellPrefs.swift) name it themselves. No axis implies another, or a theme.
+// settings (UiPrefs.kt, ShellPrefs.swift; the test here holds them to this) name it themselves. No axis implies
+// another, or a theme.
 import { FONT_CHOICES, FONT_DEFAULTS, type FontRole } from './fonts.ts';
 
 /** What `auto` tells apart: the device class, and an ink display, which wins over it (ADR-0020). */
