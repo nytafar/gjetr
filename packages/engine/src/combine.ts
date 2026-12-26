@@ -5,18 +5,15 @@ import { NotATerminal, type DelegationEvent, type Features, type FeatureSession,
 
 /**
  * Several Features behind the engine's one port (design 10, 1.5), like combineTargets. Missing parts (null:
- * no hc on this host) are skipped. `offered` is the union; a link opens every part that offers a feature the
- * link turned on, and its messages and binary frames go to each part it opened (a part ignores what is not
- * its own). A part that throws in `open` is logged and left out; the others still open.
+ * no hc on this host) are skipped. A link opens every part, and its messages and binary frames go to each (a
+ * part ignores what is not its own). A part that throws in `open` is logged and left out; the others still open.
  */
 export function combineFeatures(parts: ReadonlyArray<Features | null | undefined>, log?: (level: 'warn', msg: string) => void): Features {
 	const present = parts.filter((p): p is Features => p != null);
 	return {
-		offered: () => [...new Set(present.flatMap((p) => p.offered()))],
 		open(link) {
 			const opened: FeatureSession[] = [];
 			for (const p of present) {
-				if (!p.offered().some((f) => link.features.has(f))) continue;
 				try {
 					opened.push(p.open(link));
 				} catch (e) {
@@ -27,11 +24,11 @@ export function combineFeatures(parts: ReadonlyArray<Features | null | undefined
 				message: (m) => opened.forEach((s) => s.message(m)),
 				binary: (d) => opened.forEach((s) => s.binary(d)),
 				close: () => opened.forEach((s) => s.close()),
-				// Protocol 3's session subscriptions: to the parts that follow sessions (one, the herdr client).
+				// Session subscriptions: to the parts that follow sessions (one, the herdr client).
 				sub: (sub, addr, epoch, rev) => {
 					const s = opened.find((x) => x.sub);
 					if (s) s.sub!(sub, addr, epoch, rev);
-					else link.v3?.end(sub, 'unsupported');
+					else link.end(sub, 'unsupported');
 				},
 				unsub: (sub) => opened.forEach((s) => s.unsub?.(sub)),
 			};
