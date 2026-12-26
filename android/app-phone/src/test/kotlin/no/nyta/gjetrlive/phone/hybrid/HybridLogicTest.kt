@@ -73,7 +73,7 @@ class HybridLogicTest {
         // Zen reaches the session page as it reaches the panels, on any display.
         val zen = ThemeResolver.resolve(UiPrefs(zen = no.nyta.gjetrlive.phone.ZenPick.ON), systemDark = false, tablet = false, host = null)
         assertTrue(HybridPages.session(zen, addr = "t7").contains("&display=screen&zen=on&"))
-        // Every key a page reads its theme from (fixtures/theme/query.json, theme-attrs.js THEME_QUERY), in its order.
+        // Every key a page reads its theme from (fixtures/theme/query.json), in its order.
         val dir = java.io.File(System.getProperty("gjetr.themeFixtures") ?: "../../fixtures/theme")
         val keys = Regex("\"([A-Za-z]+)\"").findAll(java.io.File(dir, "query.json").readText()).map { it.groupValues[1] }.toList()
         assertEquals(keys, HybridPages.themeQuery(ink).split("&").map { it.substringBefore("=") })

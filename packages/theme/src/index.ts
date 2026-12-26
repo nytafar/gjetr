@@ -1,3 +1,4 @@
+export * from './axes.ts';
 export * from './color.ts';
 export * from './derive.ts';
 export * from './emit.ts';

@@ -16,6 +16,9 @@ import { callPlace, dragWidth, frameLayout, maxDockWidth, pin, pinOffer } from '
 import { AGENTS, COS, FOCUSED, SPACES } from './fixture.js';
 import { icon as baseIcon } from './icons.js';
 import { counts, esc, ringAvatar, topBar } from './lib.js';
+import { applyThemeAttrs } from '../theme-attrs.js';
+import { AXES } from '../../../../packages/theme/src/axes.ts';
+import { DEFAULT_THEME } from '../../../../packages/theme/src/themes.ts';
 import { rail, TERM_LINES } from './terminal.js';
 
 // Icons only this page uses, so the app's bundle does not carry them.
@@ -235,11 +238,11 @@ function measure() {
 }
 
 function draw() {
-	document.documentElement.dataset.theme = query.get('skin') ?? localStorage.getItem('gj.skin') ?? 'default';
+	document.documentElement.dataset.theme = query.get('skin') ?? localStorage.getItem('gj.skin') ?? DEFAULT_THEME;
 	document.documentElement.dataset.mode = S.theme === 'dag' ? 'light' : 'dark';
-	// The display (ADR-0020): the ink display from the address, as the other pages take it.
-	if (query.get('display') === 'ink') document.documentElement.dataset.display = 'ink';
-	else delete document.documentElement.dataset.display;
+	// The display (ADR-0020) is the address's only, not what the gallery remembers. The other axes stay as the
+	// script before the first paint set them.
+	applyThemeAttrs(document.documentElement, { display: query.get('display') ?? AXES.display.default });
 	screen = measure();
 	layout = S.later === 'none' ? frameLayout(screen, prefs()) : null;
 	app.className = 'tb-stage';
