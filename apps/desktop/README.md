@@ -17,15 +17,19 @@ host on this machine as the desktop apps do. Under construction, on a branch; no
 
 Opening an agent's terminal gives it this window's size, as in every Gjetr app.
 
-## Three crates, and what a switch costs
+## Four crates, and what a switch costs
 
 | | Knows | To switch it |
 | --- | --- | --- |
 | `core` | the host's protocol, the pages' bridge, who is subscribed to what. No socket, clock, thread or window: bytes, text and time go in, and a list of things to do comes out | it is what stays |
 | `terminal` | one trait, `Terminal`, and an adapter for each engine | one new file, held to `tests/contract.rs` |
+| `call` | a call's media: WebRTC (str0m), Opus, echo cancelling, and the sound through cpal on PipeWire. It does what the core's call (`core/src/call.rs`) says and tells it what happened; no window, no async runtime | another sound host in `audio.rs`; the rest is plain Rust |
 | `linux` | the window, the socket, WebKitGTK, the keys | a new shell on Windows or the Mac; `core` and the pages stay |
 
 `core/tests/seams.rs` fails if `core` gets another dependency than `serde_json`, or reaches for a socket.
+
+A call is held to `fixtures/client-scenarios` (`core/tests/call.rs`). `call/tests/loopback.rs` places one with a
+WAV file as the microphone against a WebRTC answerer on this machine: no host, no quota, no microphone.
 
 ## Terminal engines
 
@@ -63,4 +67,6 @@ it can do), so it works with the session locked and leaves your windows alone.
 
 ## Not here yet
 
-Notifications, usage, images in the pages, voice and calls, other machines, settings on disk.
+Notifications, usage, images in the pages, dictation and reading aloud, other machines. Calls have their state
+machine and their media, not yet a place in the window; no waiting music, and a parked call wakes on a tap or the
+host, not on speech.
