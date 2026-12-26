@@ -1,5 +1,5 @@
-// The app's end of a shell page's bridge while the page is up (design 07, F3a), as SessionBridge3 is the
-// session page's: what the page says comes in as text, and what it is sent goes out as text. Behind it: which
+// The app's end of a shell page's bridge while the page is up (design 07, F3a), as SessionPageBridge is
+// the session page's: what the page says comes in as text, and what it is sent goes out as text. Behind it: which
 // loaded page is talked to, what it was last sent (a world or prefs that did not change is not sent again), the
 // workspace it follows in the shell's store (Subs3), and its requests: the host's to answer, passed on unread
 // (start an agent, act on a row, #34), and the settings page's for what the host stores and for Claude's hook,
@@ -26,8 +26,8 @@ import no.nyta.gjetrlive.core.Protocol
 import no.nyta.gjetrlive.core.Protocol3
 import no.nyta.gjetrlive.core.RequestException
 import no.nyta.gjetrlive.core.Subs3
-import no.nyta.gjetrlive.phone.hybrid.BridgeCodec
-import no.nyta.gjetrlive.phone.hybrid.SessionBridge3
+import no.nyta.gjetrlive.phone.hybrid.SessionCodec
+import no.nyta.gjetrlive.phone.hybrid.str
 
 /** What a shell page may ask the host (#34): start an agent, interrupt or stop one, pin it or mark it unread. */
 private val HOST_REQUESTS = setOf("term.start", "term.stop", "term.mark")
@@ -48,7 +48,7 @@ class ShellPageBridge(
     private val onMessage: (ShellMessage) -> Unit,
 ) {
     /** Where the page that last said `ready` listens; null before the first. */
-    private var post: ((String) -> Unit)? = null
+    private var reply: ((String) -> Unit)? = null
     /** The states as they stand, by kind and in the order `ready` sends them. */
     private var states: Map<String, String> = emptyMap()
     /** What each kind last sent. */
@@ -62,9 +62,7 @@ class ShellPageBridge(
     }
 
     /** Back, to a page that said it was inside its own pages: an event, sent each time. */
-    fun back() {
-        post?.invoke(ShellCodec.back())
-    }
+    fun back() = post(ShellCodec.back())
 
     /** A message from the page; [reply] posts to the page that sent it. */
     fun receive(text: String, reply: (String) -> Unit) {
@@ -72,13 +70,13 @@ class ShellPageBridge(
         val r = o?.let(::request)
         if (r != null) {
             // Its answer goes to the page that is ready then.
-            scope.launch { answer(r).let { post?.invoke(it) } }
+            scope.launch { post(answer(r)) }
             return
         }
         when (val m = ShellCodec.decode(text) ?: return) {
             ShellMessage.Ready -> {
                 // A reload says ready again: everything once more, to the page that asked.
-                post = reply
+                this.reply = reply
                 last.clear()
                 sendChanged()
                 follow()
@@ -94,15 +92,19 @@ class ShellPageBridge(
         release = null
     }
 
+    private fun post(text: String) {
+        reply?.invoke(text)
+    }
+
     private fun sendChanged() {
-        val post = post ?: return
+        if (reply == null) return
         for ((kind, message) in states) if (last.put(kind, message) != message) post(message)
     }
 
     /** Follows the workspace again: the store hands over what it holds, then what comes, each as the host sent it. */
     private fun follow() {
         release?.invoke()
-        release = subs.subscribe(Protocol3.WHAT_WORKSPACE) { m -> scope.launch { post?.invoke(SessionBridge3.sub(m)) } }
+        release = subs.subscribe(Protocol3.WHAT_WORKSPACE) { m -> scope.launch { post(SessionCodec.sub(m)) } }
     }
 
     // ---------- requests ----------
@@ -120,9 +122,9 @@ class ShellPageBridge(
 
     /** The `reply` to [r]: the host's answer, the app's own, or `unsupported`. A new agent may take a while to start on another machine, so it waits longer. */
     private suspend fun answer(r: Request): String = when {
-        page == "settings" && r.t in APP_REQUESTS -> SessionBridge3.reply(r.id, appRequest(r))
-        r.t in HOST_REQUESTS -> SessionBridge3.reply(r.id, subs.request(r.body.toString(), if (r.t == "term.start") 35_000 else 20_000))
-        else -> BridgeCodec.error(r.id, "unsupported", "A shell page cannot ask for ${r.t ?: "that"}.")
+        page == "settings" && r.t in APP_REQUESTS -> SessionCodec.reply(r.id, appRequest(r))
+        r.t in HOST_REQUESTS -> SessionCodec.reply(r.id, subs.request(r.body.toString(), if (r.t == "term.start") 35_000 else 20_000))
+        else -> SessionCodec.error(r.id, "unsupported", "A shell page cannot ask for ${r.t ?: "that"}.")
     }
 
     /** One of [APP_REQUESTS]. The host's `host.settings` that follows comes to the page in the next prefs. */
@@ -161,5 +163,4 @@ class ShellPageBridge(
 
     private fun failed(code: String, message: String) = Subs3.Rep(code, buildJsonObject { put("message", message) }.toString())
     private fun HookAction.wire(): String = (Protocol.json.encodeToJsonElement(HookAction.serializer(), this) as JsonPrimitive).content
-    private fun JsonObject.str(k: String): String? = (get(k) as? JsonPrimitive)?.takeIf { it.isString }?.content
 }

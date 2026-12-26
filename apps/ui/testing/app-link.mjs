@@ -1,7 +1,7 @@
 // The phone app's end of the bridge over a real protocol 3 link, for host-live.mjs, as the Android shell has it
-// (phone/hybrid for a session, phone/shell for the panels and settings): the host's
-// subscription messages go to the page unread, the page's requests to the host and their answers back, and the
-// app adds what is its own: the link and terminal state, the world around the lists, and the prefs.
+// (SessionPageBridge.kt for a session, ShellPageBridge.kt for the panels and settings): the host's subscription
+// messages go to the page unread, the page's requests to the host and their answers back, and the app adds what is
+// its own: the link and terminal state, the world around the lists, and the prefs.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { wsConnect3 } from '../../../packages/transport/src/index.ts';
