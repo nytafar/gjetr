@@ -417,6 +417,23 @@ impl Core {
         if self.host == to {
             return;
         }
+        if self.host.is_some() {
+            self.voice_act("hangUp");
+            self.current = None;
+            // Until the new one says what it has, a panel would show the old one's agents under its name.
+            let gone = || bridge::SubMessage { head: Map::from_iter([("t".into(), "sub.end".into())]), body: String::new() };
+            for id in self.ready_pages() {
+                self.tell(id, bridge::sub(&gone()));
+            }
+        }
+        self.moved(to);
+    }
+
+    /// The same host is somewhere else now, as when it has started again.
+    pub fn moved(&mut self, to: Option<Endpoint>) {
+        if self.host == to {
+            return;
+        }
         let had = self.host.is_some();
         self.host = to;
         self.stop();

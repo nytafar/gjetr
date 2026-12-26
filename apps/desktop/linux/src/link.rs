@@ -83,7 +83,9 @@ impl Link {
 /// The host on this machine, as `gjetr serve` leaves it (apps/host/src/platform.ts). It holds a token.
 pub fn local_host() -> Option<Endpoint> {
     let dir = |name: &str| glib::user_runtime_dir().join(name);
-    let set = std::env::var_os("GJETR_RUNTIME_DIR").map(std::path::PathBuf::from);
-    let dirs = set.into_iter().chain([dir("gjetr-host"), dir("gjetr-live")]);
-    dirs.filter_map(|d| std::fs::read_to_string(d.join("local.endpoint")).ok()).find_map(|t| Endpoint::parse(&t).ok())
+    let dirs = match std::env::var_os("GJETR_RUNTIME_DIR") {
+        Some(set) => vec![set.into()],
+        None => vec![dir("gjetr-host"), dir("gjetr-live")],
+    };
+    dirs.into_iter().filter_map(|d| std::fs::read_to_string(d.join("local.endpoint")).ok()).find_map(|t| Endpoint::parse(&t).ok())
 }

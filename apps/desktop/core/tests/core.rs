@@ -462,6 +462,7 @@ fn the_panels_are_placed_by_the_window_and_the_readers_picks() {
 
 /// From the button in a panel to a call that is up. Gives its id.
 fn on_the_line(s: &mut Shell, panel: PageId) -> Value {
+    s.out.clear();
     s.say(panel, json!({"v": 1, "t": "call", "lineId": "cos"}));
     assert!(s.out.contains(&Out::Ask(panel, Ask::Call("cos".into()))));
     s.on(|c| c.dial("cos"));
@@ -535,4 +536,27 @@ fn a_prompt_to_the_chief_of_staff_goes_by_its_line() {
     let line = sent.iter().find(|m| m.0 == "line.send").expect("a message to the line");
     assert_eq!((&line.2["lineId"], &line.2["text"]), (&json!("cos"), &json!("Status?")));
     assert!(s.told(page).iter().any(|m| m["t"] == "reply" && m["id"] == "p1" && m["ok"] == true));
+}
+
+#[test]
+fn another_host_is_another_flock() {
+    let mut s = Shell::up();
+    let panel = s.page(Page::Agents);
+    on_the_line(&mut s, panel);
+    s.on(|c| c.show(Some("line:cos")));
+    s.told(panel);
+    let ended = |m: &Value| m["t"] == "sub" && m["m"]["t"] == "sub.end";
+
+    // The one there was, at a new address: the panel keeps what it shows until there is something newer.
+    s.on(|c| c.moved(Some(Endpoint::parse("ws://127.0.0.1:2/v1#secret").unwrap())));
+    s.welcome();
+    assert!(!s.told(panel).iter().any(ended));
+
+    on_the_line(&mut s, panel);
+    s.on(|c| c.pair(Some(Endpoint::parse("ws://127.0.0.1:3/v1#other").unwrap())));
+    let told = s.told(panel);
+    assert!(told.iter().any(ended));
+    let world = told.iter().rev().find(|m| m["t"] == "world").unwrap();
+    assert!(world["current"].is_null());
+    assert!(s.ts().contains(&"call.end".to_owned()), "the old host is told");
 }

@@ -261,6 +261,15 @@ impl Shell {
         });
     }
 
+    /// Another host than the one there was: what is open is not its.
+    fn start_over(self: &Rc<Self>) {
+        for a in self.agents.take() {
+            self.let_go(a);
+        }
+        self.win.middle.set_visible_child_name("nothing");
+        self.start();
+    }
+
     fn host(&self) -> Option<Endpoint> {
         self.paired.borrow().clone().or_else(link::local_host)
     }
@@ -415,7 +424,7 @@ impl Shell {
         if link.state == LinkState::Down && self.paired.borrow().is_none() {
             let to = link::local_host();
             if to.is_some() {
-                self.turn(|c| c.pair(to));
+                self.turn(|c| c.moved(to));
             }
         }
     }
@@ -687,7 +696,7 @@ impl Shell {
                     pair::forget();
                     s.paired.take();
                     s.turn(|c| c.keep("paired", false.into()));
-                    s.start();
+                    s.start_over();
                 }
                 Chose::Pair(to, text) => {
                     let k = s.clone();
@@ -696,7 +705,7 @@ impl Shell {
                         Err(e) => k.win.note(&format!("Paired until the app is closed: the keyring said no ({e}).")),
                     });
                     *s.paired.borrow_mut() = Some(to);
-                    s.start();
+                    s.start_over();
                 }
             }
         });
