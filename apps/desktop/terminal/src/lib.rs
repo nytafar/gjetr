@@ -115,7 +115,7 @@ pub trait Terminal {
     /// history has been searched.
     fn search(&self, _needle: &str) {}
     /// The next hit up, toward older ones (`older`), or down. It stops at the oldest and at the newest hit and
-    /// does not wrap around, as in Ghostty.
+    /// does not wrap around, as in Ghostty 1.3.1 (libghostty-vt, from 1.4 on, wraps; our engines do not).
     fn search_next(&self, _older: bool) {}
 }
 
@@ -154,6 +154,27 @@ pub(crate) fn link_at(line: &str, column: usize) -> Option<String> {
     (scheme || path).then(|| word.to_owned())
 }
 
+/// The character in `line` that covers cell `cell`: wide characters take two cells, combining ones none.
+#[allow(dead_code)]
+pub(crate) fn char_at_cell(line: &str, cell: usize) -> usize {
+    use gtk::glib::ffi::{g_unichar_iswide, g_unichar_iszerowidth};
+    let mut at = 0;
+    for (i, c) in line.chars().enumerate() {
+        let width = if unsafe { g_unichar_iszerowidth(c as u32) } != 0 {
+            0
+        } else if unsafe { g_unichar_iswide(c as u32) } != 0 {
+            2
+        } else {
+            1
+        };
+        if width > 0 && cell < at + width {
+            return i;
+        }
+        at += width;
+    }
+    line.chars().count()
+}
+
 /// A folder as a program names it (OSC 7, `file://host/path`), as a path; another scheme as it is.
 #[allow(dead_code)]
 pub(crate) fn folder_of(uri: &str) -> String {
@@ -162,7 +183,7 @@ pub(crate) fn folder_of(uri: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::link_at;
+    use super::{char_at_cell, link_at};
 
     #[test]
     fn links_in_plain_text() {
@@ -177,6 +198,17 @@ mod tests {
         assert_eq!(link_at("mailto:someone@example.org", 3).as_deref(), Some("mailto:someone@example.org"));
         assert_eq!(link_at("a: b", 0), None);
         assert_eq!(link_at("", 0), None);
+    }
+
+    #[test]
+    fn cells_to_characters() {
+        let line = "漢字 see /tmp/x";
+        assert_eq!(char_at_cell(line, 0), 0);
+        assert_eq!(char_at_cell(line, 1), 0, "the second half of a wide one");
+        assert_eq!(char_at_cell(line, 2), 1);
+        assert_eq!(char_at_cell(line, 9), 7, "the slash");
+        assert_eq!(link_at(line, char_at_cell(line, 11)).as_deref(), Some("/tmp/x"));
+        assert_eq!(char_at_cell("e\u{301}x", 1), 2, "a combining accent takes no cell");
     }
 }
 

@@ -51,6 +51,9 @@ unsafe extern "C" {
     );
 }
 
+/// A font with symbols drawn as text, after the terminal's own.
+const TEXT_SYMBOLS: &str = "Noto Sans Symbols 2";
+
 /// Widths by grapheme cluster, as Ghostty has it by default; libghostty-vt starts without it.
 const CLUSTERS: &[u8] = b"\x1b[?2027h";
 
@@ -163,7 +166,8 @@ impl GtkGhostty {
             if link.is_none() {
                 let mut column = 0u32;
                 let line: Option<String> = unsafe { from_glib_full(gtk_ghostty_terminal_get_line_at(raw, x, y, &mut column)) };
-                link = line.and_then(|line| crate::link_at(&line, column as usize));
+                // The column counts cells; the line's text has characters, and a wide one covers two cells.
+                link = line.and_then(|line| crate::link_at(&line, crate::char_at_cell(&line, column as usize)));
             }
             if let Some(link) = link {
                 g.set_state(gtk::EventSequenceState::Claimed);
@@ -201,6 +205,9 @@ impl Terminal for GtkGhostty {
     }
     fn set_look(&self, l: &Look) {
         let mut font = gtk::pango::FontDescription::from_string(&l.font);
+        // Symbols that are text unless asked to be emoji (⏺, U+23FA) come as text, as in Ghostty: a symbol font
+        // before the fallback Pango would take, which is the colour emoji one. Missing, it changes nothing.
+        font.set_family(&format!("{},{TEXT_SYMBOLS}", font.family().unwrap_or_default()));
         font.set_size((l.size * gtk::pango::SCALE as f64) as i32);
         let palette: Vec<gdk::ffi::GdkRGBA> = l.palette.iter().map(|p| unsafe { *p.to_glib_none().0 }).collect();
         unsafe {
@@ -282,7 +289,8 @@ impl Terminal for GtkGhostty {
         if needle.is_empty() {
             return;
         }
-        // No wrap, as in Ghostty: at the oldest (or newest) hit it stays.
+        // No wrap, as the trait has it. libghostty-vt wraps from the oldest hit to the newest, so our count
+        // (of the whole text, history too) says where the ends are.
         let to = match (selected, older) {
             (None, _) => 0,
             (Some(n), true) if n + 1 < total => n + 1,

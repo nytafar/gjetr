@@ -270,6 +270,21 @@ fn holds(engine: Engine) {
         found(4, 2);
         t.search("");
 
+        // The same with hits gone up into the history, above the screen.
+        t.reset();
+        for n in 0..40 {
+            t.feed(if n % 8 == 0 { format!("sheep {n}\r\n") } else { format!("grass {n}\r\n") }.as_bytes());
+        }
+        assert!(t.grid().rows < 20, "the oldest hits are above the screen");
+        t.search("sheep");
+        found(5, 0);
+        (0..4).for_each(|_| t.search_next(true));
+        found(5, 4);
+        t.search_next(true);
+        pump_until(|| false, Duration::from_millis(150));
+        assert_eq!(c.said.borrow().last().map(String::as_str), Some("found Some(5) Some(4)"), "the oldest, in the history");
+        t.search("");
+
         // Answers to what was asked before a reset are not given after it: they are for a program that is gone.
         // (An engine may have given them before the reset, inside `feed`.)
         c.quiet();
