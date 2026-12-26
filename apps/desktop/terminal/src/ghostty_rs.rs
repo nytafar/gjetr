@@ -877,7 +877,9 @@ impl GhosttyRs {
             click.connect_pressed(move |g, _, x, y| {
                 let Some(i) = f.upgrade() else { return };
                 i.stop_kinetic();
-                let had = i.area.has_focus();
+                // Whether it is this window's focus, active or not: a click that brings the whole window
+                // forward still marks.
+                let had = i.area.is_focus();
                 if !had {
                     i.area.grab_focus();
                 }
