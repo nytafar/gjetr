@@ -14,13 +14,14 @@ use gjetr_core::{
     Answer, App, Ask, AskId, Core, Endpoint, Grid, LinkState, Ms, Out, Page, PageId, Prefs, TermId, TermIn, TermOut, TermState, WireIn,
     bridge,
 };
-use gjetr_terminal::{Engine, Event, Look, Terminal};
+use gjetr_terminal::{Ask as Asks, Engine, Event, Look, Terminal};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use serde_json::{Value, json};
 use webkit6::prelude::WebViewExt;
 
 use crate::bar::Facts;
+use crate::find::Search;
 use crate::images::{Get, Image, Images};
 use crate::link::{self, Heard, Link};
 use crate::notes::{Did, Notes};
@@ -28,7 +29,7 @@ use crate::pages::{self, Pages};
 use crate::pair::{self, Chose};
 use crate::sound::Sound;
 use crate::window::{Tells, Window};
-use crate::{desktop, files, http, shortcuts};
+use crate::{confirm, desktop, files, http, shortcuts};
 
 /// Agents kept open behind the one in the middle, so that going back to one is at once.
 const KEPT: usize = 3;
@@ -85,6 +86,8 @@ pub struct Shell {
     /// The Markdown files asked for, and the session page that asked for the one that is open.
     asked_files: RefCell<HashMap<AskId, PageId>>,
     reading_for: Cell<Option<PageId>>,
+    /// The terminal whose question is on the screen.
+    waiting: RefCell<Option<Rc<dyn Terminal>>>,
     /// How far into the settings the reader is.
     depth: Cell<u32>,
     notes: RefCell<Option<Rc<Notes>>>,
@@ -122,7 +125,7 @@ pub fn open(app: &gtk::Application, o: Options) -> Rc<Shell> {
         seed: glib::random_int().into(),
     };
     let s = Rc::new_cyclic(|weak: &Weak<Shell>| {
-        let (w, d, a, i) = (weak.clone(), weak.clone(), weak.clone(), weak.clone());
+        let (w, d, a, i, l) = (weak.clone(), weak.clone(), weak.clone(), weak.clone(), weak.clone());
         let tells = Tells {
             width: Box::new(move |width| {
                 if let Some(s) = w.upgrade() {
@@ -138,6 +141,11 @@ pub fn open(app: &gtk::Application, o: Options) -> Rc<Shell> {
             away: Box::new(move || {
                 if let Some(s) = a.upgrade() {
                     s.back();
+                }
+            }),
+            search: Rc::new(move |what| {
+                if let Some(s) = l.upgrade() {
+                    s.search(what);
                 }
             }),
         };
@@ -180,6 +188,7 @@ pub fn open(app: &gtk::Application, o: Options) -> Rc<Shell> {
             sheet: RefCell::default(),
             asked_files: RefCell::default(),
             reading_for: Cell::new(None),
+            waiting: RefCell::default(),
             depth: Cell::new(0),
             notes: RefCell::default(),
             sound,
@@ -560,6 +569,19 @@ impl Shell {
         let v = self.pages.open(&path, self.ground(), sheet.as_deref(), Some(Box::new(said)));
         if session {
             v.set_zoom_level(scale as f64 / 100.);
+            if let Some(f) = v.find_controller() {
+                let (s, n) = (Rc::downgrade(&self.win), Rc::downgrade(&self.win));
+                f.connect_counted_matches(move |_, n| {
+                    if let Some(w) = s.upgrade() {
+                        w.find.found(Some(n as usize), None);
+                    }
+                });
+                f.connect_failed_to_find_text(move |_| {
+                    if let Some(w) = n.upgrade() {
+                        w.find.found(Some(0), None);
+                    }
+                });
+            }
         }
         self.views.borrow_mut().insert(id, v.clone());
         (id, v)
@@ -717,6 +739,9 @@ impl Shell {
         if let Some((id, _)) = self.sheet.take() {
             self.drop_page(id);
         }
+        if let Some(t) = self.waiting.take() {
+            t.answer(false);
+        }
         if let Some(page) = self.reading_for.take() {
             self.turn(|c| c.tell(page, bridge::markdown_closed()));
         }
@@ -741,9 +766,12 @@ impl Shell {
         let over = self.win.sheet_shown() || self.win.opened().is_some();
         if over {
             self.close_over();
+        }
+        let done = over || self.win.find.close();
+        if done {
             self.focus_middle();
         }
-        over
+        done
     }
 
     // ---------- what the reader does ----------
@@ -763,6 +791,11 @@ impl Shell {
                 self.pick_view(|now, both| now && both);
                 self.focus_middle();
             }
+            "view.find" if !self.agents.borrow().is_empty() => {
+                self.close_over();
+                self.win.find.open();
+            }
+            "view.find" => {}
             "view.toggle" => self.pick_view(|_, both| both),
             "agent.prev" => self.step(-1, false),
             "agent.next" => self.step(1, false),
@@ -936,6 +969,77 @@ impl Shell {
 
     // ---------- the middle ----------
 
+    /// The terminal in the middle, when it is that which is shown.
+    fn terminal_here(&self) -> Option<Rc<dyn Terminal>> {
+        let agents = self.agents.borrow();
+        let a = agents.last().filter(|a| self.terminal_shown(a) == Some(true))?;
+        a.term.as_ref().map(|t| t.1.clone())
+    }
+
+    fn search(&self, what: Search) {
+        if let Some(t) = self.terminal_here() {
+            return match what {
+                Search::For(text) => t.search(text),
+                Search::Next { up } => t.search_next(up),
+            };
+        }
+        let page = self.agents.borrow().last().map(|a| a.view.clone());
+        let Some((page, f)) = page.and_then(|v| Some((v.clone(), v.find_controller()?))) else { return };
+        let how = webkit6::FindOptions::CASE_INSENSITIVE | webkit6::FindOptions::WRAP_AROUND;
+        match what {
+            Search::For("") => {
+                f.search_finish();
+                self.win.find.found(None, None);
+            }
+            Search::For(text) => {
+                // It goes on from what is marked, which would be the hit for one letter less. From nothing it goes
+                // from the end, where the latest is.
+                pages::run(&page, "getSelection().removeAllRanges();");
+                f.search(text, (how | webkit6::FindOptions::BACKWARDS).bits(), 1000);
+                f.count_matches(text, how.bits(), 1000);
+            }
+            Search::Next { up: true } => f.search_previous(),
+            Search::Next { up: false } => f.search_next(),
+        }
+    }
+
+    /// A question of the terminal's own: whether to paste that, or to let the program at the clipboard.
+    fn confirm(self: &Rc<Self>, t: Rc<dyn Terminal>, title: &str, about: &str, what: &str, yes: &str) {
+        self.close_over();
+        let s = Rc::downgrade(self);
+        let form = confirm::form(title, about, what, yes, move |yes| {
+            let Some(s) = s.upgrade() else { return };
+            if let Some(t) = s.waiting.take() {
+                t.answer(yes);
+            }
+            s.close_over();
+            s.focus_middle();
+        });
+        *self.waiting.borrow_mut() = Some(t);
+        self.win.sheet(Some(&form), true);
+    }
+
+    /// A link in a terminal, which the reader held Ctrl on. A path is on the machine the agent runs on.
+    fn open_link(&self, addr: &str, link: &str) {
+        let open = |uri: &str| {
+            if let Err(e) = gio::AppInfo::launch_default_for_uri(uri, gio::AppLaunchContext::NONE) {
+                self.win.note(&format!("It does not open: {}.", e.message()));
+            }
+        };
+        if ["https://", "http://", "mailto:"].iter().any(|s| link.starts_with(s)) {
+            return open(link);
+        }
+        let machine = self.fact(addr, "machine");
+        let here = self.paired.borrow().is_none() && self.core.borrow().link().host.as_deref() == Some(&machine);
+        if !here {
+            return self.win.note(&format!("That file is on {machine}."));
+        }
+        match files::linked(link, &self.fact(addr, "cwd")) {
+            Some(path) => open(&gio::File::for_path(path).uri()),
+            None => self.win.note("There is no such file."),
+        }
+    }
+
     fn current(&self) -> Option<String> {
         self.agents.borrow().last().map(|a| a.addr.clone())
     }
@@ -981,6 +1085,7 @@ impl Shell {
     pub fn show(self: &Rc<Self>, key: &str, terminal: Option<bool>) {
         self.close_over();
         let Some(addr) = key.strip_prefix("term:").or_else(|| key.strip_prefix("line:")) else { return };
+        self.win.find.close();
         let at = self.agents.borrow().iter().position(|a| a.key == key);
         let mut agent = match at {
             Some(i) => self.agents.borrow_mut().remove(i),
@@ -1094,9 +1199,32 @@ impl Shell {
                 a.term = Some((Some(id), term.clone()));
             }
             s.focus_middle();
-            let s = Rc::downgrade(&s);
+            let (s, t, addr) = (Rc::downgrade(&s), Rc::downgrade(&term), addr.clone());
             term.on_event(Box::new(move |e| {
                 let Some(s) = s.upgrade() else { return };
+                match e {
+                    Event::Link(l) => return s.open_link(&addr, l),
+                    Event::Found { total, selected } => return s.win.find.found(total, selected),
+                    Event::Ask(a) => {
+                        let (title, about, what, yes) = match a {
+                            Asks::Paste(text) => {
+                                ("Paste this?", "It has a line break, and could run as soon as it is pasted.", text.to_owned(), "Paste")
+                            }
+                            Asks::ClipboardRead => {
+                                ("Let the program read the clipboard?", "It asked for what is there now.", "".into(), "Let it")
+                            }
+                            Asks::ClipboardWrite(text) => {
+                                ("Let the program write to the clipboard?", "What is there now goes away.", text.to_owned(), "Let it")
+                            }
+                            _ => return,
+                        };
+                        let Some(t) = t.upgrade() else { return };
+                        // Once the terminal is done with what made it ask.
+                        glib::idle_add_local_once(move || s.confirm(t, title, about, &what, yes));
+                        return;
+                    }
+                    _ => {}
+                }
                 s.turn(|c| {
                     c.term(
                         id,

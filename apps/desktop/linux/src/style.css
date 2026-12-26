@@ -28,6 +28,10 @@ button.word.allow:hover { background: alpha(var(--accent), .85); }
 .strip button.end { background: var(--bad); color: var(--surface); }
 .strip button.end:hover { background: alpha(var(--bad), .85); color: var(--surface); }
 
+.find { background: var(--surface-raised); border-bottom: 1px solid var(--border); padding: 3px 6px 3px 14px; }
+.find text { min-height: 26px; background: none; }
+.find .sub { color: var(--text-muted); font-size: 12px; margin: 0 8px; }
+
 .problem { background: alpha(var(--waits), .14); color: var(--text); padding: 7px 14px; font-size: 12px; }
 .nothing { color: var(--text-muted); padding: 32px; }
 

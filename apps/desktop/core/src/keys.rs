@@ -11,6 +11,7 @@ const DEFAULTS: &[(&str, &str)] = &[
     ("ctrl-shift-l", "focus.agents"),
     ("ctrl-shift-i", "focus.middle"),
     ("ctrl-shift-j", "view.toggle"),
+    ("ctrl-shift-f", "view.find"),
     ("ctrl-shift-up", "agent.prev"),
     ("ctrl-shift-down", "agent.next"),
     ("ctrl-alt-shift-up", "agent.prev_waiting"),

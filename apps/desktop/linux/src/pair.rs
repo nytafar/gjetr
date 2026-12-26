@@ -69,7 +69,7 @@ pub fn form(draft: &str, paired: Option<&str>, chose: impl Fn(Chose) + 'static) 
     let wrong = line("", "wrong");
     wrong.set_visible(false);
 
-    let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).css_classes(["form"]).build();
+    let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).hexpand(true).css_classes(["form"]).build();
     column.append(&line("Pair with a host on another machine", "title"));
     if let Some(p) = paired {
         column.append(&line(&format!("Now paired with {p}."), "sub"));

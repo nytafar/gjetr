@@ -1,7 +1,9 @@
 //! Gjetr on Linux: GTK 4, the pages in WebKitGTK and a native terminal. See ../README.md.
 mod bar;
+mod confirm;
 mod desktop;
 mod files;
+mod find;
 mod http;
 mod images;
 mod link;

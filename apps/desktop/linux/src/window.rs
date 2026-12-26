@@ -9,6 +9,7 @@ use gtk::prelude::*;
 use gtk::{gdk, glib};
 
 use crate::bar::Bar;
+use crate::find::{Find, Search};
 use crate::strip::Strip;
 
 const SEAM: i32 = 9;
@@ -24,6 +25,8 @@ pub struct Tells {
     pub drag: Box<dyn Fn(Side, f64, bool) -> i32>,
     /// A click beside what lies over the rest.
     pub away: Box<dyn Fn()>,
+    /// The line to search with.
+    pub search: Rc<dyn Fn(Search)>,
 }
 
 /// Where things are.
@@ -48,6 +51,7 @@ pub struct Window {
     pub bar: Bar,
     /// The call, under the bar.
     pub strip: Strip,
+    pub find: Find,
     pub middle: gtk::Stack,
     nothing: gtk::Label,
     problem: gtk::Label,
@@ -67,7 +71,7 @@ impl Window {
         let block = |class: &str| gtk::Box::builder().css_classes([class]).overflow(gtk::Overflow::Hidden).build();
         let label = |class: &str| gtk::Label::builder().css_classes([class]).visible(false).wrap(true).build();
 
-        let (bar, strip) = (Bar::new(), Strip::new());
+        let (bar, strip, find) = (Bar::new(), Strip::new(), Find::new(tells.search.clone()));
         let middle = gtk::Stack::builder().vexpand(true).build();
         let nothing = gtk::Label::builder().css_classes(["nothing"]).wrap(true).justify(gtk::Justification::Center).build();
         middle.add_named(&nothing, Some("nothing"));
@@ -76,6 +80,7 @@ impl Window {
         column.append(&bar.widget);
         column.append(&strip.widget);
         column.append(&problem);
+        column.append(&find.widget);
         column.append(&middle);
 
         let over = gtk::Overlay::builder().child(&gtk::Box::new(gtk::Orientation::Horizontal, 0)).build();
@@ -84,6 +89,7 @@ impl Window {
             over,
             bar,
             strip,
+            find,
             middle,
             nothing,
             problem,
