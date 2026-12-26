@@ -2,8 +2,8 @@
 
 What goes between the phone app and the plugin's native view in its WebView, one sample per message. The
 page's end is `apps/ui/src/native/bridge.ts` (tested in `apps/ui/src/native/live.test.ts` and
-`hostSession3.test.ts`), the app's end `android/app-phone/.../hybrid/SessionBridge.kt` and `SessionBridge3.kt`
-(tested in `SessionBridge3Test`), and on iOS `ios/Core/Sources/Bridges.swift` (`BridgeTests`). All read these
+`hostSession3.test.ts`), the app's end `android/app-phone/.../hybrid/SessionPageBridge.kt` and its words
+in `SessionCodec.kt` (tested in `SessionPageBridgeTest`), and on iOS `ios/Core/Sources/Bridges.swift` (`BridgeTests`). All read these
 files: a change to the bridge changes them, and the tests of every side follow.
 
 The bridge is not the wire protocol. It is local to one phone: the page posts strings to the app through
