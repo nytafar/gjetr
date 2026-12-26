@@ -12,6 +12,7 @@ import { firstLine } from '@gjetr/conversation';
 import type { Clock, HostBody } from '@gjetr/protocol';
 import type { AgentReceipt } from '@gjetr/protocol/v3';
 import { agentArgv, type Permissions, type StartOptions } from './agentArgv.ts';
+import type { Ended } from './ended.ts';
 import { folderNamed, isFolderName, lookAtFolder, type Trust } from './folders.ts';
 import { nothingStarted } from './hcErrors.ts';
 import type { SendLedger } from './ledger.ts';
@@ -63,7 +64,7 @@ export interface StartsDeps {
 	notes: Pick<SendLedger, 'start' | 'beginStart' | 'startGave' | 'dropStart'>;
 	firstMessages: FirstMessages;
 	/** Terminals known to have ended, also those hc's state no longer holds. */
-	ended: { has(addr: string): boolean; add(addr: string): void };
+	ended: Pick<Ended, 'has' | 'add'>;
 	/** How an agent started for this origin asks for permission: the host's own setting. Left out: as it does itself. */
 	permissions?: ((origin: string | undefined) => Permissions | undefined) | undefined;
 	log: (level: 'info' | 'warn', msg: string) => void;

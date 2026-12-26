@@ -3,7 +3,7 @@
 // answers requests under the approval rule. The workspace reads Term.session/sessionWhy/request from it.
 import { posix } from 'node:path';
 import type { FeatureLink, FeatureMessage } from '@gjetr/engine';
-import { isAgentTerminal, type HerdrChange, type HerdrTerminal } from '@gjetr/herdr';
+import { isAgentTerminal, type HerdrTerminal } from '@gjetr/herdr';
 import type { HostBody } from '@gjetr/protocol';
 import { MAX_MESSAGE_BYTES } from '@gjetr/protocol';
 import {
@@ -22,6 +22,7 @@ import { HostQueues, type AgentStatus } from './queue.ts';
 import { Track3, type View3 } from './track3.ts';
 import type { AgentPage, AgentReceipt, AgentScreen, Turn3 } from '@gjetr/protocol/v3';
 import type { Permissions } from './agentArgv.ts';
+import { createEnded } from './ended.ts';
 import { createStarts } from './start.ts';
 import { decidable, denyDecision, lastingDecision, sessionInfo, summaryOf } from './view.ts';
 import type { AnswerResult, Receipt } from './agent.ts';
@@ -121,6 +122,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	let touch = () => {};
 
 	const sessions = createHeldSessions(d, { view: view3, landRows, moveRows, changed: afterChange });
+	const ended = createEnded(d.herdr);
 
 	const agentOf = (s: Session): 'claude-code' | 'codex' => s.conv?.agent ?? (s.target.via === 'transcript' ? 'claude-code' : 'codex');
 	const terminalOf = (s: Session) => d.herdr.terminal(s.target.addr);
@@ -383,50 +385,6 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		return { t: 'codex', decision: lasting ? lastingDecision(decisions) : 'accept' };
 	}
 
-	// ---------- turns that end, terminals that are gone ----------
-
-	/** Each terminal's state when last heard of, and when a turn was seen to end there, by hc's clock for it. */
-	const wasIn = new Map<string, { state: string | undefined; ms: number | null }>();
-	const turnEnds = new Map<string, number>();
-	/** hc's own word for an end (`done`, since when) is kept too: the next turn takes it off the terminal. */
-	const keepDone = (t: HerdrTerminal | undefined): void => {
-		if (t?.status?.state === 'done' && t.statusMs !== null) turnEnds.set(t.address, t.statusMs);
-	};
-	for (const t of d.herdr.terminals()) {
-		wasIn.set(t.address, { state: t.status?.state, ms: t.statusMs });
-		keepDone(t);
-	}
-	/** Between two events nothing is missed; after a reset turns may have come and gone unseen. */
-	function seeTurnEnds(c: HerdrChange): void {
-		for (const a of c.removed) {
-			wasIn.delete(a);
-			turnEnds.delete(a);
-		}
-		for (const a of c.terms) {
-			const t = d.herdr.terminal(a);
-			const now = t?.status?.state;
-			const before = wasIn.get(a);
-			const was = before?.state;
-			wasIn.set(a, { state: now, ms: t?.statusMs ?? null });
-			if (c.reset && before?.ms !== t?.statusMs) turnEnds.delete(a);
-			if (!c.reset && (was === 'working' || was === 'blocked') && (now === 'idle' || now === 'done') && t!.statusMs !== null) turnEnds.set(a, t!.statusMs);
-			keepDone(t);
-		}
-	}
-
-	/** When the terminal's last turn ended, only where it is known: seen here, told by hc (`done`), or by the conversation. */
-	function lastTurnEnd(t: HerdrTerminal, s: Session | undefined): string | undefined {
-		const said = s?.conv?.turnEndedAt;
-		const known = [turnEnds.get(t.address), t.status?.state === 'done' ? t.statusMs : null, said ? Date.parse(said) : null].filter((n): n is number => typeof n === 'number' && Number.isFinite(n));
-		return known.length ? new Date(Math.max(...known)).toISOString() : undefined;
-	}
-
-	const unwatch = d.herdr.watch((c) => {
-		seeTurnEnds(c);
-		// After a reset one that is gone may only be on a machine that does not answer.
-		if (!c.reset) for (const a of c.removed) endedTerms.add(a);
-	});
-
 	// ---------- links ----------
 
 	const err = (ls: LinkState, reqId: string, code: string, message: string) => ls.link.send({ t: 'error', reqId, code, message: message.slice(0, 400), fatal: false });
@@ -542,13 +500,6 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		hold(s.now, e.agent, m.promptId, m.text, by, true);
 	}
 
-	/** Terminals known to have ended that hc's state no longer holds. hc gives no address twice. */
-	const endedTerms = new Set<string>();
-	const hasEnded = (addr: string): boolean => {
-		const t = d.herdr.terminal(addr);
-		return t ? t.state !== 'live' : endedTerms.has(addr);
-	};
-
 	/** What is known of a prompt now. `s`: its agent's session, when it is held. */
 	function receiptOf(e: LedgerEntry, s: Session | null): AgentReceipt {
 		if (e.state === 'repeat') {
@@ -568,7 +519,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			case 'sending':
 				return say('unknown', 'It is still being handed over.');
 			case 'sent':
-				return hasEnded(sessions.targetOfAgent(e.agent)?.addr ?? e.addr) ? say('unknown', 'Its agent ended before the conversation showed it.') : say('handed-over');
+				return ended.has(sessions.targetOfAgent(e.agent)?.addr ?? e.addr) ? say('unknown', 'Its agent ended before the conversation showed it.') : say('handed-over');
 			case 'unconfirmed':
 				return say('unknown', e.error ?? 'The agent has not confirmed it got it.');
 			case 'queued':
@@ -807,7 +758,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	const starts = createStarts({
 		herdr: d.herdr, request: d.request, clock: d.clock, hostId: d.hostId, managed: d.managed, permissions: d.permissions, log, notes: ledger,
-		ended: { has: hasEnded, add: (addr) => void endedTerms.add(addr) },
+		ended,
 		firstMessages: {
 			isAnother(promptId, text) {
 				const e = ledger.get(promptId);
@@ -956,10 +907,10 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		extras(t): TermExtras {
 			const tg = sessions.targetOf(t);
 			const s = sessions.at(tg);
-			const ended = lastTurnEnd(t, s);
+			const turnEnded = ended.lastTurn(t, s?.conv?.turnEndedAt);
 			const agentKey = queueAgent(tg);
 			const held = queue && agentKey ? queue.rows(agentKey).filter((r) => r.state !== 'sending').length : 0;
-			const more = { ...(ended ? { lastTurnEndedAt: ended } : {}), ...(held ? { heldMessages: held } : {}) };
+			const more = { ...(turnEnded ? { lastTurnEndedAt: turnEnded } : {}), ...(held ? { heldMessages: held } : {}) };
 			if (tg.via === 'none') return { ...(tg.why ? { sessionWhy: tg.why } : {}), ...more };
 			const p = s ? pendingOf(s) : null;
 			const agent = tg.via === 'transcript' ? 'claude-code' : 'codex';
@@ -1066,7 +1017,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			};
 		},
 		close() {
-			unwatch();
+			ended.close();
 			queue?.close();
 			sessions.close();
 			links.clear();
