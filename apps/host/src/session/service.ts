@@ -244,7 +244,6 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	let touch = () => {};
 	const allow = d.allow ?? (() => true);
 	const targetOf = (t: HerdrTerminal, b: Map<string, ManagedBinding>): Target => (allow(t) ? resolveTarget(t, b) : { via: 'none' });
-	let promptSeq = 0;
 
 	// ---------- targets ----------
 
