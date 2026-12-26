@@ -11,11 +11,11 @@ import {
 	type HostBody,
 	type HostMessage,
 } from '@gjetr/protocol';
-import type { FeatureMessage } from '@gjetr/engine';
+import { FEATURE_MESSAGE_TYPES, type FeatureMessage } from '@gjetr/engine';
 import { fakeCore } from '@gjetr/hc/testing';
 import { lineIdOf } from '@gjetr/targets-hc';
 import { fakeWorkspaceCore } from '../src/fake.ts';
-import { herdrFeatures } from '../src/herdr/front.ts';
+import { herdrFeatures, type SessionFeature } from '../src/herdr/front.ts';
 import { startHerdr } from '../src/herdr/hub.ts';
 import { workspaceFeed } from '../src/herdr/workspaceFeed.ts';
 
@@ -26,10 +26,10 @@ const flush = async (n = 40) => {
 const bytes = (s: string) => new TextEncoder().encode(s);
 const str = (b: Uint8Array) => new TextDecoder().decode(b);
 
-async function setup(core = fakeWorkspaceCore().core, features = ['workspace', 'term']) {
+async function setup(core = fakeWorkspaceCore().core, features = ['workspace', 'term'], sessionPart?: SessionFeature) {
 	const clock = fakeClock(Date.parse('2026-12-12T12:00:00Z'));
 	const hub = startHerdr({ spawn: core.spawn, clock });
-	const front = herdrFeatures({ hub, clock, hostName: 'box', lineIdOf });
+	const front = herdrFeatures({ hub, clock, hostName: 'box', lineIdOf, ...(sessionPart ? { session: sessionPart } : {}) });
 	await flush();
 	const inbox: HostMessage[] = [];
 	const frames: Array<{ streamId: number; kind: number; payload: Uint8Array }> = [];
@@ -197,5 +197,16 @@ describe('terminal streams', () => {
 		const t = await setup(undefined, ['workspace']);
 		await t.send({ t: 'term.attach', reqId: 'z', addr: 't1', cols: 50, rows: 20, observe: false });
 		expect(t.of('error')[0]).toMatchObject({ reqId: 'z', code: 'feature-off' });
+	});
+});
+
+describe('the session part', () => {
+	it('gets every feature message but the terminals\' own', async () => {
+		const got: string[] = [];
+		const part: SessionFeature = { extras: () => ({}), hidden: () => false, bind() {}, join: () => ({ message: (m) => void got.push(m.t), close() {} }), close() {} };
+		const t = await setup(undefined, ['workspace', 'term', 'session', 'ui', 'session-markdown'], part);
+		for (const type of FEATURE_MESSAGE_TYPES) await t.send({ t: type } as FeatureBody);
+		const own = ['workspace.sync', 'term.looking', 'term.mark', 'term.attach', 'term.detach'];
+		expect(got).toEqual(FEATURE_MESSAGE_TYPES.filter((x) => !own.includes(x)));
 	});
 });
