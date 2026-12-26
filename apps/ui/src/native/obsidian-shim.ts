@@ -4,7 +4,8 @@
 import DOMPurify from 'dompurify';
 import { createElement } from 'lucide';
 import { marked } from 'marked';
-import { renderMarkdownWithFileLinks, type MarkdownFileReference } from '@gjetr/conversation';
+// Not the package's index: that brings the wire's schemas, and with them all of zod, into the page.
+import { renderMarkdownWithFileLinks, type MarkdownFileReference } from '@gjetr/conversation/markdown-files';
 // Only the icons the plugin's source and ours name (build.mjs, `gjetr:icons`), not all of Lucide.
 import { icons } from 'gjetr:icons';
 import { addCodeCopy } from './codeCopy';

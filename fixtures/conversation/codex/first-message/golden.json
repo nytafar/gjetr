@@ -1,0 +1,24 @@
+{
+  "earlier": 0,
+  "facts": {
+    "cwd": "/rig/work space",
+    "version": "0.174.0",
+    "model": {
+      "value": "mock-model",
+      "asOf": "live"
+    },
+    "codexMode": {
+      "approvalPolicy": "on-request",
+      "sandbox": "dangerFullAccess",
+      "reviewer": "user"
+    },
+    "context": {
+      "used": 0,
+      "window": 258400,
+      "windowSource": "agent"
+    }
+  },
+  "raw": {},
+  "pending": null,
+  "landed": []
+}

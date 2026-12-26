@@ -39,6 +39,21 @@ const val MAX_U16 = 0xFFFF
 const val MAX_U32 = 0xFFFF_FFFFL
 const val MAX_HISTORY = 10_000
 
+/** What a link asks the host for in `hello` (spec 04, 4.1). The watch asks for nothing. */
+@Serializable
+enum class Feature {
+    @SerialName("term") TERM,
+    @SerialName("session") SESSION,
+    @SerialName("ui") UI,
+    /** Design 06: this client can be parked (`call.parked` … `call.resumed`). */
+    @SerialName("park") PARK,
+    @SerialName("session-markdown") SESSION_MARKDOWN,
+    /** Design 10: the host sends `usage`, every account's usage (UsageShelf keeps it). */
+    @SerialName("usage") USAGE;
+
+    val wire: String get() = serializer().descriptor.getElementName(ordinal)
+}
+
 /** A feature list (hello/welcome): at most 16 names of 1..40 characters. */
 internal fun requireFeatures(list: List<String>) {
     require(list.size <= 16) { "at most 16 features" }
@@ -397,9 +412,6 @@ sealed interface ClientMessage {
         }
     }
 
-    @Serializable @SerialName("sync")
-    data object Sync : ClientMessage
-
     @Serializable @SerialName("call.start")
     data class CallStart(val callId: String, val lineId: String, val media: MediaOffer) : ClientMessage {
         init {
@@ -469,29 +481,10 @@ sealed interface ClientMessage {
         }
     }
 
-    /** Asks for the whole workspace again (a patch did not follow its rev). */
-    @Serializable @SerialName("workspace.sync")
-    data object WorkspaceSync : ClientMessage
-
     /** The terminal is (or stops being) in the middle, with the app in front and the screen on. */
     @Serializable @SerialName("term.looking")
     data class TermLooking(val addr: String, @Serializable(with = StrictBoolean::class) val looking: Boolean) : ClientMessage {
         init { requireId("addr", addr) }
-    }
-
-    /** Marks a terminal unread (`unread: true`) and/or pins it; answered by `ack` or `error`. */
-    @Serializable @SerialName("term.mark")
-    data class TermMark(
-        val reqId: String,
-        val addr: String,
-        @Serializable(with = TrueOnly::class) val unread: Boolean? = null,
-        @Serializable(with = StrictBoolean::class) val pinned: Boolean? = null,
-    ) : ClientMessage {
-        init {
-            requireId("reqId", reqId)
-            requireId("addr", addr)
-            unread?.let { require(it) { "unread must be true when set" } }
-        }
     }
 
     /** Opens a stream on a terminal; answered by `term.attached` or `error`. [history]: default 2000, at most 10000. */
@@ -517,7 +510,7 @@ sealed interface ClientMessage {
         init { requireStreamId(streamId) }
     }
 
-    // ---------- spec 04 phase 2 and spec 05: The native view, start/stop, focus, the approval setting ----------
+    // ---------- spec 04 phase 2 and spec 05: The native view, focus, the approval setting ----------
 
     @Serializable @SerialName("session.readMarkdown")
     data class SessionReadMarkdown(val reqId: String, val sessionKey: String, val reference: String) : ClientMessage {
@@ -579,32 +572,6 @@ sealed interface ClientMessage {
         }
     }
 
-    /** Starts an agent or a shell (spec 04, 4.6); answered by `term.started` or `error`. */
-    @Serializable @SerialName("term.start")
-    data class TermStart(
-        val reqId: String,
-        val machine: String? = null,
-        val cwd: String,
-        val agent: StartAgent,
-        val spaceId: String? = null,
-        val name: String? = null,
-        val prompt: String? = null,
-    ) : ClientMessage {
-        init {
-            requireId("reqId", reqId)
-            require(cwd.isNotEmpty()) { "cwd must not be empty" }
-        }
-    }
-
-    /** Stops a terminal: `interrupt`, or `kill` (kill and remove). Answered by `ack`. */
-    @Serializable @SerialName("term.stop")
-    data class TermStop(val reqId: String, val addr: String, val how: StopHow) : ClientMessage {
-        init {
-            requireId("reqId", reqId)
-            requireId("addr", addr)
-        }
-    }
-
     /** What is in the middle (spec 04, 4.7; spec 05, 7), sent after 300 ms of quiet. */
     @Serializable @SerialName("ui.focus")
     data class UiFocus(
@@ -621,35 +588,7 @@ sealed interface ClientMessage {
 }
 
 @Serializable
-enum class PromptWhen { @SerialName("now") NOW, @SerialName("steer") STEER, @SerialName("queue") QUEUE }
-
-@Serializable
-enum class QueueAction {
-    @SerialName("edit") EDIT,
-    @SerialName("discard") DISCARD,
-    @SerialName("send-now") SEND_NOW,
-    @SerialName("retry") RETRY,
-    @SerialName("send-anyway") SEND_ANYWAY,
-}
-
-@Serializable
-enum class SettingName { @SerialName("model") MODEL, @SerialName("effort") EFFORT, @SerialName("mode") MODE }
-
-@Serializable
 enum class Decision { @SerialName("approve") APPROVE, @SerialName("deny") DENY }
-
-/** `term.start`'s agent. `codex` starts managed Codex (with the native view); plain Codex is a terminal running `codex`. */
-@Serializable
-enum class StartAgent {
-    @SerialName("claude") CLAUDE,
-
-    /** Managed Codex (App Server and TUI), with the native view. */
-    @SerialName("codex") CODEX,
-
-    /** Codex in a plain terminal, without the native view. */
-    @SerialName("codex-plain") CODEX_PLAIN,
-    @SerialName("shell") SHELL,
-}
 
 @Serializable
 enum class HookAction { @SerialName("check") CHECK, @SerialName("install") INSTALL }
@@ -665,9 +604,6 @@ enum class HookState {
     @SerialName("refused") REFUSED,
     @SerialName("unavailable") UNAVAILABLE,
 }
-
-@Serializable
-enum class StopHow { @SerialName("interrupt") INTERRUPT, @SerialName("kill") KILL }
 
 @Serializable
 enum class FocusView {
@@ -765,36 +701,10 @@ sealed interface HostMessage {
         }
     }
 
-    /** A request without its own answer went well (`term.mark`). */
+    /** A request without its own answer went well (`term.decide`, `host.setting`). */
     @Serializable @SerialName("ack")
     data class Ack(val reqId: String) : HostMessage {
         init { requireId("reqId", reqId) }
-    }
-
-    /** The whole workspace: on welcome, on `workspace.sync` and after hc's `missed`. */
-    @Serializable @SerialName("workspace")
-    data class Workspace(
-        @Serializable(with = StrictInt::class) val rev: Int,
-        val machines: List<Machine>,
-        val spaces: List<Space>,
-        val terms: List<Term>,
-    ) : HostMessage {
-        init { require(rev >= 0) { "rev must be >= 0" } }
-    }
-
-    /** Changes since rev - 1: whole [terms] by addr, [removed] addrs, and whole lists of [spaces] / [machines]. */
-    @Serializable @SerialName("workspace.patch")
-    data class WorkspacePatch(
-        @Serializable(with = StrictInt::class) val rev: Int,
-        val terms: List<Term>? = null,
-        val removed: List<String>? = null,
-        val spaces: List<Space>? = null,
-        val machines: List<Machine>? = null,
-    ) : HostMessage {
-        init {
-            require(rev >= 0) { "rev must be >= 0" }
-            removed?.forEach { requireId("removed[]", it) }
-        }
     }
 
     @Serializable @SerialName("term.attached")
@@ -903,16 +813,6 @@ sealed interface HostMessage {
         }
     }
 
-    /** Answer to `term.start`. */
-    @Serializable @SerialName("term.started")
-    data class TermStarted(val reqId: String, val addr: String, val lineId: String? = null) : HostMessage {
-        init {
-            requireId("reqId", reqId)
-            requireId("addr", addr)
-            lineId?.let { requireId("lineId", it) }
-        }
-    }
-
     /** Answer to `claude.hook`. */
     @Serializable @SerialName("claude.hook.state")
     data class ClaudeHookState(
@@ -933,16 +833,6 @@ sealed interface HostMessage {
 
         val body: UsageBody get() = UsageBody(at, accounts, problems)
     }
-
-    /** Phase 3: the voice asks the phone to show something; ignored unless [rev] is the phone's latest. */
-    @Serializable @SerialName("ui.navigate")
-    data class UiNavigate(
-        @Serializable(with = StrictInt::class) val rev: Int,
-        val view: FocusView,
-        val addr: String? = null,
-        val lineId: String? = null,
-        val turnId: String? = null,
-    ) : HostMessage
 }
 
 class ProtocolException(val code: String, message: String, cause: Throwable? = null) : Exception(message, cause)

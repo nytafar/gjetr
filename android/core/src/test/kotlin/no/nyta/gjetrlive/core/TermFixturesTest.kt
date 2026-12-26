@@ -97,13 +97,13 @@ class TermFixturesTest {
             val client = CallClient(
                 connector = conn, endpoint = "ws://test#t", device = LocalDevice(DeviceKind.PHONE, "test"),
                 mediaFactory = { FakeMediaPeer() }, scope = backgroundScope, clock = clock,
-                app = AppInfo("test", "0"), newId = { "r${++n}" }, features = listOf(Feature.WORKSPACE, Feature.TERM),
+                app = AppInfo("test", "0"), newId = { "r${++n}" }, features = listOf(Feature.SESSION, Feature.TERM),
             )
             runCurrent()
             conn.deliver(
                 HostMessage.Welcome(
                     1, HostInfo("h", "x1", "0"), MediaPlan(MediaKind.WEBRTC, listOf("oai-events")), Limits(30_000),
-                    Snapshot(emptyList(), emptyList()), features = listOf("workspace", "term"),
+                    Snapshot(emptyList(), emptyList()), features = listOf("session", "term"),
                 ),
             )
             runCurrent()

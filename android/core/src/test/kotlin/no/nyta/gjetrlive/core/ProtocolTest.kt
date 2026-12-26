@@ -13,11 +13,11 @@ class ProtocolTest {
     private val dir = File(System.getProperty("gjetr.fixtures") ?: "../../fixtures", "protocol")
 
     /**
-     * v1's session stream, the CLI's `term.pending`/`term.answer` and `agent.*` by address: the phone neither sends nor reads
-     * them (protocol 3 hands the pages the session itself), so they are not in its vocabulary. They go
-     * from fixtures/protocol when the host stops speaking them (#37).
+     * What the app neither sends nor reads, so it is not in its vocabulary: v1's workspace and session streams and
+     * the pages' requests (protocol 3 passes those on unopened), `sync`, the CLI's `term.pending`/`term.answer`
+     * and `agent.*` by address. They go from fixtures/protocol when the host stops speaking them (#37).
      */
-    private val notThePhones = Regex("""^(client|host)\.(session\.(open|close|earlier|prompt|queue|answer|interrupt|setting|complete|item|snapshot|patch|page|closed|completions|itemData)|term\.(pending|answer|waiting)|agent\.(send|receipt|read|screen))(\.|$)""")
+    private val notThePhones = Regex("""^(client|host)\.(sync|workspace(\.(sync|patch))?|session\.(open|close|earlier|prompt|queue|answer|interrupt|setting|complete|item|snapshot|patch|page|closed|completions|itemData)|term\.(mark|start|started|stop|pending|answer|waiting)|agent\.(send|receipt|read|screen))(\.|$)""")
 
     private fun files(kind: String): List<File> =
         dir.resolve(kind).listFiles { f -> f.name.endsWith(".json") && !notThePhones.containsMatchIn(f.name) }!!.sortedBy { it.name }.also {

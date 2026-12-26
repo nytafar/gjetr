@@ -1,8 +1,9 @@
 # apps/ui
 
-The phone UI as web pages. For now a design gallery with made-up data: nothing here talks to the host. It is the
-build reference: design round 2 settled one design per screen, in English, and what is a setting in the app
-(theme, text size, top bar lines, row indicator, density, the bell) is a choice the gallery remembers across pages.
+The phone UI as web pages. For now a design gallery with made-up data; in the app the same pages show the host's
+(`?live=1`). It is the build reference: design round 2 settled one design per screen, in English, and what is a
+setting in the app (theme, text size, top bar lines, row indicator, density, the bell) is a choice the gallery
+remembers across pages.
 
 ```sh
 npm run build -w @gjetr/ui     # dist/ (open dist/index.html, or serve the folder)
@@ -25,7 +26,7 @@ the plugin's own native view on that agent's session from the host. The page nev
 holds the link and passes protocol 3's session subscription on as the host sent it (`sub.snap`, `sub.patch`,
 `sub.end`); the page sends protocol 3's requests (a prompt, an answer, an interrupt, a queue action, a setting,
 older turns) through the app, and gets one reply each. That bridge is small and typed: `src/native/bridge.ts`
-here, `android/app-phone/.../hybrid/SessionBridge.kt` and `SessionBridge3.kt` there, and `fixtures/bridge/`
+here, `android/app-phone/.../hybrid/SessionPageBridge.kt` and `SessionCodec.kt` there, and `fixtures/bridge/`
 holds each message, which both sides' tests read.
 
 - `src/native/hostSession3.ts` keeps the host's session (a patch applies only in the same epoch at rev + 1,
@@ -46,7 +47,27 @@ node apps/ui/build.mjs && node apps/ui/live.mjs   # the real bundle against a fa
 `live.mjs` passes sessions built from `fixtures/protocol3`'s snapshot (with a `fixtures/session` case's agent, info
 and waiting request where one matters) through `testing/fake-bridge.js`, clicks and types as a reader would, checks
 what the page sends the app, and saves `shots/12-live-*.png`. It fails on a console error, an icon missing from
-the bundle, or Markdown that gets through unsanitised.
+the bundle, or Markdown that gets through unsanitised. `shell-live.mjs` does the same for the shell's pages with
+`testing/fake-shell.js`. `--no-shots` runs either without writing pictures, as CI does.
+
+Every script here that opens the pages keeps only its cases; the browser, the server for `dist/`, the fake app,
+the waiting, the pictures and the console errors are in `testing/harness.mjs`.
+
+## Against a real host
+
+```sh
+npm run host-live -w @gjetr/ui               # this checkout's host, on an hc core of its own (needs hc and bubblewrap)
+node apps/ui/host-live.mjs --fake            # the cases that need no hc core, against `gjetr serve --fake`
+```
+
+`host-live.mjs` is the app between the pages and a host: it holds the protocol 3 link and passes messages as the
+phone's shell does (`testing/app-link.mjs`). A line in a transcript reaches the page, a prompt from the page
+reaches the terminal, a setting comes back from the host. The agents are stand-ins with made-up transcripts
+(`testing/stand-in.mjs`), and Codex is one too, so no model is asked anything.
+
+Everything runs in a sandbox (`testing/own-host.mjs`) that sees no home folder, no process, no socket and no
+network of this machine. A temporary `HOME` would not do: for usage the host reads the login of every agent
+process it can see.
 
 ## At most one draw per frame
 

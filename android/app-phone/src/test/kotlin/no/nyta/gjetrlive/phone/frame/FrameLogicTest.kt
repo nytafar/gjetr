@@ -8,9 +8,8 @@ import no.nyta.gjetrlive.core.LineKind
 import no.nyta.gjetrlive.core.LineState
 import no.nyta.gjetrlive.core.Role
 import no.nyta.gjetrlive.core.SessionAgent
-import no.nyta.gjetrlive.core.Term
 import no.nyta.gjetrlive.core.TermAttention
-import no.nyta.gjetrlive.core.TermStatus
+import no.nyta.gjetrlive.core.TermInfo3
 import no.nyta.gjetrlive.phone.Center
 import no.nyta.gjetrlive.phone.DrawerSide
 import no.nyta.gjetrlive.phone.BackStep
@@ -56,9 +55,9 @@ class FrameLogicTest {
 
     @Test
     fun `an error report reads as an error, not only as blocked`() {
-        val t = Term("t1", "desktop", isAgent = true, cwd = "/", attention = TermAttention.BLOCKED, turn = 0, pinned = false)
+        val t = TermInfo3("t1", live = true, name = "t1", machine = "desktop", attention = TermAttention.BLOCKED)
         assertEquals(RowLook.BLOCKED, rowLook(t))
-        assertEquals(RowLook.ERROR, rowLook(t.copy(status = TermStatus("error", msg = "529"))))
+        assertEquals(RowLook.ERROR, rowLook(t.copy(error = true)))
         assertEquals(RowLook.WORKING, rowLook(t.copy(attention = TermAttention.WORKING)))
     }
 
@@ -78,14 +77,14 @@ class FrameLogicTest {
 
     @Test
     fun `an agent opens in its type's view until the reader picks one`() {
-        val claude = Term("t1", "desktop", agent = "claude-code", isAgent = true, cwd = "/", attention = TermAttention.IDLE, turn = 0, pinned = false, session = SessionAgent.CLAUDE_CODE)
-        val codex = claude.copy(agent = "codex", session = SessionAgent.CODEX)
+        val claude = SessionAgent.CLAUDE_CODE
+        val codex = SessionAgent.CODEX
         val prefs = UiPrefs(viewCodex = ViewPick.TERMINAL)
-        assertEquals(AgentTab.SESSION, agentTab(claude, null, true, prefs.defaultTab(claude.session)))
-        assertEquals(AgentTab.TERMINAL, agentTab(codex, null, true, prefs.defaultTab(codex.session)))
-        assertEquals(AgentTab.SESSION, agentTab(codex, AgentTab.SESSION, true, prefs.defaultTab(codex.session)))
+        assertEquals(AgentTab.SESSION, agentTab(claude, null, true, prefs.defaultTab(claude)))
+        assertEquals(AgentTab.TERMINAL, agentTab(codex, null, true, prefs.defaultTab(codex)))
+        assertEquals(AgentTab.SESSION, agentTab(codex, AgentTab.SESSION, true, prefs.defaultTab(codex)))
         // Without a session on offer it is the terminal whatever the setting.
-        assertEquals(AgentTab.TERMINAL, agentTab(claude.copy(session = null), null, true, AgentTab.SESSION))
+        assertEquals(AgentTab.TERMINAL, agentTab(null, null, true, AgentTab.SESSION))
     }
 
     @Test

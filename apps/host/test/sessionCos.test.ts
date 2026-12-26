@@ -9,7 +9,9 @@ import { HerdrState } from '@gjetr/herdr';
 import { fakeClock } from '@gjetr/protocol';
 import type { Turn3 } from '@gjetr/protocol/v3';
 import type { ManagedBinding, ManagedCodex } from '../src/session/managed.ts';
-import { createSessionService, LINGER_MS, WHY } from '../src/session/service.ts';
+import { LINGER_MS } from '../src/session/held.ts';
+import { createSessionService } from '../src/session/service.ts';
+import { WHY } from '../src/session/target.ts';
 import { pageLink } from './pageLink.ts';
 
 const micro = async (n = 40) => {
@@ -42,7 +44,7 @@ async function setup(o: { saved?: string | null; source?: (cos: ReturnType<typeo
 		await micro();
 	};
 	const page = pageLink(svc, () => step(), 'phone', 'Pixel');
-	const { send, of, inbox } = page;
+	const { send, follow, leave, of, inbox } = page;
 	/** The session's turns as the phone holds them after every snapshot and patch; throws on a rev gap. */
 	const held = () => page.held().turns;
 	/** Runs one CoS request to its end (the fake answers after 1 s). */
@@ -55,7 +57,7 @@ async function setup(o: { saved?: string | null; source?: (cos: ReturnType<typeo
 		await run;
 		return out;
 	};
-	return { clock, fake, as, cos, svc, send, of, held, step, ask, inbox, snaps: page.snaps, ends: page.ends };
+	return { clock, fake, as, cos, svc, send, follow, leave, of, held, step, ask, inbox, snaps: page.snaps, ends: page.ends };
 }
 
 const textOf = (t: Turn3) => JSON.stringify(t);
@@ -63,7 +65,7 @@ const textOf = (t: Turn3) => JSON.stringify(t);
 describe('the session view on the CoS line', () => {
 	it('says there is no session view before CoS has a thread', async () => {
 		const t = await setup();
-		await t.send({ t: 'session.open', reqId: 'r1', addr: 'cos' });
+		await t.follow('cos');
 		expect(t.ends()).toEqual([expect.objectContaining({ code: 'no-session', body: { message: WHY.cosNoThread } })]);
 	});
 
@@ -71,7 +73,7 @@ describe('the session view on the CoS line', () => {
 		const t = await setup();
 		await t.ask('d1', 'check t7');
 		const threadId = t.cos.threadId()!;
-		await t.send({ t: 'session.open', reqId: 'r1', addr: 'cos' });
+		await t.follow('cos');
 		// The answer to the open comes at once; the whole thread follows once it is read (as for any Codex the native view).
 		expect(t.snaps()[0]).toMatchObject({ sessionKey: `cos:${threadId}`, addr: 'cos' });
 		const snap = t.snaps().at(-1);
@@ -89,7 +91,7 @@ describe('the session view on the CoS line', () => {
 	it('follows CoS live: a running turn, then its answer', async () => {
 		const t = await setup();
 		await t.ask('d1', 'check t7');
-		await t.send({ t: 'session.open', reqId: 'r1', addr: 'cos' });
+		await t.follow('cos');
 		const run = (async () => {
 			for await (const _ of t.cos.delegate('cos', { id: 'd2', text: 'ask me something', via: 'call' }));
 		})();
@@ -109,7 +111,7 @@ describe('the session view on the CoS line', () => {
 	it('is read-only: prompts, settings, answers and interrupts are refused', async () => {
 		const t = await setup();
 		await t.ask('d1', 'check t7');
-		await t.send({ t: 'session.open', reqId: 'r1', addr: 'cos' });
+		await t.follow('cos');
 		const key = t.snaps()[0]!.sessionKey;
 		await t.send({ t: 'session.prompt', reqId: 'p1', sessionKey: key, promptId: 'x', text: 'hei', when: 'now' });
 		await t.send({ t: 'session.setting', reqId: 'p2', sessionKey: key, setting: 'effort', value: 'high', scope: 'session' });
@@ -125,8 +127,8 @@ describe('the session view on the CoS line', () => {
 	it("never closes CoS's App Server: CoS keeps working after the view is closed and dropped", async () => {
 		const t = await setup();
 		await t.ask('d1', 'check t7');
-		await t.send({ t: 'session.open', reqId: 'r1', addr: 'cos' });
-		await t.send({ t: 'session.close', sessionKey: t.snaps()[0]!.sessionKey });
+		await t.follow('cos');
+		await t.leave(t.snaps()[0]!.sessionKey);
 		await t.step(LINGER_MS + 1000);
 		t.svc.close();
 		expect(t.as.ended).toBe(false);
@@ -141,7 +143,7 @@ describe('the session view on the CoS line', () => {
 			source: (_cos, as) => ({ lineId: 'cos', threadId: () => id, appServer: () => as, onThread: (h) => (listeners.add(h), () => listeners.delete(h)) }),
 		});
 		await t.ask('d1', 'check t7'); // CoS resumes thread-old on the fake
-		await t.send({ t: 'session.open', reqId: 'r1', addr: 'cos' });
+		await t.follow('cos');
 		expect(t.snaps()[0]!.sessionKey).toBe('cos:thread-old');
 		// CoS moved to a fresh thread (the fake knows it once it is resumed).
 		t.fake.core.receive({ id: 900, method: 'thread/resume', params: { threadId: 'thread-new' } });
@@ -163,7 +165,7 @@ describe('the fused CoS (design 09)', () => {
 				return { bindingId: 'b1', gen: 1, sock: '/tmp/b1.sock', bin: '/usr/bin/codex', version: '0.178.0', scope: 'cwd:/tmp/harness', thread, server: 'srv', tui: 'tui', name: 'cos', cwd: '/tmp/harness', local: true, cos: '/tmp/harness' };
 			},
 		});
-		await t.send({ t: 'session.open', reqId: 'r1', addr: 'cos' });
+		await t.follow('cos');
 		const snap = t.snaps()[0]!;
 		const thread = t.fake.core.calls('thread/start')[0] && snap.sessionKey.split(':')[2];
 		expect(snap.sessionKey).toBe(`codex:b1:${thread}`);

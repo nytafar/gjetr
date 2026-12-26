@@ -88,7 +88,7 @@ describe('Claude session hook', () => {
 
 describe('TranscriptConversation', () => {
 	const line = (uuid: string, parent: string | null, text: string) => JSON.stringify({ type: 'user', uuid, parentUuid: parent, origin: { kind: 'human' }, message: { role: 'user', content: text } });
-	const prompts = (c: TranscriptConversation) => c.state.turns.map((t) => t.prompt?.text);
+	const prompts = (c: TranscriptConversation) => c.turns.map((t) => t.prompt);
 
 	/** A conversation on the plugin's hc source, over a fake `file.read` that answers as hc does. */
 	const overHc = (text: () => string, asked: number[] = []) => {
@@ -166,7 +166,7 @@ describe('TranscriptConversation', () => {
 		const c = new TranscriptConversation({ source: sources.for(null), empty: () => sources.empty(null, '/t.jsonl'), path: '/t.jsonl', clock, changed: (x) => changes.push(x.type) });
 		await micro(60);
 		expect(c.loaded).toBe(true);
-		expect(c.state.turns).toEqual([]);
+		expect(c.turns).toEqual([]);
 		expect(c.problem).toBeNull();
 		expect(changes).toEqual(['replaced']);
 		c.close();

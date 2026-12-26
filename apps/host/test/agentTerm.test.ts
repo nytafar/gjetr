@@ -10,7 +10,7 @@ const iso = (ms: number) => new Date(ms).toISOString();
 
 function feed(h: ReturnType<typeof agentHost>) {
 	const sent: HostBody[] = [];
-	const f = workspaceFeed({ state: h.herdr, clock: h.clock, hostName: 'box', lineIdOf: () => null, extras: (t) => h.svc.extras(t) });
+	const f = workspaceFeed({ state: h.herdr, clock: h.clock, hostName: 'box', lineIdOf: () => null, extras: (t) => h.svc.extras(t), hidden: (t) => h.svc.hidden(t) });
 	h.svc.bind(() => f.touch());
 	f.join((b) => void sent.push(b));
 	/** The row as a client holds it. */

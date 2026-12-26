@@ -1,0 +1,29 @@
+{
+  "earlier": 0,
+  "facts": {
+    "cwd": "/tmp/t32rec.aQb4cG/proj",
+    "version": "2.1.304",
+    "model": {
+      "value": "claude-sonnet-4-5",
+      "asOf": "reply"
+    },
+    "mode": {
+      "value": "default",
+      "asOf": "prompt"
+    },
+    "context": {
+      "used": 3
+    }
+  },
+  "raw": {
+    "atis-latch": 2,
+    "file-history-snapshot": 1,
+    "attachment": 10,
+    "last-prompt": 2,
+    "mode": 1,
+    "permission-mode": 1,
+    "system": 1
+  },
+  "pending": null,
+  "inAgent": []
+}

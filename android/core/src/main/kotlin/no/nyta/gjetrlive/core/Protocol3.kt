@@ -7,6 +7,7 @@
 //   0x11..0x1f hc pipe:  [0x10 + n][bytes]
 package no.nyta.gjetrlive.core
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -186,6 +187,22 @@ data class AlertMachine(val name: String, val state: String)
 @Serializable
 data class AlertSummary(val needs: Int, val done: Int, val working: Int, val machines: List<AlertMachine> = emptyList())
 
+/** What a terminal pays attention to, by the rule in `packages/herdr` (labels.md:20-27). */
+@Serializable
+enum class TermAttention {
+    @SerialName("blocked") BLOCKED,
+    @SerialName("done") DONE,
+    @SerialName("working") WORKING,
+    @SerialName("idle") IDLE,
+}
+
+/** The agents whose session has a view (`term.info`'s `session`). */
+@Serializable
+enum class SessionAgent {
+    @SerialName("claude-code") CLAUDE_CODE,
+    @SerialName("codex") CODEX,
+}
+
 /**
  * The native frame's facts about one terminal (`term.info`, design 11 section 8): the top bar's name and
  * place, its look, whether the session view is offered, the line, and the remote grid. Sent for each
@@ -221,6 +238,9 @@ object Protocol3 {
 
     /** The canonical `sub` body for the workspace (the shell pages follow it themselves). */
     const val WHAT_WORKSPACE = """{"kind":"workspace"}"""
+
+    /** The canonical `sub` body for the session of the terminal at [addr]. */
+    fun whatSession(addr: String): String = """{"kind":"session","addr":${JsonPrimitive(addr)}}"""
 
     fun body(m: Transport3.Control): JsonElement? = if (m.body.isEmpty()) null else Protocol.json.parseToJsonElement(m.body.decodeToString())
 

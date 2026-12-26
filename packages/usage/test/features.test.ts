@@ -13,9 +13,9 @@ function host() {
 	const source = fakeSource('claude', { sightings: [{ identity: A, provider: 'claude', label: 'work', windows: [{ id: '5h', usedPercent: 10, asOf: T0 }] }] });
 	const usage = createUsage({ sources: [source.source], store: memoryStore(), clock, policy: { jitter: 0 } });
 	const features = combineFeatures([null, usageFeatures(usage)]);
-	async function connect(id: string, asked: string[]) {
+	async function connect(id: string) {
 		const inbox: HostMessage[] = [];
-		const session = features.open({ device: { id, kind: 'phone', name: id }, features: new Set(asked), send: (b) => inbox.push(hostMessage(b)), sendBinary: () => {} });
+		const session = features.open({ device: { id, kind: 'phone', name: id }, send: (b) => inbox.push(hostMessage(b)), sendBinary() {}, sub() {}, end() {}, rep() {} });
 		const client = { close: () => session.close() };
 		await advance(clock, 0);
 		await new Promise((r) => setTimeout(r, 0));
@@ -26,10 +26,10 @@ function host() {
 }
 
 describe('usageFeatures', () => {
-	it('sends the whole state right after the welcome to a link that turned usage on, and every change after', async () => {
+	it('sends the whole state to a link as it opens, and every change after', async () => {
 		const h = host();
 		await advance(h.clock, 2000);
-		const d = await h.connect('phone-1', ['workspace', 'usage']);
+		const d = await h.connect('phone-1');
 		expect(d.inbox.map((m) => m.t)).toEqual(['usage']);
 		const first = d.of('usage')[0] as Extract<HostMessage, { t: 'usage' }>;
 		expect(first.accounts.map((a) => [a.label, a.windows[0]!.usedPercent])).toEqual([['work', 10]]);
@@ -41,19 +41,16 @@ describe('usageFeatures', () => {
 		await h.usage.close();
 	});
 
-	it('sends nothing to a link that did not ask, and stops when the link goes', async () => {
+	it('stops when the link goes', async () => {
 		const h = host();
 		await advance(h.clock, 2000);
-		const plain = await h.connect('phone-1', ['workspace']);
-		expect(plain.inbox.map((m) => m.t)).toEqual([]);
-		const d = await h.connect('phone-2', ['usage']);
+		const d = await h.connect('phone-1');
 		d.client.close();
 		await settle();
 		const before = d.inbox.length;
 		h.source.discovery = { sightings: [{ identity: A, provider: 'claude', label: 'work', windows: [{ id: '5h', usedPercent: 50, asOf: h.clock.now() }] }], offers: [] };
 		await advance(h.clock, 31_000, 500);
 		expect(d.inbox.length).toBe(before);
-		expect(plain.of('usage')).toEqual([]);
 		await h.usage.close();
 	});
 });

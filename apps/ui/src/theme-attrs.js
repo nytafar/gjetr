@@ -1,59 +1,64 @@
-// The theme's choices on <html> (ADR-0016): what every sheet selects on. One function, used by the pages'
-// own start, the shell's `prefs` message and the gallery, so they cannot set them differently.
-//   data-theme   a theme's id (`default`, `melange`, …)
+// The theme on <html> (ADR-0016): what every sheet selects on. The two times a page sets it are both here, so
+// they cannot name an axis differently: the script in the page's head, before the first paint, and
+// `applyThemeAttrs`, for the page's own start and for each `prefs` message.
+//   data-theme   a theme's id (`default`, `melange`, …); an unknown one stays, and is drawn as the default's dark mode
 //   data-mode    `light` or `dark`: the mode of that theme that is shown
 //   data-oled    present for OLED black (read by a dark mode only)
-//   data-dens    `compact` or `airy`; absent is standard
-//   data-shape   `square` or `round`; absent is soft
-//   data-read    `s`, `m` or `l`: the native view's own type; absent follows the density
-//   data-display `ink` for an e-ink screen (ADR-0020); absent is a screen
-//   data-zen     `on` for zen: secondary detail is put away (axes.css); absent is off
-//   data-font-ui, data-font-read, data-font-mono
-//                the three font settings (packages/theme/src/fonts.ts), not part of a theme; absent is each
-//                one's default (Geist, the UI font, Adwaita Mono)
-// The values are resolved before they get here: `auto` (appearance, density, shape) is the app's to resolve,
-// since it knows the phone's dark mode, whether it is a tablet, and whether its screen is e-ink.
+//   data-dens, data-shape, data-read, data-fx, data-display, data-zen, data-font-ui, data-font-read, data-font-mono
+//                the axes, with their values and defaults: packages/theme/src/axes.ts. The default, a missing value
+//                and an unknown one have no attribute.
+// The values are resolved before they get here: `auto` is the app's to resolve, since it knows the phone's dark
+// mode, whether it is a tablet, and whether its screen is e-ink.
+//
+// The two differ in this, and a page shows the second's answer once it draws:
+//   - an empty value in the address (`?dens=`) is what is remembered to the script, and the default to the page
+//   - `oled=true` is OLED black to the page only; the apps send 1 or 0
+//   - `mode` without a theme's id beside it (`?theme=natt&mode=light`) is read by the script only: the gallery's
+//     day and night are its `theme`, and its `theme=system` is a mode only the page asks the phone for
 
-import { FONT_ATTRS, FONT_CHOICES, FONT_DEFAULTS } from '../../../packages/theme/src/fonts.ts';
+import { AXES } from '../../../packages/theme/src/axes.ts';
+import { DEFAULT_THEME } from '../../../packages/theme/src/themes.ts';
 
-/** `natt` and `dag` were the theme attribute's two values: they are the default theme's two modes. */
-const LEGACY = { natt: ['default', 'dark'], dag: ['default', 'light'] };
+/** The theme attribute's two old values: the default theme's two modes. */
+const OLD_THEMES = { dark: 'natt', light: 'dag' };
 
 /**
  * Set the attributes from resolved choices. A missing choice leaves its attribute as it is, so a page can
  * be given only what changed.
  * @param {HTMLElement} root
- * @param {{ theme?: string, mode?: string, oled?: boolean | string, dens?: string, shape?: string, read?: string, display?: string, zen?: string, fontUi?: string, fontRead?: string, fontMono?: string }} c
+ * @param {{ theme?: string, mode?: string, oled?: boolean | string } & { [axis in keyof typeof AXES]?: string }} c
  */
 export function applyThemeAttrs(root, c) {
 	let { theme, mode } = c;
-	if (theme && LEGACY[theme]) [theme, mode] = [LEGACY[theme][0], mode ?? LEGACY[theme][1]];
+	for (const [m, name] of Object.entries(OLD_THEMES)) if (theme === name) [theme, mode] = [DEFAULT_THEME, mode ?? m];
 	if (theme) root.dataset.theme = theme;
 	if (mode === 'light' || mode === 'dark') root.dataset.mode = mode;
 	if (c.oled !== undefined) {
 		if (c.oled === true || c.oled === '1' || c.oled === 'true') root.dataset.oled = '1';
 		else delete root.dataset.oled;
 	}
-	const axis = (name, value, standard, allowed) => {
-		if (value === undefined) return;
-		if (allowed.includes(value) && value !== standard) root.dataset[name] = value;
+	for (const [name, axis] of Object.entries(AXES)) {
+		if (c[name] === undefined) continue;
+		if (c[name] !== axis.default && axis.values.includes(c[name])) root.dataset[name] = c[name];
 		else delete root.dataset[name];
-	};
-	axis('dens', c.dens, 'standard', ['compact', 'airy']);
-	axis('shape', c.shape, 'soft', ['square', 'round']);
-	axis('read', c.read, 'follow', ['s', 'm', 'l']);
-	axis('display', c.display, 'screen', ['ink']);
-	axis('zen', c.zen, 'off', ['on']);
-	for (const [role, a] of Object.entries(FONT_ATTRS)) axis(a.attr, c[a.attr], FONT_DEFAULTS[role], FONT_CHOICES[role].map((x) => x.id));
+	}
 }
 
-/** The names the choices have in a page's address, as in the app's `prefs`. */
-export const THEME_QUERY = ['theme', 'mode', 'oled', 'dens', 'shape', 'read', 'display', 'zen', ...Object.values(FONT_ATTRS).map((a) => a.attr)];
-
-/** The same choices from a page's address (`?theme=&mode=&oled=&dens=&shape=&read=&display=&zen=&fontUi=&fontRead=&fontMono=`); absent ones are left out. */
-export function themeChoicesFromQuery(search) {
-	const q = new URLSearchParams(search);
-	const out = {};
-	for (const k of THEME_QUERY) if (q.get(k) !== null) out[k] = q.get(k);
-	return out;
+/**
+ * The script in a page's head: the same attributes before the first paint, from the address, else from what the
+ * gallery remembers (`gj.<name>`). It stands alone, since nothing is loaded yet. `?embed=1` is the page inside the
+ * phone app: no gallery chrome, and the app draws the frame around it (ui.css, html[data-embed]).
+ * `lab`: with the design lab's alternatives, which are not in the app.
+ */
+export function firstPaintScript({ lab }) {
+	const attrs = Object.fromEntries(Object.entries(AXES).map(([name, axis]) => [name, axis.values.filter((v) => v !== axis.default)]));
+	const { dark, light } = OLD_THEMES;
+	return (
+		"try{var d=document.documentElement,q=new URLSearchParams(location.search),g=function(k){return q.get(k)||localStorage.getItem('gj.'+k)};if(q.get('embed'))d.dataset.embed='1';" +
+		// The gallery keeps the old values as its day and night switch, and names the theme in `skin`.
+		`var t=g('theme'),m=q.get('mode'),s=g('skin');if(t==='${dark}'||t==='${light}'){m=m||(t==='${light}'?'light':'dark');t=s||'${DEFAULT_THEME}'}d.dataset.theme=t||s||'${DEFAULT_THEME}';d.dataset.mode=m==='light'?'light':'dark';` +
+		`if(g('oled')==='1')d.dataset.oled='1';var x=${JSON.stringify(attrs)};for(var k in x){var v=g(k);if(x[k].indexOf(v)>=0)d.dataset[k]=v}` +
+		(lab ? "var a=g('alt');if(a&&a!=='none')d.dataset.alt=a;var l=g('dial');if(a==='d'&&l&&l!=='default')d.dataset.dial=l;" : '') +
+		'}catch(e){}'
+	);
 }

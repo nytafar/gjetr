@@ -3,7 +3,7 @@
 // exactly one above the last. Patches carry the whole Term of each changed terminal and go out at
 // most every 250 ms. A reset in hc (a new snapshot, `missed`) sends the whole workspace again.
 import type { Clock, HostBody, Machine, Space, Term } from '@gjetr/protocol';
-import { LABEL_ORIGIN } from '../session/start.ts';
+import { LABEL_ORIGIN } from '../session/managed.ts';
 import { agentOf, isAgentTerminal, machineOf, seenTurn, type HerdrState, type HerdrTerminal } from '@gjetr/herdr';
 
 export const PATCH_EVERY_MS = 250;
@@ -17,8 +17,6 @@ export interface WorkspaceFeed {
 	join(send: Send): () => void;
 	/** Something outside HerdrState changed a terminal (its session extras): patch soon. */
 	touch(): void;
-	/** `workspace.sync`: the whole workspace again, to this link. */
-	resend(send: Send): void;
 	close(): void;
 }
 
@@ -29,20 +27,15 @@ export interface WorkspaceFeedOptions {
 	hostName: string;
 	/** The line a terminal can be called on, if any (targets-hc). */
 	lineIdOf: (t: HerdrTerminal) => string | null;
-	/** The session view's fields of a terminal (design 05, 4.5), from SessionService. Default: a Claude terminal with a session label. */
-	extras?: (t: HerdrTerminal) => TermExtras;
+	/** The fields of a terminal that hc does not know: the session view's (design 05, 4.5) and its account. */
+	extras: (t: HerdrTerminal) => TermExtras;
 	/** Terminals not shown at all (a managed Codex App Server once its TUI runs). */
-	hidden?: (t: HerdrTerminal) => boolean;
+	hidden: (t: HerdrTerminal) => boolean;
 	patchEveryMs?: number;
 	trimBytes?: number;
 }
 
-/** The session view is offered for Claude Code terminals Gjetr knows the transcript of (phase 2). */
-const LABEL_SESSION = 'obsidian-herdr.session';
-
 export type TermExtras = Partial<Pick<Term, 'session' | 'sessionWhy' | 'request' | 'account' | 'lastTurnEndedAt' | 'heldMessages'>>;
-
-export const defaultExtras = (t: HerdrTerminal): TermExtras => (agentOf(t) === 'claude-code' && t.labels[LABEL_SESSION] ? { session: 'claude-code' } : {});
 
 export function termOf(o: Pick<WorkspaceFeedOptions, 'state' | 'hostName' | 'lineIdOf' | 'extras'>, t: HerdrTerminal): Term {
 	const { state } = o;
@@ -70,7 +63,7 @@ export function termOf(o: Pick<WorkspaceFeedOptions, 'state' | 'hostName' | 'lin
 		...(t.statusMs !== null ? { statusAt: new Date(t.statusMs).toISOString() } : {}),
 		...(lineId ? { lineId } : {}),
 		...(t.labels[LABEL_ORIGIN] ? { origin: t.labels[LABEL_ORIGIN].slice(0, 100) } : {}),
-		...(o.extras ?? defaultExtras)(t),
+		...o.extras(t),
 		...(t.cols && t.rows ? { size: { cols: t.cols, rows: t.rows } } : {}),
 	};
 }
@@ -105,7 +98,7 @@ export function workspaceFeed(o: WorkspaceFeedOptions): WorkspaceFeed {
 
 	const currentTerms = () => {
 		const m = new Map<string, Term>();
-		for (const t of state.terminals()) if (t.state === 'live' && !o.hidden?.(t)) m.set(t.address, termOf(o, t));
+		for (const t of state.terminals()) if (t.state === 'live' && !o.hidden(t)) m.set(t.address, termOf(o, t));
 		return m;
 	};
 
@@ -192,10 +185,6 @@ export function workspaceFeed(o: WorkspaceFeedOptions): WorkspaceFeed {
 		},
 		touch() {
 			schedule();
-		},
-		resend(send) {
-			flush();
-			send(whole());
 		},
 		close() {
 			unwatch();

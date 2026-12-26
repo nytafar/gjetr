@@ -82,7 +82,7 @@ object ThemeResolver {
         else -> pick.wire
     }
 
-    /** The display `auto` resolves to: ink on a known e-ink device (EinkDevice), else screen (packages/theme resolveDisplay). */
+    /** The display `auto` resolves to: ink on a known e-ink device (EinkDevice), else screen (packages/theme/src/axes.ts). */
     fun display(pick: DisplayPick, einkDevice: Boolean): String = when (pick) {
         DisplayPick.AUTO -> if (einkDevice) "ink" else "screen"
         else -> pick.wire

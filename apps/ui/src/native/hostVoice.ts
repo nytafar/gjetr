@@ -31,8 +31,8 @@ interface Progress {
 	failed?: string;
 }
 
-const req = (body: Record<string, unknown> & { t: string }): RequestBody => ({ t: 'req', body }) as RequestBody;
-const bodyOf = (reply: Reply): Record<string, unknown> => ((reply as { body?: unknown }).body ?? {}) as Record<string, unknown>;
+const req = (body: Record<string, unknown> & { t: string }): RequestBody => ({ t: 'req', body });
+const bodyOf = (reply: Reply): Record<string, unknown> => (reply.body ?? {}) as Record<string, unknown>;
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /**
@@ -222,7 +222,7 @@ export function pageHttp(request: VoiceRequester): VoiceHttp {
 					...(r.contentType ? { contentType: r.contentType } : {}),
 					...(r.binary ? { binary: true } : {}),
 				},
-			} as RequestBody,
+			},
 			HTTP_MS,
 		);
 		const b = bodyOf(reply) as { status?: unknown; text?: unknown; bytes?: unknown };

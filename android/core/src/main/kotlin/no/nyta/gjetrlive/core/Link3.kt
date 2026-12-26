@@ -6,9 +6,9 @@
 // - hello carries the token (no auth frame) and the subscriptions the shell's store holds (Subs3).
 // - The workspace, the sessions and the alert set are subscriptions the store holds (Subs3) for the pages and
 //   the notifications; CallClient gets none of them.
-// - A request a page would make (term.mark, term.start, term.stop) goes as `req`; its `rep` comes back as
-//   v1's answer to that reqId. Everything else of the store's (sessions, the pages' own requests) goes to
-//   Subs3 and never through CallClient.
+// - What the shell asks about a session (session.readMarkdown, session.readImage) goes as `req`; its `rep`
+//   comes back as v1's answer to that reqId. Everything else of the store's (sessions, the pages' own
+//   requests) goes to Subs3 and never through CallClient.
 // - Terminal frames carry type 0x01 in front.
 // - A host that answers like v1's (it waits for an auth frame) closes with 4401 after its timeout: the link
 //   then says the host is too old, once, before it goes.
@@ -26,8 +26,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -102,21 +100,8 @@ class Link3 internal constructor(
     private val subs: Subs3,
 ) : HostLink {
     companion object {
-        /**
-         * Requests a page makes that CallClient still makes (#34 moves them), and the v1 answer each waits
-         * for: they go as `req`, and the `rep` comes back as that answer (`ack` when none is named).
-         */
-        private val PAGE_REQUESTS = mapOf(
-            "term.mark" to "ack", "term.start" to "term.started", "term.stop" to "ack",
-            "session.answer" to "session.answered", "session.readMarkdown" to "session.markdown",
-            "session.readImage" to "session.image",
-            "session.complete" to "session.completions", "session.item" to "session.itemData",
-        )
-        /** v1 messages protocol 3 carries as they are (messages.ts `SHELL_FROM_CLIENT`). */
-        private val SHELL = setOf(
-            "call.start", "call.state", "call.end", "call.resume", "line.send", "line.read", "line.history", "line.heard",
-            "sync", "term.looking", "term.attach", "term.detach", "term.decide", "host.setting", "claude.hook", "ui.focus",
-        )
+        /** Requests that go as `req`, and v1's name for the answer each waits for. */
+        private val ANSWERS = mapOf("session.readMarkdown" to "session.markdown", "session.readImage" to "session.image")
         /** The most terminal bytes one frame carries (framing.ts `MAX_TERM_DATA`). */
         private const val MAX_TERM_DATA = 60 * 1024
     }
@@ -125,7 +110,7 @@ class Link3 internal constructor(
     private val channel = Channel<HostMessage>(Channel.UNLIMITED)
     private val binaryChannel = Channel<ByteArray>(Channel.UNLIMITED)
     private val parts = Parts3()
-    /** CallClient's requests sent as `req`: rid → the request's name. */
+    /** CallClient's requests sent as `req`: rid → v1's name for the answer. */
     private val asked = ConcurrentHashMap<String, String>()
     @Volatile private var features: List<String> = emptyList()
     @Volatile private var welcomed = false
@@ -153,23 +138,16 @@ class Link3 internal constructor(
     override suspend fun send(message: ClientMessage) {
         val obj = Protocol.encodeClient(message)
         val t = (obj["t"] as JsonPrimitive).content
-        val reqId = (obj["reqId"] as? JsonPrimitive)?.contentOrNull
+        val answer = ANSWERS[t]
         val ok = when {
             message is ClientMessage.Hello -> hello(message)
-            t in PAGE_REQUESTS && reqId != null -> {
-                asked[reqId] = t
+            answer != null -> {
+                val reqId = (obj["reqId"] as JsonPrimitive).content
+                asked[reqId] = answer
                 put(head("req", "rid" to JsonPrimitive(reqId)), JsonObject(obj - "v" - "reqId").toString())
             }
-            t in SHELL -> put(head(t), JsonObject(obj - "v" - "t").takeIf { it.isNotEmpty() }?.toString())
-            else -> {
-                // v1's sessions (session.open and the rest) and term.pending are not carried: the pages
-                // subscribe themselves. A request gets its answer here rather than waiting for a timeout.
-                if (reqId != null) {
-                    v1("error", JsonObject(mapOf("code" to JsonPrimitive("unsupported"), "message" to JsonPrimitive("$t is not carried by protocol 3"), "fatal" to JsonPrimitive(false))), "reqId" to JsonPrimitive(reqId))
-                        ?.let { channel.trySend(it) }
-                }
-                true
-            }
+            // The rest are protocol 3's own by the same names (messages.ts `SHELL_FROM_CLIENT`).
+            else -> put(head(t), JsonObject(obj - "v" - "t").takeIf { it.isNotEmpty() }?.toString())
         }
         if (!ok) throw IOException("link closed")
     }
@@ -180,7 +158,7 @@ class Link3 internal constructor(
             add("calls")
             add("alerts")
             if ("term" in features) add("term")
-            if (features.any { it == "workspace" || it == "session" || it == "ui" }) add("subs")
+            if ("session" in features || "ui" in features) add("subs")
             if ("usage" in features) add("usage")
             if ("park" in features) add("park")
             if ("session-markdown" in features) add("session-markdown")
@@ -269,7 +247,7 @@ class Link3 internal constructor(
                 val caps = (body["caps"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }?.toSet() ?: emptySet()
                 val granted = features.filter { f ->
                     when (f) {
-                        "workspace", "session", "ui" -> "subs" in caps
+                        "session", "ui" -> "subs" in caps
                         else -> f in caps
                     }
                 }
@@ -280,14 +258,11 @@ class Link3 internal constructor(
             "sub.snap", "sub.patch", "sub.end" -> subs.onControl(m, port)
             "rep" -> {
                 val rid = m.rid ?: return
-                val t = asked.remove(rid) ?: return void(subs.onControl(m, port))
+                val name = asked.remove(rid) ?: return void(subs.onControl(m, port))
                 val body = bodyOf(m)
                 val answer = when {
                     m.code != null -> v1("error", JsonObject(mapOf("code" to JsonPrimitive(m.code), "message" to (body["message"] ?: JsonPrimitive("")), "fatal" to JsonPrimitive(false))), "reqId" to JsonPrimitive(rid))
-                    else -> {
-                        val answer = PAGE_REQUESTS[t] ?: "ack"
-                        v1(answer, if (answer == "ack") JsonObject(emptyMap()) else body, "reqId" to JsonPrimitive(rid))
-                    }
+                    else -> v1(name, body, "reqId" to JsonPrimitive(rid))
                 }
                 answer?.let { channel.trySend(it) }
             }

@@ -2,11 +2,20 @@
 // is not typed twice, also when two come at once and when the host restarts in the middle.
 import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LEDGER_FILE, RESTARTED, UNRECORDED } from '../src/session/ledger.ts';
 import { QUEUE_FILE } from '../src/session/queue.ts';
-import { REPEAT_LEAST_MS, REPEAT_MS, SEND_ANSWER_MS } from '../src/session/service.ts';
-import { agentHost, claude, ended, micro, replied, said } from './agentHost.ts';
+import { REPEAT_LEAST_MS, REPEAT_MS, SEND_ANSWER_MS } from '../src/session/prompts.ts';
+import { agentHost, claude, ended, micro, newTranscript, replied, said } from './agentHost.ts';
+import { filesWritten, forgetFiles } from './stateFiles.ts';
+
+vi.mock('node:fs', async (real) => (await import('./stateFiles.ts')).recorded(await real()));
+beforeEach(() => {
+	newTranscript();
+	forgetFiles();
+});
+// Every case holds what its hosts wrote to disk too, write by write: a later version reads these files.
+afterEach(() => expect(filesWritten()).toMatchSnapshot());
 
 const hang = () => new Promise<never>(() => {});
 

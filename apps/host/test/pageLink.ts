@@ -3,7 +3,7 @@
 // rest of what the service says goes through `send` as v1's bodies (link3.ts turns those into `rep`s and
 // shell messages on the wire). The session tests drive the service through it.
 import { hostMessage, parseHostMessage, type HostBody, type HostMessage } from '@gjetr/protocol';
-import type { FeatureMessage, FeatureSession } from '@gjetr/engine';
+import type { FeatureMessage } from '@gjetr/engine';
 import { applyTurnPatch3, SessionPage3, SessionPatch3, SessionSnap3, type Turn3 } from '@gjetr/protocol/v3';
 import type { SessionFeature } from '../src/herdr/front.ts';
 
@@ -45,31 +45,28 @@ export function pageLink(svc: Pick<SessionFeature, 'join'>, step: () => Promise<
 	const copy = (b: unknown) => JSON.parse(JSON.stringify(b ?? null)) as unknown;
 	const fs = svc.join({
 		device: { id: name, kind, name },
-		features: new Set(['workspace', 'term', 'session', 'ui']),
 		send: (b: HostBody) => {
 			const m = parseHostMessage(JSON.parse(JSON.stringify(hostMessage(b))))!;
 			inbox.push(m);
 			all.push(m);
 		},
 		sendBinary: () => {},
-		v3: {
-			sub: (sub, t, epoch, rev, body) => {
-				const m = { t, sub, epoch, rev, body: copy(body) } as Out3;
-				out.push(m);
-				all.push(m);
-			},
-			end: (sub, code, message) => {
-				const m = { t: 'sub.end', sub, code, body: message ? { message } : {} } as Out3;
-				out.push(m);
-				all.push(m);
-			},
-			rep: (rid, body, code) => {
-				const m = { t: 'rep', rid, ...(code ? { code } : {}), body: copy(body) } as Out3;
-				out.push(m);
-				all.push(m);
-			},
+		sub: (sub, t, epoch, rev, body) => {
+			const m = { t, sub, epoch, rev, body: copy(body) } as Out3;
+			out.push(m);
+			all.push(m);
 		},
-	}) as ReturnType<SessionFeature['join']> & FeatureSession;
+		end: (sub, code, message) => {
+			const m = { t: 'sub.end', sub, code, body: message ? { message } : {} } as Out3;
+			out.push(m);
+			all.push(m);
+		},
+		rep: (rid, body, code) => {
+			const m = { t: 'rep', rid, ...(code ? { code } : {}), body: copy(body) } as Out3;
+			out.push(m);
+			all.push(m);
+		},
+	});
 	let lastSub = 0;
 	/** The subscription of each `open`, by addr. */
 	const subOf = new Map<string, number>();
@@ -78,7 +75,7 @@ export function pageLink(svc: Pick<SessionFeature, 'join'>, step: () => Promise<
 	const open = (addr: string, epoch?: string, rev?: number) => {
 		const sub = ++lastSub;
 		subOf.set(addr, sub);
-		fs.sub!(sub, addr, epoch, rev);
+		fs.sub(sub, addr, epoch, rev);
 		return sub;
 	};
 	const snaps = (): Snap[] => out.filter((m) => m.t === 'sub.snap').map((m) => ({ ...SessionSnap3.parse(m.body), sub: m.sub!, epoch: m.epoch!, rev: m.rev! }));
@@ -95,17 +92,20 @@ export function pageLink(svc: Pick<SessionFeature, 'join'>, step: () => Promise<
 		return undefined;
 	};
 
-	/** A v1 request as the page sends it; `session.open`/`session.close` are a subscription and its end. */
-	const deliver = (m: FeatureBody) => {
-		if (m.t === 'session.open') return void open(m.addr);
-		if (m.t === 'session.close') {
-			const sub = subFor(m.sessionKey) ?? lastSub;
-			return fs.unsub!(sub);
-		}
-		fs.message({ v: 1, ...m } as FeatureMessage);
-	};
+	/** A v1 request as the page sends it. */
+	const deliver = (m: FeatureBody) => fs.message({ v: 1, ...m } as FeatureMessage);
 	const send = async (m: FeatureBody) => {
 		deliver(m);
+		await step();
+	};
+	/** `open`, and what the host does at once. */
+	const follow = async (addr: string) => {
+		open(addr);
+		await step();
+	};
+	/** Ends the subscription that follows `key`, or the last one. */
+	const leave = async (key: string) => {
+		fs.unsub(subFor(key) ?? lastSub);
 		await step();
 	};
 	const of = <T extends HostMessage['t']>(t: T) => inbox.filter((m): m is Extract<HostMessage, { t: T }> => m.t === t);
@@ -151,7 +151,7 @@ export function pageLink(svc: Pick<SessionFeature, 'join'>, step: () => Promise<
 		h.turns = order.map((id) => turns.get(id)!);
 		return h;
 	};
-	return { inbox, out, all, fs, open, deliver, send, of, snaps, patches, ends, pages, held, subOf, subFor, close: () => fs.close() };
+	return { inbox, out, all, fs, open, follow, leave, deliver, send, of, snaps, patches, ends, pages, held, subOf, subFor, close: () => fs.close() };
 }
 
 export type PageLink = ReturnType<typeof pageLink>;

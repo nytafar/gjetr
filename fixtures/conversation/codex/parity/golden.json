@@ -1,0 +1,34 @@
+{
+  "earlier": 0,
+  "facts": {
+    "cwd": "/rig/work space",
+    "version": "0.174.0",
+    "model": {
+      "value": "gpt-6.2-astra",
+      "asOf": "live"
+    },
+    "codexMode": {
+      "approvalPolicy": "never",
+      "sandbox": "readOnly",
+      "reviewer": "user"
+    },
+    "context": {
+      "used": 18520,
+      "window": 258400,
+      "windowSource": "agent"
+    },
+    "title": "hello second",
+    "effort": {
+      "value": "ultra",
+      "asOf": "live"
+    }
+  },
+  "raw": {},
+  "pending": null,
+  "landed": [
+    "intent-53be4dc5-838f-497d-b973-5ec6b05e3e50",
+    "intent-366857bb-78ed-46a6-9f5e-1290913cd1db",
+    "intent-c2ae5a74-1663-4f5c-9d47-c6a1443245cf",
+    "intent-00cc8515-3cd8-4083-8001-07ec08821c9f"
+  ]
+}

@@ -55,10 +55,8 @@ class UsageTest {
     // ---------- the wire ----------
 
     @Test
-    fun `usage is a feature, and the account rides on a terminal`() {
+    fun `usage is a feature`() {
         assertEquals("usage", Feature.USAGE.wire)
-        val patch = Protocol.decodeHostText(protocol("host.workspace.patch.account")) as HostMessage.WorkspacePatch
-        assertEquals("6a0c41f2d9b3e857", patch.terms!!.single().account)
     }
 
     @Test
@@ -197,11 +195,11 @@ class UsageTest {
         CallClient(
             connector = conn, endpoint = "ws://test#t", device = LocalDevice(DeviceKind.PHONE, "test"),
             mediaFactory = { FakeMediaPeer() }, scope = backgroundScope, clock = clock(received),
-            app = AppInfo("test", "0"), features = listOf(Feature.WORKSPACE, Feature.USAGE), usage = shelf,
+            app = AppInfo("test", "0"), features = listOf(Feature.SESSION, Feature.USAGE), usage = shelf,
         )
         runCurrent()
-        assertEquals(ClientMessage.Hello(listOf(1), AppInfo("test", "0"), listOf("workspace", "usage")), conn.sent.first())
-        conn.deliver(HostMessage.Welcome(1, host, MediaPlan(MediaKind.WEBRTC, emptyList()), Limits(30_000), Snapshot(emptyList(), emptyList()), listOf("workspace", "usage")))
+        assertEquals(ClientMessage.Hello(listOf(1), AppInfo("test", "0"), listOf("session", "usage")), conn.sent.first())
+        conn.deliver(HostMessage.Welcome(1, host, MediaPlan(MediaKind.WEBRTC, emptyList()), Limits(30_000), Snapshot(emptyList(), emptyList()), listOf("session", "usage")))
         conn.deliver(Protocol.decodeHostText(protocol("host.usage"))!!)
         runCurrent()
         assertEquals("desktop", shelf.view.value.host)

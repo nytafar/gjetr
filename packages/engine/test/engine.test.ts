@@ -90,12 +90,11 @@ describe('features (design 04)', () => {
 });
 
 describe('combineFeatures (design 10, 1.5)', () => {
-	function part(name: string, offered: string[], log: string[], opts: { throws?: boolean } = {}): Features {
+	function part(name: string, log: string[], opts: { throws?: boolean } = {}): Features {
 		return {
-			offered: () => offered,
 			open(link) {
 				if (opts.throws) throw new Error(`${name} is broken`);
-				log.push(`${name} open ${[...link.features].join(',')}`);
+				log.push(`${name} open ${link.device.name}`);
 				return {
 					message: (m) => log.push(`${name} message ${m.t}`),
 					binary: (d) => log.push(`${name} binary ${d.length}`),
@@ -105,54 +104,44 @@ describe('combineFeatures (design 10, 1.5)', () => {
 		};
 	}
 
-	it('hands a protocol 3 session subscription to the part that follows sessions, and ends it when none does', () => {
+	const link = (log: string[] = []): FeatureLink => ({ device: { id: 'd', kind: 'phone', name: 'phone-1' }, send() {}, sendBinary() {}, sub() {}, rep() {}, end: (n, code) => void log.push(`end ${n} ${code}`) });
+
+	it('hands a session subscription to the part that follows sessions, and ends it when none does', () => {
 		const log: string[] = [];
 		const sessions: Features = {
-			offered: () => ['session'],
 			open: () => ({ message() {}, binary() {}, close() {}, sub: (n, addr, epoch, rev) => log.push(`sub ${n} ${addr} ${epoch} ${rev}`), unsub: (n) => log.push(`unsub ${n}`) }),
 		};
-		const v3 = { sub() {}, rep() {}, end: (n: number, code: string) => log.push(`end ${n} ${code}`) };
-		const link = (features: string[]) => ({ device: { id: 'd', kind: 'phone', name: 'p' }, features: new Set(features), send() {}, sendBinary() {}, v3 }) as unknown as FeatureLink;
-		const both = combineFeatures([part('usage', ['usage'], []), sessions]).open(link(['usage', 'session']));
+		const both = combineFeatures([part('usage', []), sessions]).open(link(log));
 		both.sub!(3, 't1', 'e', 4);
 		both.unsub!(3);
-		const none = combineFeatures([part('usage', ['usage'], [])]).open(link(['usage']));
+		const none = combineFeatures([part('usage', [])]).open(link(log));
 		none.sub!(5, 't1');
 		expect(log).toEqual(['sub 3 t1 e 4', 'unsub 3', 'end 5 unsupported']);
 	});
 
-	const linkWith = (features: string[], name = 'phone-1') => ({ device: { id: name, kind: 'phone', name }, features: new Set(features), send() {}, sendBinary() {} }) as unknown as FeatureLink;
-
-	it('offers the union, and opens for a link only the parts that offer a feature it turned on', () => {
+	it('opens every part for a link, and hands its messages, its binary frames and its end to each', () => {
 		const log: string[] = [];
-		const combined = combineFeatures([part('herdr', ['workspace', 'term'], log), part('usage', ['usage'], log)]);
-		expect(combined.offered()).toEqual(['workspace', 'term', 'usage']);
-		const both = combined.open(linkWith(['workspace', 'usage', 'park']));
-		expect(log).toEqual(['herdr open workspace,usage,park', 'usage open workspace,usage,park']);
-		both.message({ v: 1, t: 'workspace.sync' });
+		const both = combineFeatures([part('herdr', log), part('usage', log)]).open(link());
+		expect(log).toEqual(['herdr open phone-1', 'usage open phone-1']);
+		both.message({ v: 1, t: 'term.detach', streamId: 1 });
 		both.binary(new Uint8Array([1, 0, 0, 0, 0, 97]));
-		expect(log.slice(2)).toEqual(['herdr message workspace.sync', 'usage message workspace.sync', 'herdr binary 6', 'usage binary 6']);
-		log.length = 0;
-		const usageOnly = combined.open(linkWith(['usage'], 'phone-2'));
-		expect(log).toEqual(['usage open usage']);
-		usageOnly.close();
-		expect(log.at(-1)).toBe('usage close');
+		expect(log.slice(2)).toEqual(['herdr message term.detach', 'usage message term.detach', 'herdr binary 6', 'usage binary 6']);
+		both.close();
+		expect(log.slice(6)).toEqual(['herdr close', 'usage close']);
 	});
 
 	it('leaves out a part that throws in open, and the others still open', () => {
 		const log: string[] = [];
 		const warnings: string[] = [];
-		combineFeatures([part('herdr', ['workspace'], log, { throws: true }), part('usage', ['usage'], log)], (_l, m) => warnings.push(m)).open(linkWith(['workspace', 'usage']));
-		expect(log).toEqual(['usage open workspace,usage']);
+		combineFeatures([part('herdr', log, { throws: true }), part('usage', log)], (_l, m) => warnings.push(m)).open(link());
+		expect(log).toEqual(['usage open phone-1']);
 		expect(warnings).toEqual(['a feature part failed to open for phone-1: herdr is broken']);
 	});
 
 	it('works with no herdr on the host: a null part is skipped', () => {
 		const log: string[] = [];
-		const combined = combineFeatures([null, part('usage', ['usage'], log), undefined]);
-		expect(combined.offered()).toEqual(['usage']);
-		combined.open(linkWith(['workspace', 'usage']));
-		expect(log).toEqual(['usage open workspace,usage']);
+		combineFeatures([null, part('usage', log), undefined]).open(link());
+		expect(log).toEqual(['usage open phone-1']);
 	});
 });
 
