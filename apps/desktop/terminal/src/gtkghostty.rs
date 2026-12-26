@@ -41,7 +41,15 @@ unsafe extern "C" {
 /// Widths by grapheme cluster, as Ghostty has it by default; libghostty-vt starts without it.
 const CLUSTERS: &[u8] = b"\x1b[?2027h";
 
-type Listener = Rc<RefCell<Option<Box<dyn Fn(Event)>>>>;
+/// The listener is taken out before it is called, so it may set a new one while it runs.
+type Listener = Rc<RefCell<Option<Rc<dyn Fn(Event)>>>>;
+
+fn tell(l: &Listener, e: Event) {
+    let f = l.borrow().clone();
+    if let Some(f) = f {
+        f(e);
+    }
+}
 
 pub struct GtkGhostty {
     widget: gtk::Widget,
@@ -76,9 +84,7 @@ impl GtkGhostty {
             let l = t.listener.clone();
             move |v: &[glib::Value]| {
                 let bytes = v[1].get::<glib::Bytes>().expect("input and reply carry bytes");
-                if let Some(f) = &*l.borrow() {
-                    f(make(&bytes));
-                }
+                tell(&l, make(&bytes));
                 None
             }
         };
@@ -96,9 +102,7 @@ impl GtkGhostty {
         let l = t.listener.clone();
         t.widget.connect_local("size-changed", false, move |v| {
             let n = |i: usize| v[i].get::<u32>().expect("a grid of numbers") as u16;
-            if let Some(f) = &*l.borrow() {
-                f(Event::Grid(Grid { cols: n(1), rows: n(2) }));
-            }
+            tell(&l, Event::Grid(Grid { cols: n(1), rows: n(2) }));
             None
         });
         t
@@ -141,9 +145,7 @@ impl Terminal for GtkGhostty {
             unsafe { gtk_ghostty_terminal_feed_data(self.raw(), b"\x1b[?2031$p".as_ptr(), 9) }
             let said = self.asking.take().unwrap_or_default();
             if said.windows(8).any(|w| w == b"2031;1$y") {
-                if let Some(f) = &*self.listener.borrow() {
-                    f(Event::Reply(crate::scheme_report(dark)));
-                }
+                tell(&self.listener, Event::Reply(crate::scheme_report(dark)));
             }
         }
     }
@@ -160,7 +162,7 @@ impl Terminal for GtkGhostty {
         s.unwrap_or_default().lines().map(str::trim_end).collect::<Vec<_>>().join("\n").trim_end().into()
     }
     fn on_event(&self, f: Box<dyn Fn(Event)>) {
-        *self.listener.borrow_mut() = Some(f);
+        *self.listener.borrow_mut() = Some(Rc::from(f));
     }
     fn selection(&self) -> Option<String> {
         let raw = unsafe { gtk_ghostty_terminal_get_selected_text(self.raw()) };

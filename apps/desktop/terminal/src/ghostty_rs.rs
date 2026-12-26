@@ -6,7 +6,7 @@
 //! What a GTK runtime does for a surface (sizes, the clipboard, the input method, the pointer) is done here,
 //! after the port's own GTK app (`ghostty-apprt-gtk`), which we do not build.
 use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::ffi::c_void;
 use std::rc::{Rc, Weak};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -31,7 +31,8 @@ use gtk::{gdk, gio, glib};
 
 use crate::{Ask, Event, Grid, Look, Terminal, dark};
 
-type Listener = Box<dyn Fn(Event)>;
+/// Shared, so the listener may set a new one while it runs.
+type Listener = Rc<dyn Fn(Event)>;
 
 /// What Ghostty's keys do here: what belongs to a terminal, and nothing that opens windows, tabs or splits.
 /// The user's own config comes after and may add to it or take from it.
@@ -184,16 +185,23 @@ impl RtApp for Rt {
     }
 }
 
-/// What the surface writes for the program, from its IO thread, to the main loop in order.
+/// What the surface writes for the program, from its IO thread, to the main loop in order. It never waits:
+/// some writes come with the terminal locked.
 struct Sink {
     id: SurfaceId,
-    queue: Mutex<Vec<(WriteOrigin, Vec<u8>)>>,
+    queue: Mutex<VecDeque<Out>>,
     scheduled: AtomicBool,
 }
 
-impl ExternalIo for Sink {
-    fn write(&self, data: &[u8], origin: WriteOrigin) {
-        self.queue.lock().expect("no panic under it").push((origin, data.to_vec()));
+enum Out {
+    Write(WriteOrigin, Vec<u8>),
+    /// Everything before it was asked before the [`Terminal::reset`] of this number.
+    Fence(u64),
+}
+
+impl Sink {
+    fn put(&self, out: Out) {
+        self.queue.lock().expect("no panic under it").push_back(out);
         if !self.scheduled.swap(true, Ordering::AcqRel) {
             let id = self.id;
             glib::timeout_add_once(Duration::ZERO, move || {
@@ -202,6 +210,34 @@ impl ExternalIo for Sink {
                 }
             });
         }
+    }
+}
+
+impl ExternalIo for Sink {
+    fn write(&self, data: &[u8], origin: WriteOrigin) {
+        self.put(Out::Write(origin, data.to_vec()));
+    }
+    fn fence(&self, token: u64) {
+        self.put(Out::Fence(token));
+    }
+}
+
+/// A debug callback of a GL context that keeps no pointer once the renderer's own handle to it is gone:
+/// glow lets go of its callback in whatever context is current when the handle is dropped, which for a
+/// terminal moved out of the parking context is not that one.
+fn forget_debug_callback() {
+    type SetCallback = unsafe extern "system" fn(Option<unsafe extern "system" fn()>, *const c_void);
+    let f = gl_function("glDebugMessageCallback");
+    if !f.is_null() {
+        unsafe { std::mem::transmute::<*const c_void, SetCallback>(f)(None, std::ptr::null()) }
+    }
+}
+
+/// Makes `c` current, or none.
+fn current(c: &Option<gdk::GLContext>) {
+    match c {
+        Some(c) => c.make_current(),
+        None => gdk::GLContext::clear_current(),
     }
 }
 
@@ -290,6 +326,14 @@ struct Inner {
     /// The first left click into an unfocused terminal only takes the keyboard, as in Ghostty.
     swallow_release: Cell<bool>,
     search: Cell<(Option<usize>, Option<usize>)>,
+    /// The surface is being made: what it asks the app to do waits, so no listener can ask for it again.
+    creating: Cell<bool>,
+    held: RefCell<Vec<Action>>,
+    /// Writes are being given to the listener; one that runs a main loop of its own does not start another.
+    delivering: Cell<bool>,
+    /// The number of the last reset, and while its fence has not come: what was asked before it is dropped.
+    generation: Cell<u64>,
+    fenced: Cell<Option<u64>>,
 }
 
 pub struct GhosttyRs(Rc<Inner>);
@@ -395,7 +439,8 @@ const KINETIC_STOP: f64 = 20.;
 
 impl Inner {
     fn say(&self, e: Event) {
-        if let Some(f) = &*self.listener.borrow() {
+        let f = self.listener.borrow().clone();
+        if let Some(f) = f {
             f(e);
         }
     }
@@ -410,6 +455,7 @@ impl Inner {
         if let Some(c) = &*self.core.borrow() {
             return c.clone();
         }
+        assert!(!self.creating.replace(true), "ghostty-rs: the surface was asked for while it was being made");
         let s = shared();
         let config = self.config.borrow().clone();
         let scale = self.scale() as f32;
@@ -436,9 +482,14 @@ impl Inner {
             self.gpu.set(true);
         } else {
             core.renderer_unrealized();
+            forget_debug_callback();
             gdk::GLContext::clear_current();
         }
         *self.core.borrow_mut() = Some(core.clone());
+        self.creating.set(false);
+        for action in self.held.take() {
+            self.action(action);
+        }
         let scheme = if dark(&self.look.borrow()) { ColorScheme::Dark } else { ColorScheme::Light };
         core.color_scheme_callback(scheme).ok();
         core.focus_callback(self.area.has_focus()).ok();
@@ -494,18 +545,35 @@ impl Inner {
         }
     }
 
+    /// One write at a time, taken from the queue as it is given, so a listener that runs a main loop of its
+    /// own cannot have a later write given before an earlier one.
     fn deliver(&self) {
         self.face.sink.scheduled.store(false, Ordering::Release);
-        let all = std::mem::take(&mut *self.face.sink.queue.lock().expect("no panic under it"));
-        for (origin, bytes) in all {
-            match origin {
-                WriteOrigin::Input => self.say(Event::Keys(&bytes)),
-                WriteOrigin::Reply => self.say(Event::Reply(&bytes)),
+        if self.delivering.replace(true) {
+            return;
+        }
+        loop {
+            let next = self.face.sink.queue.lock().expect("no panic under it").pop_front();
+            match next {
+                None => break,
+                Some(Out::Fence(n)) => {
+                    if self.fenced.get() == Some(n) {
+                        self.fenced.set(None);
+                    }
+                }
+                Some(Out::Write(..)) if self.fenced.get().is_some() => {}
+                Some(Out::Write(WriteOrigin::Input, bytes)) => self.say(Event::Keys(&bytes)),
+                Some(Out::Write(WriteOrigin::Reply, bytes)) => self.say(Event::Reply(&bytes)),
             }
         }
+        self.delivering.set(false);
     }
 
     fn action(&self, action: Action) -> bool {
+        if self.creating.get() {
+            self.held.borrow_mut().push(action);
+            return true;
+        }
         match action {
             Action::Render => self.area.queue_render(),
             Action::SetTitle(t) => {
@@ -700,13 +768,20 @@ impl Drop for Inner {
         s.rt.terminals.borrow_mut().remove(&self.id);
         if let Some(core) = self.core.take() {
             // Its GPU state goes in the context it lives in.
-            if self.gpu.get() {
-                self.area.make_current();
-            } else {
-                s.parking().make_current();
-            }
+            let context = if self.gpu.get() { self.area.context() } else { Some(s.parking().clone()) };
+            current(&context);
             s.app.delete_surface(self.id);
-            drop(core);
+            if Rc::strong_count(&core) > 1 {
+                // The app is still handling a message for it, further up the stack: the last of it goes when
+                // the main loop is back, in its context then too.
+                glib::idle_add_local_once(move || {
+                    current(&context);
+                    drop(core);
+                    gdk::GLContext::clear_current();
+                });
+            } else {
+                drop(core);
+            }
             gdk::GLContext::clear_current();
         }
     }
@@ -750,6 +825,11 @@ impl GhosttyRs {
             asking: RefCell::default(),
             swallow_release: Cell::new(false),
             search: Cell::new((None, None)),
+            creating: Cell::new(false),
+            held: RefCell::default(),
+            delivering: Cell::new(false),
+            generation: Cell::new(0),
+            fenced: Cell::new(None),
         });
         *face.inner.borrow_mut() = Rc::downgrade(&i);
         s.rt.terminals.borrow_mut().insert(id, Rc::downgrade(&i));
@@ -985,8 +1065,15 @@ impl Terminal for GhosttyRs {
         self.0.area.grab_focus();
     }
     fn reset(&self) {
-        // CAN ends whatever sequence was cut off; RIS is a new terminal.
-        self.0.core().feed(b"\x18\x1bc");
+        // CAN ends whatever sequence was cut off; RIS is a new terminal. Answers still on their way were asked
+        // by what came before: the fence drops them.
+        let i = &self.0;
+        let core = i.core();
+        core.feed(b"\x18\x1bc");
+        let n = i.generation.get() + 1;
+        i.generation.set(n);
+        i.fenced.set(Some(n));
+        core.fence(n);
     }
     fn feed(&self, bytes: &[u8]) {
         self.0.core().feed(bytes);
@@ -1046,7 +1133,7 @@ impl Terminal for GhosttyRs {
         all.lines().map(str::trim_end).collect::<Vec<_>>().join("\n").trim_end().into()
     }
     fn on_event(&self, f: Box<dyn Fn(Event)>) {
-        *self.0.listener.borrow_mut() = Some(f);
+        *self.0.listener.borrow_mut() = Some(Rc::from(f));
     }
     fn selection(&self) -> Option<String> {
         self.0.core().selection_string().filter(|s| !s.is_empty())
@@ -1079,10 +1166,12 @@ impl Terminal for GhosttyRs {
         if needle.is_empty() {
             self.0.bind("end_search");
         } else {
+            // Ghostty's "next" goes from the newest hit to older ones; the first is the one nearest the bottom.
             self.0.bind(&format!("search:{needle}"));
+            self.0.bind("navigate_search:next");
         }
     }
     fn search_next(&self, older: bool) {
-        self.0.bind(if older { "navigate_search:previous" } else { "navigate_search:next" });
+        self.0.bind(if older { "navigate_search:next" } else { "navigate_search:previous" });
     }
 }

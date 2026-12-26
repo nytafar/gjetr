@@ -1442,7 +1442,7 @@ dependencies = [
 [[package]]
 name = "ghostty-apprt"
 version = "0.1.0"
-source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7#f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7"
 dependencies = [
  "ghostty-config",
  "ghostty-datastruct",
@@ -1458,12 +1458,12 @@ dependencies = [
 [[package]]
 name = "ghostty-build-info"
 version = "0.1.0"
-source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7#f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7"
 
 [[package]]
 name = "ghostty-config"
 version = "0.1.0"
-source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7#f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7"
 dependencies = [
  "const_format",
  "ghostty-build-info",
@@ -1478,7 +1478,7 @@ dependencies = [
 [[package]]
 name = "ghostty-core"
 version = "0.1.0"
-source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7#f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7"
 dependencies = [
  "base64",
  "crossbeam-channel",
@@ -1507,7 +1507,7 @@ dependencies = [
 [[package]]
 name = "ghostty-crash"
 version = "0.1.0"
-source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7#f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7"
 dependencies = [
  "ghostty-os",
  "libc",
@@ -1522,7 +1522,7 @@ dependencies = [
 [[package]]
 name = "ghostty-datastruct"
 version = "0.1.0"
-source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7#f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7"
 dependencies = [
  "half",
  "thiserror 2.0.24",
@@ -1531,7 +1531,7 @@ dependencies = [
 [[package]]
 name = "ghostty-font"
 version = "0.1.0"
-source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7#f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7"
 dependencies = [
  "bitflags",
  "cc",
@@ -1556,12 +1556,12 @@ dependencies = [
 [[package]]
 name = "ghostty-helpgen"
 version = "0.1.0"
-source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7#f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7"
 
 [[package]]
 name = "ghostty-input"
 version = "0.1.0"
-source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7#f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7"
 dependencies = [
  "ghostty-helpgen",
  "ghostty-os",
@@ -1576,7 +1576,7 @@ dependencies = [
 [[package]]
 name = "ghostty-inspector"
 version = "0.1.0"
-source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7#f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7"
 dependencies = [
  "dear-imgui-rs",
  "ghostty-font",
@@ -1590,7 +1590,7 @@ dependencies = [
 [[package]]
 name = "ghostty-onig"
 version = "0.1.0"
-source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7#f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7"
 dependencies = [
  "onig",
  "onig_sys",
@@ -1599,7 +1599,7 @@ dependencies = [
 [[package]]
 name = "ghostty-os"
 version = "0.1.0"
-source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7#f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7"
 dependencies = [
  "crossbeam-channel",
  "gettext-rs",
@@ -1622,7 +1622,7 @@ dependencies = [
 [[package]]
 name = "ghostty-renderer"
 version = "0.1.0"
-source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7#f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7"
 dependencies = [
  "block2",
  "bytemuck",
@@ -1660,7 +1660,7 @@ dependencies = [
 [[package]]
 name = "ghostty-terminal"
 version = "0.1.0"
-source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7#f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7"
 dependencies = [
  "bytemuck",
  "crossbeam-channel",
@@ -1681,7 +1681,7 @@ dependencies = [
 [[package]]
 name = "ghostty-termio"
 version = "0.1.0"
-source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7#f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7"
 dependencies = [
  "crossbeam-channel",
  "ghostty-apprt",
@@ -1707,12 +1707,12 @@ dependencies = [
 [[package]]
 name = "ghostty-unicode"
 version = "0.1.0"
-source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7#f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7"
 
 [[package]]
 name = "ghostty-vt"
 version = "0.1.0"
-source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7#f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7"
 dependencies = [
  "base64",
  "ghostty-zigfmt",
@@ -1724,7 +1724,7 @@ dependencies = [
 [[package]]
 name = "ghostty-zigfmt"
 version = "0.1.0"
-source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7#f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7"
 
 [[package]]
 name = "gio"
