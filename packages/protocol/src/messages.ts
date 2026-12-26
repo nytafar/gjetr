@@ -78,13 +78,10 @@ export const HistoryItem = z.object({
 // ---------- design 04: the herdr client (workspace, terminals) ----------
 
 /**
- * Opt-in features (design 04, 4.1). A client asks for them in `hello.features`; the host answers
- * with those it turned on in `welcome.features`. Known: workspace, term (phase 1), session, ui (later),
- * park (design 06: the client can be parked, `call.parked` … `call.resumed`), session-markdown, and usage
- * (design 10: the host sends `usage`). Unknown names are allowed on the wire and simply not turned on.
+ * What the client asks the engine for in `hello.features`, and the engine says it turned on in `welcome.features`.
+ * It knows one: park (design 06: the client can be parked, `call.parked` … `call.resumed`). Another name is
+ * allowed and not turned on. What else a link has is not asked for (design 11: the host's caps, v3/link3.ts).
  */
-export const FEATURES = ['workspace', 'term', 'session', 'ui', 'park', 'session-markdown', 'usage'] as const;
-export type Feature = (typeof FEATURES)[number];
 const featureList = z.array(z.string().min(1).max(40)).max(16);
 
 const addr = z.string().min(1).max(200);
@@ -168,7 +165,7 @@ const m = <T extends string, S extends z.ZodRawShape>(t: T, shape: S) =>
 export const Hello = m('hello', {
 	protocols: z.array(z.number().int()).min(1),
 	app: z.object({ name: z.string(), version: z.string() }),
-	/** Features the client asks for (FEATURES). The watch asks for none. */
+	/** The watch asks for none. */
 	features: featureList.optional(),
 });
 export const Sync = m('sync', {});
@@ -193,8 +190,6 @@ export const LineHeard = m('line.heard', { lineId: id, delegationIds: z.array(id
  * notification), wake (answer to `call.wake`). → call.resumed | call.ended.
  */
 export const CallResume = m('call.resume', { callId: id, media: MediaOffer, why: z.enum(['speech', 'tap', 'wake']) });
-/** Send `workspace` again (feature workspace). */
-export const WorkspaceSync = m('workspace.sync', {});
 /** The terminal (or its session) is in the middle, the app in the foreground and the screen on. */
 export const TermLooking = m('term.looking', { addr, looking: z.boolean() });
 /** → ack | error. unread: herdr.seen = turn - 1; pinned: herdr.pinned = 1 or removed. */
@@ -246,7 +241,7 @@ export const LineHistory = m('line.history', { reqId: id, lineId: id, items: z.a
 /** A request without an answer of its own went well. */
 export const Ack = m('ack', { reqId: id });
 export const Workspace = m('workspace', { rev: count, machines: z.array(Machine), spaces: z.array(Space), terms: z.array(Term) });
-/** Applies only when `rev` is exactly one above the client's; otherwise send workspace.sync. Whole Term per changed terminal. */
+/** Applies only when `rev` is exactly one above the client's. Whole Term per changed terminal. */
 export const WorkspacePatch = m('workspace.patch', {
 	rev: count,
 	terms: z.array(Term).optional(),
@@ -272,7 +267,6 @@ export const TermClosed = m('term.closed', {
 });
 
 // ---------- design 05: the session view (The native view), start and stop, focus, approval setting ----------
-// Feature `session` (session.*, term.start/stop/decide, host.setting, claude.hook); feature `ui` (ui.focus).
 
 const sessionKey = z.string().min(1).max(400);
 const turnCount = z.number().int().min(1).max(50);
@@ -543,7 +537,7 @@ export const UsageAccount = z.object({
 });
 
 /**
- * Feature `usage`. Sent right after `welcome` and on change. The whole state: the client replaces what it had.
+ * Sent right after `welcome` and on change. The whole state: the client replaces what it had.
  * A change is sent within a second; a change in `asOf` alone waits for a real change or 60 s. Only absolute
  * times: ages are judged where the picture is drawn.
  */
@@ -573,7 +567,7 @@ export const SESSION_ERRORS = [
 
 export const ClientMessage = z.discriminatedUnion('t', [
 	Hello, Sync, CallStart, CallStateMsg, CallEnd, CallResume, LineSend, LineRead, LineHistoryRequest, LineHeard,
-	WorkspaceSync, TermLooking, TermMark, TermAttach, TermDetach,
+	TermLooking, TermMark, TermAttach, TermDetach,
 	SessionOpen, SessionClose, SessionEarlier, SessionPrompt, SessionQueue, SessionAnswer, SessionInterrupt, SessionSetting,
 	SessionComplete, SessionItem, SessionReadMarkdown, SessionReadImage, TermDecide, TermPending, TermAnswer, HostSetting, TermStart, TermStop, UiFocus, ClaudeHook,
 	AgentRead, AgentScreenRequest, AgentSend, AgentReceiptRequest,
