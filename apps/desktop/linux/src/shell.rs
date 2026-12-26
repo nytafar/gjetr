@@ -17,6 +17,8 @@ use crate::pages::{self, Pages};
 
 /// Agents kept open behind the one in the middle, so that going back to one is at once.
 const KEPT: usize = 3;
+const FLOAT_WIDTH: i32 = 340;
+const FLOAT_GAP: i32 = 12;
 const BACKGROUND: gdk::RGBA = gdk::RGBA::new(0.095, 0.095, 0.105, 1.);
 
 pub struct Options {
@@ -58,6 +60,8 @@ struct Shell {
     middle: gtk::Stack,
     side: gtk::Overlay,
     float: gtk::Box,
+    /// The panel over the middle, once it has been opened.
+    workspace: RefCell<Option<(PageId, webkit6::WebView)>>,
     note: gtk::Label,
 }
 
@@ -69,17 +73,7 @@ pub fn open(app: &gtk::Application, o: Options) {
     let prefs: Map<String, Value> = serde_json::from_str(include_str!("prefs.json")).expect("prefs.json is an object");
     let me = App { kind: "local".into(), device: glib::host_name().into(), name: "gjetr-linux".into(), version: env!("CARGO_PKG_VERSION").into() };
     let note = gtk::Label::builder().halign(gtk::Align::Center).valign(gtk::Align::End).margin_bottom(18).css_classes(["note"]).visible(false).wrap(true).build();
-    let float = gtk::Box::builder()
-        .halign(gtk::Align::End)
-        .valign(gtk::Align::Fill)
-        .margin_top(12)
-        .margin_bottom(12)
-        .margin_end(12)
-        .width_request(340)
-        .overflow(gtk::Overflow::Hidden)
-        .css_classes(["float"])
-        .visible(false)
-        .build();
+    let float = gtk::Box::builder().overflow(gtk::Overflow::Hidden).css_classes(["float"]).visible(false).build();
     let s = Rc::new(Shell {
         core: RefCell::new(Core::new(me)),
         busy: Cell::new(false),
@@ -92,6 +86,7 @@ pub fn open(app: &gtk::Application, o: Options) {
         middle: gtk::Stack::new(),
         side: gtk::Overlay::new(),
         float,
+        workspace: RefCell::default(),
         note,
         o,
     });
@@ -114,6 +109,12 @@ impl Shell {
         self.middle.add_named(&gtk::Label::new(Some("Pick an agent")), Some("nothing"));
         self.side.set_child(Some(&self.middle));
         self.side.add_overlay(&self.float);
+        // Its place is said outright: a page asks for all the width there is.
+        let float = self.float.clone();
+        self.side.connect_get_child_position(move |side, child| {
+            let (w, h) = (FLOAT_WIDTH.min(side.width() - 2 * FLOAT_GAP), side.height() - 2 * FLOAT_GAP);
+            (child == float.upcast_ref::<gtk::Widget>()).then(|| gdk::Rectangle::new(side.width() - w - FLOAT_GAP, FLOAT_GAP, w.max(1), h.max(1)))
+        });
         self.side.add_overlay(&self.note);
         let paned = gtk::Paned::builder().position(330).wide_handle(false).shrink_start_child(false).build();
         paned.set_start_child(Some(&view));
@@ -289,7 +290,11 @@ impl Shell {
                     self.show(&format!("term:{addr}"), Some(true));
                 }
             }
-            Ask::Go(to) if to == "back" => self.focus_middle(),
+            // Escape in a panel.
+            Ask::Go(to) if to == "back" => {
+                self.float.set_visible(false);
+                self.focus_middle();
+            }
             Ask::Set { name, value } => {
                 self.prefs.borrow_mut().insert(name, value.unwrap_or_default());
                 let p = self.prefs.borrow().clone();
@@ -476,12 +481,18 @@ impl Shell {
     }
 
     fn toggle_workspace(self: &Rc<Self>) {
-        if self.float.first_child().is_none() {
-            let (_, v) = self.page(Page::Workspace);
-            self.float.append(&v);
-        }
-        self.float.set_visible(!self.float.is_visible());
-        if !self.float.is_visible() {
+        let mut float = self.workspace.borrow_mut();
+        let (page, view) = float.get_or_insert_with(|| {
+            let (page, view) = self.page(Page::Workspace);
+            self.float.append(&view);
+            (page, view)
+        });
+        let show = !self.float.get_visible();
+        self.float.set_visible(show);
+        if show {
+            view.grab_focus();
+            self.turn(|c| c.tell(*page, bridge::focus("list")));
+        } else {
             self.focus_middle();
         }
     }
