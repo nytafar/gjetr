@@ -9,7 +9,9 @@ import { HerdrState } from '@gjetr/herdr';
 import { fakeClock } from '@gjetr/protocol';
 import type { Turn3 } from '@gjetr/protocol/v3';
 import type { ManagedBinding, ManagedCodex } from '../src/session/managed.ts';
-import { createSessionService, LINGER_MS, WHY } from '../src/session/service.ts';
+import { LINGER_MS } from '../src/session/held.ts';
+import { createSessionService } from '../src/session/service.ts';
+import { WHY } from '../src/session/target.ts';
 import { pageLink } from './pageLink.ts';
 
 const micro = async (n = 40) => {
