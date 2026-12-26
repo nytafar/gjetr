@@ -1,0 +1,30 @@
+{
+  "earlier": 0,
+  "facts": {
+    "cwd": "/rig/work space",
+    "version": "0.174.0",
+    "model": {
+      "value": "mock-model",
+      "asOf": "live"
+    },
+    "codexMode": {
+      "approvalPolicy": "on-request",
+      "sandbox": "dangerFullAccess",
+      "reviewer": "user"
+    },
+    "context": {
+      "used": 0,
+      "window": 258400,
+      "windowSource": "agent"
+    },
+    "title": "hello second"
+  },
+  "raw": {},
+  "pending": null,
+  "landed": [
+    "intent-7e910b2e-bd4e-4ef6-8264-7ee7ec70a580",
+    "intent-24f86f95-d8db-4cd9-99cb-d6cdfd442fba",
+    "intent-3f03ad8b-7917-4385-813b-809a5816ec16",
+    "gjetr:rig:steer-85dd8c44-0293-4358-9d0b-2481b556039f"
+  ]
+}

@@ -5,7 +5,6 @@
 // the epoch the request came on.
 import type { AppServer } from '@gjetr/codex';
 import type { Clock } from '@gjetr/protocol';
-import type { ConversationState } from '@gjetr/conversation';
 import { CodexThread, type CodexRequest, type ThreadChange } from './codexThread.ts';
 
 export const RECONNECT_MS = [1000, 2000, 5000, 15_000];
@@ -50,10 +49,6 @@ export class ThreadConversation {
 		void this.#connect();
 	}
 
-	/** The draft the projection and the view read. */
-	get state(): ConversationState {
-		return this.thread.state;
-	}
 	get loaded(): boolean {
 		return this.#loaded;
 	}

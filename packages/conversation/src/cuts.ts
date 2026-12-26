@@ -9,14 +9,9 @@ export interface WireLimits {
 	output: number;
 	/** ToolCall.raw head, bytes. */
 	raw: number;
-	/** subagent.reportMd head, bytes. */
-	report: number;
-	title: number;
 	/** diff.unified and shell, bytes. */
 	diff: number;
 	calls: number;
-	/** permission.body head, bytes. */
-	body: number;
 	/** One whole turn, bytes of JSON. */
 	turn: number;
 	/** A snapshot's turns, bytes of JSON. */
@@ -29,11 +24,8 @@ export const WIRE_LIMITS: WireLimits = {
 	text: 32_000,
 	output: 2048,
 	raw: 2048,
-	report: 8192,
-	title: 300,
 	diff: 32 * 1024,
 	calls: 200,
-	body: 8192,
 	turn: 96 * 1024,
 	snapshot: 192 * 1024,
 	frame: 256 * 1024,
