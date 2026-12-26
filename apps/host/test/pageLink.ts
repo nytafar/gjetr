@@ -92,17 +92,20 @@ export function pageLink(svc: Pick<SessionFeature, 'join'>, step: () => Promise<
 		return undefined;
 	};
 
-	/** A v1 request as the page sends it; `session.open`/`session.close` are a subscription and its end. */
-	const deliver = (m: FeatureBody) => {
-		if (m.t === 'session.open') return void open(m.addr);
-		if (m.t === 'session.close') {
-			const sub = subFor(m.sessionKey) ?? lastSub;
-			return fs.unsub(sub);
-		}
-		fs.message({ v: 1, ...m } as FeatureMessage);
-	};
+	/** A v1 request as the page sends it. */
+	const deliver = (m: FeatureBody) => fs.message({ v: 1, ...m } as FeatureMessage);
 	const send = async (m: FeatureBody) => {
 		deliver(m);
+		await step();
+	};
+	/** `open`, and what the host does at once. */
+	const follow = async (addr: string) => {
+		open(addr);
+		await step();
+	};
+	/** Ends the subscription that follows `key`, or the last one. */
+	const leave = async (key: string) => {
+		fs.unsub(subFor(key) ?? lastSub);
 		await step();
 	};
 	const of = <T extends HostMessage['t']>(t: T) => inbox.filter((m): m is Extract<HostMessage, { t: T }> => m.t === t);
@@ -148,7 +151,7 @@ export function pageLink(svc: Pick<SessionFeature, 'join'>, step: () => Promise<
 		h.turns = order.map((id) => turns.get(id)!);
 		return h;
 	};
-	return { inbox, out, all, fs, open, deliver, send, of, snaps, patches, ends, pages, held, subOf, subFor, close: () => fs.close() };
+	return { inbox, out, all, fs, open, follow, leave, deliver, send, of, snaps, patches, ends, pages, held, subOf, subFor, close: () => fs.close() };
 }
 
 export type PageLink = ReturnType<typeof pageLink>;

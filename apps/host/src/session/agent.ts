@@ -29,7 +29,10 @@ export type Receipt = {
 	started?: boolean;
 };
 export type AnswerResult = { outcome: 'sent' | 'refused' | 'gone' | 'uncertain'; sent?: string; error?: string; code?: string };
-export type Outcome = { ok: true } | { ok: false; code: 'unsupported' | 'unavailable'; error: string };
+/** Why something was not done, as the wire says it. */
+export type Refused = { ok: false; code: string; error: string };
+export const refused = (code: string, error: string): Refused => ({ ok: false, code, error });
+export type Outcome = { ok: true } | Refused;
 export type SettingName = 'model' | 'effort' | 'mode';
 
 /**
@@ -79,11 +82,11 @@ export interface AgentConversation {
 	/** Whether the turn a prompt landed in (`landed`'s answer, and the mark it was sent at) is known to have ended. */
 	endedWith(landed: string, mark: Mark | undefined): boolean;
 	/**
-	 * The prompt in the conversation that was sent with `clientId`, or null. An agent that keeps no id of ours
-	 * is asked for the words instead, among what came after `since`, may be one handed over at `sent.at`, and is
-	 * not `taken` by another prompt.
+	 * The prompts in the conversation that the one sent with `clientId` may be, oldest first, each by a name that
+	 * stays its own. An agent that keeps no id of ours is asked for the words instead, among what came after
+	 * `since` and may have been handed over at `sent.at`: then the same words sent twice may be either.
 	 */
-	landed(clientId: string, sent: Kept & { at: string }, since: Mark | undefined, taken: ReadonlySet<string>): string | null;
+	landed(clientId: string, sent: Kept & { at: string }, since: Mark | undefined): string[];
 	/** Sends a prompt: `now` starts a turn at rest, `steer` joins the one that runs. */
 	prompt(text: string, clientId: string, when: 'now' | 'steer'): Promise<Receipt>;
 	/** Stops the turn that runs; nothing when none does. `terminal`: the one it was asked from, when a terminal
@@ -202,9 +205,9 @@ export class ClaudeAgent implements AgentConversation {
 		const resting = t?.status?.state === 'idle' || t?.status?.state === 'done';
 		return endedWith(this.#conv.turns, landed, mark, resting ? t.statusMs : null);
 	}
-	landed(_clientId: string, sent: Kept & { at: string }, since: Mark | undefined, taken: ReadonlySet<string>): string | null {
-		if (!since) return null;
-		return saidSince(this.#conv.turns, since, sent.at).find((p) => !taken.has(p.key) && isPrompt(p.text, sent))?.key ?? null;
+	landed(_clientId: string, sent: Kept & { at: string }, since: Mark | undefined): string[] {
+		if (!since) return [];
+		return saidSince(this.#conv.turns, since, sent.at).filter((p) => isPrompt(p.text, sent)).map((p) => p.key);
 	}
 	async prompt(text: string, _clientId: string, when: 'now' | 'steer'): Promise<Receipt> {
 		const st = this.#o.terminal()?.status?.state;
@@ -392,8 +395,8 @@ export class CodexAgent implements AgentConversation {
 		const turn = this.#conv.thread.landed.get(clientId);
 		return turn !== undefined && endedWith(this.#turns, turn, undefined);
 	}
-	landed(clientId: string): string | null {
-		return this.#conv.thread.landed.has(clientId) ? clientId : null;
+	landed(clientId: string): string[] {
+		return this.#conv.thread.landed.has(clientId) ? [clientId] : [];
 	}
 
 	async prompt(text: string, clientId: string, when: 'now' | 'steer'): Promise<Receipt> {

@@ -24,6 +24,11 @@ const line = (id: string, o: Record<string, unknown>): string => {
 	last = id;
 	return text;
 };
+/** The next line is the first of a new transcript: a test's turn ids and times do not hang on the tests before it. */
+export const newTranscript = (): void => {
+	n = 0;
+	last = null;
+};
 export const said = (text: string) => line(`u${++n}`, { type: 'user', origin: { kind: 'human' }, message: { role: 'user', content: text } });
 export const replied = (text: string) => line(`a${++n}`, { type: 'assistant', message: { id: `m${n}`, role: 'assistant', content: [{ type: 'text', text }] } });
 /** Claude's record of a turn that ended by itself. */

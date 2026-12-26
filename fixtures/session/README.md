@@ -5,7 +5,7 @@ Scripted sessions the phone's `:core` tests and the pages' tests (`apps/ui`) rea
 through the host's own parsers (`apps/host/src/fakeAgents.ts`). Synthetic: written by `node scripts/write-session-fixtures.ts` from
 `packages/conversation/src/testing/sessions.ts`. Do not edit by hand.
 
-- `<case>/open.json`: the `session.snapshot` a `session.open` gets (the fake host adds `reqId`).
+- `<case>/open.json`: the `session.snapshot` the case opens with.
   `addr` is the fake workspace terminal it belongs to.
 - `<case>/script.jsonl`: one object per line.
   - `{ "after": ms, "msg": <host message> }`: played in order after the open, `after` since the

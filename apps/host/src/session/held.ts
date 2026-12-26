@@ -16,7 +16,6 @@ import type { FeatureLink } from '@gjetr/engine';
 import type { HerdrState, HerdrTerminal } from '@gjetr/herdr';
 import type { Clock } from '@gjetr/protocol';
 import { MAX_SESSION_SUBS, type SubEndCode, type Turn3 } from '@gjetr/protocol/v3';
-import type { PromptRow } from '@gjetr/conversation';
 import type { AppServer, CosThreadSource } from '@gjetr/codex';
 import type { TranscriptSource } from '@gjetr/plugin/transcripts';
 import { ClaudeAgent, CodexAgent, type AgentConversation } from './agent.ts';
@@ -48,11 +47,6 @@ export interface Session {
 	readonly now: Session;
 	/** A link follows it. */
 	readonly followed: boolean;
-	/** The prompts sent from here that the conversation does not show yet, and the timers of those that wait to land. */
-	rows: PromptRow[];
-	readonly rowTimers: Map<string, () => void>;
-	/** What the workspace last showed of it: its Term.request and when its last turn ended. */
-	sentPending: string;
 }
 
 /** Where sessions are found and read. */
@@ -101,10 +95,10 @@ export function earlierOf(s: Session, index: number): number | 'unknown' {
 export interface SessionHooks {
 	/** The session as its followers are shown it. */
 	view(s: Session): View3;
-	/** `s` is about to be shown anew: rows the conversation shows by now go. */
-	landRows(s: Session): void;
-	/** The agent moved from `from`, which closes, to `to`: its rows go along. */
-	moveRows(from: Session, to: Session): void;
+	/** What was read of `s` may have changed, and its followers have not been shown it yet. */
+	read(s: Session): void;
+	/** The agent leaves `s`, which closes. `next` opens the session it is in now, for what must go along there, also with no followers. */
+	moves(s: Session, next: () => Session): void;
 	/** Something of `s` changed, and its followers have it. */
 	changed(s: Session): void;
 }
@@ -226,8 +220,8 @@ export function createHeldSessions(d: SessionSources, hooks: SessionHooks): Held
 			return known;
 		}
 		const s: Held = {
-			key: tg.key, target: tg, conv: null, sentPending: '[null,null]',
-			rows: [], rowTimers: new Map(), links: new Set(), timer: null, linger: null, track3: new Track3(), loadWaiters: new Set(),
+			key: tg.key, target: tg, conv: null,
+			links: new Set(), timer: null, linger: null, track3: new Track3(), loadWaiters: new Set(),
 			get now() {
 				return this.movedTo?.now ?? this;
 			},
@@ -245,8 +239,7 @@ export function createHeldSessions(d: SessionSources, hooks: SessionHooks): Held
 			// Who waits for the source hears of it once the conversation has said all it says now.
 			if (s.loadWaiters.size && s.conv && (s.conv.loaded || s.conv.problem)) queueMicrotask(() => settled(s));
 			if (c.type !== 'replaced') return schedule(s);
-			// Rows that landed in what was read go before the snapshot shows them twice.
-			hooks.landRows(s);
+			hooks.read(s);
 			// Every link gets the whole session again, at the next rev.
 			s.track3.dirty();
 			for (const l of s.links) whole(l, s);
@@ -289,7 +282,6 @@ export function createHeldSessions(d: SessionSources, hooks: SessionHooks): Held
 		s.conv?.close();
 		s.timer?.();
 		s.linger?.();
-		for (const c of s.rowTimers.values()) c();
 		sessions.delete(s.key);
 	}
 
@@ -358,16 +350,17 @@ export function createHeldSessions(d: SessionSources, hooks: SessionHooks): Held
 	// ---------- the agent moves on ----------
 
 	/**
-	 * The agent has left `s`: for its next session `to`, where its links and its rows go, or for none (`why`, to the
-	 * links). A row still `sending` (the first prompt, whose send starts the thread) is finished there by the call
-	 * that sent it. With neither links nor rows the next one is not opened.
+	 * The agent has left `s`: for its next session `to`, where its links go, and what `hooks.moves` takes along, or
+	 * for none (`why`, to the links). With neither the next one is not opened.
 	 */
 	function move(s: Held, to: Source | null, why: 'no-session' | 'exited' | 'switched'): void {
-		const next = to && (s.links.size || s.rows.length) ? keep(to) : null;
-		if (next) {
-			hooks.moveRows(s, next);
-			s.movedTo = next;
+		let next: Held | undefined;
+		if (to) {
+			const open = (): Held => (next = keep(to));
+			if (s.links.size) open();
+			hooks.moves(s, open);
 		}
+		if (next) s.movedTo = next;
 		for (const l of [...s.links]) {
 			const sub = l.subs.get(s.key)!;
 			l.subs.delete(s.key);
@@ -458,7 +451,7 @@ export function createHeldSessions(d: SessionSources, hooks: SessionHooks): Held
 
 	function flush(s: Held): void {
 		s.timer = null;
-		hooks.landRows(s);
+		hooks.read(s);
 		if (!s.links.size) s.track3.dirty();
 		else {
 			const p = s.track3.patch(hooks.view(s));
