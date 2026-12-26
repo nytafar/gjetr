@@ -228,10 +228,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		pending(addr: string): Promise<PendingRequest | null>;
 		/** Every terminal waiting on an answer that the session view can show (or the one at `addr`), with its card. */
 		waiting(addr?: string): Promise<Array<{ addr: string; name?: string; request: PendingRequest }>>;
-		prompt(addr: string, text: string, origin: 'voice' | 'cos'): Promise<Receipt>;
 		/** approve is the lasting option when one is offered (05 §7), the plain one with `once`. */
 		answer(addr: string, requestId: string, answer: WaitingAnswer | 'approve' | 'deny', origin: 'voice' | 'cos' | 'cli', opts?: { once?: boolean }): Promise<AnswerResult>;
-		read(addr: string): Turn | null;
 		/** The first line of the last answer in the terminal's session, once its source has loaded (as `pending`). */
 		answerLine(addr: string): Promise<string | null>;
 		/** The last answer in the terminal's session as Markdown (its final text), for reading aloud (design 12). */
@@ -1854,24 +1852,6 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			answerLine: engineAnswerLine,
 			answerText: engineAnswerText,
 			waiting: engineWaiting,
-			read(addr) {
-				const s = borrow(addr);
-				try {
-					return s ? (projected(s).at(-1) ?? null) : null;
-				} finally {
-					giveBack(s);
-				}
-			},
-			async prompt(addr, text, origin) {
-				const s = borrow(addr);
-				if (!s) return { state: 'refused', code: 'no-session', error: 'No session view for this terminal.' };
-				try {
-					const promptId = `${origin}-${d.clock.now().toString(36)}-${++promptSeq}`;
-					return (await deliver(s, { promptId, text, by: origin === 'voice' ? 'talt' : 'CoS' }, working(s) ? 'steer' : 'now')).receipt;
-				} finally {
-					giveBack(current(s));
-				}
-			},
 			answer(addr, requestId, a, origin, opts) {
 				return engineAnswer(addr, requestId, a, origin, opts?.once === true);
 			},
