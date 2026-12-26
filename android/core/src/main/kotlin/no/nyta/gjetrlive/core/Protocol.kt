@@ -39,6 +39,21 @@ const val MAX_U16 = 0xFFFF
 const val MAX_U32 = 0xFFFF_FFFFL
 const val MAX_HISTORY = 10_000
 
+/** What a link asks the host for in `hello` (spec 04, 4.1). The watch asks for nothing. */
+@Serializable
+enum class Feature {
+    @SerialName("term") TERM,
+    @SerialName("session") SESSION,
+    @SerialName("ui") UI,
+    /** Design 06: this client can be parked (`call.parked` … `call.resumed`). */
+    @SerialName("park") PARK,
+    @SerialName("session-markdown") SESSION_MARKDOWN,
+    /** Design 10: the host sends `usage`, every account's usage (UsageShelf keeps it). */
+    @SerialName("usage") USAGE;
+
+    val wire: String get() = serializer().descriptor.getElementName(ordinal)
+}
+
 /** A feature list (hello/welcome): at most 16 names of 1..40 characters. */
 internal fun requireFeatures(list: List<String>) {
     require(list.size <= 16) { "at most 16 features" }

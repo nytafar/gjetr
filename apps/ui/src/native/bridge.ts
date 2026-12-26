@@ -9,8 +9,8 @@
 //
 // On Android the transport is `WebViewCompat.addWebMessageListener`: the app injects `window.gjetrBridge`
 // for its own origin only, the page talks first (`ready`), and the app answers on that channel. The app's
-// side is `android/app-phone/.../hybrid/SessionBridge.kt` and `SessionBridge3.kt`; both sides are checked against
-// `fixtures/bridge` (apps/ui/src/native/live.test.ts and hostSession3.test.ts; SessionBridge3Test.kt).
+// side is `android/app-phone/.../hybrid/SessionPageBridge.kt`, its words `SessionCodec.kt`; both sides are checked
+// against `fixtures/bridge` (apps/ui/src/native/live.test.ts and hostSession3.test.ts; SessionPageBridgeTest.kt).
 import type { SubMessage } from './hostSession3';
 
 export const BRIDGE_VERSION = 1;

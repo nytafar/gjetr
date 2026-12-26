@@ -26,7 +26,7 @@ the plugin's own native view on that agent's session from the host. The page nev
 holds the link and passes protocol 3's session subscription on as the host sent it (`sub.snap`, `sub.patch`,
 `sub.end`); the page sends protocol 3's requests (a prompt, an answer, an interrupt, a queue action, a setting,
 older turns) through the app, and gets one reply each. That bridge is small and typed: `src/native/bridge.ts`
-here, `android/app-phone/.../hybrid/SessionBridge.kt` and `SessionBridge3.kt` there, and `fixtures/bridge/`
+here, `android/app-phone/.../hybrid/SessionPageBridge.kt` and `SessionCodec.kt` there, and `fixtures/bridge/`
 holds each message, which both sides' tests read.
 
 - `src/native/hostSession3.ts` keeps the host's session (a patch applies only in the same epoch at rev + 1,
