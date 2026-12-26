@@ -5,8 +5,8 @@ import { CLAUDE_FORMAT } from '@plugin/agents/claude/format';
 import { CODEX_VOCABULARY } from '@plugin/agents/codex/vocabulary';
 import type { SessionChange } from '@plugin/native/sessionModel';
 import type { SessionPatch3, Turn3 } from '@gjetr/protocol/v3';
-import { BridgeClient, parseAppMessage, type AppMessage, type BridgePort, type PageMessage, type RequestBody } from './bridge';
-import { HostQueue, LiveSenders, LiveSession, nativeQueueOn, SessionRequests } from './live';
+import { BridgeClient, parseAppMessage, type AppMessage, type BridgePort, type PageMessage } from './bridge';
+import { askSession, HostQueue, LiveSenders, LiveSession, loadEarlier, nativeQueueOn, type SessionRequest } from './live';
 import { CASE_EPOCH, caseSnap } from './testing/fixtures';
 import { mergeChanges, onlyAppends } from './live';
 import type { FrameClock } from '../oncePerFrame';
@@ -38,9 +38,8 @@ function setup(name: string, attention: 'idle' | 'working' | 'blocked' | 'done' 
 	const model = new LiveSession({ claude: CLAUDE_FORMAT, codex: CODEX_VOCABULARY }, clock);
 	const bridge = new BridgeClient(app, (m) => model.receive(m), 200);
 	model.onResync = () => bridge.post({ v: 1, t: 'resync' });
-	// As main.ts: the senders and the queue ask through protocol 3's requests.
-	const requests = new SessionRequests(bridge, model);
-	const senders = new LiveSenders(requests, model);
+	const ask = askSession(bridge, model);
+	const senders = new LiveSenders(ask, model);
 	const changes: SessionChange[] = [];
 	model.on((c) => changes.push(c));
 	const { sub, snap: open, rev: first } = caseSnap(name);
@@ -51,7 +50,7 @@ function setup(name: string, attention: 'idle' | 'working' | 'blocked' | 'done' 
 	app.send({ v: 1, t: 'state', phase: 'opening' });
 	app.send({ v: 1, t: 'term', attention, link: true });
 	app.send({ v: 1, t: 'sub', m: sub });
-	return { app, model, bridge, requests, senders, changes, open, patch };
+	return { app, model, bridge, ask, senders, changes, open, patch };
 }
 
 /** The host's rows as a patch carries them. */
@@ -67,7 +66,7 @@ describe('HostQueue: the host’s queue as the plugin’s view knows one', () =>
 	function queued(attention: 'idle' | 'working' | 'blocked' = 'working') {
 		const s = setup('claude-working', attention);
 		const notices: string[] = [];
-		const queue = new HostQueue(s.requests, s.model, s.senders, (m) => notices.push(m));
+		const queue = new HostQueue(s.ask, s.model, s.senders, (m) => notices.push(m));
 		let drawn = 0;
 		queue.on(() => drawn++);
 		return { ...s, queue, notices, drawn: () => drawn };
@@ -85,7 +84,7 @@ describe('HostQueue: the host’s queue as the plugin’s view knows one', () =>
 	it('holds nothing from the box when the queue is off in settings, and still shows rows already waiting', () => {
 		const s = setup('claude-working', 'working');
 		let on = false;
-		const queue = new HostQueue(s.requests, s.model, s.senders, () => {}, () => on);
+		const queue = new HostQueue(s.ask, s.model, s.senders, () => {}, () => on);
 		expect(queue.holds('working')).toBe(false);
 		s.patch(rows([{ promptId: 'a', text: 'one', state: 'queued' }]));
 		expect(queue.holds('idle')).toBe(false);
@@ -326,12 +325,12 @@ describe('LiveSenders', () => {
 describe('What the page asks of its session, as the app gets it', () => {
 	/** The posted requests' texts, without the ids made up on the way. */
 	const texts = (app: FakeApp) => app.posted.filter((m) => 'id' in m).map((m) => JSON.stringify(m).replace(/,"id":"[^"]*"\}$/, '}').replace(/"promptId":"[pq][a-z0-9]{10,}"/, '"promptId":"made"'));
-	const ask = (body: string) => `{"v":1,"t":"req","body":${body}}`;
+	const req = (body: string) => `{"v":1,"t":"req","body":${body}}`;
 
 	it('is protocol 3’s request with the session’s key, to the byte', async () => {
 		const claude = setup('claude-working', 'idle');
 		const key = `"sessionKey":${JSON.stringify(claude.open.sessionKey)}`;
-		const queue = new HostQueue(claude.requests, claude.model, claude.senders);
+		const queue = new HostQueue(claude.ask, claude.model, claude.senders);
 		claude.patch({ ...rows([{ promptId: 'a', text: 'one', state: 'queued' }]), turns: [{ id: claude.open.turns.at(-1)!.id, head: { live: false } }] });
 		await claude.senders.send('t6', 'hello');
 		queue.add('later');
@@ -339,14 +338,14 @@ describe('What the page asks of its session, as the app gets it', () => {
 		await claude.senders.recheck('t6', 'b');
 		await claude.senders.interrupt();
 		claude.app.answer = (m) => ({ v: 1, t: 'reply', id: m.id, ok: true, body: { sessionKey: claude.open.sessionKey, turns: [], earlier: 0 } });
-		await claude.requests.request({ t: 'earlier' });
+		await loadEarlier(claude.ask, claude.model);
 		expect(texts(claude.app)).toEqual([
-			ask(`{"t":"session.prompt",${key},"promptId":"made","text":"hello","when":"now"}`),
-			ask(`{"t":"session.prompt",${key},"promptId":"made","text":"later","when":"queue"}`),
-			ask(`{"t":"session.queue",${key},"promptId":"a","action":"discard"}`),
-			ask(`{"t":"session.queue",${key},"promptId":"b","action":"retry"}`),
-			ask(`{"t":"session.interrupt",${key}}`),
-			ask(`{"t":"session.earlier",${key},"before":${JSON.stringify(claude.open.turns[0]!.id)},"turns":20}`),
+			req(`{"t":"session.prompt",${key},"promptId":"made","text":"hello","when":"now"}`),
+			req(`{"t":"session.prompt",${key},"promptId":"made","text":"later","when":"queue"}`),
+			req(`{"t":"session.queue",${key},"promptId":"a","action":"discard"}`),
+			req(`{"t":"session.queue",${key},"promptId":"b","action":"retry"}`),
+			req(`{"t":"session.interrupt",${key}}`),
+			req(`{"t":"session.earlier",${key},"before":${JSON.stringify(claude.open.turns[0]!.id)},"turns":20}`),
 		]);
 
 		const codex = setup('codex-approval', 'blocked');
@@ -357,31 +356,32 @@ describe('What the page asks of its session, as the app gets it', () => {
 		await codex.senders.settings()!.setEffort('t2', 'high', 'session');
 		await codex.senders.settings()!.setMode('t2', 'read-only');
 		expect(texts(codex.app)).toEqual([
-			ask(`{"t":"session.answer",${thread},"requestId":${JSON.stringify(codex.open.pending!.id)},"answer":{"t":"codex","decision":"accept"}}`),
-			ask(`{"t":"session.setting",${thread},"setting":"model","value":"gpt-5.4","scope":"session"}`),
-			ask(`{"t":"session.setting",${thread},"setting":"effort","value":"high","scope":"session"}`),
-			ask(`{"t":"session.setting",${thread},"setting":"mode","value":"read-only","scope":"session"}`),
+			req(`{"t":"session.answer",${thread},"requestId":${JSON.stringify(codex.open.pending!.id)},"answer":{"t":"codex","decision":"accept"}}`),
+			req(`{"t":"session.setting",${thread},"setting":"model","value":"gpt-5.4","scope":"session"}`),
+			req(`{"t":"session.setting",${thread},"setting":"effort","value":"high","scope":"session"}`),
+			req(`{"t":"session.setting",${thread},"setting":"mode","value":"read-only","scope":"session"}`),
 		]);
 	});
 
 	it('is refused here while the session is not open, every kind of it, and nothing is posted', async () => {
 		const app = new FakeApp();
 		const model = new LiveSession({ claude: CLAUDE_FORMAT, codex: CODEX_VOCABULARY }, atOnce);
-		const requests = new SessionRequests(new BridgeClient(app, (m) => model.receive(m), 200), model);
-		const senders = new LiveSenders(requests, model);
-		const all: RequestBody[] = [
-			{ t: 'prompt', promptId: 'p', text: 'x', when: 'now' },
-			{ t: 'answer', requestId: 'r', answer: { t: 'trust' } },
-			{ t: 'interrupt' },
-			{ t: 'queue', promptId: 'p', action: 'retry' },
-			{ t: 'setting', setting: 'model', value: 'm' },
-			{ t: 'earlier' },
+		const ask = askSession(new BridgeClient(app, (m) => model.receive(m), 200), model);
+		const senders = new LiveSenders(ask, model);
+		const all: SessionRequest[] = [
+			{ t: 'session.prompt', promptId: 'p', text: 'x', when: 'now' },
+			{ t: 'session.answer', requestId: 'r', answer: { t: 'trust' } },
+			{ t: 'session.interrupt' },
+			{ t: 'session.queue', promptId: 'p', action: 'retry' },
+			{ t: 'session.setting', setting: 'model', value: 'm', scope: 'session' },
 		];
-		for (const body of all) await expect(requests.request(body), body.t).rejects.toMatchObject({ code: 'not-open', message: 'The session is not open yet.' });
+		const refused = { code: 'not-open', message: 'The session is not open yet.' };
+		for (const request of all) await expect(ask(request), request.t).rejects.toMatchObject(refused);
+		await expect(loadEarlier(ask, model)).rejects.toMatchObject(refused);
 		await expect(senders.send('t6', 'x')).rejects.toThrow('The session is not open yet.');
 		await expect(senders.interrupt()).rejects.toThrow('The session is not open yet.');
 		await expect(senders.recheck('t6', 'p')).rejects.toThrow('The session is not open yet.');
-		const queue = new HostQueue(requests, model, senders);
+		const queue = new HostQueue(ask, model, senders);
 		queue.add('x');
 		await settle();
 		expect(queue.rows).toMatchObject([{ text: 'x', sending: false, error: 'The session is not open yet.' }]);
@@ -389,10 +389,10 @@ describe('What the page asks of its session, as the app gets it', () => {
 	});
 
 	it('is refused for older turns when the session has none', async () => {
-		const { app, requests, patch, open } = setup('claude-working');
+		const { app, ask, model, patch, open } = setup('claude-working');
 		patch({ removed: open.turns.map((t) => t.id) });
 		const posted = app.posted.length;
-		await expect(requests.request({ t: 'earlier' })).rejects.toMatchObject({ code: 'not-open', message: 'There are no turns to load before.' });
+		await expect(loadEarlier(ask, model)).rejects.toMatchObject({ code: 'not-open', message: 'There are no turns to load before.' });
 		expect(app.posted).toHaveLength(posted);
 	});
 
