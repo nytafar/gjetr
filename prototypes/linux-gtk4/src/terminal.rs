@@ -52,6 +52,8 @@ impl Terminal {
             gtk_ghostty_terminal_set_scrollback_lines(t.raw(), 5000);
             gtk_ghostty_terminal_set_cursor_blink(t.raw(), 0);
         }
+        // Widths by grapheme cluster, as Ghostty has it by default; libghostty-vt starts without it.
+        t.feed(b"\x1b[?2027h");
         if let Some(c) = theme {
             let palette: Vec<gdk::ffi::GdkRGBA> = c.palette.iter().map(|p| unsafe { *p.to_glib_none().0 }).collect();
             unsafe {
