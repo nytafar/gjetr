@@ -236,6 +236,9 @@ if (hasPlugin) {
 `,
 	);
 	const inputs = Object.entries(result.metafile.inputs);
+	// The page reads what the host already checked. A schema here means that an import took a package's whole index.
+	const zod = inputs.filter(([p]) => p.includes('node_modules/zod/'));
+	if (zod.length) throw new Error(`app.js has zod in it (${zod.length} files): import the one module needed, not the index that brings the schemas`);
 	const kb = (test) => (inputs.filter(([p]) => test(p)).reduce((sum, [, v]) => sum + v.bytes, 0) / 1024).toFixed(0);
 	const fromPlugin = (p) => resolve(here, p).startsWith(join(plugin, 'src') + sep);
 	console.log(`native.html: plugin source ${kb(fromPlugin)} KB from ${inputs.filter(([p]) => fromPlugin(p)).length} files, stand-in ${kb((p) => p.startsWith('src/'))} KB`);
