@@ -30,7 +30,7 @@ Clients that do not speak a message ignore its type (the Rust local client and t
 
 ## Design 05 (the session view, the native view), phase 2
 
-Feature `session`: `session.open|close|earlier|prompt|queue|answer|interrupt|setting|complete|item`,
+Feature `session`: `session.earlier|prompt|queue|answer|interrupt|setting|complete|item`,
 `term.decide`, `host.setting`, `term.start`, `term.stop`, `claude.hook` (client) and
 `session.snapshot|patch|page|answered|closed|completions|itemData`, `host.settings`, `term.started`,
 `claude.hook.state` (host). Feature `ui`: `ui.focus`. The view model inside them (`Turn`, `Item`,

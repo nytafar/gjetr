@@ -154,7 +154,7 @@ describe('SessionService: the account a session runs on (design 10)', () => {
 			accounts: { of: (t, cos) => (asked.push([t?.address, cos]), account), bind: (fn) => (touch = fn) },
 		});
 		const phone = host.link();
-		await phone.send({ t: 'session.open', reqId: 'open', addr: 't3' });
+		await phone.follow('t3');
 		await host.step();
 		expect(phone.snaps().at(-1)!.info.account).toBe('acc-1');
 		expect(asked.at(-1)).toEqual(['t3', false]);
@@ -185,7 +185,7 @@ describe('SessionService: linked Markdown', () => {
 			const ref = { t: 'session.readMarkdown', sessionKey: 'claude:cs1', reference: 'docs/spec.md' } as const;
 			await phone.send({ ...ref, reqId: 'closed' });
 			expect(phone.of('error').at(-1)).toMatchObject({ reqId: 'closed', code: 'stale' });
-			await phone.send({ t: 'session.open', reqId: 'open', addr: address });
+			await phone.follow(address);
 			await server.step();
 			expect(server.sent.filter((m) => m.method === 'file.read')).toEqual([]);
 			await phone.send({ ...ref, reqId: 'unlinked', reference: '/w/private.md' });
@@ -203,7 +203,7 @@ describe('SessionService: linked Markdown', () => {
 		const plan = JSON.stringify({ type: 'assistant', uuid: 'a1', parentUuid: 'u1', message: { id: 'm1', role: 'assistant', content: [{ type: 'tool_use', id: 'tp1', name: 'ExitPlanMode', input: { plan: 'Follow [the plan](docs/plan.md).' } }] }, timestamp: '2026-12-12T10:00:01Z', sessionId: 'cs1' });
 		const host = await setup([claudeTerm(42, 42)], { file: [userLine('u1', null, 'plan it'), plan], documents: { 'local:/w/docs/plan.md': '# Plan' } });
 		const phone = host.link();
-		await phone.send({ t: 'session.open', reqId: 'open', addr: 't3' });
+		await phone.follow('t3');
 		await host.step();
 		await phone.send({ t: 'session.readMarkdown', reqId: 'r', sessionKey: 'claude:cs1', reference: 'docs/plan.md' });
 		expect(phone.of('session.markdown').at(-1)).toMatchObject({ reqId: 'r', name: 'plan.md', text: '# Plan' });
@@ -212,7 +212,7 @@ describe('SessionService: linked Markdown', () => {
 	it('opens a Codex file citation with a line range and reports a document that cannot fit the wire', async () => {
 		const host = await setup(codexTerms, { documents: { 'local:/tmp/Feature spec.md': '# Spec', 'local:/tmp/large.md': 'æ'.repeat(150_000) } });
 		const phone = host.link();
-		await phone.send({ t: 'session.open', reqId: 'open', addr: 't2' });
+		await phone.follow('t2');
 		await host.step();
 		const sessionKey = phone.snaps().at(-1)!.sessionKey;
 		host.server.push({ method: 'item/completed', params: {
@@ -245,7 +245,7 @@ describe('SessionService: images (ADR-0018)', () => {
 		const ask = { t: 'session.readImage', sessionKey: 'claude:cs1', record: 'r1', index: 0 } as const;
 		await phone.send({ ...ask, reqId: 'closed' });
 		expect(phone.of('error').at(-1)).toMatchObject({ reqId: 'closed', code: 'stale' });
-		await phone.send({ t: 'session.open', reqId: 'open', addr: 't3' });
+		await phone.follow('t3');
 		await host.step();
 		await phone.send({ ...ask, reqId: 'png' });
 		await micro();
@@ -284,7 +284,7 @@ describe('SessionService: managed Codex', () => {
 		const t = await setup(codexTerms);
 		const phone = t.link('phone');
 		expect(phone.of('host.settings')[0]).toMatchObject({ requireTap: false });
-		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
+		await phone.follow('t2');
 		await t.step();
 		await t.step();
 		let h = phone.held();
@@ -305,7 +305,7 @@ describe('SessionService: managed Codex', () => {
 		t.setTap(true);
 		for (const kind of ['cli', 'local', 'mod'] as const) {
 			const cli = t.link(kind);
-			await cli.send({ t: 'session.open', reqId: 'o2', addr: 't2' });
+			await cli.follow('t2');
 			await cli.send({ t: 'session.answer', reqId: 'a0', sessionKey: key, requestId: h.pending!.id, answer: { t: 'codex', decision: 'accept' } });
 			expect(cli.of('error').at(-1)).toMatchObject({ reqId: 'a0', code: 'tap-required' });
 			await cli.send({ t: 'term.decide', reqId: 'd0', addr: 't2', requestId: h.pending!.id, decision: 'approve' });
@@ -331,7 +331,7 @@ describe('SessionService: managed Codex', () => {
 	it('voice and CoS approve with the lasting decision when Codex offers it', async () => {
 		const t = await setup(codexTerms);
 		const phone = t.link('phone');
-		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
+		await phone.follow('t2');
 		await t.step();
 		t.server.push({ id: 9, method: 'item/commandExecution/requestApproval', params: { threadId: 'th', turnId: 'tu1', itemId: 'cx', command: 'ls', cwd: '/w', availableDecisions: ['accept', 'acceptForSession'] } });
 		await t.step();
@@ -343,7 +343,7 @@ describe('SessionService: managed Codex', () => {
 	it('prompts with turn/start and our clientUserMessageId; the row lands on its clientId', async () => {
 		const t = await setup(codexTerms);
 		const phone = t.link('phone');
-		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
+		await phone.follow('t2');
 		await t.step();
 		const key = phone.snaps().at(-1)!.sessionKey;
 		await phone.send({ t: 'session.prompt', reqId: 'p1', sessionKey: key, promptId: 'pr1', text: 'run it', when: 'now' });
@@ -368,7 +368,7 @@ describe('SessionService: managed Codex', () => {
 			{ id: 'tu2', status: 'completed', startedAt: 1_700_000_100, items: [{ type: 'userMessage', id: 'u2', content: [image, { type: 'localImage', path: '/tmp/shot.png' }] }, { type: 'agentMessage', id: 'a2', text: 'Two images.', phase: 'final' }] },
 		);
 		const phone = t.link('phone');
-		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
+		await phone.follow('t2');
 		await t.step();
 		expect(phone.held().turns.map((x) => [x.prompt, x.promptImages])).toEqual([['hello', undefined], ['', 2], ['and this', 1]]);
 		t.server.push({ method: 'turn/started', params: { threadId: 'th', turn: { id: 'tu4', status: 'inProgress', items: [], startedAt: 1_700_000_300 } } });
@@ -380,7 +380,7 @@ describe('SessionService: managed Codex', () => {
 	it('queues a prompt while a turn runs and starts a turn with it when that one ends, with nobody connected', async () => {
 		const t = await setup(codexTerms, { queueDir: mkdtempSync(join(tmpdir(), 'gjetr-queue-')) });
 		const phone = t.link('phone');
-		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
+		await phone.follow('t2');
 		await t.step();
 		const key = phone.snaps().at(-1)!.sessionKey;
 		t.server.push({ method: 'turn/started', params: { threadId: 'th', turn: { id: 'tu2', status: 'inProgress', items: [], startedAt: 1_700_000_100 } } });
@@ -401,7 +401,7 @@ describe('SessionService: managed Codex', () => {
 		const queueDir = mkdtempSync(join(tmpdir(), 'gjetr-queue-'));
 		const before = await setup(codexTerms, { queueDir });
 		const phone = before.link('phone');
-		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
+		await phone.follow('t2');
 		await before.step();
 		const key = phone.snaps().at(-1)!.sessionKey;
 		before.server.push({ method: 'turn/started', params: { threadId: 'th', turn: { id: 'tu2', status: 'inProgress', items: [], startedAt: 1_700_000_100 } } });
@@ -456,7 +456,7 @@ describe('SessionService: managed Codex', () => {
 			const m = managed(labelLate);
 			const t = await setup([term('t1', { labels: serverLabels })], { queueDir: mkdtempSync(join(tmpdir(), 'gjetr-queue-')), managed: m.make });
 			const phone = t.link('phone');
-			await phone.send({ t: 'session.open', reqId: 'o1', addr: 't1' });
+			await phone.follow('t1');
 			const draft = phone.snaps().at(-1)!;
 			expect(draft).toMatchObject({ sessionKey: `codex:${fresh}:new`, addr: 't1', turns: [] });
 			await phone.send({ t: 'session.prompt', reqId: 'p1', sessionKey: draft.sessionKey, promptId: 'pr1', text: 'build it', when: 'now' });
@@ -477,7 +477,7 @@ describe('SessionService: managed Codex', () => {
 			const moved = phone.snaps().find((s) => s.replaces === `codex:${fresh}:new`);
 			expect(moved).toMatchObject({ sessionKey: key });
 			// The phone follows the line to the TUI and opens it there: the same session.
-			await phone.send({ t: 'session.open', reqId: 'o2', addr: 't2' });
+			await phone.follow('t2');
 			expect(phone.snaps().at(-1)).toMatchObject({ sessionKey: key, addr: 't2' });
 			await t.step();
 			let h = phone.held();
@@ -523,7 +523,7 @@ describe('SessionService: Codex 0.174 decisions (recorded)', () => {
 	async function opened(version?: string) {
 		const t = await setup(codexTerms, version ? { version } : {});
 		const phone = t.link('phone');
-		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
+		await phone.follow('t2');
 		await t.step();
 		return { t, phone, key: phone.snaps().at(-1)!.sessionKey };
 	}
@@ -666,7 +666,7 @@ describe('SessionService: Codex 0.174 decisions (recorded)', () => {
 		await t.step(LINGER_MS + 100);
 		expect(t.server.link.closes).toBe(1);
 		const again = t.link('phone', 'again');
-		await again.send({ t: 'session.open', reqId: 'o2', addr: 't2' });
+		await again.follow('t2');
 		await t.step();
 		t.server.push(amend.request);
 		await t.step();
@@ -681,7 +681,7 @@ describe('SessionService: Codex 0.174 decisions (recorded)', () => {
 		const t = await setup(codexTerms);
 		t.server.link.refuse = true;
 		const phone = t.link('phone');
-		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
+		await phone.follow('t2');
 		await t.step(100);
 		phone.close();
 		await t.step(LINGER_MS + 100);
@@ -762,7 +762,7 @@ describe('SessionService: Claude transcript', () => {
 		const file = [userLine('u1', null, 'first question'), replyLine('a1', 'u1', 'm1', 'first answer')];
 		const t = await setup([claudeTerm(42, 42)], { file });
 		const phone = t.link('phone');
-		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
+		await phone.follow('t3');
 		await t.step();
 		expect(phone.held().turns.map((x) => x.prompt)).toEqual(['first question']);
 		const key = phone.snaps().at(-1)!.sessionKey;
@@ -789,7 +789,7 @@ describe('SessionService: Claude transcript', () => {
 		const file = [userLine('u1', null, 'first question'), replyLine('a1', 'u1', 'm1', 'first answer')];
 		const t = await setup([claudeTerm(42, 42)], { file });
 		const phone = t.link('phone');
-		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
+		await phone.follow('t3');
 		await t.step();
 		await phone.send({ t: 'session.prompt', reqId: 'p1', sessionKey: 'claude:cs1', promptId: 'pr1', text: 'not yet there', when: 'now' });
 		await t.step();
@@ -816,7 +816,7 @@ describe('SessionService: Claude transcript', () => {
 		const file = [userLine('u1', null, 'first question'), replyLine('a1', 'u1', 'm1', 'first answer')];
 		const t = await setup([claudeTerm(42, 42)], { file, readMs: 3000 });
 		const phone = t.link('phone');
-		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
+		await phone.follow('t3');
 		expect(phone.snaps()).toEqual([]);
 		for (let i = 0; i < 35; i++) await t.step();
 		const snaps = phone.snaps();
@@ -825,8 +825,8 @@ describe('SessionService: Claude transcript', () => {
 		// Closed while it still reads: no snapshot comes after.
 		const u = await setup([claudeTerm(42, 42)], { file, readMs: 3000 });
 		const p = u.link('phone');
-		await p.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
-		await p.send({ t: 'session.close', sessionKey: 'claude:cs1' });
+		await p.follow('t3');
+		await p.leave('claude:cs1');
 		for (let i = 0; i < 20; i++) await u.step();
 		expect(p.snaps()).toEqual([]);
 	});
@@ -837,7 +837,7 @@ describe('SessionService: Claude transcript', () => {
 		const file = [userLine('u1', null, 'first question'), replyLine('a1', 'u1', 'm1', 'first answer')];
 		const t = await setup([claudeTerm(42, 42)], { file, readMs: 230 });
 		const phone = t.link('phone');
-		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
+		await phone.follow('t3');
 		let at = 0;
 		while (!phone.snaps().length && at < 1000) {
 			await t.step(5);
@@ -857,7 +857,7 @@ describe('SessionService: Claude transcript', () => {
 		for (let j = 1; j <= 400; j++) file.push(replyLine(`b${j}`, j > 1 ? `b${j - 1}` : 'u31', `long${j}`, `part ${j} ${pad}`));
 		const t = await setup([claudeTerm(42, 42)], { file, readMs: 300 });
 		const phone = t.link('phone');
-		phone.deliver({ t: 'session.open', reqId: 'o1', addr: 't3' });
+		phone.open('t3');
 		for (let i = 0; i < 100 && phone.snaps().length < 1; i++) await t.step(50);
 		const [tail] = phone.snaps();
 		expect(tail!.earlier).toBe('unknown');
@@ -893,7 +893,7 @@ describe('SessionService: Claude transcript', () => {
 		};
 		const t = await setup([claudeTerm(42, 42)], { file, localTranscripts: disk });
 		const phone = t.link('phone');
-		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
+		await phone.follow('t3');
 		for (let i = 0; i < 5; i++) await t.step();
 		const opened = phone.snaps().at(-1)!;
 		expect(opened.earlier).toBe(280);
@@ -920,7 +920,7 @@ describe('SessionService: Claude transcript', () => {
 		// Every read takes a while, as over a connection: the tail is there long before the whole.
 		const t = await setup([claudeTerm(42, 42)], { file, readMs: 300, log: (_l, m) => logs.push(m) });
 		const phone = t.link('phone');
-		phone.deliver({ t: 'session.open', reqId: 'o1', addr: 't3' });
+		phone.open('t3');
 		for (let i = 0; i < 100 && phone.snaps().length < 1; i++) await t.step(50);
 		const [tail] = phone.snaps();
 		expect(tail!.earlier).toBe('unknown');
@@ -979,11 +979,11 @@ describe('SessionService: Claude transcript', () => {
 	it('refuses the session view on a stale label and a prompt now while Claude works', async () => {
 		const t = await setup([claudeTerm(42, 77)]);
 		const phone = t.link('phone');
-		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
+		await phone.follow('t3');
 		expect(phone.ends()[0]).toMatchObject({ code: 'no-session', body: { message: WHY.stalePid } });
 		const w = await setup([claudeTerm(42, 42, 'working')], { file: [userLine('u1', null, 'q')] });
 		const p = w.link('phone');
-		await p.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
+		await p.follow('t3');
 		await p.send({ t: 'session.prompt', reqId: 'p1', sessionKey: 'claude:cs1', promptId: 'x', text: 'now', when: 'now' });
 		expect(p.of('error').at(-1)).toMatchObject({ reqId: 'p1', code: 'busy' });
 		await p.send({ t: 'session.prompt', reqId: 'p2', sessionKey: 'claude:cs1', promptId: 'y', text: 'steer', when: 'steer' });
@@ -1041,7 +1041,7 @@ describe('SessionService: protocol 3 (design 11, 4.2)', () => {
 		const page = link3(t);
 		const phone = t.link('phone');
 		await page.sub(1, 't3');
-		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
+		await phone.follow('t3');
 		await t.step();
 		const snap = page.out.find((m) => m.t === 'sub.snap')!;
 		const s = SessionSnap3.parse(snap.body);
@@ -1310,7 +1310,7 @@ describe('SessionService: interrupt, settings and stop', () => {
 	it('interrupts a Codex turn that runs with turn/interrupt, and sends nothing when none runs', async () => {
 		const t = await setup(codexTerms);
 		const phone = t.link('phone');
-		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
+		await phone.follow('t2');
 		await t.step();
 		const key = phone.snaps().at(-1)!.sessionKey;
 		await phone.send({ t: 'session.interrupt', reqId: 'i0', sessionKey: key });
@@ -1329,7 +1329,7 @@ describe('SessionService: interrupt, settings and stop', () => {
 	it('interrupts Claude through hc', async () => {
 		const t = await setup([claudeTerm(42, 42, 'working')], { file: [userLine('u1', null, 'hello')] });
 		const phone = t.link('phone');
-		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
+		await phone.follow('t3');
 		await t.step();
 		await phone.send({ t: 'session.interrupt', reqId: 'i1', sessionKey: 'claude:cs1' });
 		await t.step();
@@ -1340,7 +1340,7 @@ describe('SessionService: interrupt, settings and stop', () => {
 	it('term.stop interrupts the Claude terminal it names when two show one session', async () => {
 		const t = await setup([claudeTerm(42, 42, 'working'), { ...claudeTerm(42, 42, 'working'), address: 't4' }], { file: [userLine('u1', null, 'hello')] });
 		const phone = t.link('phone');
-		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't3' });
+		await phone.follow('t3');
 		await t.step();
 		await phone.send({ t: 'term.stop', reqId: 'x1', addr: 't4', how: 'interrupt' });
 		await t.step();
@@ -1351,8 +1351,8 @@ describe('SessionService: interrupt, settings and stop', () => {
 	it('changes a Codex setting with thread/settings/update; Claude has none to change', async () => {
 		const t = await setup([...codexTerms, claudeTerm(42, 42)], { file: [userLine('u1', null, 'hello')] });
 		const phone = t.link('phone');
-		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
-		await phone.send({ t: 'session.open', reqId: 'o2', addr: 't3' });
+		await phone.follow('t2');
+		await phone.follow('t3');
 		await t.step();
 		const codexKey = phone.snaps().find((s) => s.sessionKey.startsWith('codex:'))!.sessionKey;
 		await phone.send({ t: 'session.setting', reqId: 's1', sessionKey: codexKey, setting: 'model', value: 'gpt-y', scope: 'session' });
@@ -1374,7 +1374,7 @@ describe('SessionService: interrupt, settings and stop', () => {
 		await phone.send({ t: 'term.stop', reqId: 'x1', addr: 't3', how: 'interrupt' });
 		await t.step();
 		expect(t.sent.filter((s) => s.method === 'terminal.interrupt')).toEqual([{ method: 'terminal.interrupt', terminal: 't2' }, { method: 'terminal.interrupt', terminal: 't3' }]);
-		await phone.send({ t: 'session.open', reqId: 'o1', addr: 't2' });
+		await phone.follow('t2');
 		await t.step();
 		t.server.push(liveTurn);
 		await t.step();

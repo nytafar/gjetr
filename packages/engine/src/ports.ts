@@ -184,7 +184,7 @@ export function mediatedProvider(voice: VoiceProvider, targets: Targets): LivePr
 export type FeatureMessage = Extract<ClientMessage, { t: (typeof FEATURE_MESSAGE_TYPES)[number] }>;
 export const FEATURE_MESSAGE_TYPES = [
 	'term.looking', 'term.mark', 'term.attach', 'term.detach',
-	'session.open', 'session.close', 'session.earlier', 'session.prompt', 'session.queue', 'session.answer', 'session.interrupt', 'session.setting',
+	'session.earlier', 'session.prompt', 'session.queue', 'session.answer', 'session.interrupt', 'session.setting',
 	'session.complete', 'session.item', 'session.readMarkdown', 'session.readImage', 'term.decide', 'term.pending', 'term.answer', 'host.setting', 'term.start', 'term.stop', 'ui.focus', 'claude.hook',
 	'agent.read', 'agent.screen', 'agent.send', 'agent.receipt',
 ] as const;

@@ -494,11 +494,6 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			return {
 				message(m) {
 					switch (m.t) {
-						case 'session.open':
-							// v1's way to follow a session; protocol 3 subscribes instead.
-							return err(ls, m.reqId, 'unsupported', 'Sessions are followed by a protocol 3 subscription.');
-						case 'session.close':
-							return;
 						case 'session.earlier':
 							return run(earlier(ls, m));
 						case 'session.prompt':
