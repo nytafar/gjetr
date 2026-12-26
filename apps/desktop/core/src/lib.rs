@@ -12,6 +12,7 @@
 //! Nothing here fails outwards: what goes wrong is a [`Link::problem`], a [`TermState`] or an answer to a page.
 //! The rules are those of the Swift and Kotlin shells, held to the same fixtures.
 pub mod bridge;
+pub mod call;
 pub mod frame;
 pub mod keys;
 mod prefs;
