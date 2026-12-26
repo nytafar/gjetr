@@ -15,8 +15,7 @@ use std::time::Duration;
 
 use ghostty_apprt::action::{Action, MouseVisibility, Target};
 use ghostty_apprt::runtime_api::{
-    ClipboardError, CoreApp, CoreSurface, DesiredFontSize, ExternalIo, InputEffect, RtApp, RtSurface, SurfaceId,
-    Waker, WriteOrigin,
+    ClipboardError, CoreApp, CoreSurface, DesiredFontSize, ExternalIo, InputEffect, RtApp, RtSurface, SurfaceId, Waker, WriteOrigin,
 };
 use ghostty_apprt::structs::{Clipboard, ClipboardRequest, ColorScheme, ContentScale, CursorPos, SurfaceSize};
 use ghostty_config::cli_args::VecIterator;
@@ -62,6 +61,9 @@ fn config(l: &Look) -> Config {
         format!("#{:02x}{:02x}{:02x}", b(c.red()), b(c.green()), b(c.blue()))
     };
     let mut c = Config::new_default();
+    // Light or dark is the look's: for `theme = light:…,dark:…` in the user's file, and for the answer to a
+    // program that asks (the core takes it from here when the config has no conditions of its own).
+    c.conditional_state.theme = if dark(l) { ghostty_config::conditional::Theme::Dark } else { ghostty_config::conditional::Theme::Light };
     let mut ours: Vec<String> = vec!["--config-default-files=false".into()];
     ours.extend(KEYS.iter().map(|k| format!("--{k}")));
     c.load_iter(&mut VecIterator::new(ours)).expect("arguments of ours");
@@ -523,6 +525,14 @@ impl Inner {
             Action::EndSearch => self.found((None, None)),
             Action::SearchTotal(t) => self.found((t.total, self.search.get().1)),
             Action::SearchSelected(s) => self.found((self.search.get().0, s.selected)),
+            // A change of light and dark: the same config again, under the new conditions. At once, so the
+            // program's report that follows already has it.
+            Action::ReloadConfig(r) if r.soft => {
+                let (core, config) = (self.core.borrow().clone(), self.config.borrow().clone());
+                if let Some(core) = core {
+                    core.update_config(&config).ok();
+                }
+            }
             Action::CellSize(_) | Action::SizeLimit(_) | Action::InitialSize(_) | Action::Scrollbar(_) => {}
             Action::ColorChange(_) | Action::ConfigChange(_) | Action::RendererHealth(_) | Action::MouseOverLink(_) => {}
             _ => return false,
@@ -672,8 +682,7 @@ impl Inner {
         self.composing.set(false);
         let core = self.core();
         core.preedit_callback(None).ok();
-        core.key_callback(KeyEvent { action: KeyAction::Press, key: Key::Unidentified, utf8: text.as_bytes(), ..KeyEvent::default() })
-            .ok();
+        core.key_callback(KeyEvent { action: KeyAction::Press, key: Key::Unidentified, utf8: text.as_bytes(), ..KeyEvent::default() }).ok();
     }
 
     fn preedit(&self, text: Option<&str>) {
@@ -922,9 +931,8 @@ impl GhosttyRs {
 
         // The wheel in steps, the touchpad in pixels, and a flick that runs on and dies down.
         area.add_controller({
-            let wheel = gtk::EventControllerScroll::new(
-                gtk::EventControllerScrollFlags::VERTICAL | gtk::EventControllerScrollFlags::KINETIC,
-            );
+            let wheel =
+                gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL | gtk::EventControllerScrollFlags::KINETIC);
             let begin = with!(i => { i.stop_kinetic(); i.precision.set(true); });
             wheel.connect_scroll_begin(move |_| begin());
             let end = with!(i => i.precision.set(false));
@@ -1016,10 +1024,8 @@ impl Terminal for GhosttyRs {
         };
         let px = |cells: u16, one: u32| ((cells as u32 * one) as f64 / s + 2. * pad).ceil() as i32;
         i.area.set_size_request(px(g.cols, cell.0), px(g.rows, cell.1));
-        let device = SurfaceSize {
-            width: g.cols as u32 * cell.0 + 2 * (pad * s) as u32,
-            height: g.rows as u32 * cell.1 + 2 * (pad * s) as u32,
-        };
+        let device =
+            SurfaceSize { width: g.cols as u32 * cell.0 + 2 * (pad * s) as u32, height: g.rows as u32 * cell.1 + 2 * (pad * s) as u32 };
         match i.core.borrow().clone() {
             Some(c) => {
                 i.face.size.set(device);

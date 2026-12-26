@@ -5,7 +5,11 @@
 //! come out.
 #[cfg(feature = "ghostty-rs")]
 mod ghostty_rs;
+#[cfg(feature = "gtkghostty")]
 mod gtkghostty;
+
+#[cfg(not(any(feature = "gtkghostty", feature = "ghostty-rs")))]
+compile_error!("gjetr-terminal needs an engine: the feature gtkghostty, ghostty-rs or both");
 
 use gtk::gdk::RGBA;
 
@@ -116,6 +120,7 @@ pub(crate) fn dark(l: &Look) -> bool {
 }
 
 /// `CSI ? 997 ; 1 n` for dark, `2` for light.
+#[cfg(feature = "gtkghostty")]
 pub(crate) fn scheme_report(dark: bool) -> &'static [u8] {
     if dark { b"\x1b[?997;1n" } else { b"\x1b[?997;2n" }
 }
@@ -123,6 +128,7 @@ pub(crate) fn scheme_report(dark: bool) -> &'static [u8] {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Engine {
     /// libghostty-vt drawn by GTK, with Pango's text (github.com/mfat/gtkghostty).
+    #[cfg(feature = "gtkghostty")]
     GtkGhostty,
     /// A Rust port of Ghostty 1.3.1 (our fork): Ghostty's own surface, fed by us, drawing in a GL area.
     #[cfg(feature = "ghostty-rs")]
@@ -130,7 +136,9 @@ pub enum Engine {
 }
 
 impl Engine {
+    /// The first is the default.
     pub const ALL: &[Engine] = &[
+        #[cfg(feature = "gtkghostty")]
         Engine::GtkGhostty,
         #[cfg(feature = "ghostty-rs")]
         Engine::GhosttyRs,
@@ -138,6 +146,7 @@ impl Engine {
 
     pub fn name(self) -> &'static str {
         match self {
+            #[cfg(feature = "gtkghostty")]
             Engine::GtkGhostty => "gtkghostty",
             #[cfg(feature = "ghostty-rs")]
             Engine::GhosttyRs => "ghostty-rs",
@@ -148,6 +157,7 @@ impl Engine {
     }
     pub fn open(self, look: &Look) -> Box<dyn Terminal> {
         match self {
+            #[cfg(feature = "gtkghostty")]
             Engine::GtkGhostty => Box::new(gtkghostty::GtkGhostty::new(look)),
             #[cfg(feature = "ghostty-rs")]
             Engine::GhosttyRs => Box::new(ghostty_rs::GhosttyRs::new(look)),

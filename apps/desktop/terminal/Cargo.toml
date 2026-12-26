@@ -24,5 +24,8 @@ name = "contract"
 harness = false
 
 [features]
+default = ["gtkghostty"]
+# libghostty-vt drawn by GTK (github.com/mfat/gtkghostty), a C library that `setup.sh` builds.
+gtkghostty = []
 # A second engine to hold beside the first: Ghostty ported to Rust (our fork), its own surface fed by us.
 ghostty-rs = ["dep:ghostty-apprt", "dep:ghostty-config", "dep:ghostty-core", "dep:ghostty-input", "dep:ghostty-os", "dep:ghostty-terminal", "dep:ghostty-vt"]

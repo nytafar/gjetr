@@ -180,4 +180,3 @@ impl Terminal for GtkGhostty {
         unsafe { gtk_ghostty_terminal_paste_clipboard(self.raw()) }
     }
 }
-
