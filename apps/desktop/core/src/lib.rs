@@ -13,6 +13,7 @@
 //! The rules are those of the Swift and Kotlin shells, held to the same fixtures.
 mod alerts;
 pub mod bridge;
+pub mod call;
 pub mod frame;
 pub mod keys;
 mod prefs;
