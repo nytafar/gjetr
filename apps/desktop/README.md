@@ -12,8 +12,8 @@ music; and to build, Rust, Node, `cmake` and `clang`.
 ## With Omarchy
 
 - The theme, light or dark, the corners and the terminal's font follow the desktop's, live. Where Gjetr has a theme
-  of its own for the one that is on (Catppuccin, Gruvbox, …), it is Gjetr's version; the rest are made from
-  the desktop's own colours. Settings → Appearance picks another.
+  of its own for the one that is on (Everforest, Flexoki Light, Gruvbox, Kanagawa, Miasma, Ristretto), it is
+  Gjetr's version; the rest are made from the desktop's own colours. Settings → Appearance picks another.
 - Copy and paste are the desktop's: Super+C, Super+V, Super+X, in pages and terminals alike.
 - Notifications go to the desktop's shell, with Allow and Deny on what an agent asks.
 - `gjetr-app <action>` does in the running app what a key does, so the desktop's own keys can have them. In
