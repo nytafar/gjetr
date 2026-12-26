@@ -1,7 +1,8 @@
 // The design lab's overview (issue #44, the design pass): the design-system alternatives, each with what it
 // names, its scales, what it gives and what it costs, and the gallery's real pages drawn in it. Nothing here
 // is decided: the page is for choosing. `?only=a` shows one alternative, `?board=0` leaves the frames out.
-import { ALTS, AXES, esc, galleryBar, pick } from './lib.js';
+import { DEFAULT_THEME } from '../../../../packages/theme/src/themes.ts';
+import { ALTS, BAR_AXES, esc, galleryBar, pick } from './lib.js';
 
 const ALT = {
 	a: {
@@ -150,7 +151,7 @@ export function designsPage(stage) {
 		const fonts = ['ui', 'mono'].map((k) => (pick(k, '') ? `&${k}=${pick(k, '')}` : '')).join('');
 		// E is what the first review led to, so it comes first; A to D are what it was put together from.
 		const ids = ['e', ...ALTS.map(([id]) => id).filter((id) => id !== 'none')].filter((id) => !only || id === only);
-		const axes = `&skin=${pick('skin', 'default')}` + AXES.map(([name, def]) => `&${name}=${pick(name, def)}`).join('');
+		const axes = `&skin=${pick('skin', DEFAULT_THEME)}` + BAR_AXES.map(({ name, value }) => `&${name}=${value()}`).join('');
 		stage.innerHTML =
 			'<div class="lab-wrap">' +
 			(only

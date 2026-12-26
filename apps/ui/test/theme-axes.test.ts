@@ -9,6 +9,7 @@ import { runInNewContext } from 'node:vm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { applySet, prefValue, setMessage } from '../src/shell/live.ts';
 import type { PrefsMessage } from '../src/shell/bridge.ts';
+import { applyThemeAttrs } from '../src/theme-attrs.js';
 
 type Attrs = Record<string, string>;
 
@@ -168,6 +169,12 @@ describe('the theme from the app’s prefs', () => {
 		expect(await drawn('', {}, { resolved: 'dag' })).toEqual({ theme: 'default', mode: 'light' });
 		expect(await drawn('', {}, { oled: true })).toEqual({ ...start, oled: '1' });
 	});
+});
+
+it('a choice left out leaves its attribute as it is', () => {
+	const root = { dataset: { ...start, oled: '1', dens: 'airy', display: 'ink' } as Attrs };
+	applyThemeAttrs(root as unknown as HTMLElement, { display: 'screen' });
+	expect(root.dataset).toEqual({ ...start, oled: '1', dens: 'airy' });
 });
 
 describe('the settings behind the axes', () => {
