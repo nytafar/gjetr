@@ -315,6 +315,15 @@ impl Shell {
             None => {
                 let (page, view) = self.page(Page::Session { addr: addr.into() });
                 self.middle.add_child(&view);
+                let s = Rc::downgrade(self);
+                pages::when_loaded(&view, move |v| {
+                    let Some(s) = s.upgrade() else { return };
+                    // Before this there was no page to put the keyboard in.
+                    let elsewhere = v.root().and_then(|r| r.focus()).is_some_and(|f| !f.is_ancestor(&s.side));
+                    if !elsewhere && s.middle.visible_child().as_ref() == Some(v.upcast_ref()) {
+                        pages::focus_prompt(v);
+                    }
+                });
                 Agent { addr: addr.into(), page, view, term: None, pick: None }
             }
         };
@@ -363,16 +372,19 @@ impl Shell {
             let Some(a) = agents.last() else { return };
             (a.addr.clone(), a.view.clone(), a.term.as_ref().map(|t| t.1.clone()), self.terminal_shown(a).unwrap_or(false))
         };
-        if !terminal {
-            self.middle.set_visible_child(&view);
-            return self.focus_middle();
-        }
-        let term = match term {
-            Some(t) => t,
-            None => self.attach(&addr),
+        let shown = match (terminal, term) {
+            (false, _) => view.upcast(),
+            (true, Some(t)) => t.widget().parent().unwrap_or(t.widget()),
+            (true, None) => {
+                let t = self.attach(&addr);
+                t.widget().parent().unwrap_or(t.widget())
+            }
         };
-        self.middle.set_visible_child(&term.widget().parent().unwrap_or(term.widget()));
-        self.focus_middle();
+        // Facts about the terminal come all the time; the keyboard moves only when the middle does.
+        if self.middle.visible_child().as_ref() != Some(&shown) {
+            self.middle.set_visible_child(&shown);
+            self.focus_middle();
+        }
     }
 
     fn attach(self: &Rc<Self>, addr: &str) -> Rc<dyn Terminal> {
@@ -393,6 +405,7 @@ impl Shell {
             if let Some(a) = s.agents.borrow_mut().iter_mut().find(|a| a.addr == addr) {
                 a.term = Some((id, term.clone()));
             }
+            s.focus_middle();
             let s = Rc::downgrade(&s);
             term.on_event(Box::new(move |e| {
                 let Some(s) = s.upgrade() else { return };
@@ -443,8 +456,13 @@ impl Shell {
     }
 
     fn focus_middle(&self) {
-        let Some(v) = self.middle.visible_child() else { return };
-        v.child_focus(gtk::DirectionType::TabForward);
+        let agents = self.agents.borrow();
+        let Some(a) = agents.last() else { return };
+        match &a.term {
+            Some((_, t)) if self.terminal_shown(a) == Some(true) => drop(t.widget().grab_focus()),
+            _ if self.terminal_shown(a) == Some(true) => {}
+            _ => pages::focus_prompt(&a.view),
+        }
     }
 
     // ---------- keys ----------

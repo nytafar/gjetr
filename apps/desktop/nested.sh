@@ -5,7 +5,6 @@
 #   ./nested.sh run <command…>         in the background there; prints its pid
 #   ./nested.sh type <text>            ./nested.sh key [-M ctrl -M shift] <key>   (wtype's own words)
 #   ./nested.sh size <W> <H>           resizes the app's window
-#   ./nested.sh click <X> <Y>
 #   ./nested.sh shot <file.png>        ./nested.sh msg <swaymsg arguments>
 set -euo pipefail
 dir="${GJETR_PROBE_DIR:-$HOME/scratch/linux-client}/nested"
@@ -43,9 +42,7 @@ run) there; "$@" >"$dir/app.log" 2>&1 & echo $! ;;
 type) there; wtype -s 200 -d 12 -- "$1" ;;
 key) there; wtype -s 200 "$@" -s 50 ;;
 size) there; swaymsg -q "[app_id=\"no.nyta.gjetr.linux\"] resize set $1 $2" ;;
-# In the window's own pixels.
-click) there; swaymsg -q "seat - cursor set $1 $2"; sleep 0.1; swaymsg -q "seat - cursor press button1"; swaymsg -q "seat - cursor release button1" ;;
 shot) there; grim "$1" ;;
 msg) there; swaymsg "$@" ;;
-*) sed -n '2,10p' "$0"; exit 1 ;;
+*) sed -n '2,8p' "$0"; exit 1 ;;
 esac

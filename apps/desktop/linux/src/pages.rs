@@ -112,3 +112,32 @@ pub fn post(v: &webkit6::WebView, text: &str) {
         }
     });
 }
+
+pub fn when_loaded(v: &webkit6::WebView, f: impl Fn(&webkit6::WebView) + 'static) {
+    v.connect_load_changed(move |v, e| {
+        if e == webkit6::LoadEvent::Finished {
+            f(v);
+        }
+    });
+}
+
+/// Puts the keyboard in the session page's box, or at the question it waits on, once it is there. The page has
+/// no word for this yet, so its class names are used, as on the Mac (MacCommands.swift).
+pub fn focus_prompt(v: &webkit6::WebView) {
+    v.grab_focus();
+    // A timer, not an await: WebKitGTK drops the promise of a function that waits.
+    let js = "
+      const shown = (e) => e && !e.disabled && e.getClientRects().length > 0;
+      const from = document.activeElement;
+      let left = 100;
+      const seek = () => {
+        // The reader has gone somewhere else meanwhile, or it is not coming.
+        if (left-- === 0 || (document.activeElement !== from && document.activeElement !== document.body)) return true;
+        const ready = document.documentElement.dataset.ready === '1';
+        const at = ready && [document.querySelector('textarea.herdr-native-prompt-input'), ...document.querySelectorAll('.herdr-native-waiting-action, .herdr-native-waiting textarea')].find(shown);
+        at?.focus({ focusVisible: true });
+        return !!at;
+      };
+      if (!seek()) { const t = setInterval(() => { if (seek()) clearInterval(t); }, 50); }";
+    v.call_async_javascript_function(js, None, None, None, gio::Cancellable::NONE, |_| {});
+}
