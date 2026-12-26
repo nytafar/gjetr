@@ -5,7 +5,24 @@
 import { selfCommand } from '../assets.ts';
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { HostSettingsStore, LiveChoices, LiveKind } from './service.ts';
+
+export interface HostSettings {
+	requireTap: boolean;
+	/** Park the call after this much quiet (design 06): seconds; 0 = never. */
+	parkAfterSec: number;
+	/** The live provider per kind of line, and the ones offered for each; absent where the host offers no choice. */
+	live?: LiveChoices;
+	liveOptions?: Record<LiveKind, readonly string[]>;
+}
+
+export type LiveKind = 'cos' | 'codex' | 'claude';
+export type LiveChoices = Record<LiveKind, string>;
+
+export interface HostSettingsStore {
+	get(): HostSettings;
+	/** Changes the fields given and keeps the rest. */
+	set(v: Partial<HostSettings>): void;
+}
 
 export const SETTINGS_FILE = 'host-settings.json';
 /** `parkAfterSec` when the file does not say (design 06). */

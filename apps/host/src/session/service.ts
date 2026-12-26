@@ -1,16 +1,12 @@
-// SessionService (design 05, 5.5): the module behind session.*, one per host. It answers what links ask of the
-// sessions the host holds, and hands on: finding, following and letting go of a session to ./held.ts, prompts to
-// ./prompts.ts, starts to ./start.ts. What an agent waits on is answered here, under the approval rule. The
-// workspace reads Term.session/sessionWhy/request from it.
-import { posix } from 'node:path';
+// SessionService (design 05, 5.5): the module behind session.*, agent.* and term.*, one per host. It turns what a
+// link or the engine asks into a call and says how it went: finding, following and letting go of a session is
+// ./held.ts, a prompt ./prompts.ts, starting an agent ./start.ts, the files a session names ./files.ts. Its own
+// are the approval rule (who may answer what an agent waits on) and what the workspace shows of a session
+// (Term.session, sessionWhy, request).
 import type { FeatureLink, FeatureMessage } from '@gjetr/engine';
 import { isAgentTerminal, type HerdrTerminal } from '@gjetr/herdr';
-import type { HostBody } from '@gjetr/protocol';
-import { MAX_MESSAGE_BYTES } from '@gjetr/protocol';
-import {
-	firstLine, markdownFileReferences, utf8Length, WIRE_LIMITS,
-	type CodexDecision, type PendingRequest, type SessionInfo, type WaitingAnswer,
-} from '@gjetr/conversation';
+import { MAX_MESSAGE_BYTES, type HostBody } from '@gjetr/protocol';
+import { firstLine, utf8Length, type PendingRequest, type SessionInfo, type WaitingAnswer } from '@gjetr/conversation';
 import type { SessionFeature } from '../herdr/front.ts';
 import type { TermExtras } from '../herdr/workspaceFeed.ts';
 import { createHeldSessions, earlierOf, SNAPSHOT_BYTES, turnsOf, type Follower, type Session, type SessionSources } from './held.ts';
@@ -18,33 +14,17 @@ import { WHY, type Source } from './target.ts';
 import type { ManagedCodex } from './managed.ts';
 import { createPrompts } from './prompts.ts';
 import { Track3, type View3 } from './track3.ts';
-import type { AgentPage, AgentReceipt, AgentScreen, Turn3 } from '@gjetr/protocol/v3';
+import type { AgentPage, AgentReceipt, AgentScreen } from '@gjetr/protocol/v3';
 import type { Permissions } from './agentArgv.ts';
 import { createEnded } from './ended.ts';
+import { linkedMarkdown, namedImage, TOO_LARGE } from './files.ts';
+import type { HostSettingsStore } from './settings.ts';
 import { createStarts } from './start.ts';
 import { decidable, denyDecision, lastingDecision, sessionInfo, summaryOf } from './view.ts';
-import type { AnswerResult, Outcome } from './agent.ts';
+import { refused, type AnswerResult, type Outcome } from './agent.ts';
 
 /** The most text of a screen that is sent: the newest. */
 const SCREEN_CHARS = 200_000;
-
-export interface HostSettings {
-	requireTap: boolean;
-	/** Park the call after this much quiet (design 06): seconds; 0 = never. */
-	parkAfterSec: number;
-	/** The live provider per kind of line, and the ones offered for each; absent where the host offers no choice. */
-	live?: LiveChoices;
-	liveOptions?: Record<LiveKind, readonly string[]>;
-}
-
-export type LiveKind = 'cos' | 'codex' | 'claude';
-export type LiveChoices = Record<LiveKind, string>;
-
-export interface HostSettingsStore {
-	get(): HostSettings;
-	/** Changes the fields given and keeps the rest. */
-	set(v: Partial<HostSettings>): void;
-}
 
 export interface SessionDeps extends SessionSources {
 	/** For clientUserMessageId `gjetr:<hostId>:<promptId>`. */
@@ -116,6 +96,12 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		// Term.heldMessages.
 		queueChanged: () => touch(),
 	});
+	const starts = createStarts({
+		herdr: d.herdr, request: d.request, clock: d.clock, hostId: d.hostId, managed: d.managed, permissions: d.permissions, log, ended,
+		notes: prompts.startNotes, firstMessages: prompts.firstMessages,
+	});
+
+	// ---------- what a session shows ----------
 
 	const agentOf = (s: Session): 'claude-code' | 'codex' => s.conv?.agent ?? (s.target.via === 'transcript' ? 'claude-code' : 'codex');
 	const terminalOf = (s: Session) => d.herdr.terminal(s.target.addr);
@@ -130,16 +116,23 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		for (const s of sessions.all()) if (s.followed) sessions.schedule(s);
 	});
 
-	// ---------- what a session shows ----------
-
 	/** The card a session shows for what its agent waits on now. */
 	function pendingOf(s: Session): PendingRequest | null {
 		return s.conv?.card(!d.settings.get().requireTap) ?? null;
 	}
 
-	function problemOf(s: Session): string | null {
-		if (s.target.via === 'draft') return null;
-		return s.conv?.problem ?? null;
+	function view3(s: Session): View3 {
+		return {
+			key: s.key,
+			addr: s.target.addr,
+			agent: agentOf(s),
+			info: infoOf(s),
+			turns: turnsOf(s),
+			earlier: (i) => earlierOf(s, i),
+			pending: pendingOf(s),
+			rows: prompts.rows(s),
+			problem: s.conv?.problem ?? null,
+		};
 	}
 
 	/** What the workspace last showed of a session: its Term.request, and when its last turn ended. */
@@ -153,52 +146,12 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		touch();
 	}
 
-	async function interrupt(s: Session): Promise<void> {
-		if (s.conv) return s.conv.interrupt();
-		await d.request('terminal.interrupt', { terminal: s.target.addr });
-	}
-
-	/** One answer to the request shown now. `requestId` must still be it; the first claim wins (U120). */
-	function answer(s: Session, requestId: string, a: WaitingAnswer): AnswerResult {
-		if (!s.conv) return { outcome: 'gone', code: 'request-gone', error: 'Already answered' };
-		const r = s.conv.answer(requestId, a, !d.settings.get().requireTap);
-		if (r.outcome === 'sent') {
-			sessions.schedule(s);
-			touch();
-		}
-		return r;
-	}
-
-	/** What `approve` or `deny` means for the card shown now: deny is decline, or cancel where only that is offered. */
-	function verdict(s: Session, v: 'approve' | 'deny', lasting: boolean): WaitingAnswer {
-		const card = pendingOf(s);
-		const decisions = card?.kind === 'codex-command' ? card.decisions : [];
-		if (v === 'deny') return { t: 'codex', decision: denyDecision(decisions) ?? 'decline' };
-		return { t: 'codex', decision: lasting ? lastingDecision(decisions) : 'accept' };
-	}
-
-	// ---------- links ----------
+	// ---------- a session a link follows, by its key ----------
 
 	const err = (ls: LinkState, reqId: string, code: string, message: string) => ls.link.send({ t: 'error', reqId, code, message: message.slice(0, 400), fatal: false });
 	const ack = (ls: LinkState, reqId: string) => ls.link.send({ t: 'ack', reqId });
 	/** Tells the link how what it asked for went. */
 	const done = (ls: LinkState, reqId: string) => (r: Outcome): void => (r.ok ? ack(ls, reqId) : err(ls, reqId, r.code, r.error));
-
-	// ---------- protocol 3 (design 11, section 4.2) ----------
-
-	function view3(s: Session): View3 {
-		return {
-			key: s.key,
-			addr: s.target.addr,
-			agent: agentOf(s),
-			info: infoOf(s),
-			turns: turnsOf(s),
-			earlier: (i) => earlierOf(s, i),
-			pending: pendingOf(s),
-			rows: prompts.rows(s),
-			problem: problemOf(s),
-		};
-	}
 
 	function sessionFor(ls: LinkState, reqId: string, key: string): Session | null {
 		const s = ls.follows.session(key);
@@ -224,6 +177,44 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		ls.link.rep(m.reqId, { sessionKey: s.key, turns: page.turns, earlier: page.earlier });
 	}
 
+	async function readImage(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.readImage' }>): Promise<void> {
+		const s = sessionFor(ls, m.reqId, m.sessionKey);
+		if (!s) return;
+		const r = await namedImage(s, m.record, m.index);
+		if ('ok' in r) return err(ls, m.reqId, r.code, r.error);
+		if (ls.follows.session(s.key) === s) ls.link.send({ t: 'session.image', reqId: m.reqId, ...r });
+	}
+
+	async function readMarkdown(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.readMarkdown' }>): Promise<void> {
+		const s = sessionFor(ls, m.reqId, m.sessionKey);
+		if (!s) return;
+		const r = await linkedMarkdown(d, s, m.reference);
+		if ('ok' in r) return err(ls, m.reqId, r.code, r.error);
+		const body = { t: 'session.markdown', reqId: m.reqId, ...r } as const;
+		if (utf8Length(JSON.stringify({ v: 1, ...body })) > MAX_MESSAGE_BYTES) return err(ls, m.reqId, TOO_LARGE.code, TOO_LARGE.error);
+		if (ls.follows.session(s.key) === s) ls.link.send(body);
+	}
+
+	async function interrupt(s: Session): Promise<void> {
+		if (s.conv) return s.conv.interrupt();
+		await d.request('terminal.interrupt', { terminal: s.target.addr });
+	}
+
+	async function onSetting(ls: LinkState, s: Session, m: Extract<FeatureMessage, { t: 'session.setting' }>): Promise<void> {
+		done(ls, m.reqId)(s.conv ? await s.conv.setting(m.setting, m.value, m.scope) : refused('unsupported', 'Not changeable from here yet'));
+	}
+
+	// ---------- a terminal, by its address ----------
+
+	/** The session a terminal's address reaches, or why there is none. */
+	function reach(addr: string): { tg: Source } | { code: string; reason: string } {
+		const t = d.herdr.terminal(addr);
+		if (!t) return { code: 'unknown-terminal', reason: `Could not find ${addr}.` };
+		if (t.state !== 'live') return { code: 'exited', reason: `${addr} has ended.` };
+		const tg = sessions.targetOf(t);
+		return tg.via === 'none' ? { code: 'no-session', reason: tg.why ?? 'No session view for this terminal.' } : { tg };
+	}
+
 	async function onAgentRead(ls: LinkState, m: Extract<FeatureMessage, { t: 'agent.read' }>): Promise<void> {
 		const found = reach(m.addr);
 		if ('code' in found) return err(ls, m.reqId, found.code, found.reason);
@@ -241,7 +232,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 				({ turns, from } = page);
 			}
 			const cut = Track3.from(turns, m.turns, SNAPSHOT_BYTES);
-			const problem = problemOf(s);
+			const problem = s.conv?.problem;
 			ls.link.rep(m.reqId, {
 				sessionKey: s.key, addr: s.target.addr, agent: agentOf(s), info: infoOf(s),
 				turns: turns.slice(cut), earlier: earlierOf(s, m.before === undefined ? cut : from + cut),
@@ -267,15 +258,6 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		}
 	}
 
-	/** The session a terminal's address reaches, or why there is none. */
-	function reach(addr: string): { tg: Source } | { code: string; reason: string } {
-		const t = d.herdr.terminal(addr);
-		if (!t) return { code: 'unknown-terminal', reason: `Could not find ${addr}.` };
-		if (t.state !== 'live') return { code: 'exited', reason: `${addr} has ended.` };
-		const tg = sessions.targetOf(t);
-		return tg.via === 'none' ? { code: 'no-session', reason: tg.why ?? 'No session view for this terminal.' } : { tg };
-	}
-
 	async function onAgentSend(ls: LinkState, m: Extract<FeatureMessage, { t: 'agent.send' }>, by: string): Promise<void> {
 		const reply = (r: AgentReceipt): void => {
 			log('info', `session: ${ls.link.device.kind} ${by} sends ${m.promptId} to ${m.addr} (${m.text.length} characters, "${firstLine(m.text, 80)}"): ${r.state}${r.code ? ` (${r.code})` : ''}${r.repeatOf ? `, repeat of ${r.repeatOf}` : ''}`);
@@ -285,78 +267,6 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		if ('code' in found) return reply({ promptId: m.promptId, addr: m.addr, at: new Date(d.clock.now()).toISOString(), state: 'not-sent', ...found });
 		await prompts.sendTo(found.tg, m.addr, { promptId: m.promptId, text: m.text, by }, { when: m.when, allowRepeat: m.allowRepeat }, (r) => ('ok' in r ? err(ls, m.reqId, r.code, r.error) : reply(r)));
 	}
-
-	/**
-	 * An image of the session (ADR-0018), for the URL the shell serves the page: only one the session's
-	 * turns name, read from its transcript, so a request can reach no other part of the file.
-	 */
-	async function readImage(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.readImage' }>): Promise<void> {
-		const s = sessionFor(ls, m.reqId, m.sessionKey);
-		if (!s) return;
-		if (!s.conv?.readImage) return err(ls, m.reqId, 'unsupported', 'This session’s images cannot be read.');
-		const bytes = await s.conv.readImage(m.record, m.index);
-		if (bytes === 'unnamed') return err(ls, m.reqId, 'image-not-found', 'The session has no such image.');
-		if (!bytes) return err(ls, m.reqId, 'image-not-found', 'The image could not be read from the transcript.');
-		const mediaType = bytes.mediaType || sniffedImageType(bytes.data);
-		if (!mediaType) return err(ls, m.reqId, 'image-not-found', 'The image is of no known type.');
-		if (ls.follows.session(s.key) === s) ls.link.send({ t: 'session.image', reqId: m.reqId, mediaType, data: bytes.data });
-	}
-
-	async function readMarkdown(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.readMarkdown' }>): Promise<void> {
-		const s = sessionFor(ls, m.reqId, m.sessionKey);
-		if (!s) return;
-		// Its words and its plans (Claude's ExitPlanMode), as the page shows them.
-		const md = (e: Turn3['entries'][number]): string | null =>
-			e.kind === 'text' ? e.text : e.kind === 'tool' && e.name.toLowerCase() === 'exitplanmode' && typeof e.input.plan === 'string' ? e.input.plan : null;
-		const linked = turnsOf(s).some((turn) => turn.entries.some((e) => {
-			const text = md(e);
-			return text !== null && /\.md/i.test(text) && markdownFileReferences(text).some((file) => file.path === m.reference);
-		}));
-		if (!linked) return err(ls, m.reqId, 'unlinked-file', 'This file is no longer linked from the session.');
-		const cwd = s.conv?.facts.cwd || terminalOf(s)?.cwd || '';
-		if (!posix.isAbsolute(m.reference) && !posix.isAbsolute(cwd)) return err(ls, m.reqId, 'file-unavailable', 'The session’s working directory is unavailable.');
-		const path = posix.isAbsolute(m.reference) ? m.reference : posix.resolve(cwd, m.reference);
-		const machine = s.target.via === 'transcript' ? s.target.machine : null;
-		const name = posix.basename(path);
-		let file;
-		try {
-			file = await d.request<{ text: string; last: number; lines: number }>('file.read', { path, offset: 1, ...(machine ? { on: machine } : {}) }, { timeoutMs: 12_000 });
-		} catch (e) {
-			const failure = e as { kind?: string; message?: string } | null;
-			const kind = failure?.kind;
-			if (kind === 'not_found') return err(ls, m.reqId, 'file-not-found', 'The file could not be found.');
-			if (kind === 'invalid_params' && / is over \d+ MB$/.test(failure?.message ?? '')) return err(ls, m.reqId, 'file-too-large', 'The file is too large to preview.');
-			return err(ls, m.reqId, 'file-unavailable', 'The file could not be read from the agent’s machine.');
-		}
-		if (typeof file?.text !== 'string') return err(ls, m.reqId, 'file-unavailable', 'The file could not be read.');
-		const result = { t: 'session.markdown', reqId: m.reqId, name, text: file.text } as const;
-		if (file.last < file.lines || utf8Length(JSON.stringify({ v: 1, ...result })) > MAX_MESSAGE_BYTES) {
-			return err(ls, m.reqId, 'file-too-large', 'The file is too large to preview.');
-		}
-		if (ls.follows.session(s.key) === s) ls.link.send(result);
-	}
-
-	async function onAnswer(ls: LinkState, reqId: string, s: Session, requestId: string, a: WaitingAnswer): Promise<void> {
-		// A phone or watch's answer is always taken (04 §6); any other link's only with requireTap off.
-		if (d.settings.get().requireTap && !TAP_KINDS.has(ls.link.device.kind)) return err(ls, reqId, 'tap-required', WHY.tapRequired);
-		const r = answer(s, requestId, a);
-		if (r.code && r.outcome !== 'sent') {
-			if (r.code === 'request-gone') return ls.link.send({ t: 'session.answered', reqId, ok: false, outcome: 'gone', error: r.error ?? 'Already answered' });
-			return err(ls, reqId, r.code, r.error ?? '');
-		}
-		ls.link.send({ t: 'session.answered', reqId, ok: r.outcome === 'sent', outcome: r.outcome, ...(r.sent ? { sent: r.sent } : {}), ...(r.error ? { error: r.error } : {}) });
-	}
-
-	async function onSetting(ls: LinkState, s: Session, m: Extract<FeatureMessage, { t: 'session.setting' }>): Promise<void> {
-		done(ls, m.reqId)(s.conv ? await s.conv.setting(m.setting, m.value, m.scope) : { ok: false, code: 'unsupported', error: 'Not changeable from here yet' });
-	}
-
-	// ---------- term.start (./start.ts) ----------
-
-	const starts = createStarts({
-		herdr: d.herdr, request: d.request, clock: d.clock, hostId: d.hostId, managed: d.managed, permissions: d.permissions, log, ended,
-		notes: prompts.startNotes, firstMessages: prompts.firstMessages,
-	});
 
 	async function onStart(ls: LinkState, m: Extract<FeatureMessage, { t: 'term.start' }>): Promise<void> {
 		const r = await starts.start(m, ls.link.device);
@@ -386,6 +296,38 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		}
 	}
 
+	// ---------- what an agent waits on, and the approval rule ----------
+
+	/** One answer to the request shown now. `requestId` must still be it; the first claim wins (U120). */
+	function answer(s: Session, requestId: string, a: WaitingAnswer): AnswerResult {
+		if (!s.conv) return { outcome: 'gone', code: 'request-gone', error: 'Already answered' };
+		const r = s.conv.answer(requestId, a, !d.settings.get().requireTap);
+		if (r.outcome === 'sent') {
+			sessions.schedule(s);
+			touch();
+		}
+		return r;
+	}
+
+	/** What `approve` or `deny` means for the card shown now: deny is decline, or cancel where only that is offered. */
+	function verdict(s: Session, v: 'approve' | 'deny', lasting: boolean): WaitingAnswer {
+		const card = pendingOf(s);
+		const decisions = card?.kind === 'codex-command' ? card.decisions : [];
+		if (v === 'deny') return { t: 'codex', decision: denyDecision(decisions) ?? 'decline' };
+		return { t: 'codex', decision: lasting ? lastingDecision(decisions) : 'accept' };
+	}
+
+	async function onAnswer(ls: LinkState, reqId: string, s: Session, requestId: string, a: WaitingAnswer): Promise<void> {
+		// A phone or watch's answer is always taken (04 §6); any other link's only with requireTap off.
+		if (d.settings.get().requireTap && !TAP_KINDS.has(ls.link.device.kind)) return err(ls, reqId, 'tap-required', WHY.tapRequired);
+		const r = answer(s, requestId, a);
+		if (r.code && r.outcome !== 'sent') {
+			if (r.code === 'request-gone') return ls.link.send({ t: 'session.answered', reqId, ok: false, outcome: 'gone', error: r.error ?? 'Already answered' });
+			return err(ls, reqId, r.code, r.error ?? '');
+		}
+		ls.link.send({ t: 'session.answered', reqId, ok: r.outcome === 'sent', outcome: r.outcome, ...(r.sent ? { sent: r.sent } : {}), ...(r.error ? { error: r.error } : {}) });
+	}
+
 	/** The session a terminal shows, for one use; null when it shows none. */
 	function sourceAt(addr: string): Source | null {
 		const t = d.herdr.terminal(addr);
@@ -395,42 +337,26 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	async function engineAnswer(addr: string, requestId: string, a: WaitingAnswer | 'approve' | 'deny', origin: string, once: boolean): Promise<AnswerResult> {
 		/** One line per answer: who, what to, what was approved, and how it went. */
-		const done = (r: AnswerResult, card?: PendingRequest | null): AnswerResult => {
+		const told = (r: AnswerResult, card?: PendingRequest | null): AnswerResult => {
 			const what = typeof a === 'string' ? `${a}${once ? ' once' : ''}` : JSON.stringify(a);
 			log('info', `session: ${origin} answers ${requestId} on ${addr} with ${what}${card?.id === requestId ? ` ("${summaryOf(card)}")` : ''}: ${r.outcome}${r.code ? ` (${r.code})` : ''}`);
 			return r;
 		};
 		// Voice, CoS and the CLI answer only with requireTap off (04 §6).
-		if (d.settings.get().requireTap) return done({ outcome: 'refused', code: 'tap-required', error: WHY.tapRequired });
+		if (d.settings.get().requireTap) return told({ outcome: 'refused', code: 'tap-required', error: WHY.tapRequired });
 		const tg = sourceAt(addr);
-		if (!tg) return done({ outcome: 'gone', code: 'request-gone', error: 'Already answered' });
+		if (!tg) return told({ outcome: 'gone', code: 'request-gone', error: 'Already answered' });
 		return sessions.ask(tg, (s) => {
 			// Allow always is the default: the lasting approval when one is offered (§7, §11), unless "just this once".
 			const w = a === 'approve' || a === 'deny' ? verdict(s, a, !once) : a;
 			const card = pendingOf(s);
-			return done(answer(s, requestId, w), card);
+			return told(answer(s, requestId, w), card);
 		});
 	}
 
 	async function enginePending(addr: string): Promise<PendingRequest | null> {
 		const tg = sourceAt(addr);
 		return tg ? sessions.ask(tg, pendingOf) : null;
-	}
-
-	async function engineAnswerText(addr: string): Promise<string | null> {
-		const tg = sourceAt(addr);
-		if (!tg) return null;
-		return sessions.ask(tg, (s, cold) => {
-			// Asked again (the page asks again while there is none): Claude writes its answer just after it says
-			// done, so a session already held reads its source now, for the next ask.
-			if (!cold) s.conv?.look();
-			return s.conv?.answerText() ?? null;
-		});
-	}
-
-	async function engineAnswerLine(addr: string): Promise<string | null> {
-		const tg = sourceAt(addr);
-		return tg ? sessions.ask(tg, (s) => s.conv?.answerLine() ?? null) : null;
 	}
 
 	async function engineWaiting(addr?: string): Promise<Array<{ addr: string; name?: string; request: PendingRequest }>> {
@@ -449,6 +375,26 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		return out;
 	}
 
+	// ---------- the last answer, for a notification and read aloud ----------
+
+	async function engineAnswerText(addr: string): Promise<string | null> {
+		const tg = sourceAt(addr);
+		if (!tg) return null;
+		return sessions.ask(tg, (s, cold) => {
+			// Asked again (the page asks again while there is none): Claude writes its answer just after it says
+			// done, so a session already held reads its source now, for the next ask.
+			if (!cold) s.conv?.look();
+			return s.conv?.answerText() ?? null;
+		});
+	}
+
+	async function engineAnswerLine(addr: string): Promise<string | null> {
+		const tg = sourceAt(addr);
+		return tg ? sessions.ask(tg, (s) => s.conv?.answerLine() ?? null) : null;
+	}
+
+	// ---------- the host's settings ----------
+
 	function settingsMessage(): HostBody {
 		const { requireTap, parkAfterSec, live, liveOptions } = d.settings.get();
 		return { t: 'host.settings', requireTap, parkAfterSec, ...(live && liveOptions ? { live, liveOptions: { cos: [...liveOptions.cos], codex: [...liveOptions.codex], claude: [...liveOptions.claude] } } : {}) };
@@ -459,6 +405,20 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		// Answerable.voice follows the setting.
 		for (const s of sessions.all()) sessions.schedule(s);
 		touch();
+	}
+
+	function onHostSetting(ls: LinkState, m: Extract<FeatureMessage, { t: 'host.setting' }>): void {
+		if (!TAP_KINDS.has(ls.link.device.kind)) return err(ls, m.reqId, 'tap-required', 'This setting is changed from the app.');
+		if (m.requireTap === undefined && m.parkAfterSec === undefined && m.live === undefined) return err(ls, m.reqId, 'bad-setting', 'No setting given.');
+		if (m.live !== undefined) {
+			const now = d.settings.get();
+			if (!now.live || !now.liveOptions?.[m.live.kind].includes(m.live.provider)) return err(ls, m.reqId, 'bad-setting', `This host does not offer ${m.live.provider} there.`);
+			d.settings.set({ live: { ...now.live, [m.live.kind]: m.live.provider } });
+			d.log?.('info', `live: ${m.live.kind} is ${m.live.provider} from the next call (set from ${ls.link.device.name})`);
+		}
+		d.settings.set({ ...(m.requireTap !== undefined ? { requireTap: m.requireTap } : {}), ...(m.parkAfterSec !== undefined ? { parkAfterSec: m.parkAfterSec } : {}) });
+		broadcastSettings();
+		ack(ls, m.reqId);
 	}
 
 	// Prompts still queued go on from here, with nobody connected.
@@ -530,17 +490,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 								return err(ls, m.reqId, r.code ?? 'unavailable', r.error ?? 'Not sent.');
 							}));
 						case 'host.setting':
-							if (!TAP_KINDS.has(link.device.kind)) return err(ls, m.reqId, 'tap-required', 'This setting is changed from the app.');
-							if (m.requireTap === undefined && m.parkAfterSec === undefined && m.live === undefined) return err(ls, m.reqId, 'bad-setting', 'No setting given.');
-							if (m.live !== undefined) {
-								const now = d.settings.get();
-								if (!now.live || !now.liveOptions?.[m.live.kind].includes(m.live.provider)) return err(ls, m.reqId, 'bad-setting', `This host does not offer ${m.live.provider} there.`);
-								d.settings.set({ live: { ...now.live, [m.live.kind]: m.live.provider } });
-								d.log?.('info', `live: ${m.live.kind} is ${m.live.provider} from the next call (set from ${link.device.name})`);
-							}
-							d.settings.set({ ...(m.requireTap !== undefined ? { requireTap: m.requireTap } : {}), ...(m.parkAfterSec !== undefined ? { parkAfterSec: m.parkAfterSec } : {}) });
-							broadcastSettings();
-							return ack(ls, m.reqId);
+							return onHostSetting(ls, m);
 						case 'term.start':
 							return run(onStart(ls, m));
 						case 'term.stop':
@@ -591,13 +541,4 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			},
 		},
 	};
-}
-
-/** An image's type by how its base64 starts, for one the transcript gave none: the types a shell serves. */
-export function sniffedImageType(base64: string): string | null {
-	if (base64.startsWith('iVBORw0KGgo')) return 'image/png';
-	if (base64.startsWith('/9j/')) return 'image/jpeg';
-	if (base64.startsWith('R0lGOD')) return 'image/gif';
-	if (base64.startsWith('UklGR')) return 'image/webp';
-	return null;
 }
