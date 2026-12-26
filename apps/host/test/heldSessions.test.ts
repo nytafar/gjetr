@@ -249,6 +249,26 @@ describe('an agent that moves to its next session while one is in use', () => {
 		expect(await answer.now).toMatchObject({ outcome: 'refused', code: 'unsupported' });
 	});
 
+	// Kept as it is: the queue's prompt goes out in the session it waited for, so the next one never shows its row.
+	it('a queued prompt that waited for the session to be read is typed, and has no row in the next one', async () => {
+		const w = world({ silent: ['cs1'], state: 'working', hangs: true });
+		const phone = w.link('Pixel', 'phone');
+		phone.open('t3');
+		await w.until(READY + 1000);
+		phone.deliver({ t: 'session.prompt', reqId: 'p1', sessionKey: 'claude:cs1', promptId: 'p1', text: 'go on', when: 'queue' });
+		await w.says('idle');
+		await w.until(READY + 2000);
+		expect(w.typed()).toEqual([]);
+		await w.moves('cs2');
+		await w.until(READY + 3000);
+		expect(w.typed()).toEqual(['go on']);
+		expect(phone.held()).toMatchObject({ sessionKey: 'claude:cs2', rows: [{ promptId: 'p1', state: 'sending' }] });
+		await w.answerSends();
+		await w.until(READY + 4000);
+		expect(phone.held().rows).toEqual([]);
+		expect(await w.link().receipt('p1')).toMatchObject({ state: 'handed-over' });
+	});
+
 	it('a read by address is answered from the next one', async () => {
 		const { asked } = await moved(async (w) => {
 			const answer = w.link().post(read);
