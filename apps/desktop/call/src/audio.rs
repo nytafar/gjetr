@@ -180,13 +180,18 @@ struct Others {
     late: VecDeque<f32>,
     /// How much louder or quieter it is in the microphone, in decibels.
     comes_back: Option<f32>,
+    /// Frames of the microphone since they started.
+    met: usize,
 }
 
 impl Others {
     fn play(&mut self, pcm: &[f32], now: Instant) {
         if rms(pcm) > 0.001 {
-            let since = self.playing.filter(|(_, last)| now - *last < PAUSED).map_or(now, |p| p.0);
-            self.playing = Some((since, now));
+            let since = self.playing.filter(|(_, last)| now - *last < PAUSED).map(|p| p.0);
+            if since.is_none() {
+                (self.comes_back, self.met) = (None, 0);
+            }
+            self.playing = Some((since.unwrap_or(now), now));
         }
         for frame in pcm.chunks(APM_FRAME) {
             self.energy += (rms(frame).powi(2) - self.energy) / ECHO_OVER;
@@ -205,10 +210,12 @@ impl Others {
         if self.playing.is_none() {
             return;
         }
-        match self.expected() {
-            Some(e) => self.comes_back = self.comes_back.map(|c| c + (decibels(heard) - e) * 0.01),
-            None => self.comes_back = Some(decibels(heard) - decibels(self.late.iter().copied().fold(0.0, f32::max))),
-        }
+        // At first it is on its way to the microphone. Then the mean, and slowly on: the reader moves, or turns it down.
+        self.met += 1;
+        let Some(n) = self.met.checked_sub(ECHO_LAG).filter(|n| *n > 0) else { return };
+        let off = decibels(heard) - decibels(self.late.iter().copied().fold(0.0, f32::max));
+        let was = self.comes_back.unwrap_or(off);
+        self.comes_back = Some(was + (off - was) * (1.0 / n as f32).max(0.01));
     }
 
     /// Whether the microphone has only them, though the echo canceller did not take them out: it is learning the room,
