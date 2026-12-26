@@ -26,7 +26,7 @@ const flush = async (n = 40) => {
 const bytes = (s: string) => new TextEncoder().encode(s);
 const str = (b: Uint8Array) => new TextDecoder().decode(b);
 
-async function setup(core = fakeWorkspaceCore().core, features = ['workspace', 'term'], sessionPart?: SessionFeature) {
+async function setup(core = fakeWorkspaceCore().core, sessionPart?: SessionFeature) {
 	const clock = fakeClock(Date.parse('2026-12-12T12:00:00Z'));
 	const hub = startHerdr({ spawn: core.spawn, clock });
 	const front = herdrFeatures({ hub, clock, hostName: 'box', lineIdOf, ...(sessionPart ? { session: sessionPart } : {}) });
@@ -35,13 +35,15 @@ async function setup(core = fakeWorkspaceCore().core, features = ['workspace', '
 	const frames: Array<{ streamId: number; kind: number; payload: Uint8Array }> = [];
 	const session = front.open({
 		device: { id: 'd1', kind: 'phone', name: 'p' },
-		features: new Set(features),
 		// Every message must pass the wire schema.
 		send: (b: HostBody) => inbox.push(parseHostMessage(JSON.parse(JSON.stringify(hostMessage(b))))!),
 		sendBinary: (d) => {
 			const f = decodeTermFrame(d)!;
 			frames.push({ ...f, payload: f.payload.slice() });
 		},
+		sub() {},
+		end() {},
+		rep() {},
 	});
 	const send = async (m: FeatureBody) => {
 		session.message({ v: 1, ...m } as FeatureMessage);
@@ -192,19 +194,13 @@ describe('terminal streams', () => {
 		await flush();
 		expect(t.of('term.closed').map((c) => [c.streamId, c.reason])).toEqual([[3, 'detached'], [2, 'connection-lost'], [4, 'connection-lost'], [5, 'connection-lost']]);
 	});
-
-	it('refuses term messages on a link that asked only for the workspace', async () => {
-		const t = await setup(undefined, ['workspace']);
-		await t.send({ t: 'term.attach', reqId: 'z', addr: 't1', cols: 50, rows: 20, observe: false });
-		expect(t.of('error')[0]).toMatchObject({ reqId: 'z', code: 'feature-off' });
-	});
 });
 
 describe('the session part', () => {
 	it('gets every feature message but the terminals\' own', async () => {
 		const got: string[] = [];
-		const part: SessionFeature = { extras: () => ({}), hidden: () => false, bind() {}, join: () => ({ message: (m) => void got.push(m.t), close() {} }), close() {} };
-		const t = await setup(undefined, ['workspace', 'term', 'session', 'ui', 'session-markdown'], part);
+		const part: SessionFeature = { extras: () => ({}), hidden: () => false, bind() {}, join: () => ({ message: (m) => void got.push(m.t), sub() {}, unsub() {}, close() {} }), close() {} };
+		const t = await setup(undefined, part);
 		for (const type of FEATURE_MESSAGE_TYPES) await t.send({ t: type } as FeatureBody);
 		const own = ['workspace.sync', 'term.looking', 'term.mark', 'term.attach', 'term.detach'];
 		expect(got).toEqual(FEATURE_MESSAGE_TYPES.filter((x) => !own.includes(x)));

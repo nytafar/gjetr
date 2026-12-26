@@ -1,5 +1,5 @@
 // The engine and the host's features side by side on one device's link, as link3.ts puts them (design 11): the
-// engine is told of `park` alone, the features are opened by the link with all they offer, feature messages go
+// engine is told of `park` alone, the features are opened by the link, feature messages go
 // to their session and the rest to the engine. Both speak v1's vocabulary; their answers land in one inbox.
 import { clientMessage, hostMessage, linkPair, type ClientBody, type HostMessage } from '@gjetr/protocol';
 import { FEATURE_MESSAGES, type FeatureMessage, type Features, type FeatureSession, type LiveEngine } from '@gjetr/engine';
@@ -17,9 +17,11 @@ export async function besideEngine(engine: LiveEngine, features: Features, id: s
 	client.send(clientMessage({ t: 'hello', protocols: [1], app: { name: 't', version: '0' }, ...(caps.park ? { features: ['park'] } : {}) }));
 	const session: FeatureSession = features.open({
 		device,
-		features: new Set(features.offered()),
 		send: (b) => inbox.push(hostMessage(b)),
-		sendBinary: () => {},
+		sendBinary() {},
+		sub() {},
+		end() {},
+		rep() {},
 	});
 	await settle();
 	const send = async (b: ClientBody) => {

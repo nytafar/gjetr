@@ -35,10 +35,10 @@ function current(toml: string | null, name?: string): string {
 	return dir;
 }
 
-function fakeLink(features: string[]) {
+function fakeLink() {
 	const sent: unknown[] = [];
-	const link = { device: { id: 'p', kind: 'phone', name: 'p' }, features: new Set(features), send: (b: unknown) => sent.push(b), sendBinary() {} };
-	return { link: link as unknown as FeatureLink, sent };
+	const link: FeatureLink = { device: { id: 'p', kind: 'phone', name: 'p' }, send: (b) => void sent.push(b), sendBinary() {}, sub() {}, end() {}, rep() {} };
+	return { link, sent };
 }
 
 describe('the host’s theme', () => {
@@ -74,15 +74,12 @@ describe('the host’s theme', () => {
 		expect(themeName('a\u0007b')).toBe('Ab');
 	});
 
-	it('sends it to a link right away and again when it changes, and never to a link without the feature', () => {
+	it('sends it to a link right away and again when it changes, until the link goes', () => {
 		const dir = current(RISTRETTO, 'ristretto');
 		const f = hostThemeFeatures({ dir, watch: false });
 		try {
-			expect(f.offered()).toEqual(['theme']);
-			const a = fakeLink(['theme']);
-			const b = fakeLink(['usage']);
+			const a = fakeLink();
 			const sa = f.open(a.link);
-			f.open(b.link);
 			expect(a.sent).toHaveLength(1);
 			expect(a.sent[0]).toMatchObject({ t: 'host.theme', name: 'Ristretto' });
 			// The same theme read again is not sent again.
@@ -97,8 +94,10 @@ describe('the host’s theme', () => {
 			rmSync(join(dir, 'theme', 'colors.toml'));
 			f.refresh();
 			expect(a.sent).toHaveLength(2);
-			expect(b.sent).toHaveLength(0);
 			sa.close();
+			writeFileSync(join(dir, 'theme', 'colors.toml'), RISTRETTO);
+			f.refresh();
+			expect(a.sent).toHaveLength(2);
 		} finally {
 			f.close();
 		}

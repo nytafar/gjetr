@@ -39,7 +39,6 @@ function setup(caps: string[], served?: Features | null) {
 	const opened: FeatureLink[] = [];
 	const toFeatures: FeatureMessage[] = [];
 	const recorders: Features = {
-		offered: () => ['workspace', 'term', 'session', 'usage'],
 		open(l) {
 			opened.push(l);
 			return { message: (m) => void toFeatures.push(m), binary() {}, close() {} };
@@ -55,12 +54,12 @@ function setup(caps: string[], served?: Features | null) {
 }
 
 describe('link3: the engine and the features side by side', () => {
-	it('tells the engine of park alone, opens the features with all they offer after the welcome, and routes by message', () => {
+	it('tells the engine of park alone, opens the features after the welcome, and routes by message', () => {
 		const l = setup(['calls', 'term', 'usage', 'park', 'subs']);
 		expect(l.toEngine).toEqual([{ v: 1, t: 'hello', protocols: [1], app: { name: 't', version: '0' }, features: ['park'] }]);
 		expect(l.opened).toEqual([]);
 		l.welcome();
-		expect(l.opened.map((o) => [...o.features])).toEqual([['workspace', 'term', 'session', 'usage']]);
+		expect(l.opened.map((o) => o.device.id)).toEqual(['p1']);
 		expect(l.sent.find((s) => s.t === 'welcome')?.body).toMatchObject({ caps: ['calls', 'subs', 'term', 'usage', 'park'] });
 		l.control('term.decide', { reqId: 'r1', addr: 't7', requestId: 'q1', decision: 'approve' });
 		l.control('sync', {});
