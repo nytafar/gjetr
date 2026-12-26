@@ -13,7 +13,13 @@ const BRIDGE: &str = "(() => {
   window.gjetrBridge = { postMessage(s) { to.postMessage(String(s)); }, onmessage: null };
 })();";
 
+/// Where the pages ask for a session's images.
+const IMAGES: &str = "/gjetr-image/";
+
 /// What the pages share: where they come from, and one web process.
+/// Answers a request for one of a session's images ([`crate::images`]).
+pub type ImageOf = Box<dyn Fn(webkit6::URISchemeRequest)>;
+
 pub struct Pages {
     ctx: webkit6::WebContext,
     first: std::cell::RefCell<Option<webkit6::WebView>>,
@@ -44,11 +50,14 @@ fn mime(file: &std::path::Path) -> &'static str {
 }
 
 impl Pages {
-    pub fn new(share: bool) -> Pages {
+    pub fn new(share: bool, image: ImageOf) -> Pages {
         let ctx = webkit6::WebContext::new();
         let root = root();
         ctx.register_uri_scheme("gjetr", move |req| {
             let path = req.path().unwrap_or_default();
+            if path.starts_with(IMAGES) {
+                return image(req.clone());
+            }
             let file = root.join(path.trim_start_matches('/')).canonicalize().ok().filter(|f| f.starts_with(&root));
             let Some((file, body)) = file.and_then(|f| Some((f.clone(), std::fs::read(f).ok()?))) else {
                 return req.finish_error(&mut glib::Error::new(gio::IOErrorEnum::NotFound, &path));
@@ -131,6 +140,26 @@ pub fn when_loaded(v: &webkit6::WebView, f: impl Fn(&webkit6::WebView) + 'static
         }
     });
 }
+
+/// Runs a script in a page.
+pub fn run(v: &webkit6::WebView, js: &str) {
+    v.call_async_javascript_function(js, None, None, None, gio::Cancellable::NONE, |_| {});
+}
+
+// The session page has no words for these yet: its class names are used, as on the Mac (MacCommands.swift).
+/// Starts and ends dictation in the prompt box.
+pub const DICTATE: &str = "document.querySelector('.herdr-voice-mic')?.click();";
+/// Reads the last answer aloud; again pauses.
+pub const READ_ALOUD: &str = "
+  const buttons = [...document.querySelectorAll('.herdr-read-aloud:not(.herdr-is-hidden)')];
+  (buttons.find((b) => b.classList.contains('is-active')) ?? buttons.at(-1))?.querySelector('.herdr-read-aloud-play')?.click();";
+/// Back in the prompt box when a question had its place. Never the other way: somebody typing when a question comes
+/// would press its button with the next space.
+pub const FOLLOW_PROMPT: &str = "
+  setTimeout(() => {
+    const box = document.querySelector('textarea.herdr-native-prompt-input');
+    if (document.activeElement === document.body && box && !box.disabled && box.getClientRects().length > 0) box.focus();
+  }, 400);";
 
 /// Puts the keyboard in the session page's box, or at the question it waits on, once it is there. The page has
 /// no word for this yet, so its class names are used, as on the Mac (MacCommands.swift).

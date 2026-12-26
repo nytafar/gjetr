@@ -8,4 +8,4 @@ export PKG_CONFIG_PATH="$work/prefix/lib/pkgconfig" CARGO_TARGET_DIR="$work/targ
 export GJETR_FIXTURES="$PWD/../../fixtures/terminal"
 [ -f dist/theme.js ] || node pages/build.mjs
 cargo build --release -q -p gjetr-linux ${GJETR_FEATURES:+--features "$GJETR_FEATURES"}
-exec "$CARGO_TARGET_DIR/release/gjetr-linux" "$@"
+exec "$CARGO_TARGET_DIR/release/${GJETR_BIN:-gjetr-app}" "$@"

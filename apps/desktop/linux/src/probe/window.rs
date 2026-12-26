@@ -60,7 +60,7 @@ pub fn open(app: &gtk::Application, a: Options) {
         .visible(a.float)
         .build();
     if a.pages {
-        let pages = Pages::new(a.share);
+        let pages = Pages::new(a.share, Box::new(|r| r.finish_error(&mut glib::Error::new(gtk::gio::IOErrorEnum::NotFound, "no host"))));
         let grey = |alpha| gdk::RGBA::new(0.095, 0.095, 0.105, alpha);
         let css = a.still.then_some(STILL);
         let agents = pages.open("agents.html?embed=1", grey(1.), css, None);

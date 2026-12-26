@@ -45,6 +45,20 @@ pub fn hyprland(ask: &str) -> Option<String> {
     Some(said)
 }
 
+/// Tags this window as a terminal, by the name Omarchy's copy and paste keys go by (default/hypr/apps/terminals.lua).
+pub fn be_a_terminal() {
+    let Some(windows) = hyprland("j/clients").and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) else { return };
+    let me = std::process::id();
+    let mine = windows.as_array().into_iter().flatten().filter(|w| w["pid"] == me).filter_map(|w| w["address"].as_str());
+    for address in mine {
+        // Hyprland with its settings in Lua, and before that.
+        let lua = format!("/dispatch hl.dsp.window.tag({{ tag = \"+terminal\", window = \"address:{address}\" }})");
+        if hyprland(&lua).is_none_or(|said| said.trim() != "ok") {
+            hyprland(&format!("/dispatch tagwindow +terminal address:{address}"));
+        }
+    }
+}
+
 fn rounding() -> Option<u32> {
     let said: serde_json::Value = serde_json::from_str(&hyprland("j/getoption decoration:rounding")?).ok()?;
     said["int"].as_u64().map(|n| n as u32)

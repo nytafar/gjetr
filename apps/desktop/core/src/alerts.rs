@@ -37,6 +37,8 @@ pub(crate) struct Around<'a> {
 pub(crate) struct Alerts {
     /// By id, as the host last said. None until it has said anything.
     last: Option<BTreeMap<String, Value>>,
+    /// The requests answered from here: a second press is no answer to the next question.
+    answered: BTreeSet<String>,
 }
 
 /// What a new set leads to.
@@ -160,7 +162,12 @@ impl Alerts {
 
     /// The request an agent waits on that can be answered with yes or no.
     pub fn decidable(&self, addr: &str) -> Option<&str> {
-        self.last.iter().flat_map(|l| l.values()).find(|a| a["addr"] == addr && request(a).is_some()).and_then(request)
+        let mine = self.last.iter().flat_map(|l| l.values()).filter(|a| a["addr"] == addr);
+        mine.filter_map(request).find(|r| !self.answered.contains(*r))
+    }
+
+    pub fn answered(&mut self, request: &str) {
+        self.answered.insert(request.to_owned());
     }
 
     /// How many wait for the reader.

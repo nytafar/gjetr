@@ -1,149 +1,145 @@
 //! Gjetr on Linux: GTK 4, the pages in WebKitGTK and a native terminal. See ../README.md.
-mod bench;
+mod bar;
 mod desktop;
 mod files;
+mod http;
+mod images;
 mod link;
-mod meter;
+mod notes;
 mod pages;
-mod probe;
-mod pty;
+mod pair;
 mod shell;
+mod shortcuts;
+mod style;
+mod window;
 
-use std::time::{Duration, Instant};
+use std::cell::RefCell;
+use std::rc::Rc;
 
-use gjetr_terminal::{Engine, Grid, Look};
+use gjetr_terminal::{Engine, Look};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
-const HELP: &str = "gjetr-linux [--open term:<addr>] [--terminal] [--engine E] [--font F] [--font-size N] [--size WxH]
-gjetr-linux --probe [-- program…]           a program of this machine, no host
-gjetr-linux --bench W [--secs N] [--grid CxR]  idle flood paced ink dense light echo correct
-gjetr-linux --emit ink|dense|light|correct SECS    a workload as a program's output
-  --no-pages --float --still --separate --fullscreen --title T --shot P [--after SECS]";
+use shell::Shell;
 
-/// Omarchy's current theme, else Ghostty's own dark.
-fn look(font: &str, size: f64) -> Look {
-    let theme = glib::home_dir().join(".local/state/omarchy/current/theme/ghostty.conf");
-    let text = std::fs::read_to_string(theme).unwrap_or_default();
-    Look::from_ghostty_theme(font, size, &text).or_else(|| Look::from_ghostty_theme(font, size, "")).expect("no theme is one")
+/// Also the icon's name, the `.desktop` file's, and what Hyprland knows the window by.
+pub const APP_ID: &str = "no.nyta.gjetr";
+
+const HELP: &str = "gjetr-app                       opens Gjetr, or brings it to the front
+gjetr-app open term:<addr>      opens an agent
+gjetr-app <action>              what a key does: agent.find, view.toggle, agent.approve, voice.dictate, … (keys.json)
+gjetr-app gjetr://pair?e=…      fills in the form for pairing with a host
+  --engine E    the terminal's engine
+  --size WxH    the window's first size";
+
+/// The words of a command line, after the program's own name.
+struct Said {
+    engine: Option<Engine>,
+    size: Option<(i32, i32)>,
+    words: Vec<String>,
 }
 
-/// The workload as a program's output, to run in any terminal.
-fn emit(work: &str, secs: f64) {
-    use std::io::Write;
-    let (cols, rows) = (120, 40);
-    let hz = if work == "ink" { 20. } else { 60. };
-    let t0 = Instant::now();
-    let mut out = std::io::stdout().lock();
-    if work == "correct" {
-        out.write_all(&bench::correct()).and_then(|_| out.flush()).ok();
-        return std::thread::sleep(Duration::from_secs_f64(secs));
+fn read(args: impl Iterator<Item = String>) -> Result<Said, String> {
+    let mut said = Said { engine: None, size: None, words: vec![] };
+    let mut args = args;
+    while let Some(k) = args.next() {
+        match k.as_str() {
+            "--engine" => {
+                let n = args.next().unwrap_or_default();
+                let names = || Engine::ALL.iter().map(|e| e.name()).collect::<Vec<_>>().join(", ");
+                said.engine = Some(Engine::named(&n).ok_or_else(|| format!("No engine {n}. There are: {}.", names()))?);
+            }
+            "--size" => {
+                let v = args.next().unwrap_or_default();
+                let read = v.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
+                said.size = Some(read.ok_or_else(|| format!("{v} is not WxH."))?);
+            }
+            "-h" | "--help" => return Err(HELP.into()),
+            k if k.starts_with('-') => return Err(format!("{k}?\n{HELP}")),
+            _ => said.words.push(k),
+        }
     }
-    for n in 0..(secs * hz) as usize {
-        let s = match work {
-            "ink" => bench::ink_frame(n, rows),
-            "dense" => bench::dense_frame(n, cols, rows),
-            _ => ((b'a' + (n % 26) as u8) as char).to_string(),
-        };
-        out.write_all(s.as_bytes()).and_then(|_| out.flush()).ok();
-        let next = t0 + Duration::from_secs_f64((n + 1) as f64 / hz);
-        std::thread::sleep(next.saturating_duration_since(Instant::now()));
+    Ok(said)
+}
+
+/// What the words ask of the app that runs.
+fn obey(shell: &Rc<Shell>, words: &[String]) {
+    match words.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        [] => shell.raise(None),
+        ["open", key] => {
+            shell.raise(None);
+            shell.show(key, None);
+        }
+        [uri] if uri.starts_with("gjetr:") => {
+            shell.raise(None);
+            if let Some(e) = pair::of_link(uri) {
+                shell.open_pairing(&e);
+            }
+        }
+        // An answer or a word to the agent needs no window; the rest is to look at.
+        [action] => {
+            if !action.starts_with("agent.approve") && !action.starts_with("agent.deny") && !action.starts_with("call.") {
+                shell.raise(None);
+            }
+            shell.perform(action);
+        }
+        _ => eprintln!("{HELP}"),
     }
+}
+
+fn actions(app: &gtk::Application, shell: &Rc<Shell>) {
+    let add = |name: &str, f: fn(&Rc<Shell>, &str)| {
+        let a = gio::SimpleAction::new(name, Some(glib::VariantTy::STRING));
+        let s = shell.clone();
+        a.connect_activate(move |_, v| f(&s, v.and_then(|v| v.str()).unwrap_or_default()));
+        app.add_action(&a);
+    };
+    add("do", |s, action| s.perform(action));
+    add("open", |s, key| s.show(key, None));
 }
 
 fn main() -> glib::ExitCode {
-    let (mut engine, mut font, mut font_size) = (Engine::ALL[0], "JetBrainsMono Nerd Font".to_owned(), 9.);
-    let (mut probe, mut work, mut secs, mut grid, mut size) = (false, None, 6., None, None);
-    let (mut open, mut terminal, mut shot, mut after, mut title) = (None, false, None, 6., "Gjetr probe".to_owned());
-    let (mut no_pages, mut float, mut still, mut separate, mut fullscreen, mut run) = (false, false, false, false, false, vec![]);
-    let mut args = std::env::args().skip(1);
-    while let Some(k) = args.next() {
-        let mut v = || args.next().unwrap_or_else(|| panic!("{k} needs a value\n{HELP}"));
-        let num = |s: String| s.parse::<f64>().unwrap_or_else(|_| panic!("{s} is no number\n{HELP}"));
-        let pair = |s: String| {
-            s.split_once('x')
-                .and_then(|(a, b)| Some((a.parse::<u16>().ok()?, b.parse::<u16>().ok()?)))
-                .unwrap_or_else(|| panic!("{s} is not AxB\n{HELP}"))
-        };
-        match k.as_str() {
-            "--emit" => {
-                let work = v();
-                emit(&work, num(v()));
-                return glib::ExitCode::SUCCESS;
-            }
-            "--engine" => {
-                engine = {
-                    let n = v();
-                    Engine::named(&n).unwrap_or_else(|| panic!("no engine {n}"))
-                }
-            }
-            "--font" => font = v(),
-            "--font-size" => font_size = num(v()),
-            "--open" => open = Some(v()),
-            "--terminal" => terminal = true,
-            "--probe" => probe = true,
-            "--bench" => work = Some(v()),
-            "--secs" => secs = num(v()),
-            "--after" => after = num(v()),
-            "--grid" => grid = Some(pair(v())).map(|(cols, rows)| Grid { cols, rows }),
-            "--size" => size = Some(pair(v())).map(|(w, h)| (w as i32, h as i32)),
-            "--shot" => shot = Some(std::path::PathBuf::from(v())),
-            "--title" => title = v(),
-            "--no-pages" => no_pages = true,
-            "--float" => float = true,
-            "--still" => still = true,
-            "--separate" => separate = true,
-            "--fullscreen" => fullscreen = true,
-            "--" => {
-                probe = true;
-                run = args.by_ref().collect();
-            }
-            _ => {
-                eprintln!("{HELP}");
-                return glib::ExitCode::FAILURE;
-            }
-        }
+    // Said here, before there is an app to send it to.
+    if let Err(e) = read(std::env::args().skip(1)) {
+        eprintln!("{e}");
+        return if e == HELP { glib::ExitCode::SUCCESS } else { glib::ExitCode::FAILURE };
     }
-    let look = look(&font, font_size);
-    let share = !separate;
-    let app = gtk::Application::builder().application_id("no.nyta.gjetr.linux").flags(gio::ApplicationFlags::NON_UNIQUE).build();
-    app.connect_activate(move |app| {
-        if probe || work.is_some() {
-            let bench = work.clone().map(|w| (w, secs));
-            probe::open(
-                app,
-                probe::Options {
-                    engine,
-                    look: look.clone(),
-                    bench,
-                    grid,
-                    size,
-                    pages: !no_pages,
-                    float,
-                    still,
-                    share,
-                    fullscreen,
-                    shot: shot.clone(),
-                    title: title.clone(),
-                    run: run.clone(),
-                },
-            );
-        } else {
-            let shot = shot.clone().map(|p| (p, after));
-            shell::open(
-                app,
-                shell::Options {
-                    engine,
-                    look: look.clone(),
-                    open: open.clone(),
-                    terminal,
-                    size: size.unwrap_or((1400, 900)),
-                    share,
-                    shot,
-                    log: std::env::var_os("GJETR_LOG").is_some(),
-                },
-            );
+    // `GJETR_APP_ID` is for one beside the one that runs.
+    let id = std::env::var("GJETR_APP_ID").unwrap_or_else(|_| APP_ID.into());
+    let app = gtk::Application::builder().application_id(id).flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE).build();
+    let shell: Rc<RefCell<Option<Rc<Shell>>>> = Rc::default();
+    let held = shell.clone();
+    app.connect_command_line(move |app, line| {
+        let args = line.arguments().into_iter().skip(1).map(|a| a.to_string_lossy().into_owned());
+        let Ok(said) = read(args) else { return glib::ExitCode::FAILURE };
+        let first = held.borrow().is_none();
+        if first {
+            let o = shell::Options {
+                engine: said.engine.unwrap_or(Engine::ALL[0]),
+                look: Look::from_ghostty_theme("monospace", 9., "").expect("no theme is one"),
+                size: said.size.unwrap_or((1400, 900)),
+                share: true,
+                log: std::env::var_os("GJETR_LOG").is_some(),
+            };
+            let s = shell::open(app, o);
+            actions(app, &s);
+            let (s2, h) = (s.clone(), held.clone());
+            s.window().connect_close_request(move |w| {
+                if s2.stays() {
+                    w.set_visible(false);
+                    return glib::Propagation::Stop;
+                }
+                s2.close();
+                h.take();
+                glib::Propagation::Proceed
+            });
+            *held.borrow_mut() = Some(s);
         }
+        let s = held.borrow().clone();
+        if let Some(s) = s.filter(|_| !first || !said.words.is_empty()) {
+            obey(&s, &said.words);
+        }
+        glib::ExitCode::SUCCESS
     });
-    app.run_with_args::<&str>(&[])
+    app.run()
 }

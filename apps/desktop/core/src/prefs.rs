@@ -54,6 +54,8 @@ const KNOWN: &[(&str, &str, &str)] = &[
     ("quiet", "!", ""),
     ("quietNeeds", "?", ""),
     ("actions", "?", ""),
+    // The app goes on without its window, for the notifications.
+    ("background", "!", ""),
     ("lock", "all", "all|hide"),
     // Calls.
     ("holdMusic", "!", ""),
@@ -62,7 +64,7 @@ const KNOWN: &[(&str, &str, &str)] = &[
 ];
 
 /// What a page reads and this app has one answer to: there is no phone around it.
-const FIXED: &str = r#"{"railKeys": 11, "background": true, "assist": "openApp", "terminalEngine": "ghostty",
+const FIXED: &str = r#"{"railKeys": 11, "assist": "openApp", "terminalEngine": "ghostty",
     "battery": "unrestricted", "assistant": false, "holdStreams": []}"#;
 
 #[derive(Debug, Clone, PartialEq, Default)]
