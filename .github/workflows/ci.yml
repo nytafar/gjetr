@@ -13,6 +13,7 @@ jobs:
       - run: npm run check
       # The built pages in headless Chromium (apps/ui/testing/harness.mjs): what the reader sees and what the pages
       # send the app, a waking page's one draw, and the ink guard (ADR-0020): on the ink display no colour is drawn.
+      # host-live is the pages against a host; there is no hc here, so the fake one.
       - name: pages
         run: |
           export CHROMIUM="$(command -v google-chrome || command -v chromium)"
@@ -21,3 +22,4 @@ jobs:
           node apps/ui/shell-live.mjs --no-shots
           node apps/ui/one-draw.mjs
           node apps/ui/ink-guard.mjs
+          node apps/ui/host-live.mjs --fake
