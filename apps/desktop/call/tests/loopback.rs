@@ -146,7 +146,9 @@ impl Shell {
     fn until(&mut self, secs: u64, what: &str, done: impl Fn(&Shell) -> bool) {
         let end = Instant::now() + Duration::from_secs(secs);
         while !done(self) {
-            match self.events.recv_timeout(end.saturating_duration_since(Instant::now())) {
+            // Not only on events: the call has its own times (the retry after an offer without candidates).
+            let wait = end.saturating_duration_since(Instant::now()).min(Duration::from_millis(100));
+            match self.events.recv_timeout(wait) {
                 Ok(()) | Err(RecvTimeoutError::Timeout) if Instant::now() < end => {}
                 _ => panic!("{what}: not within {secs} s; sent {:?}", self.sent.iter().map(|s| s.0).collect::<Vec<_>>()),
             }
@@ -232,6 +234,28 @@ fn a_call_carries_opus_both_ways() {
     s.levels.clear();
     s.until(2, "levels", |s| s.levels.len() >= 2);
     assert!(s.levels.iter().all(|l| l.input == 0.0), "{:?}", s.levels);
+
+    // Back from hold the microphone opens again, as after mute.
+    let voice = |what: &'static str, s: &mut Shell, heard: &Arc<Mutex<Heard>>| {
+        heard.lock().unwrap().loud.clear();
+        s.until(5, what, |_| heard.lock().unwrap().loud.iter().any(|l| *l > 0.01));
+    };
+    let now = s.now();
+    s.call.mute(now, false);
+    s.settle();
+    voice("the voice after mute", &mut s, &heard);
+    let now = s.now();
+    s.call.hold(now, true);
+    s.settle();
+    heard.lock().unwrap().loud.clear();
+    s.until(5, "silence on hold", |_| {
+        let h = heard.lock().unwrap();
+        h.loud.len() >= 20 && h.loud.iter().rev().take(10).all(|l| *l < 0.001)
+    });
+    let now = s.now();
+    s.call.hold(now, false);
+    s.settle();
+    voice("the voice after hold", &mut s, &heard);
 
     let now = s.now();
     s.call.hang_up(now);

@@ -393,7 +393,7 @@ fn an_offer_without_candidates_is_tried_once_more() {
     let first = r.newest.unwrap();
     r.call.media(r.now, first, MediaIn::Offer(Err(NoOffer::NoCandidates)));
     r.settle();
-    assert_eq!(r.wake, Some(r.now + 30_000));
+    assert_eq!(r.wake, Some(r.now + 25_000));
     r.tick();
     assert_eq!(r.wake, Some(r.now + 500));
     r.advance(500);
@@ -414,7 +414,7 @@ fn an_offer_that_never_comes_ends_the_call() {
     r.call.welcome(r.now, &welcome(json!([])));
     r.call.dial(r.now, "cos");
     r.tick();
-    r.advance(30_000);
+    r.advance(25_000);
     assert_eq!(r.call.view().error.unwrap().message, "timed out preparing the media offer");
 }
 

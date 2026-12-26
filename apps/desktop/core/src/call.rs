@@ -15,8 +15,8 @@ use crate::Ms;
 const GRACE: Ms = 30_000;
 const MAX_CAPTIONS: usize = 20;
 const MAX_ATTENTION: usize = 20;
-/// The media gathers for 25 s at most; this is in case it never says.
-const OFFER_WAIT: Ms = 30_000;
+/// Gathering may take this long (Android waits as long).
+const OFFER_WAIT: Ms = 25_000;
 const EMPTY_RETRY: Ms = 500;
 /// While the agent works, the music waits this long after the last words.
 const WORK_QUIET: Ms = 4_000;

@@ -26,6 +26,8 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 const DISCONNECTED_TIMEOUT: Duration = Duration::from_secs(15);
 /// Without the microphone's frames, silence goes on this clock, as a shut track's would.
 const FRAME: Duration = Duration::from_millis(20);
+/// An open microphone this long without a frame has stopped: silence goes in its place.
+const MIC_GAP: Duration = Duration::from_millis(60);
 const LEVELS: Duration = Duration::from_millis(200);
 /// How long a socket's reader waits before it looks whether the peer is gone.
 const READ_WAIT: Duration = Duration::from_millis(100);
@@ -109,7 +111,9 @@ struct Running {
     playback: bool,
     /// Fail at this instant: no connection, or too long without it.
     deadline: Option<Instant>,
-    last_frame: Instant,
+    mic: bool,
+    /// When the next silent frame is due.
+    silence_at: Instant,
     levels: (f32, usize, f32, usize),
     levels_at: Instant,
     state: MediaState,
@@ -173,7 +177,8 @@ impl Running {
             ever: false,
             playback: false,
             deadline: None,
-            last_frame: now,
+            mic: false,
+            silence_at: now,
             levels: (0.0, 0, 0.0, 0),
             levels_at: now,
             state: MediaState::Connecting,
@@ -207,13 +212,17 @@ impl Running {
                 self.deadline = Some(now + DISCONNECTED_TIMEOUT);
                 self.set(MediaState::Disconnected);
             }
-            let silence = self.connected.then(|| self.last_frame + 2 * FRAME);
+            let silence = self.connected.then_some(self.silence_at);
             let levels = self.connected.then(|| self.levels_at + LEVELS);
             // Never longer than a reader's wait, so a close is seen soon.
             let wake = [Some(timeout), self.deadline, silence, levels, Some(now + READ_WAIT)].into_iter().flatten().min().expect("one");
             match rx.recv_timeout(wake.saturating_duration_since(now)) {
                 Ok(In::Cmd(Cmd::Answer(sdp))) => self.answer(&sdp)?,
-                Ok(In::Cmd(Cmd::Mic(on))) => self.audio.mic(on),
+                Ok(In::Cmd(Cmd::Mic(on))) => {
+                    self.mic = on;
+                    self.silence_at = Instant::now() + if on { MIC_GAP } else { Duration::ZERO };
+                    self.audio.mic(on);
+                }
                 Ok(In::Cmd(Cmd::Playback(on))) => {
                     self.playback = on;
                     self.audio.playback(on);
@@ -224,15 +233,25 @@ impl Running {
                         self.rtc.handle_input(Input::Receive(d.at, r)).map_err(|e| e.to_string())?;
                     }
                 }
-                Ok(In::Mic(frame)) => self.send_frame(&frame)?,
+                // What the capture still had when it was shut is not sent.
+                Ok(In::Mic(frame)) if self.mic => {
+                    self.send_frame(&frame)?;
+                    self.silence_at = Instant::now() + MIC_GAP;
+                }
+                Ok(In::Mic(_)) => {}
                 Err(RecvTimeoutError::Disconnected) => return Ok(()),
                 Err(RecvTimeoutError::Timeout) => {
                     let now = Instant::now();
                     if self.deadline.is_some_and(|d| d <= now) {
                         return Err(if self.ever { "media disconnected too long" } else { "media did not connect" }.into());
                     }
-                    if self.connected && now >= self.last_frame + 2 * FRAME {
+                    if self.connected && now >= self.silence_at {
                         self.send_frame(&[0.0; SEND_FRAME])?;
+                        self.silence_at += FRAME;
+                        // Behind by more than a few frames (a busy machine): the clock starts again.
+                        if self.silence_at + 3 * FRAME < now {
+                            self.silence_at = now + FRAME;
+                        }
                     }
                     if self.connected && now >= self.levels_at + LEVELS {
                         self.say_levels();
@@ -264,7 +283,6 @@ impl Running {
         if !self.connected {
             return Ok(());
         }
-        self.last_frame = Instant::now();
         let Some(pt) = self.pt.or_else(|| self.opus_pt()) else { return Ok(()) };
         self.pt = Some(pt);
         let mut out = [0u8; 1500];
@@ -347,7 +365,7 @@ impl Running {
 
     fn up(&mut self) {
         (self.connected, self.ever, self.deadline) = (true, true, None);
-        self.last_frame = Instant::now();
+        self.silence_at = Instant::now() + FRAME;
         self.set(MediaState::Connected);
     }
 

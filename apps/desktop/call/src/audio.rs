@@ -72,8 +72,8 @@ enum Msg {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Side {
-    Input,
-    Output,
+    Input = 0,
+    Output = 1,
 }
 
 /// The sound of one peer. Dropping it closes the devices.
@@ -143,8 +143,8 @@ struct Engine {
     want_playback: bool,
     capture: Option<Capture>,
     output: Option<cpal::Stream>,
-    /// Which stream's audio counts: what a dropped one still sends does not.
-    generation: u32,
+    /// Which stream of each side counts: what a dropped one still sends does not.
+    generations: [u32; 2],
     playout: Arc<Mutex<Playout>>,
     apm: AudioProcessing,
     mic_rs: Resampler,
@@ -165,7 +165,7 @@ impl Engine {
             want_playback: false,
             capture: None,
             output: None,
-            generation: 0,
+            generations: [0, 0],
             playout: Arc::default(),
             apm: apm(),
             mic_rs: Resampler::new(RATE, RATE),
@@ -194,7 +194,7 @@ impl Engine {
                     self.apply(Side::Input, false);
                     self.apply(Side::Output, false);
                 }
-                Msg::Broke(side, generation, why) if generation == self.generation => {
+                Msg::Broke(side, generation, why) if generation == self.generations[side as usize] => {
                     match side {
                         Side::Input => self.capture = None,
                         Side::Output => self.output = None,
@@ -203,7 +203,9 @@ impl Engine {
                     self.apply(side, true);
                 }
                 Msg::Broke(..) => {}
-                Msg::Captured(generation, pcm) if generation == self.generation && self.capture.is_some() => self.captured(&pcm),
+                Msg::Captured(generation, pcm) if generation == self.generations[Side::Input as usize] && self.capture.is_some() => {
+                    self.captured(&pcm)
+                }
                 Msg::Captured(..) => {}
                 Msg::Remote(pcm) => self.played(&pcm),
             }
@@ -230,7 +232,7 @@ impl Engine {
         if open {
             return;
         }
-        self.generation += 1;
+        self.generations[side as usize] += 1;
         let chosen = match (&self.sound, side) {
             (Sound::System { input, .. }, Side::Input) => input.clone(),
             (Sound::System { output, .. }, Side::Output) => output.clone(),
@@ -251,7 +253,7 @@ impl Engine {
         if let Sound::Wav(path) = &self.sound {
             if side == Side::Input {
                 self.mic_rs = Resampler::new(RATE, RATE);
-                self.capture = Some(Capture::Wav(wav(path, self.me.clone(), self.generation)?));
+                self.capture = Some(Capture::Wav(wav(path, self.me.clone(), self.generations[Side::Input as usize])?));
             }
             return Ok(());
         }
@@ -274,7 +276,7 @@ impl Engine {
         };
         let label = name.map(|n| format!(" “{n}”")).unwrap_or_default();
         let failed = |e: cpal::Error| format!("The {what}{label} could not be opened: {e}.");
-        let (me, generation, named) = (self.me.clone(), self.generation, label.clone());
+        let (me, generation, named) = (self.me.clone(), self.generations[side as usize], label.clone());
         let gone = move |e: cpal::Error| {
             let label = &named;
             // Glitches and a default that moved are not the device going.
@@ -592,6 +594,28 @@ mod tests {
         }
         let erle = 10.0 * (e_in / e_out.max(1e-12)).log10();
         assert!(erle > 20.0, "echo return loss enhancement {erle:.1} dB");
+    }
+
+    #[test]
+    fn speech_gets_through_while_the_far_end_talks() {
+        // The reader talks over the voice, in headphones: the echo canceller must not take the reader out.
+        // (Against a steady tone it does, by 40 dB: a voice is not a tone.)
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../e2e/audio");
+        let (near, far) = (read_wav(&dir.join("hello.wav")).unwrap(), read_wav(&dir.join("count-files.wav")).unwrap());
+        let mut apm = apm();
+        let mut out = vec![0.0; APM_FRAME];
+        let (mut e_in, mut e_out) = (0.0f64, 0.0f64);
+        for k in 0..near.len().min(far.len()) / APM_FRAME {
+            let (c, r) = (&near[k * APM_FRAME..(k + 1) * APM_FRAME], &far[k * APM_FRAME..(k + 1) * APM_FRAME]);
+            apm.process_render_f32(&[r], &mut [&mut out]).unwrap();
+            apm.process_capture_f32(&[c], &mut [&mut out]).unwrap();
+            if k >= 100 {
+                e_in += c.iter().map(|s| (*s as f64).powi(2)).sum::<f64>();
+                e_out += out.iter().map(|s| (*s as f64).powi(2)).sum::<f64>();
+            }
+        }
+        let kept = 10.0 * (e_out / e_in).log10();
+        assert!(kept > -6.0, "speech kept at {kept:.1} dB");
     }
 
     #[test]
