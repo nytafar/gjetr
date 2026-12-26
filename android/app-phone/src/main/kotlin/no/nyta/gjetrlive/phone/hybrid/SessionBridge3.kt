@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -29,7 +30,7 @@ class SessionBridge3(
     private val addr: String,
     private val term: Flow<TermFacts>,
     private val onTerminal: () -> Unit,
-    private val onMarkdown: (PageMessage.Markdown) -> Unit = {},
+    private val onMarkdown: (MarkdownLink) -> Unit = {},
     /** Whether the page has an overlay open that Back should close (the image viewer). */
     private val onOverlay: (Boolean) -> Unit = {},
     /** Where a prompt's text goes instead of the session (CoS: its line's queue); null for the session. */
@@ -148,15 +149,18 @@ class SessionBridge3(
                 val body = o["body"] as? JsonObject ?: return post(BridgeCodec.error(id, "bad-message", "A request without a body."))
                 scope.launch { post(http(id, body)) }
             }
-            else -> when (val m = BridgeCodec.decode(text)) {
-                PageMessage.Terminal -> onTerminal()
-                is PageMessage.Markdown -> onMarkdown(m)
-                is PageMessage.Overlay -> onOverlay(m.open)
-                is PageMessage.Request -> post(BridgeCodec.error(m.id, "unsupported", "Not over protocol 3."))
-                else -> Unit
+            "terminal" -> onTerminal()
+            "markdown" -> {
+                val reference = o.text("reference")?.takeIf { it.length in 1..4096 } ?: return
+                onMarkdown(MarkdownLink(o.text("sessionKey") ?: return, reference))
             }
+            "overlay" -> onOverlay((o["open"] as? JsonPrimitive)?.booleanOrNull ?: return)
+            // A newer page's: one that waits for a reply is told, the rest is ignored.
+            else -> o.text("id")?.let { post(BridgeCodec.error(it, "unsupported", "Not over protocol 3.")) }
         }
     }
+
+    private fun JsonObject.text(k: String): String? = (get(k) as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     private suspend fun http(id: String, body: JsonObject): String = try {
         val answer = PageHttp.call(PageHttp.parse(body))

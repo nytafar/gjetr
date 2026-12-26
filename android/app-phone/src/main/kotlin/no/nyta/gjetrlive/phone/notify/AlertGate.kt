@@ -1,7 +1,9 @@
 // Whether an alert is sent (design 07 §3c, F3b): the bell, a timed mute, what the settings send, which agents,
-// and what is held back. What takes a notification away always passes. Held back is dropped, not kept for
-// later: the agents panel and the permanent notification still show what waits.
+// and what is held back. Held back is dropped, not kept for later: the agents panel and the permanent
+// notification still show what waits. Taking a notification away is not asked about (AlertNotes).
 package no.nyta.gjetrlive.phone.notify
+
+import no.nyta.gjetrlive.core.Alert3
 
 /** What the gate looks at besides the alert. [minuteOfDay] is the local time (0 until 1440). */
 data class GateInput(
@@ -19,13 +21,8 @@ object AlertGate {
     /** Whether notifications are off now: the bell, or a mute that has not run out. */
     fun silenced(bell: Boolean, muteUntil: Long?, now: Long): Boolean = !bell || (muteUntil != null && muteUntil > now)
 
-    fun allows(alert: Alert, g: GateInput): Boolean {
-        val kind = when (alert) {
-            is Alert.Clear, is Alert.ClearDone, is Alert.MachineBack -> return true
-            is Alert.Agent -> alert.kind
-            is Alert.Done -> AlertKind.DONE
-            is Alert.MachineDown -> AlertKind.MACHINE
-        }
+    fun allows(alert: Alert3, g: GateInput): Boolean {
+        val kind = AlertKind.of(alert)
         if (silenced(g.bell, g.muteUntil, g.now)) return false
         val p = g.prefs
         val sent = when (kind) {
@@ -36,10 +33,9 @@ object AlertGate {
             AlertKind.MACHINE -> p.machineDown
         }
         if (!sent) return false
-        val term = (alert as? Alert.Agent)?.term ?: (alert as? Alert.Done)?.term
-        if (term != null) {
-            if (term.parent != null && !p.workers) return false
-            if (term.addr == g.looking && !p.onScreen) return false
+        if (kind != AlertKind.MACHINE) {
+            if (alert.parent != null && !p.workers) return false
+            if (alert.addr == g.looking && !p.onScreen) return false
         }
         if (g.inCall && p.inCall) return false
         if (p.quiet && NotifyPrefs.quietAt(g.minuteOfDay)) {
