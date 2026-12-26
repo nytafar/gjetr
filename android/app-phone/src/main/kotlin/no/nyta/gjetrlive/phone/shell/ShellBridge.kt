@@ -1,12 +1,11 @@
-// The app's end of the shell bridge (design 07, F3a; apps/ui/src/shell/bridge.ts is the pages' end,
-// fixtures/bridge/shell holds what goes each way): the agents panel, the workspace panel and the settings
-// page are web pages in the new interface's native frame, drawn from what `:core` holds. The app sends a
-// page the `world` (what the lists show) and the `prefs` (the settings and the panels' choices) whenever
-// either changes; the page sends back what the reader did, which gets no reply, and its requests to the host
-// (`req`: start an agent, act on a row, #34), which the app passes on unread and answers (`reply`); the settings
-// page's requests for what the host stores and for Claude's hook the app makes itself. A page in a panel is
-// also sent the `panel` (#10): the pin the frame offers it and the call when it sits on one of its rows. The
-// settings page says how deep in its own pages the reader is, and the app sends it Back while that is above 0.
+// The words of the shell bridge (design 07, F3a; apps/ui/src/shell/bridge.ts is the pages' end,
+// fixtures/bridge/shell holds what goes each way; ShellPageBridge sends and answers them): the agents panel,
+// the workspace panel and the settings page are web pages in the new interface's native frame, drawn from what
+// `:core` holds. The app sends a page the `world` (what the lists show) and the `prefs` (the settings and the
+// panels' choices) whenever either changes; the page sends back what the reader did, which gets no reply. A
+// page in a panel is also sent the `panel` (#10): the pin the frame offers it and the call when it sits on one
+// of its rows. The settings page says how deep in its own pages the reader is, and the app sends it Back while
+// that is above 0.
 package no.nyta.gjetrlive.phone.shell
 
 import kotlinx.serialization.json.JsonArray
@@ -19,7 +18,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import no.nyta.gjetrlive.core.AgentList
@@ -29,20 +27,14 @@ import no.nyta.gjetrlive.core.LineInfo
 import no.nyta.gjetrlive.core.LineKind
 import no.nyta.gjetrlive.core.LineOrder
 import no.nyta.gjetrlive.core.LinkState
-import no.nyta.gjetrlive.core.LiveChoice
 import no.nyta.gjetrlive.core.LiveChoices
 import no.nyta.gjetrlive.core.LiveOptions
 import no.nyta.gjetrlive.core.MachineState
 import no.nyta.gjetrlive.core.Protocol
-import no.nyta.gjetrlive.core.Subs3
-import no.nyta.gjetrlive.phone.hybrid.BridgeCodec
-import no.nyta.gjetrlive.phone.hybrid.SessionBridge3
 import no.nyta.gjetrlive.core.RequestKind
 import no.nyta.gjetrlive.core.Term
 import no.nyta.gjetrlive.core.TermAttention
 import no.nyta.gjetrlive.core.UsageView
-import no.nyta.gjetrlive.core.HookAction
-import no.nyta.gjetrlive.core.HostMessage
 import no.nyta.gjetrlive.phone.AssistAction
 import no.nyta.gjetrlive.phone.Center
 import no.nyta.gjetrlive.phone.HoldMusicPrefs
@@ -132,68 +124,7 @@ data class PanelVoice(
     val caption: Pair<Boolean, String>?,
 )
 
-/** A page's request to the host (`req`): its id, and the body as the page sent it (v1's request, without `v` and `reqId`). */
-data class ShellRequest(val id: String, val body: JsonObject) {
-    val t: String? get() = (body["t"] as? JsonPrimitive)?.contentOrNull
-}
-
 object ShellCodec {
-    /** What a shell page may ask the host (#34): start an agent, interrupt or stop one, pin it or mark it unread. */
-    val REQUESTS = setOf("term.start", "term.stop", "term.mark")
-
-    /**
-     * What the settings page asks that the app makes itself (CallClient): the host takes these as v1
-     * messages, not as a page's request. Set what the host stores, and check or install Claude's hook.
-     */
-    val APP_REQUESTS = setOf("host.setting", "claude.hook")
-
-    /** A page's `req`, or null for any other message (or one that is not a request at all). */
-    fun request(text: String): ShellRequest? {
-        val o = runCatching { Protocol.json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return null
-        if ((o["v"] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull != SHELL_VERSION || o.str("t") != "req") return null
-        val id = (o["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
-        val body = o["body"] as? JsonObject ?: return null
-        return ShellRequest(id, body)
-    }
-
-    /**
-     * The `reply` to [r]: the host's answer through [ask] (the shell's store), or through [app] for
-     * [APP_REQUESTS], or `unsupported` for a request the pages may not send. A new agent may take a while to
-     * start on another machine, so it waits longer.
-     */
-    suspend fun answer(
-        r: ShellRequest,
-        app: (suspend (ShellRequest) -> Subs3.Rep)? = null,
-        ask: suspend (body: String, timeoutMs: Long) -> Subs3.Rep,
-    ): String {
-        if (r.t in APP_REQUESTS && app != null) return SessionBridge3.reply(r.id, app(r))
-        if (r.t !in REQUESTS) return BridgeCodec.error(r.id, "unsupported", "A shell page cannot ask for ${r.t ?: "that"}.")
-        return SessionBridge3.reply(r.id, ask(r.body.toString(), if (r.t == "term.start") 35_000 else 20_000))
-    }
-
-    /** A `host.setting` request's values: require a tap, and park after (seconds); null for one it does not set. */
-    fun hostSetting(r: ShellRequest): Pair<Boolean?, Int?> {
-        val tap = (r.body["requireTap"] as? JsonPrimitive)?.takeIf { !it.isString }?.contentOrNull?.toBooleanStrictOrNull()
-        val park = (r.body["parkAfterSec"] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
-        return tap to park
-    }
-
-    /** A `host.setting` request's live provider for a kind of line (`live: {kind, provider}`), or null for none or one the protocol does not take. */
-    fun liveSetting(r: ShellRequest): LiveChoice? {
-        val o = r.body["live"] as? JsonObject ?: return null
-        return runCatching { Protocol.json.decodeFromJsonElement(LiveChoice.serializer(), o) }.getOrNull()
-    }
-
-    /** A `claude.hook` request's machine (null: the host's own) and action, or null when the action is not one. */
-    fun hook(r: ShellRequest): Pair<String?, HookAction>? {
-        val action = HookAction.entries.firstOrNull { it.wire() == r.body.str("action") } ?: return null
-        return r.body.str("machine") to action
-    }
-
-    /** The answer to `claude.hook` as the page reads it: the host's `claude.hook.state` without its `reqId`. */
-    fun hookBody(m: HostMessage.ClaudeHookState): String =
-        JsonObject(Protocol.json.encodeToJsonElement(HostMessage.ClaudeHookState.serializer(), m).jsonObject - "reqId").toString()
-
     /** A page message, or null for one this app does not know or cannot read (a newer page; ignored). */
     fun decode(text: String): ShellMessage? {
         val o = runCatching { Protocol.json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return null
@@ -459,7 +390,6 @@ object ShellCodec {
 
     private fun TermAttention.wire(): String = Protocol.json.encodeToJsonElement(TermAttention.serializer(), this).let { (it as JsonPrimitive).content }
     private fun MachineState.wire(): String = Protocol.json.encodeToJsonElement(MachineState.serializer(), this).let { (it as JsonPrimitive).content }
-    private fun HookAction.wire(): String = Protocol.json.encodeToJsonElement(HookAction.serializer(), this).let { (it as JsonPrimitive).content }
     private fun RequestKind.wire(): String = Protocol.json.encodeToJsonElement(RequestKind.serializer(), this).let { (it as JsonPrimitive).content }
 
     private fun message(t: String, body: JsonObjectBuilder.() -> Unit): String = buildJsonObject {
