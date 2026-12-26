@@ -1,7 +1,7 @@
 // Notifications while the app is open (ADR-0017: no APNs in this version, so nothing reaches the device
 // while the app is in the background). The shell follows the host's alert set (design 11, section 6) and
 // notifies on ids it has not seen, and takes back notifications whose ids left the set, as android
-// AgentAlerter/AlertSetRules do. Allow and Deny on a permission go back as `term.decide`.
+// AgentAlerter/AlertNotes do. Allow and Deny on a permission go back as `term.decide`.
 import Foundation
 import GjetrCore
 import os

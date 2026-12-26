@@ -1,5 +1,5 @@
 // The app's ends of the page bridges against fixtures/bridge, the files the pages' tests (apps/ui) and the
-// Android app's (SessionBridge3Test, ShellCodecTest) read.
+// Android app's (SessionPageBridgeTest, ShellCodecTest) read.
 import XCTest
 @testable import GjetrCore
 

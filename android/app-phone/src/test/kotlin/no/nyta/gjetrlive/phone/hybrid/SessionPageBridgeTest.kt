@@ -11,7 +11,6 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import no.nyta.gjetrlive.core.RequestException
 import no.nyta.gjetrlive.core.Subs3
@@ -25,7 +24,7 @@ import org.junit.Test
  * sent comes out as text, over a real Subs3, against fixtures/bridge (hostSession3.test.ts reads the same files).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class SessionBridge3Test {
+class SessionPageBridgeTest {
     private fun fixture(name: String): String = bridgeFixtures.resolve("$name.json").readText()
     private val ready = fixture("page.ready")
     private val resync = fixture("page.resync")
@@ -37,12 +36,10 @@ class SessionBridge3Test {
         val finished = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 16)
         /** What reached the pane. */
         val heard = mutableListOf<String>()
-        /** The page that posted last. */
-        private var reply: ((String) -> Unit)? = null
-        private val bridge = SessionBridge3(
+        private val bridge = SessionPageBridge(
+            addr = "t7",
             scope = scope,
             subs = subs,
-            addr = "t7",
             term = term,
             finished = finished,
             sendPrompt = sendPrompt,
@@ -50,7 +47,6 @@ class SessionBridge3Test {
             onTerminal = { heard += "terminal" },
             onMarkdown = { heard += "markdown ${it.sessionKey} ${it.reference}" },
             onOverlay = { heard += "overlay $it" },
-            post = { reply?.invoke(it) },
         )
 
         init {
@@ -59,12 +55,9 @@ class SessionBridge3Test {
             test.runCurrent()
         }
 
-        fun says(text: String, from: Loaded) {
-            reply = { from.got += it }
-            bridge.receive(text)
-        }
-        fun back() = reply?.invoke(SessionCodec.back())
-        fun markdownClosed() = reply?.invoke(SessionCodec.markdownClosed())
+        fun says(text: String, from: Loaded) = bridge.receive(text) { from.got += it }
+        fun back() = bridge.back()
+        fun markdownClosed() = bridge.markdownClosed()
 
         /** The pane has a new client, and a new bridge with it: this one stops while the page stays loaded. */
         fun stops() = bridge.stop()
@@ -156,6 +149,7 @@ class SessionBridge3Test {
         runCurrent()
         host.rep("""{"ok":true,"outcome":"sent"}""")
         page.term.emit(WORKING.copy(attention = TermAttention.DONE))
+        page.finished.emit("t9" to "Other")
         runCurrent()
         assertSent(web, fixture("app.reply.body"))
         assertEquals(0, host.sent("sub").size)
