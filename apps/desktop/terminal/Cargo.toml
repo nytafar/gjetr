@@ -1,0 +1,16 @@
+[package]
+name = "gjetr-terminal"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+gtk = { workspace = true }
+
+[build-dependencies]
+pkg-config = "0.3"
+
+# Every engine has to pass it. GTK belongs to the main thread, so it runs without the test harness.
+[[test]]
+name = "contract"
+harness = false

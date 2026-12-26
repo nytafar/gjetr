@@ -1,0 +1,114 @@
+//! apps/ui's pages in WebKitGTK: served at `gjetr://app/`, with `window.gjetrBridge` as in the other shells
+//! (ios/App/Sources/PageWebView.swift).
+use std::path::PathBuf;
+
+use gtk::prelude::*;
+use gtk::{gdk, gio, glib};
+use webkit6::prelude::*;
+
+const BRIDGE: &str = "(() => {
+  // For what a pointer wants smaller than a finger (ui.css knows a desktop by this name).
+  document.documentElement.dataset.platform = 'mac';
+  const to = window.webkit.messageHandlers.gjetrBridge;
+  window.gjetrBridge = { postMessage(s) { to.postMessage(String(s)); }, onmessage: null };
+})();";
+
+/// What the pages share: where they come from, and one web process.
+pub struct Pages {
+    ctx: webkit6::WebContext,
+    first: std::cell::RefCell<Option<webkit6::WebView>>,
+    share: bool,
+}
+
+fn root() -> PathBuf {
+    let dir = std::env::var_os("GJETR_UI_DIST").map(PathBuf::from).unwrap_or_else(|| "../ui/dist".into());
+    dir.canonicalize().expect("apps/ui/dist: build the pages first (npm run build -w @gjetr/ui)")
+}
+
+fn mime(file: &std::path::Path) -> &'static str {
+    match file.extension().and_then(|e| e.to_str()) {
+        Some("html") => "text/html",
+        Some("js") => "text/javascript",
+        Some("css") => "text/css",
+        Some("woff2") => "font/woff2",
+        Some("svg") => "image/svg+xml",
+        Some("png") => "image/png",
+        Some("wasm") => "application/wasm",
+        Some("json" | "map") => "application/json",
+        _ => "application/octet-stream",
+    }
+}
+
+impl Pages {
+    pub fn new(share: bool) -> Pages {
+        let ctx = webkit6::WebContext::new();
+        let root = root();
+        ctx.register_uri_scheme("gjetr", move |req| {
+            let path = req.path().unwrap_or_default();
+            let file = root.join(path.trim_start_matches('/')).canonicalize().ok().filter(|f| f.starts_with(&root));
+            let Some((file, body)) = file.and_then(|f| Some((f.clone(), std::fs::read(f).ok()?))) else {
+                return req.finish_error(&mut glib::Error::new(gio::IOErrorEnum::NotFound, &path));
+            };
+            let len = body.len() as i64;
+            req.finish(&gio::MemoryInputStream::from_bytes(&glib::Bytes::from_owned(body)), len, Some(mime(&file)));
+        });
+        if let Some(s) = ctx.security_manager() {
+            s.register_uri_scheme_as_secure("gjetr");
+            s.register_uri_scheme_as_cors_enabled("gjetr");
+        }
+        Pages { ctx, first: Default::default(), share }
+    }
+
+    /// Opens `path`. `said` hears what the page posts; without it the page has no bridge and shows its gallery.
+    /// `css` is laid over the page's own.
+    pub fn open(&self, path: &str, background: gdk::RGBA, css: Option<&str>, said: Option<Box<dyn Fn(String)>>) -> webkit6::WebView {
+        let ucm = webkit6::UserContentManager::new();
+        let everywhere = webkit6::UserContentInjectedFrames::AllFrames;
+        if let Some(css) = css {
+            ucm.add_style_sheet(&webkit6::UserStyleSheet::new(css, everywhere, webkit6::UserStyleLevel::User, &[], &[]));
+        }
+        if let Some(said) = said {
+            ucm.register_script_message_handler("gjetrBridge", None);
+            ucm.connect_script_message_received(Some("gjetrBridge"), move |_, v| said(v.to_str().into()));
+            let start = webkit6::UserScriptInjectionTime::Start;
+            let top = webkit6::UserContentInjectedFrames::TopFrame;
+            ucm.add_script(&webkit6::UserScript::new(BRIDGE, top, start, &["gjetr://app/*"], &[]));
+        }
+        let b = webkit6::WebView::builder().user_content_manager(&ucm).hexpand(true).vexpand(true);
+        let first = self.first.borrow().clone().filter(|_| self.share);
+        let v = match &first {
+            Some(f) => b.related_view(f).build(),
+            None => b.web_context(&self.ctx).build(),
+        };
+        if first.is_none() {
+            *self.first.borrow_mut() = Some(v.clone());
+        }
+        v.set_background_color(&background);
+        // Nothing but our own pages loads in here; a link elsewhere is for the browser.
+        v.connect_decide_policy(|_, d, kind| {
+            let Some(uri) = d.downcast_ref::<webkit6::NavigationPolicyDecision>().and_then(|n| n.navigation_action()?.request()?.uri()) else { return false };
+            if uri.starts_with("gjetr://app/") || uri.starts_with("about:") {
+                return false;
+            }
+            d.ignore();
+            if matches!(kind, webkit6::PolicyDecisionType::NavigationAction | webkit6::PolicyDecisionType::NewWindowAction) && uri.starts_with("http") {
+                gio::AppInfo::launch_default_for_uri(&uri, gio::AppLaunchContext::NONE).ok();
+            }
+            true
+        });
+        v.load_uri(&format!("gjetr://app/{path}"));
+        v
+    }
+}
+
+/// A message to the page's `gjetrBridge.onmessage`.
+pub fn post(v: &webkit6::WebView, text: &str) {
+    let args = glib::VariantDict::new(None);
+    args.insert("m", text);
+    let js = "const b = window.gjetrBridge; if (b && b.onmessage) b.onmessage({ data: m });";
+    v.call_async_javascript_function(js, Some(&args.end()), None, None, gio::Cancellable::NONE, |r| {
+        if let Err(e) = r {
+            eprintln!("page: {e}");
+        }
+    });
+}

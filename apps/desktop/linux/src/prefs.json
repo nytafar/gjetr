@@ -1,0 +1,15 @@
+{
+  "theme": "default", "mode": "dark", "oled": false, "dens": "compact", "shape": "soft", "read": "follow",
+  "display": "screen", "zen": "off", "resolved": "natt",
+  "appearance": "dark", "lightTheme": "default", "darkTheme": "default", "oledBlack": false,
+  "densityAxis": "auto", "shapeAxis": "auto", "displayAxis": "auto", "readingSize": "follow", "termColors": "theme",
+  "fontUi": "geist", "fontRead": "ui", "fontMono": "adwaita", "hostTheme": null,
+  "scale": 100, "lines": "two", "ind": "ring", "density": "roomy", "preset": "needs", "machine": null,
+  "viewClaude": "native", "viewCodex": "native", "termFont": 13, "railKeys": 11,
+  "usageSide": "workspace", "usageDock": "off", "usageNote": "off", "usageDockLayout": "stacked",
+  "meter": "bar", "usageDensity": "roomy", "usageDetail": "auto", "usageWhich": "use",
+  "notify": false, "permission": true, "question": true, "error": true, "done": true, "machineDown": true,
+  "onScreen": false, "actions": true, "lock": "all", "background": false, "muteUntil": null, "canNotify": false,
+  "battery": "unrestricted", "holdMusic": false, "holdMusicWorking": false, "holdStream": "", "holdStreams": [],
+  "assist": "openApp", "assistant": false, "terminalEngine": "ghostty", "filters": "auto"
+}

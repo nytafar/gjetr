@@ -7,7 +7,7 @@ secs=$1; shift
 out=$(mktemp)
 printf -v cmd '%q ' "$@"
 vars=""
-for v in GSK_RENDERER GDK_BACKEND GDK_DEBUG GSK_DEBUG GDK_DISABLE WAYLAND_DEBUG; do [ -n "${!v:-}" ] && vars+="$v=${!v} "; done
+for v in GSK_RENDERER GDK_BACKEND GDK_DEBUG GSK_DEBUG GDK_DISABLE WAYLAND_DEBUG GJETR_LOG; do [ -n "${!v:-}" ] && vars+="$v=${!v} "; done
 script=$(mktemp)
 printf 'cd %q\n%s%s >%q 2>&1\necho EXIT >>%q\n' "$PWD" "$vars" "$cmd" "$out" "$out" >"$script"
 hyprctl dispatch "hl.dsp.exec_cmd('bash $script', {workspace='${WS:-13} silent', float=true, no_initial_focus=true})" >/dev/null

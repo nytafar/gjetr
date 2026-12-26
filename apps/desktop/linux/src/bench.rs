@@ -8,10 +8,10 @@ use std::time::Duration;
 use gtk::gdk;
 use gtk::glib::{self, ControlFlow};
 use gtk::prelude::*;
+use gjetr_terminal::{Grid, Terminal};
 use serde_json::{Value, json};
 
 use crate::meter::{self, Meter};
-use crate::terminal::Terminal;
 
 const CHUNK: usize = 64 * 1024;
 
@@ -89,23 +89,24 @@ pub struct Run {
     pub shot: Option<PathBuf>,
 }
 
-pub fn start(run: Run, term: Terminal, window: gtk::Window, extra: Value) {
+pub fn start(run: Run, term: Rc<dyn Terminal>, window: gtk::Window, extra: Value) {
+    let widget = term.widget();
     let clock = window.frame_clock().expect("a shown window has a frame clock");
-    let meter = Meter::attach(&term.0, &clock);
+    let meter = Meter::attach(&widget, &clock);
     let work = run.work.clone();
     let begin = Rc::new(Cell::new((0i64, 0f64)));
     let tree = Rc::new(meter::tree());
 
     let finish = {
-        let (meter, begin, tree, term, window) = (meter.clone(), begin.clone(), tree.clone(), term.clone(), window.clone());
+        let (meter, begin, tree, term, widget, window) = (meter.clone(), begin.clone(), tree.clone(), term.clone(), widget.clone(), window.clone());
         let (shot, work) = (run.shot.clone(), work.clone());
         move |more: Value| {
             let (t0, cpu0) = begin.get();
             let ms = (glib::monotonic_time() - t0) as f64 / 1000.;
             let cpu = meter::cpu_ms(&tree) - cpu0;
-            let (cols, rows) = term.grid();
+            let Grid { cols, rows } = term.grid();
             let mut out = json!({
-                "work": work, "grid": [cols, rows], "px": [term.0.width(), term.0.height()], "scale": window.scale_factor(),
+                "work": work, "grid": [cols, rows], "px": [widget.width(), widget.height()], "scale": window.scale_factor(),
                 "gsk": window.renderer().map(|r| r.type_().name().to_string()),
                 "ms": ms.round(), "cpuMs": cpu, "cpuPct": (cpu / ms * 100.).round(), "pssMb": meter::pss_mb(&meter::tree()), "frames": meter.stop(), "cpuBy": meter::by_name(&tree, ms),
             });
@@ -115,7 +116,7 @@ pub fn start(run: Run, term: Terminal, window: gtk::Window, extra: Value) {
                 }
             }
             if let Some(path) = &shot {
-                save(&term.0, path);
+                save(&widget, path);
             }
             println!("{out}");
             window.close();
@@ -138,7 +139,7 @@ pub fn start(run: Run, term: Terminal, window: gtk::Window, extra: Value) {
             chunks.iter().for_each(|c| term.feed(c));
             let consumed = (glib::monotonic_time() - t0) as f64 / 1000.;
             let n = clock.frame_counter() + 1;
-            term.0.add_tick_callback(move |_, _| match meter.shown_from(n) {
+            widget.add_tick_callback(move |_, _| match meter.shown_from(n) {
                 Some(at) => {
                     finish(json!({"consumedMs": consumed, "paintedMs": (at - t0) as f64 / 1000.}));
                     ControlFlow::Break
@@ -150,7 +151,7 @@ pub fn start(run: Run, term: Terminal, window: gtk::Window, extra: Value) {
             let chunks = RefCell::new(four_mib().into_iter());
             go();
             let t = term.clone();
-            term.0.add_tick_callback(move |_, _| match chunks.borrow_mut().next() {
+            widget.add_tick_callback(move |_, _| match chunks.borrow_mut().next() {
                 Some(c) => {
                     t.feed(&c);
                     ControlFlow::Continue
@@ -175,7 +176,7 @@ pub fn start(run: Run, term: Terminal, window: gtk::Window, extra: Value) {
                     finish(json!({"updates": n.get(), "pssEarlyMb": first.get()}));
                     return ControlFlow::Break;
                 }
-                t.feed(ink_frame(n.get(), t.grid().1 as usize).as_bytes());
+                t.feed(ink_frame(n.get(), t.grid().rows as usize).as_bytes());
                 n.set(n.get() + 1);
                 ControlFlow::Continue
             });
@@ -185,12 +186,12 @@ pub fn start(run: Run, term: Terminal, window: gtk::Window, extra: Value) {
             let light = work == "light";
             let (t, n) = (term.clone(), Cell::new(0));
             let until = glib::monotonic_time() + (run.secs * 1e6) as i64;
-            term.0.add_tick_callback(move |_, _| {
+            widget.add_tick_callback(move |_, _| {
                 if glib::monotonic_time() >= until {
                     finish(json!({"written": n.get()}));
                     return ControlFlow::Break;
                 }
-                let (c, r) = t.grid();
+                let Grid { cols: c, rows: r } = t.grid();
                 if light {
                     // One character per frame: what a frame costs when almost nothing changes.
                     t.feed(&[b'a' + (n.get() % 26) as u8]);
@@ -238,14 +239,16 @@ pub fn start(run: Run, term: Terminal, window: gtk::Window, extra: Value) {
     }
 }
 
-/// The widget as it is drawn, in device pixels.
-fn save(w: &gtk::Widget, path: &std::path::Path) {
+/// The widget as it was last drawn, in device pixels. For one that moves, call it right after a frame.
+pub fn save(w: &gtk::Widget, path: &std::path::Path) {
     let scale = w.scale_factor() as f32;
     let paintable = gtk::WidgetPaintable::new(Some(w));
     let snap = gtk::Snapshot::new();
     snap.scale(scale, scale);
-    paintable.snapshot(&snap, w.width() as f64, w.height() as f64);
-    let (Some(node), Some(renderer)) = (snap.to_node(), w.native().and_then(|n| n.renderer())) else { return };
+    paintable.current_image().snapshot(&snap, w.width() as f64, w.height() as f64);
+    let (Some(node), Some(renderer)) = (snap.to_node(), w.native().and_then(|n| n.renderer())) else {
+        return eprintln!("shot: nothing drawn ({}x{}, mapped {})", w.width(), w.height(), w.is_mapped());
+    };
     let tex: gdk::Texture = renderer.render_texture(node, None);
     tex.save_to_png(path).unwrap_or_else(|e| eprintln!("shot: {e}"));
 }

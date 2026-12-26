@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Starts the probe: your shell in the terminal, or the program after `--`.
+# Builds and starts Gjetr for Linux; everything after goes to it (--help lists it).
 set -euo pipefail
 cd "$(dirname "$0")"
 work="${GJETR_PROBE_DIR:-$HOME/scratch/linux-client}"
-export PKG_CONFIG_PATH="$work/prefix/lib/pkgconfig" CARGO_TARGET_DIR="$work/target"
+export PKG_CONFIG_PATH="$work/prefix/lib/pkgconfig" CARGO_TARGET_DIR="$work/target" LD_LIBRARY_PATH="$work/prefix/lib"
 export GJETR_FIXTURES="$PWD/../../fixtures/terminal"
-export GJETR_UI_DIST="${GJETR_UI_DIST:-$PWD/../../apps/ui/dist}"
+export GJETR_UI_DIST="${GJETR_UI_DIST:-$PWD/../ui/dist}"
 [ -d "$GJETR_UI_DIST" ] || export GJETR_UI_DIST="$HOME/code/gjetr-live/apps/ui/dist"
-cargo build --release -q
-exec "$CARGO_TARGET_DIR/release/gjetr-linux-probe" "$@"
+cargo build --release -q -p gjetr-linux
+exec "$CARGO_TARGET_DIR/release/gjetr-linux" "$@"
