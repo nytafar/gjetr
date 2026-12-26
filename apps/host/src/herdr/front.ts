@@ -1,7 +1,6 @@
-// The herdr client's features (design 04, 4.1-4.4) behind the engine's Features port: one
-// workspace feed and one seen writer for the host, one terminal relay per link. With a session
-// feature (design 05) every other message goes to that, and the workspace carries its Term fields;
-// without one such a message is refused (`feature-off`).
+// The herdr client's features (design 04, 4.1-4.4) behind the engine's Features port: one workspace feed and
+// one seen writer for the host, one terminal relay per link. Every other message goes to the session part
+// (design 05), whose Term fields the workspace carries.
 import type { Clock } from '@gjetr/protocol';
 import { HcError } from '@gjetr/hc';
 import type { FeatureLink, FeatureMessage, Features, FeatureSession } from '@gjetr/engine';
@@ -9,7 +8,7 @@ import type { HerdrTerminal } from '@gjetr/herdr';
 import type { HerdrHub } from './hub.ts';
 import { seenWriter, UnknownTerminal } from './seenWriter.ts';
 import { termRelay } from './termRelay.ts';
-import { defaultExtras, workspaceFeed, type TermExtras } from './workspaceFeed.ts';
+import { workspaceFeed, type TermExtras } from './workspaceFeed.ts';
 
 type HostBody = Parameters<FeatureLink['send']>[0];
 
@@ -38,23 +37,19 @@ export function herdrFeatures(o: {
 	clock: Clock;
 	hostName: string;
 	lineIdOf: (t: HerdrTerminal) => string | null;
-	session?: SessionFeature;
+	session: SessionFeature;
 	/** Design 10: `Term.account`, for the terminals it knows (the host's own agents). */
 	accounts?: TermAccounts;
 	log?: (level: 'info' | 'warn', msg: string) => void;
 }): Features & { close(): void } {
-	const base = o.session ? (t: HerdrTerminal) => o.session!.extras(t) : defaultExtras;
-	const extras = o.accounts
-		? (t: HerdrTerminal): TermExtras => {
-				const account = o.accounts!.of(t);
-				return account ? { ...base(t), account } : base(t);
-			}
-		: base;
 	const feed = workspaceFeed({
-		state: o.hub.state, clock: o.clock, hostName: o.hostName, lineIdOf: o.lineIdOf, extras,
-		...(o.session ? { hidden: (t: HerdrTerminal) => o.session!.hidden(t) } : {}),
+		state: o.hub.state, clock: o.clock, hostName: o.hostName, lineIdOf: o.lineIdOf, hidden: (t) => o.session.hidden(t),
+		extras(t) {
+			const account = o.accounts?.of(t);
+			return { ...o.session.extras(t), ...(account ? { account } : {}) };
+		},
 	});
-	o.session?.bind(() => feed.touch());
+	o.session.bind(() => feed.touch());
 	o.accounts?.bind(() => feed.touch());
 	const seen = seenWriter({ state: o.hub.state, hc: o.hub.hc, ...(o.log ? { log: o.log } : {}) });
 	return {
@@ -63,12 +58,10 @@ export function herdrFeatures(o: {
 			const toLink = (b: HostBody) => link.send(b);
 			const leave = feed.join(toLink);
 			const relay = termRelay({ hc: o.hub.hc, send: toLink, sendBinary: (d) => link.sendBinary(d), ...(o.log ? { log: o.log } : {}) });
-			const sessions = o.session?.join(link);
+			const sessions = o.session.join(link);
 			return {
 				message(m) {
 					switch (m.t) {
-						case 'workspace.sync':
-							return feed.resend(toLink);
 						case 'term.looking':
 							return seen.looking(who, m.addr, m.looking);
 						case 'term.mark':
@@ -85,24 +78,18 @@ export function herdrFeatures(o: {
 						case 'term.detach':
 							return relay.detach(m);
 						default:
-							if (sessions) return sessions.message(m);
-							link.send({ t: 'error', code: 'feature-off', message: `${m.t} needs a feature this link did not turn on`, fatal: false, ...('reqId' in m ? { reqId: m.reqId } : {}) });
+							return sessions.message(m);
 					}
 				},
 				binary(d) {
 					relay.binary(d);
 				},
-				sub(sub, addr, epoch, rev) {
-					if (!sessions) return link.end(sub, 'unsupported');
-					sessions.sub(sub, addr, epoch, rev);
-				},
-				unsub(sub) {
-					sessions?.unsub(sub);
-				},
+				sub: sessions.sub,
+				unsub: sessions.unsub,
 				close() {
 					leave();
 					relay.close();
-					sessions?.close();
+					sessions.close();
 					seen.forget(who);
 				},
 			};
@@ -110,7 +97,7 @@ export function herdrFeatures(o: {
 		close() {
 			feed.close();
 			seen.close();
-			o.session?.close();
+			o.session.close();
 		},
 	};
 }

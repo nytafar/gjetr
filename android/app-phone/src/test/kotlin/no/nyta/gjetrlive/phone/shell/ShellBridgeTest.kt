@@ -36,12 +36,11 @@ import no.nyta.gjetrlive.phone.notify.LockMode
 import no.nyta.gjetrlive.phone.notify.NotifyPrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The app's end of the shell pages' bridge, against fixtures/bridge/shell (the pages' tests read the same files). */
+/** The words of the shell pages' bridge (ShellPageBridgeTest: what is sent when), against fixtures/bridge/shell (the pages' tests read the same files). */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ShellBridgeTest {
     private val bridge = File(System.getProperty("gjetr.bridgeFixtures") ?: "../../fixtures/bridge")
@@ -121,15 +120,6 @@ class ShellBridgeTest {
     }
 
     @Test
-    fun `a workspace subscription message goes to the page as the fixture holds it`() {
-        val ws = File(protocol, "host.workspace.json").readText()
-        val o = json(ws) as kotlinx.serialization.json.JsonObject
-        val body = kotlinx.serialization.json.JsonObject(o - "v" - "t" - "rev").toString()
-        val m = no.nyta.gjetrlive.core.Subs3.Message("sub.snap", "e1", 7L, null, body)
-        assertEquals(json(fixture("app.sub.workspace")), json(no.nyta.gjetrlive.phone.hybrid.SessionBridge3.sub(m)))
-    }
-
-    @Test
     fun `without a workspace the host's session lines stand in for the agents`() {
         assertEquals(json(fixture("app.world.lines")), json(ShellCodec.world(state(false), now, "line:hc:t8v")))
     }
@@ -166,20 +156,6 @@ class ShellBridgeTest {
         val off = p(AppPrefs())
         assertNull(off["live"])
         assertNull(off["liveOptions"])
-    }
-
-    @Test
-    fun `a page's pick of a live provider is read from its host setting`() {
-        val req = { body: String -> ShellRequest("x", json(body) as kotlinx.serialization.json.JsonObject) }
-        assertEquals(
-            no.nyta.gjetrlive.core.LiveChoice(no.nyta.gjetrlive.core.LiveKind.CODEX, "stock-bare"),
-            ShellCodec.liveSetting(req("""{"t":"host.setting","live":{"kind":"codex","provider":"stock-bare"}}""")),
-        )
-        assertEquals(null to null, ShellCodec.hostSetting(req("""{"t":"host.setting","live":{"kind":"cos","provider":"fused"}}""")))
-        assertNull(ShellCodec.liveSetting(req("""{"t":"host.setting","parkAfterSec":30}""")))
-        assertNull(ShellCodec.liveSetting(req("""{"t":"host.setting","live":{"kind":"watch","provider":"fused"}}""")))
-        assertNull(ShellCodec.liveSetting(req("""{"t":"host.setting","live":{"kind":"cos","provider":"<b>"}}""")))
-        assertNull(ShellCodec.liveSetting(req("""{"t":"host.setting","live":{"kind":"cos","provider":7}}""")))
     }
 
     @Test
@@ -231,61 +207,11 @@ class ShellBridgeTest {
     }
 
     @Test
-    fun `the host's settings and Claude's hook are the app's to ask, and the hook's answer is what the fixture holds`() = runTest {
-        val setting = ShellCodec.request(fixture("page.req.host-setting"))!!
-        assertEquals(null to 30, ShellCodec.hostSetting(setting))
-        val hook = ShellCodec.request(fixture("page.req.claude-hook"))!!
-        assertEquals("studio" to no.nyta.gjetrlive.core.HookAction.INSTALL, ShellCodec.hook(hook))
-        val state = HostMessage.ClaudeHookState(
-            "r1", "studio", no.nyta.gjetrlive.core.HookState.INSTALLED,
-            settingsPath = "/home/user/.claude/settings.json", scriptPath = "/home/user/.local/share/gjetr-live/claude-hook.sh",
-        )
-        val asked = mutableListOf<String?>()
-        val app: suspend (ShellRequest) -> no.nyta.gjetrlive.core.Subs3.Rep = { r -> asked += r.t; no.nyta.gjetrlive.core.Subs3.Rep(null, ShellCodec.hookBody(state)) }
-        assertEquals(json(fixture("app.reply.hook")), json(ShellCodec.answer(hook, app) { _, _ -> error("not the host's to answer") }))
-        assertEquals(listOf<String?>("claude.hook"), asked)
-        // Without the app's end they are not asked at all; the pages' own requests never go to the app.
-        assertEquals("unsupported", (json(ShellCodec.answer(setting) { _, _ -> error("not asked") }) as kotlinx.serialization.json.JsonObject)["code"]?.let { (it as kotlinx.serialization.json.JsonPrimitive).content })
-        val mark = ShellCodec.request(fixture("page.req.term-mark"))!!
-        assertEquals(json(fixture("app.reply.ack")), json(ShellCodec.answer(mark, { error("not the app's") }) { _, _ -> no.nyta.gjetrlive.core.Subs3.Rep(null, "{}") }))
-        assertNull(ShellCodec.hook(ShellRequest("x", json("""{"t":"claude.hook","action":"remove"}""") as kotlinx.serialization.json.JsonObject)))
-        assertEquals(null to null, ShellCodec.hostSetting(ShellRequest("x", json("""{"t":"host.setting","requireTap":"yes"}""") as kotlinx.serialization.json.JsonObject)))
-    }
-
-    @Test
     fun `what the frame puts in a panel, and Back, are what the fixtures hold`() {
         val voice = PanelVoice("cos", "speaking", "3:12", elsewhere = true, caption = false to "Sent. \"design round 2\" got the message.")
         assertEquals(json(fixture("app.panel")), json(ShellCodec.panel("undock", voice)))
         assertEquals(json(fixture("app.panel.overlay")), json(ShellCodec.panel("dock", null)))
         assertEquals(json(fixture("app.back")), json(ShellCodec.back()))
-    }
-
-    @Test
-    fun `every page fixture is one the app reads`() {
-        val pages = dir.listFiles { f -> f.name.startsWith("page.") }!!
-        assertTrue(pages.size > 8)
-        for (f in pages) assertNotNull(f.name, ShellCodec.decode(f.readText()) ?: ShellCodec.request(f.readText()))
-    }
-
-    @Test
-    fun `a page's request goes to the host unread, and the host's answer back as the fixtures hold it`() = runTest {
-        val start = ShellCodec.request(fixture("page.req.term-start"))!!
-        assertEquals("term.start", start.t)
-        assertNull(ShellCodec.decode(fixture("page.req.term-start")))
-        var sent: Pair<String, Long>? = null
-        val started = ShellCodec.answer(start) { body, timeout -> sent = body to timeout; no.nyta.gjetrlive.core.Subs3.Rep(null, """{"addr":"studio/t4","lineId":"hc:studio/t4"}""") }
-        assertEquals(json(fixture("page.req.term-start")).let { (it as kotlinx.serialization.json.JsonObject)["body"] }, json(sent!!.first))
-        assertEquals(35_000L, sent!!.second)
-        assertEquals(json(fixture("app.reply.started")), json(started))
-        val mark = ShellCodec.request(fixture("page.req.term-mark"))!!
-        assertEquals(json(fixture("app.reply.ack")), json(ShellCodec.answer(mark) { _, _ -> no.nyta.gjetrlive.core.Subs3.Rep(null, "{}") }))
-        val stop = ShellCodec.request(fixture("page.req.term-stop"))!!
-        val gone = ShellCodec.answer(stop) { _, _ -> no.nyta.gjetrlive.core.Subs3.Rep("unknown-terminal", """{"message":"No terminal t7."}""") }
-        assertEquals(json(fixture("app.reply.error")), json(gone))
-        // Only what the pages may ask goes to the host.
-        val other = ShellRequest("sk3x9q-4", json("""{"t":"session.prompt","text":"hi"}""") as kotlinx.serialization.json.JsonObject)
-        assertEquals(json(fixture("app.reply.unsupported")), json(ShellCodec.answer(other) { _, _ -> error("not asked") }))
-        assertNull(ShellCodec.request(fixture("page.ready")))
     }
 
     @Test

@@ -16,6 +16,7 @@
 // The transport is `WebViewCompat.addWebMessageListener` for the app's own origin, as in F2. The app's side
 // is android/app-phone/.../shell/ShellBridge.kt; both sides are checked against fixtures/bridge/shell.
 
+import type { Density, Display, Reading, Shape, Zen } from '../../../../packages/theme/src/axes.ts';
 import type { SubHead } from './workspace.ts';
 
 export const SHELL_VERSION = 1;
@@ -179,14 +180,14 @@ export interface PrefsMessage {
 	mode: 'light' | 'dark';
 	/** OLED black applies (a dark mode with the switch on). */
 	oled: boolean;
-	dens: 'compact' | 'standard' | 'airy';
-	shape: 'square' | 'soft' | 'round';
+	dens: Density;
+	shape: Shape;
 	/** The native view's reading size; `follow` is the density's. */
-	read: 'follow' | 's' | 'm' | 'l';
+	read: Reading;
 	/** The display that applies (ADR-0020): `ink` on an e-ink screen. Optional: an older app does not send it (screen). */
-	display?: 'screen' | 'ink';
+	display?: Display;
 	/** Zen: secondary detail is put away (counts, ages, rings, second lines). What applies and the choice are one value: there is no auto. Optional for an older app (off). */
-	zen?: 'off' | 'on';
+	zen?: Zen;
 	/** The same mode in the older words, for a page that reads only that. */
 	resolved: 'natt' | 'dag';
 	// The choices, as the settings page shows and sets them.
@@ -196,12 +197,12 @@ export interface PrefsMessage {
 	lightTheme: string;
 	darkTheme: string;
 	oledBlack: boolean;
-	/** Density; auto is the device's (packages/theme AXIS_DEFAULTS). Not the rows' own `density`. */
-	densityAxis: 'auto' | 'compact' | 'standard' | 'airy';
-	shapeAxis: 'auto' | 'square' | 'soft' | 'round';
-	readingSize: 'follow' | 's' | 'm' | 'l';
+	/** Density; auto is the device's (packages/theme/src/axes.ts). Not the rows' own `density`. */
+	densityAxis: 'auto' | Density;
+	shapeAxis: 'auto' | Shape;
+	readingSize: Reading;
 	/** The display; auto is the device's (ink on a known e-ink device). Optional for an older app. */
-	displayAxis?: 'auto' | 'screen' | 'ink';
+	displayAxis?: 'auto' | Display;
 	/** Why `auto` means ink on this device (the app's e-ink detection, e.g. `brand=onyx`); absent when it is not e-ink. */
 	einkDetected?: string;
 	/** The terminal's colours: the theme's, or always the default theme's dark or light ones. */

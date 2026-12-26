@@ -6,10 +6,7 @@ import { fromWorld, type ListData } from './model.ts';
 import { NOTIFY_FLAGS, ShellClient, type LiveKind, type PanelMessage, type PrefsMessage, type SetName, type ShellAppMessage, type ShellPageMessage, type ShellPort, type ShellRequest, type WorldMessage } from './bridge.ts';
 import { WorkspaceCopy, worldWith } from './workspace.ts';
 import { oncePerFrame, type FrameClock } from '../oncePerFrame.ts';
-import { FONT_ATTRS, FONT_CHOICES, type FontRole } from '../../../../packages/theme/src/fonts.ts';
-
-/** The font settings by their pref names (`fontUi` …) and the role each is. */
-const FONT_PREFS = new Map(Object.entries(FONT_ATTRS).map(([role, a]) => [a.pref, role as FontRole]));
+import { AXIS_PREFS, axisOfSetting, settingValues } from '../../../../packages/theme/src/axes.ts';
 
 export interface Live {
 	data: ListData | null;
@@ -28,9 +25,12 @@ const APP_FLAGS = ['holdMusic', 'holdMusicWorking', 'oledBlack'] as const;
 const isFlag = (name: string): name is (typeof NOTIFY_FLAGS)[number] | (typeof APP_FLAGS)[number] =>
 	(NOTIFY_FLAGS as readonly string[]).includes(name) || (APP_FLAGS as readonly string[]).includes(name);
 
+const asText = (value: unknown): string | undefined => (value === undefined ? undefined : String(value));
+
 /** The value a page's `pick(name)` reads in the app, as the gallery spells it; undefined: not a pref. */
 export function prefValue(prefs: PrefsMessage, name: string): string | undefined {
 	if (isFlag(name)) return prefs[name] ? 'on' : 'off';
+	if (AXIS_PREFS.has(name)) return asText(prefs[name as SetName]);
 	switch (name) {
 		case 'notify':
 			return prefs.notify ? 'on' : 'off';
@@ -42,22 +42,10 @@ export function prefValue(prefs: PrefsMessage, name: string): string | undefined
 			return prefs.oled ? '1' : '0';
 		case 'theme':
 		case 'mode':
-		case 'dens':
-		case 'shape':
-		case 'read':
-		case 'display':
-		case 'displayAxis':
-		case 'zen':
 		case 'appearance':
 		case 'lightTheme':
 		case 'darkTheme':
-		case 'densityAxis':
-		case 'shapeAxis':
-		case 'readingSize':
 		case 'termColors':
-		case 'fontUi':
-		case 'fontRead':
-		case 'fontMono':
 		case 'scale':
 		case 'lines':
 		case 'ind':
@@ -81,7 +69,7 @@ export function prefValue(prefs: PrefsMessage, name: string): string | undefined
 		case 'keepAwake':
 		case 'filters':
 		case 'termKeys':
-			return prefs[name] === undefined ? undefined : String(prefs[name]);
+			return asText(prefs[name]);
 		default:
 			return undefined;
 	}
@@ -120,6 +108,8 @@ const NUMBERS = new Set(['scale', 'termFont', 'railKeys']);
 /** What a page's `setPick(name, value)` posts in the app; null for a choice that is the page's own. */
 export function setMessage(name: string, value: string): Extract<ShellPageMessage, { t: 'set' }> | null {
 	if (isFlag(name)) return { v: 1, t: 'set', name, value: value !== 'off' };
+	const axis = axisOfSetting(name);
+	if (axis) return settingValues(axis).includes(value) ? { v: 1, t: 'set', name: name as SetName, value } : null;
 	switch (name) {
 		case 'notify':
 			return { v: 1, t: 'set', name, value: value !== 'off' };
@@ -141,22 +131,8 @@ export function setMessage(name: string, value: string): Extract<ShellPageMessag
 			return { v: 1, t: 'set', name, value: value === 'all' ? null : value };
 		case 'appearance':
 			return ['auto', 'light', 'dark'].includes(value) ? { v: 1, t: 'set', name, value } : null;
-		case 'densityAxis':
-			return ['auto', 'compact', 'standard', 'airy'].includes(value) ? { v: 1, t: 'set', name, value } : null;
-		case 'shapeAxis':
-			return ['auto', 'square', 'soft', 'round'].includes(value) ? { v: 1, t: 'set', name, value } : null;
-		case 'displayAxis':
-			return ['auto', 'screen', 'ink'].includes(value) ? { v: 1, t: 'set', name, value } : null;
-		case 'zen':
-			return ['off', 'on'].includes(value) ? { v: 1, t: 'set', name, value } : null;
-		case 'readingSize':
-			return ['follow', 's', 'm', 'l'].includes(value) ? { v: 1, t: 'set', name, value } : null;
 		case 'termColors':
 			return ['theme', 'dark', 'light'].includes(value) ? { v: 1, t: 'set', name, value } : null;
-		case 'fontUi':
-		case 'fontRead':
-		case 'fontMono':
-			return FONT_CHOICES[FONT_PREFS.get(name)!].some((c) => c.id === value) ? { v: 1, t: 'set', name, value } : null;
 		case 'lightTheme':
 		case 'darkTheme':
 			return /^[a-z][a-z0-9-]{0,39}$/.test(value) ? { v: 1, t: 'set', name, value } : null;
@@ -182,10 +158,12 @@ export function setMessage(name: string, value: string): Extract<ShellPageMessag
 
 /** The same change in the page's copy, so it redraws at once; the app's next `prefs` has the last word. */
 export function applySet(prefs: PrefsMessage, m: Extract<ShellPageMessage, { t: 'set' }>): PrefsMessage {
-	const next = { ...prefs, [m.name]: m.value } as PrefsMessage;
-	if (m.name === 'notify' && m.value === true) next.muteUntil = null;
 	// The theme's choices, resolved as far as the page can: auto (the phone's dark mode, its size) and whether a
 	// theme has the mode are the app's to say.
+	const axis = axisOfSetting(m.name);
+	const applies = axis && !(axis.auto && m.value === 'auto') ? { [axis.name]: m.value } : {};
+	const next = { ...prefs, [m.name]: m.value, ...applies } as PrefsMessage;
+	if (m.name === 'notify' && m.value === true) next.muteUntil = null;
 	if (m.name === 'appearance' && (m.value === 'light' || m.value === 'dark')) {
 		next.mode = m.value;
 		next.resolved = m.value === 'dark' ? 'natt' : 'dag';
@@ -194,11 +172,6 @@ export function applySet(prefs: PrefsMessage, m: Extract<ShellPageMessage, { t: 
 	}
 	if ((m.name === 'lightTheme' && next.mode === 'light') || (m.name === 'darkTheme' && next.mode === 'dark')) next.theme = String(m.value);
 	if (m.name === 'oledBlack') next.oled = m.value === true && next.mode === 'dark';
-	if (m.name === 'densityAxis' && m.value !== 'auto') next.dens = m.value as PrefsMessage['dens'];
-	if (m.name === 'shapeAxis' && m.value !== 'auto') next.shape = m.value as PrefsMessage['shape'];
-	if (m.name === 'readingSize') next.read = m.value as PrefsMessage['read'];
-	if (m.name === 'displayAxis' && m.value !== 'auto') next.display = m.value as PrefsMessage['display'];
-	if (m.name === 'zen') next.zen = m.value as PrefsMessage['zen'];
 	return next;
 }
 

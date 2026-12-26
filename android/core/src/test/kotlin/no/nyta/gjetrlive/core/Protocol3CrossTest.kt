@@ -19,8 +19,8 @@ import org.junit.Test
 
 /**
  * Protocol 3 (design 11) from :core against `gjetr serve --fake` over a real WebSocket, run by
- * `npm run test:cross`: CallClient on Link3 (a call, a terminal
- * stream, a request that goes as `req`), and the shell's store (the workspace, the alert set, a page's request).
+ * `npm run test:cross`: CallClient on Link3 (a call, a terminal stream), and the shell's store (the workspace,
+ * the alert set, a page's request).
  */
 class Protocol3CrossTest {
     private val endpoint = System.getenv("GJETR_ENDPOINT").orEmpty()
@@ -42,7 +42,7 @@ class Protocol3CrossTest {
             assertTrue(up.hostFeatures.containsAll(listOf("term", "session", "usage")))
 
             // The workspace is the store's subscription: a snapshot with the terminals, then a patch after a
-            // request CallClient makes (it goes as req and comes back as v1's ack).
+            // page's request.
             val ws = mutableListOf<Subs3.Message>()
             val wsSnap = CompletableDeferred<Subs3.Message>()
             val releaseWs = subs.subscribe(Protocol3.WHAT_WORKSPACE) { m ->
@@ -51,7 +51,7 @@ class Protocol3CrossTest {
             }
             val snapBody = Protocol.json.parseToJsonElement(withTimeout(10_000) { wsSnap.await() }.body).toString()
             assertTrue("t3 in the workspace", "\"addr\":\"t3\"" in snapBody)
-            client.markTerm("t5", unread = true)
+            assertNull(subs.request("""{"t":"term.mark","addr":"t5","unread":true}""").code)
             withTimeout(5_000) { while (synchronized(ws) { ws.none { it.t == "sub.patch" && "t5" in it.body } }) kotlinx.coroutines.delay(50) }
             releaseWs()
 
