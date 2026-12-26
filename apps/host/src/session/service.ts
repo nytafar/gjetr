@@ -496,7 +496,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		sessions.delete(s.key);
 	}
 
-	// ---------- what a session shows, snapshots, patches ----------
+	// ---------- projection, snapshots, patches ----------
 
 	/** The card a session shows for what its agent waits on now. */
 	function pendingOf(s: Sess): PendingRequest | null {
@@ -833,7 +833,9 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	// ---------- protocol 3 (design 11, section 4.2) ----------
 
-	const turnsOf = (s: Sess): Turn3[] => s.conv?.turns() ?? [];
+	function projected3(s: Sess): Turn3[] {
+		return s.conv?.turns() ?? [];
+	}
 
 	function view3(s: Sess): View3 {
 		return {
@@ -841,7 +843,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			addr: s.target.addr,
 			agent: agentOf(s),
 			info: infoOf(s),
-			turns: turnsOf(s),
+			turns: projected3(s),
 			earlier: (i) => earlierOf(s, i),
 			pending: pendingOf(s),
 			rows: rowsOf(s),
@@ -874,7 +876,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	/** The turns a page read brought in front of `oldest` count as sent, and so does the count before them. */
 	function sentInFront3(s: Sess, oldest: string | undefined): void {
-		const all = turnsOf(s);
+		const all = projected3(s);
 		s.track3.sentAlready(all.slice(0, Math.max(0, all.findIndex((x) => x.id === oldest))));
 		s.track3.earlierAlready(earlierOf(s, 0));
 	}
@@ -965,7 +967,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			await conv.settled();
 			if (sessions.get(s.key) !== s || !alive()) return 'gone';
 		}
-		let all = turnsOf(s);
+		let all = projected3(s);
 		let i = all.findIndex((t) => t.id === before);
 		// The page reaches past the turns held (a page of the transcript: 100 turns, or 16 MiB, which a few long
 		// turns fill; a page of a thread): one more is read, and another while that brought too few, a handful at the most.
@@ -979,7 +981,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			sentInFront3(s, oldest);
 			schedule(s);
 			if (!alive()) return 'gone';
-			all = turnsOf(s);
+			all = projected3(s);
 			i = all.findIndex((t) => t.id === before);
 			if (all.length <= held) break;
 		}
@@ -1126,7 +1128,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			let s = current(held);
 			// A managed Codex nothing was said to has no conversation to wait for: it is read as an empty one.
 			if (s.conv && !s.conv.loaded) return err(ls, m.reqId, 'not-ready', s.conv.problem ?? 'The session is still being read. Ask again.');
-			let turns = turnsOf(s);
+			let turns = projected3(s);
 			let from = turns.length;
 			if (m.before !== undefined) {
 				const page = await pageBefore(s, m.before, m.turns, () => true);
@@ -1307,7 +1309,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		// Its words and its plans (Claude's ExitPlanMode), as the page shows them.
 		const md = (e: Turn3['entries'][number]): string | null =>
 			e.kind === 'text' ? e.text : e.kind === 'tool' && e.name.toLowerCase() === 'exitplanmode' && typeof e.input.plan === 'string' ? e.input.plan : null;
-		const linked = turnsOf(s).some((turn) => turn.entries.some((e) => {
+		const linked = projected3(s).some((turn) => turn.entries.some((e) => {
 			const text = md(e);
 			return text !== null && /\.md/i.test(text) && markdownFileReferences(text).some((file) => file.path === m.reference);
 		}));
