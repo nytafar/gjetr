@@ -45,7 +45,10 @@ class PhoneApp : Application() {
      * Built when something first needs it (an activity, a service, a receiver), not when the process starts: a
      * process started for the home-screen widget or its worker reads the usage shelf and never opens the link.
      */
-    val graph: PhoneGraph by lazy { PhoneGraph(this) }
+    val graph: PhoneGraph by lazy { PhoneGraph(this, settings) }
+
+    /** The phone's own choices (filter, sort, assistant gesture). Read without the graph, so without the link. */
+    val settings by lazy { PhoneSettings(this) }
 
     override fun onCreate() {
         super.onCreate()
@@ -54,7 +57,7 @@ class PhoneApp : Application() {
         // The usage widget reads the shelf, and is redrawn from it while the process lives; no graph, no link.
         UsageWidgets.install(this, CoroutineScope(SupervisorJob() + Dispatchers.Default), ::usageShelf)
         // An e-ink reader's first start: light, Ink · Bare and Newsreader, once (ADR-0020); the user's after that.
-        graph.settings.applyInkPreset(no.nyta.gjetrlive.phone.theme.EinkProbe.verdict(this).eink)
+        settings.applyInkPreset(no.nyta.gjetrlive.phone.theme.EinkProbe.verdict(this).eink)
     }
 }
 
@@ -65,7 +68,7 @@ val Context.graph: PhoneGraph get() = (applicationContext as PhoneApp).graph
  * when the pairing changes; it stays connected while the process lives, so lines and `attention`
  * arrive), and the call surface of the running call.
  */
-class PhoneGraph(private val app: Application) {
+class PhoneGraph(private val app: Application, val settings: PhoneSettings) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val pairing = PairingStore.get(app)
     /** The shell's store of protocol 3 subscriptions: it outlives each link, so a new one resumes them. */
@@ -85,9 +88,6 @@ class PhoneGraph(private val app: Application) {
     /** Which view (the native view or Terminal) each agent shows. */
     val tabs = AgentTabs()
 
-    /** The phone's own choices (filter, sort, assistant gesture). */
-    val settings = PhoneSettings(app)
-
     /** Wall-clock time the current call became active (for the call screen, the call bar), else null. */
     val connectedAt = MutableStateFlow<Long?>(null)
 
@@ -95,7 +95,7 @@ class PhoneGraph(private val app: Application) {
     val serviceRunning = MutableStateFlow(false)
 
     /** Agent notifications (design 07 §3c, F3b). */
-    val alerter = AgentAlerter(app, settings, scope)
+    val alerter = AgentAlerter(app, settings)
 
     private val mutableDisconnected = MutableStateFlow(false)
     /**

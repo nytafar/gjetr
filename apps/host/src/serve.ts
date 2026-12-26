@@ -33,7 +33,7 @@ export interface ServeOptions {
 export interface Composed {
 	voice: VoiceProvider;
 	targets: Targets;
-	features?: Features;
+	features: Features;
 	/** parkAfterSec as stored now (design 06), in ms; 0 = never. */
 	parkAfterMs?: () => number;
 	/** Design 09: a line's own live provider; the mediated one (voice + targets) when undefined. */
@@ -95,7 +95,7 @@ export async function serve(opts: ServeOptions = {}): Promise<RunningHost> {
 	const dictation = (composition as { dictation?: Dictations }).dictation;
 	// Protocol 3 (design 11): every device link, the engine behind it.
 	const { endpoints } = await transport.listen((link) =>
-		serveLink3(link, { engine, ...(composition.features ? { features: composition.features } : {}), ...(answerLine ? { answerLine } : {}), ...(dictation ? { dictation } : {}), clock: systemClock, log }),
+		serveLink3(link, { engine, features: composition.features, ...(answerLine ? { answerLine } : {}), ...(dictation ? { dictation } : {}), clock: systemClock, log }),
 	);
 	log('info', `listening on ${endpoints.join(', ')}${opts.fake ? ' (fake voice + echo targets)' : ''}`);
 	// Local clients (the CLI, the checks in scripts/) find the host here.

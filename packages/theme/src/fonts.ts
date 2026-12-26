@@ -210,13 +210,6 @@ export const FONT_CHOICES: Record<FontRole, FontChoice[]> = {
 /** Each role's default: the first choice. */
 export const FONT_DEFAULTS: Record<FontRole, string> = { ui: FONT_CHOICES.ui[0]!.id, read: FONT_CHOICES.read[0]!.id, mono: FONT_CHOICES.mono[0]!.id };
 
-/** The pages' attribute (and address and pref name) for each role: `data-font-ui` …, `fontUi` …. */
-export const FONT_ATTRS: Record<FontRole, { attr: string; pref: string }> = {
-	ui: { attr: 'fontUi', pref: 'fontUi' },
-	read: { attr: 'fontRead', pref: 'fontRead' },
-	mono: { attr: 'fontMono', pref: 'fontMono' },
-};
-
 /** The family a role's choice names, or null ("same as UI", or not one of the role's). */
 export function fontFamily(role: FontRole, id: string): FontFamilyDef | null {
 	return FONTS.find((f) => f.role === role && f.id === id) ?? null;

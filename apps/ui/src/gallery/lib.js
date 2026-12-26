@@ -1,7 +1,8 @@
 // Shared by the gallery pages: the page's choices (query string, remembered), the theme, the gallery's
 // own bar, and the pieces more than one page draws: an agent row, the top bar with its voice strip, a switch.
-import { THEMES } from '../../../../packages/theme/src/themes.ts';
-import { FONT_ATTRS, FONT_DEFAULTS } from '../../../../packages/theme/src/fonts.ts';
+import { DEFAULT_THEME, THEMES } from '../../../../packages/theme/src/themes.ts';
+import { AXES, AXIS_PREFS } from '../../../../packages/theme/src/axes.ts';
+import { READING } from '../../../../packages/theme/src/scales.ts';
 import { applyThemeAttrs } from '../theme-attrs.js';
 import { agentMark, icon } from './icons.js';
 import { applySet, prefValue, setMessage } from '../shell/live.ts';
@@ -10,7 +11,7 @@ import { USAGE_PREFS } from './usagePrefs.js';
 
 const query = new URLSearchParams(location.search);
 // What the app keeps as settings; the gallery remembers them so every page follows the settings page.
-const KEEP = ['theme', 'skin', 'prose', 'bar', 'appearance', 'lightTheme', 'darkTheme', 'oledBlack', 'densityAxis', 'shapeAxis', 'displayAxis', 'readingSize', 'termColors', 'fontUi', 'fontRead', 'fontMono', 'alt', 'oled', 'dial', 'dens', 'shape', 'read', 'display', 'zen', 'fx', 'ui', 'mono', 'ind', 'density', 'lines', 'notify', 'scale', 'preset', 'machine', ...USAGE_PREFS.map((p) => p.id)];
+const KEEP = ['theme', 'skin', 'prose', 'bar', 'appearance', 'lightTheme', 'darkTheme', 'oledBlack', 'termColors', 'alt', 'oled', 'dial', 'ui', 'mono', 'ind', 'density', 'lines', 'notify', 'scale', 'preset', 'machine', ...Object.keys(AXES), ...AXIS_PREFS, ...USAGE_PREFS.map((p) => p.id)];
 
 /**
  * Inside the phone app (`?live=1`) the choices are the app's: `pick` reads its prefs and `setPick` posts a
@@ -38,6 +39,9 @@ export function pick(name, fallback) {
 	}
 	return fallback;
 }
+
+/** An axis's choice, by its name in the table (packages/theme/src/axes.ts). */
+const pickAxis = (name) => pick(name, AXES[name].default);
 
 export function setPick(name, value) {
 	if (live?.prefs) {
@@ -70,9 +74,9 @@ export const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '
 
 /**
  * The theme on <html> (ADR-0016). In the app, the app says what applies, resolved: it knows the device's dark
- * mode and whether it is a tablet (`prefs.theme`, `mode`, `oled`, `dens`, `shape`, `read`; `resolved` is the
- * older natt/dag). In the gallery it is the bar's choices: `theme` is still the day and night switch, and
- * `skin` names the theme. Returns `natt` or `dag`, the mode in the gallery's words.
+ * mode and whether it is a tablet (`prefs.theme`, `mode`, `oled` and the axes; `resolved` is the older natt/dag).
+ * In the gallery it is the bar's choices: `theme` is still the day and night switch, and `skin` names the theme.
+ * Returns `natt` or `dag`, the mode in the gallery's words.
  */
 export function applyTheme() {
 	const root = document.documentElement;
@@ -86,13 +90,10 @@ export function applyTheme() {
 		: named
 			? query.get('mode') === 'light' ? 'light' : 'dark'
 			: (chosen === 'system' ? matchMedia('(prefers-color-scheme: light)').matches : chosen === 'dag') ? 'light' : 'dark';
-	// The fonts are settings apart from the theme, with nothing to resolve: the app's prefs, else the address
-	// (the session view's) or the gallery's last pick.
-	const fonts = Object.fromEntries(Object.entries(FONT_ATTRS).map(([role, a]) => [a.attr, (p ? p[a.pref] : pick(a.pref, undefined)) ?? FONT_DEFAULTS[role]]));
-	if (p) applyThemeAttrs(root, { theme: p.theme ?? 'default', mode, oled: !!p.oled, dens: p.dens ?? 'standard', shape: p.shape ?? 'soft', read: p.read ?? 'follow', display: p.display ?? 'screen', zen: p.zen ?? 'off', ...fonts });
-	else applyThemeAttrs(root, { theme: named ? chosen : pick('skin', 'default'), mode, oled: pick('oled', '0'), dens: pick('dens', 'standard'), shape: pick('shape', 'soft'), read: pick('read', 'follow'), display: pick('display', 'screen'), zen: pick('zen', 'off'), ...fonts });
-	if (pick('fx', '1') === '0') root.dataset.fx = '0';
-	else delete root.dataset.fx;
+	// An axis the app does not send is its default in the app too: only one no app sends is the address's there.
+	const axes = Object.fromEntries(Object.entries(AXES).map(([name, axis]) => [name, p && axis.setting ? (p[name] ?? axis.default) : pickAxis(name)]));
+	if (p) applyThemeAttrs(root, { theme: p.theme ?? DEFAULT_THEME, mode, oled: !!p.oled, ...axes });
+	else applyThemeAttrs(root, { theme: named ? chosen : pick('skin', DEFAULT_THEME), mode, oled: pick('oled', '0'), ...axes });
 	const theme = mode === 'light' ? 'dag' : 'natt';
 	// Text scale: every size is rem, so one number on the root carries (the app sets the WebView's text zoom).
 	root.style.fontSize = pick('scale', '100') === '100' ? '' : `${pick('scale', '100')}%`;
@@ -105,13 +106,13 @@ export function applyTheme() {
 
 /** The design lab's alternatives (issue #44): ids and names. `none` is the gallery as it is. */
 export const ALTS = [['none', 'today'], ['a', 'A · Grid'], ['b', 'B · Rule'], ['c', 'C · Paper'], ['d', 'D · Dial']];
-/** The axes (ADR-0016): the query name, the default (which is left off <html>), and the steps. */
-export const AXES = [
-	['dens', 'standard', [['compact', 'compact'], ['standard', 'standard'], ['airy', 'airy']], 'density'],
-	['shape', 'soft', [['square', 'square'], ['soft', 'soft'], ['round', 'round']], 'shape'],
-	['read', 'follow', [['follow', 'follows density'], ['s', '14'], ['m', '16'], ['l', '18']], 'reading'],
-	['fx', '1', [['1', 'spring'], ['0', 'off']], 'motion'],
-];
+/** The axes the bar switches, what it calls each, and the values it has another word for. The rest are the settings page's. */
+export const BAR_AXES = [
+	['dens', 'density'],
+	['shape', 'shape'],
+	['read', 'reading', { follow: 'follows density', s: READING.s[0], m: READING.m[0], l: READING.l[0] }],
+	['fx', 'motion', { 1: 'spring', 0: 'off' }],
+].map(([name, label, words = {}]) => ({ name, label, options: AXES[name].values.map((v) => [v, words[v] ?? v]), value: () => pickAxis(name) }));
 /** The font candidates (ADR-0014): id → CSS family. Loaded from fonts/fonts.css when the fonts were fetched. */
 export const UI_FONTS = [['geist', 'Geist'], ['adwaita', 'Adwaita Sans'], ['inter', 'Inter'], ['plex', 'IBM Plex Sans'], ['atkinson', 'Atkinson Hyperlegible Next'], ['dm', 'DM Sans'], ['work', 'Work Sans'], ['space', 'Space Grotesk']];
 /** Serifs for the native view's prose (the lab's `prose` choice). */
@@ -146,13 +147,13 @@ export const SKINS = [...THEMES.map((t) => [t.id, t.name, [t.dark ? 'dark' : '',
 
 /** The theme's choices in one line, for the folded bar. */
 const themeSummary = () =>
-	[SKINS.find(([id]) => id === pick('skin', 'default'))?.[1] ?? pick('skin', 'default'), pick('oled', '0') === '1' ? 'oled' : '', pick('dens', 'standard'), pick('shape', 'soft'), pick('read', 'follow') === 'follow' ? '' : `read ${pick('read', 'follow')}`, pick('alt', 'none') === 'none' ? '' : `lab ${pick('alt', 'none')}`].filter(Boolean).join(' · ');
+	[SKINS.find(([id]) => id === pick('skin', DEFAULT_THEME))?.[1] ?? pick('skin', DEFAULT_THEME), pick('oled', '0') === '1' ? 'oled' : '', pickAxis('dens'), pickAxis('shape'), pickAxis('read') === AXES.read.default ? '' : `read ${pickAxis('read')}`, pick('alt', 'none') === 'none' ? '' : `lab ${pick('alt', 'none')}`].filter(Boolean).join(' · ');
 
 /** The theme's rows in the gallery's bar, and the lab's alternative where its sheet is on the page. */
 const themeChoices = () => [
-	{ name: 'skin', label: 'theme', options: SKINS.map(([id, name, modes]) => [id, modes.length === 2 ? name : `${name} (${modes[0]})`]), value: () => pick('skin', 'default') },
+	{ name: 'skin', label: 'theme', options: SKINS.map(([id, name, modes]) => [id, modes.length === 2 ? name : `${name} (${modes[0]})`]), value: () => pick('skin', DEFAULT_THEME) },
 	{ name: 'oled', label: 'oled black', options: [['0', 'off'], ['1', 'on (dark only)']], value: () => pick('oled', '0') },
-	...AXES.map(([name, def, options, label]) => ({ name, label, options, value: () => pick(name, def) })),
+	...BAR_AXES,
 	...(hasLab()
 		? [
 				{ name: 'alt', label: 'lab', options: ALTS.map(([v, t]) => [v, v === 'none' ? 'off' : t]), value: () => pick('alt', 'none') },

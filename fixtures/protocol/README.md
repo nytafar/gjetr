@@ -15,10 +15,11 @@ Clients that do not speak a message ignore its type (the Rust local client and t
 ## Design 04 (herdr client), phase 1
 
 - `ack`: answer to a request without an answer of its own (`term.mark`).
-- `workspace`, `workspace.patch`, `workspace.sync`: sent only to links whose `welcome.features` has `workspace`.
-  `host.workspace.trimmed.json` is a workspace sent without `title` and `where` (the host leaves them out when the
-  message would pass 200 KiB). A patch applies only when its `rev` is exactly one above the client's.
-- `term.looking`, `term.mark`, `term.attach`, `term.attached`, `term.detach`, `term.closed`: feature `term`.
+- `workspace`, `workspace.patch`: the workspace feed. `host.workspace.trimmed.json` is a workspace sent without
+  `title` and `where` (the host leaves them out when the message would pass 200 KiB). A patch applies only when its
+  `rev` is exactly one above the client's.
+- `term.looking`, `term.mark`: what the user has seen, and pinned. `term.attach`, `term.attached`, `term.detach`,
+  `term.closed`: a terminal's stream.
   `term.attach` errors come as `error{reqId, code}` with code `unknown-terminal`, `unavailable` or
   `too-many-streams` (`host.error.term.json`).
 
@@ -29,7 +30,7 @@ Clients that do not speak a message ignore its type (the Rust local client and t
 
 ## Design 05 (the session view, the native view), phase 2
 
-Feature `session`: `session.open|close|earlier|prompt|queue|answer|interrupt|setting|complete|item`,
+Feature `session`: `session.earlier|prompt|queue|answer|interrupt|setting|complete|item`,
 `term.decide`, `host.setting`, `term.start`, `term.stop`, `claude.hook` (client) and
 `session.snapshot|patch|page|answered|closed|completions|itemData`, `host.settings`, `term.started`,
 `claude.hook.state` (host). Feature `ui`: `ui.focus`. The view model inside them (`Turn`, `Item`,

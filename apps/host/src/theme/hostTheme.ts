@@ -66,7 +66,7 @@ export function readOmarchyTheme(dir: string = OMARCHY_CURRENT, log: Log = () =>
 }
 
 /**
- * Feature `theme`. Omarchy swaps the whole `theme` folder when the theme changes, so both the folder above it and
+ * The theme, for every link. Omarchy swaps the whole `theme` folder when the theme changes, so both the folder above it and
  * the theme folder are watched (the latter armed again after a swap), with a slow look as well for a watch that
  * misses. [refresh] reads now (a test, or a signal).
  */
@@ -117,9 +117,7 @@ export function hostThemeFeatures(o: { dir?: string; log?: Log; pollMs?: number;
 	const poll = setInterval(refresh, o.pollMs ?? 60_000);
 	poll.unref?.();
 	return {
-		offered: () => ['theme'],
 		open(link) {
-			if (!link.features.has('theme')) return { message() {}, binary() {}, close() {} };
 			const send = (b: HostThemeBody) => link.send({ t: 'host.theme', ...b });
 			if (current) send(current);
 			sinks.add(send);

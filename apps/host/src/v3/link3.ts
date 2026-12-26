@@ -50,7 +50,7 @@ let linkSeq = 0;
 
 export interface Link3Deps {
 	engine: { attach(link: LinkCore<ClientMessage, HostMessage>, device: ServerLink3['device']): void };
-	features?: Features;
+	features: Features;
 	clock: Clock;
 	log: (level: 'info' | 'warn' | 'error', msg: string) => void;
 	/** The first line of the last answer in a terminal's session: a done alert's `last`. */
@@ -191,29 +191,23 @@ export function serveLink3(link: ServerLink3, d: Link3Deps): void {
 	function welcome(rest: Record<string, unknown>): void {
 		const { features: _f, protocol: _p, ...body } = rest;
 		send({ t: 'welcome' }, { ...body, caps: [...HOST_CAPS, ...(d.dictation ? ['voice'] : [])].filter((c) => caps.has(c)) });
-		if (d.features) {
-			const offered = d.features.offered();
-			fs = d.features.open({
-				device: link.device,
-				features: new Set(offered),
-				send: (b) => out(b as Body),
-				sendBinary: termOut,
-				v3: {
-					sub(sub, t, epoch, rev, body) {
-						if (subs.has(sub)) send({ t, sub, epoch, rev }, body);
-					},
-					end(sub, code, message) {
-						if (!subs.delete(sub)) return;
-						send({ t: 'sub.end', sub, code }, message ? { message } : undefined);
-					},
-					rep(reqId, body, code) {
-						const rid = reqId.startsWith(RID) ? reqId.slice(RID.length) : reqId;
-						pageRids.delete(rid);
-						send({ t: 'rep', rid, ...(code ? { code } : {}) }, body);
-					},
-				},
-			});
-		}
+		fs = d.features.open({
+			device: link.device,
+			send: (b) => out(b as Body),
+			sendBinary: termOut,
+			sub(sub, t, epoch, rev, body) {
+				if (subs.has(sub)) send({ t, sub, epoch, rev }, body);
+			},
+			end(sub, code, message) {
+				if (!subs.delete(sub)) return;
+				send({ t: 'sub.end', sub, code }, message ? { message } : undefined);
+			},
+			rep(reqId, body, code) {
+				const rid = reqId.startsWith(RID) ? reqId.slice(RID.length) : reqId;
+				pageRids.delete(rid);
+				send({ t: 'rep', rid, ...(code ? { code } : {}) }, body);
+			},
+		});
 		opened = true;
 		for (const s of link.hello.subs ?? []) subscribe(s.sub, s.what, s.epoch, s.rev);
 		for (const [h, b] of early.splice(0)) control(h, b);
@@ -339,10 +333,8 @@ export function serveLink3(link: ServerLink3, d: Link3Deps): void {
 	/** A v1 client message to whoever serves it. */
 	function route(m: ClientMessage): void {
 		if (FEATURE_MESSAGES.has(m.t)) {
-			if (fs) return fs.message(m as FeatureMessage);
-			const reqId = 'reqId' in m ? (m.reqId as string) : undefined;
-			if (reqId?.startsWith(RID) && pageRids.delete(reqId.slice(RID.length))) return send({ t: 'rep', rid: reqId.slice(RID.length), code: 'feature-off' }, { message: `${m.t} is not served here` });
-			return error('feature-off', `${m.t} is not served here`);
+			fs?.message(m as FeatureMessage);
+			return;
 		}
 		core.deliver(m);
 	}

@@ -151,6 +151,8 @@ class Protocol3FixturesTest {
             assertEquals(name, m["parts"]!!.jsonArray.map { it.jsonPrimitive.content }, parts.map { p -> p.joinToString("") { "%02x".format(it) } })
         }
         assertEquals(Protocol3.WHAT_ALERTS, (sample("client.sub.alerts")["body"] as JsonObject).toString())
+        assertEquals(Protocol3.WHAT_WORKSPACE, (sample("client.sub.workspace")["body"] as JsonObject).toString())
+        assertEquals(Protocol3.whatSession("t7"), (sample("client.sub.session")["body"] as JsonObject).toString())
         assertTrue(JsonPrimitive("x").isString)
     }
 }

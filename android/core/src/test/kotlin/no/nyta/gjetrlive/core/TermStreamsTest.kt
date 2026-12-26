@@ -22,7 +22,7 @@ import org.junit.Test
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class TermStreamsTest {
-    private fun welcome(features: List<String>? = listOf("workspace", "term")) = HostMessage.Welcome(
+    private fun welcome(features: List<String>? = listOf("session", "term")) = HostMessage.Welcome(
         protocol = 1,
         host = HostInfo("h", "laptop", "0"),
         mediaPlan = MediaPlan(MediaKind.WEBRTC, listOf("oai-events")),
@@ -31,13 +31,11 @@ class TermStreamsTest {
         features = features,
     )
 
-    private fun term(addr: String) = Term(addr = addr, machine = "laptop", isAgent = true, cwd = "/", attention = TermAttention.IDLE, turn = 0, pinned = false)
-
     private class Rig(val conn: FakeConnector, val client: CallClient, val outputs: MutableList<TermOutput>, val watches: MutableMap<String, (TermInfo3) -> Unit>)
 
     private fun info(addr: String, live: Boolean = true, error: Boolean = false) = TermInfo3(addr, live = live, name = addr, machine = "laptop", attention = TermAttention.IDLE, error = error)
 
-    private fun TestScope.rig(features: List<String>? = listOf("workspace", "term")): Rig {
+    private fun TestScope.rig(features: List<String>? = listOf("session", "term")): Rig {
         val conn = FakeConnector()
         val watches = mutableMapOf<String, (TermInfo3) -> Unit>()
         var n = 0
@@ -48,7 +46,7 @@ class TermStreamsTest {
         val client = CallClient(
             connector = conn, endpoint = "ws://test#t", device = LocalDevice(DeviceKind.PHONE, "test"),
             mediaFactory = { FakeMediaPeer() }, scope = backgroundScope, clock = clock,
-            app = AppInfo("test", "0"), newId = { "r${++n}" }, features = listOf(Feature.WORKSPACE, Feature.TERM),
+            app = AppInfo("test", "0"), newId = { "r${++n}" }, features = listOf(Feature.SESSION, Feature.TERM),
             watchTerm = { addr, l -> watches[addr] = l; { watches.remove(addr) } },
         )
         runCurrent()
@@ -70,12 +68,12 @@ class TermStreamsTest {
     private fun texts(r: Rig) = r.outputs.filterIsInstance<TermOutput.Data>().map { String(it.bytes) }
 
     @Test
-    fun `hello asks for workspace and term, and welcome features are kept`() = runTest {
+    fun `hello asks for session and term, and welcome features are kept`() = runTest {
         val r = rig()
         val hello = r.conn.sent.first() as ClientMessage.Hello
-        assertEquals(listOf("workspace", "term"), hello.features)
-        assertEquals(listOf("workspace", "term"), r.client.state.value.hostFeatures)
-        assertEquals("""{"v":1,"t":"hello","protocols":[1],"app":{"name":"test","version":"0"},"features":["workspace","term"]}""",
+        assertEquals(listOf("session", "term"), hello.features)
+        assertEquals(listOf("session", "term"), r.client.state.value.hostFeatures)
+        assertEquals("""{"v":1,"t":"hello","protocols":[1],"app":{"name":"test","version":"0"},"features":["session","term"]}""",
             Protocol.encodeClientText(hello))
     }
 
@@ -339,23 +337,5 @@ class TermStreamsTest {
         r.conn.deliver(welcome())
         runCurrent()
         assertEquals(ClientMessage.TermLooking("t2", true), r.conn.sent.last())
-    }
-
-    @Test
-    fun `markTerm sends term mark and returns on ack`() = runTest {
-        val r = rig()
-        r.conn.sent.clear()
-        val done = async { r.client.markTerm("t7", unread = true) }
-        runCurrent()
-        assertEquals(listOf<ClientMessage>(ClientMessage.TermMark("r1", "t7", unread = true)), r.conn.sent.toList())
-        r.conn.deliver(HostMessage.Ack("r1"))
-        runCurrent()
-        done.await()
-        val pin = async { r.client.markTerm("t7", pinned = false) }
-        runCurrent()
-        assertEquals(ClientMessage.TermMark("r2", "t7", pinned = false), r.conn.sent.last())
-        r.conn.deliver(HostMessage.Ack("r2"))
-        runCurrent()
-        pin.await()
     }
 }

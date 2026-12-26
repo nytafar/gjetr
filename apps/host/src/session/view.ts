@@ -2,9 +2,11 @@
 // waiting request as a card, and the rule for when a sent prompt has landed. Pure.
 import {
 	cutText, firstLine, WIRE_LIMITS,
-	type CodexDecision, type ConversationState, type PendingRequest, type Picker, type SessionInfo,
+	type CodexDecision, type PendingRequest, type Picker, type SessionInfo,
 } from '@gjetr/conversation';
+import type { ToolEntry, Turn as PluginTurn } from '@gjetr/plugin/turns';
 import type { CodexRequest, CodexThread } from './codexThread.ts';
+import type { Facts } from './facts.ts';
 import type { HerdrTerminal } from '@gjetr/herdr';
 import { TESTED_CODEX_VERSIONS } from './managed.ts';
 
@@ -41,10 +43,9 @@ export interface CodexModels {
 	models: Array<{ id: string; label: string; efforts: string[] }>;
 }
 
-/** [fixed]: shown but not changeable here (CoS's own thread: its settings are the host's config). */
-export function sessionInfo(agent: 'claude-code' | 'codex', s: ConversationState, t: HerdrTerminal | undefined, models?: CodexModels, fixed = false): SessionInfo {
-	const f = s.facts;
-	const raw = Object.keys(s.raw).length ? { diag: { raw: s.raw, ...(f.version ? { sourceVersion: f.version } : {}) } } : {};
+/** `raw`: what the agent said that no turn shows, counted by its type. [fixed]: shown but not changeable here (CoS's own thread: its settings are the host's config). */
+export function sessionInfo(agent: 'claude-code' | 'codex', { facts: f, raw: unshown }: { facts: Facts; raw: Record<string, number> }, t: HerdrTerminal | undefined, models?: CodexModels, fixed = false): SessionInfo {
+	const diag = Object.keys(unshown).length ? { diag: { raw: unshown, ...(f.version ? { sourceVersion: f.version } : {}) } } : {};
 	const context = f.context ? { context: { ...f.context, warn: f.context.window ? f.context.used >= 0.8 * f.context.window : false } } : {};
 	const base = {
 		agent,
@@ -54,7 +55,7 @@ export function sessionInfo(agent: 'claude-code' | 'codex', s: ConversationState
 		...(f.branch ? { branch: f.branch } : {}),
 		...context,
 		...(f.limits ? { limits: f.limits } : {}),
-		...raw,
+		...diag,
 	};
 	if (agent === 'claude-code') {
 		return { ...base, model: pick(f.model, [], false, PHASE3), effort: f.effort ? pick(f.effort, [], false, PHASE3) : null, mode: pick(f.mode, [], false, PHASE3) };
@@ -190,69 +191,81 @@ export function codexCard(s: CodexThread, bindingId: string, voice: boolean, sen
 	};
 }
 
-export interface ClaudePending {
-	/** The tool_use the agent waits on, if the transcript has one (it can lack it, U114). */
-	callId: string;
-	name: string;
-	input: Record<string, unknown>;
-	turn: string;
+/**
+ * The name a call goes by on the card when Claude waits on it, or null when it does not. As a transcript tells
+ * it, which is not always so: an edit, a question and a plan go by what they are and not by their tool, a web
+ * tool or a to-do list never waits, and a question whose answer cannot be read waits still. A call's id and
+ * whether it waits name an alert, so a change here notifies again.
+ */
+function waitsAs(e: ToolEntry): string | null {
+	const ended = e.status === 'done' || e.status === 'error' || e.status === 'declined';
+	switch (e.name.trim().toLowerCase()) {
+		case 'edit':
+		case 'multiedit':
+		case 'write':
+		case 'notebookedit':
+			return e.status === 'pending' || e.status === 'running' ? 'change' : null;
+		case 'websearch':
+		case 'webfetch':
+			return null;
+		case 'exitplanmode':
+			return ended ? null : 'plan';
+		case 'todowrite':
+			if (Array.isArray(e.input.todos)) return null;
+			break;
+		case 'askuserquestion':
+			if (Array.isArray(e.input.questions)) return e.status === 'error' || e.status === 'declined' || answered(e.input.questions, e.result ?? '') ? null : 'asked';
+	}
+	// `running` is a call that goes on in the background: nothing waits on it.
+	return e.status === 'pending' ? e.name : null;
 }
 
-/** The call the newest turn waits on, if the transcript shows one (U113-U114). */
-export function claudePending(s: ConversationState): ClaudePending | null {
-	const t = s.turns.at(-1);
-	if (!t) return null;
-	for (let i = t.entries.length - 1; i >= 0; i--) {
-		const e = t.entries[i]!;
-		const pendingCall = e.t === 'call' && (e.call.status === 'running' || e.call.status === 'pending') && !e.call.background;
-		const pendingOther = (e.t === 'asked' && !e.questions.some((q) => q.chosen.length || q.other) && !e.dismissed) || (e.t === 'plan' && e.outcome === 'pending') || (e.t === 'change' && e.status === 'running');
-		if (pendingCall || pendingOther) return { callId: e.id, name: e.t === 'call' ? e.call.name : e.t, input: {}, turn: t.id };
+/** Whether a question's result gives an answer to any of them (`"<question>"="<answer>"`). */
+function answered(questions: readonly unknown[], result: string): boolean {
+	return questions.some((q) => {
+		if (typeof q !== 'object' || q === null || Array.isArray(q)) return false;
+		const { question } = q as { question?: unknown };
+		const words = (typeof question === 'string' ? question : '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+		return !!new RegExp(`"${words}"="([^"]*)"`).exec(result)?.[1];
+	});
+}
+
+/** The newest call of the newest turn that Claude waits on: its id, and its name on the card. */
+export function claudeWaiting(turns: readonly PluginTurn[]): { callId: string; name: string } | null {
+	for (const e of turns.at(-1)?.entries.toReversed() ?? []) {
+		const name = e.kind === 'tool' ? waitsAs(e) : null;
+		if (e.kind === 'tool' && name !== null) return { callId: e.id, name };
 	}
 	return null;
 }
 
-/** Claude's card: hc's status (kind, msg) leads; the transcript's dangling call gives the details. Answered in phase 3. */
-export function claudeCard(s: ConversationState, t: HerdrTerminal, voice: boolean): PendingRequest | null {
+/**
+ * Claude's card: hc's status says what kind it is and in which words, the transcript which call it is about.
+ * What the call itself says is not shown: a question comes as a permission, a command without its text. The
+ * card's kind and id name an alert, so a change here notifies again. Answered in the terminal.
+ */
+export function claudeCard(turns: readonly PluginTurn[], t: HerdrTerminal): PendingRequest | null {
 	if (t.status?.state !== 'blocked') return null;
 	const kind = t.status.kind ?? '';
 	const msg = t.status.msg ?? '';
-	const p = claudePending(s);
+	const call = claudeWaiting(turns);
+	const id = call?.callId ?? `hc:${t.address}:${t.turn}:${hash(`${kind}\n${msg}`)}`;
 	const later = { now: 'later' as const, why: 'Answering from here comes later. Answer in the terminal.', voice: false };
-	const id = p?.callId ?? `hc:${t.address}:${t.turn}:${hash(`${kind}\n${msg}`)}`;
-	const input = (p?.input ?? {}) as Record<string, unknown>;
-	if ((kind === 'question' || p?.name === 'AskUserQuestion') && Array.isArray(input.questions)) {
-		const questions = input.questions.filter((q): q is Record<string, unknown> => typeof q === 'object' && q !== null).map((q) => ({
-			...(typeof q.header === 'string' ? { header: q.header } : {}),
-			question: String(q.question ?? ''),
-			multiSelect: q.multiSelect === true,
-			options: (Array.isArray(q.options) ? q.options : []).filter((o): o is Record<string, unknown> => typeof o === 'object' && o !== null).map((o) => ({
-				label: String(o.label ?? ''),
-				...(typeof o.description === 'string' ? { description: o.description } : {}),
-			})),
-		}));
-		return { kind: 'question', id, answerable: later, questions, allowOther: true };
-	}
-	if (kind === 'plan' || p?.name === 'ExitPlanMode') {
-		const md = cutText(typeof input.plan === 'string' ? input.plan : msg, WIRE_LIMITS.text);
+	const inTerminal = { now: 'terminal' as const, why: 'Answer in the terminal.', voice: false };
+	if (kind === 'plan') {
+		const md = cutText(msg, WIRE_LIMITS.text);
 		return { kind: 'plan', id, answerable: later, md: md.text, ...(md.cut ? { cut: md.cut } : {}) };
 	}
-	if (kind === 'trust') return { kind: 'trust', id, answerable: { now: 'terminal', why: 'Answer in the terminal.', voice: false }, folder: t.cwd };
-	if (kind === 'permission' || p) {
-		const command = typeof input.command === 'string' ? input.command : undefined;
-		const path = typeof input.file_path === 'string' ? input.file_path : typeof input.path === 'string' ? input.path : undefined;
-		const body = cutText(command ?? (typeof input.content === 'string' ? input.content : ''), WIRE_LIMITS.body);
+	if (kind === 'trust') return { kind: 'trust', id, answerable: inTerminal, folder: t.cwd };
+	if (kind === 'permission' || call) {
 		return {
 			kind: 'permission', id, answerable: later,
-			tool: p?.name ?? 'tool',
-			title: firstLine(command ?? path ?? msg ?? p?.name ?? '', 300) || (p?.name ?? 'Tillatelse'),
-			...(command ? { command: body.text } : {}),
-			...(path ? { path } : {}),
-			...(!command && body.text ? { body: body.text } : {}),
-			...(body.cut ? { bodyCut: body.cut } : {}),
+			tool: call?.name ?? 'tool',
+			title: firstLine(msg, 300) || (call?.name ?? 'Tillatelse'),
 			options: [{ id: 'allow', label: 'Yes' }, { id: 'allow-always', label: 'Yes, and don\'t ask again' }, { id: 'deny', label: 'No' }],
 		};
 	}
-	return { kind: 'other', id, answerable: { now: 'terminal', why: 'Answer in the terminal.', voice: false }, label: firstLine(msg || 'Claude is waiting', 300) };
+	return { kind: 'other', id, answerable: inTerminal, label: firstLine(msg || 'Claude is waiting', 300) };
 }
 
 export function summaryOf(p: PendingRequest): string {

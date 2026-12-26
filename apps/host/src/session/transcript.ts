@@ -1,6 +1,6 @@
 // TranscriptConversation (plan samling, step 1.5): a Claude Code transcript, read and folded by the plugin's
 // own TranscriptConversation (its tail, its reducer, its turn model) from one of the plugin's sources
-// (./sources.ts), and shown to the rest of the host as the draft the wire projection reads (./fromPlugin.ts).
+// (./sources.ts).
 //
 // Tail first, then the whole: the plugin opens a long file near its end, so the newest turns are there in
 // one read and the view opens on them with `earlier: 'unknown'`. As soon as they are, the file is read
@@ -11,12 +11,11 @@
 // What the plugin's model does not hold is kept here: the session's title (read off the lines as they
 // pass), and when each prompt in Claude's own queue was first seen.
 import '@gjetr/plugin/transcripts-node';
-import type { ConversationState } from '@gjetr/conversation';
 import type { Clock } from '@gjetr/protocol';
 import { agentFormat, TranscriptConversation as PluginConversation } from '@gjetr/plugin/session';
 import type { TranscriptSource } from '@gjetr/plugin/transcripts';
-import { earlierUnread, type Turn as PluginTurn } from '@gjetr/plugin/turns';
-import { claudeFacts, Drafts, TitleReader } from './fromPlugin.ts';
+import { earlierTurnCount, earlierUnread, type Turn as PluginTurn } from '@gjetr/plugin/turns';
+import { claudeFacts, TitleReader, type Facts } from './facts.ts';
 import type { Changed } from './thread.ts';
 
 export interface TranscriptOptions {
@@ -49,7 +48,6 @@ type PluginChange = Parameters<ConstructorParameters<typeof PluginConversation>[
 export class TranscriptConversation {
 	#o: TranscriptOptions;
 	#conv: PluginConversation;
-	#drafts = new Drafts('claude-code');
 	#titles: TitleReader[] = [];
 	#inAgent: Array<{ text: string; at: string }> = [];
 	#loaded = false;
@@ -104,16 +102,17 @@ export class TranscriptConversation {
 		return this.#conv.readImage({ kind: 'image', id: `${record}#${index}`, record, index, mediaType: '' });
 	}
 
-	/** The plugin's turns, as it folded them: what protocol 3 carries (design 11). */
-	get pluginTurns(): readonly PluginTurn[] {
+	/** The turns held, as the plugin folded them. */
+	get turns(): readonly PluginTurn[] {
 		return this.#conv.state.turns;
 	}
 
-	/** The draft the projection and the view read. */
-	get state(): ConversationState {
-		const s = this.#drafts.sync(this.#conv.state);
-		s.facts = claudeFacts(this.#conv.sessionInfo, this.#titles.find((t) => t.title)?.title ?? null);
-		return s;
+	get facts(): Facts {
+		return claudeFacts(this.#conv.sessionInfo, this.#titles.find((t) => t.title)?.title ?? null);
+	}
+	/** Records nothing reads, by type (U29). */
+	get raw(): Record<string, number> {
+		return this.#conv.state.raw;
 	}
 
 	/** Prompts waiting in Claude's own queue (U111): the words, and when each was first seen here. */
@@ -134,6 +133,10 @@ export class TranscriptConversation {
 	get problem(): string | null {
 		const trouble = this.#o.trouble?.get();
 		return this.#conv.problem ?? (trouble ? `Cannot read the transcript: ${trouble}` : null);
+	}
+	/** How many turns are known to come before the held ones. */
+	get earlierCount(): number {
+		return earlierTurnCount(this.#conv.state);
 	}
 	/** Turns before the held ones have not been read yet: their number is not known. */
 	get earlierUnknown(): boolean {
@@ -222,8 +225,6 @@ export class TranscriptConversation {
 		const first = !this.#loaded || this.#empty;
 		this.#loaded = true;
 		this.#empty = false;
-		if (c.type === 'turns') this.#drafts.touch([...c.changed, ...c.removed]);
-		else this.#drafts.touch();
 		if (first) {
 			this.#tailMs = this.#o.clock.now() - this.#started;
 			if (!this.earlierUnknown) this.#timed(null);

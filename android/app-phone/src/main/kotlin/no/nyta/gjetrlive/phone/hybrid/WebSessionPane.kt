@@ -1,12 +1,11 @@
 // An agent's session in the Gjetr plugin's native view, in a WebView (design 07, F2): Settings → Native view
 // engine → Web. The page is the bundled native.html in live mode; it reaches the host only through
-// SessionBridge3, over a web message listener that answers the app's own origin and nothing else. The
+// SessionPageBridge, over a listener that answers the app's own origin and nothing else (addPageBridge). The
 // session is a protocol 3 subscription in the shell's store (Subs3), followed while the page is up and let
 // go 30 s after; the terminal counts as looked at while the app is in front (spec 05, 6.1).
 package no.nyta.gjetrlive.phone.hybrid
 
 import androidx.activity.compose.BackHandler
-import android.annotation.SuppressLint
 import kotlin.math.roundToInt
 import no.nyta.gjetrlive.phone.graph
 import androidx.compose.ui.platform.LocalContext
@@ -34,8 +33,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.webkit.JavaScriptReplyProxy
-import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.awaitCancellation
 import no.nyta.gjetrlive.core.CallClient
@@ -47,11 +44,6 @@ import no.nyta.gjetrlive.phone.R
 import no.nyta.gjetrlive.phone.theme.GjThemes
 import no.nyta.gjetrlive.phone.theme.LocalGjTheme
 
-/** The page's end of the listener: the name the page finds on `window`, and the one origin it answers. */
-private const val BRIDGE_NAME = "gjetrBridge"
-private val BRIDGE_ORIGINS = setOf("https://${HybridPages.HOST}")
-
-@SuppressLint("RequiresFeature") // WEB_MESSAGE_LISTENER is checked first thing; lint doesn't follow the early return.
 @Composable
 fun WebSessionPane(
     client: CallClient,
@@ -96,28 +88,26 @@ fun WebSessionPane(
     val images = remember(client) {
         HostImages({ ref -> client.readImage(ref.sessionKey, ref.record, ref.index).let { HostImage.of(it.mediaType, it.data) } })
     }
-    val link = remember(client, addr) { ReplyLink() }
-    var markdown by remember(client, addr) { mutableStateOf<PageMessage.Markdown?>(null) }
+    var markdown by remember(client, addr) { mutableStateOf<MarkdownLink?>(null) }
     val bridge = remember(client, addr) {
-        SessionBridge3(
+        SessionPageBridge(
+            addr = addr,
             scope = scope,
             subs = subs,
-            addr = addr,
-            sendPrompt = sendPrompt,
             term = snapshotFlow {
                 val t = info
                 TermFacts(t?.attention, current.link == LinkState.UP, t?.name)
             },
+            finished = alerter.finished,
+            sendPrompt = sendPrompt,
+            outlive = graphScope,
             onTerminal = { openTerminal() },
-            post = { link.post(it) },
             onMarkdown = { markdown = it },
             onOverlay = { PageOverlay.open = it },
-            finished = alerter.finished,
-            outlive = graphScope,
         )
     }
     // The page's image viewer is open: Back closes it, not the session.
-    BackHandler(enabled = PageOverlay.open) { link.post(BridgeCodec.back()) }
+    BackHandler(enabled = PageOverlay.open) { bridge.back() }
     DisposableEffect(bridge) {
         bridge.start()
         onDispose {
@@ -130,11 +120,7 @@ fun WebSessionPane(
     key(HybridPages.themeQuery(theme), sheet, addr) { AndroidView(
         factory = { context ->
             hybridWebView(context, HybridPages.session(theme, addr), theme.palette.surface, null, "session", sheet = sheet, images = images) {
-                WebViewCompat.addWebMessageListener(this, BRIDGE_NAME, BRIDGE_ORIGINS) { _, message, _, isMainFrame, proxy ->
-                    if (!isMainFrame) return@addWebMessageListener
-                    link.proxy = proxy
-                    message.data?.let(bridge::receive)
-                }
+                addPageBridge(bridge::receive)
             }
         },
         update = { it.settings.textZoom = (it.context.resources.configuration.fontScale * textScale).roundToInt() },
@@ -144,17 +130,7 @@ fun WebSessionPane(
     markdown?.let { file ->
         MarkdownDocument(client::readMarkdown, file, theme, sheet, textScale, onClose = {
             markdown = null
-            link.post(BridgeCodec.markdownClosed())
+            bridge.markdownClosed()
         })
-    }
-}
-
-/** Where the app's messages go: the page that posted last (a reload brings a new one). Main thread only. */
-private class ReplyLink {
-    var proxy: JavaScriptReplyProxy? = null
-
-    @SuppressLint("RequiresFeature") // The pane only runs where WEB_MESSAGE_LISTENER is supported.
-    fun post(text: String) {
-        proxy?.postMessage(text)
     }
 }

@@ -25,13 +25,6 @@ class HerdrProtocolTest {
         }
     }
 
-    private val fullTerm = """{"addr":"mac/t7","machine":"mac","name":"review","title":"✳ Review","agent":"claude-code",
-        "isAgent":true,"cwd":"/Users/user/code/x","where":"x / review","parent":"t1","spaceId":"s1","tabId":"tab2",
-        "status":{"state":"blocked","kind":"permission","msg":"approve Bash: rm -rf build"},"attention":"blocked",
-        "turn":4,"seenTurn":3,"pinned":true,"statusAt":"2026-12-12T14:00:00.000Z","lineId":"hc:mac/t7",
-        "session":"claude-code","size":{"cols":120,"rows":40}}"""
-    private val shell = """{"addr":"t9","machine":"laptop","isAgent":false,"cwd":"/home/user","attention":"idle","turn":0,"pinned":false}"""
-
     @Test
     fun `hello and welcome features`() {
         assertRoundTripClient("""{"v":1,"t":"hello","protocols":[1],"app":{"name":"a","version":"1"},"features":["workspace","term"]}""")
@@ -56,54 +49,8 @@ class HerdrProtocolTest {
     }
 
     @Test
-    fun `workspace with every field and a minimal shell`() {
-        val text = """{"v":1,"t":"workspace","rev":3,
-            "machines":[{"name":"laptop","state":"local"},{"name":"mac","state":"connected"},{"name":"desktop","state":"unreachable","why":"no route"}],
-            "spaces":[{"id":"s1","name":"vault","folder":"/home/user/vault","tabs":[{"id":"tab1","name":"","terminals":["t1","mac/t7"]}]}],
-            "terms":[$fullTerm,$shell]}"""
-        assertRoundTripHost(text)
-        val ws = host(text) as HostMessage.Workspace
-        assertEquals(MachineState.UNREACHABLE, ws.machines[2].state)
-        assertEquals("no route", ws.machines[2].why)
-        val t = ws.terms[0]
-        assertEquals(TermAttention.BLOCKED, t.attention)
-        assertEquals("approve Bash: rm -rf build", t.status?.msg)
-        assertEquals(TermSize(120, 40), t.size)
-        assertEquals(SessionAgent.CLAUDE_CODE, t.session)
-        assertEquals(false, ws.terms[1].isAgent)
-    }
-
-    @Test
-    fun `workspace patch and sync`() {
-        assertRoundTripHost("""{"v":1,"t":"workspace.patch","rev":4,"terms":[$shell],"removed":["t3"]}""")
-        assertRoundTripHost("""{"v":1,"t":"workspace.patch","rev":5,"machines":[{"name":"desktop","state":"connected"}],"spaces":[]}""")
-        assertRoundTripHost("""{"v":1,"t":"workspace.patch","rev":6}""")
-        assertRoundTripClient("""{"v":1,"t":"workspace.sync"}""")
-    }
-
-    @Test
-    fun `bad workspace is rejected`() {
-        rejected { host("""{"v":1,"t":"workspace","rev":"3","machines":[],"spaces":[],"terms":[]}""") }
-        rejected { host("""{"v":1,"t":"workspace","rev":3,"machines":[{"name":"x","state":"asleep"}],"spaces":[],"terms":[]}""") }
-        rejected { host("""{"v":1,"t":"workspace","rev":3,"machines":[],"spaces":[],"terms":[${shell.replace("\"idle\"", "\"waiting\"")}]}""") }
-        rejected { host("""{"v":1,"t":"workspace","rev":3,"machines":[],"spaces":[],"terms":[${shell.replace("\"pinned\":false", "\"pinned\":\"no\"")}]}""") }
-        rejected { host("""{"v":1,"t":"workspace","rev":3,"machines":[],"spaces":[],"terms":[${shell.replace(",\"isAgent\":false", "")}]}""") }
-        rejected { host("""{"v":1,"t":"workspace","rev":3,"machines":[],"spaces":[],"terms":[${shell.replace("\"turn\":0", "\"turn\":1.5")}]}""") }
-        rejected { host("""{"v":1,"t":"workspace","rev":3,"machines":[],"spaces":[],"terms":[${shell.replace("\"t9\"", "\"\"")}]}""") }
-        rejected { host("""{"v":1,"t":"workspace","rev":3,"machines":[],"spaces":[{"id":"s","name":"n","folder":"/","tabs":[{"id":"t","name":""}]}],"terms":[]}""") }
-        rejected { host("""{"v":1,"t":"workspace","rev":3,"machines":[],"spaces":[],"terms":[${fullTerm.replace("\"claude-code\",\"size\"", "\"pi\",\"size\"")}]}""") }
-        rejected { host("""{"v":1,"t":"workspace.patch","rev":-1}""") }
-        rejected { host("""{"v":1,"t":"workspace","rev":3,"spaces":[],"terms":[]}""") }
-    }
-
-    @Test
-    fun `looking and mark`() {
+    fun `looking`() {
         assertRoundTripClient("""{"v":1,"t":"term.looking","addr":"t7","looking":true}""")
-        assertRoundTripClient("""{"v":1,"t":"term.mark","reqId":"r1","addr":"t7","unread":true}""")
-        assertRoundTripClient("""{"v":1,"t":"term.mark","reqId":"r1","addr":"mac/t7","pinned":false}""")
-        assertRoundTripClient("""{"v":1,"t":"term.mark","reqId":"r1","addr":"t7","unread":true,"pinned":true}""")
-        rejected { client("""{"v":1,"t":"term.mark","reqId":"r1","addr":"t7","unread":false}""") }
-        rejected { client("""{"v":1,"t":"term.mark","addr":"t7","pinned":true}""") }
         rejected { client("""{"v":1,"t":"term.looking","addr":"t7","looking":"true"}""") }
         rejected { client("""{"v":1,"t":"term.looking","addr":"","looking":true}""") }
     }

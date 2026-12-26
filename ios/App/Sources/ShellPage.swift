@@ -1,5 +1,5 @@
 // One shell page (design 07, F3a): the agents panel, the workspace panel or the settings page, on the shell
-// bridge (android shell/ShellPage.kt). The page talks first (`ready`); the app then sends the world and the
+// bridge (android shell/ShellPageBridge.kt). The page talks first (`ready`); the app then sends the world and the
 // prefs, and again whenever either changes, plus the panel (#10) for a page in a panel. The page follows the
 // workspace itself through the shell's store.
 import Foundation

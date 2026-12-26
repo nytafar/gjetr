@@ -33,7 +33,10 @@ export interface Logins {
 	 * concurrent calls share one scan.
 	 */
 	scan(): Promise<Login[]>;
-	/** The login a running process uses, resolved once per process (pid and start time); null for one that is no agent or not ours. */
+	/**
+	 * The login a running process uses, resolved once per process (pid and start time); null for one that is no
+	 * agent or not ours. Any number of calls at once share a process scan.
+	 */
 	ofProcess(pid: number): Promise<LoginRef | null>;
 }
 
@@ -83,15 +86,25 @@ export function createLogins(deps: LoginsDeps): Logins {
 	let cached: { at: number; logins: Login[] } | null = null;
 	let inFlight: Promise<Login[]> | null = null;
 	let procCache: { at: number; list: ProcInfo[] } | null = null;
+	let scans = 0; // process scans started; a scan's number says what it started after
+	let running: { n: number; list: Promise<ProcInfo[]> } | null = null; // the newest one, until it answers
 
 	const keyOf = (r: LoginRef) => `${r.provider}\0${r.home}`;
 
-	async function processes(fresh: boolean): Promise<ProcInfo[]> {
-		if (!deps.procs) return [];
-		const now = deps.clock.now();
-		if (!fresh && procCache && now - procCache.at < cacheMs) return procCache.list;
-		const list = await deps.procs.list().catch(() => [] as ProcInfo[]);
-		procCache = { at: now, list };
+	/** A process list whose scan is numbered after `after`: the running scan where it is one, else a new one. */
+	function listAfter(procs: ProcessTable, after: number): Promise<ProcInfo[]> {
+		if (running && running.n > after) return running.list;
+		const n = ++scans;
+		const at = deps.clock.now();
+		const list = procs
+			.list()
+			.catch(() => [] as ProcInfo[])
+			.then((list) => {
+				procCache = { at, list };
+				if (running?.n === n) running = null;
+				return list;
+			});
+		running = { n, list };
 		return list;
 	}
 
@@ -109,7 +122,7 @@ export function createLogins(deps: LoginsDeps): Logins {
 	}
 
 	async function doScan(): Promise<Login[]> {
-		const list = await processes(true);
+		const list = deps.procs ? await listAfter(deps.procs, scans) : [];
 		const live = new Set(list.map((p) => `${p.pid}:${p.startedAt}`));
 		for (const k of resolved.keys()) if (!live.has(k)) resolved.delete(k);
 		const pids = new Map<string, number[]>();
@@ -173,8 +186,11 @@ export function createLogins(deps: LoginsDeps): Logins {
 		},
 		async ofProcess(pid) {
 			if (!deps.procs) return null;
-			let p = (await processes(false)).find((x) => x.pid === pid);
-			if (!p) p = (await processes(true)).find((x) => x.pid === pid);
+			const known = procCache && deps.clock.now() - procCache.at < cacheMs ? procCache.list : listAfter(deps.procs, 0);
+			const asked = scans;
+			let p = (await known).find((x) => x.pid === pid);
+			// Not there: it may have started since. Only a scan that started after this call can tell.
+			if (!p) p = (await listAfter(deps.procs, asked)).find((x) => x.pid === pid);
 			if (!p) return null;
 			const ref = await refOf(p);
 			if (ref) seen.set(keyOf(ref), ref);

@@ -398,24 +398,6 @@
             },
             "t": {
               "type": "string",
-              "const": "workspace.sync"
-            }
-          },
-          "required": [
-            "v",
-            "t"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {
-            "v": {
-              "type": "number",
-              "const": 1
-            },
-            "t": {
-              "type": "string",
               "const": "term.looking"
             },
             "addr": {
@@ -544,65 +526,6 @@
             "v",
             "t",
             "streamId"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {
-            "v": {
-              "type": "number",
-              "const": 1
-            },
-            "t": {
-              "type": "string",
-              "const": "session.open"
-            },
-            "reqId": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200
-            },
-            "addr": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200
-            },
-            "turns": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 50
-            }
-          },
-          "required": [
-            "v",
-            "t",
-            "reqId",
-            "addr"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {
-            "v": {
-              "type": "number",
-              "const": 1
-            },
-            "t": {
-              "type": "string",
-              "const": "session.close"
-            },
-            "sessionKey": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 400
-            }
-          },
-          "required": [
-            "v",
-            "t",
-            "sessionKey"
           ],
           "additionalProperties": false
         },
