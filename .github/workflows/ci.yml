@@ -11,8 +11,13 @@ jobs:
         with: { node-version: 26, cache: npm }
       - run: npm ci
       - run: npm run check
-      # The ink guard (ADR-0020): the gallery on the ink display with each Ink theme draws no colour.
-      - name: ink guard
+      # The built pages in headless Chromium (apps/ui/testing/harness.mjs): what the reader sees and what the pages
+      # send the app, a waking page's one draw, and the ink guard (ADR-0020): on the ink display no colour is drawn.
+      - name: pages
         run: |
+          export CHROMIUM="$(command -v google-chrome || command -v chromium)"
           node apps/ui/build.mjs
-          CHROMIUM="$(command -v google-chrome || command -v chromium)" node apps/ui/ink-guard.mjs
+          node apps/ui/live.mjs --no-shots
+          node apps/ui/shell-live.mjs --no-shots
+          node apps/ui/one-draw.mjs
+          node apps/ui/ink-guard.mjs
