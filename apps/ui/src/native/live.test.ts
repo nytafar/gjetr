@@ -407,7 +407,7 @@ describe('What the page asks of its session, as the app gets it', () => {
 	});
 });
 
-describe('fixtures/bridge (shared with SessionBridgeTest.kt and SessionBridge3Test.kt)', () => {
+describe('fixtures/bridge (shared with SessionBridge3Test.kt and BridgeTests.swift)', () => {
 	const files = readdirSync(BRIDGE).filter((f) => f.endsWith('.json'));
 	it('has both directions', () => {
 		expect(files.some((f) => f.startsWith('app.'))).toBe(true);
@@ -418,7 +418,7 @@ describe('fixtures/bridge (shared with SessionBridgeTest.kt and SessionBridge3Te
 		it(f, () => {
 			expect(json.v).toBe(1);
 			if (f.startsWith('app.')) expect(parseAppMessage(JSON.stringify(json))).toEqual(json);
-			else expect(['ready', 'resync', 'prompt', 'answer', 'interrupt', 'queue', 'setting', 'earlier', 'terminal', 'req']).toContain(json.t);
+			else expect(['ready', 'resync', 'terminal', 'req']).toContain(json.t);
 		});
 	}
 	it('is what the page sends', () => {

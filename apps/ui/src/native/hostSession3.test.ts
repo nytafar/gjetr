@@ -203,7 +203,7 @@ describe('the page over protocol 3', () => {
 });
 
 describe('fixtures/bridge for protocol 3', () => {
-	// What goes each way, for the app's tests (SessionBridgeTest reads the same files).
+	// What goes each way, for the app's tests (SessionBridge3Test reads the same files).
 	const files: Record<string, unknown> = {
 		'app.sub.snap': { v: 1, t: 'sub', m: { t: 'sub.snap', epoch: 's-1c9e', rev: 41, body: { sessionKey: 'k', addr: 't7', agent: 'claude-code', info: {}, turns: [], earlier: 0, pending: null, rows: [] } } },
 		'app.sub.end': { v: 1, t: 'sub', m: { t: 'sub.end', code: 'exited', body: {} } },
