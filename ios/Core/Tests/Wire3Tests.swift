@@ -95,11 +95,11 @@ final class Wire3Tests: XCTestCase {
     }
 
     func testEndpoint() throws {
-        let e = try Endpoint.parse(" ws://100.79.124.57:7421/v1#abc%2Bd+e ")
+        let e = try Endpoint.parse(" ws://100.64.0.7:7421/v1#abc%2Bd+e ")
         XCTAssertEqual(e.scheme, "ws")
-        XCTAssertEqual(e.url, "ws://100.79.124.57:7421/v1")
+        XCTAssertEqual(e.url, "ws://100.64.0.7:7421/v1")
         XCTAssertEqual(e.token, "abc+d+e")
-        XCTAssertEqual(e.address, "100.79.124.57:7421")
+        XCTAssertEqual(e.address, "100.64.0.7:7421")
         XCTAssertThrowsError(try Endpoint.parse("ws://host:1/v1"))
         XCTAssertThrowsError(try Endpoint.parse("ws://host:1/v1#"))
         XCTAssertThrowsError(try Endpoint.parse("host:1/v1#tok"))
