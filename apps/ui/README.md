@@ -46,7 +46,11 @@ node apps/ui/build.mjs && node apps/ui/live.mjs   # the real bundle against a fa
 `live.mjs` passes sessions built from `fixtures/protocol3`'s snapshot (with a `fixtures/session` case's agent, info
 and waiting request where one matters) through `testing/fake-bridge.js`, clicks and types as a reader would, checks
 what the page sends the app, and saves `shots/12-live-*.png`. It fails on a console error, an icon missing from
-the bundle, or Markdown that gets through unsanitised.
+the bundle, or Markdown that gets through unsanitised. `shell-live.mjs` does the same for the shell's pages with
+`testing/fake-shell.js`. `--no-shots` runs either without writing pictures, as CI does.
+
+Every script here that opens the pages keeps only its cases; the browser, the server for `dist/`, the fake app,
+the waiting, the pictures and the console errors are in `testing/harness.mjs`.
 
 ## At most one draw per frame
 
