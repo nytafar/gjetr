@@ -1,16 +1,16 @@
-// What the host makes of a source (plan samling, step 1.5): the plugin's reducers fold it, the host's
-// projection makes the wire's turns. Held against fixtures/conversation/<agent>/<case>/turns.json, and by
-// the invariants a client leans on: reading in pieces gives what reading at once gives, with every change
+// What the host makes of a source (plan samling, step 1.5): the plugin's reducers fold it, turns3 makes the
+// turns a page gets. What is read beside the turns is held against fixtures/conversation/<agent>/<case>/golden.json,
+// and the turns by the invariants a page leans on: reading in pieces gives what reading at once gives, with every change
 // said; ids and keys stay as the source grows; nothing throws. The reducers' own rules are tested where
 // they live, in the plugin.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { project, Turn as TurnSchema } from '@gjetr/conversation';
+import { Turn3 } from '@gjetr/protocol/v3';
 import { ClaudeFold, claudeLines, CodexFold, codexRecording, golden, type Fold, type RecordedLine } from './golden.ts';
 
 const root = join(import.meta.dirname, '../../../fixtures/conversation');
-const cases = (agent: string) => (existsSync(join(root, agent)) ? readdirSync(join(root, agent)).filter((c) => existsSync(join(root, agent, c, 'turns.json'))) : []);
+const cases = (agent: string) => (existsSync(join(root, agent)) ? readdirSync(join(root, agent)).filter((c) => existsSync(join(root, agent, c, 'golden.json'))) : []);
 
 /** A seeded random, so a failing split can be found again. */
 function rng(seed: number): () => number {
@@ -61,18 +61,18 @@ const SUBJECTS: [Subject<string>, Subject<RecordedLine>] = [
 ];
 
 for (const subject of SUBJECTS as unknown as Subject<unknown>[]) {
-	describe(`${subject.agent}: source to wire turns`, () => {
+	describe(`${subject.agent}: source to turns`, () => {
 		for (const c of cases(subject.agent)) {
 			const dir = join(root, subject.agent, c);
 			describe(c, () => {
 				const input = subject.inputs(dir);
 				const cold = subject.fold();
 				cold.feed(input);
-				const coldTurns = project(cold.state, 'all');
+				const coldTurns = cold.turns();
 
 				it('matches its golden, and every turn is valid wire', () => {
-					expect(JSON.parse(JSON.stringify(golden(subject.agent, dir)))).toEqual(JSON.parse(readFileSync(join(dir, 'turns.json'), 'utf8')));
-					for (const t of coldTurns) expect(() => TurnSchema.parse(t)).not.toThrow();
+					expect(JSON.parse(JSON.stringify(golden(subject.agent, dir)))).toEqual(JSON.parse(readFileSync(join(dir, 'golden.json'), 'utf8')));
+					for (const t of coldTurns) expect(() => Turn3.parse(t)).not.toThrow();
 				});
 
 				it('reads in pieces as at once under 25 random splits, and says what changed', () => {
@@ -81,28 +81,27 @@ for (const subject of SUBJECTS as unknown as Subject<unknown>[]) {
 						let before = new Map<string, string>();
 						for (const batch of splits(input, seed)) {
 							const r = live.feed(batch);
-							const turns = project(live.state, 'all');
+							const turns = live.turns();
 							const now = new Map(turns.map((t) => [t.id, JSON.stringify({ ...t, n: 0 })] as const));
 							for (const id of r.removed) expect(now.has(id), `seed ${seed}: removed ${id} is still there`).toBe(false);
-							// Every turn whose projection changed is in `changed`: the draft kept for a turn not said changed
-							// is still right. The turn that stopped being the newest may change by position only.
+							// Every turn that reads otherwise is in `changed`. The turn that stopped being the newest may change by position only.
 							const was = [...before.keys()].at(-1);
 							for (const [id, json] of now) if (before.has(id) && before.get(id) !== json && id !== was) expect(r.changed, `seed ${seed}: ${id}`).toContain(id);
 							before = now;
 						}
-						expect(project(live.state, 'all'), `seed ${seed}`).toEqual(coldTurns);
+						expect(live.turns(), `seed ${seed}`).toEqual(coldTurns);
 					}
 				});
 
-				it('keeps item keys stable as the source grows', () => {
-					const final = new Map(coldTurns.map((t) => [t.id, new Set(t.items.map((i) => i.key))] as const));
+				it('keeps entry keys stable as the source grows', () => {
+					const final = new Map(coldTurns.map((t) => [t.id, new Set(t.entries.map((e) => e.key))] as const));
 					const s = subject.fold();
 					for (const x of input) {
 						s.feed([x]);
-						for (const t of project(s.state, 'all')) {
+						for (const t of s.turns()) {
 							const keys = final.get(t.id);
 							if (!keys) continue; // a turn a later rewind removes, or one that gets its own id later
-							for (const i of t.items) expect(keys.has(i.key), `${t.id}/${i.key}`).toBe(true);
+							for (const e of t.entries) expect(keys.has(e.key), `${t.id}/${e.key}`).toBe(true);
 						}
 					}
 				});
@@ -112,7 +111,7 @@ for (const subject of SUBJECTS as unknown as Subject<unknown>[]) {
 		it('never throws on garbage', () => {
 			const s = subject.fold();
 			expect(() => s.feed(subject.junk)).not.toThrow();
-			expect(() => project(s.state, 'all')).not.toThrow();
+			expect(() => s.turns()).not.toThrow();
 		});
 	});
 }
@@ -127,10 +126,10 @@ describe('codex specifics', () => {
 			const settled = new Map<string, string>();
 			for (const line of codexRecording(dir)) {
 				s.feed([line]);
-				for (const t of project(s.state, 'all')) {
+				for (const t of s.turns()) {
 					if (ended.has(t.id)) expect(t.outcome, `${dir} ${t.id}`).toBe(ended.get(t.id));
 					if (t.outcome) ended.set(t.id, t.outcome);
-					for (const i of t.items) if (i.t === 'tools') for (const c of i.calls) {
+					for (const c of t.entries) if (c.kind === 'tool') {
 						if (settled.has(c.id)) expect(['done', 'error', 'declined', 'unknown']).toContain(c.status);
 						if (['done', 'error', 'declined'].includes(c.status)) settled.set(c.id, c.status);
 					}
@@ -144,8 +143,8 @@ describe('codex specifics', () => {
 			const lines = codexRecording(dir);
 			const s = new CodexFold();
 			s.feed(lines);
-			const before = JSON.stringify(project(s.state, 'all'));
-			const facts = JSON.stringify(s.state.facts);
+			const before = JSON.stringify(s.turns());
+			const facts = JSON.stringify(s.facts);
 			for (const l of lines) {
 				if (l.dir !== 'in' || typeof l.msg.method !== 'string') continue;
 				if (l.msg.id !== undefined) {
@@ -157,8 +156,8 @@ describe('codex specifics', () => {
 				}
 			}
 			expect(s.thread.snapshot(0, s.thread.gen, { thread: { id: 'other', turns: [] }, model: 'other' })).toEqual({ changed: [], removed: [] });
-			expect(JSON.stringify(project(s.state, 'all'))).toBe(before);
-			expect(JSON.stringify(s.state.facts)).toBe(facts);
+			expect(JSON.stringify(s.turns())).toBe(before);
+			expect(JSON.stringify(s.facts)).toBe(facts);
 		}
 	});
 
@@ -173,14 +172,10 @@ describe('codex specifics', () => {
 			inn({ method: 'item/started', params: { threadId: 'th', turnId: 'tu', item: { type: 'commandExecution', id: 'c', command: 'npm test', status: 'inProgress' } } }),
 			inn({ id: 0, method: 'item/commandExecution/requestApproval', params: { threadId: 'th', turnId: 'tu', itemId: 'c', command: 'npm test', availableDecisions: ['accept', 'cancel'] } }),
 		]);
-		let t = project(s.state, 'all', { waitingCallId: 'c' })[0]!;
-		expect(t.prompt).toEqual({ text: 'run the tests', spoken: true });
-		expect(t.items[0]).toMatchObject({ t: 'tools', state: 'waiting', calls: [{ id: 'c', status: 'pending' }] });
+		expect(s.turns()[0]).toMatchObject({ prompt: 'run the tests', promptFacts: { spoken: true }, entries: [{ kind: 'tool', id: 'c', status: 'running' }] });
 		expect(s.thread.pending()).toMatchObject({ key: '1:0', itemId: 'c', method: 'item/commandExecution/requestApproval' });
 		expect(s.thread.landed.get('gjetr:h:p1')).toBe('tu');
 		expect(s.feed([inn({ method: 'serverRequest/resolved', params: { threadId: 'th', requestId: 0 } })])).toEqual({ changed: ['tu'], removed: [] });
-		t = project(s.state, 'all')[0]!;
-		expect(t.items[0]).toMatchObject({ state: 'running', calls: [{ status: 'running' }] });
 		expect(s.thread.requests.size).toBe(0);
 	});
 
@@ -194,11 +189,11 @@ describe('codex specifics', () => {
 			{ dir: 'in', epoch: 1, msg: { method: 'brand/new', params: { threadId: 'th' } } },
 		]);
 		expect(s.thread.pending()?.rpcId).toBe(5);
-		expect(s.state.facts).toEqual({
+		expect(s.facts).toEqual({
 			title: 'A title', cwd: '/w', version: '0.174.0', branch: 'main', model: { value: 'gpt-x', asOf: 'live' }, effort: { value: 'high', asOf: 'live' },
 			codexMode: { approvalPolicy: 'on-request', sandbox: 'workspaceWrite' }, context: { used: 1200, window: 200_000, windowSource: 'agent' },
 		});
-		expect(s.state.raw).toEqual({ 'brand/new': 1 });
+		expect(s.raw).toEqual({ 'brand/new': 1 });
 		s.feed([{ dir: 'out', epoch: 2, msg: { id: 1, method: 'thread/resume' } }, { dir: 'in', epoch: 2, msg: { id: 1, result: { thread: { id: 'th', turns: [] } } } }]);
 		expect(s.thread.pending()).toBeNull();
 	});
@@ -213,10 +208,8 @@ describe('the window', () => {
 		}
 		const f = new ClaudeFold();
 		f.feed(lines);
-		const s = f.state;
-		expect(s.turns).toHaveLength(100);
-		expect(s.earlierIds).toHaveLength(30);
-		const turns = project(s, 'all');
+		const turns = f.turns();
+		expect(turns).toHaveLength(100);
 		expect(turns[0]!.n).toBe(31);
 		expect(turns.at(-1)!.n).toBe(130);
 	});

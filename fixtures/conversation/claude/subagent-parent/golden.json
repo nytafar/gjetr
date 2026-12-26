@@ -1,0 +1,15 @@
+{
+  "earlier": 0,
+  "facts": {
+    "model": {
+      "value": "claude-opus-5-5",
+      "asOf": "reply"
+    }
+  },
+  "raw": {
+    "queue-operation": 1,
+    "user": 1
+  },
+  "pending": null,
+  "inAgent": []
+}

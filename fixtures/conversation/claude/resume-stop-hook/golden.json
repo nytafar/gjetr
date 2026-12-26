@@ -1,0 +1,31 @@
+{
+  "earlier": 0,
+  "facts": {
+    "cwd": "/home/user/project",
+    "version": "2.1.318",
+    "model": {
+      "value": "claude-haiku-5-5",
+      "label": "Haiku 5.5",
+      "asOf": "reply"
+    },
+    "effort": {
+      "value": "medium",
+      "asOf": "reply"
+    },
+    "mode": {
+      "value": "default",
+      "asOf": "prompt"
+    },
+    "context": {
+      "used": 19459
+    }
+  },
+  "raw": {
+    "queue-operation": 2,
+    "attachment": 2,
+    "user": 1,
+    "system": 2
+  },
+  "pending": null,
+  "inAgent": []
+}

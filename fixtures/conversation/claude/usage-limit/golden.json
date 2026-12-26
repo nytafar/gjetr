@@ -1,0 +1,23 @@
+{
+  "earlier": 0,
+  "facts": {
+    "cwd": "/home/user/project",
+    "version": "2.1.286",
+    "model": {
+      "value": "claude-fable-5",
+      "asOf": "reply"
+    },
+    "mode": {
+      "value": "auto",
+      "asOf": "prompt"
+    }
+  },
+  "raw": {
+    "attachment": 2,
+    "system": 2,
+    "queue-operation": 4,
+    "user": 3
+  },
+  "pending": null,
+  "inAgent": []
+}

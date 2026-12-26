@@ -1,6 +1,5 @@
 // One session as its protocol 3 subscribers have it (design 11, section 4.2): the epoch of this session
-// object, the rev, and what was last sent, so the next change goes as a patch. v1's viewers of the same
-// session have their own (service.ts); the two never share a diff base.
+// object, the rev, and what was last sent, so the next change goes as a patch.
 //
 // The rev is the state's version, not a count of patches sent: with no subscriber a change still moves it
 // (`dirty`), so a page that resumes with an older epoch and rev gets the whole session again.

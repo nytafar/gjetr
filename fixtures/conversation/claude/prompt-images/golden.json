@@ -1,0 +1,15 @@
+{
+  "earlier": 0,
+  "facts": {
+    "mode": {
+      "value": "auto",
+      "asOf": "prompt"
+    }
+  },
+  "raw": {
+    "user": 4,
+    "queue-operation": 3
+  },
+  "pending": null,
+  "inAgent": []
+}
