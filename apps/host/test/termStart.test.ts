@@ -5,7 +5,8 @@ import type { FeatureMessage } from '@gjetr/engine';
 import { HerdrState } from '@gjetr/herdr';
 import { fakeClock, hostMessage, parseHostMessage, type HostBody, type HostMessage } from '@gjetr/protocol';
 import type { ManagedCodex } from '../src/session/managed.ts';
-import { createSessionService, WHY } from '../src/session/service.ts';
+import { createSessionService } from '../src/session/service.ts';
+import { WHY } from '../src/session/target.ts';
 
 async function setup() {
 	const clock = fakeClock(0);
