@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { VoiceError, type BackendTake, type TakeContext, type VoiceBackend, type DictationHost } from '@gjetr/plugin/voice';
 import { dictationFolder, hostDictation, pcmSamples } from '../src/voice/dictation.ts';
-import { lastFinalText } from '../src/session/agent.ts';
+import { lastFinalText } from '../src/session/answer.ts';
 
 /** A backend that records what it is fed, and answers a finish with what it was told. */
 function fakeBackend(finish: () => Promise<string> = async () => 'hello') {

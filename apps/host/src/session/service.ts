@@ -10,8 +10,8 @@ import { isAgentTerminal, machineOf, parseTerminal, type HerdrChange, type Herdr
 import type { Clock, HostBody } from '@gjetr/protocol';
 import { MAX_MESSAGE_BYTES } from '@gjetr/protocol';
 import {
-	emptyBase, firstLine, markdownFileReferences, project, utf8Length, WIRE_LIMITS,
-	type CodexDecision, type ConversationState, type Item, type PendingRequest, type PromptRow, type SessionInfo, type Turn, type WaitingAnswer,
+	emptyBase, firstLine, markdownFileReferences, utf8Length, WIRE_LIMITS,
+	type CodexDecision, type ConversationState, type PendingRequest, type PromptRow, type SessionInfo, type WaitingAnswer,
 } from '@gjetr/conversation';
 import type { SessionFeature } from '../herdr/front.ts';
 import type { TermExtras } from '../herdr/workspaceFeed.ts';
@@ -497,15 +497,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		sessions.delete(s.key);
 	}
 
-	// ---------- projection, snapshots, patches ----------
-
-	function projected(s: Sess): Turn[] {
-		const st = stateOf(s);
-		const t = terminalOf(s);
-		const waitingCallId = s.conv?.waitingCallId;
-		const work = s.conv ? s.conv.runningHint : t?.status ? t.status.state === 'working' || t.status.state === 'blocked' : undefined;
-		return project(st, 'all', { limits: WIRE_LIMITS, ...(work !== undefined ? { working: work } : {}), ...(waitingCallId ? { waitingCallId } : {}) });
-	}
+	// ---------- what a session shows, snapshots, patches ----------
 
 	/** The card a session shows for what its agent waits on now. */
 	function pendingOf(s: Sess): PendingRequest | null {
@@ -1673,7 +1665,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		if (!s) return null;
 		try {
 			await ready(s);
-			return answerLineOf(projected(s).at(-1));
+			return s.conv?.answerLine() ?? null;
 		} finally {
 			giveBack(s);
 		}
@@ -1857,22 +1849,6 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			},
 		},
 	};
-}
-
-/** A turn's answer in one line, for a notification: the last final text (or the last text), its words without Markdown. */
-export function answerLineOf(t: Turn | undefined): string | null {
-	const texts = (t?.items ?? []).filter((i): i is Extract<Item, { t: 'text' }> => i.t === 'text');
-	const answer = [...texts].reverse().find((x) => x.phase === 'final') ?? texts.at(-1);
-	if (!answer) return null;
-	const words = answer.md
-		.split('\n')
-		.map((l) => l.replace(/^\s*(#{1,6}\s+|[-*+]\s+|>\s*|\d+[.)]\s+)/, '').trim())
-		.filter((l) => l && !/^(```|---|\|)/.test(l))
-		.join('\n')
-		.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-		.replace(/[*_`~]+/g, '');
-	const line = firstLine(words, 400).trim();
-	return line || null;
 }
 
 /** An image's type by how its base64 starts, for one the transcript gave none: the types a shell serves. */

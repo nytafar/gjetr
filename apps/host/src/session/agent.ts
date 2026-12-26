@@ -4,11 +4,12 @@
 // module holds one per session and never asks which kind it has; what differs by agent lives here.
 import type { HerdrTerminal } from '@gjetr/herdr';
 import type { Clock } from '@gjetr/protocol';
-import { cutText, WIRE_LIMITS, type ConversationState, type PendingRequest, type WaitingAnswer } from '@gjetr/conversation';
+import type { ConversationState, PendingRequest, WaitingAnswer } from '@gjetr/conversation';
 import type { Turn3 } from '@gjetr/protocol/v3';
 import type { AppServer } from '@gjetr/codex';
 import type { TranscriptSource } from '@gjetr/plugin/transcripts';
-import { answerMarkdown, type TextEntry, type Turn as PluginTurn } from '@gjetr/plugin/turns';
+import { answerMarkdown } from '@gjetr/plugin/turns';
+import { answerLine, lastFinalText } from './answer.ts';
 import type { CodexRequest } from './codexThread.ts';
 import { ThreadConversation, type Changed } from './thread.ts';
 import { TranscriptConversation, type OpenTiming } from './transcript.ts';
@@ -45,6 +46,8 @@ export interface AgentConversation {
 	turns3(before: number): Turn3[];
 	/** The newest turn's answer as Markdown, what read aloud reads for another agent (`voice.answer`); null when it has none (yet). */
 	answerText(): string | null;
+	/** The newest turn's answer in one line, for a done notification; null when it has none (yet). */
+	answerLine(): string | null;
 	/** Turns before the held ones exist and their number is not known yet. */
 	readonly earlierUnknown: boolean;
 	/** One more page of earlier turns could be held. */
@@ -152,6 +155,9 @@ export class ClaudeAgent implements AgentConversation {
 		const turn = this.#conv.pluginTurns.at(-1);
 		return (turn && answerMarkdown(turn)) || null;
 	}
+	answerLine(): string | null {
+		return answerLine(this.#conv.pluginTurns.at(-1));
+	}
 	get earlierUnknown(): boolean {
 		return this.#conv.earlierUnknown;
 	}
@@ -237,17 +243,6 @@ export class ClaudeAgent implements AgentConversation {
 
 // ---------- Codex: the thread through its App Server ----------
 
-/**
- * Codex's answer of a turn: its last final text, or its last text, as the wire carries it (cut at the wire's
- * text limit). Codex says which text is final, and the plugin's rule (every text after the last tool call)
- * would add commentary written after the last call; which is right is not settled, so Codex keeps this rule.
- */
-export function lastFinalText(turn: PluginTurn | undefined): string | null {
-	const texts = (turn?.entries ?? []).filter((e): e is TextEntry => e.kind === 'text' && e.text.trim() !== '');
-	const answer = [...texts].reverse().find((e) => e.phase === 'final') ?? texts.at(-1);
-	return answer ? cutText(answer.text, WIRE_LIMITS.text).text.trim() || null : null;
-}
-
 export interface CodexAgentOptions {
 	sock: string;
 	threadId: string;
@@ -312,6 +307,9 @@ export class CodexAgent implements AgentConversation {
 	}
 	answerText(): string | null {
 		return lastFinalText(this.#conv.thread.thread.turns.at(-1));
+	}
+	answerLine(): string | null {
+		return answerLine(this.#conv.thread.thread.turns.at(-1));
 	}
 	get earlierUnknown(): boolean {
 		return this.#conv.thread.moreBefore !== null;
