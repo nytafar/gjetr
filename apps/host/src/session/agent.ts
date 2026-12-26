@@ -29,8 +29,10 @@ export type Receipt = {
 	started?: boolean;
 };
 export type AnswerResult = { outcome: 'sent' | 'refused' | 'gone' | 'uncertain'; sent?: string; error?: string; code?: string };
-/** Whether what was asked was done, and if not why, as the wire says it. */
-export type Outcome = { ok: true } | { ok: false; code: string; error: string };
+/** Why something was not done, as the wire says it. */
+export type Refused = { ok: false; code: string; error: string };
+export const refused = (code: string, error: string): Refused => ({ ok: false, code, error });
+export type Outcome = { ok: true } | Refused;
 export type SettingName = 'model' | 'effort' | 'mode';
 
 /**

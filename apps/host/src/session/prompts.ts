@@ -12,7 +12,7 @@ import type { HerdrState } from '@gjetr/herdr';
 import type { AppServer } from '@gjetr/codex';
 import { WIRE_LIMITS, type PromptRow } from '@gjetr/conversation';
 import { PromptHeldBack, PromptUnconfirmed } from '@gjetr/plugin/queue';
-import type { Outcome, Receipt } from './agent.ts';
+import { refused, type Outcome, type Receipt, type Refused } from './agent.ts';
 import type { Ended } from './ended.ts';
 import type { HeldSessions, Session } from './held.ts';
 import { promptHash, RESTARTED, SendLedger, type LedgerEntry, type Outgoing } from './ledger.ts';
@@ -41,7 +41,6 @@ export interface Prompt {
 }
 /** `now` starts a turn, `steer` joins the one that runs, `queue` waits until the agent is at rest. */
 export type When = 'now' | 'steer' | 'queue';
-type Refused = Extract<Outcome, { ok: false }>;
 
 export interface Prompts {
 	/** Sends what a user wrote in the session: always, also words sent before. Only the same promptId is the same prompt. */
@@ -91,9 +90,8 @@ export interface PromptsDeps {
 	log: (level: 'info' | 'warn', msg: string) => void;
 }
 
-const no = (code: string, error: string): Refused => ({ ok: false, code, error });
 const OK: Outcome = { ok: true };
-const ID_USED = no('prompt-id-used', 'This promptId was used for another prompt or another session.');
+const ID_USED = refused('prompt-id-used', 'This promptId was used for another prompt or another session.');
 
 /** What a prompt is remembered under: its agent, whatever session it is in. CoS's own thread has no queue, but its prompts are remembered too. */
 const agentOf = (tg: Source): string => queueAgent(tg) ?? tg.key;
@@ -293,7 +291,7 @@ export function createPrompts(d: PromptsDeps): Prompts {
 		return r;
 	}
 
-	const outcomeOf = (r: Receipt): Outcome => (r.state === 'refused' ? no(r.code ?? 'unavailable', r.error ?? 'Not sent.') : OK);
+	const outcomeOf = (r: Receipt): Outcome => (r.state === 'refused' ? refused(r.code ?? 'unavailable', r.error ?? 'Not sent.') : OK);
 
 	// ---------- what is known of a prompt ----------
 
@@ -436,7 +434,7 @@ export function createPrompts(d: PromptsDeps): Prompts {
 			}
 			if (when !== 'queue') return answer(outcomeOf(await deliver(s, p, when)));
 			const agent = queueAgent(s.target);
-			if (!queue || !agent) return answer(no('unsupported', 'This session has no queue.'));
+			if (!queue || !agent) return answer(refused('unsupported', 'This session has no queue.'));
 			hold(s, agent, p, false);
 			answer(OK);
 		},
@@ -459,7 +457,7 @@ export function createPrompts(d: PromptsDeps): Prompts {
 				return answer(r);
 			}
 			const row = rowsIn(s).find((r) => r.promptId === promptId && r.state === 'unconfirmed');
-			if (!row) return answer(no('stale', 'That prompt is no longer waiting.'));
+			if (!row) return answer(refused('stale', 'That prompt is no longer waiting.'));
 			switch (action) {
 				case 'retry':
 					// Whether it has arrived since: the row goes when the conversation shows it.
@@ -473,7 +471,7 @@ export function createPrompts(d: PromptsDeps): Prompts {
 				case 'send-now':
 				case 'send-anyway':
 					// Again, knowing it may arrive twice.
-					if (row.cut) return answer(no('unsupported', 'Too long to send again from here.'));
+					if (row.cut) return answer(refused('unsupported', 'Too long to send again from here.'));
 					return answer(outcomeOf(await handOver(s, row, atOnce(s))));
 			}
 		},
@@ -483,8 +481,8 @@ export function createPrompts(d: PromptsDeps): Prompts {
 			if (!e) {
 				const start = ledger.start(promptId);
 				return answer(start && !start.addr
-					? no('start-unknown', 'It went with a start that may have happened. The same start asked for again finds it.')
-					: no('unknown-prompt', 'No prompt with this id is remembered.'));
+					? refused('start-unknown', 'It went with a start that may have happened. The same start asked for again finds it.')
+					: refused('unknown-prompt', 'No prompt with this id is remembered.'));
 			}
 			const tell = (s: Session | null): void => answer(receiptOf(ledger.get(promptId) ?? e, s));
 			const tg = sessions.targetOfAgent(e.agent);
