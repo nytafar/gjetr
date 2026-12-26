@@ -113,7 +113,7 @@ fun ShellPage(
 }
 
 /** Where the app's messages go, and what each kind last sent (a world or prefs that did not change is not sent again). Main thread only. */
-private class ShellLink {
+internal class ShellLink {
     private var proxy: JavaScriptReplyProxy? = null
     private val last = HashMap<String, String>()
 
@@ -143,7 +143,7 @@ private class ShellLink {
  * The page's workspace subscription (protocol 3): the shell's store hands over what it holds, then what comes,
  * and each message goes to the page as the host sent it. Main thread, but for the store's callback.
  */
-private class ShellWorkspace(private val subs: Subs3, private val scope: CoroutineScope, private val link: ShellLink) {
+internal class ShellWorkspace(private val subs: Subs3, private val scope: CoroutineScope, private val link: ShellLink) {
     private var release: (() -> Unit)? = null
 
     fun follow() {
@@ -161,7 +161,7 @@ private class ShellWorkspace(private val subs: Subs3, private val scope: Corouti
  * A request the app makes itself (ShellCodec.APP_REQUESTS) through [client]: what the host stores, or Claude's
  * hook on a machine. The host's `host.settings` that follows comes to the page in the next prefs.
  */
-private suspend fun appRequest(client: CallClient?, r: ShellRequest): Subs3.Rep {
+internal suspend fun appRequest(client: CallClient?, r: ShellRequest): Subs3.Rep {
     val c = client ?: return Subs3.Rep("link-lost", """{"message":"The host is not connected."}""")
     return try {
         when (r.t) {
