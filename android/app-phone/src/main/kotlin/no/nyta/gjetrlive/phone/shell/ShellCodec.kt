@@ -1,4 +1,4 @@
-// The words of the shell bridge (design 07, F3a; apps/ui/src/shell/bridge.ts is the pages' end,
+// The words of the shell pages' bridge (design 07, F3a; apps/ui/src/shell/bridge.ts is the pages' end,
 // fixtures/bridge/shell holds what goes each way; ShellPageBridge sends and answers them): the agents panel,
 // the workspace panel and the settings page are web pages in the new interface's native frame, drawn from what
 // `:core` holds. The app sends a page the `world` (what the lists show) and the `prefs` (the settings and the
@@ -39,6 +39,7 @@ import no.nyta.gjetrlive.phone.UiPrefs
 import no.nyta.gjetrlive.phone.theme.GjThemes
 import no.nyta.gjetrlive.phone.theme.HostPalettes
 import no.nyta.gjetrlive.phone.theme.ResolvedTheme
+import no.nyta.gjetrlive.phone.hybrid.str
 import no.nyta.gjetrlive.phone.notify.AlertGate
 import no.nyta.gjetrlive.phone.notify.NotifyPrefs
 
@@ -360,14 +361,12 @@ object ShellCodec {
         }
     }
 
-
     private fun message(t: String, body: JsonObjectBuilder.() -> Unit): String = buildJsonObject {
         put("v", SHELL_VERSION)
         put("t", t)
         body()
     }.toString()
 
-    private fun JsonObject.str(k: String): String? = (get(k) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
     private fun JsonObject.req(k: String): String = str(k) ?: throw IllegalArgumentException("$k missing")
     private fun JsonObject.num(k: String): Float = (get(k) as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull?.toFloat() ?: throw IllegalArgumentException("$k missing")
 }

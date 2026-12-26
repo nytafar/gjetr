@@ -63,8 +63,8 @@ class SessionBridge3Test {
             reply = { from.got += it }
             bridge.receive(text)
         }
-        fun back() = reply?.invoke(BridgeCodec.back())
-        fun markdownClosed() = reply?.invoke(BridgeCodec.markdownClosed())
+        fun back() = reply?.invoke(SessionCodec.back())
+        fun markdownClosed() = reply?.invoke(SessionCodec.markdownClosed())
 
         /** The pane has a new client, and a new bridge with it: this one stops while the page stays loaded. */
         fun stops() = bridge.stop()
