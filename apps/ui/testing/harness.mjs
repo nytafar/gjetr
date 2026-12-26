@@ -176,6 +176,18 @@ export async function openPage({ width = 412, height = 915, scale = 2, mobile = 
 		},
 		/** The app's end of the bridge, faked in the page by testing/<name>.js with the case's fixture. */
 		fake: (name, fixture) => t.inject(readFileSync(join(import.meta.dirname, `${name}.js`), 'utf8').replace('})(__FIXTURE__);', () => `})(${JSON.stringify(fixture)});`)),
+		/**
+		 * The app's end of the bridge outside the page: `end(post)` is given what posts to the page, and hears each
+		 * message the page posts in `receive(m)`; `close()` when the case is over. The page's messages are in `__posted` too.
+		 */
+		async app(end) {
+			const post = (m) => void command('Runtime.evaluate', { expression: `window.gjetrBridge?.onmessage?.({ data: ${JSON.stringify(JSON.stringify(m))} })` }).catch(() => {});
+			const { receive, close } = end(post);
+			on('Runtime.bindingCalled', ({ payload }) => void receive(JSON.parse(payload)));
+			await command('Runtime.addBinding', { name: '__toApp' });
+			await t.inject('window.__posted = []; window.gjetrBridge = { onmessage: null, postMessage(m) { window.__posted.push(JSON.parse(m)); window.__toApp(m); } };');
+			undo.push(() => command('Runtime.removeBinding', { name: '__toApp' }), close);
+		},
 		/** Answers the page's requests to a url pattern: `answer(url)` gives the type and the bytes, or null for a 404. */
 		async route(urlPattern, answer) {
 			on('Fetch.requestPaused', ({ requestId, request }) => {
