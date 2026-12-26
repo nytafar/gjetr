@@ -1,0 +1,27 @@
+{
+  "earlier": 0,
+  "facts": {
+    "cwd": "/home/user/project",
+    "version": "2.1.318",
+    "model": {
+      "value": "claude-opus-5-5",
+      "asOf": "reply"
+    },
+    "mode": {
+      "value": "auto",
+      "asOf": "prompt"
+    }
+  },
+  "raw": {
+    "system": 2,
+    "last-prompt": 2,
+    "attachment": 2
+  },
+  "pending": {
+    "callId": "toolu_01AN4gN1MqbZAZkgi7Q1EgDg",
+    "name": "Bash",
+    "input": {},
+    "turn": "609f3e46-3c2b-4895-9501-79ec254e0a2c"
+  },
+  "inAgent": []
+}

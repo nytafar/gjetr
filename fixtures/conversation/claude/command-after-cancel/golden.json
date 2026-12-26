@@ -1,0 +1,21 @@
+{
+  "earlier": 0,
+  "facts": {
+    "cwd": "/home/user/project",
+    "version": "2.1.281",
+    "model": {
+      "value": "Opus 5.5 (1M context)",
+      "asOf": "command"
+    },
+    "mode": {
+      "value": "auto",
+      "asOf": "prompt"
+    }
+  },
+  "raw": {
+    "attachment": 4,
+    "user": 2
+  },
+  "pending": null,
+  "inAgent": []
+}
