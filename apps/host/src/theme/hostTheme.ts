@@ -1,13 +1,13 @@
 // The host's own theme (ADR-0016, "current Omarchy theme"): feature `theme`. On a host that runs Omarchy, its
-// current theme's colors.toml is read and derived by packages/theme (`fromOmarchy`, `deriveAll`), the same
-// derivation the themes in the repo get, and the finished tables go to each link as `host.theme`: right after
-// welcome, and again when the theme changes. A host without Omarchy (no colors.toml) sends nothing.
+// current theme's colors.toml is read and made one of ours by packages/theme (`currentOmarchy`, `deriveAll`):
+// our own version of the theme where we have one, else its palette derived. The finished tables go to each link
+// as `host.theme`: right after welcome, and again when the theme changes. A host without Omarchy (no colors.toml) sends nothing.
 import { readFileSync, watch, type FSWatcher } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { Features } from '@gjetr/engine';
 import { HostTheme, type HostMessage } from '@gjetr/protocol';
-import { HOST_THEME, deriveAll, fromOmarchy, parseColorsToml } from '@gjetr/theme';
+import { currentOmarchy, deriveAll } from '@gjetr/theme';
 
 /** Where Omarchy keeps what is current: `theme/colors.toml` and `theme.name`. */
 export const OMARCHY_CURRENT = join(homedir(), '.local/state/omarchy/current');
@@ -18,16 +18,6 @@ const MAX_TOML_BYTES = 64 * 1024;
 export type HostThemeBody = Omit<Extract<HostMessage, { t: 'host.theme' }>, 'v' | 't'>;
 
 type Log = (level: 'info' | 'warn', msg: string) => void;
-
-/** `ristretto` → `Ristretto`, `tokyo-night` → `Tokyo Night`: the name as the picker shows it. */
-export function themeName(raw: string): string {
-	const clean = raw.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80);
-	return clean
-		.split(/[-_\s]+/)
-		.filter(Boolean)
-		.map((w) => w[0]!.toUpperCase() + w.slice(1))
-		.join(' ');
-}
 
 const read = (file: string): string | null => {
 	try {
@@ -48,10 +38,12 @@ export function readOmarchyTheme(dir: string = OMARCHY_CURRENT, log: Log = () =>
 		log('warn', 'theme: colors.toml is too large to be one; not sent');
 		return null;
 	}
-	const name = themeName(read(join(dir, 'theme.name')) ?? '') || 'Omarchy';
+	const named = read(join(dir, 'theme.name')) ?? '';
+	let name = named.trim().slice(0, 80);
 	try {
-		const modes = deriveAll(fromOmarchy(HOST_THEME, name, parseColorsToml(toml))).map(({ moved: _moved, ...d }) => d);
-		const body = { name, modes };
+		const theme = currentOmarchy(named, toml);
+		name = theme.name;
+		const body = { name, modes: deriveAll(theme).map(({ moved: _moved, ...d }) => d) };
 		// What goes out is what the phone checks: a table that would not pass there is not sent.
 		const ok = HostTheme.safeParse({ v: 1, t: 'host.theme', ...body });
 		if (!ok.success) {

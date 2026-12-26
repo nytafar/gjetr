@@ -3,7 +3,8 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseShellMessage, ShellClient, ShellRequestError, type PanelMessage, type PrefsMessage, type ShellPageMessage, type ShellRequest, type WorldMessage } from './bridge.ts';
-import { applyHostSheet, applySet, liveRows, prefValue, setMessage } from './live.ts';
+import { applyHostSheet } from '../hostSheet.ts';
+import { applySet, liveRows, prefValue, setMessage } from './live.ts';
 import { agentRows, findAgents, fromWorld, groupsOf, orderRows, PRESETS, presetFor, stepFrom, type ListEntry } from './model.ts';
 import { USAGE_PREFS } from '../gallery/usagePrefs.js';
 import { WorkspaceCopy, worldWith, type Term } from './workspace.ts';

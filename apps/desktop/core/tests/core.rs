@@ -1,6 +1,6 @@
 //! The core's rules, only through what a shell can see: a fake host on the wire, and the time as a number.
 use gjetr_core::*;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 struct Shell {
     core: Core,
@@ -18,7 +18,7 @@ fn endpoint() -> Endpoint {
 impl Shell {
     fn new() -> Shell {
         let app = App { kind: "local".into(), device: "test".into(), name: "gjetr-test".into(), version: "0".into() };
-        Shell { core: Core::new(app), now: 1_000_000, wake: None, sent: vec![], out: vec![] }
+        Shell { core: Core::new(app, theme::Tables::default()), now: 1_000_000, wake: None, sent: vec![], out: vec![] }
     }
     /// As a shell does it: the time, the event, then everything it is told to do.
     fn on(&mut self, f: impl FnOnce(&mut Core)) {
@@ -192,9 +192,9 @@ fn a_late_page_gets_what_is_held_and_a_gap_asks_for_the_whole() {
     let (h, b) = snap(&n, 1);
     s.host(h, b);
     s.host(json!({"t": "sub.patch", "sub": n, "epoch": "e1", "rev": 2}), json!({"a": 1}));
-    assert_eq!(kinds(&s.told(first)), ["term", "state", "sub.snap", "sub.patch"]);
+    assert_eq!(kinds(&s.told(first)), ["theme", "term", "state", "sub.snap", "sub.patch"]);
     let second = s.page(session());
-    assert_eq!(kinds(&s.told(second)), ["term", "state", "sub.snap", "sub.patch"]);
+    assert_eq!(kinds(&s.told(second)), ["theme", "term", "state", "sub.snap", "sub.patch"]);
     assert_eq!(s.ts(), Vec::<String>::new(), "the two share it");
 
     s.host(json!({"t": "sub.patch", "sub": n, "epoch": "e1", "rev": 9}), json!({"b": 1}));
@@ -359,7 +359,7 @@ fn the_panels_hear_what_changed_and_nothing_twice() {
     let agents = s.page(Page::Agents);
     let first = s.told(agents);
     assert_eq!(kinds(&first), ["world", "prefs"]);
-    s.on(|c| c.set_prefs(Map::from_iter([("scale".into(), 115.into())])));
+    s.on(|c| assert!(c.set("scale", Some(115.into()))));
     let told = s.told(agents);
     assert_eq!((kinds(&told), &told[0]["scale"], &told[0]["hostVersion"]), (vec!["prefs"], &json!(115), &json!("1")));
     s.on(|c| c.show(Some("term:t7")));

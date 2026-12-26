@@ -49,7 +49,7 @@ const TYPEFACES = 'typefaces';
 // The themes (ADR-0016): every theme, mode and OLED switch as literal custom properties, and the density,
 // shape and reading tables, computed by packages/theme. Linked right after tokens.css on every page.
 {
-	const { THEMES, DEFAULT_THEME, HOST_THEME, deriveAll, emitThemesCss, emitScalesCss, emitFontsCss, fromOmarchy, parseColorsToml } = await import('../../packages/theme/src/index.ts');
+	const { THEMES, DEFAULT_THEME, deriveAll, emitThemesCss, emitScalesCss, emitFontsCss, currentOmarchy } = await import('../../packages/theme/src/index.ts');
 	const themes = [...THEMES];
 	// The gallery also draws "current Omarchy theme" when the machine that builds it has one: the same
 	// reading and derivation the host does for the app. Never in the app's bundle, where it arrives at runtime.
@@ -57,7 +57,8 @@ const TYPEFACES = 'typefaces';
 	if (!app && existsSync(join(current, 'theme/colors.toml'))) {
 		try {
 			const name = existsSync(join(current, 'theme.name')) ? (await readFile(join(current, 'theme.name'), 'utf8')).trim() : 'host';
-			const theme = fromOmarchy(HOST_THEME, `Current Omarchy theme (${name})`, parseColorsToml(await readFile(join(current, 'theme/colors.toml'), 'utf8')));
+			const theme = currentOmarchy(name, await readFile(join(current, 'theme/colors.toml'), 'utf8'));
+			theme.name = `Current Omarchy theme (${name})`;
 			themes.push(theme);
 			hostTheme = { id: theme.id, name: theme.name, modes: [theme.dark ? 'dark' : '', theme.light ? 'light' : ''].filter(Boolean) };
 		} catch (e) {

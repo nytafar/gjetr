@@ -5,8 +5,10 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { HostTheme } from '@gjetr/protocol';
 import type { FeatureLink } from '@gjetr/engine';
-import { hostThemeFeatures, readOmarchyTheme, themeName } from '../src/theme/hostTheme.ts';
+import { themeName } from '@gjetr/theme';
+import { hostThemeFeatures, readOmarchyTheme } from '../src/theme/hostTheme.ts';
 
+/** Omarchy's Ristretto. */
 const RISTRETTO = `
 accent = "#f38d70"
 background = "#2c2525"
@@ -46,7 +48,8 @@ describe('the host’s theme', () => {
 		const t = readOmarchyTheme(current(RISTRETTO, 'ristretto\n'));
 		expect(t?.name).toBe('Ristretto');
 		expect(t?.modes.map((m) => `${m.theme}/${m.mode}/${m.oled}`)).toEqual(['omarchy/dark/false', 'omarchy/dark/true']);
-		expect(t?.modes[0]?.colors.surface).toBe('#2c2525');
+		// Our own Ristretto, not the palette's ground.
+		expect(t?.modes[0]?.colors.surface).toBe('#271e1b');
 		expect(t?.modes[0]?.ansi).toHaveLength(16);
 		expect(t?.modes[0]).not.toHaveProperty('moved');
 		expect(HostTheme.safeParse({ v: 1, t: 'host.theme', ...t }).success).toBe(true);

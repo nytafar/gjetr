@@ -21,7 +21,7 @@ fn open(engine: Engine, cols: u16, rows: u16) -> Case {
     term.on_event(Box::new(move |e| match e {
         Event::Keys(b) => k.borrow_mut().extend(b),
         Event::Reply(b) => r.borrow_mut().extend(b),
-        Event::Grid(_) => {}
+        _ => {}
     }));
     term.want_grid(Grid { cols, rows });
     Case { term, keys, replies }

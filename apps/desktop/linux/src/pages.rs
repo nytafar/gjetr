@@ -20,9 +20,13 @@ pub struct Pages {
     share: bool,
 }
 
-fn root() -> PathBuf {
-    let dir = std::env::var_os("GJETR_UI_DIST").map(PathBuf::from).unwrap_or_else(|| "../ui/dist".into());
-    dir.canonicalize().expect("apps/ui/dist: build the pages first (npm run build -w @gjetr/ui)")
+/// Where the pages are: said outright, beside the program as it is installed, or as they are built here.
+pub fn root() -> PathBuf {
+    let said = std::env::var_os("GJETR_PAGES").map(PathBuf::from);
+    let installed = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.parent()?.join("share/gjetr/pages")));
+    let built = Some(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../dist")));
+    let found = [said, installed, built].into_iter().flatten().find(|d| d.join("native.html").is_file());
+    found.and_then(|d| d.canonicalize().ok()).expect("no pages: build them first (node apps/desktop/pages/build.mjs)")
 }
 
 fn mime(file: &std::path::Path) -> &'static str {
@@ -60,18 +64,20 @@ impl Pages {
     }
 
     /// Opens `path`. `said` hears what the page posts; without it the page has no bridge and shows its gallery.
-    /// `css` is laid over the page's own.
-    pub fn open(&self, path: &str, background: gdk::RGBA, css: Option<&str>, said: Option<Box<dyn Fn(String)>>) -> webkit6::WebView {
+    /// `sheet` is a theme no bundled sheet has, there before the first paint and the page's to change after it.
+    pub fn open(&self, path: &str, background: gdk::RGBA, sheet: Option<&str>, said: Option<Box<dyn Fn(String)>>) -> webkit6::WebView {
         let ucm = webkit6::UserContentManager::new();
-        let everywhere = webkit6::UserContentInjectedFrames::AllFrames;
-        if let Some(css) = css {
-            ucm.add_style_sheet(&webkit6::UserStyleSheet::new(css, everywhere, webkit6::UserStyleLevel::User, &[], &[]));
+        let (start, top) = (webkit6::UserScriptInjectionTime::Start, webkit6::UserContentInjectedFrames::TopFrame);
+        if let Some(css) = sheet {
+            let js = format!(
+                "(() => {{ const s = document.createElement('style'); s.id = 'gj-host-theme'; s.textContent = {}; (document.head ?? document.documentElement).append(s); }})()",
+                serde_json::json!(css)
+            );
+            ucm.add_script(&webkit6::UserScript::new(&js, top, start, &["gjetr://app/*"], &[]));
         }
         if let Some(said) = said {
             ucm.register_script_message_handler("gjetrBridge", None);
             ucm.connect_script_message_received(Some("gjetrBridge"), move |_, v| said(v.to_str().into()));
-            let start = webkit6::UserScriptInjectionTime::Start;
-            let top = webkit6::UserContentInjectedFrames::TopFrame;
             ucm.add_script(&webkit6::UserScript::new(BRIDGE, top, start, &["gjetr://app/*"], &[]));
         }
         let b = webkit6::WebView::builder().user_content_manager(&ucm).hexpand(true).vexpand(true);

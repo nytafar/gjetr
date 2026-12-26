@@ -41,6 +41,7 @@ pub fn run(term: Rc<dyn Terminal>, argv: &[String], ended: impl Fn() + 'static) 
         Event::Grid(g) => {
             unsafe { libc::ioctl(out.as_raw_fd(), libc::TIOCSWINSZ, &size(g)) };
         }
+        _ => {}
     }));
     glib::spawn_future_local(async move {
         loop {

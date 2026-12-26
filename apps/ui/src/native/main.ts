@@ -27,6 +27,8 @@ import { renderMarkdownFragment } from './obsidian-shim';
 import { imageUrl, Lightbox, placeOf, sessionImages } from './lightbox';
 import { imageLabel, type ShownImage } from '@plugin/native/turnRenderer';
 import { keepPlace } from './place';
+import { applyHostSheet } from '../hostSheet.ts';
+import { applyThemeAttrs } from '../theme-attrs.js';
 import type { ImageEntry } from '@plugin/native/conversation';
 
 const params = new URLSearchParams(location.search);
@@ -145,6 +147,10 @@ async function startLive(port: BridgePort): Promise<void> {
 			restorePosition?.();
 			restorePosition = undefined;
 		} else if (m.t === 'back') lightbox.close();
+		else if (m.t === 'theme') {
+			applyThemeAttrs(document.documentElement, m);
+			applyHostSheet(document, m.css);
+		}
 		else model.receive(m);
 	});
 	const ask = askSession(bridge, model);

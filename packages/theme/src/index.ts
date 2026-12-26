@@ -1,5 +1,6 @@
 export * from './axes.ts';
 export * from './color.ts';
+export * from './current.ts';
 export * from './derive.ts';
 export * from './emit.ts';
 export * from './fonts.ts';

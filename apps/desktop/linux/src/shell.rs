@@ -6,20 +6,22 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use gjetr_core::{App, Ask, Core, Grid, LinkState, Ms, Out, Page, PageId, TermId, TermIn, TermOut, TermState, WireIn, bridge};
+use gjetr_core::theme::Tables;
+use gjetr_core::{App, Ask, Core, Grid, LinkState, Ms, Out, Page, PageId, Prefs, TermId, TermIn, TermOut, TermState, WireIn, bridge};
 use gjetr_terminal::{Engine, Event, Look, Terminal};
 use gtk::prelude::*;
 use gtk::{gdk, glib};
-use serde_json::{Map, Value};
+use serde_json::Value;
+use webkit6::prelude::WebViewExt;
 
 use crate::link::{self, Heard, Link};
 use crate::pages::{self, Pages};
+use crate::{desktop, files};
 
 /// Agents kept open behind the one in the middle, so that going back to one is at once.
 const KEPT: usize = 3;
 const FLOAT_WIDTH: i32 = 340;
 const FLOAT_GAP: i32 = 12;
-const BACKGROUND: gdk::RGBA = gdk::RGBA::new(0.095, 0.095, 0.105, 1.);
 
 pub struct Options {
     pub engine: Engine,
@@ -40,8 +42,8 @@ struct Agent {
     addr: String,
     page: PageId,
     view: webkit6::WebView,
-    /// Made when it is first shown: attaching gives the terminal this window's grid.
-    term: Option<(TermId, Rc<dyn Terminal>)>,
+    /// Made when it is first shown: attaching gives the terminal this window's grid. It has no number until then.
+    term: Option<(Option<TermId>, Rc<dyn Terminal>)>,
     /// The reader's own choice between the session and the terminal.
     pick: Option<bool>,
 }
@@ -53,7 +55,11 @@ struct Shell {
     timer: RefCell<Option<glib::SourceId>>,
     link: Link,
     pages: Pages,
-    prefs: RefCell<Map<String, Value>>,
+    /// The colours of all this draws itself.
+    css: gtk::CssProvider,
+    /// The script that makes Omarchy's theme one of ours.
+    theme_js: String,
+    watches: RefCell<Vec<Box<dyn std::any::Any>>>,
     views: RefCell<HashMap<PageId, webkit6::WebView>>,
     /// The latest last; the last one is in the middle.
     agents: RefCell<Vec<Agent>>,
@@ -70,7 +76,8 @@ fn now() -> Ms {
 }
 
 pub fn open(app: &gtk::Application, o: Options) {
-    let prefs: Map<String, Value> = serde_json::from_str(include_str!("prefs.json")).expect("prefs.json is an object");
+    let part = |name: &str| std::fs::read_to_string(pages::root().join(name)).unwrap_or_else(|e| panic!("the pages' {name}: {e}"));
+    let tables = Tables::read(&part("themes.json")).expect("themes.json as the pages' build writes it");
     let me = App {
         kind: "local".into(),
         device: glib::host_name().into(),
@@ -87,12 +94,14 @@ pub fn open(app: &gtk::Application, o: Options) {
         .build();
     let float = gtk::Box::builder().overflow(gtk::Overflow::Hidden).css_classes(["float"]).visible(false).build();
     let s = Rc::new(Shell {
-        core: RefCell::new(Core::new(me)),
+        core: RefCell::new(Core::new(me, tables)),
         busy: Cell::new(false),
         timer: RefCell::default(),
         link: Link::default(),
         pages: Pages::new(o.share),
-        prefs: RefCell::new(prefs),
+        css: gtk::CssProvider::new(),
+        theme_js: part("theme.js"),
+        watches: RefCell::default(),
         views: RefCell::default(),
         agents: RefCell::default(),
         middle: gtk::Stack::new(),
@@ -107,16 +116,21 @@ pub fn open(app: &gtk::Application, o: Options) {
 
 impl Shell {
     fn build(self: &Rc<Self>, app: &gtk::Application) {
-        let css = gtk::CssProvider::new();
-        css.load_from_string(
-            ".float { border-radius: 14px; box-shadow: 0 10px 40px rgba(0,0,0,.45); }
-             .note { background: rgba(20,20,22,.92); color: #ddd; padding: 8px 14px; border-radius: 10px; }
-             paned > separator { background: rgba(255,255,255,.08); min-width: 1px; }
-             window { background: rgb(24,24,27); }",
-        );
-        gtk::style_context_add_provider_for_display(&gdk::Display::default().unwrap(), &css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
-
-        self.turn(|c| c.set_prefs(self.prefs.borrow().clone()));
+        gtk::style_context_add_provider_for_display(&gdk::Display::default().unwrap(), &self.css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+        self.read_settings();
+        self.turn(|c| c.desktop(desktop::read(&self.theme_js)));
+        let (s, w) = (Rc::downgrade(self), Rc::downgrade(self));
+        let desktop = desktop::watch(move || {
+            if let Some(s) = s.upgrade() {
+                s.turn(|c| c.desktop(desktop::read(&s.theme_js)));
+            }
+        });
+        let files = files::watch(move |name| {
+            if let Some(s) = w.upgrade().filter(|_| name == "settings.json") {
+                s.read_settings();
+            }
+        });
+        self.watches.borrow_mut().extend([Box::new(desktop) as Box<dyn std::any::Any>, Box::new(files)]);
         let (agents, view) = self.page(Page::Agents);
         self.middle.add_named(&gtk::Label::new(Some("Pick an agent")), Some("nothing"));
         self.side.set_child(Some(&self.middle));
@@ -244,6 +258,12 @@ impl Shell {
             Out::Ask(page, ask) => self.asked(page, ask),
             Out::Link => self.link_changed(),
             Out::Info(addr) => self.info(&addr),
+            Out::Save(text) => {
+                if let Err(e) = files::write("settings.json", &text) {
+                    self.say(Some(&format!("The settings are not saved: {e}.")));
+                }
+            }
+            Out::Look => self.looked(),
         }
     }
 
@@ -264,6 +284,76 @@ impl Shell {
         }
     }
 
+    // ---------- settings and theme ----------
+
+    /// A file that does not read is left alone: what is in force stays, and nothing is written over it.
+    fn read_settings(self: &Rc<Self>) {
+        match files::read("settings.json").map(|t| Prefs::read(&t)) {
+            Ok(Some(p)) => {
+                self.turn(|c| c.settings(p));
+                for name in self.core.borrow().refused() {
+                    eprintln!("settings.json: {name} cannot be that, and is the default");
+                }
+            }
+            Ok(None) => self.say(Some("settings.json is not a JSON object. It is left as it is.")),
+            Err(e) => self.say(Some(&format!("settings.json: {e}."))),
+        }
+    }
+
+    fn color(&self, role: &str) -> gdk::RGBA {
+        self.core.borrow().color(role).and_then(|c| c.parse().ok()).unwrap_or(gdk::RGBA::BLACK)
+    }
+
+    fn ground(&self) -> gdk::RGBA {
+        self.color("surface")
+    }
+
+    /// A terminal's look: the theme's colours, the desktop's font.
+    fn look(&self) -> Look {
+        let core = self.core.borrow();
+        let mut l = self.o.look.clone();
+        if let Some(c) = core.term_colors() {
+            let rgb = |s: &str| s.parse().unwrap_or(gdk::RGBA::BLACK);
+            (l.fg, l.bg, l.cursor) = (rgb(&c.fg), rgb(&c.bg), rgb(&c.cursor));
+            (l.cursor_text, l.selection_bg, l.selection_fg) = (Some(l.bg), Some(rgb(&c.selection)), Some(l.fg));
+            l.palette = std::array::from_fn(|i| rgb(&c.ansi[i]));
+        }
+        if let Some(font) = core.kept("terminalFont").as_str().map(str::to_owned).or_else(|| core.mono().map(str::to_owned)) {
+            l.font = font;
+        }
+        // The setting is in pixels, as the pages' sizes are; a font's size is in points.
+        l.size = core.setting("termFont").as_f64().unwrap_or(12.) * 0.75;
+        l
+    }
+
+    fn looked(&self) {
+        let shape = self.core.borrow().applied().shape.clone();
+        let (float, note) = match shape.as_str() {
+            "square" => (0, 0),
+            "round" => (18, 14),
+            _ => (12, 10),
+        };
+        let c = |role: &str| self.color(role).to_str();
+        self.css.load_from_string(&format!(
+            "window {{ background: {surface}; color: {text}; }}
+             .float {{ border-radius: {float}px; border: 1px solid {border}; box-shadow: 0 10px 40px rgba(0,0,0,.35); }}
+             .note {{ background: {raised}; color: {text}; border: 1px solid {border}; padding: 8px 14px; border-radius: {note}px; }}
+             paned > separator {{ background: {border}; min-width: 1px; }}",
+            surface = c("surface"),
+            raised = c("surface-raised"),
+            text = c("text"),
+            border = c("border"),
+        ));
+        let ground = self.ground();
+        self.views.borrow().values().for_each(|v| v.set_background_color(&ground));
+        let look = self.look();
+        for a in self.agents.borrow().iter() {
+            if let Some((_, t)) = &a.term {
+                t.set_look(&look);
+            }
+        }
+    }
+
     fn say(&self, text: Option<&str>) {
         self.note.set_text(text.unwrap_or_default());
         self.note.set_visible(text.is_some());
@@ -272,25 +362,11 @@ impl Shell {
     // ---------- pages ----------
 
     fn page(self: &Rc<Self>, page: Page) -> (PageId, webkit6::WebView) {
-        let mut path = page.path();
-        if matches!(page, Page::Session { .. }) {
-            let p = self.prefs.borrow();
-            for (name, of) in [
-                ("theme", "theme"),
-                ("mode", "mode"),
-                ("dens", "dens"),
-                ("shape", "shape"),
-                ("read", "read"),
-                ("display", "display"),
-                ("zen", "zen"),
-                ("fontUi", "fontUi"),
-                ("fontRead", "fontRead"),
-                ("fontMono", "fontMono"),
-            ] {
-                path += &format!("&{name}={}", p[of].as_str().unwrap_or_default());
-            }
-            path += &format!("&oled={}&scale={}", p["oled"] == true, p["scale"]);
-        }
+        let (path, sheet) = {
+            let c = self.core.borrow();
+            let a = c.applied();
+            (page.path() + &a.query() + &format!("&scale={}", a.scale), c.sheet())
+        };
         let mut id = None;
         self.turn(|c| id = Some(c.open_page(page)));
         let id = id.expect("opened above");
@@ -300,7 +376,7 @@ impl Shell {
                 s.turn(|c| c.page_said(id, &text));
             }
         };
-        let v = self.pages.open(&path, BACKGROUND, None, Some(Box::new(said)));
+        let v = self.pages.open(&path, self.ground(), sheet.as_deref(), Some(Box::new(said)));
         self.views.borrow_mut().insert(id, v.clone());
         (id, v)
     }
@@ -318,11 +394,6 @@ impl Shell {
             Ask::Go(to) if to == "back" => {
                 self.float.set_visible(false);
                 self.focus_middle();
-            }
-            Ask::Set { name, value } => {
-                self.prefs.borrow_mut().insert(name, value.unwrap_or_default());
-                let p = self.prefs.borrow().clone();
-                self.turn(|c| c.set_prefs(p));
             }
             other => eprintln!("not here yet: {other:?}"),
         }
@@ -371,7 +442,7 @@ impl Shell {
         }
         self.turn(|c| {
             c.close_page(a.page);
-            if let Some((id, _)) = a.term {
+            if let Some((Some(id), _)) = a.term {
                 c.term(id, TermIn::Close);
             }
         });
@@ -388,7 +459,7 @@ impl Shell {
             return Some(true);
         }
         let codex = info.get("agent").and_then(Value::as_str).is_some_and(|n| n.contains("codex"));
-        Some(self.prefs.borrow()[if codex { "viewCodex" } else { "viewClaude" }] == "terminal")
+        Some(core.setting(if codex { "viewCodex" } else { "viewClaude" }) == "terminal")
     }
 
     /// Shows what is to be in the middle now.
@@ -411,21 +482,28 @@ impl Shell {
     }
 
     fn attach(self: &Rc<Self>, addr: &str) -> Rc<dyn Terminal> {
-        let t: Rc<dyn Terminal> = self.o.engine.open(&self.o.look).into();
+        let t: Rc<dyn Terminal> = self.o.engine.open(&self.look()).into();
         let w = t.widget();
         self.middle.add_child(&w);
+        if let Some(a) = self.agents.borrow_mut().iter_mut().find(|a| a.addr == addr) {
+            a.term = Some((None, t.clone()));
+        }
         // Attached once it has been given room, so that the first paint is drawn at the right size.
         let (s, term, addr) = (self.clone(), t.clone(), addr.to_owned());
         w.add_tick_callback(move |w, _| {
             if w.width() == 0 {
                 return glib::ControlFlow::Continue;
             }
+            // Left again before it was shown.
+            if !s.agents.borrow().iter().any(|a| a.addr == addr) {
+                return glib::ControlFlow::Break;
+            }
             let g = term.grid();
             let mut id = None;
             s.turn(|c| id = Some(c.open_term(&addr, Grid { cols: g.cols, rows: g.rows })));
             let id = id.expect("opened above");
             if let Some(a) = s.agents.borrow_mut().iter_mut().find(|a| a.addr == addr) {
-                a.term = Some((id, term.clone()));
+                a.term = Some((Some(id), term.clone()));
             }
             s.focus_middle();
             let s = Rc::downgrade(&s);
@@ -438,6 +516,7 @@ impl Shell {
                             Event::Keys(b) => TermIn::Keys(b),
                             Event::Reply(b) => TermIn::Reply(b),
                             Event::Grid(g) => TermIn::Grid(Grid { cols: g.cols, rows: g.rows }),
+                            _ => return,
                         },
                     )
                 });
@@ -448,7 +527,7 @@ impl Shell {
     }
 
     fn term(self: &Rc<Self>, id: TermId, out: TermOut) {
-        let found = self.agents.borrow().iter().find_map(|a| a.term.as_ref().filter(|t| t.0 == id).map(|t| t.1.clone()));
+        let found = self.agents.borrow().iter().find_map(|a| a.term.as_ref().filter(|t| t.0 == Some(id)).map(|t| t.1.clone()));
         let Some(t) = found else { return };
         match out {
             TermOut::Start => t.reset(),

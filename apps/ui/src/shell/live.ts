@@ -5,6 +5,7 @@
 import { fromWorld, type ListData } from './model.ts';
 import { NOTIFY_FLAGS, ShellClient, type LiveKind, type PanelMessage, type PrefsMessage, type SetName, type ShellAppMessage, type ShellPageMessage, type ShellPort, type ShellRequest, type WorldMessage } from './bridge.ts';
 import { WorkspaceCopy, worldWith } from './workspace.ts';
+import { applyHostSheet } from '../hostSheet.ts';
 import { oncePerFrame, type FrameClock } from '../oncePerFrame.ts';
 import { AXIS_PREFS, axisOfSetting, settingValues } from '../../../../packages/theme/src/axes.ts';
 
@@ -173,23 +174,6 @@ export function applySet(prefs: PrefsMessage, m: Extract<ShellPageMessage, { t: 
 	if ((m.name === 'lightTheme' && next.mode === 'light') || (m.name === 'darkTheme' && next.mode === 'dark')) next.theme = String(m.value);
 	if (m.name === 'oledBlack') next.oled = m.value === true && next.mode === 'dark';
 	return next;
-}
-
-/**
- * The host's theme as a sheet on the page (`<style id="gj-host-theme">`, the id the app's session view uses
- * too), or none. The text is the app's, built from tables it has checked; it is set as text, never as markup.
- */
-export function applyHostSheet(doc: Document, css: string | null | undefined): void {
-	const old = doc.getElementById('gj-host-theme');
-	if (!css) {
-		old?.remove();
-		return;
-	}
-	if (old?.textContent === css) return;
-	const style = old ?? doc.createElement('style');
-	style.id = 'gj-host-theme';
-	style.textContent = css;
-	if (!old) doc.head.appendChild(style);
 }
 
 /**

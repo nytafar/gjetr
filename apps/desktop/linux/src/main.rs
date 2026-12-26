@@ -1,5 +1,7 @@
 //! Gjetr on Linux: GTK 4, the pages in WebKitGTK and a native terminal. See ../README.md.
 mod bench;
+mod desktop;
+mod files;
 mod link;
 mod meter;
 mod pages;

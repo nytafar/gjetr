@@ -12,8 +12,12 @@
 //! Nothing here fails outwards: what goes wrong is a [`Link::problem`], a [`TermState`] or an answer to a page.
 //! The rules are those of the Swift and Kotlin shells, held to the same fixtures.
 pub mod bridge;
+pub mod frame;
+pub mod keys;
+mod prefs;
 mod store;
 mod terms;
+pub mod theme;
 mod wire;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -22,9 +26,11 @@ use serde_json::{Map, Value, json};
 
 pub use bridge::Ask;
 use bridge::{Answer, Said};
+pub use prefs::Prefs;
 use store::{Done, Store};
 pub use terms::{Credit, TermIn, TermOut, TermState};
 use terms::{Send, Terms};
+use theme::{Applied, Desktop, Tables, TermColors};
 pub use wire::{Broken, Endpoint, MAX_MESSAGE, SUBPROTOCOL};
 use wire::{Control, Message, Parts};
 
@@ -118,6 +124,10 @@ pub enum Out {
     Link,
     /// A terminal's facts changed (`term.info`): name, agent, whether it has a session.
     Info(String),
+    /// The settings changed here: their file, whole ([`Core::settings`] reads it).
+    Save(String),
+    /// What applies is not what it was: [`Core::applied`], [`Core::term_colors`], a setting.
+    Look,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -204,7 +214,10 @@ pub struct Core {
     lines: Vec<Value>,
     settings: Map<String, Value>,
     current: Option<String>,
-    prefs: Map<String, Value>,
+    prefs: Prefs,
+    tables: Tables,
+    desktop: Desktop,
+    applied: Applied,
     infos: BTreeMap<String, Map<String, Value>>,
     pages: BTreeMap<PageId, OpenPage>,
     store: Store,
@@ -215,9 +228,15 @@ pub struct Core {
 }
 
 impl Core {
-    pub fn new(app: App) -> Core {
+    /// `tables` are the themes there are ([`Tables::read`]).
+    pub fn new(app: App, tables: Tables) -> Core {
+        let (prefs, desktop) = (Prefs::default(), Desktop::default());
         Core {
             app,
+            applied: theme::apply(&prefs, &tables, &desktop),
+            prefs,
+            tables,
+            desktop,
             now: 0,
             host: None,
             front: false,
@@ -227,7 +246,6 @@ impl Core {
             lines: vec![],
             settings: Map::new(),
             current: None,
-            prefs: Map::new(),
             infos: BTreeMap::new(),
             pages: BTreeMap::new(),
             store: Store::default(),
@@ -602,12 +620,86 @@ impl Core {
         self.tell_worlds();
     }
 
-    /// The settings the pages draw by, as fixtures/bridge/shell/app.prefs.json names them. The host's own
-    /// (`requireTap`, `parkAfter`, `hostVersion`) are filled in here.
-    pub fn set_prefs(&mut self, prefs: Map<String, Value>) {
-        self.prefs = prefs;
+    // ---------- settings and theme ----------
+
+    /// The settings from their file: at the start, and when someone has edited it.
+    pub fn settings(&mut self, prefs: Prefs) {
+        if self.prefs != prefs {
+            self.prefs = prefs;
+            self.looked();
+        }
+    }
+
+    /// What the desktop says about itself changed: its theme, its corners, its font.
+    pub fn desktop(&mut self, d: Desktop) {
+        if self.desktop != d {
+            self.desktop = d;
+            self.looked();
+        }
+    }
+
+    /// A setting, from a page or a key. False when it is not one, or cannot be that.
+    pub fn set(&mut self, name: &str, value: Option<Value>) -> bool {
+        let before = self.prefs.clone();
+        let took = self.prefs.set(name, value, &self.tables);
+        if self.prefs != before {
+            self.out.push_back(Out::Save(self.prefs.text()));
+            self.looked();
+        }
+        took
+    }
+
+    /// Something the shell keeps for itself in the same file: a panel's width.
+    pub fn keep(&mut self, name: &str, value: Value) {
+        if *self.prefs.own(name) != value {
+            self.prefs.set_own(name, value);
+            self.out.push_back(Out::Save(self.prefs.text()));
+        }
+    }
+
+    pub fn setting(&self, name: &str) -> Value {
+        self.prefs.get(name, &self.tables)
+    }
+
+    pub fn kept(&self, name: &str) -> &Value {
+        self.prefs.own(name)
+    }
+
+    /// The settings in the file that cannot be what they say there.
+    pub fn refused(&self) -> Vec<&'static str> {
+        self.prefs.refused(&self.tables)
+    }
+
+    pub fn applied(&self) -> &Applied {
+        &self.applied
+    }
+
+    /// A role of the theme that applies (`surface`), as a CSS colour.
+    pub fn color(&self, role: &str) -> Option<&str> {
+        self.applied.color(role, &self.tables, &self.desktop)
+    }
+
+    /// The sheet of the desktop's own theme when it applies: no page has it bundled.
+    pub fn sheet(&self) -> Option<String> {
+        self.applied.sheet(&self.desktop)
+    }
+
+    /// The desktop's font of one width.
+    pub fn mono(&self) -> Option<&str> {
+        self.desktop.mono.as_deref()
+    }
+
+    pub fn term_colors(&self) -> Option<TermColors> {
+        self.applied.terminal(&self.prefs, &self.tables, &self.desktop)
+    }
+
+    fn looked(&mut self) {
+        self.applied = theme::apply(&self.prefs, &self.tables, &self.desktop);
+        self.out.push_back(Out::Look);
         self.tell_worlds();
     }
+
+    // ---------- the pages ----------
 
     /// Tells a page something of [`bridge`]: `focus`, `step`, `back`, `panel`.
     pub fn tell(&mut self, page: PageId, message: String) {
@@ -631,6 +723,9 @@ impl Core {
                 self.follow(id);
             }
             Said::Resync => self.follow(id),
+            Said::Ask(Ask::Set { name, value }) => {
+                self.set(&name, value);
+            }
             Said::Ask(ask) => self.out.push_back(Out::Ask(id, ask)),
             Said::Unknown { id: Some(req) } => {
                 let no = Answer::refused("unsupported", "This app does not do that yet.");
@@ -732,11 +827,14 @@ impl Core {
         if let Page::Session { addr } = &p.page {
             let none = Map::new();
             let m = bridge::term(self.infos.get(addr).unwrap_or(&none), self.link.state == LinkState::Up);
+            let look = self.applied.told(&self.desktop).to_string();
+            self.state(id, "theme", look);
             return self.state(id, "term", m);
         }
         let l = &self.link;
         let world = bridge::world(l.state.name(), l.host.as_deref(), self.current.as_deref(), &self.lines, self.now);
-        let mut prefs = self.prefs.clone();
+        let mut prefs = self.applied.message(&self.prefs, &self.tables, &self.desktop);
+        prefs.insert("version".into(), self.app.version.clone().into());
         prefs.insert("v".into(), 1.into());
         prefs.insert("t".into(), "prefs".into());
         for (name, of) in [("requireTap", "requireTap"), ("parkAfter", "parkAfterSec")] {

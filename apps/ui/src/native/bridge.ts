@@ -29,6 +29,9 @@ export type AppMessage =
 	| { v: 1; t: 'back' }
 	/** Another agent's turn just ended: read aloud when every agent is (design 12). */
 	| { v: 1; t: 'finished'; addr: string; name: string }
+	/** The theme that applies from now on, from an app that changes it without a reload (the Linux app follows
+	 *  its desktop's): the page's address in other words, and the sheet of a theme no bundled sheet has. */
+	| { v: 1; t: 'theme'; theme: string; mode: 'light' | 'dark'; oled: boolean; css: string | null } & Partial<Record<string, unknown>>
 	/** Protocol 3: the session subscription's messages, as the host sent them (hostSession3.ts reads them). */
 	| { v: 1; t: 'sub'; m: SubMessage }
 	/** `body`: protocol 3's answer to a `req`, as the host sent it. */
@@ -73,7 +76,7 @@ export class BridgeError extends Error {
 }
 
 const TIMEOUT_MS = 20_000;
-const KNOWN_APP = new Set(['state', 'term', 'reply', 'markdown.closed', 'back', 'sub', 'finished']);
+const KNOWN_APP = new Set(['state', 'term', 'reply', 'markdown.closed', 'back', 'sub', 'finished', 'theme']);
 
 /** Reads one message from the app; null for anything that is not a v1 message this page knows. */
 export function parseAppMessage(data: unknown): AppMessage | null {
