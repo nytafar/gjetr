@@ -276,9 +276,6 @@ const promptText = z.string().min(1).max(100_000);
 export const StartAgent = z.enum(['claude', 'codex', 'codex-plain', 'shell']);
 export const UiView = z.enum(['workspace', 'agents', 'terminal', 'session', 'cos', 'call']);
 
-/** → session.snapshot (with reqId) | error{no-session | unknown-terminal | too-many-sessions}. turns: default 20. */
-export const SessionOpen = m('session.open', { reqId: id, addr, turns: turnCount.optional() });
-export const SessionClose = m('session.close', { sessionKey });
 /** → session.page. `before`: the oldest turn id the client holds. */
 export const SessionEarlier = m('session.earlier', { reqId: id, sessionKey, before: id, turns: turnCount });
 /** → ack (the row shows in patches) | error{busy | not-working | blocked | stale}. now: idle/done; steer: into the running turn; queue: phase 3. */
@@ -406,7 +403,7 @@ export const SessionSnapshot = m('session.snapshot', {
 	rows: z.array(PromptRow),
 	problem: z.string().max(400).optional(),
 });
-/** Applies only when rev is exactly one above the client's; otherwise session.open again. */
+/** Applies only when rev is exactly one above the client's; otherwise the session is needed whole again. */
 export const SessionPatch = m('session.patch', {
 	sessionKey,
 	rev: count,
@@ -568,7 +565,7 @@ export const SESSION_ERRORS = [
 export const ClientMessage = z.discriminatedUnion('t', [
 	Hello, Sync, CallStart, CallStateMsg, CallEnd, CallResume, LineSend, LineRead, LineHistoryRequest, LineHeard,
 	TermLooking, TermMark, TermAttach, TermDetach,
-	SessionOpen, SessionClose, SessionEarlier, SessionPrompt, SessionQueue, SessionAnswer, SessionInterrupt, SessionSetting,
+	SessionEarlier, SessionPrompt, SessionQueue, SessionAnswer, SessionInterrupt, SessionSetting,
 	SessionComplete, SessionItem, SessionReadMarkdown, SessionReadImage, TermDecide, TermPending, TermAnswer, HostSetting, TermStart, TermStop, UiFocus, ClaudeHook,
 	AgentRead, AgentScreenRequest, AgentSend, AgentReceiptRequest,
 ]);

@@ -31,7 +31,8 @@ import { agentTerminals, claudeLabel, CODEX_TUI_LABELS, FAKE_CODEX, replayAppSer
 import { herdrFeatures } from './herdr/front.ts';
 import { startHerdr } from './herdr/hub.ts';
 import { ManagedCodex } from './session/managed.ts';
-import { createSessionService, type HostSettings } from './session/service.ts';
+import { createSessionService } from './session/service.ts';
+import type { HostSettings } from './session/settings.ts';
 
 export const DEMO_UTTERANCE = 'How many terminals are running?';
 export const DEMO_ANSWER_PREFIX = 'Fake CoS answers';

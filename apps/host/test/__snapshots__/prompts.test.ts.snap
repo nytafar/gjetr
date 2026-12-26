@@ -1,0 +1,113 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`a host that stops at any point of a prompt’s way > reads the files as they have always been written, and writes them so 1`] = `
+"prompt-queue.json {"v":1,"queues":{"t3":[{"promptId":"queued","by":"phone","at":"2026-12-12T11:59:00.000Z","text":"queued","error":null,"sending":false},{"promptId":"row","at":"2026-12-12T11:59:00.000Z","text":"row","error":"It was being sent when the host restarted, so the agent may have it already. Check the conversation, then send it now or discard it.","sending":false}]}}
+sent-prompts.json v1 [claimed queued gone sending sent landed unconfirmed refused repeat orphan] starts [s1 s2]
+  {"promptId":"claimed","agent":"t3","addr":"t3","state":"refused","hash":"hash-of-claimed","text":"claimed","chars":7,"sum":"hash-of-claimed","at":"2026-12-12T11:59:00.000Z","once":true,"code":"unavailable","error":"The host restarted before it was sent."}
+  {"promptId":"queued","agent":"t3","addr":"t3","state":"queued","hash":"hash-of-queued","text":"queued","chars":6,"sum":"hash-of-queued","at":"2026-12-12T11:59:00.000Z","once":true}
+  {"promptId":"gone","agent":"t3","addr":"t3","state":"refused","hash":"hash-of-gone","text":"gone","chars":4,"sum":"hash-of-gone","at":"2026-12-12T11:59:00.000Z","code":"removed","error":"It was taken out of the queue."}
+  {"promptId":"sending","agent":"t3","addr":"t3","state":"unconfirmed","hash":"hash-of-sending","text":"sending","chars":7,"sum":"hash-of-sending","at":"2026-12-12T11:59:00.000Z","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"error":"The host restarted while it was being sent, so the agent may have it."}
+  {"promptId":"sent","agent":"t3","addr":"t3","state":"sent","hash":"hash-of-sent","text":"sent","chars":4,"sum":"hash-of-sent","at":"2026-12-12T11:59:00.000Z","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"started":true}
+  {"promptId":"landed","agent":"t3","addr":"t3","state":"sent","hash":"hash-of-landed","text":"landed","chars":6,"sum":"hash-of-landed","at":"2026-12-12T11:59:00.000Z","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"landed":"u1"}
+  {"promptId":"unconfirmed","agent":"t3","addr":"t3","state":"unconfirmed","hash":"hash-of-unconfirmed","text":"unconfirmed","chars":11,"sum":"hash-of-unconfirmed","at":"2026-12-12T11:59:00.000Z","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"error":"no answer"}
+  {"promptId":"refused","agent":"t3","addr":"t3","state":"refused","hash":"hash-of-refused","text":"refused","chars":7,"sum":"hash-of-refused","at":"2026-12-12T11:59:00.000Z","code":"blocked","error":"The agent is waiting on an answer."}
+  {"promptId":"repeat","agent":"t3","addr":"t3","state":"repeat","hash":"hash-of-repeat","text":"repeat","chars":6,"sum":"hash-of-repeat","at":"2026-12-12T11:59:00.000Z","once":true,"repeatOf":"sent"}
+  {"promptId":"orphan","agent":"t3","addr":"t3","state":"repeat","hash":"hash-of-orphan","text":"orphan","chars":6,"sum":"hash-of-orphan","at":"2026-12-12T11:59:00.000Z","repeatOf":"forgotten"}
+  {"startId":"s1","what":"w","at":"2026-12-12T11:59:00.000Z"}
+  {"startId":"s2","what":"w","at":"2026-12-12T11:59:00.000Z","addr":"t7"}"
+`;
+
+exports[`session.queue on a prompt the queue does not hold > send-anyway refused leaves the row, and what was known of the prompt, as they were 1`] = `
+"sent-prompts.json v1 [x1]
+  {"promptId":"x1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z"}
+sent-prompts.json v1 [x1]
+  {"promptId":"x1","agent":"t3","addr":"t3","state":"unconfirmed","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z","error":"no answer"}
+sent-prompts.json v1 [x1]
+  {"promptId":"x1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:06.000Z"}
+sent-prompts.json v1 [x1]
+  {"promptId":"x1","agent":"t3","addr":"t3","state":"unconfirmed","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z","error":"no answer"}"
+`;
+
+exports[`session.queue on a prompt the queue does not hold > send-anyway types it again, and either one there is the prompt 1`] = `
+"sent-prompts.json v1 [x1]
+  {"promptId":"x1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z"}
+sent-prompts.json v1 [x1]
+  {"promptId":"x1","agent":"t3","addr":"t3","state":"unconfirmed","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z","error":"no answer"}
+sent-prompts.json v1 [x1]
+  {"promptId":"x1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:01:04.000Z"}
+sent-prompts.json v1 [x1]
+  {"promptId":"x1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:01:04.000Z"}
+sent-prompts.json v1 [x1]
+  {"promptId":"x1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:01:04.000Z","landed":"u7"}"
+`;
+
+exports[`session.queue on a prompt the queue does not hold > send-now types it again, and either one there is the prompt 1`] = `
+"sent-prompts.json v1 [x1]
+  {"promptId":"x1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z"}
+sent-prompts.json v1 [x1]
+  {"promptId":"x1","agent":"t3","addr":"t3","state":"unconfirmed","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z","error":"no answer"}
+sent-prompts.json v1 [x1]
+  {"promptId":"x1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:01:04.000Z"}
+sent-prompts.json v1 [x1]
+  {"promptId":"x1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:01:04.000Z"}
+sent-prompts.json v1 [x1]
+  {"promptId":"x1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:01:04.000Z","landed":"u7"}"
+`;
+
+exports[`the first message of a managed Codex > is on disk from before its server listens, and its start from before hc is asked 1`] = `
+"sent-prompts.json v1 [] starts [s1]
+  {"startId":"s1","what":"…","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [] starts [s1]
+  {"startId":"s1","what":"…","at":"2026-12-12T12:00:00.000Z","addr":"t1"}
+sent-prompts.json v1 [s1] starts [s1]
+  {"promptId":"s1","agent":"codex:b1","addr":"t1","state":"claimed","once":true,"hash":"3e4be44aa097e454c8e69014e93938bcd9d3437f38a8861002e61e9b1319f03c","text":"write the tests","chars":15,"sum":"3e4be44aa097e454c8e69014e93938bcd9d3437f38a8861002e61e9b1319f03c","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [s1] starts [s1]
+  {"promptId":"s1","agent":"codex:b1","addr":"t1","state":"sending","mark":{"turn":null,"steers":0,"running":false},"once":true,"hash":"3e4be44aa097e454c8e69014e93938bcd9d3437f38a8861002e61e9b1319f03c","text":"write the tests","chars":15,"sum":"3e4be44aa097e454c8e69014e93938bcd9d3437f38a8861002e61e9b1319f03c","at":"2026-12-12T12:00:00.800Z"}
+sent-prompts.json v1 [s1] starts [s1]
+  {"promptId":"s1","agent":"codex:b1","addr":"t1","state":"sent","mark":{"turn":null,"steers":0,"running":false},"once":true,"hash":"3e4be44aa097e454c8e69014e93938bcd9d3437f38a8861002e61e9b1319f03c","text":"write the tests","chars":15,"sum":"3e4be44aa097e454c8e69014e93938bcd9d3437f38a8861002e61e9b1319f03c","at":"2026-12-12T12:00:00.800Z"}"
+`;
+
+exports[`the first message of a managed Codex > was not sent when its server never listens, and may have been when Codex did not answer 1`] = `
+"sent-prompts.json v1 [] starts [s1]
+  {"startId":"s1","what":"…","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [] starts [s1]
+  {"startId":"s1","what":"…","at":"2026-12-12T12:00:00.000Z","addr":"t1"}
+sent-prompts.json v1 [s1] starts [s1]
+  {"promptId":"s1","agent":"codex:b1","addr":"t1","state":"claimed","once":true,"hash":"3e4be44aa097e454c8e69014e93938bcd9d3437f38a8861002e61e9b1319f03c","text":"write the tests","chars":15,"sum":"3e4be44aa097e454c8e69014e93938bcd9d3437f38a8861002e61e9b1319f03c","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [s1] starts [s1]
+  {"promptId":"s1","agent":"codex:b1","addr":"t1","state":"sending","mark":{"turn":null,"steers":0,"running":false},"once":true,"hash":"3e4be44aa097e454c8e69014e93938bcd9d3437f38a8861002e61e9b1319f03c","text":"write the tests","chars":15,"sum":"3e4be44aa097e454c8e69014e93938bcd9d3437f38a8861002e61e9b1319f03c","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [s1] starts [s1]
+  {"promptId":"s1","agent":"codex:b1","addr":"t1","state":"unconfirmed","mark":{"turn":null,"steers":0,"running":false},"once":true,"hash":"3e4be44aa097e454c8e69014e93938bcd9d3437f38a8861002e61e9b1319f03c","text":"write the tests","chars":15,"sum":"3e4be44aa097e454c8e69014e93938bcd9d3437f38a8861002e61e9b1319f03c","at":"2026-12-12T12:00:00.000Z","error":"timeout: turn/start"}
+sent-prompts.json v1 [] starts [s1]
+  {"startId":"s1","what":"…","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [] starts [s1]
+  {"startId":"s1","what":"…","at":"2026-12-12T12:00:00.000Z","addr":"t1"}
+sent-prompts.json v1 [s1] starts [s1]
+  {"promptId":"s1","agent":"codex:b1","addr":"t1","state":"claimed","once":true,"hash":"3e4be44aa097e454c8e69014e93938bcd9d3437f38a8861002e61e9b1319f03c","text":"write the tests","chars":15,"sum":"3e4be44aa097e454c8e69014e93938bcd9d3437f38a8861002e61e9b1319f03c","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [s1] starts [s1]
+  {"promptId":"s1","agent":"codex:b1","addr":"t1","state":"refused","once":true,"hash":"3e4be44aa097e454c8e69014e93938bcd9d3437f38a8861002e61e9b1319f03c","text":"write the tests","chars":15,"sum":"3e4be44aa097e454c8e69014e93938bcd9d3437f38a8861002e61e9b1319f03c","at":"2026-12-12T12:00:00.000Z","error":"connect ENOENT"}"
+`;
+
+exports[`the same words by session.prompt and agent.send at the same time > are typed once when session.prompt came first, and the other is a repeat of it 1`] = `
+"sent-prompts.json v1 [x1]
+  {"promptId":"x1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z"}
+sent-prompts.json v1 [x1 p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z"}
+sent-prompts.json v1 [x1 p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"repeat","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z","repeatOf":"x1"}
+sent-prompts.json v1 [x1 p1]
+  {"promptId":"x1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z"}"
+`;
+
+exports[`the same words by session.prompt and agent.send at the same time > are typed twice when agent.send came first: what the user types in the app always goes 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z"}
+sent-prompts.json v1 [p1 x1]
+  {"promptId":"x1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z"}
+sent-prompts.json v1 [p1 x1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z"}
+sent-prompts.json v1 [p1 x1]
+  {"promptId":"x1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z"}
+sent-prompts.json v1 [p1 x1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z"}"
+`;

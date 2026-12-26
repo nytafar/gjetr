@@ -12,9 +12,9 @@ import { firstLine } from '@gjetr/conversation';
 import type { Clock, HostBody } from '@gjetr/protocol';
 import type { AgentReceipt } from '@gjetr/protocol/v3';
 import { agentArgv, type Permissions, type StartOptions } from './agentArgv.ts';
+import type { Ended } from './ended.ts';
 import { folderNamed, isFolderName, lookAtFolder, type Trust } from './folders.ts';
 import { nothingStarted } from './hcErrors.ts';
-import type { SendLedger } from './ledger.ts';
 import { LABEL_ORIGIN, NOT_CONFIRMED, readBindings, REMOTE_CODEX, SPACE_LABEL, type ManagedBinding, type ManagedCodex } from './managed.ts';
 
 /** The `startId` a terminal was started for, and what was asked then. */
@@ -52,6 +52,18 @@ export interface FirstMessages {
 	known(addr: string, promptId: string): AgentReceipt;
 }
 
+/** The starts asked for with a startId, on disk. */
+export interface StartNotes {
+	/** `addr`: the terminal hc answered with; absent while, or when, it is not known whether it started. */
+	start(startId: string): { what: string; addr?: string } | undefined;
+	/** hc is about to be asked for it. Throws when that cannot be written down: then it must not be. */
+	beginStart(startId: string, what: string): void;
+	/** The terminal it gave, or was found to have given. */
+	startGave(startId: string, what: string, addr: string): void;
+	/** Nothing was started: the same startId may start it. */
+	dropStart(startId: string): void;
+}
+
 export interface StartsDeps {
 	herdr: HerdrState;
 	request: <T = unknown>(method: string, params?: Record<string, unknown>, opts?: { timeoutMs?: number }) => Promise<T>;
@@ -59,11 +71,10 @@ export interface StartsDeps {
 	/** The name of the host's own machine. */
 	hostId: string;
 	managed: Pick<ManagedCodex, 'start'>;
-	/** Where starts with a startId are noted, on disk. */
-	notes: Pick<SendLedger, 'start' | 'putStart' | 'dropStart' | 'saved'>;
+	notes: StartNotes;
 	firstMessages: FirstMessages;
 	/** Terminals known to have ended, also those hc's state no longer holds. */
-	ended: { has(addr: string): boolean; add(addr: string): void };
+	ended: Pick<Ended, 'has' | 'add'>;
 	/** How an agent started for this origin asks for permission: the host's own setting. Left out: as it does itself. */
 	permissions?: ((origin: string | undefined) => Permissions | undefined) | undefined;
 	log: (level: 'info' | 'warn', msg: string) => void;
@@ -182,23 +193,15 @@ export function createStarts(d: StartsDeps): Starts {
 		return [...d.herdr.terminals().filter((t) => machineOf(t.address) === machine).map((t) => t.cwd), ...(machine === null ? d.herdr.spaces().map((x) => x.folder) : [])];
 	}
 
-	/** The start is on disk before hc is asked, so that one that may have run is not run again. */
-	function note(startId: string, what: string): void {
-		d.notes.putStart(startId, what);
-		if (d.notes.saved) return;
-		d.notes.dropStart(startId);
-		throw new Error('This host cannot write down what it starts, so nothing was started: a repeat could not be told from the first.');
-	}
-
 	/** Has hc run it. Throws when nothing was started, and whenever it fails for a client that gave no startId to ask again with. */
 	async function launch({ m, what, machine, options, prompt }: Ask, { cwd, trust }: { cwd: string; trust?: Trust }): Promise<Exclude<Stand, { is: 'new' }>> {
 		const { startId, agent, spaceId } = m;
 		const name = m.name ? { name: m.name } : {};
 		const labels = { ...(m.origin ? { [LABEL_ORIGIN]: m.origin } : {}), ...(startId ? { [LABEL_START]: startId, [LABEL_START_WHAT]: what } : {}) };
 		let asked = false;
-		/** Called just before hc is asked, and not before: until then nothing can have started. */
+		/** Called just before hc is asked, and not before: until then nothing can have started. The note goes first, so that a start that may have run is not run again. */
 		const running = (): void => {
-			if (startId) note(startId, what);
+			if (startId) d.notes.beginStart(startId, what);
 			asked = true;
 		};
 		try {
@@ -241,7 +244,7 @@ export function createStarts(d: StartsDeps): Starts {
 
 	/** What is known of a started terminal and of its first message, once each has had its moment. */
 	async function settle({ m: { startId, agent }, what, promptId, prompt, by }: Ask, t: StartedStand): Promise<StartedStand | NotStarted> {
-		if (startId) d.notes.putStart(startId, what, t.addr);
+		if (startId) d.notes.startGave(startId, what, t.addr);
 		const { binding } = t;
 		let { addr, state } = t;
 		let message: AgentReceipt | undefined;

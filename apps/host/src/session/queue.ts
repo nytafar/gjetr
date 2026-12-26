@@ -11,6 +11,7 @@ import { dirname, join } from 'node:path';
 import type { Clock } from '@gjetr/protocol';
 import { WIRE_LIMITS, type PromptRow } from '@gjetr/conversation';
 import { PromptQueues, type PaneQueue, type PromptQueuesOptions, type PromptSendOptions, type QueuedPrompt, type QueueStore, type StoredPrompt } from '@gjetr/plugin/queue';
+import type { Outcome } from './agent.ts';
 
 export type AgentStatus = 'working' | 'idle' | 'done' | 'blocked' | 'unknown';
 export type QueueAction = 'edit' | 'discard' | 'send-now' | 'retry' | 'send-anyway';
@@ -203,7 +204,7 @@ export class HostQueues {
 	 * its text); `send-now` and `send-anyway` hand it over whatever the turn is doing; `retry` asks whether a
 	 * row not confirmed has arrived since, and sends a failed one again.
 	 */
-	async act(agent: string, promptId: string, action: QueueAction): Promise<{ ok: true } | { ok: false; code: string; error: string }> {
+	async act(agent: string, promptId: string, action: QueueAction): Promise<Outcome> {
 		const found = this.#find(agent, promptId);
 		if (!found) return { ok: false, code: 'stale', error: 'That prompt is no longer queued.' };
 		const { queue, row } = found;

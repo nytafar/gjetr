@@ -67,7 +67,7 @@ function host(o: { state?: string; dir?: string; sendFails?: () => Error | null;
 		const key = () => page.held().sessionKey ?? '';
 		const rows = (): Row[] => page.held().rows as Row[];
 		const open = async () => {
-			await send({ t: 'session.open', reqId: `open-${name}`, addr: 't3' });
+			await page.follow('t3');
 			await step();
 		};
 		const queue = (promptId: string, text: string) => send({ t: 'session.prompt', reqId: `q-${promptId}`, sessionKey: key(), promptId, text, when: 'queue' });
@@ -339,7 +339,7 @@ describe('the prompt queue on the host', () => {
 			clock.advance(500);
 			await micro();
 		});
-		await page.send({ t: 'session.open', reqId: 'o', addr: 't3' });
+		await page.follow('t3');
 		await page.send({ t: 'session.prompt', reqId: 'q', sessionKey: page.held().sessionKey!, promptId: 'p1', text: 'x', when: 'queue' });
 		expect(page.of('error').at(-1)).toMatchObject({ reqId: 'q', code: 'unsupported' });
 	});

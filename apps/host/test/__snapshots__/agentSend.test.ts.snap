@@ -1,0 +1,583 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`a ledger that cannot be written > does not hold back what the user types in the app 1`] = `""`;
+
+exports[`a ledger that cannot be written > keeps one held when it broke from going 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"queued","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z"}
+prompt-queue.json {"v":1,"queues":{"t3":[{"promptId":"p1","by":"mcp","at":"2026-12-12T12:00:00.200Z","text":"deploy","error":null,"sending":false}]}}
+prompt-queue.json {"v":1,"queues":{"t3":[{"promptId":"p1","by":"mcp","at":"2026-12-12T12:00:00.200Z","text":"deploy","error":null,"sending":true}]}}
+prompt-queue.json {"v":1,"queues":{"t3":[{"promptId":"p1","by":"mcp","at":"2026-12-12T12:00:00.200Z","text":"deploy","error":"This host cannot write down what it sends, so nothing was sent: a repeat could not be told from the first.","sending":false}]}}"
+`;
+
+exports[`a ledger that cannot be written > sends nothing for a client that may repeat it, and says why, until it can be 1`] = `
+"sent-prompts.json v1 [p2 p3 p1]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"refused","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z","code":"unavailable","error":"This host cannot write down what it sends, so nothing was sent: a repeat could not be told from the first."}
+  {"promptId":"p3","agent":"t3","addr":"t3","state":"refused","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:06.000Z","code":"unavailable","error":"This host cannot write down what it sends, so nothing was sent: a repeat could not be told from the first."}
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:10.000Z"}
+sent-prompts.json v1 [p2 p3 p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:10.000Z"}
+sent-prompts.json v1 [p2 p3 p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:10.000Z"}"
+`;
+
+exports[`a promptId used before > is refused for other words or another session, by every way of sending 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed","text":"one","chars":3,"sum":"7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed","text":"one","chars":3,"sum":"7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed","text":"one","chars":3,"sum":"7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed","at":"2026-12-12T12:00:00.200Z"}"
+`;
+
+exports[`agent.send: a host restart > does not type a prompt again that was being typed when the host stopped 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"unconfirmed","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z","error":"The host restarted while it was being sent, so the agent may have it."}
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"repeat","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z","repeatOf":"p1"}"
+`;
+
+exports[`agent.send: a host restart > keeps an unreadable file beside the new one, and its own for its owner only 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881","text":"x","chars":1,"sum":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u7","steers":0,"running":false,"at":"2026-12-12T10:00:12.000Z"},"once":true,"hash":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881","text":"x","chars":1,"sum":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u7","steers":0,"running":false,"at":"2026-12-12T10:00:12.000Z"},"once":true,"hash":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881","text":"x","chars":1,"sum":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881","at":"2026-12-12T12:00:00.200Z"}"
+`;
+
+exports[`agent.send: a host restart > remembers what was sent before it 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"repeat","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.000Z","repeatOf":"p1"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z","landed":"u7"}
+sent-prompts.json v1 [p1 p2 p3]
+  {"promptId":"p3","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:01:14.000Z"}
+sent-prompts.json v1 [p1 p2 p3]
+  {"promptId":"p3","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u7","steers":0,"running":false,"at":"2026-12-12T10:00:10.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:01:14.000Z"}
+sent-prompts.json v1 [p1 p2 p3]
+  {"promptId":"p3","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u7","steers":0,"running":false,"at":"2026-12-12T10:00:10.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:01:14.000Z"}"
+`;
+
+exports[`agent.send: a host restart > says a prompt it had not begun to type was not sent, and sends it when asked again 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z"}"
+`;
+
+exports[`agent.send: landing > does not take a prompt that was there before, or a word inside another, for the one sent 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df","text":"ok","chars":2,"sum":"2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df","text":"ok","chars":2,"sum":"2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df","text":"ok","chars":2,"sum":"2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df","text":"ok","chars":2,"sum":"2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df","at":"2026-12-12T12:00:00.200Z","landed":"u13"}"
+`;
+
+exports[`agent.send: landing > does not take what is said long after for one that never came, and gives it to the one sent then 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:11:09.000Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u7","steers":0,"running":false,"at":"2026-12-12T12:11:02.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:11:09.000Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u7","steers":0,"running":false,"at":"2026-12-12T12:11:02.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:11:09.000Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u7","steers":0,"running":false,"at":"2026-12-12T12:11:02.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:11:09.000Z","landed":"u11"}"
+`;
+
+exports[`agent.send: landing > gives the same words sent twice a prompt each 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:02.000Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:02.000Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:02.000Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:00.200Z","landed":"u7"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:02.000Z","landed":"u11"}"
+`;
+
+exports[`agent.send: landing > knows the first of two by what was said before the second was sent 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:00.200Z","landed":"u7"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:07.000Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u7","steers":0,"running":false,"at":"2026-12-12T10:00:10.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:07.000Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u7","steers":0,"running":false,"at":"2026-12-12T10:00:10.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:07.000Z"}"
+`;
+
+exports[`agent.send: landing > of a long prompt > is only of the one said, when two begin alike 1`] = `
+"sent-prompts.json v1 [a]
+  {"promptId":"a","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"8352096c52d8545df3ec260acef5abd6a89e350a67b20ce5cacb67e42bd0a365","text":"Look at this log: line of it, line of it, line of it, line of it, line of it, line of it, line of it, line of it, line o (1238)","chars":1238,"sum":"33efcbb291c7dd982dbe01be0ef59d693316c5182743c3ae6433ce210972b72e","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [a]
+  {"promptId":"a","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"8352096c52d8545df3ec260acef5abd6a89e350a67b20ce5cacb67e42bd0a365","text":"Look at this log: line of it, line of it, line of it, line of it, line of it, line of it, line of it, line of it, line o (1238)","chars":1238,"sum":"33efcbb291c7dd982dbe01be0ef59d693316c5182743c3ae6433ce210972b72e","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [a]
+  {"promptId":"a","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"8352096c52d8545df3ec260acef5abd6a89e350a67b20ce5cacb67e42bd0a365","text":"Look at this log: line of it, line of it, line of it, line of it, line of it, line of it, line of it, line of it, line o (1238)","chars":1238,"sum":"33efcbb291c7dd982dbe01be0ef59d693316c5182743c3ae6433ce210972b72e","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [a b]
+  {"promptId":"b","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"757d3e10d688b71b7d7feece8e02aa260d2e26c3f37332aecbadaf1fa19c0981","text":"Look at this log: line of it, line of it, line of it, line of it, line of it, line of it, line of it, line of it, line o (1238)","chars":1238,"sum":"cdf616130885f9028951ca4a251eef86d3fcaebb0492e4ba8566f94ee6db6bc7","at":"2026-12-12T12:00:02.000Z"}
+sent-prompts.json v1 [a b]
+  {"promptId":"b","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"757d3e10d688b71b7d7feece8e02aa260d2e26c3f37332aecbadaf1fa19c0981","text":"Look at this log: line of it, line of it, line of it, line of it, line of it, line of it, line of it, line of it, line o (1238)","chars":1238,"sum":"cdf616130885f9028951ca4a251eef86d3fcaebb0492e4ba8566f94ee6db6bc7","at":"2026-12-12T12:00:02.000Z"}
+sent-prompts.json v1 [a b]
+  {"promptId":"b","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"757d3e10d688b71b7d7feece8e02aa260d2e26c3f37332aecbadaf1fa19c0981","text":"Look at this log: line of it, line of it, line of it, line of it, line of it, line of it, line of it, line of it, line o (1238)","chars":1238,"sum":"cdf616130885f9028951ca4a251eef86d3fcaebb0492e4ba8566f94ee6db6bc7","at":"2026-12-12T12:00:02.000Z"}
+sent-prompts.json v1 [a b]
+  {"promptId":"a","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"8352096c52d8545df3ec260acef5abd6a89e350a67b20ce5cacb67e42bd0a365","text":"Look at this log: line of it, line of it, line of it, line of it, line of it, line of it, line of it, line of it, line o (1238)","chars":1238,"sum":"33efcbb291c7dd982dbe01be0ef59d693316c5182743c3ae6433ce210972b72e","at":"2026-12-12T12:00:00.200Z","landed":"u7"}
+sent-prompts.json v1 [a]
+  {"promptId":"a","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b9dadc7c1dc1b13d2dd38919ac28b386e274c9d1074e8cec37f7fe7a01bebcc3","text":"Look at this log: line of it, line of it, line of it, line of it, line of it, line of it, line of it, line of it, line o (2000)","chars":5030,"sum":"e62164acd852ddef621dd65733ca4fe4ce6a83919a4c5470a5f2555a53848783","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [a]
+  {"promptId":"a","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u9","steers":0,"running":false,"at":"2026-12-12T10:00:14.000Z"},"once":true,"hash":"b9dadc7c1dc1b13d2dd38919ac28b386e274c9d1074e8cec37f7fe7a01bebcc3","text":"Look at this log: line of it, line of it, line of it, line of it, line of it, line of it, line of it, line of it, line o (2000)","chars":5030,"sum":"e62164acd852ddef621dd65733ca4fe4ce6a83919a4c5470a5f2555a53848783","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [a]
+  {"promptId":"a","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u9","steers":0,"running":false,"at":"2026-12-12T10:00:14.000Z"},"once":true,"hash":"b9dadc7c1dc1b13d2dd38919ac28b386e274c9d1074e8cec37f7fe7a01bebcc3","text":"Look at this log: line of it, line of it, line of it, line of it, line of it, line of it, line of it, line of it, line o (2000)","chars":5030,"sum":"e62164acd852ddef621dd65733ca4fe4ce6a83919a4c5470a5f2555a53848783","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [a b]
+  {"promptId":"b","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"d723eb259e58ef8ad4d0bb1778b5752454c09f9d8bc51bf98bfccd75d8fd58a4","text":"Look at this log: line of it, line of it, line of it, line of it, line of it, line of it, line of it, line of it, line o (2000)","chars":5030,"sum":"e4fd6b127fdc3307dcde27d61fed5adc4df7ba271c88c992974b413e19c5f046","at":"2026-12-12T12:00:02.000Z"}
+sent-prompts.json v1 [a b]
+  {"promptId":"b","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u9","steers":0,"running":false,"at":"2026-12-12T10:00:14.000Z"},"once":true,"hash":"d723eb259e58ef8ad4d0bb1778b5752454c09f9d8bc51bf98bfccd75d8fd58a4","text":"Look at this log: line of it, line of it, line of it, line of it, line of it, line of it, line of it, line of it, line o (2000)","chars":5030,"sum":"e4fd6b127fdc3307dcde27d61fed5adc4df7ba271c88c992974b413e19c5f046","at":"2026-12-12T12:00:02.000Z"}
+sent-prompts.json v1 [a b]
+  {"promptId":"b","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u9","steers":0,"running":false,"at":"2026-12-12T10:00:14.000Z"},"once":true,"hash":"d723eb259e58ef8ad4d0bb1778b5752454c09f9d8bc51bf98bfccd75d8fd58a4","text":"Look at this log: line of it, line of it, line of it, line of it, line of it, line of it, line of it, line of it, line o (2000)","chars":5030,"sum":"e4fd6b127fdc3307dcde27d61fed5adc4df7ba271c88c992974b413e19c5f046","at":"2026-12-12T12:00:02.000Z"}
+sent-prompts.json v1 [a b]
+  {"promptId":"a","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u9","steers":0,"running":false,"at":"2026-12-12T10:00:14.000Z"},"once":true,"hash":"b9dadc7c1dc1b13d2dd38919ac28b386e274c9d1074e8cec37f7fe7a01bebcc3","text":"Look at this log: line of it, line of it, line of it, line of it, line of it, line of it, line of it, line of it, line o (2000)","chars":5030,"sum":"e62164acd852ddef621dd65733ca4fe4ce6a83919a4c5470a5f2555a53848783","at":"2026-12-12T12:00:00.200Z","landed":"u15"}"
+`;
+
+exports[`agent.send: landing > of a long prompt > is seen when Claude joined it with others that waited, and not when it says less or something else 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"59f4893946bde1d0d2189d0ab3492235143d19ffaa876f85783e5c9f72c2cbaf","text":"Look at this log: line of it, line of it, line of it, line of it, line of it, line of it, line of it, line of it, line o (2000)","chars":5017,"sum":"b8cbc6135eb5444ac21fcc2cca6b5f87f57a3c61fdcc8e5784a8439ce38567d8","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"59f4893946bde1d0d2189d0ab3492235143d19ffaa876f85783e5c9f72c2cbaf","text":"Look at this log: line of it, line of it, line of it, line of it, line of it, line of it, line of it, line of it, line o (2000)","chars":5017,"sum":"b8cbc6135eb5444ac21fcc2cca6b5f87f57a3c61fdcc8e5784a8439ce38567d8","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"59f4893946bde1d0d2189d0ab3492235143d19ffaa876f85783e5c9f72c2cbaf","text":"Look at this log: line of it, line of it, line of it, line of it, line of it, line of it, line of it, line of it, line o (2000)","chars":5017,"sum":"b8cbc6135eb5444ac21fcc2cca6b5f87f57a3c61fdcc8e5784a8439ce38567d8","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"59f4893946bde1d0d2189d0ab3492235143d19ffaa876f85783e5c9f72c2cbaf","text":"Look at this log: line of it, line of it, line of it, line of it, line of it, line of it, line of it, line of it, line o (2000)","chars":5017,"sum":"b8cbc6135eb5444ac21fcc2cca6b5f87f57a3c61fdcc8e5784a8439ce38567d8","at":"2026-12-12T12:00:00.200Z","landed":"u15"}"
+`;
+
+exports[`agent.send: repeats > counts what another client sent 1`] = `
+"sent-prompts.json v1 [x1]
+  {"promptId":"x1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z"}
+sent-prompts.json v1 [x1]
+  {"promptId":"x1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z"}
+sent-prompts.json v1 [x1 p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.200Z"}
+sent-prompts.json v1 [x1 p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"repeat","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.200Z","repeatOf":"x1"}"
+`;
+
+exports[`agent.send: repeats > does not type a steer again while the agent works on it, though the turn it was sent into has ended 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"0b7488ab5d9fd003e8008dc307d906b846e24e4b63e7d701d4cf70c9cf658452","text":"and test it","chars":11,"sum":"0b7488ab5d9fd003e8008dc307d906b846e24e4b63e7d701d4cf70c9cf658452","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":true,"at":"2026-12-12T10:00:04.000Z"},"once":true,"hash":"0b7488ab5d9fd003e8008dc307d906b846e24e4b63e7d701d4cf70c9cf658452","text":"and test it","chars":11,"sum":"0b7488ab5d9fd003e8008dc307d906b846e24e4b63e7d701d4cf70c9cf658452","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":true,"at":"2026-12-12T10:00:04.000Z"},"once":true,"hash":"0b7488ab5d9fd003e8008dc307d906b846e24e4b63e7d701d4cf70c9cf658452","text":"and test it","chars":11,"sum":"0b7488ab5d9fd003e8008dc307d906b846e24e4b63e7d701d4cf70c9cf658452","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"0b7488ab5d9fd003e8008dc307d906b846e24e4b63e7d701d4cf70c9cf658452","text":"and test it","chars":11,"sum":"0b7488ab5d9fd003e8008dc307d906b846e24e4b63e7d701d4cf70c9cf658452","at":"2026-12-12T12:00:07.000Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"repeat","once":true,"hash":"0b7488ab5d9fd003e8008dc307d906b846e24e4b63e7d701d4cf70c9cf658452","text":"and test it","chars":11,"sum":"0b7488ab5d9fd003e8008dc307d906b846e24e4b63e7d701d4cf70c9cf658452","at":"2026-12-12T12:00:07.000Z","repeatOf":"p1"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":true,"at":"2026-12-12T10:00:04.000Z"},"once":true,"hash":"0b7488ab5d9fd003e8008dc307d906b846e24e4b63e7d701d4cf70c9cf658452","text":"and test it","chars":11,"sum":"0b7488ab5d9fd003e8008dc307d906b846e24e4b63e7d701d4cf70c9cf658452","at":"2026-12-12T12:00:00.200Z","landed":"u7"}
+sent-prompts.json v1 [p1 p2 p3]
+  {"promptId":"p3","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"0b7488ab5d9fd003e8008dc307d906b846e24e4b63e7d701d4cf70c9cf658452","text":"and test it","chars":11,"sum":"0b7488ab5d9fd003e8008dc307d906b846e24e4b63e7d701d4cf70c9cf658452","at":"2026-12-12T12:00:14.000Z"}
+sent-prompts.json v1 [p1 p2 p3]
+  {"promptId":"p3","agent":"t3","addr":"t3","state":"repeat","once":true,"hash":"0b7488ab5d9fd003e8008dc307d906b846e24e4b63e7d701d4cf70c9cf658452","text":"and test it","chars":11,"sum":"0b7488ab5d9fd003e8008dc307d906b846e24e4b63e7d701d4cf70c9cf658452","at":"2026-12-12T12:00:14.000Z","repeatOf":"p1"}
+sent-prompts.json v1 [p1 p2 p3 p4]
+  {"promptId":"p4","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"0b7488ab5d9fd003e8008dc307d906b846e24e4b63e7d701d4cf70c9cf658452","text":"and test it","chars":11,"sum":"0b7488ab5d9fd003e8008dc307d906b846e24e4b63e7d701d4cf70c9cf658452","at":"2026-12-12T12:01:21.000Z"}
+sent-prompts.json v1 [p1 p2 p3 p4]
+  {"promptId":"p4","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u7","steers":0,"running":true,"at":"2026-12-12T10:00:12.000Z"},"once":true,"hash":"0b7488ab5d9fd003e8008dc307d906b846e24e4b63e7d701d4cf70c9cf658452","text":"and test it","chars":11,"sum":"0b7488ab5d9fd003e8008dc307d906b846e24e4b63e7d701d4cf70c9cf658452","at":"2026-12-12T12:01:21.000Z"}
+sent-prompts.json v1 [p1 p2 p3 p4]
+  {"promptId":"p4","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u7","steers":0,"running":true,"at":"2026-12-12T10:00:12.000Z"},"once":true,"hash":"0b7488ab5d9fd003e8008dc307d906b846e24e4b63e7d701d4cf70c9cf658452","text":"and test it","chars":11,"sum":"0b7488ab5d9fd003e8008dc307d906b846e24e4b63e7d701d4cf70c9cf658452","at":"2026-12-12T12:01:21.000Z"}"
+`;
+
+exports[`agent.send: repeats > finds one the host still holds, however long ago it was sent 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"86bbbdefbf57616b72867e721266f1849c761c9787de79d51acbae6066116033","text":"then deploy","chars":11,"sum":"86bbbdefbf57616b72867e721266f1849c761c9787de79d51acbae6066116033","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"queued","once":true,"hash":"86bbbdefbf57616b72867e721266f1849c761c9787de79d51acbae6066116033","text":"then deploy","chars":11,"sum":"86bbbdefbf57616b72867e721266f1849c761c9787de79d51acbae6066116033","at":"2026-12-12T12:00:00.200Z"}
+prompt-queue.json {"v":1,"queues":{"t3":[{"promptId":"p1","by":"mcp","at":"2026-12-12T12:00:00.200Z","text":"then deploy","error":null,"sending":false}]}}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"86bbbdefbf57616b72867e721266f1849c761c9787de79d51acbae6066116033","text":"then deploy","chars":11,"sum":"86bbbdefbf57616b72867e721266f1849c761c9787de79d51acbae6066116033","at":"2026-12-12T12:11:02.000Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"repeat","once":true,"hash":"86bbbdefbf57616b72867e721266f1849c761c9787de79d51acbae6066116033","text":"then deploy","chars":11,"sum":"86bbbdefbf57616b72867e721266f1849c761c9787de79d51acbae6066116033","at":"2026-12-12T12:11:02.000Z","repeatOf":"p1"}
+prompt-queue.json {"v":1,"queues":{"t3":[{"promptId":"p1","by":"mcp","at":"2026-12-12T12:00:00.200Z","text":"then deploy","error":null,"sending":true}]}}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"86bbbdefbf57616b72867e721266f1849c761c9787de79d51acbae6066116033","text":"then deploy","chars":11,"sum":"86bbbdefbf57616b72867e721266f1849c761c9787de79d51acbae6066116033","at":"2026-12-12T12:11:04.000Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"86bbbdefbf57616b72867e721266f1849c761c9787de79d51acbae6066116033","text":"then deploy","chars":11,"sum":"86bbbdefbf57616b72867e721266f1849c761c9787de79d51acbae6066116033","at":"2026-12-12T12:11:04.000Z"}
+prompt-queue.json {"v":1,"queues":{}}"
+`;
+
+exports[`agent.send: repeats > is not released by another turn’s end while it is handed-over 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:07.000Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"repeat","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:07.000Z","repeatOf":"p1"}
+sent-prompts.json v1 [p1 p2 p3]
+  {"promptId":"p3","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:09.000Z"}
+sent-prompts.json v1 [p1 p2 p3]
+  {"promptId":"p3","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u7","steers":0,"running":false,"at":"2026-12-12T10:00:12.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:09.000Z"}
+sent-prompts.json v1 [p1 p2 p3]
+  {"promptId":"p3","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u7","steers":0,"running":false,"at":"2026-12-12T10:00:12.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:09.000Z"}"
+`;
+
+exports[`agent.send: repeats > is not released by another turn’s end while it is unknown 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"unconfirmed","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z","error":"no answer"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:07.000Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"repeat","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:07.000Z","repeatOf":"p1"}
+sent-prompts.json v1 [p1 p2 p3]
+  {"promptId":"p3","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:09.000Z"}
+sent-prompts.json v1 [p1 p2 p3]
+  {"promptId":"p3","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u7","steers":0,"running":false,"at":"2026-12-12T10:00:12.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:09.000Z"}
+sent-prompts.json v1 [p1 p2 p3]
+  {"promptId":"p3","agent":"t3","addr":"t3","state":"unconfirmed","mark":{"turn":"u7","steers":0,"running":false,"at":"2026-12-12T10:00:12.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:09.000Z","error":"no answer"}"
+`;
+
+exports[`agent.send: repeats > sees a turn end that Claude did not write down, and not one from before the prompt 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:00.200Z","landed":"u7"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:09.000Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"repeat","once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:09.000Z","repeatOf":"p1"}
+sent-prompts.json v1 [p1 p2 p3]
+  {"promptId":"p3","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:13.000Z"}
+sent-prompts.json v1 [p1 p2 p3]
+  {"promptId":"p3","agent":"t3","addr":"t3","state":"repeat","once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:13.000Z","repeatOf":"p1"}
+sent-prompts.json v1 [p1 p2 p3 p4]
+  {"promptId":"p4","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:01:17.000Z"}
+sent-prompts.json v1 [p1 p2 p3 p4]
+  {"promptId":"p4","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u7","steers":0,"running":false,"at":"2026-12-12T10:00:10.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:01:17.000Z"}
+sent-prompts.json v1 [p1 p2 p3 p4]
+  {"promptId":"p4","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u7","steers":0,"running":false,"at":"2026-12-12T10:00:10.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:01:17.000Z"}"
+`;
+
+exports[`agent.send: repeats > sends the second of two at once when the first was refused 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"refused","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z","error":"the core said no"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z"}"
+`;
+
+exports[`agent.send: repeats > types once when two come at once, before the session is read and while the send hangs 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z","started":true}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"repeat","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.000Z","repeatOf":"p1"}"
+`;
+
+exports[`agent.send: repeats > types the same words once, until a turn has ended there or the caller allows it 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:02.000Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"repeat","once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:02.000Z","repeatOf":"p1"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:00.200Z","landed":"u7"}
+sent-prompts.json v1 [p1 p2 p3]
+  {"promptId":"p3","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:09.000Z"}
+sent-prompts.json v1 [p1 p2 p3]
+  {"promptId":"p3","agent":"t3","addr":"t3","state":"repeat","once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:09.000Z","repeatOf":"p1"}
+sent-prompts.json v1 [p1 p2 p3 p3b]
+  {"promptId":"p3b","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:18.000Z"}
+sent-prompts.json v1 [p1 p2 p3 p3b]
+  {"promptId":"p3b","agent":"t3","addr":"t3","state":"repeat","once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:18.000Z","repeatOf":"p1"}
+sent-prompts.json v1 [p1 p2 p3 p3b p4]
+  {"promptId":"p4","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:01:20.000Z"}
+sent-prompts.json v1 [p1 p2 p3 p3b p4]
+  {"promptId":"p4","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u7","steers":0,"running":false,"at":"2026-12-12T10:00:12.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:01:20.000Z"}
+sent-prompts.json v1 [p1 p2 p3 p3b p4]
+  {"promptId":"p4","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u7","steers":0,"running":false,"at":"2026-12-12T10:00:12.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:01:20.000Z"}
+sent-prompts.json v1 [p1 p2 p3 p3b p4 p5]
+  {"promptId":"p5","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:01:22.000Z"}
+sent-prompts.json v1 [p1 p2 p3 p3b p4 p5]
+  {"promptId":"p5","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u7","steers":0,"running":false,"at":"2026-12-12T10:00:12.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:01:22.000Z"}
+sent-prompts.json v1 [p1 p2 p3 p3b p4 p5]
+  {"promptId":"p5","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u7","steers":0,"running":false,"at":"2026-12-12T10:00:12.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:01:22.000Z"}"
+`;
+
+exports[`agent.send: repeats > types them again after ten minutes 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:10:02.000Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:10:02.000Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","text":"continue","chars":8,"sum":"e256ee8e7aff6957a781d8328f0f68e26996564c81fa458da59fbca2305138ad","at":"2026-12-12T12:10:02.000Z"}"
+`;
+
+exports[`agent.send: the receipt > answers unknown in time when hc does not, and the receipt settles later 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed","text":"one","chars":3,"sum":"7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed","text":"one","chars":3,"sum":"7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed","text":"one","chars":3,"sum":"7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed","at":"2026-12-12T12:00:00.200Z","started":true}"
+`;
+
+exports[`agent.send: the receipt > has no receipt for an id it never saw 1`] = `""`;
+
+exports[`agent.send: the receipt > holds it while the agent works, and says so until it has gone 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"1d9283d848ea941ace1fe0d2378ef8b70056a0d4d1648b95a322d90163e78285","text":"later","chars":5,"sum":"1d9283d848ea941ace1fe0d2378ef8b70056a0d4d1648b95a322d90163e78285","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"queued","once":true,"hash":"1d9283d848ea941ace1fe0d2378ef8b70056a0d4d1648b95a322d90163e78285","text":"later","chars":5,"sum":"1d9283d848ea941ace1fe0d2378ef8b70056a0d4d1648b95a322d90163e78285","at":"2026-12-12T12:00:00.200Z"}
+prompt-queue.json {"v":1,"queues":{"t3":[{"promptId":"p1","by":"mcp","at":"2026-12-12T12:00:00.200Z","text":"later","error":null,"sending":false}]}}
+prompt-queue.json {"v":1,"queues":{"t3":[{"promptId":"p1","by":"mcp","at":"2026-12-12T12:00:00.200Z","text":"later","error":null,"sending":true}]}}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"1d9283d848ea941ace1fe0d2378ef8b70056a0d4d1648b95a322d90163e78285","text":"later","chars":5,"sum":"1d9283d848ea941ace1fe0d2378ef8b70056a0d4d1648b95a322d90163e78285","at":"2026-12-12T12:00:04.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"1d9283d848ea941ace1fe0d2378ef8b70056a0d4d1648b95a322d90163e78285","text":"later","chars":5,"sum":"1d9283d848ea941ace1fe0d2378ef8b70056a0d4d1648b95a322d90163e78285","at":"2026-12-12T12:00:04.000Z"}
+prompt-queue.json {"v":1,"queues":{}}"
+`;
+
+exports[`agent.send: the receipt > says a held one the user took out was not sent 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"1d9283d848ea941ace1fe0d2378ef8b70056a0d4d1648b95a322d90163e78285","text":"later","chars":5,"sum":"1d9283d848ea941ace1fe0d2378ef8b70056a0d4d1648b95a322d90163e78285","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"queued","once":true,"hash":"1d9283d848ea941ace1fe0d2378ef8b70056a0d4d1648b95a322d90163e78285","text":"later","chars":5,"sum":"1d9283d848ea941ace1fe0d2378ef8b70056a0d4d1648b95a322d90163e78285","at":"2026-12-12T12:00:00.200Z"}
+prompt-queue.json {"v":1,"queues":{"t3":[{"promptId":"p1","by":"mcp","at":"2026-12-12T12:00:00.200Z","text":"later","error":null,"sending":false}]}}
+prompt-queue.json {"v":1,"queues":{}}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"refused","once":true,"hash":"1d9283d848ea941ace1fe0d2378ef8b70056a0d4d1648b95a322d90163e78285","text":"later","chars":5,"sum":"1d9283d848ea941ace1fe0d2378ef8b70056a0d4d1648b95a322d90163e78285","at":"2026-12-12T12:00:00.200Z","code":"removed","error":"It was taken out of the queue."}
+sent-prompts.json v1 [p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"f41f3fa625ff120ddca7ef456bf66371ecea23c129f4e4c32367101edb516cf8","text":"something else","chars":14,"sum":"f41f3fa625ff120ddca7ef456bf66371ecea23c129f4e4c32367101edb516cf8","at":"2026-12-20T12:00:06.200Z"}
+sent-prompts.json v1 [p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"queued","once":true,"hash":"f41f3fa625ff120ddca7ef456bf66371ecea23c129f4e4c32367101edb516cf8","text":"something else","chars":14,"sum":"f41f3fa625ff120ddca7ef456bf66371ecea23c129f4e4c32367101edb516cf8","at":"2026-12-20T12:00:06.200Z"}
+prompt-queue.json {"v":1,"queues":{"t3":[{"promptId":"p2","by":"mcp","at":"2026-12-20T12:00:06.200Z","text":"something else","error":null,"sending":false}]}}"
+`;
+
+exports[`agent.send: the receipt > says not-sent when hc’s error proves nothing was typed (disconnected, "null", herdr-core is not connected) 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"refused","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z","error":"herdr-core is not connected"}"
+`;
+
+exports[`agent.send: the receipt > says not-sent when hc’s error proves nothing was typed (finished, "hc read t3", undefined) 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"refused","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z","error":"no"}"
+`;
+
+exports[`agent.send: the receipt > says not-sent when hc’s error proves nothing was typed (invalid_params, "", undefined) 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"refused","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z","error":"no"}"
+`;
+
+exports[`agent.send: the receipt > says not-sent when hc’s error proves nothing was typed (not_found, "", undefined) 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"refused","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z","error":"no"}"
+`;
+
+exports[`agent.send: the receipt > says not-sent when hc’s error proves nothing was typed (unavailable, "", mac is unreachable: no route to host) 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"refused","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z","error":"mac is unreachable: no route to host"}"
+`;
+
+exports[`agent.send: the receipt > says not-sent when hc’s error proves nothing was typed (unavailable, "nothing was typed; check hc read t3, th…", undefined) 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"refused","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z","error":"no"}"
+`;
+
+exports[`agent.send: the receipt > says so too of one the queue no longer had when the host started again 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"1d9283d848ea941ace1fe0d2378ef8b70056a0d4d1648b95a322d90163e78285","text":"later","chars":5,"sum":"1d9283d848ea941ace1fe0d2378ef8b70056a0d4d1648b95a322d90163e78285","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"queued","once":true,"hash":"1d9283d848ea941ace1fe0d2378ef8b70056a0d4d1648b95a322d90163e78285","text":"later","chars":5,"sum":"1d9283d848ea941ace1fe0d2378ef8b70056a0d4d1648b95a322d90163e78285","at":"2026-12-12T12:00:00.200Z"}
+prompt-queue.json {"v":1,"queues":{"t3":[{"promptId":"p1","by":"mcp","at":"2026-12-12T12:00:00.200Z","text":"later","error":null,"sending":false}]}}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"refused","once":true,"hash":"1d9283d848ea941ace1fe0d2378ef8b70056a0d4d1648b95a322d90163e78285","text":"later","chars":5,"sum":"1d9283d848ea941ace1fe0d2378ef8b70056a0d4d1648b95a322d90163e78285","at":"2026-12-12T12:00:00.200Z","code":"removed","error":"It was taken out of the queue."}"
+`;
+
+exports[`agent.send: the receipt > says unknown when hc took the send and never answered 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed","text":"one","chars":3,"sum":"7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed","text":"one","chars":3,"sum":"7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"unconfirmed","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed","text":"one","chars":3,"sum":"7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed","at":"2026-12-12T12:00:00.200Z","error":"no answer"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"unconfirmed","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed","text":"one","chars":3,"sum":"7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed","at":"2026-12-12T12:00:00.200Z","error":"no answer","landed":"u7"}"
+`;
+
+exports[`agent.send: the receipt > says unknown when hc’s error leaves it open (lost the line to mac during the call), and types it once 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"unconfirmed","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z","error":"lost the line to mac during the call"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"repeat","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z","repeatOf":"p1"}"
+`;
+
+exports[`agent.send: the receipt > says unknown when hc’s error leaves it open (registry persistence timed out; the ope…), and types it once 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"unconfirmed","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z","error":"registry persistence timed out; the operation may already have completed"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"repeat","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z","repeatOf":"p1"}"
+`;
+
+exports[`agent.send: the receipt > says unknown when hc’s error leaves it open (something new), and types it once 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"unconfirmed","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:00.200Z","error":"something new"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"repeat","once":true,"hash":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","text":"deploy","chars":6,"sum":"b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae","at":"2026-12-12T12:00:02.000Z","repeatOf":"p1"}"
+`;
+
+exports[`agent.send: the receipt > says why it was not sent 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881","text":"x","chars":1,"sum":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":true,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881","text":"x","chars":1,"sum":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"refused","mark":{"turn":"u1","steers":0,"running":true,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881","text":"x","chars":1,"sum":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881","at":"2026-12-12T12:00:00.200Z","code":"blocked","error":"The agent is waiting on an answer."}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881","text":"x","chars":1,"sum":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881","at":"2026-12-12T12:00:08.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881","text":"x","chars":1,"sum":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881","at":"2026-12-12T12:00:08.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881","text":"x","chars":1,"sum":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881","at":"2026-12-12T12:00:08.000Z"}"
+`;
+
+exports[`agent.send: the receipt > types at rest, with hc’s word on whether the agent began, and says landed once the conversation has it 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"1c4ef3282249620ada0a1534e3cbe5672f110668a55a485112af0a434e19fa14","text":"run the tests","chars":13,"sum":"1c4ef3282249620ada0a1534e3cbe5672f110668a55a485112af0a434e19fa14","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"1c4ef3282249620ada0a1534e3cbe5672f110668a55a485112af0a434e19fa14","text":"run the tests","chars":13,"sum":"1c4ef3282249620ada0a1534e3cbe5672f110668a55a485112af0a434e19fa14","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"1c4ef3282249620ada0a1534e3cbe5672f110668a55a485112af0a434e19fa14","text":"run the tests","chars":13,"sum":"1c4ef3282249620ada0a1534e3cbe5672f110668a55a485112af0a434e19fa14","at":"2026-12-12T12:00:00.200Z","started":false}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"1c4ef3282249620ada0a1534e3cbe5672f110668a55a485112af0a434e19fa14","text":"run the tests","chars":13,"sum":"1c4ef3282249620ada0a1534e3cbe5672f110668a55a485112af0a434e19fa14","at":"2026-12-12T12:00:00.200Z","started":false,"landed":"u7"}"
+`;
+
+exports[`the log > has a line for each answer, also one that came too late 1`] = `""`;
+
+exports[`the log > has a line for each send: who, where, what and how it went 1`] = `
+"sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"fb5315274273881fcb026425c10b6f37e2022eca974d635b4ed45f74b6d10eca","text":"run the tests\\nand say how it went","chars":33,"sum":"63a5df0f2d6bc3a22c5da415a7100d098478408bc31b26191a54596756687c3b","at":"2026-12-12T12:00:00.000Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sending","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"fb5315274273881fcb026425c10b6f37e2022eca974d635b4ed45f74b6d10eca","text":"run the tests\\nand say how it went","chars":33,"sum":"63a5df0f2d6bc3a22c5da415a7100d098478408bc31b26191a54596756687c3b","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1]
+  {"promptId":"p1","agent":"t3","addr":"t3","state":"sent","mark":{"turn":"u1","steers":0,"running":false,"at":"2026-12-12T10:00:06.000Z"},"once":true,"hash":"fb5315274273881fcb026425c10b6f37e2022eca974d635b4ed45f74b6d10eca","text":"run the tests\\nand say how it went","chars":33,"sum":"63a5df0f2d6bc3a22c5da415a7100d098478408bc31b26191a54596756687c3b","at":"2026-12-12T12:00:00.200Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"claimed","once":true,"hash":"fb5315274273881fcb026425c10b6f37e2022eca974d635b4ed45f74b6d10eca","text":"run the tests\\nand say how it went","chars":33,"sum":"63a5df0f2d6bc3a22c5da415a7100d098478408bc31b26191a54596756687c3b","at":"2026-12-12T12:00:02.000Z"}
+sent-prompts.json v1 [p1 p2]
+  {"promptId":"p2","agent":"t3","addr":"t3","state":"repeat","once":true,"hash":"fb5315274273881fcb026425c10b6f37e2022eca974d635b4ed45f74b6d10eca","text":"run the tests\\nand say how it went","chars":33,"sum":"63a5df0f2d6bc3a22c5da415a7100d098478408bc31b26191a54596756687c3b","at":"2026-12-12T12:00:02.000Z","repeatOf":"p1"}"
+`;
