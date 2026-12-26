@@ -28,6 +28,19 @@ function setup() {
 	return { home, work, codexWork, procs, clock, logins };
 }
 
+/** Holds every scan from now on: it sees the processes of the moment it starts, and answers when its function here is called. */
+function held(procs: ReturnType<typeof fakeProcesses>): Array<() => void> {
+	const answer: Array<() => void> = [];
+	const list = procs.list;
+	procs.list = async () => {
+		const seen = await list();
+		await new Promise<void>((ok) => answer.push(ok));
+		return seen;
+	};
+	return answer;
+}
+const turn = () => new Promise((ok) => setImmediate(ok));
+
 const by = (ls: Login[], home: string) => ls.find((l) => l.home === home);
 
 describe('Logins', () => {
@@ -122,6 +135,79 @@ describe('Logins', () => {
 		clock.advance(16_000);
 		procs.procs = procs.procs.map((p) => (p.pid === 11 ? { ...p, startedAt: 2, env: { HOME: home } } : p));
 		expect(await logins.ofProcess(11)).toEqual({ provider: 'claude', home: join(home, '.claude') });
+	});
+
+	it('looks again for a process the cached list does not have, and a scan always reads the list fresh', async () => {
+		const { work, procs, logins } = setup();
+		await logins.ofProcess(10);
+		expect(procs.lists).toBe(1);
+		procs.procs = [...procs.procs, { pid: 20, name: 'claude', env: { CLAUDE_CONFIG_DIR: work } }];
+		expect(await logins.ofProcess(20)).toEqual({ provider: 'claude', home: work });
+		expect(procs.lists).toBe(2);
+		await logins.scan();
+		expect(procs.lists).toBe(3);
+	});
+
+	it('takes a failed process list as an empty one, and looks once more', async () => {
+		const { home, work, procs, logins } = setup();
+		const list = procs.list;
+		let fails = 0;
+		procs.list = () => (fails-- > 0 ? Promise.reject(new Error('ps timed out')) : list());
+		fails = 2;
+		expect(await logins.ofProcess(11)).toBeNull();
+		fails = 1;
+		expect((await logins.scan()).map((l) => l.home).sort()).toEqual([join(home, '.claude'), join(home, '.codex')]);
+		fails = 1;
+		expect(await logins.ofProcess(11)).toBeNull();
+		expect(await logins.ofProcess(11)).toEqual({ provider: 'claude', home: work });
+	});
+
+	it('shares one scan between every process asked about in one tick', async () => {
+		const { home, work, procs, clock, logins } = setup();
+		const pids = Array.from({ length: 60 }, (_, i) => 100 + i);
+		procs.procs = pids.map((pid) => ({ pid, name: 'claude', env: { HOME: home, CLAUDE_CONFIG_DIR: work } }));
+		const ref = { provider: 'claude', home: work };
+		expect(await Promise.all(pids.map((p) => logins.ofProcess(p)))).toEqual(pids.map(() => ref));
+		expect(procs.lists).toBe(1);
+		clock.advance(16_000);
+		await Promise.all(pids.map((p) => logins.ofProcess(p)));
+		expect(procs.lists).toBe(2);
+		// Those the list does not have share the one scan more that they get.
+		clock.advance(16_000);
+		expect(await Promise.all([...pids, 901, 902, 903].map((p) => logins.ofProcess(p)))).toEqual([...pids.map(() => ref), null, null, null]);
+		expect(procs.lists).toBe(4);
+	});
+
+	it('scans again for a process that started after the shared scan did', async () => {
+		const { work, procs, logins } = setup();
+		const answer = held(procs);
+		const early = logins.ofProcess(11);
+		await turn();
+		procs.procs = [...procs.procs, { pid: 20, name: 'claude', env: { CLAUDE_CONFIG_DIR: work } }];
+		const late = logins.ofProcess(20);
+		await turn();
+		expect(procs.lists).toBe(1);
+		answer[0]!();
+		expect(await early).toEqual({ provider: 'claude', home: work });
+		await turn();
+		expect(procs.lists).toBe(2);
+		answer[1]!();
+		expect(await late).toEqual({ provider: 'claude', home: work });
+	});
+
+	it('does not look for a missing process in a scan that was running before it was asked about', async () => {
+		const { work, procs, logins } = setup();
+		await logins.ofProcess(10); // a list to answer from
+		const answer = held(procs);
+		const scan = logins.scan();
+		await turn();
+		procs.procs = [...procs.procs, { pid: 20, name: 'claude', env: { CLAUDE_CONFIG_DIR: work } }];
+		const late = logins.ofProcess(20);
+		await turn();
+		expect(procs.lists).toBe(3);
+		for (const a of answer) a();
+		expect(await late).toEqual({ provider: 'claude', home: work });
+		expect(by(await scan, work)!.pids).toEqual([11]);
 	});
 
 	it('without a process table lists the default homes only', async () => {
