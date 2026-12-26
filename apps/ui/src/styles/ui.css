@@ -2303,6 +2303,14 @@ html:has(.gj-page) {
 	width: 100%;
 }
 
+/* A computer's browser draws a menu's button in its own toolkit's colours. */
+[data-platform='mac'] .gj-set-select {
+	appearance: none;
+	background: linear-gradient(45deg, transparent 50%, var(--gj-text-muted) 50%) no-repeat right 17px center / 5px 5px,
+		linear-gradient(135deg, var(--gj-text-muted) 50%, transparent 50%) no-repeat right 12px center / 5px 5px, var(--gj-surface);
+	padding-inline-end: 30px;
+}
+
 .gj-set-input:focus {
 	border-color: var(--gj-border-strong);
 	outline: none;

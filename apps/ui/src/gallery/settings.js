@@ -64,9 +64,11 @@ const seg = (name, options, value) =>
 const axisWord = (value) => ({ ink: 'E-ink', follow: 'Density’s' })[value] ?? value[0].toUpperCase() + value.slice(1);
 /** The setting that decides an axis: auto where it has one, and its values. */
 const axisSeg = (axis) => seg(axis.setting, settingValues(axis).map((v) => [v, axisWord(v)]), pick(axis.setting, axis.auto ? 'auto' : axis.default));
-const autoText = ({ auto }) => `Auto: ${axisWord(auto.phone)} on a phone, ${axisWord(auto.tablet)} on a tablet`;
+const autoText = ({ auto }) => desk() ? 'Auto: as this computer has it' : `Auto: ${axisWord(auto.phone)} on a phone, ${axisWord(auto.tablet)} on a tablet`;
 const link = (title, sub, value, href = '') =>
 	`<a class="gj-set-row" ${href ? `href="${href}"` : 'role="button"'}><span class="gj-set-text"><span class="gj-set-name">${title}</span>${sub ? `<span class="gj-set-sub">${sub}</span>` : ''}</span><span class="gj-set-value">${value}</span>${icon('chevron-right', 's')}</a>`;
+/** On a computer (the Mac and Linux apps): what only a phone or a tablet has is left out, and nothing is Android's. */
+const desk = () => isLive && document.documentElement.dataset.platform === 'mac';
 /** Whether the app acts on this setting: one it leaves out of its settings is not offered (keepAwake, the gate's rules). */
 const offered = (name) => !isLive || app()[name] !== undefined;
 const sw = (name, label) => toggleSwitch(name === 'notify' ? pick('notify', 'on') !== 'off' : APP_SWITCH.has(name) ? app()[name] : get(name), label, name);
@@ -95,7 +97,7 @@ function liveTail(notify) {
 			muted ? `Muted until ${muted}` : notify ? `On · ${sentSummary()}` : 'Off',
 			item('Notifications', state, sw('notify', 'Notifications')) +
 				link('What is sent', '', esc(sentSummary())).replace('role="button"', `role="button" data-subpage="notifications"${notify ? '' : ' data-off'}`) +
-				item('Stay connected in the background', 'Keeps the link to the host when the app is closed, so notifications still arrive', sw('background', 'Stay connected in the background')),
+				item(desk() ? 'Go on in the background' : 'Stay connected in the background', desk() ? 'Stays connected without its window, so notifications still arrive' : 'Keeps the link to the host when the app is closed, so notifications still arrive', sw('background', 'Stay connected in the background')),
 			'The bell at the foot of the workspace panel is the first switch.',
 		),
 		callsTier(),
@@ -261,12 +263,12 @@ function callsTier() {
 			? ''
 			: section('The call', item('Park the call after', '', seg('parkAfter', parkOptions, String(p.parkAfter)).replace(/<button /g, hostAsk.busy || !hostUp() ? '<button disabled ' : '<button '), ' data-stack'), PARK_HELP)) +
 		(hostAsk.error ? `<p class="gj-set-foot" role="status">${esc(hostAsk.error)}</p>` : '') +
-		section('Hold music', music, HOLD_HELP) +
-		section(
+		section('Hold music', music, desk() ? 'Plays while the call is on hold or parked.' : HOLD_HELP) +
+		(desk() ? '' : section(
 			'Assistant gesture',
 			item('The gesture', '', seg('assist', [['callCos', 'Call Chief of Staff'], ['openApp', 'Open the app']], p.assist), ' data-stack') +
 				link('Digital assistant', role ? 'Gjetr is the digital assistant' : 'Gjetr is not the digital assistant: the gesture does not reach it', 'Choose').replace('role="button"', 'role="button" data-go="assistant"'),
-		);
+		));
 	const sum = [tap ? 'Tap to approve' : null, p.parkAfter ? `park after ${p.parkAfter} s` : null, p.holdMusic ? 'hold music' : 'no hold music'].filter(Boolean).join(' · ');
 	return { id: 'calls', title: 'Calls', ico: 'phone', sum: sum.charAt(0).toUpperCase() + sum.slice(1), html };
 }
@@ -296,7 +298,7 @@ function connectionTier() {
 		section(
 			'Host',
 			link('Host', 'Pair again, or disconnect', esc(host)).replace('role="button"', 'role="button" data-go="pair"') +
-				link('Watch', 'Send the watch its endpoint', '').replace('role="button"', 'role="button" data-go="watch"'),
+				(desk() ? '' : link('Watch', 'Send the watch its endpoint', '').replace('role="button"', 'role="button" data-go="watch"')),
 		) +
 		section('Claude hook', machines.length ? machines.map(hookRow).join('') : item('No machines yet', 'The host has not sent its machines', ''), HOOK_HELP) +
 		section('About', item('Gjetr', '', `<span class="gj-set-value">${esc(p.version)}</span>`) + (p.hostVersion ? item('Host', '', `<span class="gj-set-value">${esc(p.hostVersion)}</span>`) : ''));
@@ -330,7 +332,7 @@ const NOT_IN_APP = new Set(['usageBar', 'usageWidgetLayout']);
 function usageTier() {
 	const p = usagePrefs(pick);
 	const { usage, link: wire } = isLive ? { usage: live.data.usage, link: live.data.link ?? 'up' } : usageScene();
-	const shown = USAGE_PREFS.filter((x) => !(isLive && NOT_IN_APP.has(x.id)));
+	const shown = USAGE_PREFS.filter((x) => !(isLive && NOT_IN_APP.has(x.id)) && !(desk() && x.id === 'usageNote'));
 	const count = hasUsage(usage) ? `${usage.accounts.length} account${usage.accounts.length === 1 ? '' : 's'}` : 'None yet';
 	const name = (id) => {
 		const pref = USAGE_PREFS.find((x) => x.id === id);
@@ -511,7 +513,7 @@ function mainSections() {
 			'Appearance',
 			'palette',
 			`${APPEARANCE[appearance] ?? 'Dark'} · ${shown} · ${scale} % · ${pick('lines', 'two') === 'one' ? 'one-line' : 'two-line'} top bar`,
-			item('Appearance', 'Auto follows the phone', seg('appearance', [['auto', 'Auto', 'monitor'], ['light', 'Light', 'sun'], ['dark', 'Dark', 'moon']], appearance), ' data-stack') +
+			item('Appearance', desk() ? 'Auto follows the system' : 'Auto follows the phone', seg('appearance', [['auto', 'Auto', 'monitor'], ['light', 'Light', 'sun'], ['dark', 'Dark', 'moon']], appearance), ' data-stack') +
 				item('OLED black', 'Black grounds for the dark theme', toggleSwitch(oledOn, 'OLED black', 'oledBlack')) +
 				// The themes are small screens to pick from, between the section's two cards.
 				`</div>${themeStrip(themes, 'light', 'Light theme', lightTheme, oledOn)}${themeStrip(themes, 'dark', 'Dark theme', darkTheme, oledOn)}<div class="gj-set-card">` +
@@ -555,7 +557,7 @@ function mainSections() {
 			item(`<span class="gj-set-kind">${agentMark('claude-code')}Claude Code</span>`, '', seg('viewClaude', [['native', 'Native view'], ['terminal', 'Terminal']], get('viewClaude'))) +
 				item(`<span class="gj-set-kind">${agentMark('codex')}Codex</span>`, '', seg('viewCodex', [['native', 'Native view'], ['terminal', 'Terminal']], get('viewCodex'))) +
 				item('Queue prompts', 'In the native view, a prompt written while the agent works waits as a row and goes when the turn ends. Off: it goes at once, and the agent takes it in at its next step', toggleSwitch(nativeQueueOn(), 'Queue prompts', 'nativeQueue')) +
-				item('Keys on the rail', 'Match your keyboard’s columns. Narrower keys are also shorter', seg('railKeys', [['10', '10'], ['11', '11']], pick('railKeys', '11'))) +
+				(desk() ? '' : item('Keys on the rail', 'Match your keyboard’s columns. Narrower keys are also shorter', seg('railKeys', [['10', '10'], ['11', '11']], pick('railKeys', '11')))) +
 				item(
 					'Terminal font size',
 					`<span class="gj-set-mono" style="font-size:${get('termFont')}px">~/code/gjetr $ npm run check</span>`,
@@ -571,7 +573,7 @@ function mainSections() {
 				(isLive && live.prefs?.termKeys === undefined
 					? ''
 					: item('Terminal keys', 'What the keys say. They send the same', seg('termKeys', [['text', 'Ctrl, Alt'], ['mac', 'Mac symbols']], pick('termKeys', 'text')), ' data-stack')) +
-				item('Terminal engine', 'Ghostty handles Claude Code’s synchronized redraws. termlib is kept for comparison', seg('terminalEngine', [['ghostty', 'Ghostty'], ['termlib', 'termlib']], app().terminalEngine)) +
+				(desk() ? '' : item('Terminal engine', 'Ghostty handles Claude Code’s synchronized redraws. termlib is kept for comparison', seg('terminalEngine', [['ghostty', 'Ghostty'], ['termlib', 'termlib']], app().terminalEngine))) +
 				// Only an app that can keep the screen on sends keepAwake (iOS).
 				(app().keepAwake === undefined
 					? ''
@@ -640,12 +642,12 @@ function notificationsPage() {
 		'<div class="gj-set-dim">' +
 		section(
 			'Send when',
-			item(`${dot('blocked')}An agent needs permission`, 'Sound · pops up · Allow and Deny', sw('permission', 'An agent needs permission')) +
-				item(`${dot('blocked')}An agent asks a question`, isLive ? 'Sound · pops up' : 'Sound · pops up · Reply', sw('question', 'An agent asks a question')) +
-				item(`${dot('error')}An agent stops on an error`, 'Sound · pops up', sw('error', 'An agent stops on an error')) +
-				item(`${dot('done')}An agent finishes`, 'Silent · waits in the shade', sw('done', 'An agent finishes')) +
-				item(`${dot('error')}A machine becomes unreachable`, 'Sound · pops up', sw('machineDown', 'A machine becomes unreachable')),
-			'How each kind sounds is Android’s to set, per kind.',
+			item(`${dot('blocked')}An agent needs permission`, desk() ? '' : 'Sound · pops up · Allow and Deny', sw('permission', 'An agent needs permission')) +
+				item(`${dot('blocked')}An agent asks a question`, desk() ? '' : isLive ? 'Sound · pops up' : 'Sound · pops up · Reply', sw('question', 'An agent asks a question')) +
+				item(`${dot('error')}An agent stops on an error`, desk() ? '' : 'Sound · pops up', sw('error', 'An agent stops on an error')) +
+				item(`${dot('done')}An agent finishes`, desk() ? '' : 'Silent · waits in the shade', sw('done', 'An agent finishes')) +
+				item(`${dot('error')}A machine becomes unreachable`, desk() ? '' : 'Sound · pops up', sw('machineDown', 'A machine becomes unreachable')),
+			desk() ? '' : 'How each kind sounds is Android’s to set, per kind.',
 		) +
 		section(
 			'About which agents',
@@ -658,7 +660,7 @@ function notificationsPage() {
 		(offered('inCall') || offered('quiet')
 			? section(
 					'Hold back',
-					(offered('inCall') ? item('During a call', 'CoS tells you instead of the phone buzzing', sw('inCall', 'During a call')) : '') +
+					(offered('inCall') ? item('During a call', desk() ? 'CoS tells you instead' : 'CoS tells you instead of the phone buzzing', sw('inCall', 'During a call')) : '') +
 						(offered('quiet')
 							? item('Quiet hours', get('quiet') ? '23:00 – 07:00' : 'Off', sw('quiet', 'Quiet hours')) +
 								item('Needs you gets through', 'Permissions and questions ignore quiet hours', sw('quietNeeds', 'Needs you gets through'), get('quiet') ? '' : ' data-off')
@@ -666,19 +668,25 @@ function notificationsPage() {
 				)
 			: '') +
 		section(
-			'On the phone',
+			desk() ? 'Answers' : 'On the phone',
 			// In the app only Allow and Deny exist (a Codex command): the host cannot take a reply yet.
-			item('Answer from the notification', isLive ? 'Allow and Deny without opening the app. Asks for unlock first' : 'Allow, Deny and Reply without opening the app. Asks for unlock first', sw('actions', 'Answer from the notification')) +
-				item('On the lock screen', '', seg('lock', [['all', 'Show all'], ['hide', 'Hide what it asks']], get('lock')), ' data-stack') +
-				goLink('Sound and vibration', 'System settings', 'androidNotifications'),
+			item('Answer from the notification', desk() ? 'Allow and Deny without opening the app' : isLive ? 'Allow and Deny without opening the app. Asks for unlock first' : 'Allow, Deny and Reply without opening the app. Asks for unlock first', sw('actions', 'Answer from the notification')) +
+				(desk()
+					? ''
+					: item('On the lock screen', '', seg('lock', [['all', 'Show all'], ['hide', 'Hide what it asks']], get('lock')), ' data-stack') +
+						goLink('Sound and vibration', 'System settings', 'androidNotifications')),
 		) +
 		'</div>' +
-		section(
-			'When the app is closed',
-			item('Stay connected in the background', 'Keeps the link to the host. Android shows a permanent notification for it: status, and Call CoS', sw('background', 'Stay connected in the background')) +
-				goLink('Battery', isLive && live.prefs.battery === 'optimized' ? 'Optimised' : 'Unrestricted', 'battery').replace('class="gj-set-row"', `class="gj-set-row"${get('background') ? '' : ' data-off'}`),
-			'Without it, notifications arrive only while the app is open or you are on a call.',
-		) +
+		(desk()
+			? offered('background')
+				? section('When the window is closed', item('Go on in the background', 'Gjetr stays connected without its window, so notifications still arrive', sw('background', 'Go on in the background')))
+				: ''
+			: section(
+					'When the app is closed',
+					item('Stay connected in the background', 'Keeps the link to the host. Android shows a permanent notification for it: status, and Call CoS', sw('background', 'Stay connected in the background')) +
+						goLink('Battery', isLive && live.prefs.battery === 'optimized' ? 'Optimised' : 'Unrestricted', 'battery').replace('class="gj-set-row"', `class="gj-set-row"${get('background') ? '' : ' data-off'}`),
+					'Without it, notifications arrive only while the app is open or you are on a call.',
+				)) +
 		'</div>'
 	);
 }

@@ -4,6 +4,7 @@
 #   ./nested.sh start [WxH] [scale]    ./nested.sh stop
 #   ./nested.sh run <command…>         in the background there; prints its pid
 #   ./nested.sh type <text>            ./nested.sh key [-M ctrl -M shift] <key>   (wtype's own words)
+#   ./nested.sh mouse click <x> <y> | drag <x> <y> <x> <y> | scroll <lines> …      (cargo build --release -p gjetr-pointer)
 #   ./nested.sh do <words…>            hands them to the app that runs there, as `gjetr-app <words…>` does
 #   ./nested.sh size <W> <H>           resizes the app's window
 #   ./nested.sh shot <file.png>        ./nested.sh msg <swaymsg arguments>
@@ -45,6 +46,7 @@ stop) there; kill "$SWAY_PID" "$BUS_PID"; rm -f "$dir/env" ;;
 run) there; "$@" >"$dir/app.log" 2>&1 & echo $! ;;
 # The keyboard is new to the app each time; without the pause it misses the first key. wtype puts each new
 # letter on the next physical key, from Escape on; ten at a time stay on the row of digits.
+mouse) there; "${CARGO_TARGET_DIR:-$dir/../target}/release/gjetr-pointer" "$(swaymsg -t get_outputs | jq -r '.[0].rect | "\(.width)x\(.height)"')" "$@" ;;
 do) there; "${CARGO_TARGET_DIR:-$dir/../target}/release/gjetr-app" "$@" >>"$dir/app.log" 2>&1 ;;
 type) there
   rest=$1

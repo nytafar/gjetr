@@ -104,8 +104,9 @@ fn main() -> glib::ExitCode {
         eprintln!("{e}");
         return if e == HELP { glib::ExitCode::SUCCESS } else { glib::ExitCode::FAILURE };
     }
-    // `GJETR_APP_ID` is for one beside the one that runs.
+    // `GJETR_APP_ID` is for one beside the one that runs, with what it remembers for itself.
     let id = std::env::var("GJETR_APP_ID").unwrap_or_else(|_| APP_ID.into());
+    glib::set_prgname(Some(id.as_str()));
     let app = gtk::Application::builder().application_id(id).flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE).build();
     let shell: Rc<RefCell<Option<Rc<Shell>>>> = Rc::default();
     let held = shell.clone();

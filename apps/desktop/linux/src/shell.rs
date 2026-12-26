@@ -142,7 +142,7 @@ pub fn open(app: &gtk::Application, o: Options) -> Rc<Shell> {
             busy: Cell::new(false),
             timer: RefCell::default(),
             link: Link::default(),
-            pages: Pages::new(o.share, image),
+            pages: Pages::new(o.share, image, Rc::new(|| true)),
             css: gtk::CssProvider::new(),
             theme_js: part("theme.js"),
             watches: RefCell::default(),
