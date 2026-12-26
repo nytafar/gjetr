@@ -3,7 +3,7 @@
 // answers requests under the approval rule. The workspace reads Term.session/sessionWhy/request from it.
 import { posix } from 'node:path';
 import type { FeatureLink, FeatureMessage } from '@gjetr/engine';
-import { isAgentTerminal, machineOf, parseTerminal, type HerdrChange, type HerdrTerminal } from '@gjetr/herdr';
+import { isAgentTerminal, type HerdrChange, type HerdrTerminal } from '@gjetr/herdr';
 import type { HostBody } from '@gjetr/protocol';
 import { MAX_MESSAGE_BYTES } from '@gjetr/protocol';
 import {
@@ -16,14 +16,14 @@ import { promptHash, RESTARTED, SendLedger, UNRECORDED, type LedgerEntry } from 
 import { EMPTY_MARK, timeMark } from './since.ts';
 import { createHeldSessions, earlierOf, SNAPSHOT_BYTES, turnsOf, type Follower, type Session, type SessionSources } from './held.ts';
 import { queueAgent, WHY, type Source } from './target.ts';
-import { FirstUnconfirmed, NOT_CONFIRMED, readBindings, untilListening, type ManagedBinding, type ManagedCodex } from './managed.ts';
+import { FirstUnconfirmed, untilListening, type ManagedBinding, type ManagedCodex } from './managed.ts';
 import { PromptHeldBack, PromptUnconfirmed } from '@gjetr/plugin/queue';
 import { HostQueues, type AgentStatus } from './queue.ts';
 import { Track3, type View3 } from './track3.ts';
 import type { AgentPage, AgentReceipt, AgentScreen, Turn3 } from '@gjetr/protocol/v3';
-import { agentArgv, LABEL_ORIGIN, LABEL_START, LABEL_START_WHAT, folderNamed, isFolderName, lookAtFolder, startWhat, type StartOptions, type Permissions, type StartRequest, type Trust } from './start.ts';
+import type { Permissions } from './agentArgv.ts';
+import { createStarts } from './start.ts';
 import { decidable, denyDecision, lastingDecision, sessionInfo, summaryOf } from './view.ts';
-import { nothingStarted } from './hcErrors.ts';
 import type { AnswerResult, Receipt } from './agent.ts';
 
 export const ROW_LAND_MS = 20_000;
@@ -33,8 +33,6 @@ export const REPEAT_MS = 10 * 60_000;
 export const REPEAT_LEAST_MS = 60_000;
 /** The longest `agent.send` waits before it answers with what it knows; the send goes on. */
 export const SEND_ANSWER_MS = 20_000;
-/** How long a terminal just started is watched for ending at once, before the start is answered. */
-export const START_LOOK_MS = 1500;
 /** How long `agent.read` tells of a prompt the conversation does not show. */
 const MESSAGE_SHOWN_MS = 60 * 60_000;
 /** The most text of a screen that is sent: the newest. */
@@ -121,7 +119,6 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 	const log = d.log ?? (() => {});
 	const links = new Set<LinkState>();
 	let touch = () => {};
-	let promptSeq = 0;
 
 	const sessions = createHeldSessions(d, { view: view3, landRows, moveRows, changed: afterChange });
 
@@ -826,177 +823,29 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	// ---------- term.start (./start.ts) ----------
 
-	/** Starts under way, by startId. */
-	const starting = new Map<string, { what: string; done: Promise<unknown> }>();
-
-	async function onStart(ls: LinkState, m: StartRequest, by: string): Promise<void> {
-		const { startId } = m;
-		if (startId === undefined) return start(ls, m, by, false);
-		const what = startWhat(m);
-		const other = (): void => err(ls, m.reqId, 'prompt-id-used', 'This startId was used for another start or prompt.');
-		const now = starting.get(startId);
-		if (now && now.what !== what) return other();
-		const sent = ledger.get(startId);
-		if (sent && (m.prompt === undefined || sent.hash !== promptHash(m.prompt))) return other();
-		// Taken on before anything is waited for: the same start asked for now waits its turn, and finds the terminal.
-		const done = (now?.done ?? Promise.resolve()).then(() => start(ls, m, by, true));
-		const mine = { what, done: done.catch(() => {}) };
-		starting.set(startId, mine);
-		try {
-			await done;
-		} finally {
-			if (starting.get(startId) === mine) starting.delete(startId);
-		}
-	}
-
-	/**
-	 * The terminal a startId started, asked of hc: its labels outlive the host. Finished ones count, but for a
-	 * Codex server that got no thread and is not `noted` in the ledger (its start was taken back). None is not
-	 * "never started": hc leaves out a machine that is slow to answer.
-	 */
-	async function startedBefore(startId: string, machine: string | null, noted: boolean): Promise<HerdrTerminal | undefined> {
-		const r = await d.request<{ terminals?: unknown[] } | null>('terminal.list', { all: true, labels: { [LABEL_START]: startId } });
-		const all = (Array.isArray(r?.terminals) ? r.terminals : []).map(parseTerminal).filter((t): t is HerdrTerminal => t?.labels[LABEL_START] === startId && machineOf(t.address) === machine);
-		return all.find((t) => t.state === 'live') ?? all.find((t) => noted || !t.labels['gjetr.codex'] || t.labels['gjetr.codex.thread']);
-	}
-
-	/** The folders the host knows on a machine: where its terminals are, and on this one Herdr's spaces. */
-	function foldersOn(machine: string | null): string[] {
-		return [...d.herdr.terminals().filter((t) => machineOf(t.address) === machine).map((t) => t.cwd), ...(machine === null ? d.herdr.spaces().map((x) => x.folder) : [])];
-	}
-
-	async function start(ls: LinkState, m: StartRequest, by: string, mayRepeat: boolean): Promise<void> {
-		const who = `${ls.link.device.kind} ${by}`;
-		const wanted = `${m.agent} in ${m.cwd}${m.machine ? ` on ${m.machine}` : ''}${m.origin ? ` (${m.origin})` : ''}${m.prompt ? `, ${m.prompt.length} characters, "${firstLine(m.prompt, 80)}"` : ''}`;
-		const fail = (code: string, message: string, folders?: string[]): void => {
-			log('info', `session: ${who} starts ${wanted}: ${code === 'start-unknown' ? 'may have started' : `not started (${code})`}: ${message}`);
-			if (folders) ls.link.rep(m.reqId, { message, folders }, code);
-			else err(ls, m.reqId, code, message);
-		};
-		const promptId = m.startId ?? `start-${d.clock.now().toString(36)}-${++promptSeq}`;
-		const prompt = m.agent === 'shell' ? undefined : m.prompt;
-		const permissions = m.agent === 'shell' ? undefined : d.permissions?.(m.origin);
-		const options: StartOptions = { ...(m.model ? { model: m.model } : {}), ...(m.effort ? { effort: m.effort } : {}), ...(permissions ? { permissions } : {}) };
-		// The phone names the host's own machine too: that is this machine, not another one.
-		const machine = m.machine && m.machine !== d.hostId ? m.machine : undefined;
-		const on = machine ? { on: machine } : {};
-		if (m.agent === 'shell' && (m.model || m.effort)) return fail('unsupported', 'A shell takes no model or effort.');
-		if (m.agent === 'codex' && machine) return fail('unavailable', WHY.remoteCodex);
-		const maybe = (why: string): void => fail('start-unknown', `${why.replace(/\.$/, '')}. It may have started; nothing more was done. The same startId finds it once hc lists it, and never starts another.`);
-		const noted = mayRepeat ? ledger.start(m.startId!) : undefined;
-		if (noted && noted.what !== startWhat(m)) return fail('prompt-id-used', 'This startId was used for another start.');
-		/** hc was asked to run it, and then: it gave a terminal. */
-		let asked = false;
-		let started = false;
-		const running = (): void => {
-			if (m.startId) {
-				ledger.putStart(m.startId, startWhat(m));
-				if (!ledger.saved) {
-					ledger.dropStart(m.startId);
-					throw new Error('This host cannot write down what it starts, so nothing was started: a repeat could not be told from the first.');
-				}
-			}
-			asked = true;
-		};
-		try {
-			let addr = '';
-			let state: 'running' | 'ended' | 'unknown' = 'running';
-			let binding: ManagedBinding | null = null;
-			let trust: Trust | undefined;
-			let before: HerdrTerminal | undefined;
-			try {
-				if (mayRepeat) before = await startedBefore(m.startId!, machine ?? null, !!noted);
-			} catch (e) {
-				if (!noted) throw e;
-				if (!noted.addr) return maybe(e instanceof Error ? e.message : String(e));
-			}
-			const again = !!before || !!noted?.addr;
-			if (!again && noted) return maybe('An earlier try was not answered, and hc does not list its terminal');
-			if (again) {
-				if (before && before.labels[LABEL_START_WHAT] !== startWhat(m)) return fail('prompt-id-used', 'This startId was used for another start.');
-				addr = before?.address ?? noted!.addr!;
-				before ??= d.herdr.terminal(addr);
-				state = before?.state === 'live' ? 'running' : before || hasEnded(addr) ? 'ended' : 'unknown';
-				if (state === 'ended') endedTerms.add(addr);
-				if (before) binding = readBindings([before]).get(before.labels['gjetr.codex'] ?? '') ?? null;
-			} else {
-				// Looked up before anything is started. A machine that does not say (null) is left to say no to the start itself.
-				// A client without a startId is from before names were looked up: its folder is a path, as it was.
-				const named = m.startId !== undefined && isFolderName(m.cwd) ? folderNamed(m.cwd, foldersOn(machine ?? null)) : { folder: m.cwd };
-				if ('code' in named) {
-					return fail(named.code, named.code === 'no-folder' ? `No folder called ${m.cwd} is known on ${machine ?? d.hostId}. Nothing was started; give its path.` : `${named.folders.length} folders are called ${m.cwd} on ${machine ?? d.hostId}. Nothing was started; give the path of one.`, named.folders);
-				}
-				const folder = await lookAtFolder(d.request, named.folder, m.agent, on);
-				if (folder?.cwd === null) return fail('no-folder', `There is no folder ${named.folder} on ${machine ?? d.hostId}. Nothing was started.`);
-				const cwd = folder?.cwd ?? named.folder;
-				if (m.agent === 'claude') trust = folder?.trust ?? 'unknown';
-				const labels = {
-					...(m.origin ? { [LABEL_ORIGIN]: m.origin } : {}),
-					...(m.startId ? { [LABEL_START]: m.startId, [LABEL_START_WHAT]: startWhat(m) } : {}),
-				};
-				if (m.agent === 'codex') {
-					({ addr, binding } = await d.managed.start({ cwd, ...(m.spaceId ? { spaceId: m.spaceId } : {}), ...(m.name ? { name: m.name } : {}), labels, options, running }));
-				} else {
-					const argv = m.agent === 'shell' ? ['sh', '-c', 'exec "${SHELL:-sh}" -l'] : agentArgv(m.agent, options, prompt);
-					const all = { ...(m.spaceId ? { 'herdr.space': m.spaceId } : {}), ...labels };
-					running();
-					const r = await d.request<Record<string, unknown>>('terminal.run', { argv, cwd, ...(m.name ? { name: m.name } : {}), ...(Object.keys(all).length ? { labels: all } : {}), ...on });
-					addr = typeof r?.address === 'string' ? r.address : '';
-				}
-			}
-			if (!addr) throw new Error('hc answered without a terminal address');
-			started = true;
-			if (m.startId) ledger.putStart(m.startId, startWhat(m), addr);
-			// An agent that ends at once (a flag it does not know, no login) is told of, not taken for one at work.
-			if (m.startId && !again && !(binding && prompt !== undefined) && (await endsAtOnce(addr))) state = 'ended';
-			let message: AgentReceipt | undefined;
-			if (prompt !== undefined && binding) {
-				const first = await firstMessage(binding, promptId, prompt, by);
-				if (first.reason === NOT_CONFIRMED) {
-					// Its server is taken away again, and the thread never had a turn.
-					if (m.startId) ledger.dropStart(m.startId);
-					return fail('unavailable', NOT_CONFIRMED);
-				}
-				message = first;
-				addr = first.addr;
-			} else if (prompt !== undefined && m.agent === 'claude') {
-				// It went with the program's own words: everything the session says comes after.
-				const e = ledger.get(promptId) ?? ledger.take({ promptId, agent: addr, addr, text: prompt, state: 'sent', mark: EMPTY_MARK });
-				message = receiptOf(e, null);
-			} else if (prompt !== undefined && m.agent === 'codex') {
-				// Its server is not there to ask.
+	const starts = createStarts({
+		herdr: d.herdr, request: d.request, clock: d.clock, hostId: d.hostId, managed: d.managed, permissions: d.permissions, log, notes: ledger,
+		ended: { has: hasEnded, add: (addr) => void endedTerms.add(addr) },
+		firstMessages: {
+			isAnother(promptId, text) {
 				const e = ledger.get(promptId);
-				message = e ? receiptOf(e, null) : { promptId, addr, state: 'unknown', at: new Date(d.clock.now()).toISOString(), reason: 'It is not known whether it was sent.' };
-			}
-			if (hasEnded(addr)) state = 'ended';
-			log('info', `session: ${who} starts ${wanted}: ${again ? 'already ' : ''}${addr}${state === 'running' ? '' : ` (${state})`}${trust && trust !== 'trusted' ? `, folder ${trust}` : ''}${permissions && !again ? (permissions === 'skip' ? ', without permission prompts' : ', permissions auto') : ''}${message ? `, message ${promptId} ${message.state}` : ''}`);
-			ls.link.send({ t: 'term.started', reqId: m.reqId, addr, lineId: `hc:${addr}`, ...(again ? { again: true as const } : {}), ...(m.startId ? { state } : {}), ...(trust ? { trust } : {}), ...(message ? { message } : {}) });
-		} catch (e) {
-			const why = e instanceof Error ? e.message : String(e);
-			if (m.startId && asked) {
-				if (started || !nothingStarted(e)) return maybe(why);
-				ledger.dropStart(m.startId);
-			}
-			fail('unavailable', why);
-		}
-	}
+				return !!e && (text === undefined || e.hash !== promptHash(text));
+			},
+			send: firstMessage,
+			// Everything the session says comes after it.
+			went: (addr, promptId, text) => receiptOf(ledger.get(promptId) ?? ledger.take({ promptId, agent: addr, addr, text, state: 'sent', mark: EMPTY_MARK }), null),
+			known(addr, promptId) {
+				const e = ledger.get(promptId);
+				return e ? receiptOf(e, null) : { promptId, addr, state: 'unknown', at: new Date(d.clock.now()).toISOString(), reason: 'It is not known whether it was sent.' };
+			},
+		},
+	});
 
-	/** Looks at a terminal just started: whether it ends within START_LOOK_MS. Its agent reporting is answer enough. */
-	async function endsAtOnce(addr: string): Promise<boolean> {
-		const over = (): boolean => d.herdr.terminal(addr)?.state === 'finished';
-		if (over() || d.herdr.terminal(addr)?.status) return over();
-		await new Promise<void>((resolve) => {
-			const done = (): void => {
-				cancel();
-				off();
-				resolve();
-			};
-			const cancel = d.clock.after(START_LOOK_MS, done);
-			const off = d.herdr.watch(() => {
-				if (over() || d.herdr.terminal(addr)?.status) done();
-			});
-		});
-		return over();
+	async function onStart(ls: LinkState, m: Extract<FeatureMessage, { t: 'term.start' }>): Promise<void> {
+		const r = await starts.start(m, ls.link.device);
+		if (!('code' in r)) ls.link.send({ t: 'term.started', reqId: m.reqId, lineId: `hc:${r.addr}`, ...r });
+		else if (r.folders) ls.link.rep(m.reqId, { message: r.message, folders: r.folders }, r.code);
+		else err(ls, m.reqId, r.code, r.message);
 	}
 
 	/** The first message to a managed Codex just started, once its server listens. Asked for again, it is not sent again. */
@@ -1213,7 +1062,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 							broadcastSettings();
 							return ls.link.send({ t: 'ack', reqId: m.reqId });
 						case 'term.start':
-							return run(onStart(ls, m, by));
+							return run(onStart(ls, m));
 						case 'term.stop':
 							return run(onStop(ls, m));
 						case 'agent.read':

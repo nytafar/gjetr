@@ -31,8 +31,6 @@ class TermStreamsTest {
         features = features,
     )
 
-    private fun term(addr: String) = Term(addr = addr, machine = "laptop", isAgent = true, cwd = "/", attention = TermAttention.IDLE, turn = 0, pinned = false)
-
     private class Rig(val conn: FakeConnector, val client: CallClient, val outputs: MutableList<TermOutput>, val watches: MutableMap<String, (TermInfo3) -> Unit>)
 
     private fun info(addr: String, live: Boolean = true, error: Boolean = false) = TermInfo3(addr, live = live, name = addr, machine = "laptop", attention = TermAttention.IDLE, error = error)
@@ -339,23 +337,5 @@ class TermStreamsTest {
         r.conn.deliver(welcome())
         runCurrent()
         assertEquals(ClientMessage.TermLooking("t2", true), r.conn.sent.last())
-    }
-
-    @Test
-    fun `markTerm sends term mark and returns on ack`() = runTest {
-        val r = rig()
-        r.conn.sent.clear()
-        val done = async { r.client.markTerm("t7", unread = true) }
-        runCurrent()
-        assertEquals(listOf<ClientMessage>(ClientMessage.TermMark("r1", "t7", unread = true)), r.conn.sent.toList())
-        r.conn.deliver(HostMessage.Ack("r1"))
-        runCurrent()
-        done.await()
-        val pin = async { r.client.markTerm("t7", pinned = false) }
-        runCurrent()
-        assertEquals(ClientMessage.TermMark("r2", "t7", pinned = false), r.conn.sent.last())
-        r.conn.deliver(HostMessage.Ack("r2"))
-        runCurrent()
-        pin.await()
     }
 }

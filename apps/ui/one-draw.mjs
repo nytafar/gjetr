@@ -3,15 +3,15 @@
 //   - draw at most three times for the waiting ones,
 //   - end on the same page as one draw each,
 //   - keep the reader's place, and a menu that is open.
-//   node one-draw.mjs [--patches 200] [--cpu 1] [--times] [--dist <dir>]      (after `node build.mjs`)
-// --times only measures and fails on nothing, for a build from before; --cpu slows the processor that many times.
+//   node one-draw.mjs [case-prefix] [--patches 200] [--cpu 1] [--times] [--dist <dir>]      (after `node build.mjs`)
+// --times only measures, for a build from before; --cpu slows the processor that many times.
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { openChromium, sleep } from './cdp.mjs';
+import { DIST, runCases, sleep } from './testing/harness.mjs';
 
 const here = new URL('.', import.meta.url).pathname;
-const { values } = parseArgs({ options: { patches: { type: 'string', default: '200' }, cpu: { type: 'string', default: '1' }, times: { type: 'boolean', default: false }, dist: { type: 'string', default: join(here, 'dist') } } });
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { patches: { type: 'string', default: '200' }, cpu: { type: 'string', default: '1' }, times: { type: 'boolean', default: false }, dist: { type: 'string', default: DIST } } });
 const COUNT = Number(values.patches);
 const MOST = 3;
 const json = (path) => JSON.parse(readFileSync(join(here, '../../fixtures', path), 'utf8'));
@@ -29,7 +29,7 @@ function lists(page) {
 	}));
 	return {
 		name: page,
-		url: `${page}.html?embed=1&live=1`,
+		query: 'embed=1&live=1',
 		first: [{ ...json('bridge/shell/app.prefs.json'), preset: 'recent', machine: null, display: 'screen' }, world, sub],
 		patches,
 		drawn: "document.querySelectorAll('.gj-row').length >= 40",
@@ -51,7 +51,7 @@ function native() {
 	const sub = (t, rev, b) => ({ v: 1, t: 'sub', m: { t, epoch: header.epoch, rev, body: b } });
 	return {
 		name: 'native',
-		url: 'native.html?embed=1&live=1&addr=t7',
+		query: 'embed=1&live=1&addr=t7',
 		first: [{ v: 1, t: 'term', attention: 'working', link: true, name: 'demo' }, sub('sub.snap', 1, { ...body, turns, pending: null })],
 		patches: Array.from({ length: COUNT }, (_, i) =>
 			sub('sub.patch', 2 + i, {
@@ -70,73 +70,86 @@ function native() {
 	};
 }
 
-const BRIDGE = `window.gjetrBridge = { onmessage: null, posted: [], postMessage(m) { this.posted.push(JSON.parse(m)); }, push(m) { const c = new MessageChannel(); c.port1.onmessage = () => this.onmessage({ data: JSON.stringify(m) }); c.port2.postMessage(0); } };`;
+/** The app's end: the first messages when the page is ready, then what is pushed. */
+const bridge = (first) => `window.gjetrBridge = { onmessage: null, postMessage(m) { if (JSON.parse(m).t === 'ready') for (const f of ${JSON.stringify(first)}) this.push(f); }, push(m) { const c = new MessageChannel(); c.port1.onmessage = () => this.onmessage({ data: JSON.stringify(m) }); c.port2.postMessage(0); } };`;
 /** The page as the reader has it: what is drawn, without the ids a draw makes up. */
 const PAGE = (c) => `document.getElementById('${c.root}').innerHTML.replace(/ (id|for|aria-[a-z]+by|aria-controls)="[^"]*"/g, '')`;
 
-const { page, evaluate, errors, close } = await openChromium();
-let failed = 0;
-const check = (what, ok) => {
-	if (values.times) return;
-	console.log(`${ok ? 'ok  ' : 'FAIL'}  ${what}`);
-	if (!ok) failed++;
-};
-try {
-	await page('Page.addScriptToEvaluateOnNewDocument', { source: BRIDGE });
-	const load = async (c) => {
-		await page('Emulation.setCPUThrottlingRate', { rate: 1 });
-		await page('Page.navigate', { url: `file://${resolve(values.dist)}/${c.url}` });
-		await sleep(600);
-		await evaluate(`for (const m of ${JSON.stringify(c.first)}) window.gjetrBridge.push(m)`);
-		for (let i = 0; !(await evaluate(c.drawn)); i++) {
-			if (i > 50) throw new Error(`${c.name}: never drawn`);
-			await sleep(100);
-		}
-		await sleep(500);
-		await page('Emulation.setCPUThrottlingRate', { rate: Number(values.cpu) });
-	};
-	/** Sends the patches, a frame each or all at once; how many draws, and how long until the last. */
-	const send = (c, atOnce) =>
-		evaluate(`(async () => {
-			const frame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
-			let draws = 0, last = performance.now();
-			// A picture that finishes loading marks itself; that is not a draw.
-			const picture = (r) => r.target.classList?.contains('herdr-native-image');
-			const seen = new MutationObserver((rs) => { if (rs.every(picture)) return; draws++; last = performance.now(); });
-			seen.observe(document.getElementById('${c.root}'), { childList: true, subtree: true, characterData: true });
-			const start = performance.now();
-			for (const m of ${JSON.stringify(c.patches)}) { window.gjetrBridge.push(m); if (!${atOnce}) await frame(); }
-			do await new Promise((r) => setTimeout(r, 100)); while (performance.now() - last < 1000);
-			seen.disconnect();
-			return { draws, ms: Math.round(last - start) };
-		})()`);
-	for (const c of [lists('agents'), lists('workspace'), native()]) {
-		await load(c);
-		const all = await send(c, true);
-		console.log(`${c.name}: ${COUNT} waiting patches, processor ÷ ${values.cpu}: ${all.draws} draws, ${all.ms} ms`);
-		const atOnce = await evaluate(PAGE(c));
-		if (values.times) continue;
-		check(`${c.name}: at most ${MOST} draws`, all.draws <= MOST);
-		await load(c);
-		const each = await send(c, false);
-		// Nothing drawn, or drawn together after all, would prove nothing.
-		check(`${c.name}: one draw each is many draws`, each.draws >= COUNT / 2);
-		check(`${c.name}: the same page as after one draw each (${each.draws} draws)`, (await evaluate(PAGE(c))) === atOnce);
-
-		// The reader is somewhere in the middle, with a menu open.
-		await load(c);
-		const at = `document.querySelector('${c.scroller}').scrollTop`;
-		await evaluate(`${at} = Math.round((document.querySelector('${c.scroller}').scrollHeight) / 3)`);
-		await sleep(300);
-		if (c.menu) await evaluate(c.menu);
-		const [place, menu] = [await evaluate(at), await evaluate(c.open)];
-		await send(c, true);
-		const after = await evaluate(at);
-		check(`${c.name}: the reader's place (${Math.round(place)} → ${Math.round(after)})`, place > 0 && Math.abs(after - place) <= 1);
-		if (c.menu) check(`${c.name}: the open menu`, menu !== null && (await evaluate(c.open)) === menu);
-	}
-	for (const e of errors()) check(`console: ${e}`, false);
-} finally {
-	await close();
+/** Opens the page with its first messages, drawn. */
+async function load(t, c) {
+	await t.command('Emulation.setCPUThrottlingRate', { rate: 1 });
+	await t.inject(bridge(c.first));
+	await t.open(c.name, c.query);
+	await t.until('the whole list', c.drawn);
+	await sleep(500);
+	await t.command('Emulation.setCPUThrottlingRate', { rate: Number(values.cpu) });
 }
-if (failed) process.exit(1);
+
+/** Sends the patches, a frame each or all at once; how many draws, how long until the last, and the page then. */
+async function send(t, c, atOnce) {
+	const { draws, ms } = await t.eval(`(async () => {
+		const frame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+		let draws = 0, last = performance.now();
+		// A picture that finishes loading marks itself; that is not a draw.
+		const picture = (r) => r.target.classList?.contains('herdr-native-image');
+		const seen = new MutationObserver((rs) => { if (rs.every(picture)) return; draws++; last = performance.now(); });
+		seen.observe(document.getElementById('${c.root}'), { childList: true, subtree: true, characterData: true });
+		const start = performance.now();
+		for (const m of ${JSON.stringify(c.patches)}) { window.gjetrBridge.push(m); if (!${atOnce}) await frame(); }
+		do await new Promise((r) => setTimeout(r, 100)); while (performance.now() - last < 1000);
+		seen.disconnect();
+		return { draws, ms: Math.round(last - start) };
+	})()`);
+	return { draws, ms, page: await t.eval(PAGE(c)) };
+}
+
+/** What the waiting patches cost, sent all at once. */
+async function measure(t, c) {
+	await load(t, c);
+	const { draws, ms } = await send(t, c, true);
+	console.log(`${c.name}: ${COUNT} waiting patches, processor ÷ ${values.cpu}: ${draws} draws, ${ms} ms`);
+	return draws;
+}
+
+const CASES = [
+	{
+		name: `at most ${MOST} draws`,
+		async run(t, c) {
+			const draws = await measure(t, c);
+			if (draws > MOST) throw new Error(`${draws} draws`);
+		},
+	},
+	{
+		name: 'the same page as after one draw each',
+		async run(t, c) {
+			await load(t, c);
+			const together = await send(t, c, true);
+			await t.reset();
+			await load(t, c);
+			const each = await send(t, c, false);
+			// Nothing drawn, or drawn together after all, would prove nothing.
+			if (each.draws < COUNT / 2) throw new Error(`a frame each came to only ${each.draws} draws`);
+			if (each.page !== together.page) throw new Error('the pages differ');
+		},
+	},
+	{
+		name: "the reader's place and an open menu",
+		async run(t, c) {
+			await load(t, c);
+			const at = `document.querySelector('${c.scroller}').scrollTop`;
+			await t.eval(`${at} = Math.round((document.querySelector('${c.scroller}').scrollHeight) / 3)`);
+			await sleep(300);
+			if (c.menu) await t.eval(c.menu);
+			const [place, menu] = [await t.eval(at), await t.eval(c.open)];
+			if (!(place > 0) || (c.menu && menu === null)) throw new Error(`nothing to keep: at ${place}, menu ${menu}`);
+			await send(t, c, true);
+			const after = await t.eval(at);
+			if (Math.abs(after - place) > 1) throw new Error(`the reader was moved: ${place} -> ${after}`);
+			if ((await t.eval(c.open)) !== menu) throw new Error('the menu closed or changed');
+		},
+	},
+];
+
+const pages = [lists('agents'), lists('workspace'), native()];
+const cases = pages.flatMap((c) => (values.times ? [{ name: 'times', run: measure }] : CASES).map(({ name, run }) => ({ name: `${c.name}: ${name}`, run: (t) => run(t, c) })));
+await runCases(cases, (t, { run }) => run(t), { only: positionals[0] ?? '', dist: resolve(values.dist) });

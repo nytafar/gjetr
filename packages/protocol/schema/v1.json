@@ -398,24 +398,6 @@
             },
             "t": {
               "type": "string",
-              "const": "workspace.sync"
-            }
-          },
-          "required": [
-            "v",
-            "t"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {
-            "v": {
-              "type": "number",
-              "const": 1
-            },
-            "t": {
-              "type": "string",
               "const": "term.looking"
             },
             "addr": {

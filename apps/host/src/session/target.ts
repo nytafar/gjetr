@@ -1,7 +1,7 @@
 // Which session a terminal shows, read off its labels and the managed bindings: a Claude transcript, a managed
 // Codex's thread (or none yet), or no session, with why.
 import type { HerdrTerminal } from '@gjetr/herdr';
-import type { ManagedBinding } from './managed.ts';
+import { REMOTE_CODEX, type ManagedBinding } from './managed.ts';
 
 const CLAUDE_LABEL = 'obsidian-herdr.session';
 
@@ -10,7 +10,7 @@ export const WHY = {
 	plainCodex: 'Codex was started outside Gjetr. Start it as Codex (managed) for the session view.',
 	noHook: 'The session view needs the session hook. Install it from Settings.',
 	stalePid: 'The session label belongs to a Claude that has stopped. It is written again at its next start or /clear.',
-	remoteCodex: 'The session view for Codex on other machines comes later.',
+	remoteCodex: REMOTE_CODEX,
 	noServer: 'This Codex agent\'s App Server is not running.',
 	tapRequired: 'Answer in the app or the notification',
 	cosNoThread: 'The CoS has no Codex thread yet. It is made at the first request.',
