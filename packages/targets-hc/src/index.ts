@@ -19,7 +19,8 @@ export interface HcCli {
 	wait(addr: string, opts: { timeoutS: number }): Promise<{ status?: string; reason?: string }>;
 	/** `hc read <addr> --lines N`: the screen plus N lines of history above it. */
 	screen(addr: string, lines: number): Promise<string>;
-	readFile(machine: string | null, path: string): Promise<string>;
+	/** The newest lines of a file, to its end. */
+	readTail(machine: string | null, path: string): Promise<string>;
 	interrupt(addr: string): Promise<void>;
 }
 
@@ -186,7 +187,7 @@ export function hcSessionTargets(opts: HcTargetsOptions): Targets & { owns(lineI
 				const session = state.terminal(addr)?.labels[LABEL_SESSION];
 				const path = session ? (JSON.parse(session) as { transcript?: string }).transcript : undefined;
 				if (!path) continue;
-				const text = lastAssistantText(await hc.readFile(machineOf(addr), path), marker);
+				const text = lastAssistantText(await hc.readTail(machineOf(addr), path), marker);
 				if (text) return { text, lowFidelity: false };
 			}
 		} catch (e) {

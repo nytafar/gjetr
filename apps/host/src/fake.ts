@@ -131,7 +131,7 @@ function fakeHcCli(): HcCli {
 		send: async () => ({ started: true, status: 'idle', wait: { status: 'done' } }),
 		wait: async () => ({ status: 'done' }),
 		screen: async (addr) => `fake terminal ${addr}\n$ `,
-		readFile: async () => '',
+		readTail: async () => '',
 		interrupt: async () => {},
 	};
 }
