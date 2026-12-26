@@ -78,4 +78,47 @@ class SessionBridge3Test {
         assertEquals("Run the tests", line)
         bridge.stop()
     }
+
+    /** What the bridge posts, and calls, for these page messages alone (no `ready` before them). */
+    private fun TestScope.heard(vararg messages: String): List<String> {
+        val out = mutableListOf<String>()
+        val bridge = SessionBridge3(
+            this, Subs3(TestScope()), "t7", MutableStateFlow(TermFacts(null, true)),
+            onTerminal = { out += "terminal" },
+            onMarkdown = { out += "markdown ${it.sessionKey} ${it.reference}" },
+            onOverlay = { out += "overlay $it" },
+            post = { out += it },
+        )
+        for (m in messages) bridge.receive(m)
+        runCurrent()
+        return out
+    }
+
+    @Test
+    fun `a request the app does not know is answered unsupported, and what asks for no answer gets none`() = runTest(UnconfinedTestDispatcher()) {
+        assertEquals(
+            listOf("""{"v":1,"t":"reply","id":"w5","ok":false,"code":"unsupported","message":"Not over protocol 3."}"""),
+            heard("""{"v":1,"t":"interrupt","id":"w5"}"""),
+        )
+        assertEquals(
+            emptyList<String>(),
+            heard("""{"v":1,"t":"interrupt"}""", """{"v":1,"t":"later-thing"}""", """{"v":1}""", """{"v":2,"t":"interrupt","id":"w5"}""", "[]", "not json"),
+        )
+    }
+
+    @Test
+    fun `the page's own messages reach the pane, and one that cannot be read goes nowhere`() = runTest(UnconfinedTestDispatcher()) {
+        assertEquals(listOf("terminal"), heard(fixture("page.terminal")))
+        assertEquals(listOf("markdown k notes/a.md"), heard("""{"v":1,"t":"markdown","sessionKey":"k","reference":"notes/a.md"}"""))
+        assertEquals(listOf("overlay true", "overlay false"), heard("""{"v":1,"t":"overlay","open":true}""", """{"v":1,"t":"overlay","open":false}"""))
+        assertEquals(
+            emptyList<String>(),
+            heard(
+                """{"v":1,"t":"markdown","reference":"notes/a.md"}""",
+                """{"v":1,"t":"markdown","sessionKey":"k","reference":""}""",
+                """{"v":1,"t":"markdown","sessionKey":"k","reference":"${"x".repeat(4097)}"}""",
+                """{"v":1,"t":"overlay"}""",
+            ),
+        )
+    }
 }
