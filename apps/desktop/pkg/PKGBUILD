@@ -6,14 +6,18 @@ pkgdesc='Watch, answer and call the coding agents on your machines'
 arch=(x86_64 aarch64)
 url='https://github.com/nytafar/gjetr'
 license=(AGPL-3.0-only)
-depends=(gtk4 webkitgtk-6.0 libsecret libsoup3 gst-plugins-good gst-plugin-pipewire)
-makedepends=(cargo nodejs npm)
+depends=(gtk4 webkitgtk-6.0 libsecret libsoup3 libepoxy pipewire alsa-lib gst-plugins-good gst-plugin-pipewire)
+makedepends=(cargo nodejs npm cmake clang)
 optdepends=('gjetr: a host on this machine'
             'gnome-keyring: keeps the key to a host on another machine')
 options=(!lto !debug)
 
 pkgver() {
   sed -n 's/^version = "\(.*\)"$/\1/p' "$startdir/../Cargo.toml"
+}
+
+build() {
+  "$startdir/install.sh" --build
 }
 
 package() {

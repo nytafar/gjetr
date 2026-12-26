@@ -1,79 +1,108 @@
 # Gjetr for Linux
 
-A native Wayland window: Gjetr's pages in WebKitGTK, and a terminal that is not a web page. It talks to the
-host on this machine as the desktop apps do. Under construction, on a branch; nothing here is decided.
+A native Wayland window: Gjetr's panels, sessions and settings in WebKitGTK, and a terminal that is not a web
+page. It talks to the host on this machine, or to one it is paired with. Under construction, on a branch.
 
-    sudo pacman -S --needed libghostty-vt webkitgtk-6.0 meson gobject-introspection
-    npm run build -w @gjetr/ui        # from the repo root: the pages
-    ./setup.sh                        # gtkghostty at a pinned commit, into ~/scratch/linux-client
-    ./run.sh                          # --help lists the options
+    pkg/install.sh                    # for you alone: ~/.local/bin/gjetr-app and the launcher entry
+    cd pkg && makepkg -si             # or as an Arch package
+
+It needs `gtk4`, `webkitgtk-6.0` and `libsecret`; `gst-plugins-good` for dictation, reading aloud and the waiting
+music; and to build, Rust, Node, `cmake` and `clang`.
+
+## With Omarchy
+
+- The theme, light or dark, the corners and the terminal's font follow the desktop's, live. Where Gjetr has a theme
+  of its own for the one that is on (Catppuccin, Gruvbox, …), it is Gjetr's version; the rest are made from
+  the desktop's own colours. Settings → Appearance picks another.
+- Copy and paste are the desktop's: Super+C, Super+V, Super+X, in pages and terminals alike.
+- Notifications go to the desktop's shell, with Allow and Deny on what an agent asks.
+- `gjetr-app <action>` does in the running app what a key does, so the desktop's own keys can have them. In
+  `~/.config/hypr/bindings.lua`:
+
+      o.bind("SUPER + G", "Gjetr", "gjetr-app")
+      o.bind("SUPER + ALT + G", "Call the Chief of Staff", "gjetr-app call.toggle")
+      o.bind("SUPER + ALT + ENTER", "Allow", "gjetr-app agent.approve")
+
+## Keys
 
 | Ctrl+Shift+ | |
 | --- | --- |
-| J | the middle: terminal or session page |
-| K | the workspace panel, floating over the middle; Escape closes it |
-| H / L | the keyboard to the agents panel / to the middle |
-| Up / Down | the agent before / after |
+| H / L / I | the keyboard to the workspace, to the agents, to the middle |
+| J | the middle: session or terminal |
+| F | find in the session or the terminal; Enter goes up, Shift+Enter down |
+| K | find an agent |
+| Up / Down | the agent before, after; with Alt, among those that wait |
+| Enter / Backspace | allow, deny |
+| . | interrupt |
+| D / R | dictate, read the last answer aloud |
+| G / M | call or hang up, mute |
+| W | close the window |
+
+Ctrl+, is the settings; Ctrl with +, - and 0 is the size of the text. `~/.config/gjetr/keys.json` changes them
+while the app runs: `{"global": {"ctrl-shift-y": "app.usage", "ctrl-shift-r": null}}`. The settings are in
+`settings.json` beside it. A terminal also reads `~/.config/ghostty/config` for what is the terminal's own.
 
 Opening an agent's terminal gives it this window's size, as in every Gjetr app.
 
-## Four crates, and what a switch costs
+## Five crates, and what a switch costs
 
 | | Knows | To switch it |
 | --- | --- | --- |
-| `core` | the host's protocol, the pages' bridge, who is subscribed to what. No socket, clock, thread or window: bytes, text and time go in, and a list of things to do comes out | it is what stays |
+| `core` | the host's protocol, the pages' bridge, who is subscribed to what, the settings, the theme, the notifications, the call. No socket, clock, thread or window: bytes, text and time go in, and a list of things to do comes out | it is what stays |
 | `terminal` | one trait, `Terminal`, and an adapter for each engine | one new file, held to `tests/contract.rs` |
-| `call` | a call's media: WebRTC (str0m), Opus, echo cancelling, and the sound through cpal on PipeWire. It does what the core's call (`core/src/call.rs`) says and tells it what happened; no window, no async runtime | another sound host in `audio.rs`; the rest is plain Rust |
-| `linux` | the window, the socket, WebKitGTK, the keys | a new shell on Windows or the Mac; `core` and the pages stay |
+| `call` | a call's media: WebRTC (str0m), Opus, echo cancelling, and the sound through cpal on PipeWire. It does what the core's call says and tells it what happened; no window, no async runtime | another sound host in `audio.rs`; the rest is plain Rust |
+| `linux` | the window, the socket, WebKitGTK, the desktop | a new shell on Windows or the Mac; the others and the pages stay |
+| `pointer` | a mouse for the screen nobody sees | only for tests |
 
 `core/tests/seams.rs` fails if `core` gets another dependency than `serde_json`, or reaches for a socket.
 
-A call is held to `fixtures/client-scenarios` (`core/tests/call.rs`). `call/tests/loopback.rs` places one with a
-WAV file as the microphone against a WebRTC answerer on this machine: no host, no quota, no microphone.
-
 ## Terminal engines
 
-- `gtkghostty`, the default: libghostty-vt drawn by GTK and Pango, through
-  [gtkghostty](https://github.com/mfat/gtkghostty).
-- `ghostty-rs`: Ghostty 1.3.1 ported to Rust, in our fork ([nytafar/ghostty-rs](https://github.com/nytafar/ghostty-rs),
-  pinned). It is Ghostty's own terminal surface, fed by us: its picture, and its marking (drag, double and triple
-  click, Shift to extend, Ctrl+Alt for a rectangle, Shift over a program that has the mouse), copy and paste
-  (Ctrl+Shift+C/V, Ctrl+Insert, Shift+Insert, the middle click, bracketed paste, a question before an unsafe
-  paste, OSC 52), the mouse for programs, Ctrl and click on links, search through the trait, the kitty keyboard and the input
-  method. Your `~/.config/ghostty/config` counts for what belongs to the terminal (keys, scrolling, the cursor);
-  the font, colours and padding are the app's. A flick on the touchpad runs on and dies down.
+Both are cargo features; at least one has to be on.
 
-      GJETR_FEATURES=ghostty-rs ./run.sh --engine ghostty-rs
+- `ghostty-rs`, in the package: Ghostty 1.3.1 ported to Rust ([our fork](https://github.com/nytafar/ghostty-rs)),
+  its own surface fed by us, with its marking, clipboard, mouse, links, key bindings and search.
+- `gtkghostty`, on in a plain `cargo build`: libghostty-vt drawn by GTK and Pango, through
+  [gtkghostty](https://github.com/mfat/gtkghostty). A C library, which `setup.sh` builds.
 
-Each engine is a cargo feature of `gjetr-terminal` and `gjetr-linux`; `gtkghostty` is on by default. Without
-libghostty-vt: `cargo build --release -p gjetr-linux --no-default-features --features ghostty-rs`.
+## Trying things
 
-## Tests
-
+    ./setup.sh                        # gtkghostty at a pinned commit, into ~/scratch/linux-client
     . ~/scratch/linux-client/env.sh   # written by setup.sh
     cargo test --features gjetr-linux/ghostty-rs
+    GJETR_FEATURES=ghostty-rs ./run.sh --engine ghostty-rs
 
-The rest runs on a screen nobody sees, `./nested.sh start 2800x1800 2` (headless sway; `./nested.sh` lists what
-it can do), so it works with the session locked and leaves your windows alone.
+The rest runs on a screen nobody sees, `./nested.sh start 1400x900 1` (headless sway with a bus of its own;
+`./nested.sh` lists what it can do), so it works with the session locked and leaves your windows alone.
 
+- `node fake-host.mjs <dir>` is a host with one question and a Chief of Staff to call, and `GJETR_RUNTIME_DIR=<dir>`
+  sends the app to it. Its calls are real WebRTC against a process on this machine, without a voice service.
+- `notes.py` takes the notifications the app sends there, and can press their buttons.
 - `./keys.sh ghostty gtkghostty ghostty-rs` types into a program and compares what it read.
-- `./versus.sh ink|dense|light [seconds] [engine…]` plays the same output in Ghostty and here.
+- `./versus.sh ink|dense|light [seconds] [engine…]` plays the same output in Ghostty and here (`gjetr-probe`).
 - `./rest.sh <seconds> [options]` is the whole app at rest, web processes included.
-- `./run.sh --bench idle|flood|paced|ink|dense|light|echo|correct --no-pages --grid 120x40` prints one JSON line.
+- `./on-screen.sh` runs a command as a window on your own screen instead. It has to be on and unlocked.
 
-`./on-screen.sh` runs a command as a window on your own screen instead. The screen has to be on and unlocked.
-`GJETR_LOG=1` writes names and sizes, never content.
+| | |
+| --- | --- |
+| `GJETR_LOG=1` | names and sizes of what goes through, never content |
+| `GJETR_CONFIG_DIR`, `GJETR_PAGES`, `GJETR_OMARCHY` | other settings, pages, or another folder for the desktop's theme |
+| `GJETR_RUNTIME_DIR` | where the host's `local.endpoint` is |
+| `GJETR_MOCK_MIC`, `GJETR_CALL_WAV=<file>` | dictation and calls without a microphone |
+
+A call is held to `fixtures/client-scenarios` (`core/tests/call.rs`), and `call/tests/loopback.rs` places one with a
+WAV file as the microphone: no host, no quota, no microphone.
 
 ## Only a person can tell
 
 1. Type fast in a shell and in Claude Code. Does it feel like Ghostty?
-2. The real keyboard, with dead keys and your input method.
-3. The touchpad and the wheel, in Claude Code and in a long history.
-4. Select with the mouse, copy, paste.
-5. Drag the window's edge with the panel open. Does anything trail behind?
+2. The real keyboard, with dead keys and your input method; the touchpad and the wheel in a long history.
+3. A call: does it hear you, does it hear itself on the speakers, can you talk over it?
+4. Dictation with your own microphone.
+5. Drag the window's edge with the panels open. Does anything trail behind?
 
 ## Not here yet
 
-Notifications, usage, images in the pages, dictation and reading aloud, other machines. Calls have their state
-machine and their media, not yet a place in the window; no waiting music, and a parked call wakes on a tap or the
-host, not on speech.
+- The Chief of Staff's own terminal, and its messages beside its session.
+- A parked call wakes on a button or on the host, not when you start to talk.
+- Picking a microphone and a speaker: a call uses the desktop's.
