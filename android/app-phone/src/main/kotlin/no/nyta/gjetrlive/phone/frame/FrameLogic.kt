@@ -10,7 +10,6 @@ import no.nyta.gjetrlive.core.LineActivity
 import no.nyta.gjetrlive.core.LineInfo
 import no.nyta.gjetrlive.core.LineOrder
 import no.nyta.gjetrlive.core.Role
-import no.nyta.gjetrlive.core.Term
 import no.nyta.gjetrlive.core.TermAttention
 import no.nyta.gjetrlive.phone.hybrid.DragOwner
 import no.nyta.gjetrlive.phone.hybrid.dragOwner
@@ -45,16 +44,6 @@ data class WaitCounts(val blocked: Int, val done: Int) {
 
 /** A row's state as the chrome draws it (the pages' `state`): error when the agent reported one. */
 enum class RowLook { BLOCKED, ERROR, DONE, WORKING, IDLE }
-
-fun rowLook(t: Term): RowLook = when {
-    t.status?.state == "error" -> RowLook.ERROR
-    else -> when (t.attention) {
-        TermAttention.BLOCKED -> RowLook.BLOCKED
-        TermAttention.DONE -> RowLook.DONE
-        TermAttention.WORKING -> RowLook.WORKING
-        TermAttention.IDLE -> RowLook.IDLE
-    }
-}
 
 fun rowLook(i: no.nyta.gjetrlive.core.TermInfo3): RowLook = when {
     i.error -> RowLook.ERROR
