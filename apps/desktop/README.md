@@ -39,7 +39,7 @@ Opening an agent's terminal gives it this window's size, as in every Gjetr app.
 
 ## Tests
 
-    . ~/scratch/linux-client/env.sh   # CARGO_TARGET_DIR and PKG_CONFIG_PATH, as in run.sh
+    . ~/scratch/linux-client/env.sh   # written by setup.sh
     cargo test --features gjetr-linux/ghostty-rs
 
 The rest runs on a screen nobody sees, `./nested.sh start 2800x1800 2` (headless sway; `./nested.sh` lists what
