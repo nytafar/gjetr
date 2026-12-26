@@ -4,13 +4,14 @@
 // module holds one per session and never asks which kind it has; what differs by agent lives here.
 import type { HerdrTerminal } from '@gjetr/herdr';
 import type { Clock } from '@gjetr/protocol';
-import type { ConversationState, PendingRequest, WaitingAnswer } from '@gjetr/conversation';
+import type { PendingRequest, WaitingAnswer } from '@gjetr/conversation';
 import type { Turn3 } from '@gjetr/protocol/v3';
 import type { AppServer } from '@gjetr/codex';
 import type { TranscriptSource } from '@gjetr/plugin/transcripts';
-import { answerMarkdown } from '@gjetr/plugin/turns';
+import { answerMarkdown, type Turn as PluginTurn } from '@gjetr/plugin/turns';
 import { answerLine, lastFinalText } from './answer.ts';
 import type { CodexRequest } from './codexThread.ts';
+import type { Facts } from './facts.ts';
 import { ThreadConversation, type Changed } from './thread.ts';
 import { TranscriptConversation, type OpenTiming } from './transcript.ts';
 import { turns3 } from './turns3.ts';
@@ -31,42 +32,47 @@ export type AnswerResult = { outcome: 'sent' | 'refused' | 'gone' | 'uncertain';
 export type Outcome = { ok: true } | { ok: false; code: 'unsupported' | 'unavailable'; error: string };
 export type SettingName = 'model' | 'effort' | 'mode';
 
+/**
+ * A session's agent conversation: what was said (the turns, the facts, the last answer), where it stands (a turn
+ * that runs, the card it waits on, what a prompt became), and what can be done to it. How an agent is read, and
+ * that it is read piece by piece, stays inside but for this: until `loaded` there are no turns yet, and the
+ * turns before the held ones are asked for a page at a time.
+ */
 export interface AgentConversation {
 	readonly agent: 'claude-code' | 'codex';
-	/** The draft the v1 projection and the engine read. */
-	readonly state: ConversationState;
-	/** The newest turns are read (or there are none to read). */
+	/** The newest turns are held (or there are none). */
 	readonly loaded: boolean;
+	/** Why nothing new can be said now, in words; null when nothing is wrong. */
 	readonly problem: string | null;
-	/** A turn runs now: a prompt would steer it. */
+	/** Its title, folder, model, mode, context and the like, as the agent says them. */
+	readonly facts: Facts;
+	/** What the agent said that no turn shows, counted by its type. */
+	readonly raw: Record<string, number>;
+	/** The turns held, oldest first, as protocol 3 carries them: numbered, and live while they run. */
+	turns(): Turn3[];
+	/** How many turns come before the held ones; `unknown` while they are not counted. */
+	readonly earlier: number | 'unknown';
+	/** One more page of earlier turns could be held. */
+	readonly hasEarlier: boolean;
+	/** Holds one more page of earlier turns, about `want` of them. Resolves when held, or when there are none. */
+	loadEarlier(want: number): Promise<void>;
+	/** Resolves when the earlier turns are counted, where that happens without asking (at once when it has, or cannot). */
+	settled(): Promise<void>;
+	/** The newest turn runs now: a prompt would steer it. */
 	readonly working: boolean;
-	/** For the projections, whether the newest turn still runs when the conversation itself does not say (Claude); undefined when it does. */
-	readonly runningHint: boolean | undefined;
-	/** The turns as protocol 3 carries them; `before` turns come ahead of the held ones. */
-	turns3(before: number): Turn3[];
 	/** The newest turn's answer as Markdown, what read aloud reads for another agent (`voice.answer`); null when it has none (yet). */
 	answerText(): string | null;
 	/** The newest turn's answer in one line, for a done notification; null when it has none (yet). */
 	answerLine(): string | null;
-	/** Turns before the held ones exist and their number is not known yet. */
-	readonly earlierUnknown: boolean;
-	/** One more page of earlier turns could be held. */
-	readonly hasEarlier: boolean;
-	/** Resolves when the source has been read as far back as it is read without asking (at once when it has). */
-	settled(): Promise<void>;
-	/** Holds one more page of earlier turns, `want` of them where the source pages by count. Resolves when held, or when there are none. */
-	earlier(want: number): Promise<void>;
 	/** Prompts waiting in the agent's own queue (Claude's), with when each was first seen. */
 	readonly inAgent: ReadonlyArray<{ text: string; at: string }>;
 	/** The models and efforts a picker offers, once known (Codex). */
 	readonly models: CodexModels | undefined;
 	/** The card for what the agent waits on now; a pure read. */
 	card(voice: boolean): PendingRequest | null;
-	/** The tool call the agent waits on, for the projection to mark. */
-	readonly waitingCallId: string | undefined;
 	/** One answer to the card shown now. `requestId` must still be it; the first answer to a request wins (U120). */
 	answer(requestId: string, a: WaitingAnswer, voice: boolean): AnswerResult;
-	/** Where the conversation stands now, for `landed`; null while its newest turns are not read. */
+	/** Where the conversation stands now, for `landed`; null until `loaded`. */
 	mark(): Mark | null;
 	/** When the newest finished turn ended (ISO), where it says so. */
 	readonly turnEndedAt: string | undefined;
@@ -130,8 +136,11 @@ export class ClaudeAgent implements AgentConversation {
 		});
 	}
 
-	get state(): ConversationState {
-		return this.#conv.state;
+	get facts(): Facts {
+		return this.#conv.facts;
+	}
+	get raw(): Record<string, number> {
+		return this.#conv.raw;
 	}
 	get loaded(): boolean {
 		return this.#conv.loaded;
@@ -142,63 +151,60 @@ export class ClaudeAgent implements AgentConversation {
 	get working(): boolean {
 		return this.#o.terminal()?.status?.state === 'working';
 	}
-	get runningHint(): boolean | undefined {
+	/** Whether the newest turn still runs: the transcript does not say, hc's status does, when there is one. */
+	get #running(): boolean | undefined {
 		const st = this.#o.terminal()?.status;
 		return st ? st.state === 'working' || st.state === 'blocked' : undefined;
 	}
-	turns3(before: number): Turn3[] {
-		const working = this.runningHint;
-		return turns3(this.#conv.pluginTurns, { agent: 'claude-code', before, ...(working !== undefined ? { working } : {}) });
+	turns(): Turn3[] {
+		const working = this.#running;
+		return turns3(this.#conv.turns, { agent: 'claude-code', before: this.#conv.earlierCount, ...(working !== undefined ? { working } : {}) });
 	}
 	answerText(): string | null {
 		// The plugin's rule, as its play button reads (ADR-0009): every prose block after the last tool call.
-		const turn = this.#conv.pluginTurns.at(-1);
+		const turn = this.#conv.turns.at(-1);
 		return (turn && answerMarkdown(turn)) || null;
 	}
 	answerLine(): string | null {
-		return answerLine(this.#conv.pluginTurns.at(-1));
+		return answerLine(this.#conv.turns.at(-1));
 	}
-	get earlierUnknown(): boolean {
-		return this.#conv.earlierUnknown;
+	get earlier(): number | 'unknown' {
+		return this.#conv.earlierUnknown ? 'unknown' : this.#conv.earlierCount;
 	}
 	get hasEarlier(): boolean {
-		return this.#conv.state.earlierIds.length > 0;
+		return this.#conv.earlierCount > 0;
 	}
 	settled(): Promise<void> {
 		return this.#conv.settled();
 	}
-	earlier(): Promise<void> {
+	loadEarlier(): Promise<void> {
 		return this.#conv.more();
 	}
 	get inAgent(): ReadonlyArray<{ text: string; at: string }> {
 		return this.#conv.inAgent;
 	}
-	card(voice: boolean): PendingRequest | null {
+	card(): PendingRequest | null {
 		const t = this.#o.terminal();
-		return t ? claudeCard(this.#conv.state, t, voice) : null;
-	}
-	get waitingCallId(): string | undefined {
-		const id = this.card(false)?.id;
-		return id && !id.startsWith('hc:') ? id : undefined;
+		return t ? claudeCard(this.#conv.turns, t) : null;
 	}
 	answer(requestId: string): AnswerResult {
-		if (this.card(false)?.id !== requestId) return { outcome: 'gone', code: 'request-gone', error: 'Already answered' };
+		if (this.card()?.id !== requestId) return { outcome: 'gone', code: 'request-gone', error: 'Already answered' };
 		return { outcome: 'refused', code: 'unsupported', error: 'Answering this request from here comes later. Answer in the terminal.' };
 	}
 	mark(): Mark | null {
-		return this.loaded ? markOf(this.#conv.pluginTurns, this.runningHint ?? false) : null;
+		return this.loaded ? markOf(this.#conv.turns, this.#running ?? false) : null;
 	}
 	get turnEndedAt(): string | undefined {
-		return newestEnd(this.#conv.pluginTurns, this.runningHint ?? false);
+		return newestEnd(this.#conv.turns, this.#running ?? false);
 	}
 	endedWith(landed: string, mark: Mark | undefined): boolean {
 		const t = this.#o.terminal();
 		const resting = t?.status?.state === 'idle' || t?.status?.state === 'done';
-		return endedWith(this.#conv.pluginTurns, landed, mark, resting ? t.statusMs : null);
+		return endedWith(this.#conv.turns, landed, mark, resting ? t.statusMs : null);
 	}
 	landed(_clientId: string, sent: Kept & { at: string }, since: Mark | undefined, taken: ReadonlySet<string>): string | null {
 		if (!since) return null;
-		return saidSince(this.#conv.pluginTurns, since, sent.at).find((p) => !taken.has(p.key) && isPrompt(p.text, sent))?.key ?? null;
+		return saidSince(this.#conv.turns, since, sent.at).find((p) => !taken.has(p.key) && isPrompt(p.text, sent))?.key ?? null;
 	}
 	async prompt(text: string, _clientId: string, when: 'now' | 'steer'): Promise<Receipt> {
 		const st = this.#o.terminal()?.status?.state;
@@ -225,7 +231,7 @@ export class ClaudeAgent implements AgentConversation {
 		return { ok: false, code: 'unsupported', error: 'Not changeable from here yet' };
 	}
 	async readImage(record: string, index: number): Promise<{ mediaType: string; data: string } | 'unnamed' | null> {
-		const named = this.#conv.pluginTurns.some((turn) => turn.entries.some((e) => e.kind === 'image' && e.record === record && e.index === index));
+		const named = this.#conv.turns.some((turn) => turn.entries.some((e) => e.kind === 'image' && e.record === record && e.index === index));
 		if (!named) return 'unnamed';
 		try {
 			return await this.#conv.readImage(record, index);
@@ -263,7 +269,6 @@ const MODELS_WAIT_MS = 5000;
 
 export class CodexAgent implements AgentConversation {
 	readonly agent = 'codex';
-	readonly runningHint = undefined;
 	readonly inAgent: ReadonlyArray<{ text: string; at: string }> = [];
 	#o: CodexAgentOptions;
 	#conv: ThreadConversation;
@@ -290,8 +295,11 @@ export class CodexAgent implements AgentConversation {
 		if (o.bindingId !== undefined) void this.#loadModels();
 	}
 
-	get state(): ConversationState {
-		return this.#conv.state;
+	get facts(): Facts {
+		return this.#conv.thread.facts;
+	}
+	get raw(): Record<string, number> {
+		return this.#conv.thread.raw;
 	}
 	get loaded(): boolean {
 		return this.#conv.loaded;
@@ -300,19 +308,28 @@ export class CodexAgent implements AgentConversation {
 		return this.#conv.problem;
 	}
 	get working(): boolean {
-		return this.#conv.state.turns.at(-1)?.live ?? false;
+		return this.#live !== undefined;
 	}
-	turns3(before: number): Turn3[] {
-		return turns3(this.#conv.thread.thread.turns, { agent: 'codex', before, promptImages: (id) => this.#conv.thread.promptImages(id) });
+	/** The newest turn, while it runs: Codex says when a turn ends. */
+	get #live(): PluginTurn | undefined {
+		const newest = this.#turns.at(-1);
+		return newest?.outcome ? undefined : newest;
+	}
+	get #turns(): readonly PluginTurn[] {
+		return this.#conv.thread.thread.turns;
+	}
+	turns(): Turn3[] {
+		// The older turns of a thread are on its server and never counted (`earlier`): the held ones are numbered from 1.
+		return turns3(this.#turns, { agent: 'codex', before: 0, promptImages: (id) => this.#conv.thread.promptImages(id) });
 	}
 	answerText(): string | null {
-		return lastFinalText(this.#conv.thread.thread.turns.at(-1));
+		return lastFinalText(this.#turns.at(-1));
 	}
 	answerLine(): string | null {
-		return answerLine(this.#conv.thread.thread.turns.at(-1));
+		return answerLine(this.#turns.at(-1));
 	}
-	get earlierUnknown(): boolean {
-		return this.#conv.thread.moreBefore !== null;
+	get earlier(): number | 'unknown' {
+		return this.hasEarlier ? 'unknown' : 0;
 	}
 	get hasEarlier(): boolean {
 		return this.#conv.thread.moreBefore !== null;
@@ -320,7 +337,7 @@ export class CodexAgent implements AgentConversation {
 	settled(): Promise<void> {
 		return Promise.resolve();
 	}
-	earlier(want: number): Promise<void> {
+	loadEarlier(want: number): Promise<void> {
 		return this.#conv.loadEarlier(Math.min(50, want));
 	}
 	get models(): CodexModels | undefined {
@@ -349,13 +366,6 @@ export class CodexAgent implements AgentConversation {
 		return this.#pending(voice)?.card ?? null;
 	}
 
-	get waitingCallId(): string | undefined {
-		const p = this.#pending(false);
-		if (!p) return undefined;
-		if (p.request.itemId) return p.request.itemId;
-		return p.card.kind !== 'codex-command' && !p.card.id.startsWith('hc:') ? p.card.id : undefined;
-	}
-
 	answer(requestId: string, a: WaitingAnswer, voice: boolean): AnswerResult {
 		const p = this.#pending(voice);
 		if (!p || p.card.id !== requestId) return { outcome: 'gone', code: 'request-gone', error: 'Already answered' };
@@ -373,24 +383,24 @@ export class CodexAgent implements AgentConversation {
 	}
 
 	mark(): Mark | null {
-		return this.loaded ? markOf(this.#conv.thread.thread.turns, this.working) : null;
+		return this.loaded ? markOf(this.#turns, this.working) : null;
 	}
 	get turnEndedAt(): string | undefined {
-		return newestEnd(this.#conv.thread.thread.turns, this.working);
+		return newestEnd(this.#turns, this.working);
 	}
 	endedWith(clientId: string): boolean {
 		const turn = this.#conv.thread.landed.get(clientId);
-		return turn !== undefined && endedWith(this.#conv.thread.thread.turns, turn, undefined);
+		return turn !== undefined && endedWith(this.#turns, turn, undefined);
 	}
 	landed(clientId: string): string | null {
 		return this.#conv.thread.landed.has(clientId) ? clientId : null;
 	}
 
 	async prompt(text: string, clientId: string, when: 'now' | 'steer'): Promise<Receipt> {
-		const live = this.#conv.state.turns.at(-1);
+		const live = this.#live;
 		const input = [{ type: 'text', text, text_elements: [] }];
 		if (when === 'now') {
-			if (live?.live) return { state: 'refused', code: 'busy', error: 'The agent is working. Steer it, or wait.' };
+			if (live) return { state: 'refused', code: 'busy', error: 'The agent is working. Steer it, or wait.' };
 			try {
 				await this.#conv.request('turn/start', { input, clientUserMessageId: clientId }, 30_000);
 				return { state: 'sent' };
@@ -398,7 +408,7 @@ export class CodexAgent implements AgentConversation {
 				return UNANSWERED.test(String(e)) ? { state: 'unconfirmed' } : { state: 'refused', error: message(e) };
 			}
 		}
-		if (!live?.live) return { state: 'refused', code: 'not-working', error: 'The agent is not working.' };
+		if (!live) return { state: 'refused', code: 'not-working', error: 'The agent is not working.' };
 		try {
 			await this.#conv.request('turn/steer', { expectedTurnId: live.id, input, clientUserMessageId: clientId }, 30_000);
 			return { state: 'sent' };
@@ -409,8 +419,8 @@ export class CodexAgent implements AgentConversation {
 	}
 
 	async interrupt(): Promise<void> {
-		const live = this.#conv.state.turns.at(-1);
-		if (!live?.live) return;
+		const live = this.#live;
+		if (!live) return;
 		await this.#conv.request('turn/interrupt', { turnId: live.id }).catch((e: unknown) => {
 			if (!/no active turn/i.test(String(e))) throw e;
 		});

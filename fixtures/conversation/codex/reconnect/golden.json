@@ -1,0 +1,43 @@
+{
+  "earlier": 0,
+  "facts": {
+    "title": "hello second",
+    "cwd": "/rig/work space",
+    "version": "0.174.0",
+    "model": {
+      "value": "mock-model",
+      "asOf": "live"
+    },
+    "codexMode": {
+      "approvalPolicy": "untrusted",
+      "sandbox": "dangerFullAccess",
+      "reviewer": "user"
+    },
+    "context": {
+      "used": 0,
+      "window": 258400,
+      "windowSource": "agent"
+    }
+  },
+  "raw": {},
+  "pending": null,
+  "landed": [
+    "intent-4461c880-107b-4893-a1d3-f455a4192cf5",
+    "ff829673-c120-42aa-b1b6-e44d5a47e5c6",
+    "intent-e5c439d6-1bd1-4b9a-affa-9c08e43fef28",
+    "60d72b8a-50bd-4414-9770-c812f7da8062",
+    "intent-a88851b5-9aca-4758-999b-af07419e269f",
+    "intent-07a87cb4-0ab3-4b99-9628-7c7f975bc73b",
+    "intent-e9d7e2cb-634a-4c87-9def-a679f6c2f4a6",
+    "intent-f9725564-ee4d-42a5-846d-c48e09a1e131",
+    "intent-2cd0b8a2-c997-4b98-8c8f-d1eb0650e206",
+    "intent-ae6c2d05-5aa7-4ee5-b2d0-60dc577334e5",
+    "intent-f0854279-80c6-4e9f-88e8-0cf72265cc1c",
+    "intent-8e09eb83-f984-44f3-86fe-8ab5a89ebcdf",
+    "intent-81386aaa-7d33-49fd-82b2-528b622df343",
+    "intent-88b0ff4b-c61d-43f6-8a07-e1edb6220bbe",
+    "intent-85e70ac7-f4e8-4577-ae6d-62446ece24e3",
+    "intent-dcf016e7-feae-463f-9970-3aa03609fcc1",
+    "intent-e281d7fa-09ff-4f15-8e4b-f8b65bb19337"
+  ]
+}
