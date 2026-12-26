@@ -67,6 +67,38 @@ fn open(engine: Engine, cols: u16, rows: u16) -> Case {
     Case { term, keys, replies, said }
 }
 
+/// What the clipboard holds, once it holds `want` (or after a while, whatever it holds).
+fn clipboard_text(want: &str) -> Option<String> {
+    let clipboard = gtk::gdk::Display::default().unwrap().clipboard();
+    let read = Rc::new(RefCell::new(None::<String>));
+    pump_until(
+        || {
+            let r = read.clone();
+            clipboard.read_text_async(None::<&gtk::gio::Cancellable>, move |t| *r.borrow_mut() = t.ok().flatten().map(|t| t.to_string()));
+            pump_until(|| read.borrow().is_some(), Duration::from_millis(200));
+            read.borrow().as_deref() == Some(want)
+        },
+        Duration::from_secs(3),
+    );
+    read.take()
+}
+
+/// How many pixels of the widget, as it is drawn now, are not its ground: a terminal with text shows some.
+fn inked(widget: &gtk::Widget, ground: &gtk::gdk::RGBA) -> usize {
+    let (w, h) = (widget.width(), widget.height());
+    let paintable = gtk::WidgetPaintable::new(Some(widget));
+    let snapshot = gtk::Snapshot::new();
+    paintable.snapshot(&snapshot, w as f64, h as f64);
+    let Some(node) = snapshot.to_node() else { return 0 };
+    let renderer = widget.native().unwrap().renderer().unwrap();
+    let texture = renderer.render_texture(node, None);
+    let (tw, th) = (texture.width() as usize, texture.height() as usize);
+    let mut px = vec![0u8; tw * th * 4];
+    texture.download(&mut px, tw * 4);
+    let g = [ground.blue(), ground.green(), ground.red()].map(|c| (c * 255.).round() as i32);
+    px.chunks(4).filter(|p| (0..3).any(|i| (p[i] as i32 - g[i]).abs() > 40)).count()
+}
+
 fn recording(name: &str) -> Vec<u8> {
     std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/terminal").join(name)).unwrap()
 }
@@ -122,8 +154,9 @@ fn holds(engine: Engine) {
     assert_eq!(c.quiet(), b"", "nobody asked to hear of it");
     t.feed(b"\x1b[?996n");
     assert_eq!(c.answers(b"\x1b[?997;2n"), b"\x1b[?997;2n");
-    // Ghostty tells such a program after any new look, since its colours may have changed; every report has to
-    // name the scheme the look has.
+    // Ghostty tells such a program after a new look that changes the scheme, and may also after one that does
+    // not (its colours may have changed). So: a report after the change, and after the second dark look either
+    // none or reports that all say dark.
     let all = |r: Vec<u8>, what: &[u8]| !r.is_empty() && r.chunks(what.len()).all(|x| x == what);
     t.feed(b"\x1b[?2031h");
     t.set_look(&dark);
@@ -139,7 +172,40 @@ fn holds(engine: Engine) {
     t.feed(format!("{long}\r\nshort   \r\n").as_bytes());
     assert_eq!(t.selection(), None, "nothing is marked yet");
     t.select_all();
-    assert_eq!(t.selection().as_deref(), Some(format!("{long}\nshort").as_str()));
+    let all = format!("{long}\nshort");
+    assert_eq!(t.selection().as_deref(), Some(all.as_str()));
+    t.copy();
+    assert_eq!(clipboard_text(&all).as_deref(), Some(all.as_str()), "copy put the marked text on the clipboard");
+
+    // A listener may put another in its place while it runs.
+    {
+        let r = open(engine, 40, 6);
+        let (first, second) = (Rc::new(RefCell::new(0)), Rc::new(RefCell::new(0)));
+        let me: Rc<RefCell<Option<Box<dyn Terminal>>>> = Rc::default();
+        let (f, s2, m) = (first.clone(), second.clone(), me.clone());
+        r.term.on_event(Box::new(move |e| {
+            if let Event::Reply(_) = e {
+                *f.borrow_mut() += 1;
+                if let Some(t) = &*m.borrow() {
+                    let s2 = s2.clone();
+                    t.on_event(Box::new(move |e| {
+                        if let Event::Reply(_) = e {
+                            *s2.borrow_mut() += 1;
+                        }
+                    }));
+                }
+            }
+        }));
+        let Case { term, .. } = r;
+        *me.borrow_mut() = Some(term);
+        let feed = |b: &[u8]| me.borrow().as_ref().unwrap().feed(b);
+        feed(b"\x1b[5n");
+        pump_until(|| *first.borrow() == 1, Duration::from_secs(3));
+        feed(b"\x1b[5n");
+        pump_until(|| *second.borrow() == 1, Duration::from_secs(3));
+        assert_eq!((*first.borrow(), *second.borrow()), (1, 1), "the new listener heard the second answer");
+        me.borrow_mut().take();
+    }
 
     // What the program says about itself comes out as events. gtkghostty has no such events.
     if engine.name() == "ghostty-rs" {
@@ -178,7 +244,42 @@ fn holds(engine: Engine) {
         pump_until(|| c.keys.borrow().len() >= 16, Duration::from_secs(3));
         assert_eq!(c.keys.take(), b"\x1b[200~safe\x1b[201~");
         assert!(c.replies.borrow().is_empty(), "keys are not answers");
+
+        // Search: the hit nearest the bottom is selected at once (0), then one up at a time (older), and it
+        // stops at the oldest; down again from there. gtkghostty has no search.
+        t.reset();
+        for n in 0..10 {
+            t.feed(if n % 3 == 0 { format!("sheep {n}\r\n") } else { format!("grass {n}\r\n") }.as_bytes());
+        }
+        let found = |total: usize, selected: usize| {
+            let want = format!("found Some({total}) Some({selected})");
+            pump_until(|| c.said.borrow().last() == Some(&want), Duration::from_secs(3));
+            assert_eq!(c.said.borrow().last(), Some(&want), "{:?}", c.said.borrow());
+        };
+        t.search("sheep");
+        found(4, 0);
+        t.search_next(true);
+        found(4, 1);
+        t.search_next(true);
+        t.search_next(true);
+        found(4, 3);
+        t.search_next(true);
+        pump_until(|| false, Duration::from_millis(150));
+        assert_eq!(c.said.borrow().last().map(String::as_str), Some("found Some(4) Some(3)"), "no wrap past the oldest");
+        t.search_next(false);
+        found(4, 2);
+        t.search("");
+
+        // Answers to what was asked before a reset are not given after it: they are for a program that is gone.
+        c.quiet();
+        t.feed(b"\x1b[5n\x1b[6n");
+        t.reset();
+        t.feed(b"\x1b[5n");
+        assert_eq!(c.answers(b"\x1b[0n"), b"\x1b[0n", "only the answer asked after the reset");
+        assert_eq!(c.quiet(), b"");
     }
+
+    t.feed(b"\r\nshown once it has a window\r\n");
 
     // `focus` takes the keyboard from whoever has it, to what reads the keys, however deep that is.
     let (both, other) = (gtk::Box::new(gtk::Orientation::Vertical, 0), gtk::Entry::new());
@@ -196,6 +297,22 @@ fn holds(engine: Engine) {
     assert!(focus.is_ancestor(&t.widget()) || focus == t.widget(), "{} kept the focus", focus.type_());
     let reads = |c: gtk::glib::Object| c.is::<gtk::EventControllerKey>();
     assert!(focus.observe_controllers().into_iter().flatten().any(reads), "{} has the focus and reads no keys", focus.type_());
+    // A real key, typed by wtype. Only on a screen of the test's own (GJETR_CONTRACT_TYPE=1, as on
+    // `nested.sh`): on a desktop it would type into whatever has the keyboard.
+    c.keys.take();
+    if std::env::var_os("GJETR_CONTRACT_TYPE").is_some() {
+        // The main loop runs meanwhile: wtype's keyboard comes and goes, and GTK has to see it while it is there.
+        let mut wtype = std::process::Command::new("wtype").args(["-s", "300", "a", "-s", "300"]).spawn().expect("wtype");
+        pump_until(|| wtype.try_wait().is_ok_and(|s| s.is_some()), Duration::from_secs(5));
+        assert!(wtype.wait().is_ok_and(|s| s.success()), "wtype types");
+        pump_until(|| !c.keys.borrow().is_empty(), Duration::from_secs(3));
+        assert_eq!(c.keys.take(), b"a", "a key typed reaches the program");
+    } else {
+        println!("  (no key typed: set GJETR_CONTRACT_TYPE=1 on a screen of the test's own)");
+    }
+    // It was fed before it had a window; now that it has one, it shows what it holds.
+    pump_until(|| false, Duration::from_millis(300));
+    assert!(inked(&t.widget(), &dark.bg) > 50, "the terminal shows its text once it has a window");
     w.destroy();
 
     // A recording says the same in one piece and in small ones.

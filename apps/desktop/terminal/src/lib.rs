@@ -58,7 +58,9 @@ pub enum Event<'a> {
     Link(&'a str),
     /// Something waits for the person's yes; [`Terminal::answer`] gives it.
     Ask(Ask<'a>),
-    /// Search in the history: how many hits, and which one is selected, from 0. `None`: not known (yet).
+    /// Search in the history: how many hits, and which one is selected. `selected` counts from the hit nearest
+    /// the bottom (the newest), which is 0, up toward the oldest, `total - 1`: show it as `selected + 1` of
+    /// `total`. `None`: not known (yet), or nothing selected.
     Found { total: Option<usize>, selected: Option<usize> },
 }
 
@@ -107,10 +109,13 @@ pub trait Terminal {
     fn paste(&self) {}
     /// The person's answer to the last [`Event::Ask`].
     fn answer(&self, _yes: bool) {}
-    /// Finds `needle` in the screen and the history and selects the hit nearest the bottom; empty ends the
-    /// search. Hits come as [`Event::Found`].
+    /// Finds `needle` in the screen and the history and selects the hit nearest the bottom (`selected` 0),
+    /// each time the needle changes; empty ends the search. Counts and the selection come as [`Event::Found`],
+    /// once the search has them: the selection as soon as there is a hit on the screen, the total when the
+    /// history has been searched.
     fn search(&self, _needle: &str) {}
-    /// The next hit up (`older`) or down.
+    /// The next hit up, toward older ones (`older`), or down. It stops at the oldest and at the newest hit and
+    /// does not wrap around, as in Ghostty.
     fn search_next(&self, _older: bool) {}
 }
 

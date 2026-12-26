@@ -7,13 +7,13 @@ publish.workspace = true
 [dependencies]
 gtk = { workspace = true }
 libc = "0.2"
-ghostty-apprt = { git = "https://github.com/nytafar/ghostty-rs", rev = "145164526121794bd1b503a5e92016e28d3e39a7", optional = true }
-ghostty-config = { git = "https://github.com/nytafar/ghostty-rs", rev = "145164526121794bd1b503a5e92016e28d3e39a7", optional = true }
-ghostty-core = { git = "https://github.com/nytafar/ghostty-rs", rev = "145164526121794bd1b503a5e92016e28d3e39a7", optional = true }
-ghostty-input = { git = "https://github.com/nytafar/ghostty-rs", rev = "145164526121794bd1b503a5e92016e28d3e39a7", optional = true }
-ghostty-os = { git = "https://github.com/nytafar/ghostty-rs", rev = "145164526121794bd1b503a5e92016e28d3e39a7", optional = true }
-ghostty-terminal = { git = "https://github.com/nytafar/ghostty-rs", rev = "145164526121794bd1b503a5e92016e28d3e39a7", optional = true }
-ghostty-vt = { git = "https://github.com/nytafar/ghostty-rs", rev = "145164526121794bd1b503a5e92016e28d3e39a7", optional = true }
+ghostty-apprt = { git = "https://github.com/nytafar/ghostty-rs", rev = "f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7", optional = true }
+ghostty-config = { git = "https://github.com/nytafar/ghostty-rs", rev = "f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7", optional = true }
+ghostty-core = { git = "https://github.com/nytafar/ghostty-rs", rev = "f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7", optional = true }
+ghostty-input = { git = "https://github.com/nytafar/ghostty-rs", rev = "f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7", optional = true }
+ghostty-os = { git = "https://github.com/nytafar/ghostty-rs", rev = "f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7", optional = true }
+ghostty-terminal = { git = "https://github.com/nytafar/ghostty-rs", rev = "f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7", optional = true }
+ghostty-vt = { git = "https://github.com/nytafar/ghostty-rs", rev = "f5c469c7a0ccca4174f5664ea0b9eaa775ce70c7", optional = true }
 
 [build-dependencies]
 pkg-config = "0.3"
