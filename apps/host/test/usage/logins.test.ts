@@ -124,6 +124,31 @@ describe('Logins', () => {
 		expect(await logins.ofProcess(11)).toEqual({ provider: 'claude', home: join(home, '.claude') });
 	});
 
+	it('looks again for a process the cached list does not have, and a scan always reads the list fresh', async () => {
+		const { work, procs, logins } = setup();
+		await logins.ofProcess(10);
+		expect(procs.lists).toBe(1);
+		procs.procs = [...procs.procs, { pid: 20, name: 'claude', env: { CLAUDE_CONFIG_DIR: work } }];
+		expect(await logins.ofProcess(20)).toEqual({ provider: 'claude', home: work });
+		expect(procs.lists).toBe(2);
+		await logins.scan();
+		expect(procs.lists).toBe(3);
+	});
+
+	it('takes a failed process list as an empty one, and looks once more', async () => {
+		const { home, work, procs, logins } = setup();
+		const list = procs.list;
+		let fails = 0;
+		procs.list = () => (fails-- > 0 ? Promise.reject(new Error('ps timed out')) : list());
+		fails = 2;
+		expect(await logins.ofProcess(11)).toBeNull();
+		fails = 1;
+		expect((await logins.scan()).map((l) => l.home).sort()).toEqual([join(home, '.claude'), join(home, '.codex')]);
+		fails = 1;
+		expect(await logins.ofProcess(11)).toBeNull();
+		expect(await logins.ofProcess(11)).toEqual({ provider: 'claude', home: work });
+	});
+
 	it('without a process table lists the default homes only', async () => {
 		const { home } = setup();
 		const ls = await createLogins({ procs: null, clock: fakeClock(T0), env: { HOME: home } }).scan();
