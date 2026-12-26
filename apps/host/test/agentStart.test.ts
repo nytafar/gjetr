@@ -449,6 +449,18 @@ describe('term.start: managed Codex', () => {
 		expect(w.codex.filter((x) => x.method === 'turn/start')).toHaveLength(1);
 	});
 
+	it('once its server has ended with nothing said to it is found again as ended, and none is started', async () => {
+		const w = world();
+		w.o.refuseConnects = Infinity;
+		const ask = { agent: 'codex', prompt: 'write the tests', startId: 's1' };
+		const first = w.host();
+		first.c.post({ t: 'term.start', cwd: join(w.home, 'code/demo'), ...ask });
+		await first.h.settle();
+		w.terms[0]!.state = 'finished';
+		expect(await w.host().start(ask)).toMatchObject({ addr: 't1', again: true, state: 'ended', message: { state: 'not-sent' } });
+		expect(w.terms).toHaveLength(1);
+	});
+
 	it('that never confirms its thread was not started, and the same startId starts another', async () => {
 		const w = world();
 		w.o.threadFails = true;
