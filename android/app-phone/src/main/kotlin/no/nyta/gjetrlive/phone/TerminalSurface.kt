@@ -11,11 +11,15 @@ package no.nyta.gjetrlive.phone
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import no.nyta.gjetrlive.core.TermSize
 import no.nyta.gjetrlive.core.TermStreams
 
 /** [wire]: the settings page's name for it (bridge.ts `terminalEngine`). */
 enum class TerminalEngine(val label: String, val wire: String) { GHOSTTY("Ghostty", "ghostty"), TERMLIB("termlib", "termlib") }
+
+/** A terminal's own grid. */
+data class TermSize(val cols: Int, val rows: Int) {
+    init { require(cols >= 0 && rows >= 0) { "cols and rows must be >= 0" } }
+}
 
 /**
  * What a renderer gets. [stream] is null until the caller attaches (it attaches with the grid from

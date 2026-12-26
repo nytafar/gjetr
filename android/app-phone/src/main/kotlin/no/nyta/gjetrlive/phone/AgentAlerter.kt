@@ -9,7 +9,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import java.time.LocalTime
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -18,7 +17,6 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 import no.nyta.gjetrlive.core.Alert3
 import no.nyta.gjetrlive.core.AlertSummary
 import no.nyta.gjetrlive.core.AlertsBody
@@ -32,7 +30,7 @@ import no.nyta.gjetrlive.phone.notify.GateInput
 import no.nyta.gjetrlive.phone.notify.Note
 import no.nyta.gjetrlive.phone.notify.Shade
 
-class AgentAlerter(private val app: Application, private val settings: PhoneSettings, private val scope: CoroutineScope) {
+class AgentAlerter(private val app: Application, private val settings: PhoneSettings) {
     companion object {
         private const val PREFS = "alerts3"
         private const val HANDLED = "handled"

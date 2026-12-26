@@ -1,6 +1,5 @@
 package no.nyta.gjetrlive.phone.shell
 
-import java.io.File
 import kotlin.concurrent.thread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -11,10 +10,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import no.nyta.gjetrlive.core.CallClient
 import no.nyta.gjetrlive.core.ClientMessage
@@ -32,9 +28,17 @@ import no.nyta.gjetrlive.core.MediaPlan
 import no.nyta.gjetrlive.core.Protocol3
 import no.nyta.gjetrlive.core.Snapshot
 import no.nyta.gjetrlive.core.Subs3
-import no.nyta.gjetrlive.core.Transport3
 import no.nyta.gjetrlive.core.testing.FakeConnector
 import no.nyta.gjetrlive.core.testing.FakeMediaPeer
+import no.nyta.gjetrlive.phone.hybrid.Loaded
+import no.nyta.gjetrlive.phone.hybrid.StoreHost
+import no.nyta.gjetrlive.phone.hybrid.bridgeFixtures
+import no.nyta.gjetrlive.phone.hybrid.failed
+import no.nyta.gjetrlive.phone.hybrid.field
+import no.nyta.gjetrlive.phone.hybrid.host
+import no.nyta.gjetrlive.phone.hybrid.json
+import no.nyta.gjetrlive.phone.hybrid.req
+import no.nyta.gjetrlive.phone.hybrid.sub
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -46,44 +50,10 @@ import org.junit.Test
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ShellPageBridgeTest {
-    private val bridge = File(System.getProperty("gjetr.bridgeFixtures") ?: "../../fixtures/bridge")
-    private val dir = File(bridge, "shell")
-    private fun fixture(name: String): String = File(dir, "$name.json").readText()
-    private fun json(text: String): JsonElement = Json.parseToJsonElement(text)
-    private fun JsonObject.str(k: String): String? = (get(k) as? JsonPrimitive)?.content
+    private val dir = bridgeFixtures.resolve("shell")
+    private fun fixture(name: String): String = dir.resolve("$name.json").readText()
     private val ready = fixture("page.ready")
     private val resync = fixture("page.resync")
-
-    /** The host as the store sees it: what it was sent, and what it says. */
-    private inner class Host(val subs: Subs3) {
-        val wire = mutableListOf<Pair<JsonObject, String?>>()
-        /** The subscriptions the last hello named. */
-        var held = emptyList<JsonObject>()
-        private val port = Subs3.Port { h, b -> wire += h to b; true }
-
-        fun up() = subs.attach(port) { held = it; true }
-        fun down() = subs.detach(port)
-        fun sent(t: String) = wire.filter { it.first.str("t") == t }
-
-        private fun control(body: String, vararg header: Pair<String, JsonPrimitive>) {
-            subs.onControl(Transport3.Control(0, JsonObject(header.toMap()), body.encodeToByteArray()))
-        }
-
-        /** A message of the workspace subscription last asked for. */
-        fun workspace(t: String, rev: Long, body: String = body(t, rev)) =
-            control(body, "t" to JsonPrimitive(t), "sub" to JsonPrimitive(sent("sub").last().first.str("sub")!!.toInt()), "epoch" to JsonPrimitive("e1"), "rev" to JsonPrimitive(rev))
-
-        /** Answers the last request. */
-        fun rep(body: String, code: String? = null) {
-            val rid = "rid" to JsonPrimitive(sent("req").last().first.str("rid"))
-            if (code == null) control(body, "t" to JsonPrimitive("rep"), rid) else control(body, "t" to JsonPrimitive("rep"), rid, "code" to JsonPrimitive(code))
-        }
-    }
-
-    /** What one loaded page is sent. */
-    private class Loaded {
-        val got = mutableListOf<String>()
-    }
 
     /** A shell page on the screen, held as ShellPage holds it: its scope ends when it leaves. */
     private class Page(test: TestScope, subs: Subs3, page: String = "agents", client: () -> CallClient? = { null }) {
@@ -114,14 +84,6 @@ class ShellPageBridgeTest {
         }
     }
 
-    private fun TestScope.host(): Host = Host(Subs3(backgroundScope)).also { it.up() }
-
-    /** A sample body; a snapshot's is long, since the store asks for the whole again once its patches outweigh it. */
-    private fun body(t: String, rev: Long) = if (t == "sub.snap") """{"rev":$rev,"all":"${"x".repeat(200)}"}""" else """{"rev":$rev}"""
-    private fun sub(t: String, rev: Long) = """{"v":1,"t":"sub","m":{"t":"$t","epoch":"e1","rev":$rev,"body":${body(t, rev)}}}"""
-    private fun failed(id: String, code: String, message: String) = json("""{"v":1,"t":"reply","id":"$id","ok":false,"code":"$code","message":"$message"}""")
-    private fun req(body: String, id: String = "q1") = """{"v":1,"t":"req","id":"$id","body":$body}"""
-
     // ---------- ready, resync and what is sent ----------
 
     @Test
@@ -135,8 +97,8 @@ class ShellPageBridgeTest {
         assertEquals(listOf("world 1", "prefs 1", "panel 1"), web.got)
         assertEquals(listOf(Protocol3.WHAT_WORKSPACE), host.sent("sub").map { it.second })
 
-        val ws = json(File(bridge, "../protocol/valid/host.workspace.json").readText()).jsonObject
-        host.workspace("sub.snap", 7, JsonObject(ws - "v" - "t" - "rev").toString())
+        val ws = json(bridgeFixtures.resolve("../protocol/valid/host.workspace.json").readText()).jsonObject
+        host.says("sub.snap", 7, JsonObject(ws - "v" - "t" - "rev").toString())
         runCurrent()
         assertEquals(4, web.got.size)
         assertEquals(json(fixture("app.sub.workspace")), json(web.got.last()))
@@ -192,7 +154,7 @@ class ShellPageBridgeTest {
         page.says(resync, web)
         runCurrent()
         host.rep("{}")
-        host.workspace("sub.snap", 1)
+        host.says("sub.snap", 1)
         runCurrent()
         assertEquals(emptyList<String>(), web.got)
         page.says(ready, web)
@@ -209,8 +171,8 @@ class ShellPageBridgeTest {
         val new = Loaded()
         page.show(panel = "panel 1")
         page.says(ready, old)
-        host.workspace("sub.snap", 1)
-        host.workspace("sub.patch", 2)
+        host.says("sub.snap", 1)
+        host.says("sub.patch", 2)
         runCurrent()
         assertEquals(listOf("world 1", "prefs 1", "panel 1", sub("sub.snap", 1), sub("sub.patch", 2)), old.got)
         // What the new page says before its ready is still answered where the last ready came from.
@@ -221,7 +183,7 @@ class ShellPageBridgeTest {
 
         page.says(ready, new)
         runCurrent()
-        host.workspace("sub.patch", 3)
+        host.says("sub.patch", 3)
         page.show(prefs = "prefs 2")
         runCurrent()
         assertEquals(listOf("world 1", "prefs 1", "panel 1", sub("sub.snap", 1), sub("sub.patch", 2), "prefs 2", sub("sub.patch", 3)), new.got)
@@ -236,14 +198,14 @@ class ShellPageBridgeTest {
         val page = Page(this, host.subs)
         val web = Loaded()
         page.says(ready, web)
-        host.workspace("sub.snap", 1)
-        host.workspace("sub.patch", 2)
+        host.says("sub.snap", 1)
+        host.says("sub.patch", 2)
         runCurrent()
         web.got.clear()
         page.says(resync, web)
         runCurrent()
         assertEquals(listOf(sub("sub.snap", 1), sub("sub.patch", 2)), web.got)
-        host.workspace("sub.patch", 3)
+        host.says("sub.patch", 3)
         runCurrent()
         assertEquals(sub("sub.patch", 3), web.got.last())
         assertEquals(3, web.got.size)
@@ -253,7 +215,7 @@ class ShellPageBridgeTest {
         web.got.clear()
         page.says(resync, web)
         assertEquals(2, host.sent("sub").size)
-        host.workspace("sub.snap", 1)
+        host.says("sub.snap", 1)
         runCurrent()
         assertEquals(listOf(sub("sub.snap", 1)), web.got)
     }
@@ -266,8 +228,8 @@ class ShellPageBridgeTest {
         page.says(ready, web)
         web.got.clear()
         thread {
-            host.workspace("sub.snap", 1)
-            host.workspace("sub.patch", 2)
+            host.says("sub.snap", 1)
+            host.says("sub.patch", 2)
         }.join()
         assertEquals(emptyList<String>(), web.got)
         runCurrent()
@@ -282,7 +244,7 @@ class ShellPageBridgeTest {
         val page = Page(this, host.subs)
         val web = Loaded()
         page.says(ready, web)
-        host.workspace("sub.snap", 1)
+        host.says("sub.snap", 1)
         runCurrent()
         web.got.clear()
         host.down()
@@ -290,8 +252,8 @@ class ShellPageBridgeTest {
         host.up()
         runCurrent()
         assertEquals(emptyList<String>(), web.got)
-        assertEquals(listOf("e1" to "1"), host.held.map { it.str("epoch") to it.str("rev") })
-        host.workspace("sub.patch", 2)
+        assertEquals(listOf("e1" to "1"), host.held.map { it.field("epoch") to it.field("rev") })
+        host.says("sub.patch", 2)
         runCurrent()
         assertEquals(listOf(sub("sub.patch", 2)), web.got)
     }
@@ -302,7 +264,7 @@ class ShellPageBridgeTest {
         val first = Page(this, host.subs)
         val web = Loaded()
         first.says(ready, web)
-        host.workspace("sub.snap", 1)
+        host.says("sub.snap", 1)
         runCurrent()
         first.says(fixture("page.req.term-mark"), web)
         runCurrent()
@@ -310,7 +272,7 @@ class ShellPageBridgeTest {
         first.leaves()
         // The answer to what it asked, and what the workspace says, go nowhere.
         host.rep("{}")
-        host.workspace("sub.patch", 2)
+        host.says("sub.patch", 2)
         runCurrent()
         assertEquals(emptyList<String>(), web.got)
 
@@ -336,13 +298,13 @@ class ShellPageBridgeTest {
         val w = Loaded()
         agents.says(ready, a)
         workspace.says(ready, w)
-        host.workspace("sub.snap", 1)
+        host.says("sub.snap", 1)
         runCurrent()
         assertEquals(a.got, w.got)
         assertEquals(1, host.sent("sub").size)
         agents.leaves()
         advanceTimeBy(Subs3.RELEASE_MS + 1)
-        host.workspace("sub.patch", 2)
+        host.says("sub.patch", 2)
         runCurrent()
         assertEquals(sub("sub.patch", 2), w.got.last())
         assertEquals(3, a.got.size)
@@ -380,7 +342,7 @@ class ShellPageBridgeTest {
             val page = Page(this, host.subs, "settings")
             val web = Loaded()
             page.says(ready, web)
-            host.workspace("sub.snap", 1)
+            host.says("sub.snap", 1)
             runCurrent()
             val before = web.got.size
             page.says(f.readText(), web)
@@ -395,7 +357,7 @@ class ShellPageBridgeTest {
     // ---------- requests the host answers ----------
 
     /** A page that is ready, with nothing sent to it yet, and the host. */
-    private fun TestScope.opened(page: String = "agents", client: () -> CallClient? = { null }): Triple<Host, Page, Loaded> {
+    private fun TestScope.opened(page: String = "agents", client: () -> CallClient? = { null }): Triple<StoreHost, Page, Loaded> {
         val host = host()
         val web = Loaded()
         val p = Page(this, host.subs, page, client)
@@ -412,7 +374,7 @@ class ShellPageBridgeTest {
             runCurrent()
             assertEquals(json(fixture(ask)).jsonObject["body"], json(host.sent("req").last().second!!))
             val want = json(fixture(answer)).jsonObject
-            if (want.str("ok") == "true") host.rep(want["body"].toString()) else host.rep("""{"message":"${want.str("message")}"}""", want.str("code"))
+            if (want.field("ok") == "true") host.rep(want["body"].toString()) else host.rep("""{"message":"${want.field("message")}"}""", want.field("code"))
             runCurrent()
             assertEquals(want, json(web.got.last()))
         }
@@ -443,7 +405,7 @@ class ShellPageBridgeTest {
         host.wire += slow
         host.rep("{}")
         runCurrent()
-        assertEquals(listOf("quick", "slow"), web.got.map { json(it).jsonObject.str("id") })
+        assertEquals(listOf("quick", "slow"), web.got.map { json(it).jsonObject.field("id") })
     }
 
     @Test
@@ -456,7 +418,7 @@ class ShellPageBridgeTest {
         host.rep("{}")
         runCurrent()
         assertEquals(emptyList<String>(), web.got)
-        assertEquals("q1", json(again.got.last()).jsonObject.str("id"))
+        assertEquals("q1", json(again.got.last()).jsonObject.field("id"))
     }
 
     @Test

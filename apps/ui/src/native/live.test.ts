@@ -407,7 +407,7 @@ describe('What the page asks of its session, as the app gets it', () => {
 	});
 });
 
-describe('fixtures/bridge (shared with SessionBridge3Test.kt and BridgeTests.swift)', () => {
+describe('fixtures/bridge (shared with SessionPageBridgeTest.kt and BridgeTests.swift)', () => {
 	const files = readdirSync(BRIDGE).filter((f) => f.endsWith('.json'));
 	it('has both directions', () => {
 		expect(files.some((f) => f.startsWith('app.'))).toBe(true);
