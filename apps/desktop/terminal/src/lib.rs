@@ -130,6 +130,56 @@ pub(crate) fn scheme_report(dark: bool) -> &'static [u8] {
     if dark { b"\x1b[?997;1n" } else { b"\x1b[?997;2n" }
 }
 
+/// The link in `line` at `column` (counted in characters), as Ctrl and a click finds it where the program
+/// gave none (OSC 8): a URL with a scheme (`https://`, `mailto:` and the like) or a path (`/…`, `~/…`, `./…`,
+/// `../…`). Brackets, quotes and a full stop around it are not part of it.
+#[allow(dead_code)]
+pub(crate) fn link_at(line: &str, column: usize) -> Option<String> {
+    let chars: Vec<char> = line.chars().collect();
+    let column = column.min(chars.len().checked_sub(1)?);
+    let edge = |c: char| c.is_whitespace() || "\"'`<>()[]{}|".contains(c);
+    if edge(chars[column]) {
+        return None;
+    }
+    let start = (0..column).rev().find(|&i| edge(chars[i])).map_or(0, |i| i + 1);
+    let end = (column..chars.len()).find(|&i| edge(chars[i])).unwrap_or(chars.len());
+    let word: String = chars[start..end].iter().collect();
+    let word = word.trim_end_matches(['.', ',', ';', ':', '!', '?']);
+    let scheme = word.split_once(':').is_some_and(|(s, rest)| {
+        let named = !s.is_empty() && s.chars().next().is_some_and(|c| c.is_ascii_alphabetic());
+        let ok = s.chars().all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c));
+        named && ok && (rest.starts_with("//") || s == "mailto") && rest.len() > 2
+    });
+    let path = ["/", "~/", "./", "../"].iter().any(|p| word.starts_with(p)) && word.len() > 1;
+    (scheme || path).then(|| word.to_owned())
+}
+
+/// A folder as a program names it (OSC 7, `file://host/path`), as a path; another scheme as it is.
+#[allow(dead_code)]
+pub(crate) fn folder_of(uri: &str) -> String {
+    gtk::glib::filename_from_uri(uri).map(|(p, _)| p.to_string_lossy().into_owned()).unwrap_or_else(|_| uri.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::link_at;
+
+    #[test]
+    fn links_in_plain_text() {
+        let line = "see https://example.org/a?b=1. or (/tmp/x.log) and ~/notes, not this";
+        let at = |s: &str| line.find(s).unwrap() + 2;
+        assert_eq!(link_at(line, at("https")).as_deref(), Some("https://example.org/a?b=1"));
+        assert_eq!(link_at(line, at("/tmp")).as_deref(), Some("/tmp/x.log"));
+        assert_eq!(link_at(line, at("~/")).as_deref(), Some("~/notes"));
+        assert_eq!(link_at(line, at("this")), None);
+        assert_eq!(link_at(line, 1), None);
+        assert_eq!(link_at(line, 3), None, "a blank");
+        assert_eq!(link_at("mailto:someone@example.org", 3).as_deref(), Some("mailto:someone@example.org"));
+        assert_eq!(link_at("a: b", 0), None);
+        assert_eq!(link_at("", 0), None);
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Engine {
     /// libghostty-vt drawn by GTK, with Pango's text (github.com/mfat/gtkghostty).
@@ -141,12 +191,12 @@ pub enum Engine {
 }
 
 impl Engine {
-    /// The first is the default.
+    /// The first is the default: ghostty-rs, which draws as Ghostty does.
     pub const ALL: &[Engine] = &[
-        #[cfg(feature = "gtkghostty")]
-        Engine::GtkGhostty,
         #[cfg(feature = "ghostty-rs")]
         Engine::GhosttyRs,
+        #[cfg(feature = "gtkghostty")]
+        Engine::GtkGhostty,
     ];
 
     pub fn name(self) -> &'static str {

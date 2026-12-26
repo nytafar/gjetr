@@ -207,8 +207,8 @@ fn holds(engine: Engine) {
         me.borrow_mut().take();
     }
 
-    // What the program says about itself comes out as events. gtkghostty has no such events.
-    if engine.name() == "ghostty-rs" {
+    // What the program says about itself comes out as events.
+    {
         t.feed(b"\x1b]2;a title\x07\x07\x1b]7;file://localhost/tmp/here\x07");
         assert!(c.heard("title a title"), "{:?}", c.said.borrow());
         assert!(c.heard("bell"), "{:?}", c.said.borrow());
@@ -246,7 +246,7 @@ fn holds(engine: Engine) {
         assert!(c.replies.borrow().is_empty(), "keys are not answers");
 
         // Search: the hit nearest the bottom is selected at once (0), then one up at a time (older), and it
-        // stops at the oldest; down again from there. gtkghostty has no search.
+        // stops at the oldest; down again from there.
         t.reset();
         for n in 0..10 {
             t.feed(if n % 3 == 0 { format!("sheep {n}\r\n") } else { format!("grass {n}\r\n") }.as_bytes());
@@ -271,8 +271,10 @@ fn holds(engine: Engine) {
         t.search("");
 
         // Answers to what was asked before a reset are not given after it: they are for a program that is gone.
+        // (An engine may have given them before the reset, inside `feed`.)
         c.quiet();
         t.feed(b"\x1b[5n\x1b[6n");
+        c.replies.take();
         t.reset();
         t.feed(b"\x1b[5n");
         assert_eq!(c.answers(b"\x1b[0n"), b"\x1b[0n", "only the answer asked after the reset");

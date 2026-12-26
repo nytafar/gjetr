@@ -1,5 +1,6 @@
 //! gtkghostty: libghostty-vt's emulator drawn with GtkSnapshot and Pango. It does its own keys, input
-//! methods, selection, clipboard and scrolling.
+//! methods, selection, clipboard and scrolling; this adapter adds search counts, links on Ctrl and a click,
+//! the question before an unsafe paste, and the title, folder and bell as events.
 use std::cell::{Cell, RefCell};
 use std::ffi::{c_char, c_void};
 use std::rc::Rc;
@@ -8,7 +9,7 @@ use gtk::gdk;
 use gtk::glib::{self, translate::*};
 use gtk::prelude::*;
 
-use crate::{Event, Grid, Look, Terminal};
+use crate::{Ask, Event, Grid, Look, Terminal};
 
 type Raw = c_void;
 
@@ -28,6 +29,18 @@ unsafe extern "C" {
     fn gtk_ghostty_terminal_select_all(t: *mut Raw);
     fn gtk_ghostty_terminal_copy_clipboard(t: *mut Raw);
     fn gtk_ghostty_terminal_paste_clipboard(t: *mut Raw);
+    fn gtk_ghostty_terminal_paste_text(t: *mut Raw, text: *const c_char);
+    fn gtk_ghostty_terminal_search_set_pattern(
+        t: *mut Raw,
+        pattern: *const c_char,
+        regex: glib::ffi::gboolean,
+        case_sensitive: glib::ffi::gboolean,
+    ) -> glib::ffi::gboolean;
+    fn gtk_ghostty_terminal_search_find(t: *mut Raw, backwards: glib::ffi::gboolean) -> glib::ffi::gboolean;
+    fn gtk_ghostty_terminal_hyperlink_at(t: *mut Raw, x: f64, y: f64) -> *mut c_char;
+    fn gtk_ghostty_terminal_get_line_at(t: *mut Raw, x: f64, y: f64, column: *mut u32) -> *mut c_char;
+    fn gtk_ghostty_terminal_get_title(t: *mut Raw) -> *const c_char;
+    fn gtk_ghostty_terminal_get_current_directory_uri(t: *mut Raw) -> *const c_char;
     fn gtk_ghostty_terminal_set_colors(
         t: *mut Raw,
         fg: *const gdk::ffi::GdkRGBA,
@@ -60,6 +73,11 @@ pub struct GtkGhostty {
     dark: Rc<Cell<Option<bool>>>,
     /// Replies to our own questions, kept from the program while we ask.
     asking: Rc<RefCell<Option<Vec<u8>>>>,
+    /// A paste that waits for the person's yes.
+    waiting: Rc<RefCell<Option<String>>>,
+    /// The search: its needle, how many hits, and which is selected (from the bottom, as `Event::Found`).
+    /// libghostty-vt counts too, but the widget keeps its search to itself.
+    search: RefCell<(String, usize, Option<usize>)>,
 }
 
 impl GtkGhostty {
@@ -73,7 +91,15 @@ impl GtkGhostty {
             .vexpand(true)
             .child(&widget)
             .build();
-        let t = GtkGhostty { widget, outer, listener: Rc::default(), dark: Rc::default(), asking: Rc::default() };
+        let t = GtkGhostty {
+            widget,
+            outer,
+            listener: Rc::default(),
+            dark: Rc::default(),
+            asking: Rc::default(),
+            waiting: Rc::default(),
+            search: RefCell::default(),
+        };
         unsafe {
             gtk_ghostty_terminal_set_scrollback_lines(t.raw(), 5000);
             gtk_ghostty_terminal_set_cursor_blink(t.raw(), 0);
@@ -99,6 +125,52 @@ impl GtkGhostty {
                 pass(v)
             }
         });
+        let l = t.listener.clone();
+        t.widget.connect_local("bell", false, move |_| {
+            tell(&l, Event::Bell);
+            None
+        });
+        let l = t.listener.clone();
+        t.widget.connect_notify_local(Some("title"), move |w, _| {
+            let title = unsafe { glib::GStr::from_ptr_checked(gtk_ghostty_terminal_get_title(w.as_ptr() as *mut Raw)) };
+            tell(&l, Event::Title(title.map_or("", |t| t.as_str())));
+        });
+        let l = t.listener.clone();
+        t.widget.connect_notify_local(Some("current-directory-uri"), move |w, _| {
+            let raw = unsafe { gtk_ghostty_terminal_get_current_directory_uri(w.as_ptr() as *mut Raw) };
+            if let Some(uri) = unsafe { glib::GStr::from_ptr_checked(raw) } {
+                tell(&l, Event::Folder(&crate::folder_of(uri.as_str())));
+            }
+        });
+        // A paste that could run a command by itself waits for the person's yes, as in ghostty-rs.
+        let (l, waiting) = (t.listener.clone(), t.waiting.clone());
+        t.widget.connect_local("unsafe-paste", false, move |v| {
+            let text = v[1].get::<String>().expect("a paste is text");
+            *waiting.borrow_mut() = Some(text.clone());
+            tell(&l, Event::Ask(Ask::Paste(&text)));
+            Some(true.to_value())
+        });
+        // Ctrl and a click opens a link: the program's own (OSC 8), else a URL or path in the line's text.
+        let click = gtk::GestureClick::builder().button(1).propagation_phase(gtk::PropagationPhase::Capture).build();
+        let (l, w) = (t.listener.clone(), t.widget.downgrade());
+        click.connect_pressed(move |g, _, x, y| {
+            let Some(w) = w.upgrade() else { return };
+            if !g.current_event_state().contains(gdk::ModifierType::CONTROL_MASK) {
+                return;
+            }
+            let raw = w.as_ptr() as *mut Raw;
+            let mut link: Option<String> = unsafe { from_glib_full(gtk_ghostty_terminal_hyperlink_at(raw, x, y)) };
+            if link.is_none() {
+                let mut column = 0u32;
+                let line: Option<String> = unsafe { from_glib_full(gtk_ghostty_terminal_get_line_at(raw, x, y, &mut column)) };
+                link = line.and_then(|line| crate::link_at(&line, column as usize));
+            }
+            if let Some(link) = link {
+                g.set_state(gtk::EventSequenceState::Claimed);
+                tell(&l, Event::Link(&link));
+            }
+        });
+        t.widget.add_controller(click);
         let l = t.listener.clone();
         t.widget.connect_local("size-changed", false, move |v| {
             let n = |i: usize| v[i].get::<u32>().expect("a grid of numbers") as u16;
@@ -180,5 +252,46 @@ impl Terminal for GtkGhostty {
     }
     fn paste(&self) {
         unsafe { gtk_ghostty_terminal_paste_clipboard(self.raw()) }
+    }
+    fn answer(&self, yes: bool) {
+        if let Some(text) = self.waiting.take()
+            && yes
+        {
+            let text = std::ffi::CString::new(text.replace('\0', "")).expect("no NUL left");
+            unsafe { gtk_ghostty_terminal_paste_text(self.raw(), text.as_ptr()) }
+        }
+    }
+    fn search(&self, needle: &str) {
+        let pattern = std::ffi::CString::new(needle.replace('\0', "")).expect("no NUL left");
+        // libghostty-vt's own search: history included, ASCII case ignored. Its "next" goes to older hits,
+        // from the newest.
+        unsafe { gtk_ghostty_terminal_search_set_pattern(self.raw(), pattern.as_ptr(), 0, 0) };
+        if needle.is_empty() {
+            *self.search.borrow_mut() = Default::default();
+            return tell(&self.listener, Event::Found { total: None, selected: None });
+        }
+        let needle = needle.to_ascii_lowercase();
+        let total = self.text().to_ascii_lowercase().lines().map(|l| l.matches(needle.as_str()).count()).sum();
+        let found = unsafe { gtk_ghostty_terminal_search_find(self.raw(), 1) } != 0;
+        let selected = found.then_some(0);
+        *self.search.borrow_mut() = (needle, total, selected);
+        tell(&self.listener, Event::Found { total: Some(total), selected });
+    }
+    fn search_next(&self, older: bool) {
+        let (needle, total, selected) = self.search.borrow().clone();
+        if needle.is_empty() {
+            return;
+        }
+        // No wrap, as in Ghostty: at the oldest (or newest) hit it stays.
+        let to = match (selected, older) {
+            (None, _) => 0,
+            (Some(n), true) if n + 1 < total => n + 1,
+            (Some(n), false) if n > 0 => n - 1,
+            _ => return,
+        };
+        if unsafe { gtk_ghostty_terminal_search_find(self.raw(), older.into_glib()) } != 0 {
+            self.search.borrow_mut().2 = Some(to);
+            tell(&self.listener, Event::Found { total: Some(total), selected: Some(to) });
+        }
     }
 }
