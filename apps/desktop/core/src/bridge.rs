@@ -42,6 +42,16 @@ pub enum Ask {
     Terminal,
     /// The session page's image viewer opened or closed.
     Viewer(bool),
+    /// A speech service's request, made from this device (design 12). The answer is due under `id` ([`crate::Core::reply`]).
+    Http {
+        id: String,
+        body: Value,
+    },
+    /// Shows a Markdown file the session names.
+    Markdown {
+        session: String,
+        reference: String,
+    },
 }
 
 pub(crate) fn read(text: &str) -> Option<Said> {
@@ -60,6 +70,11 @@ pub(crate) fn read(text: &str) -> Option<Said> {
                 _ => Said::Unknown { id: Some(id) },
             }
         }
+        "http" => {
+            let id = text("id")?;
+            Said::Ask(Ask::Http { id, body: o.remove("body").unwrap_or_default() })
+        }
+        "markdown" => Said::Ask(Ask::Markdown { session: text("sessionKey")?, reference: text("reference")? }),
         "open" => Said::Ask(Ask::Open(text("key")?)),
         "call" => Said::Ask(Ask::Call(text("lineId")?)),
         "set" => {
@@ -95,7 +110,7 @@ pub(crate) fn sub(m: &SubMessage) -> String {
 
 /// The host's answer to a page's request: its body, or why there is none.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Answer {
+pub struct Answer {
     pub code: Option<String>,
     pub body: String,
 }
@@ -142,12 +157,18 @@ pub fn step(by: i32, waiting: bool) -> String {
     json!({"v": 1, "t": "step", "by": by, "waiting": waiting}).to_string()
 }
 
-pub fn panel(pin: Option<&str>) -> String {
-    json!({"v": 1, "t": "panel", "pin": pin, "voice": null}).to_string()
+/// What a panel offers on its pin, and the call when it is the panel's to show.
+pub(crate) fn panel(pin: Option<&str>, voice: Option<Value>) -> String {
+    json!({"v": 1, "t": "panel", "pin": pin, "voice": voice}).to_string()
+}
+
+/// Another agent's turn ended (read aloud, when every agent is).
+pub(crate) fn finished(addr: &str, name: &str) -> String {
+    json!({"v": 1, "t": "finished", "addr": addr, "name": name}).to_string()
 }
 
 /// What the panels list before they have followed the workspace themselves: the host's lines.
-pub(crate) fn world(link: &str, host: Option<&str>, current: Option<&str>, lines: &[Value], now: Ms) -> String {
+pub(crate) fn world(link: &str, host: Option<&str>, current: Option<&str>, lines: &[Value], usage: Option<Value>, now: Ms) -> String {
     let rows: Vec<Value> = lines.iter().map(|l| row(l, host)).collect();
     let (mut cos, agents): (Vec<_>, Vec<_>) = rows.into_iter().partition(|r| r["agent"] == "cos");
     cos.sort_by_key(|r| r["pinned"] != true);
@@ -157,6 +178,9 @@ pub(crate) fn world(link: &str, host: Option<&str>, current: Option<&str>, lines
     });
     if let Some(h) = host {
         o["host"] = h.into();
+    }
+    if let Some(u) = usage {
+        o["usage"] = u;
     }
     o.to_string()
 }
@@ -202,7 +226,7 @@ fn row(l: &Value, host: Option<&str>) -> Value {
 }
 
 /// `2026-12-12T12:58:03.120Z` (or with an offset) as Unix milliseconds.
-fn unix_ms(s: &str) -> Option<i64> {
+pub(crate) fn unix_ms(s: &str) -> Option<i64> {
     let n = |r: std::ops::Range<usize>| s.get(r)?.parse::<i64>().ok();
     let (y, m, d) = (n(0..4)?, n(5..7)?, n(8..10)?);
     let secs = n(11..13)? * 3600 + n(14..16)? * 60 + n(17..19)?;
@@ -266,7 +290,7 @@ mod tests {
     #[test]
     fn the_world_from_the_hosts_lines() {
         let lines = fixtures::json("protocol/valid/host.lines.rich.json")["lines"].as_array().unwrap().clone();
-        is(&world("up", Some("desktop"), Some("term:t7"), &lines, 1_797_080_520_000), "shell/app.world.base");
+        is(&world("up", Some("desktop"), Some("term:t7"), &lines, None, 1_797_080_520_000), "shell/app.world.base");
     }
 
     #[test]

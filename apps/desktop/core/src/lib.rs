@@ -11,6 +11,7 @@
 //!
 //! Nothing here fails outwards: what goes wrong is a [`Link::problem`], a [`TermState`] or an answer to a page.
 //! The rules are those of the Swift and Kotlin shells, held to the same fixtures.
+mod alerts;
 pub mod bridge;
 pub mod frame;
 pub mod keys;
@@ -18,14 +19,18 @@ mod prefs;
 mod store;
 mod terms;
 pub mod theme;
+mod usage;
 mod wire;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde_json::{Map, Value, json};
 
-pub use bridge::Ask;
-use bridge::{Answer, Said};
+pub use alerts::Note;
+use alerts::{Alerts, Around};
+pub use bridge::{Answer, Ask};
+use bridge::{Said, SubMessage};
+use frame::{Frame, FramePrefs, Side};
 pub use prefs::Prefs;
 use store::{Done, Store};
 pub use terms::{Credit, TermIn, TermOut, TermState};
@@ -56,6 +61,8 @@ pub struct App {
     pub device: String,
     pub name: String,
     pub version: String,
+    /// Local time's distance from UTC in seconds, at a time.
+    pub offset: fn(Ms) -> i64,
 }
 
 /// One of apps/ui's pages.
@@ -64,6 +71,7 @@ pub enum Page {
     Agents,
     Workspace,
     Settings,
+    Usage,
     /// The session of the agent in a terminal.
     Session {
         addr: String,
@@ -77,11 +85,21 @@ impl Page {
             Page::Agents => "agents.html?embed=1&live=1".into(),
             Page::Workspace => "workspace.html?embed=1&live=1".into(),
             Page::Settings => "settings.html?embed=1&live=1".into(),
+            Page::Usage => "usage.html?embed=1&live=1".into(),
             Page::Session { addr } => {
                 let plain = |b: u8| b.is_ascii_alphanumeric() || b"-._~".contains(&b);
                 let addr: String = addr.bytes().map(|b| if plain(b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
                 format!("native.html?embed=1&live=1&addr={addr}")
             }
+        }
+    }
+
+    /// The side of the window a panel has.
+    pub fn side(&self) -> Option<Side> {
+        match self {
+            Page::Workspace => Some(Side::Workspace),
+            Page::Agents => Some(Side::Agents),
+            _ => None,
         }
     }
 
@@ -128,7 +146,19 @@ pub enum Out {
     Save(String),
     /// What applies is not what it was: [`Core::applied`], [`Core::term_colors`], a setting.
     Look,
+    /// [`Core::frame`] is not what it was.
+    Frame,
+    Note(Note),
+    /// Takes the notification of that id away.
+    Unnote(String),
+    /// What the agents wait for changed: [`Core::decidable`], [`Core::waiting`].
+    Waiting,
+    /// What [`Core::ask`] asked for.
+    Answer(AskId, Answer),
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct AskId(u32);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum LinkState {
@@ -161,7 +191,14 @@ pub struct Link {
 const RETRY: [Ms; 4] = [1_000, 2_000, 5_000, 5_000];
 const CONNECT_TIMEOUT: Ms = 10_000;
 const PING: Ms = 10_000;
-const CAPS: [&str; 3] = ["subs", "term", "session-markdown"];
+const CAPS: [&str; 6] = ["subs", "term", "session-markdown", "alerts", "usage", "voice"];
+/// The usage row's clock times and ages go on without the host.
+const USAGE_AGAIN: Ms = 60_000;
+/// Between a subscription of the core's own that the host ended and the next.
+const FOLLOW_AGAIN: Ms = 5_000;
+/// The core itself, among those who follow something.
+const OWN: PageId = PageId(0);
+const ALERTS: &str = r#"{"kind":"alerts"}"#;
 const NOT_PAIRED: u16 = 4001;
 const REPLACED: u16 = 4030;
 const PROTOCOL_ERROR: u16 = 4400;
@@ -180,9 +217,16 @@ struct OpenPage {
 }
 
 struct Request {
-    /// The page that asked and its name for it; none for the core's own.
-    from: Option<(PageId, String)>,
+    from: From,
     until: Ms,
+}
+
+/// Who asked the host.
+enum From {
+    /// A page, and its name for it.
+    Page(PageId, String),
+    Shell(AskId),
+    Nobody,
 }
 
 /// Where the connection is. Only one place says it, so the parts cannot disagree.
@@ -213,6 +257,15 @@ pub struct Core {
     link: Link,
     lines: Vec<Value>,
     settings: Map<String, Value>,
+    /// The host's `usage`, and when it came.
+    usage: Option<(Map<String, Value>, Ms)>,
+    usage_again: Ms,
+    alerts: Alerts,
+    follow_again: Option<Ms>,
+    /// The window is the one the reader looks at.
+    looking: bool,
+    width: i32,
+    placed: Frame,
     current: Option<String>,
     prefs: Prefs,
     tables: Tables,
@@ -231,8 +284,15 @@ impl Core {
     /// `tables` are the themes there are ([`Tables::read`]).
     pub fn new(app: App, tables: Tables) -> Core {
         let (prefs, desktop) = (Prefs::default(), Desktop::default());
-        Core {
+        let mut core = Core {
             app,
+            usage: None,
+            usage_again: 0,
+            alerts: Alerts::default(),
+            follow_again: None,
+            looking: false,
+            width: 0,
+            placed: Frame::of(0, &FramePrefs::default()),
             applied: theme::apply(&prefs, &tables, &desktop),
             prefs,
             tables,
@@ -253,7 +313,9 @@ impl Core {
             requests: BTreeMap::new(),
             count: 0,
             out: VecDeque::new(),
-        }
+        };
+        core.store.follow(0, ALERTS, OWN);
+        core
     }
 
     pub fn poll(&mut self) -> Option<Out> {
@@ -303,6 +365,19 @@ impl Core {
             self.answer(&rid, Answer::refused("timeout", "The host did not answer."));
         }
         sooner(self.requests.values().map(|r| r.until).min());
+        if self.follow_again.is_some_and(|at| now >= at) {
+            self.follow_again = None;
+            let done = self.store.follow(now, ALERTS, OWN);
+            self.apply(done);
+        }
+        sooner(self.follow_again);
+        if self.usage.is_some() && self.pages.values().any(|p| p.ready) {
+            if now >= self.usage_again {
+                self.usage_again = now + USAGE_AGAIN;
+                self.tell_worlds();
+            }
+            sooner(Some(self.usage_again));
+        }
         wake
     }
 
@@ -318,7 +393,11 @@ impl Core {
         self.stop();
         self.link = Link::default();
         if had {
+            self.usage = None;
+            let old = self.alerts.clear();
+            self.out.extend(old.into_iter().map(Out::Unnote));
             self.store.clear();
+            self.store.follow(self.now, ALERTS, OWN);
             self.infos.clear();
             self.lines.clear();
             for id in self.ready_pages() {
@@ -489,6 +568,18 @@ impl Core {
                 self.settings = m.object();
                 self.tell_worlds();
             }
+            "usage" => {
+                self.usage = Some((m.object(), self.now));
+                self.usage_again = self.now + USAGE_AGAIN;
+                self.tell_worlds();
+            }
+            // Answers to what goes as a message of its own rather than as a `req`.
+            "session.answered" | "claude.hook.state" => {
+                let mut body = m.object();
+                if let Some(Value::String(id)) = body.remove("reqId") {
+                    self.answer(&id, Answer { code: None, body: Value::Object(body).to_string() });
+                }
+            }
             "sub.snap" | "sub.patch" | "sub.end" => {
                 let done = self.store.take(m);
                 self.apply(done);
@@ -515,7 +606,17 @@ impl Core {
             }
             "term.attached" => self.with_terms(|t| t.attached(&m.object())),
             "term.closed" => self.with_terms(|t| t.closed(&m.object())),
-            "error" => self.with_terms(|t| t.refused(&m.object())),
+            "error" => {
+                let e = m.object();
+                let text = |name: &str| e.get(name).and_then(Value::as_str);
+                match text("reqId").filter(|id| self.requests.contains_key(*id)).map(str::to_owned) {
+                    Some(id) => {
+                        let no = Answer::refused(text("code").unwrap_or("error"), text("message").unwrap_or("The host said no."));
+                        self.answer(&id, no);
+                    }
+                    None => self.with_terms(|t| t.refused(&e)),
+                }
+            }
             "ping" => drop(self.put_with(Map::from_iter([("t".into(), "pong".into())]), m.text())),
             _ => {}
         }
@@ -600,7 +701,7 @@ impl Core {
         };
         self.store.leave(self.now, id);
         for take in p.takes {
-            self.request(None, json!({"t": "voice.take.cancel", "take": take}).to_string(), 5_000);
+            self.request(From::Nobody, json!({"t": "voice.take.cancel", "take": take}).to_string(), 5_000);
         }
         if let Page::Session { addr } = p.page {
             self.unwatch(&addr);
@@ -696,7 +797,135 @@ impl Core {
     fn looked(&mut self) {
         self.applied = theme::apply(&self.prefs, &self.tables, &self.desktop);
         self.out.push_back(Out::Look);
+        self.place();
         self.tell_worlds();
+    }
+
+    // ---------- the frame ----------
+
+    /// The window's width now.
+    pub fn width(&mut self, width: i32) {
+        if self.width != width {
+            self.width = width;
+            self.place();
+        }
+    }
+
+    /// Where the panels are.
+    pub fn frame(&self) -> &Frame {
+        &self.placed
+    }
+
+    fn picks(&self) -> FramePrefs {
+        FramePrefs::read(self.prefs.own("frame"))
+    }
+
+    /// Docks a panel, or lets it lie over the middle, by its pin or a key.
+    pub fn pin(&mut self, side: Side) {
+        let picks = self.placed.pin(&self.picks(), side);
+        self.keep("frame", picks.write());
+        self.place();
+    }
+
+    /// A docked panel's seam has been dragged to give it that width. It is kept once `done`. Returns the width it gets.
+    pub fn drag(&mut self, side: Side, to: f64, done: bool) -> i32 {
+        let width = self.placed.drag(self.width, side, to);
+        if done {
+            let mut picks = self.picks();
+            picks.width[side as usize] = width;
+            self.keep("frame", picks.write());
+            self.place();
+        }
+        width
+    }
+
+    fn place(&mut self) {
+        let placed = Frame::of(self.width, &self.picks());
+        if self.placed != placed {
+            self.placed = placed;
+            self.out.push_back(Out::Frame);
+        }
+        for id in self.ready_pages() {
+            self.tell_panel(id);
+        }
+    }
+
+    fn tell_panel(&mut self, id: PageId) {
+        if let Some(side) = self.pages[&id].page.side() {
+            self.state(id, "panel", bridge::panel(self.placed.pin_offer(side), None));
+        }
+    }
+
+    // ---------- what waits for the reader ----------
+
+    /// Whether the window is the one the reader looks at: nothing is notified about the agent shown there.
+    pub fn looking(&mut self, yes: bool) {
+        self.looking = yes;
+    }
+
+    /// Whether what an agent waits on can be answered with yes or no.
+    pub fn decidable(&self, addr: &str) -> bool {
+        self.alerts.decidable(addr).is_some()
+    }
+
+    /// How many agents wait for the reader.
+    pub fn waiting(&self) -> usize {
+        self.alerts.waiting()
+    }
+
+    /// Answers an agent's request. [`Out::Answer`] says how it went; none when there is nothing to answer.
+    pub fn decide(&mut self, addr: &str, allow: bool) -> Option<AskId> {
+        let request = self.alerts.decidable(addr)?.to_owned();
+        let body = json!({"addr": addr, "requestId": request, "decision": if allow { "approve" } else { "deny" }});
+        let id = self.new_ask();
+        self.message("term.decide", body, From::Shell(id), 20_000);
+        Some(id)
+    }
+
+    fn alerted(&mut self, m: &SubMessage) {
+        if m.head.get("t").is_some_and(|t| t == "sub.end") {
+            self.follow_again = Some(self.now + FOLLOW_AGAIN);
+            return;
+        }
+        let Ok(set) = serde_json::from_str::<Map<String, Value>>(&m.body) else { return };
+        let local = self.now as i64 / 1000 + (self.app.offset)(self.now);
+        let around = Around {
+            prefs: &self.prefs,
+            looking: self.current.as_deref().and_then(|c| c.strip_prefix("term:")).filter(|_| self.looking),
+            in_call: false,
+            now: self.now,
+            minute: (local.rem_euclid(86_400) / 60) as u32,
+        };
+        let c = self.alerts.next(&set, &around);
+        self.out.extend(c.gone.into_iter().map(Out::Unnote));
+        self.out.extend(c.show.into_iter().map(Out::Note));
+        self.out.push_back(Out::Waiting);
+        for (addr, name) in c.finished {
+            let others = |p: &OpenPage| matches!(&p.page, Page::Session { addr: a } if *a != addr);
+            let to: Vec<PageId> = self.pages.iter().filter(|(_, p)| p.ready && others(p)).map(|(id, _)| *id).collect();
+            for id in to {
+                self.tell(id, bridge::finished(&addr, &name));
+            }
+        }
+    }
+
+    // ---------- the host, for the shell ----------
+
+    fn new_ask(&mut self) -> AskId {
+        self.count += 1;
+        AskId(self.count)
+    }
+
+    /// Asks the host something for the shell itself: a request as the pages make them (`{"t": "session.readImage", …}`).
+    pub fn ask(&mut self, body: Value, wait: Ms) -> AskId {
+        let id = self.new_ask();
+        self.request(From::Shell(id), body.to_string(), wait);
+        id
+    }
+
+    /// The shell's own answer to a page that asked it for something ([`Ask::Http`]).
+    pub fn reply(&mut self, page: PageId, id: &str, answer: &Answer) {
+        self.tell(page, bridge::reply(id, answer));
     }
 
     // ---------- the pages ----------
@@ -725,6 +954,11 @@ impl Core {
             Said::Resync => self.follow(id),
             Said::Ask(Ask::Set { name, value }) => {
                 self.set(&name, value);
+            }
+            Said::Ask(Ask::Pin) => {
+                if let Some(side) = p.page.side() {
+                    self.pin(side);
+                }
             }
             Said::Ask(ask) => self.out.push_back(Out::Ask(id, ask)),
             Said::Unknown { id: Some(req) } => {
@@ -757,6 +991,9 @@ impl Core {
             let a =
                 if sent { Answer { code: None, body: "{}".into() } } else { Answer::refused("link-lost", "The host is not connected.") };
             return self.out.push_back(own(a));
+        } else if t == "claude.hook" {
+            body.remove("t");
+            return self.message("claude.hook", Value::Object(body), From::Page(id, req), 60_000);
         } else if !SHELL_REQUESTS.contains(&t.as_str()) {
             return self.out.push_back(own(Answer::refused("unsupported", &format!("A shell page cannot ask for {t}."))));
         }
@@ -766,10 +1003,22 @@ impl Core {
             "voice.take.finish" => 25 * 60_000,
             _ => 20_000,
         };
-        self.request(Some((id, req)), Value::Object(body).to_string(), wait);
+        self.request(From::Page(id, req), Value::Object(body).to_string(), wait);
     }
 
-    fn request(&mut self, from: Option<(PageId, String)>, body: String, wait: Ms) {
+    /// A message of its own that the host answers by its `reqId`.
+    fn message(&mut self, t: &str, mut body: Value, from: From, wait: Ms) {
+        self.count += 1;
+        let id = format!("d{}", self.count);
+        body["reqId"] = id.clone().into();
+        self.requests.insert(id.clone(), Request { from, until: self.now + wait });
+        let welcomed = matches!(self.conn, Conn::Open { welcomed: true, .. });
+        if !welcomed || !self.put(t, Some(body)) {
+            self.answer(&id, Answer::refused("link-lost", "The host is not connected."));
+        }
+    }
+
+    fn request(&mut self, from: From, body: String, wait: Ms) {
         self.count += 1;
         let rid = format!("r{}", self.count);
         self.requests.insert(rid.clone(), Request { from, until: self.now + wait });
@@ -781,8 +1030,10 @@ impl Core {
     }
 
     fn answer(&mut self, rid: &str, a: Answer) {
-        if let Some(Request { from: Some((page, req)), .. }) = self.requests.remove(rid) {
-            self.tell(page, bridge::reply(&req, &a));
+        match self.requests.remove(rid).map(|r| r.from) {
+            Some(From::Page(page, req)) => self.tell(page, bridge::reply(&req, &a)),
+            Some(From::Shell(id)) => self.out.push_back(Out::Answer(id, a)),
+            Some(From::Nobody) | None => {}
         }
     }
 
@@ -807,7 +1058,11 @@ impl Core {
             self.put_with(header, body);
         }
         for (page, m) in done.tell {
-            self.tell(page, bridge::sub(&m));
+            if page == OWN {
+                self.alerted(&m);
+            } else {
+                self.tell(page, bridge::sub(&m));
+            }
         }
     }
 
@@ -832,7 +1087,8 @@ impl Core {
             return self.state(id, "term", m);
         }
         let l = &self.link;
-        let world = bridge::world(l.state.name(), l.host.as_deref(), self.current.as_deref(), &self.lines, self.now);
+        let usage = self.usage.as_ref().map(|(b, at)| usage::view(b, l.host.as_deref(), *at, self.now, &self.app.offset));
+        let world = bridge::world(l.state.name(), l.host.as_deref(), self.current.as_deref(), &self.lines, usage, self.now);
         let mut prefs = self.applied.message(&self.prefs, &self.tables, &self.desktop);
         prefs.insert("version".into(), self.app.version.clone().into());
         prefs.insert("v".into(), 1.into());
@@ -843,6 +1099,7 @@ impl Core {
         prefs.insert("hostVersion".into(), l.version.clone().into());
         self.state(id, "world", world);
         self.state(id, "prefs", Value::Object(prefs).to_string());
+        self.tell_panel(id);
     }
 
     fn tell_worlds(&mut self) {

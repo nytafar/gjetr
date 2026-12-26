@@ -17,7 +17,7 @@ fn endpoint() -> Endpoint {
 
 impl Shell {
     fn new() -> Shell {
-        let app = App { kind: "local".into(), device: "test".into(), name: "gjetr-test".into(), version: "0".into() };
+        let app = App { kind: "local".into(), device: "test".into(), name: "gjetr-test".into(), version: "0".into(), offset: |_| 0 };
         Shell { core: Core::new(app, theme::Tables::default()), now: 1_000_000, wake: None, sent: vec![], out: vec![] }
     }
     /// As a shell does it: the time, the event, then everything it is told to do.
@@ -226,7 +226,8 @@ fn what_is_held_is_named_when_the_link_comes_back() {
     s.after(1_000);
     s.welcome();
     let hello = s.sent().into_iter().find(|m| m.0 == "hello").unwrap().2;
-    assert_eq!(hello["subs"], json!([{"sub": n, "what": {"kind": "session", "addr": "t7"}, "epoch": "e1", "rev": 4}]));
+    assert_eq!(hello["subs"][0]["what"]["kind"], "alerts", "the core's own");
+    assert_eq!(hello["subs"][1], json!({"sub": n, "what": {"kind": "session", "addr": "t7"}, "epoch": "e1", "rev": 4}));
     assert_eq!(kinds(&s.told(page)), ["term"], "the page keeps what it has and hears that the link is up");
 }
 
@@ -358,7 +359,7 @@ fn the_panels_hear_what_changed_and_nothing_twice() {
     let mut s = Shell::up();
     let agents = s.page(Page::Agents);
     let first = s.told(agents);
-    assert_eq!(kinds(&first), ["world", "prefs"]);
+    assert_eq!(kinds(&first), ["world", "prefs", "panel"]);
     s.on(|c| assert!(c.set("scale", Some(115.into()))));
     let told = s.told(agents);
     assert_eq!((kinds(&told), &told[0]["scale"], &told[0]["hostVersion"]), (vec!["prefs"], &json!(115), &json!("1")));
@@ -384,5 +385,75 @@ fn another_host_starts_clean() {
     assert!(kinds(&s.told(page)).contains(&"state"), "the page opens again");
     s.welcome();
     let hello = s.sent().into_iter().find(|m| m.0 == "hello").unwrap().2;
-    assert_eq!(hello["subs"][0].get("epoch"), None, "nothing of the old host");
+    assert!(hello["subs"].as_array().unwrap().iter().all(|s| s.get("epoch").is_none()), "nothing of the old host");
+}
+
+fn alerts(list: Value) -> (Value, Value) {
+    // The core follows them from the start, so theirs is the first number.
+    (json!({"t": "sub.snap", "sub": 16, "epoch": "a", "rev": 1}), json!({"alerts": list}))
+}
+
+#[test]
+fn an_agent_that_waits_is_notified_and_answered() {
+    let mut s = Shell::up();
+    let (h, b) = alerts(json!([]));
+    s.host(h, b);
+    let page = s.page(session());
+    s.told(page);
+    let ask = json!({"id": "p", "kind": "permission", "at": "", "addr": "t7", "name": "parser", "actions": ["approve", "deny"],
+        "request": {"id": "toolu_5", "kind": "permission", "summary": "Bash: npm test", "decidable": true}});
+    let done = json!({"id": "d", "kind": "done", "at": "", "addr": "t9", "name": "docs"});
+    let (h, b) = alerts(json!([ask, done]));
+    s.host(h, b);
+    let shown = |s: &Shell| s.out.iter().filter_map(|o| if let Out::Note(n) = o { Some(n.id.clone()) } else { None }).collect::<Vec<_>>();
+    assert_eq!(shown(&s), ["done:t9", "agent:t7"]);
+    assert_eq!(s.told(page), [json!({"v": 1, "t": "finished", "addr": "t9", "name": "docs"})]);
+    assert_eq!((s.core.decidable("t7"), s.core.decidable("t9"), s.core.waiting()), (true, false, 1));
+
+    s.sent();
+    let mut asked = None;
+    s.on(|c| {
+        assert_eq!(c.decide("t9", true), None);
+        asked = c.decide("t7", true);
+    });
+    let sent = s.sent();
+    let body = &sent[0].2;
+    assert_eq!((sent[0].0.as_str(), &body["requestId"], &body["decision"]), ("term.decide", &json!("toolu_5"), &json!("approve")));
+    s.host(json!({"t": "error"}), json!({"reqId": body["reqId"], "code": "tap-required", "message": "Answer on the phone."}));
+    let said = s.out.iter().find_map(|o| if let Out::Answer(id, a) = o { Some((*id, a.code.clone())) } else { None });
+    assert_eq!(said, Some((asked.unwrap(), Some("tap-required".into()))));
+
+    s.out.clear();
+    let (h, b) = alerts(json!([done]));
+    s.host(h, b);
+    assert!(s.out.contains(&Out::Unnote("agent:t7".into())) && shown(&s).is_empty());
+
+    // The host ends it now and then: it is asked for again.
+    s.sent();
+    s.host(json!({"t": "sub.end", "sub": 16}), Value::Null);
+    s.after(5_000);
+    assert_eq!(s.sent().iter().find(|m| m.0 == "sub").unwrap().2, json!({"kind": "alerts"}));
+}
+
+#[test]
+fn the_panels_are_placed_by_the_window_and_the_readers_picks() {
+    let mut s = Shell::up();
+    let agents = s.page(Page::Agents);
+    s.on(|c| c.width(1400));
+    let pin = |s: &mut Shell| s.told(agents).into_iter().rfind(|m| m["t"] == "panel").map(|m| m["pin"].clone());
+    assert_eq!(pin(&mut s), Some("undock".into()));
+    s.out.clear();
+    s.say(agents, json!({"v": 1, "t": "pin"}));
+    assert_eq!(s.core.frame().place(frame::Side::Agents).over, Some("off"));
+    let saved = s.out.iter().find_map(|o| if let Out::Save(t) = o { Some(t.clone()) } else { None }).unwrap();
+    assert!(s.out.contains(&Out::Frame));
+    assert_eq!(pin(&mut s), Some("dock".into()));
+    let mut other = Shell::up();
+    other.on(|c| {
+        c.width(1400);
+        c.settings(Prefs::read(&saved).unwrap());
+    });
+    assert_eq!(other.core.frame(), s.core.frame());
+    s.on(|c| assert_eq!(c.drag(frame::Side::Workspace, 415., true), 420));
+    assert_eq!(s.core.frame().place(frame::Side::Workspace).width, 420);
 }
