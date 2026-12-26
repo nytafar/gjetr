@@ -3,9 +3,13 @@
 import { execFile } from 'node:child_process';
 import type { HcCli, HcSendResult } from './index.ts';
 
+/** The newest lines of a transcript that are read for an answer. */
+export const TAIL_LINES = 2000;
+
 function hcRun(args: string[], timeoutMs: number, bin: string): Promise<string> {
 	return new Promise((resolve, reject) => {
-		execFile(bin, args, { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
+		// A page of a file is up to 8 MB, and more as JSON.
+		execFile(bin, args, { timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
 			if (err) reject(new Error(`hc ${args[0]}: ${stderr.trim() || err.message}`));
 			else resolve(stdout);
 		});
@@ -52,7 +56,20 @@ export function realHcCli(bin = 'hc'): HcCli {
 		},
 		wait: (addr, o) => json(['wait', addr, '--timeout', String(o.timeoutS)], (o.timeoutS + 30) * 1000),
 		screen: (addr, lines) => hcRun(['read', addr, '--lines', String(lines)], 15_000, bin),
-		readFile: (machine, path) => hcRun(['file', 'read', ...(machine ? ['--on', machine] : []), path], 30_000, bin),
+		async readTail(machine, path) {
+			// hc gives at most 8 MB of a file at a time, from the line asked for: the end is found by its line count.
+			const page = (offset: number, limit: number) =>
+				json<{ last: number; lines: number; text: string }>(['file', 'read', ...(machine ? ['--on', machine] : []), '--offset', String(offset), '--limit', String(limit), path], 30_000);
+			const { lines } = await page(1, 1);
+			let text = '';
+			for (let next = Math.max(1, lines - TAIL_LINES + 1); next <= lines; ) {
+				const p = await page(next, TAIL_LINES);
+				text += p.text;
+				if (p.last < next) break;
+				next = p.last + 1;
+			}
+			return text;
+		},
 		async interrupt(addr) {
 			await hcRun(['interrupt', addr], 15_000, bin);
 		},
