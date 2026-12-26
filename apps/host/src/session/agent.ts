@@ -58,7 +58,7 @@ export interface AgentConversation {
 	loadEarlier(want: number): Promise<void>;
 	/** Resolves when the earlier turns are counted, where that happens without asking (at once when it has, or cannot). */
 	settled(): Promise<void>;
-	/** The newest turn runs now: a prompt would steer it. */
+	/** The agent works on the newest turn now: a prompt would steer it. (Claude is not while it waits on a card, though the turn is live.) */
 	readonly working: boolean;
 	/** The newest turn's answer as Markdown, what read aloud reads for another agent (`voice.answer`); null when it has none (yet). */
 	answerText(): string | null;
