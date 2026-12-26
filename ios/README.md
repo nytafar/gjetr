@@ -11,7 +11,7 @@ workspace, agents and settings panels are `apps/ui` built into `App/Web` and sho
     scripts/sim.sh <sim-udid>        # build, install and launch on a simulator, paired from
                                      # ~/scratch/ios-v1/pair-sim.json (ENDPOINT=… for another file)
 
-Tests (no host needed):
+Tests (no host needed). A push does not run them: run them here, or by hand on GitHub (`gh workflow run apple.yml`):
 
     xcodebuild -project Gjetr.xcodeproj -scheme Gjetr \
       -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (M5)' test CODE_SIGN_IDENTITY=-

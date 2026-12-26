@@ -2,14 +2,10 @@
 # from apps/ui, the themes, xcodegen), then run its tests on an iPad and an iPhone simulator, and build and test
 # the Mac Catalyst app without a certificate (ios/scripts/mac-test-build.sh). Nothing is signed for a device
 # and nothing is published. The live UI tests (scheme GjetrLive) need a real host and are not run here.
+# Runs only by hand (gh workflow run apple.yml): the same tests run faster on a Mac at hand (ios/README.md).
 name: apple
 
 on:
-  push:
-    branches: ["**"]
-    paths: ["ios/**", "apps/ui/**", "packages/theme/**", "packages/conversation/**", "fixtures/**", "vendor/**", "package-lock.json", ".github/workflows/apple.yml"]
-  pull_request:
-    paths: ["ios/**", "apps/ui/**", "packages/theme/**", "packages/conversation/**", "fixtures/**", "vendor/**", "package-lock.json", ".github/workflows/apple.yml"]
   workflow_dispatch:
 
 concurrency:
