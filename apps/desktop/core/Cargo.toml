@@ -1,0 +1,9 @@
+[package]
+name = "gjetr-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+# Nothing else: no sockets, threads, clocks or toolkits (tests/seams.rs holds it to that).
+[dependencies]
+serde_json = "1"

@@ -1,0 +1,380 @@
+//! The core's rules, only through what a shell can see: a fake host on the wire, and the time as a number.
+use gjetr_core::*;
+use serde_json::{Map, Value, json};
+
+struct Shell {
+    core: Core,
+    now: Ms,
+    wake: Option<Ms>,
+    /// What went to the host: `(t, header, body)`, terminal frames as `("frame", {stream, kind}, bytes)`.
+    sent: Vec<(String, Value, Value)>,
+    out: Vec<Out>,
+}
+
+fn endpoint() -> Endpoint {
+    Endpoint::parse("ws://127.0.0.1:1/v1#secret").unwrap()
+}
+
+impl Shell {
+    fn new() -> Shell {
+        let app = App { kind: "local".into(), device: "test".into(), name: "gjetr-test".into(), version: "0".into() };
+        Shell { core: Core::new(app), now: 1_000_000, wake: None, sent: vec![], out: vec![] }
+    }
+    /// As a shell does it: the time, the event, then everything it is told to do.
+    fn on(&mut self, f: impl FnOnce(&mut Core)) {
+        self.wake = self.core.tick(self.now);
+        f(&mut self.core);
+        while let Some(o) = self.core.poll() {
+            match o {
+                Out::Send(b) if b[0] == 1 => {
+                    let stream = u32::from_le_bytes(b[1..5].try_into().unwrap());
+                    self.sent.push(("frame".into(), json!({"stream": stream, "kind": b[5]}), b[6..].to_vec().into()));
+                }
+                Out::Send(b) => {
+                    let end = 4 + u16::from_le_bytes([b[2], b[3]]) as usize;
+                    let h: Value = serde_json::from_slice(&b[4..end]).unwrap();
+                    self.sent.push((h["t"].as_str().unwrap().into(), h, serde_json::from_slice(&b[end..]).unwrap_or_default()));
+                }
+                o => self.out.push(o),
+            }
+        }
+    }
+    fn after(&mut self, ms: Ms) {
+        self.now += ms;
+        self.on(|_| {});
+    }
+    fn host(&mut self, header: Value, body: Value) {
+        let (h, b) = (header.to_string(), if body.is_null() { String::new() } else { body.to_string() });
+        let mut m = vec![0, 0];
+        m.extend((h.len() as u16).to_le_bytes());
+        m.extend(h.bytes().chain(b.bytes()));
+        self.on(|c| c.wire(WireIn::Bytes(&m)));
+    }
+    fn frame(&mut self, stream: u32, kind: u8, payload: &[u8]) {
+        let mut m = vec![1];
+        m.extend(stream.to_le_bytes());
+        m.push(kind);
+        m.extend(payload);
+        self.on(|c| c.wire(WireIn::Bytes(&m)));
+    }
+    fn welcome(&mut self) {
+        self.on(|c| c.wire(WireIn::Up));
+        self.host(json!({"t": "welcome"}), json!({"host": {"name": "box", "version": "1"}, "caps": ["subs", "term"], "snapshot": {"lines": []}}));
+    }
+    fn up() -> Shell {
+        let mut s = Shell::new();
+        s.on(|c| {
+            c.pair(Some(endpoint()));
+            c.front(true);
+        });
+        s.welcome();
+        s
+    }
+    fn sent(&mut self) -> Vec<(String, Value, Value)> {
+        std::mem::take(&mut self.sent)
+    }
+    fn ts(&mut self) -> Vec<String> {
+        self.sent().into_iter().map(|s| s.0).collect()
+    }
+    /// What a page has been told since last asked, as JSON.
+    fn told(&mut self, page: PageId) -> Vec<Value> {
+        let (mine, rest) = std::mem::take(&mut self.out).into_iter().partition(|o| matches!(o, Out::Page(p, _) if *p == page));
+        self.out = rest;
+        let text = |o| if let Out::Page(_, t) = o { serde_json::from_str(&t).unwrap() } else { unreachable!() };
+        Vec::into_iter(mine).map(text).collect()
+    }
+    fn page(&mut self, page: Page) -> PageId {
+        let mut id = None;
+        self.on(|c| id = Some(c.open_page(page)));
+        self.say(id.unwrap(), json!({"v": 1, "t": "ready"}));
+        id.unwrap()
+    }
+    fn say(&mut self, page: PageId, m: Value) {
+        self.on(|c| c.page_said(page, &m.to_string()));
+    }
+    fn term(&mut self) -> Vec<TermOut> {
+        let (mine, rest): (Vec<_>, _) = std::mem::take(&mut self.out).into_iter().partition(|o| matches!(o, Out::Term(..)));
+        self.out = rest;
+        mine.into_iter().map(|o| if let Out::Term(_, t) = o { t } else { unreachable!() }).collect()
+    }
+}
+
+fn session() -> Page {
+    Page::Session { addr: "t7".into() }
+}
+fn kinds(told: &[Value]) -> Vec<&str> {
+    told.iter().map(|m| if m["t"] == "sub" { &m["m"]["t"] } else { &m["t"] }.as_str().unwrap()).collect()
+}
+fn snap(sub: &Value, rev: u64) -> (Value, Value) {
+    (json!({"t": "sub.snap", "sub": sub, "epoch": "e1", "rev": rev}), json!({"text": "the whole, longer than its patches"}))
+}
+
+#[test]
+fn the_hello_goes_first_and_the_token_only_there() {
+    let mut s = Shell::up();
+    let sent = s.sent();
+    assert_eq!(sent[0].0, "hello");
+    assert_eq!(sent[0].2["token"], "secret");
+    assert!(s.out.contains(&Out::Connect(endpoint())));
+    assert!(!format!("{:?}", s.out).contains("secret"));
+    assert_eq!((s.core.link().state, s.core.link().host.as_deref()), (LinkState::Up, Some("box")));
+}
+
+#[test]
+fn it_comes_back_after_1_2_and_5_seconds_and_starts_over_after_a_welcome() {
+    let mut s = Shell::up();
+    for wait in [1_000, 2_000, 5_000, 5_000] {
+        s.out.clear();
+        s.on(|c| c.wire(WireIn::Down { code: None, reason: "gone".into() }));
+        assert_eq!(s.core.link().state, LinkState::Down);
+        s.after(wait - 1);
+        assert_eq!(s.wake, Some(s.now + 1));
+        assert!(!s.out.contains(&Out::Connect(endpoint())));
+        s.after(1);
+        assert!(s.out.contains(&Out::Connect(endpoint())), "after {wait}");
+    }
+    s.welcome();
+    s.out.clear();
+    s.on(|c| c.wire(WireIn::Down { code: Some(4020), reason: "stopping".into() }));
+    s.after(1_000);
+    assert!(s.out.contains(&Out::Connect(endpoint())));
+}
+
+#[test]
+fn it_does_not_fight_for_the_link_nor_ask_again_unpaired() {
+    let mut s = Shell::up();
+    s.on(|c| c.wire(WireIn::Down { code: Some(4030), reason: String::new() }));
+    assert_eq!(s.core.tick(s.now + 60_000), None, "it waits for the reader");
+    assert!(s.core.link().problem.is_some());
+    s.out.clear();
+    s.on(|c| c.front(true));
+    assert!(s.out.contains(&Out::Connect(endpoint())), "coming to the front takes it back");
+    s.on(|c| c.wire(WireIn::Down { code: Some(4001), reason: String::new() }));
+    assert_eq!(s.core.tick(s.now + 60_000), None);
+}
+
+#[test]
+fn a_silent_host_is_found_out() {
+    let mut s = Shell::up();
+    s.sent();
+    s.after(10_000);
+    assert_eq!(s.ts(), ["ping"]);
+    s.host(json!({"t": "pong"}), Value::Null);
+    s.after(10_000);
+    assert_eq!(s.ts(), ["ping"]);
+    s.after(10_000);
+    assert_eq!(s.core.link().state, LinkState::Down);
+    assert!(s.out.iter().any(|o| matches!(o, Out::Hangup { .. })));
+
+    let mut s = Shell::new();
+    s.on(|c| {
+        c.pair(Some(endpoint()));
+        c.front(true);
+    });
+    s.after(10_000);
+    assert_eq!(s.core.link().state, LinkState::Down, "no answer at all");
+}
+
+#[test]
+fn a_late_page_gets_what_is_held_and_a_gap_asks_for_the_whole() {
+    let mut s = Shell::up();
+    s.sent();
+    let first = s.page(session());
+    let sent = s.sent();
+    let sub = sent.iter().find(|m| m.0 == "sub").unwrap();
+    assert_eq!(sub.2, json!({"kind": "session", "addr": "t7"}));
+    let n = sub.1["sub"].clone();
+    let (h, b) = snap(&n, 1);
+    s.host(h, b);
+    s.host(json!({"t": "sub.patch", "sub": n, "epoch": "e1", "rev": 2}), json!({"a": 1}));
+    assert_eq!(kinds(&s.told(first)), ["term", "state", "sub.snap", "sub.patch"]);
+    let second = s.page(session());
+    assert_eq!(kinds(&s.told(second)), ["term", "state", "sub.snap", "sub.patch"]);
+    assert_eq!(s.ts(), Vec::<String>::new(), "the two share it");
+
+    s.host(json!({"t": "sub.patch", "sub": n, "epoch": "e1", "rev": 9}), json!({"b": 1}));
+    assert_eq!(s.ts(), ["sub"], "the whole again");
+    assert!(s.told(first).is_empty());
+
+    s.on(|c| c.close_page(first));
+    s.after(40_000);
+    assert!(!s.ts().contains(&"unsub".to_string()), "one page is left");
+    s.host(json!({"t": "pong"}), Value::Null);
+    s.on(|c| c.close_page(second));
+    s.after(9_000);
+    s.host(json!({"t": "pong"}), Value::Null);
+    s.after(9_000);
+    s.host(json!({"t": "pong"}), Value::Null);
+    s.after(12_000);
+    assert!(s.ts().contains(&"unsub".to_string()));
+}
+
+#[test]
+fn what_is_held_is_named_when_the_link_comes_back() {
+    let mut s = Shell::up();
+    let page = s.page(session());
+    let n = s.sent().iter().find(|m| m.0 == "sub").unwrap().1["sub"].clone();
+    let (h, b) = snap(&n, 4);
+    s.host(h, b);
+    s.on(|c| c.wire(WireIn::Down { code: None, reason: String::new() }));
+    s.told(page);
+    s.after(1_000);
+    s.welcome();
+    let hello = s.sent().into_iter().find(|m| m.0 == "hello").unwrap().2;
+    assert_eq!(hello["subs"], json!([{"sub": n, "what": {"kind": "session", "addr": "t7"}, "epoch": "e1", "rev": 4}]));
+    assert_eq!(kinds(&s.told(page)), ["term"], "the page keeps what it has and hears that the link is up");
+}
+
+#[test]
+fn a_pages_requests_get_one_answer_each() {
+    let mut s = Shell::up();
+    let page = s.page(session());
+    s.told(page);
+    s.sent();
+    let ask = |id: &str| json!({"v": 1, "t": "req", "id": id, "body": {"t": "session.prompt", "text": "hi"}});
+    s.say(page, ask("a"));
+    let (t, h, b) = s.sent().remove(0);
+    assert_eq!((t.as_str(), &b), ("req", &json!({"t": "session.prompt", "text": "hi"})));
+    s.host(json!({"t": "rep", "rid": h["rid"]}), json!({"ok": true}));
+    assert_eq!(s.told(page), [json!({"v": 1, "t": "reply", "id": "a", "ok": true, "body": {"ok": true}})]);
+    s.host(json!({"t": "rep", "rid": h["rid"]}), json!({"ok": true}));
+    assert!(s.told(page).is_empty(), "an answer to nothing");
+
+    s.say(page, ask("b"));
+    s.on(|c| c.wire(WireIn::Down { code: None, reason: String::new() }));
+    s.say(page, ask("c"));
+    let codes: Vec<_> = s.told(page).into_iter().filter(|m| m["t"] == "reply").map(|m| (m["id"].clone(), m["code"].clone())).collect();
+    assert_eq!(codes, [(json!("b"), json!("link-lost")), (json!("c"), json!("link-lost"))]);
+
+    s.after(1_000);
+    s.welcome();
+    s.told(page);
+    s.say(page, ask("d"));
+    for _ in 0..3 {
+        s.after(9_000);
+        s.host(json!({"t": "pong"}), Value::Null);
+    }
+    assert_eq!(s.told(page).last().unwrap()["code"], "timeout");
+}
+
+#[test]
+fn a_shell_page_asks_only_for_what_it_may() {
+    let mut s = Shell::up();
+    let (agents, settings) = (s.page(Page::Agents), s.page(Page::Settings));
+    s.sent();
+    let ask = |t: &str| json!({"v": 1, "t": "req", "id": "x", "body": {"t": t, "name": "requireTap", "value": true}});
+    s.say(agents, ask("session.prompt"));
+    s.say(agents, ask("host.setting"));
+    assert!(s.ts().is_empty());
+    assert!(s.told(agents).iter().filter(|m| m["t"] == "reply").all(|m| m["code"] == "unsupported"));
+    s.say(agents, ask("term.mark"));
+    s.say(settings, ask("host.setting"));
+    assert_eq!(s.ts(), ["req", "host.setting"]);
+    s.say(agents, json!({"v": 1, "t": "open", "key": "term:t9"}));
+    assert!(s.out.contains(&Out::Ask(agents, Ask::Open("term:t9".into()))));
+}
+
+#[test]
+fn a_terminal_attaches_paints_and_gives_credit() {
+    let mut s = Shell::up();
+    s.sent();
+    let grid = Grid { cols: 80, rows: 24 };
+    let mut id = None;
+    s.on(|c| id = Some(c.open_term("t7", grid)));
+    let id = id.unwrap();
+    let sent = s.sent();
+    let attach = &sent.iter().find(|m| m.0 == "term.attach").unwrap().2;
+    assert!(sent.iter().any(|m| m.0 == "term.watch" && m.2 == json!({"addr": "t7", "on": true})));
+    assert_eq!((&attach["addr"], &attach["cols"], &attach["rows"]), (&json!("t7"), &json!(80), &json!(24)));
+
+    // The first paint may overtake its `term.attached`.
+    s.frame(5, 0, b"paint");
+    s.host(json!({"t": "term.attached"}), json!({"reqId": attach["reqId"], "streamId": 5, "automaticInput": true}));
+    s.frame(5, 0, b"more");
+    s.frame(5, 3, &[100, 0, 30, 0]);
+    let mut out = s.term();
+    assert_eq!(out.remove(0), TermOut::State(TermState::Attaching));
+    assert_eq!(out.remove(0), TermOut::State(TermState::Live));
+    assert_eq!(out.remove(0), TermOut::Start);
+    let TermOut::Bytes(b, credit) = out.remove(0) else { panic!() };
+    assert_eq!(b, b"paint");
+    let TermOut::Bytes(_, old) = out.remove(0) else { panic!() };
+    assert_eq!(out, [TermOut::Grid(Grid { cols: 100, rows: 30 })]);
+
+    s.on(|c| c.term(id, TermIn::Taken(credit)));
+    s.on(|c| c.term(id, TermIn::Keys(b"ls\r")));
+    s.on(|c| c.term(id, TermIn::Reply(b"\x1b[0n")));
+    s.on(|c| c.term(id, TermIn::Focus(true)));
+    s.on(|c| c.term(id, TermIn::Grid(grid)));
+    s.on(|c| c.term(id, TermIn::Grid(Grid { cols: 81, rows: 24 })));
+    let frames: Vec<_> = s.sent().into_iter().map(|m| (m.1["kind"].as_u64().unwrap(), m.2)).collect();
+    let bytes = |b: &[u8]| Value::from(b.to_vec());
+    assert_eq!(frames, [(1, bytes(&[5, 0, 0, 0])), (0, bytes(b"ls\r")), (6, bytes(b"\x1b[0n")), (4, bytes(&[1])), (3, bytes(&[81, 0, 24, 0]))]);
+
+    // A new link: attached again with the latest grid, and credit for the old stream is worth nothing.
+    s.on(|c| c.wire(WireIn::Down { code: None, reason: String::new() }));
+    s.after(1_000);
+    s.welcome();
+    let again = s.sent().into_iter().find(|m| m.0 == "term.attach").unwrap().2;
+    assert_eq!(again["cols"], 81);
+    s.host(json!({"t": "term.attached"}), json!({"reqId": again["reqId"], "streamId": 9}));
+    s.on(|c| c.term(id, TermIn::Taken(old)));
+    assert!(s.sent().is_empty());
+    s.on(|c| c.term(id, TermIn::Close));
+    assert_eq!(s.ts(), ["term.detach", "term.watch"]);
+}
+
+#[test]
+fn a_terminal_that_ended_comes_back_when_it_is_live() {
+    let mut s = Shell::up();
+    let mut id = None;
+    s.on(|c| id = Some(c.open_term("t7", Grid { cols: 80, rows: 24 })));
+    let req = s.sent().into_iter().find(|m| m.0 == "term.attach").unwrap().2["reqId"].clone();
+    s.host(json!({"t": "error"}), json!({"reqId": req, "code": "no-terminal", "message": "gone"}));
+    assert!(matches!(s.term().last(), Some(TermOut::State(TermState::Failed { code, .. })) if code == "no-terminal"));
+    let info = json!({"addr": "t7", "live": true, "name": "parser"});
+    s.host(json!({"t": "term.info"}), info);
+    assert!(s.sent().is_empty(), "not at once: it was just tried");
+    s.after(2_000);
+    assert_eq!(s.ts(), ["term.attach"]);
+    assert_eq!(s.core.info("t7").unwrap()["name"], "parser");
+    // Closed while it is being attached: the host is told to let go.
+    s.on(|c| c.term(id.unwrap(), TermIn::Close));
+    s.sent();
+    s.host(json!({"t": "term.attached"}), json!({"reqId": "t2", "streamId": 3}));
+    assert_eq!(s.ts(), ["term.detach"]);
+}
+
+#[test]
+fn the_panels_hear_what_changed_and_nothing_twice() {
+    let mut s = Shell::up();
+    let agents = s.page(Page::Agents);
+    let first = s.told(agents);
+    assert_eq!(kinds(&first), ["world", "prefs"]);
+    s.on(|c| c.set_prefs(Map::from_iter([("scale".into(), 115.into())])));
+    let told = s.told(agents);
+    assert_eq!((kinds(&told), &told[0]["scale"], &told[0]["hostVersion"]), (vec!["prefs"], &json!(115), &json!("1")));
+    s.on(|c| c.show(Some("term:t7")));
+    let told = s.told(agents);
+    assert_eq!((kinds(&told), &told[0]["current"]), (vec!["world"], &json!("term:t7")));
+    s.on(|c| c.show(Some("term:t7")));
+    assert!(s.told(agents).is_empty());
+    s.host(json!({"t": "host.settings"}), json!({"requireTap": true, "parkAfterSec": 15}));
+    let told = s.told(agents);
+    assert_eq!((&told[0]["requireTap"], &told[0]["parkAfter"]), (&json!(true), &json!(15)));
+}
+
+#[test]
+fn another_host_starts_clean() {
+    let mut s = Shell::up();
+    let page = s.page(session());
+    let n = s.sent().iter().find(|m| m.0 == "sub").unwrap().1["sub"].clone();
+    let (h, b) = snap(&n, 1);
+    s.host(h, b);
+    s.told(page);
+    s.on(|c| c.pair(Some(Endpoint::parse("ws://other:1/v1#x").unwrap())));
+    assert!(kinds(&s.told(page)).contains(&"state"), "the page opens again");
+    s.welcome();
+    let hello = s.sent().into_iter().find(|m| m.0 == "hello").unwrap().2;
+    assert_eq!(hello["subs"][0].get("epoch"), None, "nothing of the old host");
+}
