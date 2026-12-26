@@ -1,42 +1,66 @@
-# Linux probe: GTK 4, WebKitGTK and a native terminal
+# Gjetr for Linux
 
-One native Wayland window with Gjetr's pages (WebKitGTK) and a terminal that is not a web page: libghostty-vt
-drawn by GTK, through [gtkghostty](https://github.com/mfat/gtkghostty). It answers one question: is this good
-enough beside Ghostty to build the Linux client on? It is not the client. The pages show their gallery data,
-nothing talks to the host, and nothing here is decided.
+A native Wayland window: Gjetr's pages in WebKitGTK, and a terminal that is not a web page. It talks to the
+host on this machine as the desktop apps do. Under construction, on a branch; nothing here is decided.
 
     sudo pacman -S --needed libghostty-vt webkitgtk-6.0 meson gobject-introspection
     npm run build -w @gjetr/ui        # from the repo root: the pages
     ./setup.sh                        # gtkghostty at a pinned commit, into ~/scratch/linux-client
-    ./run.sh                          # your shell; ./run.sh -- claude for a program
+    ./run.sh                          # --help lists the options
 
-| Keys | |
+| Ctrl+Shift+ | |
 | --- | --- |
-| Ctrl+Shift+J | the middle: terminal or session page |
-| Ctrl+Shift+K | a see-through page floating over the terminal |
-| Ctrl+Shift+H / L | focus the agents panel / the middle |
+| J | the middle: terminal or session page |
+| K | the workspace panel, floating over the middle; Escape closes it |
+| H / L | the keyboard to the agents panel / to the middle |
+| Up / Down | the agent before / after |
 
-`--font "JetBrainsMono Nerd Font 9"`, `--size 1400x900`, `--no-pages`, `--float` and `--still` (the pages'
-endless animations off) change the window. The colours are Omarchy's current theme.
+Opening an agent's terminal gives it this window's size, as in every Gjetr app.
 
-## Measuring
+## Three crates, and what a switch costs
 
-- `./run.sh --bench idle|flood|paced|ink|dense|light|echo|correct [--secs 5] [--grid 120x40] [--shot x.png]` prints
-  one JSON line. The workloads are those of `findings/terminal-bench-oma.md` in the project's docs.
-- `./on-screen.sh <seconds> <command>` runs it as a floating window on workspace `$WS` without taking the focus
-  (Hyprland 0.57). The screen has to be on, and the workspace showing, or the window gets no frames.
-- `./versus.sh ink|dense|light` plays the same output in Ghostty and here, and measures both from outside.
-  `TRACE=1` counts the frames each hands to the compositor.
-- `./matrix.sh` runs everything twice.
+| | Knows | To switch it |
+| --- | --- | --- |
+| `core` | the host's protocol, the pages' bridge, who is subscribed to what. No socket, clock, thread or window: bytes, text and time go in, and a list of things to do comes out | it is what stays |
+| `terminal` | one trait, `Terminal`, and an adapter for each engine | one new file, held to `tests/contract.rs` |
+| `linux` | the window, the socket, WebKitGTK, the keys | a new shell on Windows or the Mac; `core` and the pages stay |
 
-Check the screen first: with many blurred windows on a workspace, Hyprland draws it at 30 frames on oma's Intel
-GPU, for every program.
+`core/tests/seams.rs` fails if `core` gets another dependency than `serde_json`, or reaches for a socket.
 
-## Try by hand
+## Terminal engines
 
-1. Type fast in the terminal, in a shell and in Claude Code. Does it feel like Ghostty?
-2. Norwegian keys and dead keys: `@ $ { [ ] } \ | ~ ´e ¨o ^a æøå`, in the terminal and in the session page's box.
-3. Move the focus with the keys above and with clicks. Does any key land in the wrong place?
-4. Resize the window with the floating page showing. Look for flicker, or a page that trails behind.
-5. Scroll with the wheel and the touchpad in Claude Code and in a long shell history.
-6. Select with the mouse, copy, paste.
+- `gtkghostty`, the default: libghostty-vt drawn by GTK and Pango, through
+  [gtkghostty](https://github.com/mfat/gtkghostty).
+- `ghostty-rs`: Ghostty 1.3.1 ported to Rust, with its own OpenGL renderer
+  ([ghostty-rs](https://git.comff.net/ddidderr/ghostty-rs), pinned). Its picture is Ghostty's. Selection, copy
+  and paste, the mouse for programs, and links are not in our adapter yet.
+
+      GJETR_FEATURES=ghostty-rs ./run.sh --engine ghostty-rs
+
+## Tests
+
+    . ~/scratch/linux-client/env.sh   # CARGO_TARGET_DIR and PKG_CONFIG_PATH, as in run.sh
+    cargo test --features gjetr-linux/ghostty-rs
+
+The rest runs on a screen nobody sees, `./nested.sh start 2800x1800 2` (headless sway; `./nested.sh` lists what
+it can do), so it works with the session locked and leaves your windows alone.
+
+- `./keys.sh ghostty gtkghostty ghostty-rs` types into a program and compares what it read.
+- `./versus.sh ink|dense|light [seconds] [engine…]` plays the same output in Ghostty and here.
+- `./rest.sh <seconds> [options]` is the whole app at rest, web processes included.
+- `./run.sh --bench idle|flood|paced|ink|dense|light|echo|correct --no-pages --grid 120x40` prints one JSON line.
+
+`./on-screen.sh` runs a command as a window on your own screen instead. The screen has to be on and unlocked.
+`GJETR_LOG=1` writes names and sizes, never content.
+
+## Only a person can tell
+
+1. Type fast in a shell and in Claude Code. Does it feel like Ghostty?
+2. The real keyboard, with dead keys and your input method.
+3. The touchpad and the wheel, in Claude Code and in a long history.
+4. Select with the mouse, copy, paste.
+5. Drag the window's edge with the panel open. Does anything trail behind?
+
+## Not here yet
+
+Notifications, usage, images in the pages, voice and calls, other machines, settings on disk.
