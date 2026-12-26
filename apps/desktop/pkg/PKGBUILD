@@ -1,0 +1,22 @@
+# The Linux app from this checkout: cd apps/desktop/pkg && makepkg -si
+pkgname=gjetr-app
+pkgver=0.4.2
+pkgrel=1
+pkgdesc='Watch, answer and call the coding agents on your machines'
+arch=(x86_64 aarch64)
+url='https://github.com/nytafar/gjetr'
+license=(AGPL-3.0-only)
+depends=(gtk4 webkitgtk-6.0 libsecret libsoup3 gst-plugins-good gst-plugin-pipewire)
+makedepends=(cargo nodejs npm)
+optdepends=('gjetr: a host on this machine'
+            'gnome-keyring: keeps the key to a host on another machine')
+options=(!lto !debug)
+
+pkgver() {
+  sed -n 's/^version = "\(.*\)"$/\1/p' "$startdir/../Cargo.toml"
+}
+
+package() {
+  DESTDIR="$pkgdir" PREFIX=/usr "$startdir/install.sh"
+  install -Dm644 "$startdir/../../../LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

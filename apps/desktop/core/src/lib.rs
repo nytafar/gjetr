@@ -331,6 +331,11 @@ impl Core {
         self.infos.get(addr)
     }
 
+    /// What a line of the host is called.
+    pub fn line_title(&self, id: &str) -> Option<String> {
+        self.lines.iter().find(|l| l["id"] == id)?["title"].as_str().map(str::to_owned)
+    }
+
     // ---------- time ----------
 
     pub fn tick(&mut self, now: Ms) -> Option<Ms> {
@@ -816,6 +821,11 @@ impl Core {
         &self.placed
     }
 
+    /// Where they would be in a window of that width.
+    pub fn frame_at(&self, width: i32) -> Frame {
+        Frame::of(width, &self.picks())
+    }
+
     fn picks(&self) -> FramePrefs {
         FramePrefs::read(self.prefs.own("frame"))
     }
@@ -840,7 +850,7 @@ impl Core {
     }
 
     fn place(&mut self) {
-        let placed = Frame::of(self.width, &self.picks());
+        let placed = self.frame_at(self.width);
         if self.placed != placed {
             self.placed = placed;
             self.out.push_back(Out::Frame);
@@ -876,6 +886,7 @@ impl Core {
     /// Answers an agent's request. [`Out::Answer`] says how it went; none when there is nothing to answer.
     pub fn decide(&mut self, addr: &str, allow: bool) -> Option<AskId> {
         let request = self.alerts.decidable(addr)?.to_owned();
+        self.alerts.answered(&request);
         let body = json!({"addr": addr, "requestId": request, "decision": if allow { "approve" } else { "deny" }});
         let id = self.new_ask();
         self.message("term.decide", body, From::Shell(id), 20_000);

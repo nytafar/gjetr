@@ -148,6 +148,11 @@ pub fn focus(what: &str) -> String {
     json!({"v": 1, "t": "focus", "what": what}).to_string()
 }
 
+/// The Markdown file the session page asked for is closed: it goes back to where the reader was.
+pub fn markdown_closed() -> String {
+    json!({"v": 1, "t": "markdown.closed"}).to_string()
+}
+
 pub fn back() -> String {
     json!({"v": 1, "t": "back"}).to_string()
 }

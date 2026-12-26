@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 root="${GJETR_PROBE_DIR:-$HOME/scratch/linux-client}"
-bin="${GJETR_BIN:-$root/target/release/gjetr-linux}"
+bin="${GJETR_BIN:-$root/target/release/gjetr-probe}"
 export GTK_IM_MODULE=gtk-im-context-simple
 text='The quick brown fox jumps over ghostty-rs 0123456789 æøå ÆØÅ @{[]}\|~ hhoo tt ss; blåbærsyltetøy på brødskiva, takk!'
 for e in "$@"; do

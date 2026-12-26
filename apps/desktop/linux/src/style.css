@@ -1,0 +1,39 @@
+window { background: var(--surface); color: var(--text); font-size: 13px; }
+
+.bar { background: var(--surface); border-bottom: 1px solid var(--border); min-height: 35px; padding: 0 6px; }
+.bar .title { font-weight: 600; margin-left: 6px; }
+.bar .sub { color: var(--text-muted); margin-left: 8px; font-size: 12px; }
+.bar .dot { min-width: 7px; min-height: 7px; border-radius: 99px; margin: 0 2px 0 6px; background: var(--text-muted); }
+.bar .dot.up { background: var(--good); }
+.bar .dot.connecting { background: var(--waits); }
+.bar .dot.down { background: var(--bad); }
+
+/* GTK's own theme gives a button a face, a shadow and a height: none of them here. */
+button.tool { all: unset; color: var(--text-muted); padding: 5px 7px; border-radius: var(--small); }
+button.tool:hover { background: alpha(var(--text), .08); color: var(--text); }
+button.tool:active { background: alpha(var(--text), .14); }
+button.tool:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+button.word { color: var(--text); padding: 3px 10px; margin: 0 2px; border: 1px solid var(--border); }
+button.word.allow { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+button.word.allow:hover { background: alpha(var(--accent), .85); }
+
+.problem { background: alpha(var(--waits), .14); color: var(--text); padding: 7px 14px; font-size: 12px; }
+.nothing { color: var(--text-muted); padding: 32px; }
+
+.panel { background: var(--surface); }
+.panel.workspace { border-right: 1px solid var(--border); }
+.panel.agents { border-left: 1px solid var(--border); }
+.panel.over { box-shadow: 0 0 40px alpha(black, .35); }
+.seam { background: transparent; }
+.seam:hover { background: linear-gradient(to right, transparent 3px, var(--accent) 3px, var(--accent) 6px, transparent 6px); }
+
+.scrim { background: alpha(black, .35); }
+.sheet { background: var(--surface); border: 1px solid var(--border); border-radius: var(--big); box-shadow: 0 10px 40px alpha(black, .35); }
+.note { background: var(--surface-raised); color: var(--text); border: 1px solid var(--border); padding: 8px 14px; border-radius: var(--big); }
+
+.form { padding: 28px; }
+.form .title { font-size: 16px; font-weight: 600; }
+.form .sub { color: var(--text-muted); }
+.form .mono { font-family: monospace; background: var(--surface-raised); padding: 8px 10px; border-radius: var(--small); }
+.form .wrong { color: var(--bad); }
+.form entry, .form passwordentry { background: var(--surface-raised); color: var(--text); border: 1px solid var(--border); border-radius: var(--small); padding: 4px 8px; box-shadow: none; }

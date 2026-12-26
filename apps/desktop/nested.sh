@@ -4,6 +4,8 @@
 #   ./nested.sh start [WxH] [scale]    ./nested.sh stop
 #   ./nested.sh run <command…>         in the background there; prints its pid
 #   ./nested.sh type <text>            ./nested.sh key [-M ctrl -M shift] <key>   (wtype's own words)
+#   ./nested.sh mouse click <x> <y> | drag <x> <y> <x> <y> | scroll <lines> …      (cargo build --release -p gjetr-pointer)
+#   ./nested.sh do <words…>            hands them to the app that runs there, as `gjetr-app <words…>` does
 #   ./nested.sh size <W> <H>           resizes the app's window
 #   ./nested.sh shot <file.png>        ./nested.sh msg <swaymsg arguments>
 set -euo pipefail
@@ -15,7 +17,7 @@ there() {
   . "$dir/env"
   # Never the desktop the caller sits at.
   if [ -z "${NESTED:-}" ] || [ "$NESTED" = "$mine" ] || ! kill -0 "$SWAY_PID" 2>/dev/null; then echo "no nested screen (./nested.sh start)" >&2; exit 1; fi
-  export WAYLAND_DISPLAY="$NESTED" SWAYSOCK="$SOCK"
+  export WAYLAND_DISPLAY="$NESTED" SWAYSOCK="$SOCK" DBUS_SESSION_BUS_ADDRESS="unix:path=$dir/bus" GJETR_APP_ID=no.nyta.gjetr.test
   unset DISPLAY HYPRLAND_INSTANCE_SIGNATURE
 }
 cmd=$1; shift
@@ -33,13 +35,19 @@ C
   env -u WAYLAND_DISPLAY -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 \
     setsid sway -c "$dir/config" >"$dir/sway.log" 2>&1 &
   echo "SWAY_PID=$!" >"$dir/env"
+  # A bus of its own: the app is not the one you use, and its notifications go to notes.py and not to your desktop.
+  rm -f "$dir/bus"
+  setsid dbus-daemon --session --nofork --nopidfile --address="unix:path=$dir/bus" >"$dir/bus.log" 2>&1 &
+  echo "BUS_PID=$!" >>"$dir/env"
   for _ in {1..50}; do [ -e "$dir/ready" ] && break; sleep 0.1; done
   there; echo "$WAYLAND_DISPLAY"
   ;;
-stop) there; kill "$SWAY_PID"; rm -f "$dir/env" ;;
+stop) there; kill "$SWAY_PID" "$BUS_PID"; rm -f "$dir/env" ;;
 run) there; "$@" >"$dir/app.log" 2>&1 & echo $! ;;
 # The keyboard is new to the app each time; without the pause it misses the first key. wtype puts each new
 # letter on the next physical key, from Escape on; ten at a time stay on the row of digits.
+mouse) there; "${CARGO_TARGET_DIR:-$dir/../target}/release/gjetr-pointer" "$(swaymsg -t get_outputs | jq -r '.[0].rect | "\(.width)x\(.height)"')" "$@" ;;
+do) there; "${CARGO_TARGET_DIR:-$dir/../target}/release/gjetr-app" "$@" >>"$dir/app.log" 2>&1 ;;
 type) there
   rest=$1
   while [ -n "$rest" ]; do
@@ -47,7 +55,7 @@ type) there
     wtype -s 200 -d 12 -- "$part"
   done ;;
 key) there; wtype -s 200 "$@" -s 50 ;;
-size) there; swaymsg -q "[app_id=\"no.nyta.gjetr.linux\"] resize set $1 $2" ;;
+size) there; swaymsg -q "[app_id=\"no.nyta.gjetr.test\"] resize set $1 $2" ;;
 shot) there; grim "$1" ;;
 msg) there; swaymsg "$@" ;;
 *) sed -n '2,8p' "$0"; exit 1 ;;

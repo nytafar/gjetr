@@ -1,40 +1,46 @@
-//! The Linux shell: the agents beside the one in the middle, its session or its terminal. The core knows what
-//! is going on; this draws it and passes on what happens.
+//! The Linux shell: the panels at the sides of the agent in the middle, its session or its terminal. The core knows
+//! what is going on; this draws it and passes on what happens.
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use gjetr_core::frame::Side;
+use gjetr_core::keys::Keys;
 use gjetr_core::theme::Tables;
-use gjetr_core::{App, Ask, Core, Grid, LinkState, Ms, Out, Page, PageId, Prefs, TermId, TermIn, TermOut, TermState, WireIn, bridge};
+use gjetr_core::{
+    Answer, App, Ask, AskId, Core, Endpoint, Grid, LinkState, Ms, Out, Page, PageId, Prefs, TermId, TermIn, TermOut, TermState, WireIn,
+    bridge,
+};
 use gjetr_terminal::{Engine, Event, Look, Terminal};
 use gtk::prelude::*;
-use gtk::{gdk, glib};
-use serde_json::Value;
+use gtk::{gdk, gio, glib};
+use serde_json::{Value, json};
 use webkit6::prelude::WebViewExt;
 
+use crate::bar::Facts;
+use crate::images::{Get, Image, Images};
 use crate::link::{self, Heard, Link};
+use crate::notes::{Did, Notes};
 use crate::pages::{self, Pages};
-use crate::{desktop, files};
+use crate::pair::{self, Chose};
+use crate::window::{Tells, Window};
+use crate::{desktop, files, http, shortcuts};
 
 /// Agents kept open behind the one in the middle, so that going back to one is at once.
 const KEPT: usize = 3;
-const FLOAT_WIDTH: i32 = 340;
-const FLOAT_GAP: i32 = 12;
+const SCALES: [u64; 9] = [70, 85, 100, 115, 130, 150, 170, 185, 200];
+/// How long the host may take over an image, and over an interrupt.
+const IMAGE_WAIT: Ms = 30_000;
+const STOP_WAIT: Ms = 20_000;
+const FILE_WAIT: Ms = 20_000;
 
 pub struct Options {
     pub engine: Engine,
     pub look: Look,
-    /// What to open first: `term:<addr>`.
-    pub open: Option<String>,
-    /// Straight to its terminal.
-    pub terminal: bool,
     pub size: (i32, i32),
     /// All pages in one web process.
     pub share: bool,
-    /// A picture of the window after so many seconds, and out.
-    pub shot: Option<(PathBuf, f64)>,
     pub log: bool,
 }
 
@@ -48,8 +54,11 @@ struct Agent {
     pick: Option<bool>,
 }
 
-struct Shell {
+type OpenPage = (PageId, webkit6::WebView);
+
+pub struct Shell {
     o: Options,
+    app: gtk::Application,
     core: RefCell<Core>,
     busy: Cell<bool>,
     timer: RefCell<Option<glib::SourceId>>,
@@ -60,22 +69,37 @@ struct Shell {
     /// The script that makes Omarchy's theme one of ours.
     theme_js: String,
     watches: RefCell<Vec<Box<dyn std::any::Any>>>,
+    keys: RefCell<Keys>,
     views: RefCell<HashMap<PageId, webkit6::WebView>>,
-    /// The latest last; the last one is in the middle.
+    /// The latest last; the last one is in the middle, unless a line without a terminal is ([`Core::show`]).
     agents: RefCell<Vec<Agent>>,
-    middle: gtk::Stack,
-    side: gtk::Overlay,
-    float: gtk::Box,
-    /// The panel over the middle, once it has been opened.
-    workspace: RefCell<Option<(PageId, webkit6::WebView)>>,
-    note: gtk::Label,
+    line: RefCell<Option<String>>,
+    win: Rc<Window>,
+    /// Each made when it is first seen.
+    panels: RefCell<[Option<OpenPage>; 2]>,
+    sheet: RefCell<Option<OpenPage>>,
+    /// The Markdown files asked for, and the session page that asked for the one that is open.
+    asked_files: RefCell<HashMap<AskId, PageId>>,
+    reading_for: Cell<Option<PageId>>,
+    /// How far into the settings the reader is.
+    depth: Cell<u32>,
+    notes: RefCell<Option<Rc<Notes>>>,
+    images: RefCell<Images<webkit6::URISchemeRequest>>,
+    /// The paired host; none is this machine's own.
+    paired: RefCell<Option<Endpoint>>,
 }
 
 fn now() -> Ms {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as Ms)
 }
 
-pub fn open(app: &gtk::Application, o: Options) {
+/// Local time's distance from UTC in seconds.
+fn offset(at: Ms) -> i64 {
+    let local = glib::DateTime::from_unix_local(at as i64 / 1000);
+    local.map_or(0, |d| d.utc_offset().as_seconds())
+}
+
+pub fn open(app: &gtk::Application, o: Options) -> Rc<Shell> {
     let part = |name: &str| std::fs::read_to_string(pages::root().join(name)).unwrap_or_else(|e| panic!("the pages' {name}: {e}"));
     let tables = Tables::read(&part("themes.json")).expect("themes.json as the pages' build writes it");
     let me = App {
@@ -83,98 +107,151 @@ pub fn open(app: &gtk::Application, o: Options) {
         device: glib::host_name().into(),
         name: "gjetr-linux".into(),
         version: env!("CARGO_PKG_VERSION").into(),
+        offset,
     };
-    let note = gtk::Label::builder()
-        .halign(gtk::Align::Center)
-        .valign(gtk::Align::End)
-        .margin_bottom(18)
-        .css_classes(["note"])
-        .visible(false)
-        .wrap(true)
-        .build();
-    let float = gtk::Box::builder().overflow(gtk::Overflow::Hidden).css_classes(["float"]).visible(false).build();
-    let s = Rc::new(Shell {
-        core: RefCell::new(Core::new(me, tables)),
-        busy: Cell::new(false),
-        timer: RefCell::default(),
-        link: Link::default(),
-        pages: Pages::new(o.share),
-        css: gtk::CssProvider::new(),
-        theme_js: part("theme.js"),
-        watches: RefCell::default(),
-        views: RefCell::default(),
-        agents: RefCell::default(),
-        middle: gtk::Stack::new(),
-        side: gtk::Overlay::new(),
-        float,
-        workspace: RefCell::default(),
-        note,
-        o,
+    let s = Rc::new_cyclic(|weak: &std::rc::Weak<Shell>| {
+        let (w, d, a, i) = (weak.clone(), weak.clone(), weak.clone(), weak.clone());
+        let tells = Tells {
+            width: Box::new(move |width| {
+                if let Some(s) = w.upgrade() {
+                    s.turn(|c| c.width(width));
+                }
+            }),
+            drag: Box::new(move |side, to, done| {
+                let Some(s) = d.upgrade() else { return 0 };
+                let mut width = 0;
+                s.turn(|c| width = c.drag(side, to, done));
+                width
+            }),
+            away: Box::new(move || {
+                if let Some(s) = a.upgrade() {
+                    s.back();
+                }
+            }),
+        };
+        let f = weak.clone();
+        let frame = Box::new(move |width| {
+            let s = f.upgrade().expect("the window is the shell's");
+            let c = s.core.borrow();
+            c.frame_at(width)
+        });
+        let image = Box::new(move |req: webkit6::URISchemeRequest| {
+            if let Some(s) = i.upgrade() {
+                s.image(req);
+            }
+        });
+        Shell {
+            app: app.clone(),
+            core: RefCell::new(Core::new(me, tables)),
+            busy: Cell::new(false),
+            timer: RefCell::default(),
+            link: Link::default(),
+            pages: Pages::new(o.share, image, Rc::new(|| true)),
+            css: gtk::CssProvider::new(),
+            theme_js: part("theme.js"),
+            watches: RefCell::default(),
+            keys: RefCell::default(),
+            views: RefCell::default(),
+            agents: RefCell::default(),
+            line: RefCell::default(),
+            win: Rc::new(Window::new(app, o.size, frame, tells)),
+            panels: RefCell::default(),
+            sheet: RefCell::default(),
+            asked_files: RefCell::default(),
+            reading_for: Cell::new(None),
+            depth: Cell::new(0),
+            notes: RefCell::default(),
+            images: RefCell::default(),
+            paired: RefCell::default(),
+            o,
+        }
     });
-    s.build(app);
+    s.build();
+    s
 }
 
 impl Shell {
-    fn build(self: &Rc<Self>, app: &gtk::Application) {
+    fn build(self: &Rc<Self>) {
         gtk::style_context_add_provider_for_display(&gdk::Display::default().unwrap(), &self.css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+        let weak = Rc::downgrade(self);
+        let heard = move |addr: &str, did, token: Option<String>| {
+            if let Some(s) = weak.upgrade() {
+                s.noted(addr, did, token);
+            }
+        };
+        *self.notes.borrow_mut() = Notes::new(Box::new(heard));
+
         self.read_settings();
-        self.turn(|c| c.desktop(desktop::read(&self.theme_js)));
+        self.read_keys();
+        self.read_desktop();
         let (s, w) = (Rc::downgrade(self), Rc::downgrade(self));
         let desktop = desktop::watch(move || {
             if let Some(s) = s.upgrade() {
-                s.turn(|c| c.desktop(desktop::read(&s.theme_js)));
+                s.read_desktop();
             }
         });
-        let files = files::watch(move |name| {
-            if let Some(s) = w.upgrade().filter(|_| name == "settings.json") {
-                s.read_settings();
-            }
+        let files = files::watch(move |name| match (w.upgrade(), name) {
+            (Some(s), "settings.json") => s.read_settings(),
+            (Some(s), "keys.json") => s.read_keys(),
+            _ => {}
         });
         self.watches.borrow_mut().extend([Box::new(desktop) as Box<dyn std::any::Any>, Box::new(files)]);
-        let (agents, view) = self.page(Page::Agents);
-        self.middle.add_named(&gtk::Label::new(Some("Pick an agent")), Some("nothing"));
-        self.side.set_child(Some(&self.middle));
-        self.side.add_overlay(&self.float);
-        // Its place is said outright: a page asks for all the width there is.
-        let float = self.float.clone();
-        self.side.connect_get_child_position(move |side, child| {
-            let (w, h) = (FLOAT_WIDTH.min(side.width() - 2 * FLOAT_GAP), side.height() - 2 * FLOAT_GAP);
-            (child == float.upcast_ref::<gtk::Widget>())
-                .then(|| gdk::Rectangle::new(side.width() - w - FLOAT_GAP, FLOAT_GAP, w.max(1), h.max(1)))
+
+        let window = &self.win.window;
+        window.add_controller(shortcuts::controller(self));
+        let s = Rc::downgrade(self);
+        window.connect_is_active_notify(move |w| {
+            if let Some(s) = s.upgrade() {
+                s.turn(|c| c.looking(w.is_active()));
+            }
         });
-        self.side.add_overlay(&self.note);
-        let paned = gtk::Paned::builder().position(330).wide_handle(false).shrink_start_child(false).build();
-        paned.set_start_child(Some(&view));
-        paned.set_end_child(Some(&self.side));
-        let window = gtk::ApplicationWindow::builder().application(app).title("Gjetr").decorated(false).child(&paned).build();
-        window.set_default_size(self.o.size.0, self.o.size.1);
-        window.add_controller(self.keys(agents, view));
+        // Omarchy sends its copy and paste keys with Shift to a window that says it is a terminal; without, Super+C
+        // would be Ctrl+C there and interrupt the agent.
+        window.connect_map(|_| {
+            glib::timeout_add_local_once(Duration::from_millis(200), desktop::be_a_terminal);
+        });
+        self.win.settle();
+        self.link_changed();
         window.present();
 
+        if self.core.borrow().kept("paired") == &true {
+            let s = self.clone();
+            pair::load(move |to| {
+                if to.is_none() {
+                    s.win.note("The paired host is not in the keyring. This is the host on this machine.");
+                }
+                *s.paired.borrow_mut() = to;
+                s.start();
+            });
+        } else {
+            self.start();
+        }
+    }
+
+    fn start(self: &Rc<Self>) {
+        let to = self.host();
         self.turn(|c| {
-            c.pair(link::local_host());
+            c.pair(to);
             c.front(true);
         });
-        if let Some(key) = &self.o.open {
-            self.show(key, self.o.terminal.then_some(true));
-        }
-        if let Some((path, after)) = self.o.shot.clone() {
-            let s = self.clone();
-            let done = Cell::new(false);
-            glib::timeout_add_local_once(Duration::from_secs_f64(after), move || {
-                let clock = window.frame_clock().expect("a shown window has a frame clock");
-                // Right after a frame: whatever moves has thrown the last picture away by the time a timer comes.
-                clock.connect_after_paint(move |_| {
-                    if !done.replace(true) {
-                        crate::bench::save(window.upcast_ref(), &path);
-                        s.turn(|c| c.front(false));
-                        let w = window.clone();
-                        glib::idle_add_local_once(move || w.close());
-                    }
-                });
-                clock.request_phase(gdk::FrameClockPhase::PAINT);
-            });
-        }
+    }
+
+    fn host(&self) -> Option<Endpoint> {
+        self.paired.borrow().clone().or_else(link::local_host)
+    }
+
+    /// The window goes: nothing is to be heard after it.
+    pub fn close(self: &Rc<Self>) {
+        self.turn(|c| c.front(false));
+    }
+
+    /// Whether the app goes on without its window, for the notifications.
+    pub fn stays(&self) -> bool {
+        self.core.borrow().setting("background") == true
+    }
+
+    pub fn window(&self) -> &gtk::ApplicationWindow {
+        &self.win.window
     }
 
     // ---------- the core ----------
@@ -227,6 +304,10 @@ impl Shell {
             Out::Page(id, t) => eprintln!("to {id:?}: {} bytes", t.len()),
             Out::Term(id, TermOut::Bytes(b, _)) => eprintln!("{id:?}: {} bytes", b.len()),
             Out::Link => eprintln!("link {:?}", self.core.borrow().link()),
+            Out::Note(n) => eprintln!("note {}", n.id),
+            Out::Answer(id, a) => eprintln!("{id:?}: {} ({} bytes)", a.code.as_deref().unwrap_or("ok"), a.body.len()),
+            Out::Ask(id, Ask::Http { .. }) => eprintln!("{id:?} asks for a request"),
+            Out::Save(_) => eprintln!("save"),
             other => eprintln!("{other:?}"),
         }
     }
@@ -260,27 +341,83 @@ impl Shell {
             Out::Info(addr) => self.info(&addr),
             Out::Save(text) => {
                 if let Err(e) = files::write("settings.json", &text) {
-                    self.say(Some(&format!("The settings are not saved: {e}.")));
+                    self.win.note(&format!("The settings are not saved: {e}."));
                 }
             }
             Out::Look => self.looked(),
+            Out::Frame => {
+                self.fill_panels();
+                self.win.settle();
+                self.facts();
+            }
+            Out::Note(n) => {
+                if let Some(notes) = &*self.notes.borrow() {
+                    notes.show(&n);
+                }
+            }
+            Out::Unnote(tag) => {
+                if let Some(notes) = &*self.notes.borrow() {
+                    notes.take_away(&tag);
+                }
+            }
+            Out::Waiting => self.facts(),
+            Out::Answer(id, a) => self.answered(id, &a),
         }
     }
 
     fn link_changed(self: &Rc<Self>) {
         let link = self.core.borrow().link().clone();
-        let text = match (link.state, link.problem) {
-            (LinkState::Up, _) => None,
-            (_, Some(p)) => Some(format!("No link to the host. {p}")),
-            _ => None,
+        self.win.problem(link.problem.as_deref().filter(|_| link.state != LinkState::Up));
+        let (title, text) = match link.state {
+            LinkState::Up => ("Pick an agent", "Open one from the agents at the side."),
+            _ if self.host().is_none() => {
+                ("No host here", "Start one on this machine with gjetr serve, or pair with one on another machine from the settings.")
+            }
+            _ => ("Connecting…", "Waiting for the host."),
         };
-        self.say(text.as_deref());
+        self.win.say_nothing(title, text);
+        self.facts();
         // A host that started again may be somewhere else.
-        if link.state == LinkState::Down {
+        if link.state == LinkState::Down && self.paired.borrow().is_none() {
             let to = link::local_host();
             if to.is_some() {
                 self.turn(|c| c.pair(to));
             }
+        }
+    }
+
+    fn answered(self: &Rc<Self>, id: AskId, a: &Answer) {
+        let found = self.images.borrow_mut().answer(id, a);
+        if let Some((image, who)) = found {
+            return who.into_iter().for_each(|req| finish(&req, image.as_ref()));
+        }
+        let page = self.asked_files.borrow_mut().remove(&id);
+        if let Some(page) = page {
+            match serde_json::from_str::<Value>(&a.body).ok().filter(|_| a.code.is_none()) {
+                Some(o) => return self.read_file(page, o["name"].as_str().unwrap_or_default(), o["text"].as_str().unwrap_or_default()),
+                None => self.turn(|c| c.tell(page, bridge::markdown_closed())),
+            }
+        }
+        // What the reader did, and the host would not.
+        if a.code.is_some() {
+            let said: Value = serde_json::from_str(&a.body).unwrap_or_default();
+            self.win.note(said["message"].as_str().unwrap_or("The host said no."));
+        }
+    }
+
+    fn image(self: &Rc<Self>, req: webkit6::URISchemeRequest) {
+        // The path as it was written: a `/` inside a key is `%2F`.
+        let uri = req.uri().unwrap_or_default();
+        let path = uri.strip_prefix("gjetr://app").unwrap_or_default().split(['?', '#']).next().unwrap_or_default().to_owned();
+        let get = self.images.borrow_mut().get(&path, req);
+        match get {
+            Get::Here(req, image) => finish(&req, Some(&image)),
+            Get::No(req) => finish(&req, None),
+            Get::Wait => {}
+            Get::Ask(body) => self.turn(|c| {
+                let id = c.ask(body, IMAGE_WAIT);
+                self.images.borrow_mut().asked(&path, id);
+            }),
         }
     }
 
@@ -295,9 +432,22 @@ impl Shell {
                     eprintln!("settings.json: {name} cannot be that, and is the default");
                 }
             }
-            Ok(None) => self.say(Some("settings.json is not a JSON object. It is left as it is.")),
-            Err(e) => self.say(Some(&format!("settings.json: {e}."))),
+            Ok(None) => self.win.note("settings.json is not a JSON object. It is left as it is."),
+            Err(e) => self.win.note(&format!("settings.json: {e}.")),
         }
+    }
+
+    fn read_keys(self: &Rc<Self>) {
+        let keys = Keys::read(&files::read("keys.json").unwrap_or_default());
+        if let Some(first) = keys.problems.first() {
+            self.win.note(&format!("keys.json: {first}."));
+            keys.problems.iter().for_each(|p| eprintln!("keys.json: {p}"));
+        }
+        *self.keys.borrow_mut() = keys;
+    }
+
+    fn read_desktop(self: &Rc<Self>) {
+        self.turn(|c| c.desktop(desktop::read(&self.theme_js)));
     }
 
     fn color(&self, role: &str) -> gdk::RGBA {
@@ -326,47 +476,34 @@ impl Shell {
         l
     }
 
-    fn looked(&self) {
-        let shape = self.core.borrow().applied().shape.clone();
-        let (float, note) = match shape.as_str() {
-            "square" => (0, 0),
-            "round" => (18, 14),
-            _ => (12, 10),
+    fn looked(self: &Rc<Self>) {
+        let (shape, scale) = {
+            let core = self.core.borrow();
+            (core.applied().shape.clone(), core.applied().scale)
         };
-        let c = |role: &str| self.color(role).to_str();
-        self.css.load_from_string(&format!(
-            "window {{ background: {surface}; color: {text}; }}
-             .float {{ border-radius: {float}px; border: 1px solid {border}; box-shadow: 0 10px 40px rgba(0,0,0,.35); }}
-             .note {{ background: {raised}; color: {text}; border: 1px solid {border}; padding: 8px 14px; border-radius: {note}px; }}
-             paned > separator {{ background: {border}; min-width: 1px; }}",
-            surface = c("surface"),
-            raised = c("surface-raised"),
-            text = c("text"),
-            border = c("border"),
-        ));
+        let c = |role: &str| self.color(role).to_string();
+        let ansi = self.core.borrow().term_colors().map(|t| t.ansi).unwrap_or_default();
+        self.css.load_from_string(&crate::style::sheet(&shape, &ansi, c));
         let ground = self.ground();
         self.views.borrow().values().for_each(|v| v.set_background_color(&ground));
         let look = self.look();
         for a in self.agents.borrow().iter() {
+            a.view.set_zoom_level(scale as f64 / 100.);
             if let Some((_, t)) = &a.term {
                 t.set_look(&look);
             }
         }
     }
 
-    fn say(&self, text: Option<&str>) {
-        self.note.set_text(text.unwrap_or_default());
-        self.note.set_visible(text.is_some());
-    }
-
     // ---------- pages ----------
 
-    fn page(self: &Rc<Self>, page: Page) -> (PageId, webkit6::WebView) {
-        let (path, sheet) = {
+    fn page(self: &Rc<Self>, page: Page) -> OpenPage {
+        let (path, sheet, scale) = {
             let c = self.core.borrow();
             let a = c.applied();
-            (page.path() + &a.query() + &format!("&scale={}", a.scale), c.sheet())
+            (page.path() + &a.query() + &format!("&scale={}", a.scale), c.sheet(), a.scale)
         };
+        let session = matches!(page, Page::Session { .. });
         let mut id = None;
         self.turn(|c| id = Some(c.open_page(page)));
         let id = id.expect("opened above");
@@ -377,47 +514,388 @@ impl Shell {
             }
         };
         let v = self.pages.open(&path, self.ground(), sheet.as_deref(), Some(Box::new(said)));
+        if session {
+            v.set_zoom_level(scale as f64 / 100.);
+        }
         self.views.borrow_mut().insert(id, v.clone());
         (id, v)
     }
 
     fn asked(self: &Rc<Self>, page: PageId, ask: Ask) {
         match ask {
-            Ask::Open(key) => self.show(&key, None),
+            Ask::Open(key) => {
+                if self.sheet.borrow().is_some() {
+                    self.close_sheet();
+                }
+                self.show(&key, None);
+            }
             Ask::Terminal => {
                 let addr = self.agents.borrow().iter().find(|a| a.page == page).map(|a| a.addr.clone());
                 if let Some(addr) = addr {
                     self.show(&format!("term:{addr}"), Some(true));
                 }
             }
-            // Escape in a panel.
-            Ask::Go(to) if to == "back" => {
-                self.float.set_visible(false);
-                self.focus_middle();
+            Ask::Go(to) => match to.as_str() {
+                // Escape in a panel, or the arrow in the sheet.
+                "back" => {
+                    self.close_over();
+                    self.focus_middle();
+                }
+                "settings" => self.open_sheet(Page::Settings),
+                "usage" => self.open_sheet(Page::Usage),
+                "pair" => self.open_pairing(""),
+                other => eprintln!("a page wants to go to {other}"),
+            },
+            Ask::Depth(d) => self.depth.set(d),
+            Ask::Markdown { session, reference } => self.turn(|c| {
+                let id = c.ask(json!({"t": "session.readMarkdown", "sessionKey": session, "reference": reference}), FILE_WAIT);
+                self.asked_files.borrow_mut().insert(id, page);
+            }),
+            Ask::Http { id, body } => {
+                let s = self.clone();
+                http::fetch(body, move |a| s.turn(|c| c.reply(page, &id, &a)));
             }
             other => eprintln!("not here yet: {other:?}"),
         }
     }
 
+    fn drop_page(self: &Rc<Self>, id: PageId) {
+        self.views.borrow_mut().remove(&id);
+        self.turn(|c| c.close_page(id));
+    }
+
+    // ---------- the panels and what lies over the rest ----------
+
+    /// The page of a panel, made when it is first seen.
+    fn panel(self: &Rc<Self>, side: Side) -> OpenPage {
+        if let Some(p) = &self.panels.borrow()[side as usize] {
+            return p.clone();
+        }
+        let p = self.page(if side == Side::Workspace { Page::Workspace } else { Page::Agents });
+        self.win.fill(side, &p.1);
+        self.panels.borrow_mut()[side as usize] = Some(p.clone());
+        p
+    }
+
+    fn fill_panels(self: &Rc<Self>) {
+        for s in Side::BOTH {
+            if self.win.docked(s) {
+                self.panel(s);
+            }
+        }
+    }
+
+    /// The keyboard to a panel, opened over the middle when it is not docked. Again closes it.
+    fn focus_panel(self: &Rc<Self>, side: Side, what: &str) {
+        if self.win.opened() == Some(side) && what == "list" {
+            self.win.open(None);
+            return self.focus_middle();
+        }
+        let (id, view) = self.panel(side);
+        if !self.win.docked(side) {
+            self.win.open(Some(side));
+        }
+        view.grab_focus();
+        self.turn(|c| c.tell(id, bridge::focus(what)));
+    }
+
+    fn open_sheet(self: &Rc<Self>, page: Page) {
+        self.close_over();
+        let p = self.page(page);
+        self.win.sheet(Some(p.1.upcast_ref()), false);
+        p.1.grab_focus();
+        self.depth.set(0);
+        *self.sheet.borrow_mut() = Some(p);
+    }
+
+    /// A Markdown file the session links to, over everything.
+    fn read_file(self: &Rc<Self>, page: PageId, name: &str, text: &str) {
+        self.close_over();
+        let (path, css) = {
+            let c = self.core.borrow();
+            (format!("native.html?embed=1&document=1{}", c.applied().query()), c.sheet())
+        };
+        let (shown, text) = (Rc::new(RefCell::new(None::<webkit6::WebView>)), text.to_owned());
+        let to = shown.clone();
+        let said = move |m: String| {
+            if let Some(v) = to.borrow().as_ref().filter(|_| m == "ready") {
+                pages::post(v, &text);
+            }
+        };
+        let v = self.pages.open(&path, self.ground(), css.as_deref(), Some(Box::new(said)));
+        *shown.borrow_mut() = Some(v.clone());
+        let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let title =
+            gtk::Label::builder().label(name).xalign(0.).ellipsize(gtk::pango::EllipsizeMode::Middle).css_classes(["title"]).build();
+        let bar = gtk::Box::builder().css_classes(["bar"]).build();
+        bar.append(&title);
+        column.append(&bar);
+        column.append(&v);
+        self.win.sheet(Some(column.upcast_ref()), false);
+        v.grab_focus();
+        self.reading_for.set(Some(page));
+    }
+
+    pub fn open_pairing(self: &Rc<Self>, draft: &str) {
+        self.close_over();
+        let paired = self.paired.borrow().as_ref().map(|e| e.url.clone());
+        let s = self.clone();
+        let form = pair::form(draft, paired.as_deref(), move |chose| {
+            s.close_over();
+            match chose {
+                Chose::Cancel => {}
+                Chose::Local => {
+                    pair::forget();
+                    s.paired.take();
+                    s.turn(|c| c.keep("paired", false.into()));
+                    s.start();
+                }
+                Chose::Pair(to, text) => {
+                    let k = s.clone();
+                    pair::keep(&text, move |r| match r {
+                        Ok(()) => k.turn(|c| c.keep("paired", true.into())),
+                        Err(e) => k.win.note(&format!("Paired until the app is closed: the keyring said no ({e}).")),
+                    });
+                    *s.paired.borrow_mut() = Some(to);
+                    s.start();
+                }
+            }
+        });
+        self.win.sheet(Some(&form), true);
+    }
+
+    fn close_sheet(self: &Rc<Self>) {
+        self.win.sheet(None, false);
+        if let Some((id, _)) = self.sheet.take() {
+            self.drop_page(id);
+        }
+        if let Some(page) = self.reading_for.take() {
+            self.turn(|c| c.tell(page, bridge::markdown_closed()));
+        }
+    }
+
+    fn close_over(self: &Rc<Self>) {
+        if self.win.sheet_shown() {
+            self.close_sheet();
+        }
+        if self.win.opened().is_some() {
+            self.win.open(None);
+        }
+    }
+
+    /// Escape: one step out of what lies over the middle. False when nothing does.
+    pub fn back(self: &Rc<Self>) -> bool {
+        let deep = self.sheet.borrow().as_ref().map(|p| p.0).filter(|_| self.depth.get() > 0);
+        if let Some(id) = deep {
+            self.turn(|c| c.tell(id, bridge::back()));
+            return true;
+        }
+        let over = self.win.sheet_shown() || self.win.opened().is_some();
+        if over {
+            self.close_over();
+            self.focus_middle();
+        }
+        over
+    }
+
+    // ---------- what the reader does ----------
+
+    /// Does one of the actions of `keys.json`, from a key, a button or the command line.
+    pub fn perform(self: &Rc<Self>, action: &str) {
+        match action {
+            "focus.workspace" => self.focus_panel(Side::Workspace, "list"),
+            "focus.agents" => self.focus_panel(Side::Agents, "list"),
+            "agent.find" => self.focus_panel(Side::Agents, "find"),
+            "focus.middle" => {
+                self.close_over();
+                self.focus_middle();
+            }
+            "focus.prompt" => {
+                self.close_over();
+                self.pick_view(|now, both| now && both);
+                self.focus_middle();
+            }
+            "view.toggle" => self.pick_view(|_, both| both),
+            "agent.prev" => self.step(-1, false),
+            "agent.next" => self.step(1, false),
+            "agent.prev_waiting" => self.step(-1, true),
+            "agent.next_waiting" => self.step(1, true),
+            "agent.interrupt" => {
+                if let Some(addr) = self.current().filter(|a| self.fact(a, "attention") == "working") {
+                    self.turn(|c| {
+                        c.ask(json!({"t": "term.stop", "addr": addr, "how": "interrupt"}), STOP_WAIT);
+                    });
+                }
+            }
+            "agent.approve" => self.decide(true),
+            "agent.deny" => self.decide(false),
+            "voice.dictate" => self.dictate(),
+            "voice.read" => self.in_session(pages::READ_ALOUD),
+            "app.settings" => self.toggle_sheet(Page::Settings),
+            "app.usage" => self.toggle_sheet(Page::Usage),
+            "app.zoom_in" => self.zoom(1),
+            "app.zoom_out" => self.zoom(-1),
+            "app.zoom_reset" => self.zoom(0),
+            "app.close" => self.win.window.close(),
+            "app.quit" => self.app.quit(),
+            other => eprintln!("no action {other}"),
+        }
+    }
+
+    fn toggle_sheet(self: &Rc<Self>, page: Page) {
+        if self.win.sheet_shown() {
+            self.close_over();
+            return self.focus_middle();
+        }
+        self.open_sheet(page);
+    }
+
+    fn step(self: &Rc<Self>, by: i32, waiting: bool) {
+        let (id, _) = self.panel(Side::Agents);
+        self.turn(|c| c.tell(id, bridge::step(by, waiting)));
+    }
+
+    fn decide(self: &Rc<Self>, allow: bool) {
+        if let Some(addr) = self.current() {
+            self.turn(|c| {
+                c.decide(&addr, allow);
+            });
+            self.facts();
+        }
+    }
+
+    /// In a terminal the letters are the terminal's; everything else is drawn by the pages' scale.
+    fn zoom(self: &Rc<Self>, by: i32) {
+        let terminal = self.agents.borrow().last().is_some_and(|a| self.terminal_shown(a) == Some(true)) && self.line.borrow().is_none();
+        let (name, now, to) = {
+            let c = self.core.borrow();
+            let of = |name: &str| c.setting(name).as_u64().unwrap_or_default();
+            if terminal {
+                let now = of("termFont");
+                ("termFont", now, if by == 0 { 12 } else { now.saturating_add_signed(by.into()) })
+            } else {
+                let now = of("scale");
+                let next = match by {
+                    0 => Some(100),
+                    1 => SCALES.into_iter().find(|s| *s > now),
+                    _ => SCALES.into_iter().rfind(|s| *s < now),
+                };
+                ("scale", now, next.unwrap_or(now))
+            }
+        };
+        if to != now {
+            self.turn(|c| {
+                c.set(name, Some(to.into()));
+            });
+        }
+    }
+
+    fn in_session(&self, js: &str) {
+        if let Some(a) = self.agents.borrow().last().filter(|_| self.line.borrow().is_none()) {
+            pages::run(&a.view, js);
+        }
+    }
+
+    /// The session's own microphone; in a terminal the desktop's dictation, which types where the keyboard is.
+    fn dictate(&self) {
+        let terminal = self.agents.borrow().last().is_some_and(|a| self.terminal_shown(a) == Some(true));
+        if !terminal {
+            return self.in_session(pages::DICTATE);
+        }
+        let started = gio::Subprocess::newv(&["omarchy".as_ref(), "dictation".as_ref(), "toggle".as_ref()], gio::SubprocessFlags::NONE);
+        if let Err(e) = started {
+            self.win.note(&format!("The desktop has no dictation: {}.", e.message()));
+        }
+    }
+
+    /// A notification was clicked.
+    fn noted(self: &Rc<Self>, addr: &str, did: Did, token: Option<String>) {
+        match did {
+            Did::Open => {
+                self.raise(token.as_deref());
+                self.show(&format!("term:{addr}"), None);
+            }
+            Did::Allow | Did::Deny => {
+                let mut asked = None;
+                self.turn(|c| asked = c.decide(addr, did == Did::Allow));
+                if asked.is_none() {
+                    self.raise(token.as_deref());
+                    self.show(&format!("term:{addr}"), None);
+                    self.win.note("It no longer waits for that answer.");
+                }
+            }
+        }
+    }
+
+    /// Brings the window to the front, on whichever workspace it is.
+    pub fn raise(&self, token: Option<&str>) {
+        if let Some(t) = token {
+            self.win.window.set_startup_id(t);
+        }
+        self.win.window.present();
+    }
+
     // ---------- the middle ----------
 
+    fn current(&self) -> Option<String> {
+        self.agents.borrow().last().filter(|_| self.line.borrow().is_none()).map(|a| a.addr.clone())
+    }
+
+    fn fact(&self, addr: &str, name: &str) -> String {
+        let core = self.core.borrow();
+        core.info(addr).and_then(|i| i.get(name)?.as_str()).unwrap_or_default().to_owned()
+    }
+
+    /// What the bar says about the one in the middle.
+    fn facts(&self) {
+        let open = Side::BOTH.map(|s| !self.win.docked(s));
+        let link = self.core.borrow().link().state;
+        let line = self.line.borrow().clone();
+        let mut f = Facts { open, link, ..Default::default() };
+        if let Some(id) = line {
+            f.title = self.core.borrow().line_title(&id).unwrap_or(id);
+        } else if let Some(a) = self.agents.borrow().last() {
+            let fact = |name| self.fact(&a.addr, name);
+            f.title = Some(fact("name")).filter(|n| !n.is_empty()).unwrap_or_else(|| a.addr.clone());
+            f.sub = [fact("machine"), fact("where")].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
+            let session = !fact("session").is_empty();
+            let shown = self.terminal_shown(a);
+            f.terminal = shown.filter(|t| session || !t);
+            f.working = fact("attention") == "working";
+            f.decide = self.core.borrow().decidable(&a.addr);
+        } else {
+            f.title = self.core.borrow().link().host.clone().unwrap_or_else(|| "Gjetr".into());
+        }
+        self.win.window.set_title(Some(&if f.title == "Gjetr" { f.title.clone() } else { format!("{} · Gjetr", f.title) }));
+        self.win.bar.show(f);
+    }
+
     /// Puts an agent in the middle: its session, or its terminal when `terminal` or its settings say so.
-    fn show(self: &Rc<Self>, key: &str, terminal: Option<bool>) {
+    pub fn show(self: &Rc<Self>, key: &str, terminal: Option<bool>) {
+        self.close_over();
         let Some(addr) = key.strip_prefix("term:") else {
-            return self.say(Some("Only agents with a terminal open here yet."));
+            let Some(id) = key.strip_prefix("line:") else { return };
+            *self.line.borrow_mut() = Some(id.into());
+            let title = self.core.borrow().line_title(id).unwrap_or_else(|| id.into());
+            self.win.say_nothing(&title, "It has no terminal of its own to show here.");
+            self.win.middle.set_visible_child_name("nothing");
+            self.turn(|c| c.show(Some(key)));
+            return self.facts();
         };
+        self.line.take();
         let at = self.agents.borrow().iter().position(|a| a.addr == addr);
         let mut agent = match at {
             Some(i) => self.agents.borrow_mut().remove(i),
             None => {
                 let (page, view) = self.page(Page::Session { addr: addr.into() });
-                self.middle.add_child(&view);
+                self.win.middle.add_child(&view);
                 let s = Rc::downgrade(self);
                 pages::when_loaded(&view, move |v| {
                     let Some(s) = s.upgrade() else { return };
                     // Before this there was no page to put the keyboard in.
-                    let elsewhere = v.root().and_then(|r| r.focus()).is_some_and(|f| !f.is_ancestor(&s.side));
-                    if !elsewhere && s.middle.visible_child().as_ref() == Some(v.upcast_ref()) {
+                    let middle = &s.win.middle;
+                    let elsewhere = v.root().and_then(|r| r.focus()).is_some_and(|f| !f.is_ancestor(middle));
+                    if !elsewhere && middle.visible_child().as_ref() == Some(v.upcast_ref()) {
                         pages::focus_prompt(v);
                     }
                 });
@@ -435,17 +913,25 @@ impl Shell {
     }
 
     fn let_go(self: &Rc<Self>, a: Agent) {
-        self.middle.remove(&a.view);
-        self.views.borrow_mut().remove(&a.page);
+        let middle = &self.win.middle;
+        middle.remove(&a.view);
         if let Some((_, t)) = &a.term {
-            self.middle.remove(&t.widget());
+            middle.remove(&t.widget());
         }
-        self.turn(|c| {
-            c.close_page(a.page);
-            if let Some((Some(id), _)) = a.term {
-                c.term(id, TermIn::Close);
-            }
-        });
+        self.drop_page(a.page);
+        if let Some((Some(id), _)) = a.term {
+            self.turn(|c| c.term(id, TermIn::Close));
+        }
+    }
+
+    /// Changes between session and terminal when `change(is on the terminal, has both)` says so.
+    fn pick_view(self: &Rc<Self>, change: impl Fn(bool, bool) -> bool) {
+        let Some(addr) = self.current() else { return };
+        let on = self.agents.borrow().last().and_then(|a| self.terminal_shown(a)).unwrap_or(false);
+        let both = !self.fact(&addr, "session").is_empty() || !on;
+        if change(on, both) {
+            self.show(&format!("term:{addr}"), Some(!on));
+        }
     }
 
     /// Whether the one in the middle shows its terminal: the reader's pick, else what it has and the settings.
@@ -464,6 +950,10 @@ impl Shell {
 
     /// Shows what is to be in the middle now.
     fn settle(self: &Rc<Self>) {
+        self.facts();
+        if self.line.borrow().is_some() {
+            return;
+        }
         let (addr, view, term, terminal) = {
             let agents = self.agents.borrow();
             let Some(a) = agents.last() else { return };
@@ -475,8 +965,8 @@ impl Shell {
             (true, None) => self.attach(&addr).widget(),
         };
         // Facts about the terminal come all the time; the keyboard moves only when the middle does.
-        if self.middle.visible_child().as_ref() != Some(&shown) {
-            self.middle.set_visible_child(&shown);
+        if self.win.middle.visible_child().as_ref() != Some(&shown) {
+            self.win.middle.set_visible_child(&shown);
             self.focus_middle();
         }
     }
@@ -484,7 +974,7 @@ impl Shell {
     fn attach(self: &Rc<Self>, addr: &str) -> Rc<dyn Terminal> {
         let t: Rc<dyn Terminal> = self.o.engine.open(&self.look()).into();
         let w = t.widget();
-        self.middle.add_child(&w);
+        self.win.middle.add_child(&w);
         if let Some(a) = self.agents.borrow_mut().iter_mut().find(|a| a.addr == addr) {
             a.term = Some((None, t.clone()));
         }
@@ -537,9 +1027,8 @@ impl Shell {
             }
             // The host lets the last one to resize decide; this window keeps its own grid.
             TermOut::Grid(_) => {}
-            TermOut::State(TermState::Live) => self.say(None),
-            TermOut::State(TermState::Closed(why)) => self.say(Some(&format!("The terminal has ended ({why})."))),
-            TermOut::State(TermState::Failed { message, .. }) => self.say(Some(&message)),
+            TermOut::State(TermState::Closed(why)) => self.win.note(&format!("The terminal has ended ({why}).")),
+            TermOut::State(TermState::Failed { message, .. }) => self.win.note(&message),
             TermOut::State(_) => {}
         }
     }
@@ -551,17 +1040,23 @@ impl Shell {
             // A Codex that Gjetr started gets a terminal of its own with its first turn.
             i.filter(|i| i.get("live") == Some(&Value::Bool(false))).and_then(|i| i.get("movedTo")?.as_str().map(str::to_owned))
         };
-        let middle = self.agents.borrow().last().is_some_and(|a| a.addr == addr);
+        let middle = self.current().as_deref() == Some(addr);
         match moved {
             Some(to) if middle && to != addr => self.show(&format!("term:{to}"), None),
-            _ if middle => self.settle(),
+            _ if middle => {
+                self.settle();
+                // The prompt box is back after a question had its place, and the keyboard was nowhere meanwhile.
+                if let Some(a) = self.agents.borrow().last().filter(|a| a.view.has_focus()) {
+                    pages::run(&a.view, pages::FOLLOW_PROMPT);
+                }
+            }
             _ => {}
         }
     }
 
     fn focus_middle(&self) {
         let agents = self.agents.borrow();
-        let Some(a) = agents.last() else { return };
+        let Some(a) = agents.last().filter(|_| self.line.borrow().is_none()) else { return };
         match &a.term {
             Some((_, t)) if self.terminal_shown(a) == Some(true) => t.focus(),
             _ if self.terminal_shown(a) == Some(true) => {}
@@ -571,51 +1066,21 @@ impl Shell {
 
     // ---------- keys ----------
 
-    /// Ctrl+Shift, so that every plain chord still reaches the terminal.
-    fn keys(self: &Rc<Self>, agents: PageId, list: webkit6::WebView) -> gtk::EventControllerKey {
-        let keys = gtk::EventControllerKey::new();
-        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
-        let s = self.clone();
-        keys.connect_key_pressed(move |_, key, _, mods| {
-            if !mods.contains(gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK) {
-                return glib::Propagation::Proceed;
-            }
-            match key.to_lower() {
-                gdk::Key::j => {
-                    let now = s.agents.borrow().last().map(|a| (a.addr.clone(), s.terminal_shown(a).unwrap_or(false)));
-                    if let Some((addr, terminal)) = now {
-                        s.show(&format!("term:{addr}"), Some(!terminal));
-                    }
-                }
-                gdk::Key::k => s.toggle_workspace(),
-                gdk::Key::h => {
-                    list.grab_focus();
-                    s.turn(|c| c.tell(agents, bridge::focus("list")));
-                }
-                gdk::Key::l => s.focus_middle(),
-                gdk::Key::Up => s.turn(|c| c.tell(agents, bridge::step(-1, false))),
-                gdk::Key::Down => s.turn(|c| c.tell(agents, bridge::step(1, false))),
-                _ => return glib::Propagation::Proceed,
-            }
-            glib::Propagation::Stop
-        });
-        keys
+    /// What a chord does here, if anything.
+    pub fn action(&self, chord: &str) -> Option<String> {
+        self.keys.borrow().action(chord).map(str::to_owned)
     }
 
-    fn toggle_workspace(self: &Rc<Self>) {
-        let mut float = self.workspace.borrow_mut();
-        let (page, view) = float.get_or_insert_with(|| {
-            let (page, view) = self.page(Page::Workspace);
-            self.float.append(&view);
-            (page, view)
-        });
-        let show = !self.float.get_visible();
-        self.float.set_visible(show);
-        if show {
-            view.grab_focus();
-            self.turn(|c| c.tell(*page, bridge::focus("list")));
-        } else {
-            self.focus_middle();
-        }
+    /// The page that has the keyboard, for copy and paste ([`shortcuts`]).
+    pub fn page_with_focus(&self) -> Option<webkit6::WebView> {
+        let f = GtkWindowExt::focus(&self.win.window)?;
+        self.views.borrow().values().find(|v| f == *v.upcast_ref::<gtk::Widget>()).cloned()
+    }
+}
+
+fn finish(req: &webkit6::URISchemeRequest, image: Option<&Image>) {
+    match image {
+        Some(i) => req.finish(&gio::MemoryInputStream::from_bytes(&i.bytes), i.bytes.len() as i64, Some(i.mime)),
+        None => req.finish_error(&mut glib::Error::new(gio::IOErrorEnum::NotFound, "no such image")),
     }
 }

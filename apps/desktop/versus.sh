@@ -8,8 +8,8 @@ cd "$(dirname "$0")"
 work=$1 secs=${2:-6}; shift; shift || true
 engines=("$@"); [ ${#engines[@]} -gt 0 ] || engines=(ghostty gtkghostty)
 root="${GJETR_PROBE_DIR:-$HOME/scratch/linux-client}"
-./run.sh --emit light 0
-bin="$root/target/release/gjetr-linux" lib="$root/prefix/lib"
+GJETR_BIN=gjetr-probe ./run.sh --emit light 0
+bin="$root/target/release/gjetr-probe" lib="$root/prefix/lib"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 cat >"$tmp/prog" <<P
 #!/bin/bash

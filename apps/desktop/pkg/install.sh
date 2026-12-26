@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Builds the Linux app and puts it in place.
+#   pkg/install.sh                 for this user: ~/.local/bin/gjetr-app, with its pages, icon and launcher entry
+#   DESTDIR=… PREFIX=/usr pkg/install.sh     into a package (PKGBUILD)
+#   pkg/install.sh --remove        takes the user's install away again; settings stay
+# It needs gtk4, webkitgtk-6.0 and libsecret, and gst-plugins-good for dictation and reading aloud.
+set -euo pipefail
+here="$(cd "$(dirname "$0")/.." && pwd -P)"
+prefix="${DESTDIR:-}${PREFIX:-$HOME/.local}"
+share="$prefix/share"
+files=("$prefix/bin/gjetr-app" "$share/applications/no.nyta.gjetr.desktop" "$share/icons/hicolor/512x512/apps/no.nyta.gjetr.png")
+known() { [ -n "${DESTDIR:-}" ] || { update-desktop-database -q "$share/applications" || true; gtk4-update-icon-cache -qtf "$share/icons/hicolor" 2>/dev/null || true; }; }
+if [ "${1:-}" = --remove ]; then
+  rm -f "${files[@]}"; rm -rf "$share/gjetr/pages"; known; exit
+fi
+
+cd "$here"
+[ -d ../../node_modules ] || (cd ../.. && npm ci)
+node pages/build.mjs
+# shellcheck disable=SC2086
+cargo build --release -p gjetr-linux --bin gjetr-app ${GJETR_CARGO:---no-default-features --features ghostty-rs}
+bin="${CARGO_TARGET_DIR:-target}/release/gjetr-app"
+
+# Whole or not at all: an app that runs keeps the files it started with.
+install -d "$prefix/bin" "$share/applications" "$share/icons/hicolor/512x512/apps" "$share/gjetr"
+install -m755 -s "$bin" "$prefix/bin/.gjetr-app.new" && mv -f "$prefix/bin/.gjetr-app.new" "${files[0]}"
+install -m644 pkg/no.nyta.gjetr.desktop "${files[1]}"
+install -m644 pkg/no.nyta.gjetr.png "${files[2]}"
+rm -rf "$share/gjetr/pages.new"; cp -r dist "$share/gjetr/pages.new"
+rm -rf "$share/gjetr/pages"; mv "$share/gjetr/pages.new" "$share/gjetr/pages"
+known
+echo "installed: ${files[0]}"
