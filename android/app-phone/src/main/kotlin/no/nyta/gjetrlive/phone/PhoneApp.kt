@@ -95,7 +95,7 @@ class PhoneGraph(private val app: Application) {
     val serviceRunning = MutableStateFlow(false)
 
     /** Agent notifications (design 07 §3c, F3b). */
-    val alerter = AgentAlerter(app, settings, scope)
+    val alerter = AgentAlerter(app, settings)
 
     private val mutableDisconnected = MutableStateFlow(false)
     /**
