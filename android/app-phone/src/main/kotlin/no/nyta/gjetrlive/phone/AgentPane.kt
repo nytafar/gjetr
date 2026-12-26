@@ -1,6 +1,6 @@
 // An agent in the middle (spec 04, ch. 2; spec 05, 6.1): two views of the same tab, the native view and Terminal.
-// The native view is the default when the host offers it (`Term.session`); otherwise Terminal shows and the native view is grey
-// with the host's reason (`Term.sessionWhy`). The native view is the plugin's, in a WebView (hybrid/WebSessionPane.kt).
+// The native view is the default when the host offers it (`term.info`'s `session`); otherwise Terminal shows and the native view is grey
+// with the host's reason (`sessionWhy`). The native view is the plugin's, in a WebView (hybrid/WebSessionPane.kt).
 package no.nyta.gjetrlive.phone
 
 import androidx.compose.foundation.layout.Column
@@ -28,17 +28,12 @@ import androidx.compose.ui.unit.dp
 import no.nyta.gjetrlive.core.CallClient
 import no.nyta.gjetrlive.core.ClientState
 import no.nyta.gjetrlive.core.Feature
-import no.nyta.gjetrlive.core.Term
 import no.nyta.gjetrlive.phone.hybrid.WebSessionPane
 
 /**
- * Which view [term] shows: the reader's pick, else [default] (Settings → Views, per agent type; the native view unless
- * set) when the host offers the native view and has the feature, else the terminal.
+ * Which view an agent shows, by `term.info`'s [session]: the reader's pick, else [default] (Settings → Views, per
+ * agent type; the native view unless set) when the host offers the native view and has the feature, else the terminal.
  */
-fun agentTab(term: Term?, picked: AgentTab?, sessionFeature: Boolean, default: AgentTab = AgentTab.SESSION): AgentTab =
-    agentTab(term?.session, picked, sessionFeature, default)
-
-/** The same from `term.info`'s [session]: the session view is offered when the host says it is. */
 fun agentTab(session: no.nyta.gjetrlive.core.SessionAgent?, picked: AgentTab?, sessionFeature: Boolean, default: AgentTab = AgentTab.SESSION): AgentTab {
     val offered = sessionFeature && session != null
     return when {
