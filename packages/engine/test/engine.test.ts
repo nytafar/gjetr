@@ -123,9 +123,9 @@ describe('combineFeatures (design 10, 1.5)', () => {
 		const log: string[] = [];
 		const both = combineFeatures([part('herdr', log), part('usage', log)]).open(link());
 		expect(log).toEqual(['herdr open phone-1', 'usage open phone-1']);
-		both.message({ v: 1, t: 'workspace.sync' });
+		both.message({ v: 1, t: 'term.detach', streamId: 1 });
 		both.binary(new Uint8Array([1, 0, 0, 0, 0, 97]));
-		expect(log.slice(2)).toEqual(['herdr message workspace.sync', 'usage message workspace.sync', 'herdr binary 6', 'usage binary 6']);
+		expect(log.slice(2)).toEqual(['herdr message term.detach', 'usage message term.detach', 'herdr binary 6', 'usage binary 6']);
 		both.close();
 		expect(log.slice(6)).toEqual(['herdr close', 'usage close']);
 	});

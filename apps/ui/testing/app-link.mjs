@@ -1,5 +1,5 @@
 // The phone app's end of the bridge over a real protocol 3 link, for host-live.mjs, as the Android shell has it
-// (SessionBridge3.kt for a session, ShellPage.kt and ShellCodec for the panels and settings): the host's
+// (phone/hybrid for a session, phone/shell for the panels and settings): the host's
 // subscription messages go to the page unread, the page's requests to the host and their answers back, and the
 // app adds what is its own: the link and terminal state, the world around the lists, and the prefs.
 import { readFileSync } from 'node:fs';
@@ -48,8 +48,9 @@ export async function openApp(endpoint) {
 	/**
 	 * The app's end for one page: when the page is ready the app says its own (`greet`) and follows `what` for it,
 	 * each message as the host sent it; `changed` picks what makes the app say its own again; `ask` takes a request.
+	 * A page that lost its place (`resync`) is followed for again, and told the app's own only with `greetOnResync`.
 	 */
-	const bridge = ({ what, greet, changed, ask }) => (post) => {
+	const bridge = ({ what, greet, greetOnResync = false, changed, ask }) => (post) => {
 		let sub = 0;
 		const hear = (m) => {
 			if (sub && m.header.sub === sub) {
@@ -63,7 +64,7 @@ export async function openApp(endpoint) {
 			async receive(m) {
 				if (m.t === 'ready' || m.t === 'resync') {
 					letGo();
-					greet(post, true);
+					if (m.t === 'ready' || greetOnResync) greet(post, true);
 					link.sub((sub = ++subs), what);
 				} else if (m.t === 'req') post(await answer(m.id, ask(m.body)));
 			},
@@ -86,6 +87,7 @@ export async function openApp(endpoint) {
 				post({ v: 1, t: 'term', attention, link: true, name });
 				if (opening) post({ v: 1, t: 'state', phase: 'opening' });
 			},
+			greetOnResync: true,
 			changed: (m) => m.header.sub === 0,
 			ask: (body) => link.request(body, 20_000),
 		}),
