@@ -181,9 +181,10 @@ impl Window {
             }
         });
         let (at, over) = (self.at.clone(), self.over.clone());
-        g.connect_drag_end(move |g, dx, _| {
-            at.dragged.set(None);
-            if let Some(x) = to(g).filter(|_| dx != 0.) {
+        g.connect_drag_end(move |g, _, _| {
+            // Not by the offset: it is counted from the seam, which has come along.
+            let moved = at.dragged.take().is_some();
+            if let Some(x) = to(g).filter(|_| moved) {
                 (ends.drag)(side, x, true);
             }
             over.queue_allocate();

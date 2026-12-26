@@ -33,6 +33,7 @@ const SCALES: [u64; 9] = [70, 85, 100, 115, 130, 150, 170, 185, 200];
 /// How long the host may take over an image, and over an interrupt.
 const IMAGE_WAIT: Ms = 30_000;
 const STOP_WAIT: Ms = 20_000;
+const FILE_WAIT: Ms = 20_000;
 
 pub struct Options {
     pub engine: Engine,
@@ -77,6 +78,9 @@ pub struct Shell {
     /// Each made when it is first seen.
     panels: RefCell<[Option<OpenPage>; 2]>,
     sheet: RefCell<Option<OpenPage>>,
+    /// The Markdown files asked for, and the session page that asked for the one that is open.
+    asked_files: RefCell<HashMap<AskId, PageId>>,
+    reading_for: Cell<Option<PageId>>,
     /// How far into the settings the reader is.
     depth: Cell<u32>,
     notes: RefCell<Option<Rc<Notes>>>,
@@ -153,6 +157,8 @@ pub fn open(app: &gtk::Application, o: Options) -> Rc<Shell> {
             win: Rc::new(Window::new(app, o.size, frame, tells)),
             panels: RefCell::default(),
             sheet: RefCell::default(),
+            asked_files: RefCell::default(),
+            reading_for: Cell::new(None),
             depth: Cell::new(0),
             notes: RefCell::default(),
             images: RefCell::default(),
@@ -385,6 +391,13 @@ impl Shell {
         if let Some((image, who)) = found {
             return who.into_iter().for_each(|req| finish(&req, image.as_ref()));
         }
+        let page = self.asked_files.borrow_mut().remove(&id);
+        if let Some(page) = page {
+            match serde_json::from_str::<Value>(&a.body).ok().filter(|_| a.code.is_none()) {
+                Some(o) => return self.read_file(page, o["name"].as_str().unwrap_or_default(), o["text"].as_str().unwrap_or_default()),
+                None => self.turn(|c| c.tell(page, bridge::markdown_closed())),
+            }
+        }
         // What the reader did, and the host would not.
         if a.code.is_some() {
             let said: Value = serde_json::from_str(&a.body).unwrap_or_default();
@@ -534,6 +547,10 @@ impl Shell {
                 other => eprintln!("a page wants to go to {other}"),
             },
             Ask::Depth(d) => self.depth.set(d),
+            Ask::Markdown { session, reference } => self.turn(|c| {
+                let id = c.ask(json!({"t": "session.readMarkdown", "sessionKey": session, "reference": reference}), FILE_WAIT);
+                self.asked_files.borrow_mut().insert(id, page);
+            }),
             Ask::Http { id, body } => {
                 let s = self.clone();
                 http::fetch(body, move |a| s.turn(|c| c.reply(page, &id, &a)));
@@ -591,6 +608,34 @@ impl Shell {
         *self.sheet.borrow_mut() = Some(p);
     }
 
+    /// A Markdown file the session links to, over everything.
+    fn read_file(self: &Rc<Self>, page: PageId, name: &str, text: &str) {
+        self.close_over();
+        let (path, css) = {
+            let c = self.core.borrow();
+            (format!("native.html?embed=1&document=1{}", c.applied().query()), c.sheet())
+        };
+        let (shown, text) = (Rc::new(RefCell::new(None::<webkit6::WebView>)), text.to_owned());
+        let to = shown.clone();
+        let said = move |m: String| {
+            if let Some(v) = to.borrow().as_ref().filter(|_| m == "ready") {
+                pages::post(v, &text);
+            }
+        };
+        let v = self.pages.open(&path, self.ground(), css.as_deref(), Some(Box::new(said)));
+        *shown.borrow_mut() = Some(v.clone());
+        let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let title =
+            gtk::Label::builder().label(name).xalign(0.).ellipsize(gtk::pango::EllipsizeMode::Middle).css_classes(["title"]).build();
+        let bar = gtk::Box::builder().css_classes(["bar"]).build();
+        bar.append(&title);
+        column.append(&bar);
+        column.append(&v);
+        self.win.sheet(Some(column.upcast_ref()), false);
+        v.grab_focus();
+        self.reading_for.set(Some(page));
+    }
+
     pub fn open_pairing(self: &Rc<Self>, draft: &str) {
         self.close_over();
         let paired = self.paired.borrow().as_ref().map(|e| e.url.clone());
@@ -623,6 +668,9 @@ impl Shell {
         self.win.sheet(None, false);
         if let Some((id, _)) = self.sheet.take() {
             self.drop_page(id);
+        }
+        if let Some(page) = self.reading_for.take() {
+            self.turn(|c| c.tell(page, bridge::markdown_closed()));
         }
     }
 
