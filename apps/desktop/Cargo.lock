@@ -432,6 +432,42 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
 
 [[package]]
+name = "dear-imgui-build-support"
+version = "0.19.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "728af47c10cb2b12aa36b942e610f894ecafc5d61d0056ab61f9629f02b3d5dc"
+dependencies = [
+ "cc",
+ "pkg-config",
+ "serde",
+ "serde_json",
+ "vcpkg",
+]
+
+[[package]]
+name = "dear-imgui-rs"
+version = "0.19.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "40f283479a70f65bb3f1239b48116a65272a51c7d1cda718b6149823fb0f2444"
+dependencies = [
+ "bitflags",
+ "dear-imgui-sys",
+ "parking_lot",
+ "thiserror",
+]
+
+[[package]]
+name = "dear-imgui-sys"
+version = "0.19.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c70a5f41bba03683065fd068881da406d1dfe76ec47fe276837017ac210a46f8"
+dependencies = [
+ "cc",
+ "dear-imgui-build-support",
+ "mint",
+]
+
+[[package]]
 name = "debugid"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -767,14 +803,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "ghostty-apprt"
+version = "0.1.0"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
+dependencies = [
+ "ghostty-config",
+ "ghostty-datastruct",
+ "ghostty-input",
+ "ghostty-inspector",
+ "ghostty-os",
+ "ghostty-renderer",
+ "ghostty-terminal",
+ "ghostty-vt",
+ "thiserror",
+]
+
+[[package]]
 name = "ghostty-build-info"
 version = "0.1.0"
-source = "git+https://git.comff.net/ddidderr/ghostty-rs?rev=c7b3166#c7b316625bb6b2eac7182f16b7307b39f6e843a6"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
 
 [[package]]
 name = "ghostty-config"
 version = "0.1.0"
-source = "git+https://git.comff.net/ddidderr/ghostty-rs?rev=c7b3166#c7b316625bb6b2eac7182f16b7307b39f6e843a6"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
 dependencies = [
  "const_format",
  "ghostty-build-info",
@@ -787,9 +839,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "ghostty-core"
+version = "0.1.0"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
+dependencies = [
+ "base64",
+ "crossbeam-channel",
+ "ghostty-apprt",
+ "ghostty-build-info",
+ "ghostty-config",
+ "ghostty-crash",
+ "ghostty-datastruct",
+ "ghostty-font",
+ "ghostty-input",
+ "ghostty-inspector",
+ "ghostty-os",
+ "ghostty-renderer",
+ "ghostty-terminal",
+ "ghostty-termio",
+ "ghostty-unicode",
+ "ghostty-vt",
+ "log",
+ "objc2-core-foundation",
+ "onig",
+ "oslog",
+ "png",
+ "thiserror",
+]
+
+[[package]]
 name = "ghostty-crash"
 version = "0.1.0"
-source = "git+https://git.comff.net/ddidderr/ghostty-rs?rev=c7b3166#c7b316625bb6b2eac7182f16b7307b39f6e843a6"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
 dependencies = [
  "ghostty-os",
  "libc",
@@ -804,7 +885,7 @@ dependencies = [
 [[package]]
 name = "ghostty-datastruct"
 version = "0.1.0"
-source = "git+https://git.comff.net/ddidderr/ghostty-rs?rev=c7b3166#c7b316625bb6b2eac7182f16b7307b39f6e843a6"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
 dependencies = [
  "half",
  "thiserror",
@@ -813,7 +894,7 @@ dependencies = [
 [[package]]
 name = "ghostty-font"
 version = "0.1.0"
-source = "git+https://git.comff.net/ddidderr/ghostty-rs?rev=c7b3166#c7b316625bb6b2eac7182f16b7307b39f6e843a6"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
 dependencies = [
  "bitflags",
  "cc",
@@ -838,12 +919,12 @@ dependencies = [
 [[package]]
 name = "ghostty-helpgen"
 version = "0.1.0"
-source = "git+https://git.comff.net/ddidderr/ghostty-rs?rev=c7b3166#c7b316625bb6b2eac7182f16b7307b39f6e843a6"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
 
 [[package]]
 name = "ghostty-input"
 version = "0.1.0"
-source = "git+https://git.comff.net/ddidderr/ghostty-rs?rev=c7b3166#c7b316625bb6b2eac7182f16b7307b39f6e843a6"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
 dependencies = [
  "ghostty-helpgen",
  "ghostty-os",
@@ -856,9 +937,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "ghostty-inspector"
+version = "0.1.0"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
+dependencies = [
+ "dear-imgui-rs",
+ "ghostty-font",
+ "ghostty-input",
+ "ghostty-renderer",
+ "ghostty-terminal",
+ "ghostty-vt",
+ "log",
+]
+
+[[package]]
 name = "ghostty-onig"
 version = "0.1.0"
-source = "git+https://git.comff.net/ddidderr/ghostty-rs?rev=c7b3166#c7b316625bb6b2eac7182f16b7307b39f6e843a6"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
 dependencies = [
  "onig",
  "onig_sys",
@@ -867,7 +962,7 @@ dependencies = [
 [[package]]
 name = "ghostty-os"
 version = "0.1.0"
-source = "git+https://git.comff.net/ddidderr/ghostty-rs?rev=c7b3166#c7b316625bb6b2eac7182f16b7307b39f6e843a6"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
 dependencies = [
  "crossbeam-channel",
  "gettext-rs",
@@ -890,7 +985,7 @@ dependencies = [
 [[package]]
 name = "ghostty-renderer"
 version = "0.1.0"
-source = "git+https://git.comff.net/ddidderr/ghostty-rs?rev=c7b3166#c7b316625bb6b2eac7182f16b7307b39f6e843a6"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
 dependencies = [
  "block2",
  "bytemuck",
@@ -928,7 +1023,7 @@ dependencies = [
 [[package]]
 name = "ghostty-terminal"
 version = "0.1.0"
-source = "git+https://git.comff.net/ddidderr/ghostty-rs?rev=c7b3166#c7b316625bb6b2eac7182f16b7307b39f6e843a6"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
 dependencies = [
  "bytemuck",
  "crossbeam-channel",
@@ -947,14 +1042,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "ghostty-termio"
+version = "0.1.0"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
+dependencies = [
+ "crossbeam-channel",
+ "ghostty-apprt",
+ "ghostty-build-info",
+ "ghostty-config",
+ "ghostty-crash",
+ "ghostty-datastruct",
+ "ghostty-os",
+ "ghostty-renderer",
+ "ghostty-terminal",
+ "ghostty-vt",
+ "io-uring",
+ "libc",
+ "log",
+ "nix",
+ "objc2-core-foundation",
+ "objc2-foundation",
+ "rustix",
+ "thiserror",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "ghostty-unicode"
 version = "0.1.0"
-source = "git+https://git.comff.net/ddidderr/ghostty-rs?rev=c7b3166#c7b316625bb6b2eac7182f16b7307b39f6e843a6"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
 
 [[package]]
 name = "ghostty-vt"
 version = "0.1.0"
-source = "git+https://git.comff.net/ddidderr/ghostty-rs?rev=c7b3166#c7b316625bb6b2eac7182f16b7307b39f6e843a6"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
 dependencies = [
  "base64",
  "ghostty-zigfmt",
@@ -966,7 +1087,7 @@ dependencies = [
 [[package]]
 name = "ghostty-zigfmt"
 version = "0.1.0"
-source = "git+https://git.comff.net/ddidderr/ghostty-rs?rev=c7b3166#c7b316625bb6b2eac7182f16b7307b39f6e843a6"
+source = "git+https://github.com/nytafar/ghostty-rs?rev=145164526121794bd1b503a5e92016e28d3e39a7#145164526121794bd1b503a5e92016e28d3e39a7"
 
 [[package]]
 name = "gio"
@@ -1022,10 +1143,11 @@ dependencies = [
 name = "gjetr-terminal"
 version = "0.0.0"
 dependencies = [
+ "ghostty-apprt",
  "ghostty-config",
- "ghostty-font",
+ "ghostty-core",
  "ghostty-input",
- "ghostty-renderer",
+ "ghostty-os",
  "ghostty-terminal",
  "ghostty-vt",
  "gtk4",
@@ -1556,6 +1678,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "mint"
+version = "0.5.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e53debba6bda7a793e5f99b8dacf19e626084f525f7829104ba9898f367d85ff"
+
+[[package]]
 name = "naga"
 version = "30.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1886,6 +2014,15 @@ checksum = "7e27344bab6bd370563c941d3bc338c1af8c6b93245abbe4a9a75f7c03a8c41f"
 dependencies = [
  "futures-core",
  "pin-project-lite",
+]
+
+[[package]]
+name = "oslog"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "80d2043d1f61d77cb2f4b1f7b7b2295f40507f5f8e9d1c8bf10a1ca5f97a3969"
+dependencies = [
+ "cc",
 ]
 
 [[package]]
