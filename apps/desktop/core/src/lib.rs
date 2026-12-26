@@ -31,6 +31,7 @@ pub use alerts::Note;
 use alerts::{Alerts, Around};
 pub use bridge::{Answer, Ask};
 use bridge::{Said, SubMessage};
+use call::{Call, CallOut, Media, MediaIn, Peer, Stage, View, Why};
 use frame::{Frame, FramePrefs, Side};
 pub use prefs::Prefs;
 use store::{Done, Store};
@@ -64,6 +65,8 @@ pub struct App {
     pub version: String,
     /// Local time's distance from UTC in seconds, at a time.
     pub offset: fn(Ms) -> i64,
+    /// Another number each time the app starts: the names it gives its calls are never used again.
+    pub seed: u64,
 }
 
 /// One of apps/ui's pages.
@@ -154,6 +157,10 @@ pub enum Out {
     Unnote(String),
     /// What the agents wait for changed: [`Core::decidable`], [`Core::waiting`].
     Waiting,
+    /// What the call's sound is to do.
+    Media(Media),
+    /// [`Core::call`] is not what it was. Each second while there is one, for its time.
+    Call,
     /// What [`Core::ask`] asked for.
     Answer(AskId, Answer),
 }
@@ -192,7 +199,7 @@ pub struct Link {
 const RETRY: [Ms; 4] = [1_000, 2_000, 5_000, 5_000];
 const CONNECT_TIMEOUT: Ms = 10_000;
 const PING: Ms = 10_000;
-const CAPS: [&str; 6] = ["subs", "term", "session-markdown", "alerts", "usage", "voice"];
+const CAPS: [&str; 8] = ["subs", "term", "session-markdown", "alerts", "usage", "voice", "calls", "park"];
 /// The usage row's clock times and ages go on without the host.
 const USAGE_AGAIN: Ms = 60_000;
 /// Between a subscription of the core's own that the host ended and the next.
@@ -263,6 +270,9 @@ pub struct Core {
     usage_again: Ms,
     alerts: Alerts,
     follow_again: Option<Ms>,
+    call: Call,
+    /// The second of the call last told.
+    call_second: u64,
     /// The window is the one the reader looks at.
     looking: bool,
     width: i32,
@@ -286,6 +296,8 @@ impl Core {
     pub fn new(app: App, tables: Tables) -> Core {
         let (prefs, desktop) = (Prefs::default(), Desktop::default());
         let mut core = Core {
+            call: Call::new(app.seed),
+            call_second: 0,
             app,
             usage: None,
             usage_again: 0,
@@ -363,6 +375,17 @@ impl Core {
         let mut sooner = |at: Option<Ms>| wake = [wake, at].into_iter().flatten().min();
         sooner(self.terms.tick(now));
         self.flush_terms();
+        sooner(self.call.tick(now));
+        self.flush_call();
+        if let Some(since) = self.call.view().call.map(|c| c.since) {
+            // Its time goes on without the host.
+            let second = now.saturating_sub(since.unwrap_or(now)) / 1000;
+            if self.call_second != second {
+                self.call_second = second;
+                self.call_changed();
+            }
+            sooner(since.map(|at| at + (second + 1) * 1000));
+        }
         let (done, at) = self.store.tick(now);
         sooner(at);
         self.apply(done);
@@ -527,6 +550,8 @@ impl Core {
     fn gone(&mut self) {
         self.terms.link(self.now, None);
         self.flush_terms();
+        self.call.down(self.now);
+        self.flush_call();
         for rid in self.requests.keys().cloned().collect::<Vec<_>>() {
             self.answer(&rid, Answer::refused("link-lost", "Lost the host."));
         }
@@ -551,7 +576,8 @@ impl Core {
     fn control(&mut self, m: Control) {
         match m.t() {
             "welcome" => {
-                let b = Value::Object(m.object());
+                let body = m.object();
+                let b = Value::Object(body.clone());
                 let Conn::Open { welcomed, until, .. } = &mut self.conn else {
                     return;
                 };
@@ -564,6 +590,8 @@ impl Core {
                 let term = b["caps"].as_array().is_some_and(|c| c.iter().any(|c| c == "term"));
                 self.terms.link(self.now, Some(term));
                 self.flush_terms();
+                self.call.welcome(self.now, &body);
+                self.flush_call();
                 self.link_changed();
             }
             "lines" => {
@@ -620,8 +648,13 @@ impl Core {
                         let no = Answer::refused(text("code").unwrap_or("error"), text("message").unwrap_or("The host said no."));
                         self.answer(&id, no);
                     }
+                    None if self.call.message(self.now, "error", &e) => self.flush_call(),
                     None => self.with_terms(|t| t.refused(&e)),
                 }
+            }
+            t if t == "event" || t.starts_with("call.") => {
+                self.call.message(self.now, t, &m.object());
+                self.flush_call();
             }
             "ping" => drop(self.put_with(Map::from_iter([("t".into(), "pong".into())]), m.text())),
             _ => {}
@@ -685,6 +718,105 @@ impl Core {
         if !self.watched().contains(addr) {
             self.infos.remove(addr);
             self.put("term.watch", Some(json!({"addr": addr, "on": false})));
+        }
+    }
+
+    // ---------- the call ----------
+
+    /// The call there is, or how the last one ended.
+    pub fn call(&self) -> View<'_> {
+        self.call.view()
+    }
+
+    /// The call as a strip draws it: `{lineId, state, time, elsewhere, caption}`, or null.
+    pub fn voice(&self) -> Value {
+        self.call.voice(self.now, self.current_line().as_deref())
+    }
+
+    /// The line of what is in the middle, when it can be called.
+    fn current_line(&self) -> Option<String> {
+        let c = self.current.as_deref()?;
+        match c.strip_prefix("term:") {
+            Some(addr) => self.infos.get(addr)?.get("lineId")?.as_str().map(str::to_owned),
+            None => c.strip_prefix("line:").map(str::to_owned),
+        }
+    }
+
+    fn chief(&self) -> impl Iterator<Item = &str> {
+        self.lines.iter().filter(|l| l["kind"] == "cos").filter_map(|l| l["id"].as_str())
+    }
+
+    /// The line that is called when no other is named: the one in the middle, else the Chief of Staff.
+    pub fn callable(&self) -> Option<String> {
+        self.current_line().or_else(|| self.chief().next().map(str::to_owned))
+    }
+
+    /// What the panels know a line by.
+    pub fn line_key(&self, line: &str) -> String {
+        match line.strip_prefix("hc:") {
+            Some(addr) => format!("term:{addr}"),
+            None => format!("line:{line}"),
+        }
+    }
+
+    /// What to call the one on a line.
+    pub fn line_name(&self, line: &str) -> String {
+        let of = |addr| self.infos.get(addr)?.get("name")?.as_str().map(str::to_owned);
+        self.line_title(line).or_else(|| of(line.strip_prefix("hc:")?)).unwrap_or_else(|| line.to_owned())
+    }
+
+    /// Whether the panel of the agents shows the call already, on the Chief of Staff's row.
+    pub fn call_in_panel(&self) -> bool {
+        let chief = |line: &str| self.chief().any(|id| id == line);
+        self.placed.place(Side::Agents).docked() && self.call.view().call.is_some_and(|c| chief(&c.line))
+    }
+
+    /// Calls a line of the host, after hanging up on another, or brings its parked call's voice back.
+    pub fn dial(&mut self, line: &str) {
+        let here = self.call.view().call.is_some_and(|c| c.line == line);
+        self.with_call(|c, now| if here { c.resume(now, Why::Tap) } else { c.dial(now, line) });
+    }
+
+    /// What the strip's buttons do: `mute`, `hold` and `hangUp`. To hold a parked call would be to wait for what
+    /// waits already, so there the button brings its voice back.
+    pub fn voice_act(&mut self, act: &str) {
+        let Some((muted, held, parked)) = self.call.view().call.map(|c| (c.muted, c.held, c.stage == Stage::Parked)) else { return };
+        self.with_call(|c, now| match act {
+            "mute" => c.mute(now, !muted),
+            "hold" if parked && !held => drop(c.resume(now, Why::Tap)),
+            "hold" => c.hold(now, !held),
+            "hangUp" => c.hang_up(now),
+            _ => {}
+        });
+    }
+
+    /// What the sound did.
+    pub fn media(&mut self, peer: Peer, event: MediaIn) {
+        self.with_call(|c, now| c.media(now, peer, event));
+    }
+
+    fn with_call<T>(&mut self, f: impl FnOnce(&mut Call, Ms) -> T) -> T {
+        let t = f(&mut self.call, self.now);
+        self.flush_call();
+        t
+    }
+
+    fn flush_call(&mut self) {
+        for (t, body) in std::mem::take(&mut self.call.send) {
+            self.put(t, Some(body));
+        }
+        for o in std::mem::take(&mut self.call.out) {
+            match o {
+                CallOut::Media(m) => self.out.push_back(Out::Media(m)),
+                CallOut::View => self.call_changed(),
+            }
+        }
+    }
+
+    fn call_changed(&mut self) {
+        self.out.push_back(Out::Call);
+        for id in self.ready_pages() {
+            self.tell_panel(id);
         }
     }
 
@@ -803,6 +935,8 @@ impl Core {
     fn looked(&mut self) {
         self.applied = theme::apply(&self.prefs, &self.tables, &self.desktop);
         self.out.push_back(Out::Look);
+        let music = [self.prefs.on("holdMusic"), self.prefs.on("holdMusicWorking")];
+        self.with_call(|c, now| c.music(now, music[0], music[1]));
         self.place();
         self.tell_worlds();
     }
@@ -863,7 +997,7 @@ impl Core {
 
     fn tell_panel(&mut self, id: PageId) {
         if let Some(side) = self.pages[&id].page.side() {
-            self.state(id, "panel", bridge::panel(self.placed.pin_offer(side), None));
+            self.state(id, "panel", bridge::panel(self.placed.pin_offer(side), self.voice()));
         }
     }
 
@@ -904,7 +1038,7 @@ impl Core {
         let around = Around {
             prefs: &self.prefs,
             looking: self.current.as_deref().and_then(|c| c.strip_prefix("term:")).filter(|_| self.looking),
-            in_call: false,
+            in_call: self.call.view().call.is_some(),
             now: self.now,
             minute: (local.rem_euclid(86_400) / 60) as u32,
         };
@@ -972,6 +1106,10 @@ impl Core {
                     self.pin(side);
                 }
             }
+            Said::Ask(Ask::Voice(act)) => match self.call.view().call.map(|c| self.line_key(&c.line)) {
+                Some(key) if act == "open" => self.out.push_back(Out::Ask(id, Ask::Open(key))),
+                _ => self.voice_act(&act),
+            },
             Said::Ask(ask) => self.out.push_back(Out::Ask(id, ask)),
             Said::Unknown { id: Some(req) } => {
                 let no = Answer::refused("unsupported", "This app does not do that yet.");
@@ -986,7 +1124,14 @@ impl Core {
         let t = body.get("t").and_then(Value::as_str).unwrap_or_default().to_owned();
         let p = self.pages.get_mut(&id).expect("it just spoke");
         let own = |a: Answer| Out::Page(id, bridge::reply(&req, &a));
-        if let Page::Session { .. } = p.page {
+        if let Page::Session { addr } = &p.page {
+            // The Chief of Staff is written to as it is spoken to: by its line.
+            if t == "session.prompt" && self.lines.iter().any(|l| l["id"] == addr.as_str()) {
+                let (line, text) = (addr.clone(), body.get("text").and_then(Value::as_str).unwrap_or_default().to_owned());
+                let sent = self.with_call(|c, now| c.send_text(now, &line, &text));
+                let no = || Answer::refused("link-lost", "The host is not connected.");
+                return self.out.push_back(own(if sent { Answer { code: None, body: "{}".into() } } else { no() }));
+            }
             if let Some(take) = body.get("take").and_then(Value::as_str) {
                 match t.as_str() {
                     "voice.take.start" => drop(p.takes.insert(take.into())),

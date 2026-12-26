@@ -58,14 +58,17 @@ const KNOWN: &[(&str, &str, &str)] = &[
     ("background", "!", ""),
     ("lock", "all", "all|hide"),
     // Calls.
-    ("holdMusic", "!", ""),
-    ("holdMusicWorking", "!", ""),
-    ("holdStream", "", ""),
+    ("holdMusic", "?", ""),
+    ("holdMusicWorking", "?", ""),
+    ("holdStream", "https://stream.audiobookmanager.com/listen/lofi/radio.mp3", ""),
 ];
 
 /// What a page reads and this app has one answer to: there is no phone around it.
 const FIXED: &str = r#"{"railKeys": 11, "assist": "openApp", "terminalEngine": "ghostty",
-    "battery": "unrestricted", "assistant": false, "holdStreams": []}"#;
+    "battery": "unrestricted", "assistant": false, "holdStreams": [
+    {"name": "ABM Lofi", "url": "https://stream.audiobookmanager.com/listen/lofi/radio.mp3"},
+    {"name": "Nightride Chillsynth", "url": "https://stream.nightride.fm/chillsynth.mp3"},
+    {"name": "Ambient Sleeping Pill", "url": "https://radio.stereoscenic.com/asp-h"}]}"#;
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Prefs {

@@ -35,6 +35,7 @@ pub enum Ask {
     /// `settings`, `back`, `usage`, `pair`, …
     Go(String),
     Pin,
+    /// A button of the call's strip: `open`, `mute`, `hold`, `hangUp`. The core sees to it itself.
     Voice(String),
     /// How deep the settings page is, for the back key.
     Depth(u32),
@@ -163,7 +164,7 @@ pub fn step(by: i32, waiting: bool) -> String {
 }
 
 /// What a panel offers on its pin, and the call when it is the panel's to show.
-pub(crate) fn panel(pin: Option<&str>, voice: Option<Value>) -> String {
+pub(crate) fn panel(pin: Option<&str>, voice: Value) -> String {
     json!({"v": 1, "t": "panel", "pin": pin, "voice": voice}).to_string()
 }
 

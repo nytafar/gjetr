@@ -2,9 +2,11 @@
 //! what is going on; this draws it and passes on what happens.
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use gjetr_call::Event as Sounded;
+use gjetr_core::call::{Media, Problem};
 use gjetr_core::frame::Side;
 use gjetr_core::keys::Keys;
 use gjetr_core::theme::Tables;
@@ -24,6 +26,7 @@ use crate::link::{self, Heard, Link};
 use crate::notes::{Did, Notes};
 use crate::pages::{self, Pages};
 use crate::pair::{self, Chose};
+use crate::sound::Sound;
 use crate::window::{Tells, Window};
 use crate::{desktop, files, http, shortcuts};
 
@@ -45,6 +48,8 @@ pub struct Options {
 }
 
 struct Agent {
+    /// What the panels call it: `term:t7`, or `line:cos` for one without a terminal of its own.
+    key: String,
     addr: String,
     page: PageId,
     view: webkit6::WebView,
@@ -71,9 +76,8 @@ pub struct Shell {
     watches: RefCell<Vec<Box<dyn std::any::Any>>>,
     keys: RefCell<Keys>,
     views: RefCell<HashMap<PageId, webkit6::WebView>>,
-    /// The latest last; the last one is in the middle, unless a line without a terminal is ([`Core::show`]).
+    /// The latest last; the last one is in the middle.
     agents: RefCell<Vec<Agent>>,
-    line: RefCell<Option<String>>,
     win: Rc<Window>,
     /// Each made when it is first seen.
     panels: RefCell<[Option<OpenPage>; 2]>,
@@ -84,6 +88,13 @@ pub struct Shell {
     /// How far into the settings the reader is.
     depth: Cell<u32>,
     notes: RefCell<Option<Rc<Notes>>>,
+    sound: Rc<Sound>,
+    /// The line waits, and music may play meanwhile.
+    waits: Cell<bool>,
+    /// A call has the microphone for itself: no page gets it meanwhile.
+    on_call: Rc<Cell<bool>>,
+    /// How the last call went wrong, once said.
+    call_problem: RefCell<Option<Problem>>,
     images: RefCell<Images<webkit6::URISchemeRequest>>,
     /// The paired host; none is this machine's own.
     paired: RefCell<Option<Endpoint>>,
@@ -108,8 +119,9 @@ pub fn open(app: &gtk::Application, o: Options) -> Rc<Shell> {
         name: "gjetr-linux".into(),
         version: env!("CARGO_PKG_VERSION").into(),
         offset,
+        seed: glib::random_int().into(),
     };
-    let s = Rc::new_cyclic(|weak: &std::rc::Weak<Shell>| {
+    let s = Rc::new_cyclic(|weak: &Weak<Shell>| {
         let (w, d, a, i) = (weak.clone(), weak.clone(), weak.clone(), weak.clone());
         let tells = Tells {
             width: Box::new(move |width| {
@@ -140,20 +152,29 @@ pub fn open(app: &gtk::Application, o: Options) -> Rc<Shell> {
                 s.image(req);
             }
         });
+        let (h, on_call) = (weak.clone(), Rc::new(Cell::new(false)));
+        let sound = Sound::new(move |e| {
+            let Some(s) = h.upgrade() else { return };
+            match e {
+                Sounded::Call(peer, what) => s.turn(|c| c.media(peer, what)),
+                Sounded::Levels(l) => s.win.strip.level(l.input.max(l.output)),
+                Sounded::Devices(_) => {}
+            }
+        });
+        let free = on_call.clone();
         Shell {
             app: app.clone(),
             core: RefCell::new(Core::new(me, tables)),
             busy: Cell::new(false),
             timer: RefCell::default(),
             link: Link::default(),
-            pages: Pages::new(o.share, image, Rc::new(|| true)),
+            pages: Pages::new(o.share, image, Rc::new(move || !free.get())),
             css: gtk::CssProvider::new(),
             theme_js: part("theme.js"),
             watches: RefCell::default(),
             keys: RefCell::default(),
             views: RefCell::default(),
             agents: RefCell::default(),
-            line: RefCell::default(),
             win: Rc::new(Window::new(app, o.size, frame, tells)),
             panels: RefCell::default(),
             sheet: RefCell::default(),
@@ -161,6 +182,10 @@ pub fn open(app: &gtk::Application, o: Options) -> Rc<Shell> {
             reading_for: Cell::new(None),
             depth: Cell::new(0),
             notes: RefCell::default(),
+            sound,
+            waits: Cell::new(false),
+            on_call,
+            call_problem: RefCell::default(),
             images: RefCell::default(),
             paired: RefCell::default(),
             o,
@@ -242,6 +267,8 @@ impl Shell {
 
     /// The window goes: nothing is to be heard after it.
     pub fn close(self: &Rc<Self>) {
+        // The host would keep the voice service on the line for a while, waiting for this to come back.
+        self.turn(|c| c.voice_act("hangUp"));
         self.turn(|c| c.front(false));
     }
 
@@ -349,7 +376,14 @@ impl Shell {
                 self.fill_panels();
                 self.win.settle();
                 self.facts();
+                self.call_changed();
             }
+            Out::Call => self.call_changed(),
+            Out::Media(Media::Music(on)) => {
+                self.waits.set(on);
+                self.cue();
+            }
+            Out::Media(m) => self.sound.apply(m),
             Out::Note(n) => {
                 if let Some(notes) = &*self.notes.borrow() {
                     notes.show(&n);
@@ -484,6 +518,7 @@ impl Shell {
         let c = |role: &str| self.color(role).to_string();
         let ansi = self.core.borrow().term_colors().map(|t| t.ansi).unwrap_or_default();
         self.css.load_from_string(&crate::style::sheet(&shape, &ansi, c));
+        self.cue();
         let ground = self.ground();
         self.views.borrow().values().for_each(|v| v.set_background_color(&ground));
         let look = self.look();
@@ -530,9 +565,10 @@ impl Shell {
                 self.show(&key, None);
             }
             Ask::Terminal => {
-                let addr = self.agents.borrow().iter().find(|a| a.page == page).map(|a| a.addr.clone());
-                if let Some(addr) = addr {
-                    self.show(&format!("term:{addr}"), Some(true));
+                let key = self.agents.borrow().iter().find(|a| a.page == page).map(|a| a.key.clone());
+                match key {
+                    Some(k) if k.starts_with("term:") => self.show(&k, Some(true)),
+                    _ => self.win.note("It has no terminal of its own."),
                 }
             }
             Ask::Go(to) => match to.as_str() {
@@ -547,6 +583,9 @@ impl Shell {
                 other => eprintln!("a page wants to go to {other}"),
             },
             Ask::Depth(d) => self.depth.set(d),
+            Ask::Call(line) => self.dial(&line),
+            // The viewer has the keyboard, and closes itself on Escape.
+            Ask::Viewer(_) => {}
             Ask::Markdown { session, reference } => self.turn(|c| {
                 let id = c.ask(json!({"t": "session.readMarkdown", "sessionKey": session, "reference": reference}), FILE_WAIT);
                 self.asked_files.borrow_mut().insert(id, page);
@@ -727,6 +766,26 @@ impl Shell {
                     });
                 }
             }
+            "call.toggle" if self.on_call.get() => self.turn(|c| c.voice_act("hangUp")),
+            "call.toggle" => {
+                let line = self.core.borrow().callable();
+                match line {
+                    Some(l) => self.dial(&l),
+                    None => self.win.note("There is no one here to call."),
+                }
+            }
+            "call.mute" => self.turn(|c| c.voice_act("mute")),
+            "call.hold" => self.turn(|c| c.voice_act("hold")),
+            "call.end" => self.turn(|c| c.voice_act("hangUp")),
+            "call.open" => {
+                let key = {
+                    let core = self.core.borrow();
+                    core.call().call.map(|c| core.line_key(&c.line))
+                };
+                if let Some(k) = key {
+                    self.show(&k, None);
+                }
+            }
             "agent.approve" => self.decide(true),
             "agent.deny" => self.decide(false),
             "voice.dictate" => self.dictate(),
@@ -740,6 +799,37 @@ impl Shell {
             "app.quit" => self.app.quit(),
             other => eprintln!("no action {other}"),
         }
+    }
+
+    fn dial(self: &Rc<Self>, line: &str) {
+        // Said again when it goes wrong again in the same way.
+        self.call_problem.take();
+        self.turn(|c| c.dial(line));
+        self.call_changed();
+    }
+
+    fn cue(&self) {
+        let url = self.core.borrow().setting("holdStream").as_str().map(str::to_owned);
+        self.sound.music(url.as_deref().filter(|_| self.waits.get()));
+    }
+
+    /// The strip over the middle, unless the call is shown on its row in the panel beside it.
+    fn call_changed(&self) {
+        let (name, voice, problem) = {
+            let core = self.core.borrow();
+            let view = core.call();
+            self.on_call.set(view.call.is_some());
+            let name = view.call.map(|c| core.line_name(&c.line)).unwrap_or_default();
+            (name, if core.call_in_panel() { Value::Null } else { core.voice() }, view.error.cloned())
+        };
+        self.win.strip.show(&name, &voice);
+        if *self.call_problem.borrow() != problem {
+            if let Some(p) = &problem {
+                self.win.note(&p.sentence());
+            }
+            *self.call_problem.borrow_mut() = problem;
+        }
+        self.facts();
     }
 
     fn toggle_sheet(self: &Rc<Self>, page: Page) {
@@ -766,7 +856,7 @@ impl Shell {
 
     /// In a terminal the letters are the terminal's; everything else is drawn by the pages' scale.
     fn zoom(self: &Rc<Self>, by: i32) {
-        let terminal = self.agents.borrow().last().is_some_and(|a| self.terminal_shown(a) == Some(true)) && self.line.borrow().is_none();
+        let terminal = self.agents.borrow().last().is_some_and(|a| self.terminal_shown(a) == Some(true));
         let (name, now, to) = {
             let c = self.core.borrow();
             let of = |name: &str| c.setting(name).as_u64().unwrap_or_default();
@@ -791,7 +881,7 @@ impl Shell {
     }
 
     fn in_session(&self, js: &str) {
-        if let Some(a) = self.agents.borrow().last().filter(|_| self.line.borrow().is_none()) {
+        if let Some(a) = self.agents.borrow().last() {
             pages::run(&a.view, js);
         }
     }
@@ -813,14 +903,14 @@ impl Shell {
         match did {
             Did::Open => {
                 self.raise(token.as_deref());
-                self.show(&format!("term:{addr}"), None);
+                self.show(&self.key_of(addr), None);
             }
             Did::Allow | Did::Deny => {
                 let mut asked = None;
                 self.turn(|c| asked = c.decide(addr, did == Did::Allow));
                 if asked.is_none() {
                     self.raise(token.as_deref());
-                    self.show(&format!("term:{addr}"), None);
+                    self.show(&self.key_of(addr), None);
                     self.win.note("It no longer waits for that answer.");
                 }
             }
@@ -838,7 +928,13 @@ impl Shell {
     // ---------- the middle ----------
 
     fn current(&self) -> Option<String> {
-        self.agents.borrow().last().filter(|_| self.line.borrow().is_none()).map(|a| a.addr.clone())
+        self.agents.borrow().last().map(|a| a.addr.clone())
+    }
+
+    /// The panels' name for an address: the Chief of Staff's is a line.
+    fn key_of(&self, addr: &str) -> String {
+        let line = self.core.borrow().line_title(addr).is_some();
+        format!("{}:{addr}", if line { "line" } else { "term" })
     }
 
     fn fact(&self, addr: &str, name: &str) -> String {
@@ -850,17 +946,19 @@ impl Shell {
     fn facts(&self) {
         let open = Side::BOTH.map(|s| !self.win.docked(s));
         let link = self.core.borrow().link().state;
-        let line = self.line.borrow().clone();
         let mut f = Facts { open, link, ..Default::default() };
-        if let Some(id) = line {
-            f.title = self.core.borrow().line_title(&id).unwrap_or(id);
-        } else if let Some(a) = self.agents.borrow().last() {
+        if let Some(a) = self.agents.borrow().last() {
             let fact = |name| self.fact(&a.addr, name);
-            f.title = Some(fact("name")).filter(|n| !n.is_empty()).unwrap_or_else(|| a.addr.clone());
-            f.sub = [fact("machine"), fact("where")].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
-            let session = !fact("session").is_empty();
-            let shown = self.terminal_shown(a);
-            f.terminal = shown.filter(|t| session || !t);
+            if a.key.starts_with("line:") {
+                f.title = self.core.borrow().line_name(&a.addr);
+                f.call = !self.on_call.get();
+            } else {
+                f.title = Some(fact("name")).filter(|n| !n.is_empty()).unwrap_or_else(|| a.addr.clone());
+                f.sub = [fact("machine"), fact("where")].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
+                let session = !fact("session").is_empty();
+                f.terminal = self.terminal_shown(a).filter(|t| session || !t);
+                f.call = !self.on_call.get() && !fact("lineId").is_empty();
+            }
             f.working = fact("attention") == "working";
             f.decide = self.core.borrow().decidable(&a.addr);
         } else {
@@ -873,17 +971,8 @@ impl Shell {
     /// Puts an agent in the middle: its session, or its terminal when `terminal` or its settings say so.
     pub fn show(self: &Rc<Self>, key: &str, terminal: Option<bool>) {
         self.close_over();
-        let Some(addr) = key.strip_prefix("term:") else {
-            let Some(id) = key.strip_prefix("line:") else { return };
-            *self.line.borrow_mut() = Some(id.into());
-            let title = self.core.borrow().line_title(id).unwrap_or_else(|| id.into());
-            self.win.say_nothing(&title, "It has no terminal of its own to show here.");
-            self.win.middle.set_visible_child_name("nothing");
-            self.turn(|c| c.show(Some(key)));
-            return self.facts();
-        };
-        self.line.take();
-        let at = self.agents.borrow().iter().position(|a| a.addr == addr);
+        let Some(addr) = key.strip_prefix("term:").or_else(|| key.strip_prefix("line:")) else { return };
+        let at = self.agents.borrow().iter().position(|a| a.key == key);
         let mut agent = match at {
             Some(i) => self.agents.borrow_mut().remove(i),
             None => {
@@ -899,7 +988,7 @@ impl Shell {
                         pages::focus_prompt(v);
                     }
                 });
-                Agent { addr: addr.into(), page, view, term: None, pick: None }
+                Agent { key: key.into(), addr: addr.into(), page, view, term: None, pick: None }
             }
         };
         agent.pick = terminal.or(agent.pick);
@@ -926,7 +1015,7 @@ impl Shell {
 
     /// Changes between session and terminal when `change(is on the terminal, has both)` says so.
     fn pick_view(self: &Rc<Self>, change: impl Fn(bool, bool) -> bool) {
-        let Some(addr) = self.current() else { return };
+        let Some(addr) = self.current().filter(|a| self.key_of(a).starts_with("term:")) else { return };
         let on = self.agents.borrow().last().and_then(|a| self.terminal_shown(a)).unwrap_or(false);
         let both = !self.fact(&addr, "session").is_empty() || !on;
         if change(on, both) {
@@ -936,6 +1025,9 @@ impl Shell {
 
     /// Whether the one in the middle shows its terminal: the reader's pick, else what it has and the settings.
     fn terminal_shown(&self, a: &Agent) -> Option<bool> {
+        if a.key.starts_with("line:") {
+            return Some(false);
+        }
         if a.pick.is_some() {
             return a.pick;
         }
@@ -951,9 +1043,6 @@ impl Shell {
     /// Shows what is to be in the middle now.
     fn settle(self: &Rc<Self>) {
         self.facts();
-        if self.line.borrow().is_some() {
-            return;
-        }
         let (addr, view, term, terminal) = {
             let agents = self.agents.borrow();
             let Some(a) = agents.last() else { return };
@@ -1056,7 +1145,7 @@ impl Shell {
 
     fn focus_middle(&self) {
         let agents = self.agents.borrow();
-        let Some(a) = agents.last().filter(|_| self.line.borrow().is_none()) else { return };
+        let Some(a) = agents.last() else { return };
         match &a.term {
             Some((_, t)) if self.terminal_shown(a) == Some(true) => t.focus(),
             _ if self.terminal_shown(a) == Some(true) => {}

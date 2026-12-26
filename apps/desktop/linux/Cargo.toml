@@ -17,10 +17,13 @@ path = "src/probe/main.rs"
 [dependencies]
 gjetr-core = { path = "../core" }
 gjetr-terminal = { path = "../terminal" }
+gjetr-call = { path = "../call" }
 gtk = { workspace = true }
 webkit6 = "0.6.1"
 libsecret = "0.9.0"
 soup = { package = "soup3", version = "0.9.0" }
+gst = { package = "gstreamer", version = "0.25.4" }
+glib-unix = "0.22"
 serde_json = "1"
 libc = "0.2"
 
