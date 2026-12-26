@@ -64,19 +64,20 @@ cargo features.
 
 - `ghostty-rs`, the default: Ghostty 1.3.1 ported to Rust ([our fork](https://github.com/nytafar/ghostty-rs)),
   its own surface fed by us, with its marking, clipboard, mouse, links, key bindings and search. It draws as
-  Ghostty does, pixel for pixel.
+  Ghostty does: the same cells, and the same glyphs.
 - `gtkghostty`: libghostty-vt drawn by GTK and Pango, through [gtkghostty](https://github.com/mfat/gtkghostty). A C
   library, which `setup.sh` builds at a pinned commit and which goes into the program. Our adapter adds what
   the widget leaves to its user: the number of search hits, links on Ctrl and a click (from the line's text
   when the program gave none), and the question before a paste that could run a command.
 
-Beside Ghostty 1.4 with the same font and size, gtkghostty draws differently in two ways that cannot be changed
-from outside the widget:
+Beside Ghostty 1.4 with the same font and size, gtkghostty draws differently:
 
 - Its cells are a pixel wider at many sizes: it rounds the font's width up, where Ghostty rounds to the nearest
-  pixel (7 px against 6 at JetBrainsMono 9, scale 1).
-- Symbols that can be either text or emoji, such as ⏺ (U+23FA), come out as colour emoji two cells wide, because
-  Pango picks the emoji font for them. Ghostty, and ghostty-rs, draw them as text from the terminal's font.
+  pixel (7 px against 6 at JetBrainsMono 9, scale 1). That is inside the widget, with no setting for it.
+- Symbols that are text unless asked to be emoji, such as ⏺ (U+23FA), would come out as colour emoji, as Pango
+  falls back to the emoji font. The adapter puts Noto Sans Symbols 2 after the terminal's font, so they are text
+  as in Ghostty, though not Ghostty's own glyph (it brings Noto Emoji, in black and white). Without that font
+  installed they are colour emoji.
 
 ## Trying things
 

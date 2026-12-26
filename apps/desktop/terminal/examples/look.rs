@@ -33,6 +33,14 @@ fn main() {
         let t = term.clone();
         glib::timeout_add_seconds_local_once(1, move || t.search(&needle));
     }
+    // LOOK_SELECTION=1: print what is selected, each second, to see a drag take.
+    if std::env::var_os("LOOK_SELECTION").is_some() {
+        let t = term.clone();
+        glib::timeout_add_seconds_local(1, move || {
+            println!("selection: {:?}", t.selection());
+            glib::ControlFlow::Continue
+        });
+    }
     let w = gtk::Window::builder().title("look").child(&term.widget()).build();
     w.present();
     let next = std::cell::Cell::new(0);
