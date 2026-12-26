@@ -71,6 +71,8 @@ pub enum TermIn<'a> {
 struct Term {
     addr: String,
     grid: Grid,
+    /// The grid the host was asked for.
+    asked: Grid,
     stream: Option<u32>,
     req: Option<String>,
     automatic: bool,
@@ -83,6 +85,12 @@ struct Term {
 pub enum Send {
     Shell(&'static str, Value),
     Frame(Vec<u8>),
+}
+
+fn resize(stream: u32, g: Grid) -> Vec<u8> {
+    let [a, b] = g.cols.to_le_bytes();
+    let [c, d] = g.rows.to_le_bytes();
+    wire::term(stream, RESIZE, &[a, b, c, d])
 }
 
 #[derive(Default)]
@@ -99,8 +107,17 @@ pub struct Terms {
 
 impl Terms {
     pub fn open(&mut self, now: Ms, id: TermId, addr: &str, grid: Grid) {
-        let new =
-            Term { addr: addr.into(), grid, stream: None, req: None, automatic: false, state: TermState::Waiting, tried: 0, retry: None };
+        let new = Term {
+            addr: addr.into(),
+            grid,
+            asked: grid,
+            stream: None,
+            req: None,
+            automatic: false,
+            state: TermState::Waiting,
+            tried: 0,
+            retry: None,
+        };
         self.open.insert(id, new);
         self.attach(now, id);
     }
@@ -135,7 +152,7 @@ impl Terms {
         }
         self.count += 1;
         let req = format!("t{}", self.count);
-        (t.req, t.tried) = (Some(req.clone()), now);
+        (t.req, t.tried, t.asked) = (Some(req.clone()), now, t.grid);
         let body = json!({"reqId": req, "addr": t.addr, "cols": t.grid.cols, "rows": t.grid.rows, "observe": false, "history": HISTORY});
         self.send.push(Send::Shell("term.attach", body));
         self.set(id, TermState::Attaching);
@@ -188,6 +205,10 @@ impl Terms {
         let id = *id;
         (t.req, t.stream) = (None, Some(stream));
         t.automatic = b.get("automaticInput") == Some(&Value::Bool(true));
+        // The window changed while the host was at it.
+        if t.grid != t.asked {
+            self.send.push(Send::Frame(resize(stream, t.grid)));
+        }
         self.set(id, TermState::Live);
         self.out.push(Out::Term(id, TermOut::Start));
         for (kind, payload) in early {
@@ -259,9 +280,9 @@ impl Terms {
             TermIn::Grid(g) => {
                 if g != t.grid && g.cols > 0 && g.rows > 0 {
                     t.grid = g;
-                    let [a, b] = g.cols.to_le_bytes();
-                    let [c, d] = g.rows.to_le_bytes();
-                    frame(RESIZE, &[a, b, c, d]);
+                    if let Some(stream) = t.stream {
+                        self.send.push(Send::Frame(resize(stream, g)));
+                    }
                 }
             }
             TermIn::Close => {

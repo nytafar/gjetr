@@ -146,6 +146,9 @@ impl Pages {
             d.ignore();
             if matches!(kind, webkit6::PolicyDecisionType::NavigationAction | webkit6::PolicyDecisionType::NewWindowAction)
                 && uri.starts_with("http")
+                && d.downcast_ref::<webkit6::NavigationPolicyDecision>()
+                    .and_then(|n| n.navigation_action())
+                    .is_some_and(|a| a.is_user_gesture())
             {
                 gio::AppInfo::launch_default_for_uri(&uri, gio::AppLaunchContext::NONE).ok();
             }
@@ -153,6 +156,13 @@ impl Pages {
         });
         v.load_uri(&format!("gjetr://app/{path}"));
         v
+    }
+}
+
+/// Takes the microphone from a page that has it.
+pub fn hush(v: &webkit6::WebView) {
+    if v.microphone_capture_state() != webkit6::MediaCaptureState::None {
+        v.set_microphone_capture_state(webkit6::MediaCaptureState::None);
     }
 }
 

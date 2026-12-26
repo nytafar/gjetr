@@ -40,24 +40,24 @@ export function keepPlace(surface: PlacedSurface, root: HTMLElement, drawn: read
 /**
  * Keeps a view that follows the end at the end when something but the turn being written gets its real height: an
  * image that came, a turn drawn for the first time. The surface goes to the end once, and the scroll that comes of
- * it is told a frame later: when the session has grown in between, that scroll looks like the reader's own hand and
- * the view stops following. WebKitGTK does this each time a session with an image is opened.
+ * it is told a frame later: when the session has grown in between, or the prompt box has taken more of the view, that
+ * scroll looks like the reader's own hand and the view stops following. WebKitGTK does this at most openings.
  */
 export function keepEnd(surface: PlacedSurface, root: HTMLElement): void {
 	const turns = root.querySelector<HTMLElement>('.herdr-native-turns');
 	if (!turns) return;
 	const following = () => surface.readingPosition() === null;
-	/** How tall the session was when the view was last seen. */
-	let height = turns.scrollHeight;
+	const endNow = () => turns.scrollHeight - turns.clientHeight;
+	/** Where the end was when the view was last seen. */
+	let end = endNow();
 	const toEnd = () => {
 		turns.scrollTop = turns.scrollHeight;
-		height = turns.scrollHeight;
+		end = endNow();
 	};
 	// Before the surface's own listener, which is on the element itself.
 	const onScroll = () => {
-		const wasAtEnd = turns.scrollTop + turns.clientHeight >= height - 1;
-		if (wasAtEnd && turns.scrollHeight > height && following()) toEnd();
-		height = turns.scrollHeight;
+		if (turns.scrollTop >= end - 1 && endNow() > end && following()) toEnd();
+		end = endNow();
 	};
 	root.addEventListener('scroll', onScroll, { capture: true, passive: true });
 	const sizes = new ResizeObserver(() => following() && toEnd());

@@ -1,7 +1,9 @@
 //! Gjetr on Linux: GTK 4, the pages in WebKitGTK and a native terminal. See ../README.md.
 mod bar;
+mod confirm;
 mod desktop;
 mod files;
+mod find;
 mod http;
 mod images;
 mod link;
@@ -100,9 +102,32 @@ fn actions(app: &gtk::Application, shell: &Rc<Shell>) {
     add("open", |s, key| s.show(key, None));
 }
 
+/// Clears this process's words where others on the machine can read them (`/proc/<pid>/cmdline`): a pairing link
+/// holds a key. Afterwards they are only in `args`.
+fn forget_the_words(args: &[String]) {
+    if !args.iter().any(|a| a.starts_with("gjetr:")) {
+        return;
+    }
+    let stat = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
+    // Counted from after the program's name, which can hold anything.
+    let fields: Vec<&str> = stat.rsplit_once(')').map_or(vec![], |s| s.1.split_whitespace().collect());
+    let at = |i: usize| fields.get(i).and_then(|f| f.parse::<usize>().ok());
+    // arg_start and arg_end are fields 48 and 49, and the first here is number 3.
+    if let (Some(start), Some(end)) = (at(45), at(46))
+        && start != 0
+        && end > start
+    {
+        // SAFETY: the kernel's own word for where this process's arguments are, in writable memory of its stack.
+        // Nothing holds a reference to them: `args` is a copy, and GTK is given that.
+        unsafe { std::ptr::write_bytes(start as *mut u8, 0, end - start) };
+    }
+}
+
 fn main() -> glib::ExitCode {
+    let args: Vec<String> = std::env::args().collect();
+    forget_the_words(&args);
     // Said here, before there is an app to send it to.
-    if let Err(e) = read(std::env::args().skip(1)) {
+    if let Err(e) = read(args.iter().skip(1).cloned()) {
         eprintln!("{e}");
         return if e == HELP { glib::ExitCode::SUCCESS } else { glib::ExitCode::FAILURE };
     }
@@ -126,8 +151,10 @@ fn main() -> glib::ExitCode {
             };
             let s = shell::open(app, o);
             actions(app, &s);
-            let (s2, h) = (s.clone(), held.clone());
+            let (s2, h) = (Rc::downgrade(&s), held.clone());
             s.window().connect_close_request(move |w| {
+                let Some(s2) = s2.upgrade() else { return glib::Propagation::Proceed };
+                s2.rest();
                 if s2.stays() {
                     w.set_visible(false);
                     return glib::Propagation::Stop;
@@ -144,5 +171,5 @@ fn main() -> glib::ExitCode {
         }
         glib::ExitCode::SUCCESS
     });
-    app.run()
+    app.run_with_args(&args)
 }

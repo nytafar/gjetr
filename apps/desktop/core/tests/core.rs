@@ -413,17 +413,36 @@ fn an_agent_that_waits_is_notified_and_answered() {
     assert_eq!((s.core.decidable("t7"), s.core.decidable("t9"), s.core.waiting()), (true, false, 1));
 
     s.sent();
-    let mut asked = None;
+    // Not what was asked before, and not what came up as the hand was on its way.
+    let mut asked = Err("");
     s.on(|c| {
-        assert_eq!(c.decide("t9", true), None);
-        asked = c.decide("t7", true);
+        assert!(c.decide("t9", None, true).is_err());
+        assert!(c.decide("t7", Some("toolu_4"), true).is_err());
+        assert!(c.decide("t7", None, true).is_err());
     });
+    assert!(s.sent().is_empty());
+    s.after(1_000);
+    s.on(|c| asked = c.decide("t7", None, true));
     let sent = s.sent();
     let body = &sent[0].2;
     assert_eq!((sent[0].0.as_str(), &body["requestId"], &body["decision"]), ("term.decide", &json!("toolu_5"), &json!("approve")));
     s.host(json!({"t": "error"}), json!({"reqId": body["reqId"], "code": "tap-required", "message": "Answer on the phone."}));
     let said = s.out.iter().find_map(|o| if let Out::Answer(id, a) = o { Some((*id, a.code.clone())) } else { None });
     assert_eq!(said, Some((asked.unwrap(), Some("tap-required".into()))));
+
+    // That was no answer, so it can be given again; and it is not given twice.
+    s.on(|c| {
+        assert!(c.decide("t7", Some("toolu_5"), false).is_ok());
+        assert!(c.decide("t7", Some("toolu_5"), false).is_err());
+    });
+    let id = s.sent()[0].2["reqId"].clone();
+    s.host(json!({"t": "session.answered"}), json!({"reqId": id, "ok": false, "outcome": "uncertain", "error": "It moved on."}));
+    assert!(s.core.decidable("t7"));
+    s.on(|c| c.wire(WireIn::Down { code: None, reason: "gone".into() }));
+    s.on(|c| assert!(c.decide("t7", Some("toolu_5"), true).is_err()));
+    assert!(s.core.decidable("t7"));
+    s.after(3_000);
+    s.welcome();
 
     s.out.clear();
     let (h, b) = alerts(json!([done]));
@@ -462,6 +481,7 @@ fn the_panels_are_placed_by_the_window_and_the_readers_picks() {
 
 /// From the button in a panel to a call that is up. Gives its id.
 fn on_the_line(s: &mut Shell, panel: PageId) -> Value {
+    s.out.clear();
     s.say(panel, json!({"v": 1, "t": "call", "lineId": "cos"}));
     assert!(s.out.contains(&Out::Ask(panel, Ask::Call("cos".into()))));
     s.on(|c| c.dial("cos"));
@@ -535,4 +555,67 @@ fn a_prompt_to_the_chief_of_staff_goes_by_its_line() {
     let line = sent.iter().find(|m| m.0 == "line.send").expect("a message to the line");
     assert_eq!((&line.2["lineId"], &line.2["text"]), (&json!("cos"), &json!("Status?")));
     assert!(s.told(page).iter().any(|m| m["t"] == "reply" && m["id"] == "p1" && m["ok"] == true));
+}
+
+#[test]
+fn another_host_is_another_flock() {
+    let mut s = Shell::up();
+    let panel = s.page(Page::Agents);
+    on_the_line(&mut s, panel);
+    s.on(|c| c.show(Some("line:cos")));
+    s.told(panel);
+    let ended = |m: &Value| m["t"] == "sub" && m["m"]["t"] == "sub.end";
+
+    // The one there was, at a new address: the panel keeps what it shows until there is something newer.
+    s.on(|c| c.moved(Some(Endpoint::parse("ws://127.0.0.1:2/v1#secret").unwrap())));
+    s.welcome();
+    assert!(!s.told(panel).iter().any(ended));
+
+    on_the_line(&mut s, panel);
+    s.on(|c| c.pair(Some(Endpoint::parse("ws://127.0.0.1:3/v1#other").unwrap())));
+    let told = s.told(panel);
+    assert!(told.iter().any(ended));
+    let world = told.iter().rev().find(|m| m["t"] == "world").unwrap();
+    assert!(world["current"].is_null());
+    assert!(s.ts().contains(&"call.end".to_owned()), "the old host is told");
+}
+
+#[test]
+fn a_call_nobody_answers_ends() {
+    let mut s = Shell::up();
+    let offer = |s: &mut Shell| {
+        s.out.clear();
+        s.on(|c| c.dial("cos"));
+        let peer = s.out.iter().find_map(|o| if let Out::Media(call::Media::Offer { peer, .. }) = o { Some(*peer) } else { None }).unwrap();
+        s.on(|c| c.media(peer, call::MediaIn::Offer(Ok("v=0".into()))));
+        assert!(s.ts().contains(&"call.start".to_owned()));
+    };
+    offer(&mut s);
+    while s.core.call().call.is_some() {
+        s.now = s.wake.unwrap();
+        assert!(s.now < 1_100_000, "it rings on");
+        s.host(json!({"t": "pong"}), Value::Null);
+    }
+    assert_eq!(s.core.call().error.unwrap().code, "no-answer");
+    assert!(s.ts().contains(&"call.end".to_owned()));
+
+    // The host went while it had the offer, and does not know of a call when it is back.
+    offer(&mut s);
+    s.on(|c| c.wire(WireIn::Down { code: None, reason: "gone".into() }));
+    s.after(3_000);
+    s.welcome();
+    assert!(s.core.call().call.is_none());
+}
+
+#[test]
+fn a_window_that_changed_while_its_terminal_was_attached_has_its_say() {
+    let mut s = Shell::up();
+    s.sent();
+    let mut id = None;
+    s.on(|c| id = Some(c.open_term("t7", Grid { cols: 80, rows: 24 })));
+    s.on(|c| c.term(id.unwrap(), TermIn::Grid(Grid { cols: 100, rows: 30 })));
+    let req = s.sent().iter().find(|m| m.0 == "term.attach").unwrap().2["reqId"].clone();
+    s.host(json!({"t": "term.attached"}), json!({"reqId": req, "streamId": 3}));
+    let sizes: Vec<_> = s.sent().into_iter().filter(|m| m.0 == "frame").map(|m| m.2).collect();
+    assert_eq!(sizes, [json!([100, 0, 30, 0])]);
 }

@@ -8,6 +8,9 @@ use serde_json::{Map, Value};
 use crate::Ms;
 use crate::prefs::Prefs;
 
+/// A hand on its way to a button does not see that the question changed under it.
+const SEEN: Ms = 700;
+
 /// A notification. The same `id` again takes the place of the one before.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Note {
@@ -16,8 +19,8 @@ pub struct Note {
     pub body: String,
     /// The agent to open.
     pub addr: Option<String>,
-    /// Allow and Deny can be answered from it ([`crate::Core::decide`]).
-    pub decide: bool,
+    /// The request that Allow and Deny from it answer ([`crate::Core::decide`]).
+    pub decide: Option<String>,
     /// It waits for the reader, rather than telling that something is over.
     pub waits: bool,
 }
@@ -39,6 +42,8 @@ pub(crate) struct Alerts {
     last: Option<BTreeMap<String, Value>>,
     /// The requests answered from here: a second press is no answer to the next question.
     answered: BTreeSet<String>,
+    /// When each request that waits was first heard of.
+    since: BTreeMap<String, Ms>,
 }
 
 /// What a new set leads to.
@@ -121,7 +126,7 @@ fn note(a: &Value, answers: bool) -> Option<Note> {
         title,
         body: body.to_owned(),
         addr: text(a, "addr").map(str::to_owned),
-        decide: answers && request(a).is_some(),
+        decide: request(a).filter(|_| answers).map(str::to_owned),
         waits: waits(a),
     })
 }
@@ -156,6 +161,9 @@ impl Alerts {
                 }
             }
         }
+        let mut before = std::mem::take(&mut self.since);
+        let asked = now.values().filter_map(request);
+        self.since = asked.map(|r| (r.to_owned(), before.remove(r).unwrap_or(g.now))).collect();
         self.last = Some(now);
         c
     }
@@ -166,8 +174,18 @@ impl Alerts {
         mine.filter_map(request).find(|r| !self.answered.contains(*r))
     }
 
-    pub fn answered(&mut self, request: &str) {
-        self.answered.insert(request.to_owned());
+    /// Whether it has stood long enough for the reader to have seen that it is this one they answer.
+    pub fn seen(&self, request: &str, now: Ms) -> bool {
+        self.since.get(request).is_some_and(|at| now >= at + SEEN)
+    }
+
+    /// `yes` when an answer is on its way, and not when it turned out that it was not given.
+    pub fn answered(&mut self, request: &str, yes: bool) {
+        if yes {
+            self.answered.insert(request.to_owned());
+        } else {
+            self.answered.remove(request);
+        }
     }
 
     /// How many wait for the reader.
@@ -207,7 +225,7 @@ mod tests {
         let p = Prefs::default();
         let g = around(&p);
         let (mut a, c) = after_start(&g);
-        let shown: Vec<_> = c.show.iter().map(|n| (n.id.as_str(), n.title.as_str(), n.decide)).collect();
+        let shown: Vec<_> = c.show.iter().map(|n| (n.id.as_str(), n.title.as_str(), n.decide.is_some())).collect();
         // The done one is a worker's: its parent reports for it.
         assert_eq!(
             shown,

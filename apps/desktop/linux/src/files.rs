@@ -51,3 +51,40 @@ pub fn watch(changed: impl Fn(&str) + 'static) -> Option<gio::FileMonitor> {
     });
     Some(m)
 }
+
+/// The file a terminal's link names: a `file:` address or a path, from the agent's folder when it is not whole, with
+/// or without a line number after it. None when there is no such file.
+pub fn linked(link: &str, folder: &str) -> Option<PathBuf> {
+    let whole = |p: &str| match p.strip_prefix("~/") {
+        Some(rest) => glib::home_dir().join(rest),
+        None => PathBuf::from(folder).join(p),
+    };
+    if link.starts_with("file:") {
+        return gio::File::for_uri(link).path().filter(|p| p.exists());
+    }
+    let mut p = link;
+    loop {
+        if whole(p).exists() {
+            return Some(whole(p));
+        }
+        let (before, number) = p.rsplit_once(':')?;
+        if number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        p = before;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_link_with_a_line_number_is_the_file() {
+        let here = env!("CARGO_MANIFEST_DIR");
+        let file = std::path::Path::new(here).join("Cargo.toml");
+        for link in ["Cargo.toml", "Cargo.toml:12", "./Cargo.toml:12:4", file.to_str().unwrap(), &format!("file://{here}/Cargo.toml")] {
+            assert_eq!(super::linked(link, here).map(|p| p.canonicalize().unwrap()), Some(file.clone()), "{link}");
+        }
+        assert_eq!(super::linked("nothing.rs:3", here), None);
+        assert_eq!(super::linked("Cargo.toml:x", here), None);
+    }
+}
