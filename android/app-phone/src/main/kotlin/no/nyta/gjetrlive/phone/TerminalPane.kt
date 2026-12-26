@@ -137,7 +137,7 @@ private fun LiveTerminal(client: CallClient, state: ClientState, addr: String, l
                 TerminalProps(
                     stream = stream,
                     observe = false,
-                    remoteSize = term?.let { i -> if (i.cols != null && i.rows != null) no.nyta.gjetrlive.core.TermSize(i.cols!!, i.rows!!) else null },
+                    remoteSize = term?.let { i -> if (i.cols != null && i.rows != null) TermSize(i.cols!!, i.rows!!) else null },
                     keyboard = true,
                     keyboardAsk = ask,
                     tapShowsKeyboard = !keptDown,

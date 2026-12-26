@@ -135,7 +135,7 @@ class CrossTest {
         val client = CallClient(
             connector = OkHttp3Connector(Subs3(scope)), endpoint = endpoint, device = LocalDevice(DeviceKind.PHONE, "cross"),
             mediaFactory = { FakeMediaPeer() }, scope = scope,
-            app = AppInfo("gjetr-cross", "0"), features = listOf(Feature.WORKSPACE, Feature.USAGE), usage = shelf,
+            app = AppInfo("gjetr-cross", "0"), features = listOf(Feature.SESSION, Feature.USAGE), usage = shelf,
         )
         try {
             val up = withTimeout(10_000) { client.state.first { it.link == LinkState.UP } }
@@ -155,7 +155,7 @@ class CrossTest {
     /**
      * Spec 04 phase 1 against the fake host's herdr side: `t1` (a Claude Code
      * recording) streams over binary frames with credit, and typed keys come back. Skipped against a
-     * host without `workspace`/`term`.
+     * host without `term`.
      */
     @Test
     fun `a terminal stream against the fake host`() = runBlocking {
@@ -164,7 +164,7 @@ class CrossTest {
         val client = CallClient(
             connector = OkHttp3Connector(Subs3(scope)), endpoint = endpoint, device = LocalDevice(DeviceKind.PHONE, "cross"),
             mediaFactory = { FakeMediaPeer() }, scope = scope,
-            app = AppInfo("gjetr-cross", "0"), features = listOf(Feature.WORKSPACE, Feature.TERM),
+            app = AppInfo("gjetr-cross", "0"), features = listOf(Feature.SESSION, Feature.TERM),
         )
         try {
             val up = withTimeout(10_000) { client.state.first { it.link == LinkState.UP } }
