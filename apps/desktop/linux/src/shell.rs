@@ -1067,7 +1067,9 @@ impl Shell {
                 f.call = !self.on_call.get();
             } else {
                 f.title = Some(fact("name")).filter(|n| !n.is_empty()).unwrap_or_else(|| a.addr.clone());
-                f.sub = [fact("machine"), fact("where")].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
+                let ended = self.core.borrow().info(&a.addr).and_then(|i| i.get("live")) == Some(&Value::Bool(false));
+                let about = [fact("machine"), fact("where"), if ended { "ended".into() } else { String::new() }];
+                f.sub = about.into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
                 let session = !fact("session").is_empty();
                 f.terminal = self.terminal_shown(a).filter(|t| session || !t);
                 f.call = !self.on_call.get() && !fact("lineId").is_empty();
