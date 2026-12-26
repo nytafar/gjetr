@@ -6,7 +6,7 @@ import { CODEX_VOCABULARY } from '@plugin/agents/codex/vocabulary';
 import type { Turn3 } from '@gjetr/protocol/v3';
 import { BridgeClient, type AppMessage, type BridgePort, type PageMessage } from './bridge';
 import { HostSession3, pluginInfo, pluginTurn3, type SubMessage } from './hostSession3';
-import { LiveSenders, LiveSession, SessionRequests } from './live';
+import { askSession, LiveSenders, LiveSession, loadEarlier } from './live';
 import { atOnce } from '../testing/frames';
 import { p3sub as sub } from './testing/fixtures';
 
@@ -158,13 +158,13 @@ describe('the page over protocol 3', () => {
 		const app = new FakeApp();
 		const model = new LiveSession({ claude: CLAUDE_FORMAT, codex: CODEX_VOCABULARY }, atOnce);
 		const bridge = new BridgeClient(app, (m) => model.receive(m), 200);
-		const requests = new SessionRequests(bridge, model);
-		const senders = new LiveSenders(requests, model);
+		const ask = askSession(bridge, model);
+		const senders = new LiveSenders(ask, model);
 		bridge.ready();
 		app.send({ v: 1, t: 'state', phase: 'live' });
 		app.send({ v: 1, t: 'term', attention: 'idle', link: true });
 		app.send({ v: 1, t: 'sub', m: sub('host.sub.snap.session') });
-		return { app, model, requests, senders };
+		return { app, model, ask, senders };
 	}
 
 	it('shows the turns as the plugin’s, and follows patches', () => {
@@ -185,21 +185,20 @@ describe('the page over protocol 3', () => {
 	});
 
 	it('loads earlier turns from the answer to session.earlier', async () => {
-		const { app, model, requests } = setup();
+		const { app, model, ask } = setup();
 		const first = model.host.view!.turns[0]!;
 		const older: Turn3 = { id: 'u-0', n: first.n - 1, live: false, prompt: 'before', headings: [], entries: [] };
 		app.answer = (m) => ({ v: 1, t: 'reply', id: m.id, ok: true, body: { sessionKey: model.view!.sessionKey, turns: [older], earlier: 0 } });
-		await requests.request({ t: 'earlier' });
+		await loadEarlier(ask, model);
 		expect(app.posted.at(-1)).toMatchObject({ t: 'req', body: { t: 'session.earlier', before: first.id, turns: 20 } });
 		expect(model.state.turns[0]?.id).toBe('u-0');
 		expect(model.loadingEarlier).toBe(false);
 	});
 
-	it('reads the answer to session.answer from the reply’s body', async () => {
-		const { app, requests } = setup();
+	it('hands back the body of the host’s answer', async () => {
+		const { app, ask } = setup();
 		app.answer = (m) => ({ v: 1, t: 'reply', id: m.id, ok: true, body: { ok: true, outcome: 'sent' } });
-		const r = await requests.request({ t: 'answer', requestId: 'tu-1', answer: { t: 'trust' } });
-		expect(r.answered).toMatchObject({ ok: true, outcome: 'sent' });
+		expect(await ask({ t: 'session.answer', requestId: 'tu-1', answer: { t: 'trust' } })).toEqual({ ok: true, outcome: 'sent' });
 	});
 });
 

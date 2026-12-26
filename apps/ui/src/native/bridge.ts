@@ -3,8 +3,8 @@
 // The app holds the one link to the host (`:core`), so the page has no socket of its own: the app passes on
 // the session's protocol 3 subscription (`sub`: `sub.snap`, `sub.patch`, `sub.end`, as the host sent them)
 // and a few small facts the subscription does not carry (the session's phase, the terminal's attention, the
-// link); the page sends back what the reader did, as protocol 3 requests in a `req` (live.ts,
-// `SessionRequests`) and a few messages of the bridge's own (`ready`, `resync`, `terminal`, `markdown`).
+// link); the page sends back what the reader did, as protocol 3 requests in a `req` (live.ts, `askSession`)
+// and a few messages of the bridge's own (`ready`, `resync`, `terminal`, `markdown`).
 // Every request carries an `id` and gets one `reply`.
 //
 // On Android the transport is `WebViewCompat.addWebMessageListener`: the app injects `window.gjetrBridge`
@@ -12,11 +12,7 @@
 // side is `android/app-phone/.../hybrid/SessionBridge.kt` and `SessionBridge3.kt`; both sides are checked against
 // `fixtures/bridge` (apps/ui/src/native/live.test.ts and hostSession3.test.ts; SessionBridgeTest.kt and
 // SessionBridge3Test.kt).
-import type { HostMessage } from '@gjetr/protocol';
-import type { WaitingAnswer } from '@gjetr/conversation';
 import type { SubMessage } from './hostSession3';
-
-export type SessionAnswered = Extract<HostMessage, { t: 'session.answered' }>;
 
 export const BRIDGE_VERSION = 1;
 
@@ -37,28 +33,14 @@ export type AppMessage =
 	/** Protocol 3: the session subscription's messages, as the host sent them (hostSession3.ts reads them). */
 	| { v: 1; t: 'sub'; m: SubMessage }
 	/** `body`: protocol 3's answer to a `req`, as the host sent it. */
-	| { v: 1; t: 'reply'; id: string; ok: true; answered?: SessionAnswered; body?: unknown }
+	| { v: 1; t: 'reply'; id: string; ok: true; body?: unknown }
 	| { v: 1; t: 'reply'; id: string; ok: false; code: string; message: string };
 
-/** What `session.queue` takes (protocol v1). */
-export type QueueAction = 'edit' | 'discard' | 'send-now' | 'retry' | 'send-anyway';
-
-/**
- * Page → app. `prompt`, `answer`, `interrupt`, `queue`, `setting` and `earlier` are what the senders ask for;
- * `SessionRequests` (live.ts) sends each as protocol 3's request in a `req`.
- */
+/** Page → app. */
 export type PageMessage =
 	| { v: 1; t: 'ready' }
 	/** The page lost the rev chain: send the session as the app holds it now. */
 	| { v: 1; t: 'resync' }
-	/** `queue`: held in the host's queue, sent when the agent is at rest (ADR-0010). */
-	| { v: 1; t: 'prompt'; id: string; promptId: string; text: string; when: 'now' | 'steer' | 'queue' }
-	| { v: 1; t: 'answer'; id: string; requestId: string; answer: WaitingAnswer }
-	| { v: 1; t: 'interrupt'; id: string }
-	/** An action on a row of the host's queue, or on a prompt of this page's that was not confirmed. */
-	| { v: 1; t: 'queue'; id: string; promptId: string; action: QueueAction }
-	| { v: 1; t: 'setting'; id: string; setting: 'model' | 'effort' | 'mode'; value: string }
-	| { v: 1; t: 'earlier'; id: string }
 	/** "Open in terminal": the app switches this agent to its terminal. */
 	| { v: 1; t: 'terminal' }
 	| { v: 1; t: 'markdown'; sessionKey: string; reference: string }
@@ -73,11 +55,6 @@ type Request = Extract<PageMessage, { id: string }>;
 export type RequestBody = Request extends infer R ? (R extends Request ? Omit<R, 'v' | 'id'> : never) : never;
 
 export type Reply = AppMessage & { t: 'reply'; ok: true };
-
-/** What sends the page's requests: the bridge itself, or `SessionRequests` over it. */
-export interface Requester {
-	request(body: RequestBody): Promise<Reply>;
-}
 
 /** What a page sees of the injected object (the app's `addWebMessageListener`, or a test's fake). */
 export interface BridgePort {
