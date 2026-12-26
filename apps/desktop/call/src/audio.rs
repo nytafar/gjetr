@@ -21,6 +21,18 @@ use sonora::{AudioProcessing, Config, StreamConfig};
 pub const RATE: u32 = 48_000;
 /// One processing frame: 10 ms.
 const APM_FRAME: usize = (RATE / 100) as usize;
+/// The echo canceller took out this much (as energy) of what the microphone heard: it was the speakers.
+const ECHO: f32 = 0.1;
+/// For so long after others start to play, too: the canceller is learning the room, and lets some of it through.
+const LEARNING: Duration = Duration::from_secs(2);
+/// Within so many decibels it is the same loudness. Over 54 made-up minutes of music, voices and rooms this took the
+/// false starts from 18 to 3, and one voice in 162 with them.
+const SLIPPED: f32 = 3.0;
+const ECHO_LAG: usize = 40;
+/// Quiet for so long, they start again.
+const PAUSED: Duration = Duration::from_secs(1);
+/// Over about this many processing frames.
+const ECHO_OVER: f32 = 10.0;
 /// One Opus frame: 20 ms.
 pub const SEND_FRAME: usize = 2 * APM_FRAME;
 /// Remote audio held before playback starts, or starts again after running dry, against jitter.
@@ -50,7 +62,8 @@ pub struct Devices {
 pub fn devices() -> Devices {
     fn names(all: impl Iterator<Item = cpal::Device>) -> Vec<String> {
         let mut names: Vec<String> = all.filter_map(|d| d.description().ok().map(|d| d.name().to_owned())).collect();
-        names.retain(|n| !FOLLOWERS.contains(&n.as_str()));
+        // PipeWire's own drivers have no name.
+        names.retain(|n| n != "unknown" && !FOLLOWERS.contains(&n.as_str()));
         names.dedup();
         names
     }
@@ -66,6 +79,8 @@ enum Msg {
     /// Captured audio at the stream's rate, from the stream of that generation.
     Captured(u32, Vec<f32>),
     Remote(Vec<f32>),
+    /// Played by others: only to be taken out of what the microphone hears.
+    Reference(Vec<f32>),
     Broke(Side, u32, String),
     Stop,
 }
@@ -82,15 +97,30 @@ pub(crate) struct Audio {
 }
 
 impl Audio {
-    /// `mic` gets 20 ms frames while the microphone is open; `trouble` a sentence about a device.
+    /// `mic` gets 20 ms frames while the microphone is open, and whether that was mostly the speakers before they were
+    /// taken out of it; `trouble` a sentence about a device.
     pub fn start(
         sound: Sound,
-        mic: impl FnMut(Vec<f32>) + Send + 'static,
+        mic: impl FnMut(Vec<f32>, bool) + Send + 'static,
+        trouble: impl Fn(String) + Send + 'static,
+    ) -> Result<Audio, String> {
+        Audio::with(sound, true, mic, trouble)
+    }
+
+    /// The same for one who only listens for a voice: as loud as it is, and no trouble worth a word.
+    pub fn listen(sound: Sound, mic: impl FnMut(Vec<f32>, bool) + Send + 'static) -> Result<Audio, String> {
+        Audio::with(sound, false, mic, |_| {})
+    }
+
+    fn with(
+        sound: Sound,
+        even: bool,
+        mic: impl FnMut(Vec<f32>, bool) + Send + 'static,
         trouble: impl Fn(String) + Send + 'static,
     ) -> Result<Audio, String> {
         let (tx, rx) = channel();
         let me = tx.clone();
-        let run = move || Engine::new(sound, me, Box::new(mic), Box::new(trouble)).run(rx);
+        let run = move || Engine::new(sound, even, me, Box::new(mic), Box::new(trouble)).run(rx);
         thread::Builder::new().name("gjetr-audio".into()).spawn(run).map_err(|e| format!("The sound could not start: {e}."))?;
         Ok(Audio { tx })
     }
@@ -110,6 +140,12 @@ impl Audio {
     /// The remote voice, 48 kHz mono.
     pub fn remote(&self, pcm: Vec<f32>) {
         let _ = self.tx.send(Msg::Remote(pcm));
+    }
+
+    /// Takes what the speakers play from elsewhere, 48 kHz mono, for as long as this lives.
+    pub fn reference(&self) -> impl Fn(Vec<f32>) + Send + 'static {
+        let tx = self.tx.clone();
+        move |pcm| drop(tx.send(Msg::Reference(pcm)))
     }
 }
 
@@ -134,10 +170,66 @@ impl Drop for Capture {
     }
 }
 
+/// What others play while the microphone is open, and how loud it comes back.
+#[derive(Default)]
+struct Others {
+    /// Since when, and when last.
+    playing: Option<(Instant, Instant)>,
+    /// Their energy, and that of the last [`ECHO_LAG`] frames: the room and the devices take their time.
+    energy: f32,
+    late: VecDeque<f32>,
+    /// How much louder or quieter it is in the microphone, in decibels.
+    comes_back: Option<f32>,
+}
+
+impl Others {
+    fn play(&mut self, pcm: &[f32], now: Instant) {
+        if rms(pcm) > 0.001 {
+            let since = self.playing.filter(|(_, last)| now - *last < PAUSED).map_or(now, |p| p.0);
+            self.playing = Some((since, now));
+        }
+        for frame in pcm.chunks(APM_FRAME) {
+            self.energy += (rms(frame).powi(2) - self.energy) / ECHO_OVER;
+            self.late.push_back(self.energy);
+        }
+        self.late.drain(..self.late.len().saturating_sub(ECHO_LAG));
+    }
+
+    /// In the microphone, if it is as loud as it has been.
+    fn expected(&self) -> Option<f32> {
+        Some(decibels(self.late.iter().copied().fold(0.0, f32::max)) + self.comes_back?)
+    }
+
+    /// One processing frame of the microphone.
+    fn meet(&mut self, heard: f32) {
+        if self.playing.is_none() {
+            return;
+        }
+        match self.expected() {
+            Some(e) => self.comes_back = self.comes_back.map(|c| c + (decibels(heard) - e) * 0.01),
+            None => self.comes_back = Some(decibels(heard) - decibels(self.late.iter().copied().fold(0.0, f32::max))),
+        }
+    }
+
+    /// Whether the microphone has only them, though the echo canceller did not take them out: it is learning the room,
+    /// or has slipped, and then nothing is gone and it is no louder than they alone make it.
+    fn are_it(&self, (before, after): (f32, f32), now: Instant) -> bool {
+        let Some((since, last)) = self.playing.filter(|(_, last)| now - *last < PAUSED) else { return false };
+        let slipped = decibels(after) > decibels(before) - SLIPPED && self.expected().is_some_and(|e| decibels(before) < e + SLIPPED);
+        last - since < LEARNING || slipped
+    }
+}
+
+fn decibels(energy: f32) -> f32 {
+    10.0 * energy.max(1e-12).log10()
+}
+
+type Mic = Box<dyn FnMut(Vec<f32>, bool) + Send>;
+
 struct Engine {
     sound: Sound,
     me: Sender<Msg>,
-    mic: Box<dyn FnMut(Vec<f32>) + Send>,
+    mic: Mic,
     trouble: Box<dyn Fn(String) + Send>,
     want_mic: bool,
     want_playback: bool,
@@ -151,11 +243,14 @@ struct Engine {
     out_rs: Resampler,
     mic_in: Vec<f32>,
     mic_out: Vec<f32>,
+    /// The microphone's energy of late, before and after the processing.
+    energy: (f32, f32),
+    others: Others,
     remote: Vec<f32>,
 }
 
 impl Engine {
-    fn new(sound: Sound, me: Sender<Msg>, mic: Box<dyn FnMut(Vec<f32>) + Send>, trouble: Box<dyn Fn(String) + Send>) -> Engine {
+    fn new(sound: Sound, even: bool, me: Sender<Msg>, mic: Mic, trouble: Box<dyn Fn(String) + Send>) -> Engine {
         Engine {
             sound,
             me,
@@ -167,11 +262,13 @@ impl Engine {
             output: None,
             generations: [0, 0],
             playout: Arc::default(),
-            apm: apm(),
+            apm: apm(even),
             mic_rs: Resampler::new(RATE, RATE),
             out_rs: Resampler::new(RATE, RATE),
             mic_in: vec![],
             mic_out: vec![],
+            energy: (0.0, 0.0),
+            others: Others::default(),
             remote: vec![],
         }
     }
@@ -207,7 +304,11 @@ impl Engine {
                     self.captured(&pcm)
                 }
                 Msg::Captured(..) => {}
-                Msg::Remote(pcm) => self.played(&pcm),
+                Msg::Remote(pcm) => self.played(&pcm, true),
+                Msg::Reference(pcm) => {
+                    self.others.play(&pcm, Instant::now());
+                    self.played(&pcm, false);
+                }
             }
         }
     }
@@ -331,24 +432,28 @@ impl Engine {
                 self.mic_out.extend_from_slice(chunk);
             } else if self.apm.process_capture_f32(&[chunk], &mut [&mut frame]).is_ok() {
                 self.mic_out.extend_from_slice(&frame);
+                let follow = |was: &mut f32, pcm: &[f32]| *was += (rms(pcm).powi(2) - *was) / ECHO_OVER;
+                follow(&mut self.energy.0, chunk);
+                follow(&mut self.energy.1, &frame);
+                self.others.meet(self.energy.0);
             }
         }
         self.mic_in.drain(..whole);
         while self.mic_out.len() >= SEND_FRAME {
             let f: Vec<f32> = self.mic_out.drain(..SEND_FRAME).collect();
-            (self.mic)(f);
+            (self.mic)(f, self.energy.1 < self.energy.0 * ECHO || self.others.are_it(self.energy, Instant::now()));
         }
     }
 
     /// The remote voice is the echo canceller's reference before it is played.
-    fn played(&mut self, pcm: &[f32]) {
+    fn played(&mut self, pcm: &[f32], here: bool) {
         self.remote.extend_from_slice(pcm);
         let whole = self.remote.len() / APM_FRAME * APM_FRAME;
         let mut frame = vec![0.0f32; APM_FRAME];
         for chunk in self.remote[..whole].chunks(APM_FRAME) {
             let _ = self.apm.process_render_f32(&[chunk], &mut [&mut frame]);
         }
-        if self.output.is_some() {
+        if here && self.output.is_some() {
             let mut out = vec![];
             self.out_rs.process(&self.remote[..whole], &mut out);
             lock(&self.playout).push(&out);
@@ -494,12 +599,13 @@ impl Playout {
     }
 }
 
-fn apm() -> AudioProcessing {
+/// `even` lifts a quiet voice for whoever is to hear it. That lifts what is left of an echo as well.
+fn apm(even: bool) -> AudioProcessing {
     let config = Config {
         high_pass_filter: Some(HighPassFilter::default()),
         echo_canceller: Some(EchoCanceller::default()),
         noise_suppression: Some(NoiseSuppression::default()),
-        gain_controller2: Some(GainController2 { adaptive_digital: Some(Default::default()), ..Default::default() }),
+        gain_controller2: even.then(|| GainController2 { adaptive_digital: Some(Default::default()), ..Default::default() }),
         ..Default::default()
     };
     AudioProcessing::builder().config(config).capture_config(StreamConfig::new(RATE, 1)).render_config(StreamConfig::new(RATE, 1)).build()
@@ -554,6 +660,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_echo_that_slipped_through_is_still_the_speakers() {
+        let (mut o, t0) = (Others::default(), Instant::now());
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        let loud = vec![0.1f32; APM_FRAME];
+        for i in 0..400 {
+            o.play(&loud, at(i * 10));
+            // It comes back 10 dB quieter.
+            o.meet(0.001);
+            if i == 100 {
+                assert!(o.are_it((0.001, 0.001), at(1_000)), "not yet: it is learning the room");
+            }
+        }
+        let now = at(4_000);
+        assert!(o.are_it((0.001, 0.000_9), now), "all of it came through, as loud as ever");
+        assert!(!o.are_it((0.004, 0.003), now), "someone talks over it");
+        assert!(!o.are_it((0.001, 0.000_2), now), "someone talks under it, and the echo is out");
+        assert!(!o.are_it((0.001, 0.001), at(6_000)), "nothing has played for a while");
+    }
+
+    #[test]
     fn resampler_keeps_duration_and_shape() {
         for (from, to) in [(16_000, 48_000), (44_100, 48_000), (48_000, 44_100), (96_000, 48_000)] {
             let mut r = Resampler::new(from, to);
@@ -569,7 +695,7 @@ mod tests {
     #[test]
     fn echo_canceller_removes_a_played_signal_from_the_mic() {
         // The mic hears the remote voice 30 ms late and softer; AEC3 should take most of it out.
-        let mut apm = apm();
+        let mut apm = apm(true);
         let delay = 30 * APM_FRAME / 10;
         let n = RATE as usize * 6;
         let mut rng = 1u32;
@@ -602,7 +728,7 @@ mod tests {
         // (Against a steady tone it does, by 40 dB: a voice is not a tone.)
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../e2e/audio");
         let (near, far) = (read_wav(&dir.join("hello.wav")).unwrap(), read_wav(&dir.join("count-files.wav")).unwrap());
-        let mut apm = apm();
+        let mut apm = apm(true);
         let mut out = vec![0.0; APM_FRAME];
         let (mut e_in, mut e_out) = (0.0f64, 0.0f64);
         for k in 0..near.len().min(far.len()) / APM_FRAME {

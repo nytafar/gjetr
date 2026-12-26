@@ -329,7 +329,7 @@ fn park_wake_and_resume() {
     r.settle();
     assert_eq!(r.call.view().call.unwrap().stage, Stage::Parked);
     assert_eq!(r.call.view().phase, Phase::Parked);
-    assert_eq!(orders(&mut r), [Media::Close(peer), Media::Music(true)]);
+    assert_eq!(orders(&mut r), [Media::Close(peer), Media::Tone { up: false }, Media::Music(true)]);
     assert!(r.sent.is_empty(), "the peer goes without a word to the host");
     // The old peer's last words are not the call's.
     r.call.media(r.now, peer, MediaIn::State(MediaState::Closed));
@@ -354,7 +354,7 @@ fn park_wake_and_resume() {
     r.call.media(r.now, fresh, MediaIn::State(MediaState::Connected));
     r.settle();
     assert_eq!(r.call.view().call.unwrap().stage, Stage::Active);
-    assert_eq!(orders(&mut r), [Media::Mic(true)]);
+    assert_eq!(orders(&mut r), [Media::Tone { up: true }, Media::Mic(true)]);
 }
 
 #[test]
@@ -538,4 +538,104 @@ fn call_ids_differ_between_apps() {
         c.dial(5, "cos");
     }
     assert_ne!(a.view().call.unwrap().id, b.view().call.unwrap().id);
+}
+
+fn parked() -> (Run, String) {
+    let (mut r, id, _) = active();
+    r.call.listens(r.now, true);
+    r.call.message(r.now, "call.parked", &body(json!({"callId": id})));
+    r.settle();
+    r.sent.clear();
+    (r, id)
+}
+
+#[test]
+fn someone_who_talks_wakes_a_parked_call() {
+    let (mut r, id) = parked();
+    assert!(orders(&mut r).ends_with(&[Media::Tone { up: false }, Media::Music(true), Media::Listen(true)]));
+    r.call.spoken(r.now);
+    r.settle();
+    assert_eq!(r.sent.pop_front().unwrap()["why"], "speech");
+    let peer = r.newest.unwrap();
+    assert!(!orders(&mut r).contains(&Media::Listen(false)), "it goes on listening until the peer does");
+    r.call.message(r.now, "call.resumed", &body(json!({"callId": id, "media": {"kind": "webrtc", "sdp": "x"}})));
+    r.call.media(r.now, peer, MediaIn::State(MediaState::Connected));
+    r.settle();
+    let after = orders(&mut r);
+    let at = |m: &Media| after.iter().position(|x| x == m);
+    assert!(at(&Media::Mic(true)).unwrap() < at(&Media::Listen(false)).unwrap(), "the peer's microphone takes what was heard: {after:?}");
+    assert_eq!(at(&Media::Tone { up: true }), None, "no tone over someone who talks");
+}
+
+#[test]
+fn a_tap_wakes_with_a_tone_and_shuts_the_listening() {
+    let (mut r, id) = parked();
+    assert!(orders(&mut r).contains(&Media::Tone { up: false }));
+    r.call.resume(r.now, Why::Tap);
+    r.settle();
+    assert!(orders(&mut r).contains(&Media::Listen(false)));
+    let peer = r.newest.unwrap();
+    r.call.message(r.now, "call.resumed", &body(json!({"callId": id, "media": {"kind": "webrtc", "sdp": "x"}})));
+    r.call.media(r.now, peer, MediaIn::State(MediaState::Connected));
+    r.settle();
+    assert!(orders(&mut r).contains(&Media::Tone { up: true }));
+}
+
+#[test]
+fn it_listens_only_when_it_may() {
+    let listens =
+        |r: &mut Run| orders(r).into_iter().filter_map(|m| if let Media::Listen(on) = m { Some(on) } else { None }).collect::<Vec<_>>();
+    let (mut r, _) = parked();
+    assert_eq!(listens(&mut r), [true]);
+    r.call.mute(r.now, true);
+    r.settle();
+    assert_eq!(listens(&mut r), [false]);
+    r.call.spoken(r.now);
+    r.settle();
+    assert_eq!(r.call.view().call.unwrap().stage, Stage::Parked, "muted: what it heard before does not count");
+    r.call.mute(r.now, false);
+    r.call.hold(r.now, true);
+    r.settle();
+    assert_eq!(listens(&mut r), [true, false]);
+    r.call.hold(r.now, false);
+    // The link goes: there is no one to bring the voice back from.
+    r.call.down(r.now);
+    r.settle();
+    assert_eq!(listens(&mut r), [true, false]);
+    r.call.hang_up(r.now);
+    r.settle();
+    assert!(listens(&mut r).is_empty());
+
+    let (mut r, _) = parked();
+    r.call.listens(r.now, false);
+    r.settle();
+    assert_eq!(listens(&mut r), [true, false], "the setting");
+    let (mut r, _) = parked();
+    r.call.hang_up(r.now);
+    r.settle();
+    assert_eq!(listens(&mut r), [true, false], "a call that ended leaves no microphone open");
+}
+
+#[test]
+fn muted_while_the_voice_comes_back_nothing_said_is_kept() {
+    let (mut r, _) = parked();
+    r.call.spoken(r.now);
+    r.settle();
+    orders(&mut r);
+    r.call.mute(r.now, true);
+    r.settle();
+    assert!(orders(&mut r).contains(&Media::Listen(false)));
+}
+
+#[test]
+fn it_listens_afresh_when_the_voice_did_not_come_back() {
+    let (mut r, _) = parked();
+    r.offers = false;
+    orders(&mut r);
+    r.call.spoken(r.now);
+    r.settle();
+    r.call.media(r.now, r.newest.unwrap(), MediaIn::Offer(Err(NoOffer::Failed("no network".into()))));
+    r.settle();
+    assert_eq!(r.call.view().call.unwrap().stage, Stage::Parked);
+    assert!(orders(&mut r).contains(&Media::Listen(true)));
 }

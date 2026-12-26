@@ -13,6 +13,9 @@ use crate::bridge::SubMessage;
 use crate::wire::Control;
 use crate::{Ms, PageId};
 
+/// The what of the workspace, as every page that follows it spells it.
+pub const WORKSPACE: &str = r#"{"kind":"workspace"}"#;
+
 const MAX_PATCHES: usize = 200;
 /// The host takes 8 sessions a link.
 const MAX_HELD: usize = 6;
@@ -127,6 +130,32 @@ impl Store {
             .collect();
         subs.sort_by_key(|(n, _)| *n);
         subs.into_iter().map(|(_, o)| o).collect()
+    }
+
+    /// The terminal that the workspace has on a line (the Chief of Staff's own, while it runs). It is looked for only
+    /// when someone asks, and only where the line or the one found so far is named.
+    pub fn terminal_on(&self, line: &str) -> Option<String> {
+        let h = self.held.get(WORKSPACE)?;
+        let quoted = |s: &str| Value::from(s).to_string();
+        let mut found: Option<String> = None;
+        for m in h.snap.iter().chain(&h.patches) {
+            let names = |s: &str| m.body.contains(&quoted(s));
+            if !names(line) && !found.as_deref().is_some_and(names) {
+                continue;
+            }
+            let Ok(body) = serde_json::from_str::<Value>(&m.body) else { continue };
+            let gone = |addr: &str| body["removed"].as_array().is_some_and(|all| all.iter().any(|a| a == addr));
+            found = found.filter(|addr| !gone(addr));
+            for t in body["terms"].as_array().into_iter().flatten() {
+                let Some(addr) = t["addr"].as_str() else { continue };
+                if t["lineId"] == line {
+                    found = Some(addr.to_owned());
+                } else if found.as_deref() == Some(addr) {
+                    found = None;
+                }
+            }
+        }
+        found
     }
 
     /// Another host: nothing held is its.

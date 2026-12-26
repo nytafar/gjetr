@@ -61,6 +61,7 @@ impl Shell {
                 let now = self.now();
                 match e {
                     Event::Call(peer, m) => self.call.media(now, peer, m),
+                    Event::Spoken => self.call.spoken(now),
                     Event::Levels(l) => self.levels.push(l),
                     Event::Devices(_) => {}
                 }
@@ -162,10 +163,31 @@ fn a_call_carries_opus_both_ways() {
     s.settle();
     voice("the voice after hold", &mut s, &heard);
 
+    // Parked, the one who talks (the WAV) brings the voice back, and is heard there.
+    stop.store(true, Ordering::Relaxed);
+    let now = s.now();
+    s.call.listens(now, true);
+    s.sent.clear();
+    s.call.message(now, "call.parked", json!({"callId": id}).as_object().unwrap());
+    s.settle();
+    assert_eq!(s.orders.last(), Some(&Order::Listen(true)));
+    s.until(15, "someone talks", |s| s.sent.iter().any(|(t, _)| *t == "call.resume"));
+    let resume = s.sent.iter().find(|(t, _)| *t == "call.resume").unwrap().1.clone();
+    assert_eq!(resume["why"], "speech");
+    let heard = Arc::new(Mutex::new(Heard::default()));
+    let stop = Arc::new(AtomicBool::new(false));
+    let answer = answerer(resume["media"]["sdp"].as_str().unwrap(), heard.clone(), stop.clone());
+    let now = s.now();
+    s.call.message(now, "call.resumed", json!({"callId": id, "media": {"kind": "webrtc", "sdp": answer}}).as_object().unwrap());
+    s.settle();
+    s.until(10, "the voice is back", |s| s.call.view().call.is_some_and(|c| c.stage == Stage::Active));
+    voice("what was said", &mut s, &heard);
+    assert_eq!(s.orders.last(), Some(&Order::Listen(false)));
+
     let now = s.now();
     s.call.hang_up(now);
     s.settle();
     assert!(s.sent.iter().any(|(t, _)| *t == "call.end"));
-    assert_eq!(s.orders.last(), Some(&Order::Close(gjetr_core::call::Peer(1))));
+    assert_eq!(s.orders.last(), Some(&Order::Close(gjetr_core::call::Peer(2))));
     stop.store(true, Ordering::Relaxed);
 }

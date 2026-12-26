@@ -22,7 +22,7 @@ export interface Live {
 }
 
 /** The app's own choices that are on or off, beside what is sent (NOTIFY_FLAGS). */
-const APP_FLAGS = ['holdMusic', 'holdMusicWorking', 'oledBlack'] as const;
+const APP_FLAGS = ['holdMusic', 'holdMusicWorking', 'callWake', 'oledBlack'] as const;
 const isFlag = (name: string): name is (typeof NOTIFY_FLAGS)[number] | (typeof APP_FLAGS)[number] =>
 	(NOTIFY_FLAGS as readonly string[]).includes(name) || (APP_FLAGS as readonly string[]).includes(name);
 
@@ -65,6 +65,8 @@ export function prefValue(prefs: PrefsMessage, name: string): string | undefined
 		case 'usageDetail':
 		case 'usageWhich':
 		case 'holdStream':
+		case 'callMic':
+		case 'callSpeaker':
 		case 'assist':
 		case 'terminalEngine':
 		case 'keepAwake':
@@ -129,6 +131,9 @@ export function setMessage(name: string, value: string, engines: readonly string
 			return ['auto', 'menus', 'chips'].includes(value) ? { v: 1, t: 'set', name, value } : null;
 		case 'termKeys':
 			return value === 'text' || value === 'mac' ? { v: 1, t: 'set', name, value } : null;
+		case 'callMic':
+		case 'callSpeaker':
+			return { v: 1, t: 'set', name, value };
 		case 'holdStream':
 			return value.trim() ? { v: 1, t: 'set', name, value: value.trim() } : null;
 		case 'machine':

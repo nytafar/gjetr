@@ -144,6 +144,14 @@ pub enum Media {
     Playback(bool),
     /// Whether waiting music may play: on hold, parked, or while the agent works and nobody speaks.
     Music(bool),
+    /// The microphone while there is no peer: on, or on again from nothing, it waits for someone to talk and says
+    /// so once ([`Call::spoken`]). What was said from then on belongs to the peer whose microphone opens next, before
+    /// this goes off. Off, it is shut and what it held is gone.
+    Listen(bool),
+    /// A short tone: up when the voice listens again, down when it goes.
+    Tone {
+        up: bool,
+    },
 }
 
 /// Why there is no offer.
@@ -250,6 +258,8 @@ pub struct Current {
     offer: Option<Offering>,
     /// The offer is with the host, which is to answer by then.
     answer_by: Option<Ms>,
+    /// What brought the voice back, until it is there.
+    back: Option<Why>,
 }
 
 #[derive(Debug, Clone)]
@@ -275,6 +285,7 @@ struct Told {
     mic: bool,
     playback: bool,
     music: bool,
+    listen: bool,
 }
 
 pub struct Call {
@@ -290,6 +301,8 @@ pub struct Call {
     attention: Vec<Attention>,
     error: Option<Problem>,
     music: (bool, bool),
+    /// Whether talking wakes a parked call.
+    listens: bool,
     told: Told,
     /// What the view was when it was last said to have changed.
     drawn: String,
@@ -315,6 +328,7 @@ impl Call {
             attention: vec![],
             error: None,
             music: (true, true),
+            listens: false,
             told: Told::default(),
             drawn: String::new(),
             send: vec![],
@@ -360,6 +374,12 @@ impl Call {
     /// The reader's waiting music: at all, and also while the agent works (when the host does not say).
     pub fn music(&mut self, now: Ms, on: bool, while_working: bool) {
         self.music = (on, while_working);
+        self.settle(now);
+    }
+
+    /// Whether someone who starts to talk brings a parked call's voice back. It takes an open microphone.
+    pub fn listens(&mut self, now: Ms, on: bool) {
+        self.listens = on;
         self.settle(now);
     }
 
@@ -453,7 +473,9 @@ impl Call {
                 if matches!(c.stage, Stage::Active | Stage::Connecting) {
                     // The peer goes without a word to the host: its states are not about the call any more.
                     self.close_peer();
-                    self.call.as_mut().expect("mine").stage = Stage::Parked;
+                    let c = self.call.as_mut().expect("mine");
+                    (c.stage, c.back) = (Stage::Parked, None);
+                    self.media_do(Media::Tone { up: false });
                 }
             }
             "call.wake" if mine => drop(self.resume(now, Why::Wake)),
@@ -529,6 +551,7 @@ impl Call {
             since: None,
             work_music: None,
             answer_by: None,
+            back: None,
             working: BTreeSet::new(),
             spoke: None,
             peer: None,
@@ -572,11 +595,19 @@ impl Call {
     pub fn resume(&mut self, now: Ms, why: Why) -> bool {
         let ok = self.call.as_ref().is_some_and(|c| c.stage == Stage::Parked && !c.held) && self.up && self.channels.is_some();
         if ok {
-            self.call.as_mut().expect("parked").stage = Stage::Resuming;
+            let c = self.call.as_mut().expect("parked");
+            (c.stage, c.back) = (Stage::Resuming, Some(why));
             self.offer(now, Some(why));
             self.settle(now);
         }
         ok
+    }
+
+    /// Someone started to talk to the parked call ([`Media::Listen`]).
+    pub fn spoken(&mut self, now: Ms) {
+        if self.told.listen && !self.resume(now, Why::Speech) && self.call.as_ref().is_some_and(|c| c.stage == Stage::Parked) {
+            self.media_do(Media::Listen(true));
+        }
     }
 
     /// What was said and what went wrong, with another host.
@@ -645,7 +676,12 @@ impl Call {
                     c.stage = Stage::Active;
                     c.since.get_or_insert(now);
                 }
+                // Someone who is talking already needs no tone, and the voice would hear it.
+                let tone = s == MediaState::Connected && c.back.take().is_some_and(|why| why != Why::Speech);
                 self.put("call.state", json!({"callId": id, "media": s.name()}));
+                if tone {
+                    self.media_do(Media::Tone { up: true });
+                }
                 if s == MediaState::Failed {
                     self.end(Some(Problem::new("media-failed", "media connection failed")));
                 }
@@ -704,6 +740,10 @@ impl Call {
         self.close_peer();
         let c = self.call.as_mut().expect("resuming");
         (c.stage, c.offer, c.answer_by) = (Stage::Parked, None, None);
+        // What it heard went nowhere: it waits for the next words.
+        if c.back.take() == Some(Why::Speech) && self.told.listen {
+            self.media_do(Media::Listen(true));
+        }
         if let Some(why) = why {
             self.error = Some(Problem::new(RESUME_FAILED, &format!("could not bring the voice back: {why}")));
         }
@@ -750,6 +790,11 @@ impl Call {
             mic: peer && live && c.is_some_and(|c| c.state == MediaState::Connected && !c.muted),
             playback: peer && c.is_some_and(|c| !c.held),
             music: on && (waiting || working),
+            listen: self.listens
+                && c.is_some_and(|c| {
+                    let handing_over = c.back == Some(Why::Speech) && matches!(c.stage, Stage::Resuming | Stage::Connecting);
+                    !c.muted && !c.held && (c.stage == Stage::Parked && self.up || handing_over)
+                }),
         };
         let told = std::mem::replace(&mut self.told, want);
         if told.mic != want.mic {
@@ -760,6 +805,10 @@ impl Call {
         }
         if told.music != want.music {
             self.media_do(Media::Music(want.music));
+        }
+        // After the microphone, which takes what this heard.
+        if told.listen != want.listen {
+            self.media_do(Media::Listen(want.listen));
         }
         let c = self.call.as_ref().map(|c| (&c.id, c.stage, c.muted, c.held, c.since, c.work_music));
         let drawn = format!("{c:?}{:?}{:?}{:?}", self.captions, self.attention, self.error);

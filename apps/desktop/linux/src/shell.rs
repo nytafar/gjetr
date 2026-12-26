@@ -63,6 +63,12 @@ struct Agent {
     pick: Option<bool>,
 }
 
+impl Agent {
+    fn is_line(&self) -> bool {
+        self.key.starts_with("line:")
+    }
+}
+
 type OpenPage = (PageId, webkit6::WebView);
 
 pub struct Shell {
@@ -175,7 +181,8 @@ pub fn open(app: &gtk::Application, o: Options) -> Rc<Shell> {
             match e {
                 Sounded::Call(peer, what) => s.turn(|c| c.media(peer, what)),
                 Sounded::Levels(l) => s.win.strip.level(l.input.max(l.output)),
-                Sounded::Devices(_) => {}
+                Sounded::Spoken => s.turn(|c| c.spoken()),
+                Sounded::Devices(d) => s.turn(|c| c.devices(d.inputs, d.outputs)),
             }
         });
         let free = on_call.clone();
@@ -413,6 +420,10 @@ impl Shell {
                     Media::Mic(false) => "to stop listening",
                     Media::Playback(true) => "to play",
                     Media::Playback(false) => "to stop playing",
+                    Media::Listen(true) => "to wait for someone to talk",
+                    Media::Listen(false) => "to wait no more",
+                    Media::Tone { up: true } => "the tone up",
+                    Media::Tone { up: false } => "the tone down",
                     Media::Music(true) => "music",
                     Media::Music(false) => "no music",
                 };
@@ -612,6 +623,7 @@ impl Shell {
     }
 
     fn looked(self: &Rc<Self>) {
+        self.wire_sound();
         let (shape, scale) = {
             let core = self.core.borrow();
             (core.applied().shape.clone(), core.applied().scale)
@@ -699,6 +711,7 @@ impl Shell {
                 let key = self.agents.borrow().iter().find(|a| a.page == page).map(|a| a.key.clone());
                 match key {
                     Some(k) if k.starts_with("term:") => self.show(&k, Some(true)),
+                    Some(k) if self.core.borrow().line_terminal(k.trim_start_matches("line:")).is_some() => self.show(&k, Some(true)),
                     _ => self.win.note("It has no terminal of its own."),
                 }
             }
@@ -771,6 +784,9 @@ impl Shell {
 
     fn open_sheet(self: &Rc<Self>, page: Page) {
         self.close_over();
+        if page == Page::Settings {
+            self.sound.list();
+        }
         let p = self.page(page);
         self.win.sheet(Some(p.1.upcast_ref()), false);
         p.1.grab_focus();
@@ -948,6 +964,13 @@ impl Shell {
         self.call_problem.take();
         self.turn(|c| c.dial(line));
         self.call_changed();
+    }
+
+    /// The microphone and the speaker for calls, as the settings have them.
+    fn wire_sound(&self) {
+        let core = self.core.borrow();
+        let picked = |name: &str| core.setting(name).as_str().filter(|n| !n.is_empty()).map(str::to_owned);
+        self.sound.pick(picked("callMic"), picked("callSpeaker"));
     }
 
     fn cue(&self) {
@@ -1172,6 +1195,7 @@ impl Shell {
             if a.key.starts_with("line:") {
                 f.title = self.core.borrow().line_name(&a.addr);
                 f.call = !self.on_call.get();
+                f.terminal = self.core.borrow().line_terminal(&a.addr).and_then(|_| self.terminal_shown(a));
             } else {
                 f.title = Some(fact("name")).filter(|n| !n.is_empty()).unwrap_or_else(|| a.addr.clone());
                 let ended = self.core.borrow().info(&a.addr).and_then(|i| i.get("live")) == Some(&Value::Bool(false));
@@ -1193,6 +1217,11 @@ impl Shell {
     /// Puts an agent in the middle: its session, or its terminal when `terminal` or its settings say so.
     pub fn show(self: &Rc<Self>, key: &str, terminal: Option<bool>) {
         self.close_over();
+        // The Chief of Staff's own terminal is shown on its line, beside its session.
+        let line = key.strip_prefix("term:").and_then(|addr| self.core.borrow().line_of(addr));
+        if let Some(line) = line {
+            return self.show(&format!("line:{line}"), Some(true));
+        }
         let Some(addr) = key.strip_prefix("term:").or_else(|| key.strip_prefix("line:")) else { return };
         self.win.find.close();
         let at = self.agents.borrow().iter().position(|a| a.key == key);
@@ -1238,18 +1267,28 @@ impl Shell {
 
     /// Changes between session and terminal when `change(is on the terminal, has both)` says so.
     fn pick_view(self: &Rc<Self>, change: impl Fn(bool, bool) -> bool) {
-        let Some(addr) = self.current().filter(|a| self.key_of(a).starts_with("term:")) else { return };
-        let on = self.agents.borrow().last().and_then(|a| self.terminal_shown(a)).unwrap_or(false);
-        let both = !self.fact(&addr, "session").is_empty() || !on;
+        let (key, on, both) = {
+            let agents = self.agents.borrow();
+            let Some(a) = agents.last() else { return };
+            let on = self.terminal_shown(a).unwrap_or(false);
+            let both = if a.is_line() {
+                self.core.borrow().line_terminal(&a.addr).is_some()
+            } else {
+                !self.fact(&a.addr, "session").is_empty() || !on
+            };
+            (a.key.clone(), on, both)
+        };
         if change(on, both) {
-            self.show(&format!("term:{addr}"), Some(!on));
+            self.show(&key, Some(!on));
+        } else if !both && key.starts_with("line:") {
+            self.win.note("It has no terminal open now.");
         }
     }
 
     /// Whether the one in the middle shows its terminal: the reader's pick, else what it has and the settings.
     fn terminal_shown(&self, a: &Agent) -> Option<bool> {
-        if a.key.starts_with("line:") {
-            return Some(false);
+        if a.is_line() {
+            return Some(a.pick == Some(true) && self.core.borrow().line_terminal(&a.addr).is_some());
         }
         if a.pick.is_some() {
             return a.pick;
@@ -1274,7 +1313,10 @@ impl Shell {
         let shown = match (terminal, term) {
             (false, _) => view.upcast(),
             (true, Some(t)) => t.widget(),
-            (true, None) => self.attach(&addr).widget(),
+            (true, None) => {
+                let on = self.core.borrow().line_terminal(&addr).unwrap_or_else(|| addr.clone());
+                self.attach(&addr, &on).widget()
+            }
         };
         // Facts about the terminal come all the time; the keyboard moves only when the middle does.
         if self.win.middle.visible_child().as_ref() != Some(&shown) {
@@ -1283,7 +1325,8 @@ impl Shell {
         }
     }
 
-    fn attach(self: &Rc<Self>, addr: &str) -> Rc<dyn Terminal> {
+    /// Shows the terminal `on` for the agent `addr`: the same, but for the Chief of Staff.
+    fn attach(self: &Rc<Self>, addr: &str, on: &str) -> Rc<dyn Terminal> {
         let t: Rc<dyn Terminal> = self.engine.get().open(&self.look()).into();
         let w = t.widget();
         self.win.middle.add_child(&w);
@@ -1291,7 +1334,7 @@ impl Shell {
             a.term = Some((None, t.clone()));
         }
         // Attached once it has been given room, so that the first paint is drawn at the right size.
-        let (s, term, addr) = (self.clone(), t.clone(), addr.to_owned());
+        let (s, term, addr, on) = (self.clone(), t.clone(), addr.to_owned(), on.to_owned());
         w.add_tick_callback(move |w, _| {
             if w.width() == 0 {
                 return glib::ControlFlow::Continue;
@@ -1302,13 +1345,13 @@ impl Shell {
             }
             let g = term.grid();
             let mut id = None;
-            s.turn(|c| id = Some(c.open_term(&addr, Grid { cols: g.cols, rows: g.rows })));
+            s.turn(|c| id = Some(c.open_term(&on, Grid { cols: g.cols, rows: g.rows })));
             let id = id.expect("opened above");
             if let Some(a) = s.agents.borrow_mut().iter_mut().find(|a| a.addr == addr) {
                 a.term = Some((Some(id), term.clone()));
             }
             s.focus_middle();
-            let (s, t, addr) = (Rc::downgrade(&s), Rc::downgrade(&term), addr.clone());
+            let (s, t, addr) = (Rc::downgrade(&s), Rc::downgrade(&term), on.clone());
             term.on_event(Box::new(move |e| {
                 let Some(s) = s.upgrade() else { return };
                 match e {
@@ -1362,10 +1405,34 @@ impl Shell {
             }
             // The host lets the last one to resize decide; this window keeps its own grid.
             TermOut::Grid(_) => {}
-            TermOut::State(TermState::Closed(why)) => self.win.note(&format!("The terminal has ended ({why}).")),
+            TermOut::State(TermState::Closed(why)) => {
+                self.win.note(&format!("The terminal has ended ({why})."));
+                self.leave_line_terminal(id);
+            }
             TermOut::State(TermState::Failed { message, .. }) => self.win.note(&message),
             TermOut::State(_) => {}
         }
+    }
+
+    /// The Chief of Staff goes on without its terminal, and may have another later.
+    fn leave_line_terminal(self: &Rc<Self>, id: TermId) {
+        let gone = {
+            let mut agents = self.agents.borrow_mut();
+            let a = agents.iter_mut().find(|a| a.is_line() && a.term.as_ref().is_some_and(|t| t.0 == Some(id)));
+            a.and_then(|a| {
+                a.pick = Some(false);
+                a.term.take()
+            })
+        };
+        let Some((_, t)) = gone else { return };
+        // Not from under what it is saying now.
+        let s = Rc::downgrade(self);
+        glib::idle_add_local_once(move || {
+            let Some(s) = s.upgrade() else { return };
+            s.settle();
+            s.win.middle.remove(&t.widget());
+            s.turn(|c| c.term(id, TermIn::Close));
+        });
     }
 
     fn info(self: &Rc<Self>, addr: &str) {

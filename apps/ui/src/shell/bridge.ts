@@ -276,6 +276,13 @@ export interface PrefsMessage {
 	holdMusic: boolean;
 	/** Hold music also while the agent works on what was asked. */
 	holdMusicWorking: boolean;
+	/** Whether talking to a parked call brings its voice back; the microphone is open meanwhile. Only from an app that asks (Linux). */
+	callWake?: boolean;
+	/** The microphone and the speaker for calls, by name; empty is the system's. Only from an app that can pick (Linux). */
+	callMic?: string;
+	callSpeaker?: string;
+	/** Those there are to pick from; null until the app has looked. Read only. */
+	callDevices?: { mics: string[]; speakers: string[] } | null;
 	/** The hold music's stream: one of `holdStreams`, or the reader's own address. */
 	holdStream: string;
 	/** The ready-made streams. Read only. */
@@ -421,7 +428,7 @@ export const NOTIFY_FLAGS = [
 /** A setting or panel choice the page can set, and its value's type. */
 export type SetName = keyof Omit<
 	PrefsMessage,
-	'v' | 't' | 'theme' | 'mode' | 'oled' | 'dens' | 'shape' | 'read' | 'resolved' | 'hostTheme' | 'version' | 'muteUntil' | 'canNotify' | 'battery' | 'holdStreams' | 'assistant' | 'requireTap' | 'parkAfter' | 'live' | 'liveOptions' | 'hostVersion'
+	'v' | 't' | 'theme' | 'mode' | 'oled' | 'dens' | 'shape' | 'read' | 'resolved' | 'hostTheme' | 'version' | 'muteUntil' | 'canNotify' | 'battery' | 'holdStreams' | 'callDevices' | 'engines' | 'assistant' | 'requireTap' | 'parkAfter' | 'live' | 'liveOptions' | 'hostVersion'
 >;
 
 export interface Rect {

@@ -645,3 +645,26 @@ fn the_reader_picks_the_terminal_engine_of_those_there_are() {
     s.on(|c| c.settings(Prefs::read(r#"{"terminalEngine": "three"}"#).unwrap()));
     assert_eq!(s.core.engine(), Some("one"));
 }
+
+#[test]
+fn the_chief_of_staffs_terminal_is_the_one_on_its_line() {
+    let mut s = Shell::up();
+    s.sent();
+    s.page(Page::Workspace);
+    assert_eq!(s.core.line_terminal("cos"), None);
+    let sub = s.sent().iter().find(|m| m.0 == "sub").unwrap().1["sub"].clone();
+    let snap = json!({"text": "x".repeat(2_000), "terms": [{"addr": "t1", "lineId": "hc:t1"}, {"addr": "t9", "lineId": "cos"}]});
+    s.host(json!({"t": "sub.snap", "sub": sub, "epoch": "e", "rev": 1}), snap);
+    assert_eq!(s.core.line_terminal("cos").as_deref(), Some("t9"));
+    assert_eq!((s.core.line_of("t9").as_deref(), s.core.line_of("t1")), (Some("cos"), None));
+    let mut rev = 1;
+    let mut patch = |s: &mut Shell, body: Value| {
+        rev += 1;
+        s.host(json!({"t": "sub.patch", "sub": sub, "epoch": "e", "rev": rev}), body);
+        s.core.line_terminal("cos")
+    };
+    assert_eq!(patch(&mut s, json!({"terms": [{"addr": "t1", "name": "cos"}]})).as_deref(), Some("t9"));
+    assert_eq!(patch(&mut s, json!({"removed": ["t9"]})), None);
+    assert_eq!(patch(&mut s, json!({"terms": [{"addr": "t12", "lineId": "cos"}]})).as_deref(), Some("t12"));
+    assert_eq!(patch(&mut s, json!({"terms": [{"addr": "t12", "lineId": "hc:t12"}]})), None, "it is another's now");
+}

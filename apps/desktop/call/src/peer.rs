@@ -18,6 +18,7 @@ use str0m::net::{Protocol, Receive};
 use str0m::{Candidate, Event as RtcEvent, IceConnectionState, Input, Output, Rtc};
 
 use crate::audio::{self, Audio, SEND_FRAME, Sound};
+use crate::listen::{Listener, Lookback};
 use crate::{Emit, Event, Levels};
 
 /// No `connected` this long after the answer: the peer has failed.
@@ -37,7 +38,11 @@ const TRACED: [&str; 5] = ["session.started", "session.context.appended", "turn.
 pub(crate) enum Cmd {
     Answer(String),
     Mic(bool),
+    /// What was said before the microphone here opens.
+    Before(Listener),
     Playback(bool),
+    /// A tone, as the voice would sound.
+    Tone(Vec<f32>),
     Use(Sound),
 }
 
@@ -112,6 +117,10 @@ struct Running {
     /// Fail at this instant: no connection, or too long without it.
     deadline: Option<Instant>,
     mic: bool,
+    /// Listens until the microphone here gives its first frame.
+    before: Option<Listener>,
+    /// What it heard, until that has been sent.
+    lookback: Option<Lookback>,
     /// When the next silent frame is due.
     silence_at: Instant,
     levels: (f32, usize, f32, usize),
@@ -155,7 +164,7 @@ impl Running {
         let mic = tx.clone();
         let said = emit.clone();
         let trouble = move |why| said(Event::Call(peer, MediaIn::Trouble(why)));
-        let audio = Audio::start(sound, move |f| drop(mic.send(In::Mic(f))), trouble).map_err(NoOffer::Failed)?;
+        let audio = Audio::start(sound, move |f, _| drop(mic.send(In::Mic(f))), trouble).map_err(NoOffer::Failed)?;
         for (sock, addr) in &sockets {
             let sock = sock.try_clone().map_err(|e| failed("the network", &e))?;
             read(sock, *addr, tx.clone(), closed.clone()).map_err(|e| failed("the network", &e))?;
@@ -178,6 +187,8 @@ impl Running {
             playback: false,
             deadline: None,
             mic: false,
+            before: None,
+            lookback: None,
             silence_at: now,
             levels: (0.0, 0, 0.0, 0),
             levels_at: now,
@@ -220,9 +231,14 @@ impl Running {
                 Ok(In::Cmd(Cmd::Answer(sdp))) => self.answer(&sdp)?,
                 Ok(In::Cmd(Cmd::Mic(on))) => {
                     self.mic = on;
+                    if !on {
+                        (self.before, self.lookback) = (None, None);
+                    }
                     self.silence_at = Instant::now() + if on { MIC_GAP } else { Duration::ZERO };
                     self.audio.mic(on);
                 }
+                Ok(In::Cmd(Cmd::Before(l))) => self.before = Some(l),
+                Ok(In::Cmd(Cmd::Tone(pcm))) => self.audio.remote(pcm),
                 Ok(In::Cmd(Cmd::Playback(on))) => {
                     self.playback = on;
                     self.audio.playback(on);
@@ -234,7 +250,17 @@ impl Running {
                     }
                 }
                 // What the capture still had when it was shut is not sent.
-                Ok(In::Mic(frame)) if self.mic => {
+                Ok(In::Mic(mut frame)) if self.mic => {
+                    if let Some(l) = self.before.take() {
+                        self.lookback = l.take();
+                    }
+                    if let Some(l) = &mut self.lookback {
+                        let done;
+                        (frame, done) = l.send(&frame);
+                        if done {
+                            self.lookback = None;
+                        }
+                    }
                     self.send_frame(&frame)?;
                     self.silence_at = Instant::now() + MIC_GAP;
                 }

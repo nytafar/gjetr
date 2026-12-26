@@ -112,7 +112,7 @@ impl Page {
     fn follows(&self) -> String {
         match self {
             Page::Session { addr } => json!({"kind": "session", "addr": addr}).to_string(),
-            _ => r#"{"kind":"workspace"}"#.into(),
+            _ => store::WORKSPACE.into(),
         }
     }
 }
@@ -277,6 +277,8 @@ pub struct Core {
     /// The answers on their way: which request each is for.
     deciding: BTreeMap<AskId, String>,
     call: Call,
+    /// The sound devices there are: null until asked for.
+    devices: Value,
     /// The second of the call last told.
     call_second: u64,
     /// The window is the one the reader looks at.
@@ -304,6 +306,7 @@ impl Core {
         let mut core = Core {
             deciding: BTreeMap::new(),
             call: Call::new(app.seed),
+            devices: Value::Null,
             call_second: 0,
             app,
             usage: None,
@@ -784,6 +787,16 @@ impl Core {
         }
     }
 
+    /// The Chief of Staff's own terminal on this line, while it runs one.
+    pub fn line_terminal(&self, line: &str) -> Option<String> {
+        self.store.terminal_on(line)
+    }
+
+    /// The Chief of Staff's line that this terminal is on: it is to be shown there.
+    pub fn line_of(&self, addr: &str) -> Option<String> {
+        self.chief().find(|line| self.line_terminal(line).as_deref() == Some(addr)).map(str::to_owned)
+    }
+
     /// What to call the one on a line.
     pub fn line_name(&self, line: &str) -> String {
         let of = |addr| self.infos.get(addr)?.get("name")?.as_str().map(str::to_owned);
@@ -818,6 +831,20 @@ impl Core {
     /// What the sound did.
     pub fn media(&mut self, peer: Peer, event: MediaIn) {
         self.with_call(|c, now| c.media(now, peer, event));
+    }
+
+    /// Someone started to talk to the parked call.
+    pub fn spoken(&mut self) {
+        self.with_call(|c, now| c.spoken(now));
+    }
+
+    /// The microphones and speakers there are, by the names the desktop has for them.
+    pub fn devices(&mut self, mics: Vec<String>, speakers: Vec<String>) {
+        let devices = json!({"mics": mics, "speakers": speakers});
+        if self.devices != devices {
+            self.devices = devices;
+            self.looked();
+        }
     }
 
     fn with_call<T>(&mut self, f: impl FnOnce(&mut Call, Ms) -> T) -> T {
@@ -976,7 +1003,11 @@ impl Core {
         self.applied = theme::apply(&self.prefs, &self.tables, &self.desktop);
         self.out.push_back(Out::Look);
         let music = [self.prefs.on("holdMusic"), self.prefs.on("holdMusicWorking")];
-        self.with_call(|c, now| c.music(now, music[0], music[1]));
+        let listens = self.prefs.on("callWake");
+        self.with_call(|c, now| {
+            c.music(now, music[0], music[1]);
+            c.listens(now, listens);
+        });
         self.place();
         self.tell_worlds();
     }
@@ -1311,6 +1342,7 @@ impl Core {
         prefs.insert("version".into(), self.app.version.clone().into());
         prefs.insert(ENGINE.into(), self.engine().into());
         prefs.insert("engines".into(), self.app.engines.clone().into());
+        prefs.insert("callDevices".into(), self.devices.clone());
         prefs.insert("v".into(), 1.into());
         prefs.insert("t".into(), "prefs".into());
         for (name, of) in [("requireTap", "requireTap"), ("parkAfter", "parkAfterSec")] {

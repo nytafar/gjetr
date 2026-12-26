@@ -134,8 +134,8 @@ const SAMPLE = {
 /** The app's values of these, or the gallery's sample. */
 const app = () => (isLive ? live.prefs : SAMPLE);
 /** The choices here the page sets (`set`); the host's two go as a request instead. */
-const APP_SET = new Set(['holdStream', 'assist', 'terminalEngine', 'keepAwake']);
-const APP_SWITCH = new Set(['holdMusic', 'holdMusicWorking']);
+const APP_SET = new Set(['holdStream', 'callMic', 'callSpeaker', 'assist', 'terminalEngine', 'keepAwake']);
+const APP_SWITCH = new Set(['holdMusic', 'holdMusicWorking', 'callWake']);
 /** A request for the host's settings on its way, and what went wrong with the last. */
 const hostAsk = { busy: false, error: '' };
 /** Claude's hook by machine: the host's answer, `{ checking }`, `{ installing }` or `{ error }`. */
@@ -252,7 +252,24 @@ function callsTier() {
 				: `<select class="gj-set-input gj-set-select" data-live-kind="${esc(r.kind)}" aria-label="${esc(r.label)} live provider"${hostLocked ? ' disabled' : ''}>${r.options.map((o) => `<option value="${esc(o)}"${o === r.value ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`,
 			r.fixed ? '' : ' data-stack',
 		);
+	// Only an app that can pick sends them (Linux). One that is gone stays shown: the call uses the system's meanwhile.
+	const deviceRow = (name, label, all = []) => {
+		const on = p[name];
+		const names = on && !all.includes(on) ? [...all, on] : all;
+		return item(
+			label,
+			'',
+			`<select class="gj-set-input gj-set-select" data-device="${name}" aria-label="${label} for calls"><option value="">The system’s</option>${names.map((n) => `<option value="${esc(n)}"${n === on ? ' selected' : ''}>${esc(n)}${all.includes(n) ? '' : ' (not here now)'}</option>`).join('')}</select>`,
+			' data-stack',
+		);
+	};
+	const sound = p.callMic === undefined ? '' : section('Sound', deviceRow('callMic', 'Microphone', p.callDevices?.mics) + deviceRow('callSpeaker', 'Speaker', p.callDevices?.speakers), 'For calls. Dictation and reading aloud use the system’s.');
+	const wake =
+		p.callWake === undefined || p.parkAfter === 0
+			? ''
+			: item('Talk to bring it back', 'The microphone stays on while the call is parked. What it hears stays on this machine until you talk', sw('callWake', 'Talk to bring a parked call back'));
 	const html =
+		sound +
 		(lives ? section('Live provider', lives.map(liveRow).join(''), LIVE_HELP) : '') +
 		section(
 			'Approvals',
@@ -261,7 +278,7 @@ function callsTier() {
 		) +
 		(p.parkAfter === null
 			? ''
-			: section('The call', item('Park the call after', '', seg('parkAfter', parkOptions, String(p.parkAfter)).replace(/<button /g, hostAsk.busy || !hostUp() ? '<button disabled ' : '<button '), ' data-stack'), PARK_HELP)) +
+			: section('The call', item('Park the call after', '', seg('parkAfter', parkOptions, String(p.parkAfter)).replace(/<button /g, hostAsk.busy || !hostUp() ? '<button disabled ' : '<button '), ' data-stack') + wake, PARK_HELP)) +
 		(hostAsk.error ? `<p class="gj-set-foot" role="status">${esc(hostAsk.error)}</p>` : '') +
 		section('Hold music', music, desk() ? 'Plays while the call is on hold or parked.' : HOLD_HELP) +
 		(desk() ? '' : section(
@@ -824,6 +841,7 @@ export function settingsPage(stage) {
 			const kind = e.target.dataset.liveKind;
 			return e.target.value === app().live?.[kind] ? undefined : setHost({ live: { kind, provider: e.target.value } });
 		}
+		if (e.target.matches?.('[data-device]')) return setPick(e.target.dataset.device, e.target.value);
 		if (e.target.matches?.('[data-tts-voice]')) return void localStorage.setItem(ACTIVE_TTS_KEY, e.target.value);
 		if (e.target.matches?.('[data-stt-profile]')) {
 			if (e.target.value) localStorage.setItem(ACTIVE_STT_KEY, e.target.value);

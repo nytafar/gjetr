@@ -52,3 +52,8 @@ button.word.allow:hover { background: alpha(var(--accent), .85); }
 .form .mono { font-family: monospace; background: var(--surface-raised); padding: 8px 10px; border-radius: var(--small); }
 .form .wrong { color: var(--bad); }
 .form entry, .form passwordentry { background: var(--surface-raised); color: var(--text); border: 1px solid var(--border); border-radius: var(--small); padding: 4px 8px; box-shadow: none; }
+
+/* The menu of a page's select, which WebKit makes from GTK's own. */
+popover.background > contents { background: var(--surface-raised); color: var(--text); border: 1px solid var(--border); border-radius: var(--small); }
+popover treeview.view { background: transparent; color: var(--text); padding: 4px 8px; }
+popover treeview.view:hover, popover treeview.view:selected { background: var(--accent); color: var(--on-accent); }

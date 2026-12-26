@@ -140,11 +140,9 @@ pub fn apply(p: &Prefs, t: &Tables, d: &Desktop) -> Applied {
     let chosen = word(if dark { "darkTheme" } else { "lightTheme" });
     let there = if chosen == DESKTOP { d.theme.as_ref().is_some_and(|own| own.has(dark)) } else { t.has(&chosen, dark) };
     let auto = |name: &str, or: &str| Some(word(name)).filter(|v| v != "auto").unwrap_or_else(|| or.into());
-    let shape = match d.rounding {
-        Some(0) => "square",
-        Some(1..=11) | None => "soft",
-        Some(_) => "round",
-    };
+    // A desktop with square corners gets the soft shape for now: the square one is not drawn all through (some of the
+    // prompt box's buttons are boxes in it, others stay round). Settings can still ask for it.
+    let shape = if d.rounding.is_some_and(|r| r > 11) { "round" } else { "soft" };
     Applied {
         theme: if there { chosen } else { FALLBACK.into() },
         dark,
@@ -308,7 +306,7 @@ mod tests {
         let (t, mut p) = (tables(), Prefs::default());
         let mut d = Desktop { theme: own("dark"), rounding: Some(0), mono: Some("JetBrainsMono Nerd Font".into()), ..Default::default() };
         let a = apply(&p, &t, &d);
-        assert_eq!((a.theme.as_str(), a.dark, a.shape.as_str()), ("omarchy", true, "square"));
+        assert_eq!((a.theme.as_str(), a.dark, a.shape.as_str()), ("omarchy", true, "soft"), "the square shape is for those who pick it");
         assert_eq!(a.color("surface", &t, &d), Some("#2c2525"));
         let term = a.terminal(&p, &t, &d).unwrap();
         assert_eq!((term.bg.as_str(), term.cursor.as_str()), ("#2c2525", "#e6d9db"));

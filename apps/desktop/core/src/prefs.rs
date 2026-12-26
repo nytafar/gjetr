@@ -58,6 +58,10 @@ const KNOWN: &[(&str, &str, &str)] = &[
     ("background", "!", ""),
     ("lock", "all", "all|hide"),
     // Calls.
+    ("callWake", "?", ""),
+    // Empty: the desktop's.
+    ("callMic", "", ""),
+    ("callSpeaker", "", ""),
     ("holdMusic", "?", ""),
     ("holdMusicWorking", "?", ""),
     ("holdStream", "https://stream.audiobookmanager.com/listen/lofi/radio.mp3", ""),

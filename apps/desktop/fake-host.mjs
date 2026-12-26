@@ -1,7 +1,8 @@
 // A host of nobody's: one agent that asks for permission, a Chief of Staff that can be called, and a list of what
 // the app answers. For trying notifications, answers and calls without an agent's real question or a voice service.
 // Calls need the answering side: cargo build --release -p gjetr-call --example answer, and GJETR_CALL_WAV for the
-// app, so that no microphone is opened. SIGUSR1 parks the call, SIGUSR2 wakes it.
+// app, so that no microphone is opened. SIGUSR1 parks the call, SIGUSR2 wakes it. The Chief of Staff has a terminal
+// of its own, t9, which says what is typed to it and ends on a `q`.
 //   node apps/desktop/fake-host.mjs <runtime dir> [seconds]     GJETR_RUNTIME_DIR=<runtime dir> for the app
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -31,6 +32,9 @@ const agent = { addr: 't1', machine: 'box', agent: 'claude', name: 'parser fix',
 const asks = { ...agent, id: 'p:t1:1', kind: 'permission', actions: ['approve', 'deny'], request: { id: 'req-1', kind: 'permission', summary: 'Bash: grep -n "<b>" *.html', decidable: true } };
 const done = { ...agent, id: 'd:t2:1', addr: 't2', name: 'docs', kind: 'done', last: 'All tests pass & the docs are up.' };
 
+const chiefs = { addr: 't9', machine: 'box', name: 'chief-of-staff', agent: 'codex', isAgent: true, cwd: '/home/user', attention: 'idle', turn: 1, pinned: false, lineId: 'cos' };
+const workspace = { machines: [{ name: 'box', state: 'local' }], spaces: [], terms: [chiefs] };
+
 const lines = [{ id: 'cos', kind: 'cos', title: 'Chief of Staff', state: 'idle', unheard: 0 }];
 const answerer = resolve(import.meta.dirname, process.env.CARGO_TARGET_DIR ?? 'target', 'release/examples/answer');
 
@@ -48,6 +52,10 @@ wss.on('connection', (ws) => {
 			first = false;
 		});
 	}
+	const follow = (n) => {
+		panels = { sub: n, rev: 1 };
+		ws.send(frame({ t: 'sub.snap', sub: n, epoch: 'w', rev: 1 }, workspace));
+	};
 	const tell = (t, b) => ws.send(frame({ t }, b));
 	const spoken = (role, text, final) => tell('event', { at: new Date().toISOString(), lineId: call.lineId, callId: call.callId, event: { type: 'transcript', role, text, final } });
 	const on = (signal, f) => {
@@ -63,14 +71,38 @@ wss.on('connection', (ws) => {
 	ws.on('close', () => call?.peer?.stdin.end());
 	let rev = 0;
 	let sub;
+	/** The subscription of the panels, and where the Chief of Staff's terminal streams. */
+	let panels;
+	let stream;
+	const frames = (kind, bytes) => {
+		const head = Buffer.alloc(6);
+		head[0] = 1;
+		head.writeUInt32LE(stream, 1);
+		head[5] = kind;
+		ws.send(Buffer.concat([head, Buffer.from(bytes)]));
+	};
+	const typed = (keys) => {
+		say({ typed: keys });
+		if (keys !== 'q') return frames(0, `you typed ${JSON.stringify(keys)}\r\n`);
+		tell('term.closed', { streamId: stream, reason: 'ended' });
+		ws.send(frame({ t: 'sub.patch', sub: panels.sub, epoch: 'w', rev: ++panels.rev }, { removed: ['t9'] }));
+	};
 	const alerts = (list) => ws.send(frame({ t: 'sub.snap', sub, epoch: 'e', rev: ++rev }, { alerts: list }));
 	ws.on('message', (m) => {
+		if (m[0] === 1) return m[5] === 0 ? typed(m.subarray(6).toString()) : undefined;
 		const [h, b] = read(m);
 		if (h.t === 'hello') {
 			ws.send(frame({ t: 'welcome' }, { host: { id: 'h', name: 'box', version: '0' }, caps: ['subs', 'term', 'alerts', 'calls', 'park'], snapshot: { lines, calls: [] }, mediaPlan: { kind: 'webrtc', dataChannels: ['oai-events'] }, limits: {} }));
 			sub = b.subs?.find((s) => s.what.kind === 'alerts')?.sub;
 			alerts([]);
+			const w = b.subs?.find((s) => s.what.kind === 'workspace')?.sub;
+			if (w !== undefined) follow(w);
 			setTimeout(() => alerts([asks, done]), 1500);
+		} else if (h.t === 'sub' && b.kind === 'workspace') follow(h.sub);
+		else if (h.t === 'term.attach') {
+			stream = 5;
+			tell('term.attached', { reqId: b.reqId, streamId: stream });
+			frames(0, `\x1b[1mChief of Staff\x1b[0m, its own terminal (${b.addr})\r\n`);
 		} else if (h.t === 'call.start') {
 			call = b;
 			say({ start: b.lineId, caps: b.caps });
