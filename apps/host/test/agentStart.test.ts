@@ -1,14 +1,14 @@
 // term.start for a client that may ask twice: the folder is looked up first, a repeat finds the first
 // terminal (also after a host restart), and the first message reaches every kind of agent. The fake hc keeps
 // terminals across hosts and runs the folder look for real, in a home of the test's own.
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PageRequest } from '@gjetr/protocol/v3';
 import { LEDGER_FILE } from '../src/session/ledger.ts';
 import { readBindings } from '../src/session/managed.ts';
 import { agentArgv, trustOf } from '../src/session/start.ts';
-import { agentHost } from './agentHost.ts';
+import { agentHost, claude, micro } from './agentHost.ts';
 import { world, type Term } from './startWorld.ts';
 
 describe('term.start: the words', () => {
@@ -38,6 +38,19 @@ describe('term.start: the words', () => {
 		expect(w.terms[0]!.labels).toEqual({ 'gjetr.origin': 'mcp', 'herdr.space': 'sp' });
 		await start({});
 		expect(w.terms[1]!.labels).toEqual({});
+	});
+
+	it('gives the terminal its name and its space, and a managed Codex’s to the terminal the user sees', async () => {
+		const w = world();
+		const { start } = w.host();
+		await start({ spaceId: 'sp', name: 'fixer' });
+		await start({ agent: 'shell', spaceId: 'sp', name: 'sh-1' });
+		expect(w.terms.map((t) => [t.name, t.labels])).toEqual([['fixer', { 'herdr.space': 'sp' }], ['sh-1', { 'herdr.space': 'sp' }]]);
+		await start({ agent: 'codex', spaceId: 'sp', name: 'Test writer', prompt: 'write the tests' });
+		const [server, tui] = w.terms.slice(2);
+		expect(server!.labels).toMatchObject({ 'gjetr.codex.role': 'server', 'gjetr.codex.scope': 'space:sp', 'gjetr.codex.name': 'Test writer' });
+		expect(server!.labels['herdr.space']).toBeUndefined();
+		expect(tui).toMatchObject({ name: 'test-writer', labels: { 'gjetr.codex.role': 'tui', 'herdr.space': 'sp' } });
 	});
 });
 
@@ -110,6 +123,22 @@ describe('term.start: a folder’s name', () => {
 		expect(w.terms).toHaveLength(4);
 	});
 
+	it('is refused over the wire with its code, the words and the folders, and nothing else', async () => {
+		const w = world();
+		w.terms.push(at('t1', '/w/a/api'), at('t2', '/w/b/api'));
+		const { start, c, h } = w.host();
+		await start({ cwd: 'api', startId: 's1' });
+		await start({ cwd: 'ios', startId: 's2' });
+		expect(c.out).toEqual([
+			{ t: 'rep', rid: 'mcp-1', code: 'ambiguous-folder', body: { message: '2 folders are called api on h. Nothing was started; give the path of one.', folders: ['/w/a/api', '/w/b/api'] } },
+			{ t: 'rep', rid: 'mcp-2', code: 'no-folder', body: { message: 'No folder called ios is known on h. Nothing was started; give its path.', folders: ['/w/a/api', '/w/b/api'] } },
+		]);
+		expect(h.logs).toEqual([
+			'session: cli mcp starts claude in api: not started (ambiguous-folder): 2 folders are called api on h. Nothing was started; give the path of one.',
+			'session: cli mcp starts claude in ios: not started (no-folder): No folder called ios is known on h. Nothing was started; give its path.',
+		]);
+	});
+
 	it('is a path from the home folder to a client that sends no startId, as before', async () => {
 		const w = world();
 		w.terms.push(at('t1', '/w/code'));
@@ -156,6 +185,83 @@ describe('term.start: asked for twice', () => {
 		await start({ startId: 's1', prompt: 'one' });
 		expect(await start({ startId: 's1', prompt: 'two' })).toMatchObject({ t: 'error', code: 'prompt-id-used' });
 		expect(await start({ startId: 's1', prompt: 'one', agent: 'codex' })).toMatchObject({ t: 'error', code: 'prompt-id-used' });
+		expect(w.terms).toHaveLength(1);
+	});
+
+	it('refuses the id of a start under way for another, and of a prompt', async () => {
+		const w = world();
+		w.terms.push(claude('idle') as unknown as Term);
+		const { h, c, start } = w.host();
+		await c.send('p1', 'deploy');
+		const used = { t: 'error', code: 'prompt-id-used', message: 'This startId was used for another start or prompt.' };
+		expect(await start({ startId: 'p1', prompt: 'something else' })).toMatchObject(used);
+		expect(await start({ startId: 'p1' })).toMatchObject(used);
+		w.o.runWaits = () => new Promise<never>(() => {});
+		const ask = { t: 'term.start', cwd: join(w.home, 'code/demo'), agent: 'claude', startId: 's1' };
+		c.post({ ...ask, prompt: 'one' });
+		const other = c.post({ ...ask, prompt: 'two' });
+		await h.settle();
+		expect(other()).toMatchObject(used);
+		expect(w.terms).toHaveLength(2);
+	});
+
+	it('refuses the id by the terminal’s own label when the host has no note of the start', async () => {
+		const w = world();
+		await w.host().start({ startId: 's1', prompt: 'one' });
+		rmSync(join(w.dir, LEDGER_FILE));
+		const { start } = w.host();
+		expect(await start({ startId: 's1', prompt: 'two' })).toMatchObject({ t: 'error', code: 'prompt-id-used', message: 'This startId was used for another start.' });
+		expect(await start({ startId: 's1', prompt: 'one' })).toMatchObject({ addr: 't1', again: true, state: 'running', message: { state: 'handed-over' } });
+		expect(w.terms).toHaveLength(1);
+	});
+});
+
+describe('term.start: a host that stops in the middle, and the same start asked for again', () => {
+	const ask = { startId: 's1', prompt: 'set it up' };
+	const note = (w: ReturnType<typeof world>) => (existsSync(join(w.dir, LEDGER_FILE)) ? (JSON.parse(readFileSync(join(w.dir, LEDGER_FILE), 'utf8')) as { starts: Array<{ addr?: string }> }).starts : []);
+	const stopped = (w: ReturnType<typeof world>) => {
+		const first = w.host();
+		first.c.post({ t: 'term.start', cwd: join(w.home, 'code/demo'), agent: 'claude', ...ask });
+		return first.h;
+	};
+
+	it('or gives up before the start was noted starts it', async () => {
+		const w = world();
+		w.o.listFails = new Error('hc is busy');
+		expect(await w.host().start(ask)).toMatchObject({ t: 'error', code: 'unavailable', message: 'hc is busy' });
+		expect(note(w)).toEqual([]);
+		w.o.listFails = null;
+		expect(await w.host().start(ask)).toMatchObject({ t: 'term.started', addr: 't1' });
+	});
+
+	it('after it was noted, though hc never got it, does not know, and starts none', async () => {
+		const w = world();
+		w.o.neverRuns = true;
+		await stopped(w).settle();
+		expect(note(w)).toEqual([{ startId: 's1', what: expect.any(String), at: expect.any(String) }]);
+		w.o.neverRuns = false;
+		const { start, h } = w.host();
+		expect(await start(ask)).toMatchObject({
+			t: 'error', code: 'start-unknown',
+			message: 'An earlier try was not answered, and hc does not list its terminal. It may have started; nothing more was done. The same startId finds it once hc lists it, and never starts another.',
+		});
+		expect(h.logs.at(-1)).toMatch(/^session: cli mcp starts claude in \S+, 9 characters, "set it up": may have started: An earlier try/);
+		w.o.listFails = new Error('hc is busy.');
+		expect(await start(ask)).toMatchObject({ code: 'start-unknown', message: expect.stringMatching(/^hc is busy\. It may have started; nothing more/) });
+		expect(w.terms).toHaveLength(0);
+	});
+
+	it('after hc gave the terminal, before the message was noted, finds it and says so', async () => {
+		const w = world();
+		stopped(w);
+		for (let i = 0; !note(w)[0]?.addr && i < 1000; i++) await Promise.resolve();
+		expect(note(w)).toMatchObject([{ addr: 't1' }]);
+		expect(JSON.parse(readFileSync(join(w.dir, LEDGER_FILE), 'utf8'))).toMatchObject({ sent: [] });
+		const next = w.host();
+		expect(await next.start(ask)).toMatchObject({ addr: 't1', again: true, state: 'running', message: { promptId: 's1', state: 'handed-over' } });
+		expect(next.h.logs.at(-1)).toMatch(/"set it up": already t1, message s1 handed-over$/);
+		w.o.listFails = new Error('hc is busy');
+		expect(await w.host().start(ask)).toMatchObject({ addr: 't1', again: true, state: 'running' });
 		expect(w.terms).toHaveLength(1);
 	});
 });
@@ -230,6 +336,39 @@ describe('term.start: one that may have started', () => {
 });
 
 describe('term.start: an agent that ends', () => {
+	it('is looked for a second and a half, or until it reports or ends, and only with a startId', async () => {
+		const w = world();
+		const { h, c } = w.host();
+		const ask = (startId?: string) => c.post({ t: 'term.start', cwd: join(w.home, 'code/demo'), agent: 'claude', ...(startId ? { startId } : {}) });
+		const wait = async (ms: number) => {
+			h.clock.advance(ms);
+			await micro(200);
+		};
+		const plain = ask();
+		await wait(0);
+		expect(plain()).toMatchObject({ addr: 't1' });
+		expect((plain() as { state?: string }).state).toBeUndefined();
+		const quiet = ask('s1');
+		await wait(0);
+		await wait(1499);
+		expect(quiet()).toBeUndefined();
+		await wait(1);
+		expect(quiet()).toMatchObject({ addr: 't2', state: 'running' });
+		const reports = ask('s2');
+		await wait(0);
+		await wait(100);
+		expect(reports()).toBeUndefined();
+		h.herdr.apply({ kind: 'event', event: { seq: 0, type: 'status', terminal: 't3', data: { status: { app: 'claude-code', state: 'idle' } } } as never });
+		await wait(0);
+		expect(reports()).toMatchObject({ addr: 't3', state: 'running' });
+		const ends = ask('s3');
+		await wait(0);
+		await wait(1400);
+		h.herdr.apply({ kind: 'event', event: { seq: 0, type: 'finished', terminal: 't4', data: {} } });
+		await wait(0);
+		expect(ends()).toMatchObject({ addr: 't4', state: 'ended' });
+	});
+
 	it('at once is said to have, and its message not to be known to have arrived', async () => {
 		const w = world();
 		w.o.dies = true;
@@ -308,6 +447,21 @@ describe('term.start: managed Codex', () => {
 		w.o.turnFails = null;
 		expect(await w.host().start(ask)).toMatchObject({ again: true, message: { state: 'unknown' } });
 		expect(w.codex.filter((x) => x.method === 'turn/start')).toHaveLength(1);
+	});
+
+	it('that never confirms its thread was not started, and the same startId starts another', async () => {
+		const w = world();
+		w.o.threadFails = true;
+		const { start, h } = w.host();
+		const ask = { agent: 'codex', prompt: 'write the tests', startId: 's1' };
+		expect(await start(ask)).toMatchObject({ t: 'error', code: 'unavailable', message: 'Codex did not confirm the new thread. Nothing was started.' });
+		expect(h.logs.at(-1)).toContain('"write the tests": not started (unavailable): Codex did not confirm the new thread.');
+		expect(w.terms.map((t) => t.state)).toEqual(['finished']);
+		w.o.threadFails = false;
+		const again = await w.host().start(ask);
+		expect(again).toMatchObject({ t: 'term.started', message: { state: 'handed-over' } });
+		expect(again.again).toBeUndefined();
+		expect(w.terms.map((t) => t.state)).toEqual(['finished', 'live', 'live']);
 	});
 
 	it('runs without asking for permission only for the origin the host’s own setting names', async () => {
