@@ -1,6 +1,5 @@
-// Writes fixtures/conversation/<agent>/<case>/turns.json: what the host makes of each source (the plugin's
-// reducers, then the host's projection),
-// read once by a person, then held by the contract tests (packages/conversation/test).
+// Writes fixtures/conversation/<agent>/<case>/golden.json: what the host reads in each source beside its turns,
+// read once by a person, then held by apps/host/test/conversation.test.ts.
 // Run: node scripts/write-conversation-goldens.ts
 import { readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -16,7 +15,7 @@ for (const agent of ['claude', 'codex'] as const) {
 		continue;
 	}
 	for (const c of cases) {
-		writeFileSync(join(root, agent, c, 'turns.json'), JSON.stringify(golden(agent, join(root, agent, c)), null, 2) + '\n');
+		writeFileSync(join(root, agent, c, 'golden.json'), JSON.stringify(golden(agent, join(root, agent, c)), null, 2) + '\n');
 		n++;
 	}
 }

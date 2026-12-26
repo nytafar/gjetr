@@ -1177,19 +1177,127 @@ describe('engine.answerText: the answer read aloud for another agent (the plugin
 	});
 });
 
-describe('answerLineOf: a done notification’s line', () => {
-	it('is the last final text’s first line, in words', async () => {
-		const { answerLineOf } = await import('../src/session/service.ts');
-		const turn = (items: unknown[]) => ({ id: 'u', n: 1, live: false, items }) as never;
-		expect(answerLineOf(undefined)).toBeNull();
-		expect(answerLineOf(turn([{ t: 'thinking', key: 'a', md: 'hmm' }]))).toBeNull();
-		expect(answerLineOf(turn([
-			{ t: 'text', key: 'a', md: 'Looking.', phase: 'commentary' },
-			{ t: 'text', key: 'b', md: '## Done\n\nThe **tests** pass; see [the log](x.md).', phase: 'final' },
-			{ t: 'text', key: 'c', md: 'One more thing.', phase: 'commentary' },
-		]))).toBe('Done');
-		expect(answerLineOf(turn([{ t: 'text', key: 'a', md: '- `npm test` passes\n- two left' }]))).toBe('npm test passes');
-		expect(answerLineOf(turn([{ t: 'text', key: 'a', md: 'x'.repeat(500) }]))!.length).toBeLessThanOrEqual(400);
+describe('engine.answerLine: a done notification’s line', () => {
+	const claudeLine = async (file: string[]) => {
+		const t = await setup([claudeTerm(42, 42)], { file });
+		const line = t.svc.engine.answerLine('t3');
+		await t.step(300);
+		await t.step(300);
+		return line;
+	};
+	const codexLine = async (items: Array<Record<string, unknown>>) => {
+		const t = await setup(codexTerms);
+		t.server.turns.splice(0, t.server.turns.length, { id: 'tu1', status: 'completed', startedAt: 1_700_000_000, items: [{ type: 'userMessage', id: 'u1', content: [{ type: 'text', text: 'hello' }] }, ...items] });
+		const line = t.svc.engine.answerLine('t2');
+		await t.step(300);
+		await t.step(300);
+		return line;
+	};
+	const reply = (md: string) => claudeLine([userLine('u1', null, 'go'), replyLine('a1', 'u1', 'm1', md)]);
+	const thought = (n: number, text: string) => JSON.stringify({ type: 'assistant', uuid: `th${n}`, parentUuid: n ? `th${n - 1}` : 'u1', message: { id: `mt${n}`, role: 'assistant', content: [{ type: 'thinking', thinking: text, signature: '' }] }, timestamp: '2026-12-12T10:00:01Z', sessionId: 'cs1' });
+
+	it('is the last text’s first line that has words, without Markdown', async () => {
+		expect(await reply('- `npm test` passes\n- two left')).toBe('npm test passes');
+		expect(await reply('| a | b |\n---\n> See [the log](x.md).')).toBe('See the log.');
+		expect(await reply('x'.repeat(500))).toBe(`${'x'.repeat(399)}…`);
+		expect(await reply('---')).toBeNull();
+		expect(await claudeLine([userLine('u1', null, 'go'), replyLine('a1', 'u1', 'm1', 'First.'), replyLine('a2', 'a1', 'm2', 'Then this.')])).toBe('Then this.');
+	});
+
+	it('is none for a newest turn with only its prompt', async () => {
+		expect(await claudeLine([userLine('u1', null, 'go'), replyLine('a1', 'u1', 'm1', 'Done.'), userLine('u2', 'a1', 'and now?')])).toBeNull();
+	});
+
+	it('is the last final text’s for Codex, else the last text’s', async () => {
+		const looking = { type: 'agentMessage', id: 'a1', text: 'Looking.', phase: 'commentary' };
+		expect(await codexLine([
+			looking,
+			{ type: 'agentMessage', id: 'a2', text: '## Done\n\nThe **tests** pass.', phase: 'final_answer' },
+			{ type: 'agentMessage', id: 'a3', text: 'One more thing.', phase: 'commentary' },
+		])).toBe('Done');
+		expect(await codexLine([looking])).toBe('Looking.');
+	});
+
+	it('is of the answer’s first 200 characters in a turn too long to carry whole', async () => {
+		const long = `${'word '.repeat(70)}end`;
+		const thoughts = (count: number) => Array.from({ length: count }, (_, i) => thought(i, 'y'.repeat(30_000)));
+		expect(await claudeLine([userLine('u1', null, 'go'), ...thoughts(2), replyLine('a1', 'th1', 'm1', long)])).toBe(long);
+		expect(await claudeLine([userLine('u1', null, 'go'), ...thoughts(4), replyLine('a1', 'th3', 'm1', long)])).toBe('word '.repeat(40).trim());
+		const items = (count: number) => [
+			...Array.from({ length: count }, (_, i) => ({ type: 'agentMessage', id: `a${i}`, text: 'Looking.', phase: 'commentary' })),
+			...Array.from({ length: count }, (_, i) => ({ type: 'reasoning', id: `r${i}`, summary: ['y'.repeat(30_000)], content: [] })),
+			{ type: 'agentMessage', id: 'z', text: long, phase: 'final_answer' },
+		];
+		expect(await codexLine(items(2))).toBe(long);
+		expect(await codexLine(items(4))).toBe('word '.repeat(40).trim());
+	});
+});
+
+// What the card says for the call hc says Claude waits on, as it is now. An alert's id is made of the card's
+// kind and id, so a change here notifies the owner's phone again.
+describe('a waiting Claude session’s card, per tool', () => {
+	const later = { now: 'later', why: 'Answering from here comes later. Answer in the terminal.', voice: false };
+	const inTerminal = { now: 'terminal', why: 'Answer in the terminal.', voice: false };
+	const options = [{ id: 'allow', label: 'Yes' }, { id: 'allow-always', label: 'Yes, and don\'t ask again' }, { id: 'deny', label: 'No' }];
+	const permission = (id: string, tool: string, title: string) => ({ kind: 'permission', id, answerable: later, tool, title, options });
+	const call = (name: string, input: unknown, id = 'c1', uuid = 'a1', parent = 'u1') => JSON.stringify({ type: 'assistant', uuid, parentUuid: parent, message: { id: `m-${id}`, role: 'assistant', content: [{ type: 'tool_use', id, name, input }] }, timestamp: '2026-12-12T10:00:01Z', sessionId: 'cs1' });
+	const result = (id: string, content: string, o: Record<string, unknown> = {}, uuid = 'r1', parent = 'a1') => JSON.stringify({ type: 'user', uuid, parentUuid: parent, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content, ...o }] }, timestamp: '2026-12-12T10:00:02Z', sessionId: 'cs1' });
+	const card = async (status: Record<string, unknown>, calls: string[]) => {
+		const t = await setup([{ ...claudeTerm(42, 42), status: { app: 'claude-code', state: 'blocked', ...status } }], { file: [userLine('u1', null, 'go'), ...calls] });
+		const pending = t.svc.engine.pending('t3');
+		await t.step(300);
+		await t.step(300);
+		return pending;
+	};
+	const asks = { kind: 'permission', msg: 'Claude needs your permission\nto go on' };
+	const title = 'Claude needs your permission';
+	const question = { questions: [{ question: 'Which?', header: 'Pick', multiSelect: false, options: [{ label: 'One', description: 'the first' }, { label: 'Two' }] }] };
+
+	it('names a waiting call by its id and its tool, with hc’s words and never the call’s own', async () => {
+		for (const [name, input] of [
+			['Bash', { command: 'rm -rf build' }], ['Read', { file_path: '/w/a.ts' }], ['Grep', { pattern: 'x' }], ['Glob', { pattern: '*' }], ['Task', { description: 'look', prompt: 'look' }],
+			['mcp__srv__do', { a: 1 }], ['TaskCreate', { subject: 's' }], ['SomethingNew', {}], ['TodoWrite', {}], ['AskUserQuestion', {}],
+		] as const) expect(await card(asks, [call(name, input)]), name).toEqual(permission('c1', name, title));
+	});
+
+	it('calls every edit a change', async () => {
+		for (const [name, input] of [
+			['Edit', { file_path: '/w/a.ts', old_string: 'a', new_string: 'b' }], ['MultiEdit', { file_path: '/w/a.ts', edits: [] }], ['Write', { file_path: '/w/a.ts', content: 'x' }], ['NotebookEdit', { notebook_path: '/w/a.ipynb' }],
+		] as const) expect(await card(asks, [call(name, input)]), name).toEqual(permission('c1', 'change', title));
+	});
+
+	it('shows a question as a permission, and a plan with hc’s words for the plan’s', async () => {
+		expect(await card({ kind: 'question', msg: 'Which?' }, [call('AskUserQuestion', question)])).toEqual(permission('c1', 'asked', 'Which?'));
+		expect(await card({ kind: 'plan', msg: 'A plan is ready' }, [call('ExitPlanMode', { plan: '1. Build' })])).toEqual({ kind: 'plan', id: 'c1', answerable: later, md: 'A plan is ready' });
+		expect(await card(asks, [call('ExitPlanMode', { plan: '1. Build' })])).toEqual(permission('c1', 'plan', title));
+	});
+
+	it('knows no call for a web tool or a to-do list: the id is hc’s', async () => {
+		for (const [name, input] of [['WebFetch', { url: 'https://example.com', prompt: 'p' }], ['WebSearch', { query: 'q' }], ['TodoWrite', { todos: [] }]] as const) {
+			expect(await card(asks, [call(name, input)]), name).toEqual(permission('hc:t3:0:1q447i3', 'tool', title));
+		}
+		// The call before it, when that one waits too.
+		expect(await card(asks, [call('Bash', { command: 'ls' }), call('WebSearch', { query: 'q' }, 'c2', 'a2', 'a1')])).toEqual(permission('c1', 'Bash', title));
+	});
+
+	it('takes the newest call that waits, in the newest turn only', async () => {
+		expect(await card(asks, [call('Bash', { command: 'a' }), call('Edit', { file_path: '/a' }, 'c2', 'a2', 'a1')])).toEqual(permission('c2', 'change', title));
+		expect(await card(asks, [call('Bash', { command: 'a' }), call('Edit', { file_path: '/a' }, 'c2', 'a2', 'a1'), result('c2', 'ok', {}, 'r1', 'a2')])).toEqual(permission('c1', 'Bash', title));
+		expect(await card(asks, [call('Bash', { command: 'a' }), userLine('u2', 'a1', 'never mind')])).toEqual(permission('hc:t3:0:1q447i3', 'tool', title));
+	});
+
+	it('takes an answered question for a waiting one when its answer cannot be read', async () => {
+		expect(await card(asks, [call('AskUserQuestion', question), result('c1', 'Your questions have been answered: "Which?"="One".')])).toEqual(permission('hc:t3:0:1q447i3', 'tool', title));
+		expect(await card(asks, [call('AskUserQuestion', question), result('c1', 'said something else')])).toEqual(permission('c1', 'asked', title));
+		expect(await card(asks, [call('AskUserQuestion', question), result('c1', 'The user doesn\'t want to proceed', { is_error: true })])).toEqual(permission('hc:t3:0:1q447i3', 'tool', title));
+	});
+
+	it('goes by what hc says where it says no permission', async () => {
+		expect(await card({ kind: 'trust' }, [])).toEqual({ kind: 'trust', id: 'hc:t3:0:5igood', answerable: inTerminal, folder: '/w' });
+		expect(await card({}, [])).toEqual({ kind: 'other', id: 'hc:t3:0:46bd25', answerable: inTerminal, label: 'Claude is waiting' });
+		expect(await card({}, [call('Bash', { command: 'ls' })])).toEqual(permission('c1', 'Bash', 'Bash'));
+		expect(await card({ kind: 'permission' }, [])).toEqual(permission('hc:t3:0:4s8qe0', 'tool', 'Tillatelse'));
+		expect(await card({ kind: 'plan', msg: 'long '.repeat(8000) }, [])).toMatchObject({ kind: 'plan', cut: { omitted: 8000 } });
 	});
 });
 

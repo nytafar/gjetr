@@ -1,0 +1,23 @@
+{
+  "earlier": 0,
+  "facts": {
+    "cwd": "/home/user/project",
+    "version": "2.1.318",
+    "model": {
+      "value": "claude-opus-5-5",
+      "asOf": "reply"
+    },
+    "mode": {
+      "value": "auto",
+      "asOf": "prompt"
+    }
+  },
+  "raw": {
+    "last-prompt": 1,
+    "system": 1,
+    "queue-operation": 2,
+    "user": 1
+  },
+  "pending": null,
+  "inAgent": []
+}
