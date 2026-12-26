@@ -55,5 +55,5 @@ button.word.allow:hover { background: alpha(var(--accent), .85); }
 
 /* The menu of a page's select, which WebKit makes from GTK's own. */
 popover.background > contents { background: var(--surface-raised); color: var(--text); border: 1px solid var(--border); border-radius: var(--small); }
-popover treeview.view { background: transparent; color: var(--text); padding: 4px 8px; }
+popover treeview.view { background: transparent; color: var(--text); padding: 0 8px; }
 popover treeview.view:hover, popover treeview.view:selected { background: var(--accent); color: var(--on-accent); }
