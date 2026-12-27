@@ -121,6 +121,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         // Opening the app undoes Disconnect, and (re)starts the background connection when it is on (F3b).
         graph.reconnect()
+        graph.bubbles.restore()
         ConnectionService.sync(this)
     }
 

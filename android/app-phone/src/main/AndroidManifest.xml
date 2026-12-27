@@ -53,6 +53,19 @@
             </intent-filter>
         </activity>
 
+        <!-- What a notification bubble opens (bubble/Bubbles.kt), from Android 11. Its own affinity, so the app's task is never the bubble's. -->
+        <activity
+            android:name=".bubble.BubbleActivity"
+            android:allowEmbedded="true"
+            android:documentLaunchMode="always"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:taskAffinity="no.nyta.gjetrlive.bubble"
+            android:windowSoftInputMode="adjustResize" />
+        <receiver
+            android:name=".bubble.BubbleDismissReceiver"
+            android:exported="false" />
+
         <service
             android:name=".CallService"
             android:exported="false"

@@ -119,7 +119,7 @@ fun WebSessionPane(
     // another agent is a new page.
     key(HybridPages.themeQuery(theme), sheet, addr) { AndroidView(
         factory = { context ->
-            hybridWebView(context, HybridPages.session(theme, addr), theme.palette.surface, null, "session", sheet = sheet, images = images) {
+            hybridWebView(context, HybridPages.session(theme, addr), theme.palette.surface, FirstFrames(), "session", sheet = sheet, images = images) {
                 addPageBridge(bridge::receive)
             }
         },

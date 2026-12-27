@@ -28,6 +28,7 @@ import no.nyta.gjetrlive.phone.R
 import no.nyta.gjetrlive.phone.graph
 import no.nyta.gjetrlive.phone.hybrid.HybridPages
 import no.nyta.gjetrlive.phone.hybrid.addPageBridge
+import no.nyta.gjetrlive.phone.hybrid.FirstFrames
 import no.nyta.gjetrlive.phone.hybrid.hybridWebView
 
 /**
@@ -63,7 +64,7 @@ fun ShellPage(
     LaunchedEffect(back) { if (back > 0) bridge.back() }
     AndroidView(
         factory = { context ->
-            hybridWebView(context, HybridPages.shell(page), background, null, page, offscreen) {
+            hybridWebView(context, HybridPages.shell(page), background, FirstFrames(), page, offscreen) {
                 addPageBridge(bridge::receive)
             }
         },
