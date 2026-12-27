@@ -49,6 +49,7 @@ import no.nyta.gjetrlive.core.CallClient
 import no.nyta.gjetrlive.core.CallPhase
 import no.nyta.gjetrlive.core.ClientState
 import no.nyta.gjetrlive.core.Feature
+import no.nyta.gjetrlive.core.LineInfo
 import no.nyta.gjetrlive.core.LineKind
 import no.nyta.gjetrlive.core.Role
 import no.nyta.gjetrlive.core.LineOrder
@@ -206,17 +207,7 @@ fun NewScaffold(
     val focused = focusedLine(lined, state)
     val bar = barOf(state, lined, term, centerTab, sessionFeature, WaitCounts(summary?.needs ?: 0, summary?.done ?: 0), cosViews)
     val call = state.call
-    val connectedAt by graph.connectedAt.collectAsState()
-    val elapsed = rememberElapsed(connectedAt)
-    val voice = call?.let {
-        VoiceUi(
-            line = state.lines.firstOrNull { l -> l.id == it.lineId }?.title ?: it.lineId,
-            state = voiceState(it, state.captions),
-            time = elapsed.takeUnless { _ -> it.parked },
-            elsewhere = voiceElsewhere(it, focused),
-            caption = liveCaption(it, state.captions),
-        )
-    }
+    val voice = rememberVoiceUi(state, focused)
     // A Chief of Staff's call sits on its row in the docked agents panel; any other, in the pane.
     val callLine = if (call != null && state.lines.firstOrNull { it.id == call.lineId }?.kind == LineKind.COS) CallLine.CHIEF else CallLine.AGENT
     val callPlace = callPlace(layout, callLine)
@@ -354,9 +345,25 @@ fun NewScaffold(
     }
 }
 
+/** The voice session as a bar or strip shows it, with [focused] the line in view; null without a call. */
+@Composable
+internal fun rememberVoiceUi(state: ClientState, focused: LineInfo?): VoiceUi? {
+    val connectedAt by LocalContext.current.graph.connectedAt.collectAsState()
+    val elapsed = rememberElapsed(connectedAt)
+    return state.call?.let {
+        VoiceUi(
+            line = state.lines.firstOrNull { l -> l.id == it.lineId }?.title ?: it.lineId,
+            state = voiceState(it, state.captions),
+            time = elapsed.takeUnless { _ -> it.parked },
+            elsewhere = voiceElsewhere(it, focused),
+            caption = liveCaption(it, state.captions),
+        )
+    }
+}
+
 /** The bar for what is in the middle: its name, where it is, its mark in its state, and the view switch. */
 @Composable
-private fun barOf(
+internal fun barOf(
     state: ClientState,
     center: Center?,
     term: no.nyta.gjetrlive.core.TermInfo3?,

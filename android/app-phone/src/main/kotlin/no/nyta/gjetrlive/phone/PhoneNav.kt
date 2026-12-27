@@ -76,7 +76,7 @@ fun PhoneUi(requests: StateFlow<UiRequest?>, consumed: (UiRequest) -> Unit) {
 class Dialer(val dial: (LineInfo) -> Unit)
 
 @Composable
-private fun rememberDialer(client: CallClient, state: ClientState, openCall: () -> Unit): Dialer {
+internal fun rememberDialer(client: CallClient, state: ClientState, openCall: () -> Unit): Dialer {
     val context = LocalContext.current
     val graph = context.graph
     val scope = rememberCoroutineScope()

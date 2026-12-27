@@ -1,6 +1,6 @@
-// What a bubble opens (Bubbles.kt): the agents list as the panel draws it, where a tap opens the agent in the
-// app and folds the bubble, or one agent with its native view and Terminal. Android destroys the activity when
-// the bubble is folded, so each opening starts the page again; logcat says how long that takes.
+// What a bubble opens (Bubbles.kt): the agents list as the panel draws it, where a tap opens the agent in a
+// bubble of its own, or one agent (AgentBubble.kt). Android may keep the activity while the bubble is folded or
+// destroy it, and then the page starts again; logcat says how long that takes.
 package no.nyta.gjetrlive.phone.bubble
 
 import android.content.Intent
@@ -19,9 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import no.nyta.gjetrlive.core.CallClient
 import no.nyta.gjetrlive.core.ClientState
-import no.nyta.gjetrlive.phone.AgentPane
 import no.nyta.gjetrlive.phone.Center
 import no.nyta.gjetrlive.phone.ConnectionService
 import no.nyta.gjetrlive.phone.MainActivity
@@ -56,7 +54,11 @@ class BubbleActivity : ComponentActivity() {
                         val client by graph.client.collectAsState()
                         client?.let { c ->
                             val state by c.state.collectAsState()
-                            if (addr == null) AgentsList(state) else Agent(c, state, addr)
+                            if (addr == null) AgentsList(state) else AgentBubble(
+                                c, state, addr,
+                                onAgents = { if (!graph.bubbles.openList()) openInApp(app()) },
+                                onOpenCall = { openInApp(MainActivity.openCall(this@BubbleActivity)) },
+                            )
                         }
                     }
                 }
@@ -81,26 +83,26 @@ class BubbleActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun Agent(client: CallClient, state: ClientState, addr: String) = AgentPane(client, state, addr, null)
-
-    @Composable
     private fun AgentsList(state: ClientState) {
         val feed = rememberShellFeed(state, null)
         ShellPage("agents", feed.world, feed.prefs, LocalGj.current.surface, { m ->
             when (m) {
                 is ShellMessage.Open -> when (val c = ShellCodec.center(m.key, state)) {
                     is Center.Cos -> openInApp(MainActivity.openLine(this, c.lineId))
-                    is Center.Terminal -> c.addr?.let { openInApp(MainActivity.openTerm(this, it, c.lineId)) }
+                    // Its own bubble, beside this one; the app only when Android shows no bubbles.
+                    is Center.Terminal -> c.addr?.let { if (!graph.bubbles.open(it)) openInApp(MainActivity.openTerm(this, it, c.lineId)) }
                         ?: c.lineId?.let { openInApp(MainActivity.openLine(this, it)) }
                     null -> Unit
                 }
                 is ShellMessage.Call -> openInApp(MainActivity.dialLine(this, m.lineId))
                 is ShellMessage.Set -> graph.settings.applyShellSet(m.name, m.value)
-                is ShellMessage.Go -> openInApp(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                is ShellMessage.Go -> openInApp(app())
                 else -> Unit
             }
         })
     }
+
+    private fun app() = Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     /** In a task of its own, so Android folds the bubble and shows the app in full. */
     private fun openInApp(intent: Intent) = startActivity(intent)

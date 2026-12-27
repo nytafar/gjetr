@@ -97,7 +97,7 @@ class PhoneGraph(private val app: Application, val settings: PhoneSettings) {
     /** Agent notifications (design 07 §3c, F3b). */
     val alerter = AgentAlerter(app, settings)
 
-    /** The agents list and the last opened agent in Android's bubbles (a trial). */
+    /** The agents list and the agents picked from it in Android's bubbles (a trial). */
     val bubbles = no.nyta.gjetrlive.phone.bubble.Bubbles(app)
 
     private val mutableDisconnected = MutableStateFlow(false)
@@ -160,7 +160,7 @@ class PhoneGraph(private val app: Application, val settings: PhoneSettings) {
                             launch { watchAttention(c) }
                             launch { watchCallClock(c) }
                             launch { alerter.run(c, subs) }
-                            launch { bubbles.run(c, subs, alerter.summary) }
+                            launch { bubbles.run(subs, alerter.summary) }
                             launch { c.state.collect { if (it.link == LinkState.UP) lastUp.value = System.currentTimeMillis() } }
                             // The host's theme (ADR-0016) is kept, so it applies before the link is up next time.
                             launch { c.state.map { it.hostTheme }.distinctUntilChanged().collect { t -> t?.let(settings::setHostTheme) } }

@@ -40,7 +40,7 @@ internal object BubbleIcon {
                 else -> p.text
             }
         }.toArgb()
-        if (face is BubbleFace.List && face.needs > 0) number(c, s, face.needs, ink) else mark(c, s, (face as? BubbleFace.Agent)?.agent, ink)
+        if (face is BubbleFace.List && face.needs > 0) number(c, s, face.needs, ink) else mark(c, s, face, ink)
         return bmp
     }
 
@@ -54,8 +54,8 @@ internal object BubbleIcon {
         c.drawText(if (n > 9) "9+" else n.toString(), s / 2, s / 2 - (paint.ascent() + paint.descent()) / 2, paint)
     }
 
-    private fun mark(c: Canvas, s: Float, agent: String?, ink: Int) {
-        val (paths, box, filled) = when (agent) {
+    private fun mark(c: Canvas, s: Float, face: BubbleFace, ink: Int) {
+        val (paths, box, filled) = if (face !is BubbleFace.Agent) Triple(GjPaths.List, 24f, false) else when (face.agent) {
             "claude-code", "claude" -> Triple(GjPaths.ClaudeCode, 100f, true)
             "codex" -> Triple(GjPaths.Codex, 100f, true)
             else -> Triple(GjPaths.Bot, 24f, false)

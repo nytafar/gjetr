@@ -144,7 +144,7 @@
     <string name="channel_errors">Errors</string>
     <string name="channel_errors_about">An agent stopped, or a machine became unreachable. Sound, pops up.</string>
     <string name="channel_bubbles">Bubbles</string>
-    <string name="channel_bubbles_about">The agents list and the agent you opened last, floating over other apps.</string>
+    <string name="channel_bubbles_about">The agents list and the agents you open from it, floating over other apps.</string>
     <string name="bubble_agents">Agents</string>
     <string name="bubble_agents_text">%1$d need you · %2$d done · %3$d working</string>
     <string name="bubble_agent_blocked">Needs you</string>

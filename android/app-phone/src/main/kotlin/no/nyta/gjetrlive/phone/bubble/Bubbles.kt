@@ -1,10 +1,11 @@
-// Android's notification bubbles, as a trial: the agents list in one bubble and the agent last opened in the
-// app in another. A bubble lives as long as its notification, so these have their own (id [ID], a channel of
+// Android's notification bubbles, as a trial: the agents list in one bubble, and each agent picked from it in
+// one of its own, the last [Bubbles.MAX_AGENTS]. A bubble lives as long as its notification, so these have their own (id [ID], a channel of
 // their own) and are never cancelled because an agent was answered or looked at, as the alerts' are.
 //
 // Android 11 and later: a bubble needs a conversation there (MessagingStyle and a long-lived shortcut).
 package no.nyta.gjetrlive.phone.bubble
 
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -24,7 +25,7 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import androidx.core.net.toUri
-import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -33,12 +34,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import no.nyta.gjetrlive.core.AlertSummary
-import no.nyta.gjetrlive.core.CallClient
 import no.nyta.gjetrlive.core.Subs3
 import no.nyta.gjetrlive.core.TermAttention
 import no.nyta.gjetrlive.core.TermInfo3
@@ -46,6 +45,7 @@ import no.nyta.gjetrlive.phone.AgentNotifications
 import no.nyta.gjetrlive.phone.MainActivity
 import no.nyta.gjetrlive.phone.R
 import no.nyta.gjetrlive.phone.graph
+import java.util.concurrent.ConcurrentHashMap
 
 /** What a bubble's notification says; equal ones are not posted twice. */
 internal data class BubbleNote(val tag: String, val title: String, val text: String, val face: BubbleFace, val addr: String? = null)
@@ -57,7 +57,9 @@ class Bubbles(private val context: Context) {
         const val LIST = "list"
         private const val ID = 11
         private const val PREFS = "bubbles"
-        private const val AGENT = "agent"
+        private const val AGENTS = "agents"
+        /** Android shows five bubbles at most; one is the list. */
+        const val MAX_AGENTS = 4
         private const val CATEGORY = "no.nyta.gjetrlive.AGENT"
 
         @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.R)
@@ -66,46 +68,80 @@ class Bubbles(private val context: Context) {
 
     private val prefs by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
-    /** The bubbles swiped away, by tag; they are back when the app is opened ([restore]). */
-    private val dismissed = MutableStateFlow(emptySet<String>())
+    /** The list's bubble was swiped away; it is back when the app is opened ([restore]). */
+    private val listGone = MutableStateFlow(false)
+
+    /** The agents with a bubble, the last opened first. */
+    private val agents by lazy { MutableStateFlow(prefs.getString(AGENTS, null)?.split('\n')?.filter { it.isNotEmpty() }.orEmpty()) }
+
+    /** What each bubble last said, to post it again when it is asked for. */
+    private val last = ConcurrentHashMap<String, BubbleNote>()
+
+    /** The bubbles to unfold when they are next posted. */
+    private val asked: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     fun dismiss(tag: String) {
         Log.i(TAG, "$tag: dismissed")
-        dismissed.value += tag
+        if (tag == LIST) listGone.value = true else agents.value.firstOrNull { tagOf(it) == tag }?.let { gone -> keep(agents.value - gone) }
     }
 
-    /** The app was opened: what was swiped away may come again. */
+    /** The app was opened: the list may come again. */
     fun restore() {
-        dismissed.value = emptySet()
+        listGone.value = false
     }
 
-    /** Keeps the bubbles in step with the host; suspends while [client] lives, and takes them away after. */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    suspend fun run(client: CallClient, subs: Subs3, summary: StateFlow<AlertSummary?>) {
+    /** Unfolds [addr]'s bubble, a new one if it has none. False when Android shows no bubbles for the app. */
+    fun open(addr: String): Boolean {
+        if (!allowed()) return false
+        val next = (listOf(addr) + (agents.value - addr))
+        next.drop(MAX_AGENTS).forEach { cancel(tagOf(it)) }
+        unfold(tagOf(addr)) { keep(next.take(MAX_AGENTS)) }
+        return true
+    }
+
+    /** Unfolds the list's bubble. False when Android shows no bubbles for the app. */
+    fun openList(): Boolean {
+        if (!allowed()) return false
+        unfold(LIST) { listGone.value = false }
+        return true
+    }
+
+    @SuppressLint("NewApi") // allowed() is false before Android 11.
+    private fun unfold(tag: String, show: () -> Unit) {
+        asked += tag
+        show()
+        last[tag]?.let(::post)
+    }
+
+    private fun keep(list: List<String>) {
+        agents.value = list
+        prefs.edit { putString(AGENTS, list.joinToString("\n")) }
+    }
+
+    private fun allowed(): Boolean {
+        if (!supported() || !AgentNotifications.allowed(context)) return false
+        val nm = context.getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return nm.areBubblesEnabled() && nm.bubblePreference != NotificationManager.BUBBLE_PREFERENCE_NONE
+        @Suppress("DEPRECATION")
+        return nm.areBubblesAllowed()
+    }
+
+    /** Keeps the bubbles in step with the host; suspends while the client lives, and takes them away after. */
+    suspend fun run(subs: Subs3, summary: StateFlow<AlertSummary?>) {
         if (!supported()) return
         ensureChannel()
-        val agent = MutableStateFlow(prefs.getString(AGENT, null))
         try {
             coroutineScope {
-                launch {
-                    client.looking.filterNotNull().collect { addr ->
-                        if (agent.value == addr) return@collect
-                        agent.value?.let { cancel(tagOf(it)) }
-                        agent.value = addr
-                        prefs.edit { putString(AGENT, addr) }
-                    }
-                }
-                launch { follow(summary.filterNotNull().combine(dismissed) { s, gone -> listNote(s).takeUnless { LIST in gone } }) }
-                launch {
-                    follow(
-                        agent.flatMapLatest { a -> if (a == null) emptyFlow() else info(subs, a) }
-                            .combine(dismissed) { t, gone -> agentNote(t).takeIf { t.isAgent && t.live && it.tag !in gone } },
-                    )
+                launch { follow(summary.filterNotNull().combine(listGone) { s, gone -> listNote(s).takeUnless { gone } }) }
+                val following = HashMap<String, Job>()
+                agents.collect { now ->
+                    for (gone in following.keys - now.toSet()) following.remove(gone)?.cancel()
+                    for (a in now) following.getOrPut(a) { launch { follow(info(subs, a).map { t -> agentNote(t).takeIf { t.live } }) } }
                 }
             }
         } finally {
             cancel(LIST)
-            agent.value?.let { cancel(tagOf(it)) }
+            agents.value.forEach { cancel(tagOf(it)) }
         }
     }
 
@@ -150,11 +186,16 @@ class Bubbles(private val context: Context) {
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
-    private fun cancel(tag: String) = NotificationManagerCompat.from(context).cancel(tag, ID)
+    private fun cancel(tag: String) {
+        last -= tag
+        NotificationManagerCompat.from(context).cancel(tag, ID)
+    }
 
     @RequiresApi(Build.VERSION_CODES.R)
     private fun post(note: BubbleNote) {
         if (!AgentNotifications.allowed(context)) return
+        last[note.tag] = note
+        val unfold = asked.remove(note.tag)
         val icon = IconCompat.createWithAdaptiveBitmap(BubbleIcon.bitmap(context, note.face))
         val person = Person.Builder().setName(note.title).setKey(note.tag).setIcon(icon).setImportant(true).build()
         val open = note.addr?.let { MainActivity.openTerm(context, it, null) } ?: Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN)
@@ -176,7 +217,7 @@ class Bubbles(private val context: Context) {
         val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
         val bubble = NotificationCompat.BubbleMetadata.Builder(
             PendingIntent.getActivity(context, note.tag.hashCode(), inside, mutable or PendingIntent.FLAG_UPDATE_CURRENT), icon,
-        ).setDesiredHeight(BubbleActivity.HEIGHT_DP).setSuppressNotification(true).build()
+        ).setDesiredHeight(BubbleActivity.HEIGHT_DP).setSuppressNotification(true).setAutoExpandBubble(unfold).build()
         val me = Person.Builder().setName(context.getString(R.string.app_name)).build()
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.gjetr_ic_note)
@@ -204,15 +245,15 @@ class Bubbles(private val context: Context) {
         } catch (_: SecurityException) {
             return
         }
-        logState(note)
+        logState(note, unfold)
     }
 
     /** What Android allows, in logcat: the trial's first question is whether the phone lets the app bubble at all. */
     @RequiresApi(Build.VERSION_CODES.R)
-    private fun logState(note: BubbleNote) {
+    private fun logState(note: BubbleNote, unfold: Boolean) {
         val nm = context.getSystemService(NotificationManager::class.java)
         val allowed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "preference ${nm.bubblePreference}, enabled ${nm.areBubblesEnabled()}" else "Android 11"
-        Log.i(TAG, "${note.tag}: posted «${note.text}» ($allowed)")
+        Log.i(TAG, "${note.tag}: posted «${note.text}»${if (unfold) ", to unfold" else ""} ($allowed)")
     }
 }
 
