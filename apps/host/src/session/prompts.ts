@@ -11,6 +11,7 @@ import type { AgentPage, AgentReceipt } from '@gjetr/protocol/v3';
 import type { HerdrState } from '@gjetr/herdr';
 import type { AppServer } from '@gjetr/codex';
 import { WIRE_LIMITS, type PromptRow } from '@gjetr/conversation';
+import { codexCommand } from '@gjetr/plugin/commands';
 import { PromptHeldBack, PromptUnconfirmed } from '@gjetr/plugin/queue';
 import { refused, type Outcome, type Receipt, type Refused } from './agent.ts';
 import type { Ended } from './ended.ts';
@@ -267,6 +268,7 @@ export function createPrompts(d: PromptsDeps): Prompts {
 		if (target.via !== 'draft') return conv!.prompt(text, clientId, when);
 		// A managed Codex with no thread yet: its first prompt starts one.
 		if (when === 'steer') return { state: 'refused', code: 'not-working', error: 'The agent is not working.' };
+		if (codexCommand(text)) return { state: 'refused', code: 'unsupported', error: 'Codex runs its commands once the first message is sent.' };
 		const b = target.binding;
 		try {
 			await d.managed.first(b, text, clientId, b.scope.startsWith('space:') ? b.scope.slice(6) : undefined);
@@ -280,7 +282,8 @@ export function createPrompts(d: PromptsDeps): Prompts {
 	async function handOver(s: Session, { promptId, text }: Pick<Prompt, 'promptId' | 'text'>, when: 'now' | 'steer'): Promise<Receipt> {
 		const mark = s.target.via === 'draft' ? EMPTY_MARK : (s.conv?.mark() ?? timeMark(clock.now()));
 		const r = await ledger.handOver({ promptId, agent: agentOf(s.target), addr: s.target.addr, text }, mark, () => toAgent(s, text, clientIdOf(promptId), when));
-		if (r.state !== 'refused') settleRow(s.now, promptId, r.state);
+		if (r.ran) dropRow(s.now, promptId);
+		else if (r.state !== 'refused') settleRow(s.now, promptId, r.state);
 		return r;
 	}
 

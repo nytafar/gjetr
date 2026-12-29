@@ -45,13 +45,19 @@ describe('Codex’s skills', () => {
 	] }] };
 	const commands = () => codexCommands(async (method, params) => (expect([method, params]).toEqual(['skills/list', { cwds: ['/w'] }]), answer), '/w');
 
-	it('are the enabled ones, without the commands this host does not send', async () => {
-		expect((await commands()).map((e) => [e.name, e.description])).toEqual([['grilling', 'short']]);
+	it('are the enabled ones after a `$`, and its commands with a call of their own after a `/`', async () => {
+		const items = completions(await commands(), '');
+		expect(items.map((e) => [e.insert, e.kind])).toEqual([['$grilling', 'skill'], ['/compact', 'builtin'], ['/rename', 'builtin'], ['/review', 'builtin']]);
+		expect(items[0]).toMatchObject({ label: 'grilling', detail: 'short', scope: 'user' });
 	});
 
 	it('go as Codex’s composer sends them; any other text goes as it is', async () => {
 		expect(await codexInput('/grilling the plan', commands)).toEqual([
 			{ type: 'text', text: '$grilling the plan', text_elements: [] },
+			{ type: 'skill', name: 'grilling', path: '/s/grilling/SKILL.md' },
+		]);
+		expect(await codexInput('Then use $grilling.', commands)).toEqual([
+			{ type: 'text', text: 'Then use $grilling.', text_elements: [] },
 			{ type: 'skill', name: 'grilling', path: '/s/grilling/SKILL.md' },
 		]);
 		const plain = (text: string) => [{ type: 'text', text, text_elements: [] }];
