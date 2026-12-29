@@ -5,7 +5,7 @@
  * every page onto component tokens is its own step; until then this is where a density reaches a component.
  *
  *   <html data-dens="compact|airy">   absent is standard
- *   <html data-shape="square|round">  absent is soft
+ *   <html data-shape="square|crisp|round">  absent is soft
  *   <html data-read="s|m|l">          the native view's own type; absent follows the density
  *   <html data-oled>                  OLED black, read by a dark mode only
  *   <html data-fx="0">                no spring on what is pressed
@@ -170,14 +170,18 @@
 }
 
 
-/* A chip is a pill in the soft and round shapes, a small box in the square one. A dot stays a dot. */
-:root[data-shape='square'] :is(.gj-chip, .gj-waiting, .gj-tag, .gj-seg, .gj-seg > button, .herdr-native-tools-summary, .herdr-native-thinking-summary) {
-	border-radius: var(--gj-radius-l);
+/*
+ * The shape on the plugin's own parts, which draw circles and capsules of their own: the prompt box, what is
+ * pressed in it, and the button that goes to the end. Their curve is the most they get, as in the round shape.
+ */
+:root .herdr-prompt-style-rounded .herdr-native-prompt-card {
+	border-radius: min(var(--gj-radius-box), calc(var(--herdr-round-button) / 2 + var(--herdr-round-inset) + var(--border-width)));
 }
 
-:root[data-shape='square'] .herdr-native-prompt-box.herdr-prompt-style-rounded :is(button.herdr-native-prompt-attach, button.herdr-native-prompt-send, button.herdr-native-prompt-stop),
-:root[data-shape='square'] .herdr-native-view.herdr-native-overlay .herdr-native-jump {
-	border-radius: var(--gj-radius-l);
+:root .herdr-native-prompt-box.herdr-prompt-style-rounded :is(button.herdr-native-prompt-attach, button.herdr-native-prompt-send, button.herdr-native-prompt-stop, button.herdr-native-session-picker, button.herdr-voice-mic),
+:root .herdr-voice-bar button.herdr-voice-button.herdr-is-icon,
+:root .herdr-native-view.herdr-native-overlay .herdr-native-jump {
+	border-radius: var(--gj-radius-pill);
 }
 
 
@@ -263,7 +267,6 @@
 :root[data-dens='compact'] .herdr-prompt-style-rounded .herdr-native-prompt-card {
 	background: var(--gj-surface-high);
 	border-color: var(--gj-border-strong);
-	border-radius: var(--gj-radius-m);
 }
 
 :root[data-dens='compact'] .herdr-native-view .herdr-native-session-header-mascot {

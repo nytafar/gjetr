@@ -3,7 +3,7 @@
 // (apps/ui/gen-kotlin.mjs).
 import { AXES } from './axes.ts';
 import { FONT_DEFAULTS, FONTS, type FontFamilyDef, type FontRole } from './fonts.ts';
-import { DENSITY, RADIUS, RADIUS_STEPS, READING } from './scales.ts';
+import { DENSITY, RADIUS, RADIUS_STEPS, READING, ROUND_ENDS } from './scales.ts';
 import { AGENT_STATES, STATE_GLYPHS } from './states.ts';
 import type { Derived } from './types.ts';
 
@@ -76,7 +76,7 @@ export function emitScalesCss(): string {
 	}
 	const RAD = ['xs', 's', 'm', 'l', 'xl'];
 	for (const [name, r] of Object.entries(RADIUS)) {
-		out.push(block(name === AXES.shape.default ? ':root' : `:root[data-shape='${name}']`, [`--gj-radius: ${r}px;`, ...RADIUS_STEPS.map((k, i) => `--gj-radius-${RAD[i]}: ${r * k}px;`)]));
+		out.push(block(name === AXES.shape.default ? ':root' : `:root[data-shape='${name}']`, [`--gj-radius: ${r}px;`, ...RADIUS_STEPS.map((k, i) => `--gj-radius-${RAD[i]}: ${r * k}px;`), ...Object.entries(ROUND_ENDS[name as keyof typeof RADIUS]).map(([k, v]) => `--gj-radius-${k}: ${v}px;`)]));
 	}
 	// After the densities, so a reading size that is set wins over the density's own.
 	for (const [name, [size, leading, measure]] of Object.entries(READING)) {

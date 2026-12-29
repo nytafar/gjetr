@@ -45,6 +45,7 @@ import no.nyta.gjetrlive.core.LineInfo
 import no.nyta.gjetrlive.phone.frame.NewScaffold
 import no.nyta.gjetrlive.phone.frame.WebSettingsScreen
 import no.nyta.gjetrlive.phone.frame.WebUsageScreen
+import no.nyta.gjetrlive.phone.theme.GjScaled
 
 object Screens {
     const val MAIN = "main"
@@ -108,7 +109,7 @@ internal fun rememberDialer(client: CallClient, state: ClientState, openCall: ()
             title = { Text(stringResource(R.string.switch_call_title)) },
             text = { Text(stringResource(R.string.switch_call_text, current, next.title)) },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(shape = GjScaled.pill, onClick = {
                     confirm = null
                     scope.launch {
                         client.hangUp("switch")
@@ -118,7 +119,7 @@ internal fun rememberDialer(client: CallClient, state: ClientState, openCall: ()
                     }
                 }) { Text(stringResource(R.string.switch_call_yes)) }
             },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { TextButton(shape = GjScaled.pill, onClick = { confirm = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 

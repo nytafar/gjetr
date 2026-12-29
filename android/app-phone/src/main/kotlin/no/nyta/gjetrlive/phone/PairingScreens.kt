@@ -36,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import no.nyta.gjetrlive.core.ClientState
+import no.nyta.gjetrlive.phone.theme.GjScaled
 
 /** Apps can't ask for the assistant role; the reader picks it in the system's default-apps settings. */
 fun openAssistantSettings(context: Context) {
@@ -70,7 +71,7 @@ fun PairScreen(state: ClientState, onBack: () -> Unit) {
             Spacer(Modifier.height(4.dp))
             PairForm(onPair = { graph.pairing.save(it).also { ok -> if (ok) onBack() } }, title = false)
             Spacer(Modifier.height(24.dp))
-            OutlinedButton(onClick = { unpair = true }) { Text(stringResource(R.string.unpair)) }
+            OutlinedButton(shape = GjScaled.pill, onClick = { unpair = true }) { Text(stringResource(R.string.unpair)) }
         }
     }
     if (unpair) {
@@ -79,12 +80,12 @@ fun PairScreen(state: ClientState, onBack: () -> Unit) {
             title = { Text(stringResource(R.string.unpair_confirm_title)) },
             text = { Text(stringResource(R.string.unpair_confirm_text)) },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(shape = GjScaled.pill, onClick = {
                     unpair = false
                     graph.pairing.clear()
                 }) { Text(stringResource(R.string.unpair)) }
             },
-            dismissButton = { TextButton(onClick = { unpair = false }) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { TextButton(shape = GjScaled.pill, onClick = { unpair = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
@@ -105,7 +106,7 @@ fun WatchScreen(onBack: () -> Unit) {
                     value = text, onValueChange = { text = it; result = null }, modifier = Modifier.weight(1f),
                     label = { Text(stringResource(R.string.watch_endpoint)) }, singleLine = true,
                 )
-                OutlinedButton(onClick = {
+                OutlinedButton(shape = GjScaled.pill, onClick = {
                     scope.launch { result = WatchPairing.push(context, text) ?: sent }
                 }, enabled = text.isNotBlank()) { Text(stringResource(R.string.watch_send)) }
             }

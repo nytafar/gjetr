@@ -39,7 +39,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -386,7 +385,7 @@ private fun LatchKey(modifier: Modifier, word: String?, name: String, latch: Lat
             Box(
                 Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)
                     .size(if (latch == Latch.LOCKED) 12.dp else 3.dp, 3.dp)
-                    .background(fg, RoundedCornerShape(2.dp)),
+                    .background(fg, RoundedCornerShape(minOf(2.dp, GjScaled.radiusXs))),
             )
         }
     }
@@ -526,7 +525,7 @@ private class CrossPosition(private val around: Boolean, private val lift: Int) 
 /** The cross: five cells by three, PgUp ↑ Home / ⇤ ← ● → ⇥ / PgDn ↓ End. */
 @Composable
 private fun Cross(cross: CrossState, input: RailInput, gj: GjPalette) {
-    val outer = RoundedCornerShape(GjScaled.radiusS + 6.dp)
+    val outer = RoundedCornerShape(GjScaled.radiusM)
     Column(
         Modifier
             .shadow(if (LocalGjTheme.current.still) 0.dp else 14.dp, outer)
@@ -549,7 +548,7 @@ private fun Cross(cross: CrossState, input: RailInput, gj: GjPalette) {
 @Composable
 private fun CrossCell(k: CrossKey, modifier: Modifier, cross: CrossState, input: RailInput, gj: GjPalette) {
     val haptics = LocalHapticFeedback.current
-    val shape: Shape = if (k == CrossKey.MID) CircleShape else RoundedCornerShape(GjScaled.radiusS)
+    val shape: Shape = RoundedCornerShape(if (k == CrossKey.MID) GjScaled.radiusPill else GjScaled.radiusS)
     val active = cross.active == k && k != CrossKey.MID
     val drag = !cross.pinned
     var pressed by remember { mutableStateOf(false) }
@@ -626,15 +625,17 @@ private fun CrossCell(k: CrossKey, modifier: Modifier, cross: CrossState, input:
 /** It repeats while the finger stays: a ring that grows and fades, as the gallery's `gj-repeat`. */
 @Composable
 private fun RepeatRing(shape: Shape, color: Color) {
+    val radius = GjScaled.radiusS
     val t by rememberInfiniteTransition(label = "repeat").animateFloat(
         0f, 1f, infiniteRepeatable(tween(500, easing = LinearEasing), RepeatMode.Restart), label = "ring",
     )
     Box(
         Modifier.fillMaxSize().drawBehind {
                 val grow = 5.dp.toPx() * t
+                val corner = radius.toPx()
                 val o = Offset(-grow, -grow)
                 val s = Size(size.width + 2 * grow, size.height + 2 * grow)
-                drawRoundRect(color.copy(alpha = 1f - t), o, s, androidx.compose.ui.geometry.CornerRadius(8.dp.toPx() + grow), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+                drawRoundRect(color.copy(alpha = 1f - t), o, s, androidx.compose.ui.geometry.CornerRadius(if (corner == 0f) 0f else corner + grow), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
             },
     )
 }

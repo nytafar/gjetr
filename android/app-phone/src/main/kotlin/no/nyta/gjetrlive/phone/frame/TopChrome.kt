@@ -159,7 +159,7 @@ fun VoiceStrip(voice: VoiceUi, onLine: () -> Unit, onMute: () -> Unit, onHold: (
 private fun StripButton(icon: ImageVector, label: String, pressed: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val gj = LocalGj.current
     Box(
-        Modifier.size(width = 40.dp, height = 36.dp).clip(CircleShape)
+        Modifier.size(width = 40.dp, height = 36.dp).clip(RoundedCornerShape(GjScaled.radiusPill))
             .background(if (pressed) gj.press else Color.Transparent)
             .clickable(enabled = enabled, onClickLabel = label, role = Role.Button, onClick = onClick)
             .alpha(if (enabled) 1f else 0.3f),
@@ -172,7 +172,7 @@ private fun EndButton(size: Dp, onClick: () -> Unit, modifier: Modifier = Modifi
     val gj = LocalGj.current
     val label = stringResource(R.string.hang_up)
     Box(
-        modifier.size(size).clip(CircleShape).background(gj.hangup).clickable(onClickLabel = label, role = Role.Button, onClick = onClick),
+        modifier.size(size).clip(RoundedCornerShape(GjScaled.radiusPill)).background(gj.hangup).clickable(onClickLabel = label, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(GjIcons.PhoneOff, label, tint = gj.onSignal, modifier = Modifier.size(13.dp)) }
 }
@@ -286,7 +286,7 @@ fun TopBar(
             onCall != null -> Box {
                 val label = stringResource(R.string.call)
                 Box(
-                    Modifier.padding(horizontal = GjScaled.space2).size(36.dp).clip(CircleShape).background(gj.callSoft)
+                    Modifier.padding(horizontal = GjScaled.space2).size(36.dp).clip(RoundedCornerShape(GjScaled.radiusPill)).background(gj.callSoft)
                         .combinedClickable(onClickLabel = label, onLongClickLabel = stringResource(R.string.pick_line), role = Role.Button, onClick = onCall, onLongClick = onPickLine),
                     contentAlignment = Alignment.Center,
                 ) { Icon(GjIcons.Phone, label, tint = gj.call, modifier = Modifier.size(GjTokens.iconS)) }
@@ -310,7 +310,7 @@ private fun ViewIcon(view: PaneView, onClick: () -> Unit) {
 private fun BarIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
     val gj = LocalGj.current
     Box(
-        Modifier.size(GjTokens.touch).clip(CircleShape).clickable(onClickLabel = label, role = Role.Button, onClick = onClick),
+        Modifier.size(GjTokens.touch).clip(RoundedCornerShape(GjScaled.radiusPill)).clickable(onClickLabel = label, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, tint = gj.textMuted, modifier = Modifier.size(GjScaled.icon)) }
 }
@@ -320,7 +320,7 @@ private fun BarIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
 private fun WaitingPill(counts: WaitCounts, onClick: () -> Unit) {
     val gj = LocalGj.current
     Row(
-        Modifier.height(28.dp).clip(RoundedCornerShape(GjTokens.radiusPill)).background(gj.surfaceHigh)
+        Modifier.height(28.dp).clip(RoundedCornerShape(GjScaled.radiusPill)).background(gj.surfaceHigh)
             .clickable(onClickLabel = stringResource(R.string.open_agents), role = Role.Button, onClick = onClick)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -345,7 +345,7 @@ private fun RowScope.CallPill(voice: VoiceUi, onMute: () -> Unit, onOpenCall: ()
     val gj = LocalGj.current
     val held = voice.state == VoiceState.HOLD
     Row(
-        Modifier.padding(horizontal = GjScaled.space2).height(36.dp).clip(RoundedCornerShape(GjTokens.radiusPill))
+        Modifier.padding(horizontal = GjScaled.space2).height(36.dp).clip(RoundedCornerShape(GjScaled.radiusPill))
             .background(if (held) gj.surfaceHigh else gj.callSoft).padding(start = 10.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
