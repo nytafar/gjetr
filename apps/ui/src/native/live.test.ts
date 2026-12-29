@@ -315,6 +315,27 @@ describe('LiveSenders', () => {
 		expect(setup('claude-question').senders.settings()).toBeNull();
 	});
 
+	it('changes Codex’s settings during a turn, and Claude’s only at rest', () => {
+		for (const [name, midTurn] of [['codex-approval', true], ['claude-working', false]] as const) {
+			const { model, senders } = setup(name);
+			const pick = { current: null, options: [{ id: 'a', label: 'A' }], scopes: ['session'], enabled: true };
+			model.view!.info = { ...model.view!.info, model: pick } as never;
+			expect(senders.settings()?.midTurn).toBe(midTurn);
+		}
+	});
+
+	it('offers this session and the default where the host does, and sends the one picked', async () => {
+		const { app, model, senders } = setup('claude-working');
+		const pick = (scopes: string[]) => ({ current: null, options: [{ id: 'opus', label: 'Opus' }], scopes, enabled: true });
+		const info = (scopes: string[]) => (model.view!.info = { ...model.view!.info, model: pick(scopes), effort: pick(scopes) } as never);
+		info(['session', 'default']);
+		expect(senders.settings()!.scopes).toEqual(['session', 'default']);
+		await senders.settings()!.setModel('t2', 'opus', 'default');
+		expect(lastReq(app)).toMatchObject({ t: 'session.setting', setting: 'model', value: 'opus', scope: 'default' });
+		info(['session']);
+		expect(senders.settings()!.scopes).toEqual(['session']);
+	});
+
 	it('times out a request the app never answers', async () => {
 		const { app, senders } = setup('claude-working');
 		app.answer = () => null;

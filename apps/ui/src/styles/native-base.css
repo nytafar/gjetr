@@ -329,6 +329,41 @@ a {
 	z-index: 41;
 }
 
+/* Above the prompt box, where it fits (obsidian-shim.ts places it). */
+.menu.is-card {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-l);
+	bottom: var(--menu-bottom);
+	left: var(--menu-x);
+	max-height: min(70vh, var(--menu-room));
+	padding: 6px;
+	right: auto;
+	width: min(280px, calc(100vw - 24px));
+}
+
+/* What a pick applies to: two halves of one row, over the picks. */
+.menu:has(> [data-section='herdr-scope']) {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+}
+
+.menu > :not([data-section='herdr-scope']) {
+	grid-column: 1 / -1;
+}
+
+.menu-item[data-section='herdr-scope'] {
+	justify-content: center;
+	text-align: center;
+}
+
+.menu-item[data-section='herdr-scope'].mod-checked {
+	background: var(--background-modifier-hover);
+}
+
+.menu-item[data-section='herdr-scope'].mod-checked .menu-item-title::after {
+	content: none;
+}
+
 .menu-item {
 	align-items: center;
 	border-radius: var(--radius-m);
@@ -340,6 +375,18 @@ a {
 
 .menu-item:active {
 	background: var(--background-modifier-hover);
+}
+
+/* With a mouse, rows may be closer, and show where it is. */
+@media (hover: hover) and (pointer: fine) {
+	.menu.is-card .menu-item {
+		min-height: 32px;
+		padding-block: 4px;
+	}
+
+	.menu-item:not(.is-disabled, .is-label):hover {
+		background: var(--background-modifier-hover);
+	}
 }
 
 .menu-item.is-disabled,

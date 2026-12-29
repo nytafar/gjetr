@@ -509,23 +509,25 @@ export class LiveSenders implements PromptSender, WaitingResponder, KeySender {
 		const pickers = { model: info.model, effort: info.effort, mode: info.mode } as const;
 		const settings = (Object.keys(pickers) as SessionSetting[]).filter((s) => pickers[s]?.enabled);
 		if (!settings.length) return null;
-		const set = async (setting: SessionSetting, value: string, ask?: (q: SettingQuestion) => Promise<boolean>) => {
+		const set = async (setting: SessionSetting, value: string, scope: 'session' | 'default', ask?: (q: SettingQuestion) => Promise<boolean>) => {
 			const confirm = pickers[setting]?.confirm?.[value];
 			if (confirm && ask && !(await ask({ title: 'Change it?', body: confirm, confirm: 'Yes, change it', cancel: 'Cancel' }))) return;
 			try {
-				await this.ask({ t: 'session.setting', setting, value, scope: 'session' });
+				await this.ask({ t: 'session.setting', setting, value, scope });
 			} catch (error) {
 				throw new Error(readable(error));
 			}
 		};
 		return {
-			scopes: ['session'],
+			// Model and effort share one menu, so one choice of what a pick applies to.
+			scopes: info.model.scopes.includes('default') && info.effort?.scopes.includes('default') ? ['session', 'default'] : ['session'],
 			settings,
-			midTurn: true,
+			// Codex takes a change for its next turn. Claude's is made in its own picker, which opens at rest only.
+			midTurn: this.model.view?.agent !== 'claude-code',
 			choices: (_paneId, setting): readonly SettingChoice[] | null => pickers[setting]?.options.map((o) => ({ value: o.id, label: o.label })) ?? null,
-			setModel: (_paneId, model, _scope, ask) => set('model', model, ask),
-			setEffort: (_paneId, effort) => set('effort', effort),
-			setMode: (_paneId, mode, ask) => set('mode', mode, ask),
+			setModel: (_paneId, model, scope, ask) => set('model', model, scope, ask),
+			setEffort: (_paneId, effort, scope) => set('effort', effort, scope),
+			setMode: (_paneId, mode, ask) => set('mode', mode, 'session', ask),
 		};
 	}
 }
