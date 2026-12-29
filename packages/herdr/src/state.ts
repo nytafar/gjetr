@@ -29,6 +29,12 @@ export interface HerdrStatus {
 	msg?: string;
 }
 
+/** One subagent or background command an agent reports at work (hc's child records): Claude's agent id or task id. */
+export interface HerdrJob {
+	id: string;
+	title: string;
+}
+
 /** The Terminal record fields this module reads. Unknown fields are dropped. */
 export interface HerdrTerminal {
 	/** `t7`, or `mac/t7` on a machine the core added. */
@@ -41,6 +47,8 @@ export interface HerdrTerminal {
 	state: string;
 	labels: Record<string, string>;
 	status: HerdrStatus | null;
+	/** What its agent has at work beside its own turn. While there is any, Claude's status stays `working`, also with its own turn over. */
+	jobs: HerdrJob[];
 	reported: boolean;
 	turn: number;
 	title: string;
@@ -124,6 +132,12 @@ export function parseStatus(v: unknown): HerdrStatus | null {
 	return out;
 }
 
+/** The child records still at work, in the order they were reported. */
+export function parseJobs(v: unknown): HerdrJob[] {
+	if (!isRecord(v)) return [];
+	return Object.entries(v).flatMap(([id, r]) => (id && isRecord(r) && (r.state === 'working' || r.state === 'blocked') ? [{ id, title: str(r.title) }] : []));
+}
+
 export function parseTerminal(v: unknown): HerdrTerminal | null {
 	if (!isRecord(v) || typeof v.address !== 'string' || !v.address) return null;
 	const fg = isRecord(v.foreground) ? v.foreground : null;
@@ -135,6 +149,7 @@ export function parseTerminal(v: unknown): HerdrTerminal | null {
 		state: str(v.state, 'live'),
 		labels: labelsOf(v.labels),
 		status: parseStatus(v.status),
+		jobs: parseJobs(v.records),
 		reported: v.reported === true,
 		turn: numOrNull(v.turn) ?? 0,
 		title: str(v.title),
@@ -347,6 +362,7 @@ export class HerdrState {
 				return changed({
 					...cur,
 					...('status' in d ? { status: parseStatus(d.status) } : {}),
+					...('records' in d ? { jobs: parseJobs(d.records) } : {}),
 					...('reported' in d ? { reported: d.reported === true } : {}),
 					statusMs: numOrNull(d.status_ms) ?? cur.statusMs,
 				});
@@ -359,7 +375,7 @@ export class HerdrState {
 			case 'size':
 				return changed({ ...cur, cols: numOrNull(d.cols), rows: numOrNull(d.rows) });
 			case 'finished':
-				return changed({ ...cur, state: 'finished', status: null });
+				return changed({ ...cur, state: 'finished', status: null, jobs: [] });
 			case 'foreground': {
 				const cwd = isRecord(ev.data) ? str(ev.data.cwd) : '';
 				const fgPid = isRecord(ev.data) && 'pid' in ev.data ? numOrNull(ev.data.pid) : cur.fgPid;

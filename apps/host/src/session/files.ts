@@ -38,6 +38,29 @@ export async function linkedMarkdown(d: { herdr: HerdrState; request: SessionSou
 	return file.last < file.lines ? TOO_LARGE : { name: posix.basename(path), text: file.text };
 }
 
+/** The most of a command's output that is read: its last lines, and of those the last characters. */
+const END_LINES = 400;
+const END_CHARS = 64_000;
+// oxlint-disable-next-line no-control-regex -- a terminal's own colours are what is taken out
+const STYLES = /\x1b\[[0-?]*[ -/]*[@-~]/g;
+
+/** The end of a file on `machine` as text, a progress line as it reads last. */
+export async function endOfFile(request: SessionSources['request'], machine: string | null, path: string): Promise<{ text: string } | { problem: string }> {
+	const read = (offset: number, limit: number): Promise<{ text?: unknown; lines?: unknown }> =>
+		request('file.read', { path, offset, limit, ...(machine ? { on: machine } : {}) }, { timeoutMs: 12_000 });
+	try {
+		const lines = Number((await read(1, 1)).lines) || 0;
+		if (lines === 0) return { text: '' };
+		const { text } = await read(Math.max(1, lines - END_LINES + 1), END_LINES);
+		if (typeof text !== 'string') return { problem: 'The output could not be read.' };
+		return { text: text.replace(STYLES, '').split('\n').map((l) => l.replace(/\r$/, '').split('\r').at(-1)!).join('\n').trimEnd().slice(-END_CHARS) };
+	} catch (e) {
+		const { kind, message } = (e ?? {}) as { kind?: string; message?: string };
+		if (kind === 'not_found') return { problem: 'The output is no longer there.' };
+		return { problem: / is over \d+ MB$/.test(message ?? '') ? 'The output is too large to show.' : 'The output could not be read from the agent’s machine.' };
+	}
+}
+
 /** Image `index` of a transcript record. */
 export async function namedImage(s: Session, record: string, index: number): Promise<{ mediaType: string; data: string } | Refused> {
 	if (!s.conv?.readImage) return refused('unsupported', 'This session’s images cannot be read.');

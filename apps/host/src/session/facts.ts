@@ -3,9 +3,22 @@
 // transcript and, for the title, which the plugin does not read, from the lines themselves. Pure.
 import { fromStart, withStartInfo } from '@gjetr/plugin/settings';
 import type { SessionInfo as PluginInfo } from '@gjetr/plugin/turns';
+import type { SessionInfo } from '@gjetr/conversation';
 
 const isRec = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+
+export type ContextReport = NonNullable<SessionInfo['contextReport']>;
+
+/** Claude's own words for it, cut to what the wire takes: a table of another shape is shown short, never refused. */
+const report = (r: ContextReport): ContextReport => ({
+	id: r.id.slice(0, 200),
+	model: r.model.slice(0, 200),
+	used: r.used.slice(0, 40),
+	window: r.window.slice(0, 40),
+	percent: r.percent.slice(0, 40),
+	categories: r.categories.slice(0, 40).map((c) => ({ name: c.name.slice(0, 200), tokens: c.tokens.slice(0, 40), share: c.share.slice(0, 40) })),
+});
 
 /** Facts about the session the view's chrome shows (design 05, 4.2). Only what the source said. */
 export interface Facts {
@@ -21,6 +34,8 @@ export interface Facts {
 	codexMode?: { approvalPolicy?: string; sandbox?: string; reviewer?: string };
 	context?: { used: number; window?: number; windowSource?: 'agent' | 'context-command' | 'runtime' };
 	limits?: Array<{ name: string; usedPercent: number }>;
+	/** The breakdown Claude last printed for `/context`. */
+	contextReport?: ContextReport;
 }
 
 /**
@@ -48,6 +63,7 @@ export function claudeFacts(said: PluginInfo, title: string | null, start: Plugi
 		...(info.contextUsed !== undefined && info.contextUsed > 0
 			? { context: { used: info.contextUsed, ...(info.contextWindow ? { window: info.contextWindow.tokens, windowSource: info.contextWindow.source } : {}) } }
 			: {}),
+		...(info.contextReport?.id ? { contextReport: report(info.contextReport) } : {}),
 	};
 }
 

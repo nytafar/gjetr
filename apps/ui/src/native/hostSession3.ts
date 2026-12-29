@@ -8,7 +8,7 @@
 // The session's info, the waiting request and the queue's rows keep v1's shapes (`@gjetr/conversation`);
 // `pluginInfo` reads the plugin's `SessionInfo` out of the info.
 import type { PendingRequest, PromptRow, SessionInfo as HostInfo } from '@gjetr/conversation';
-import type { Entry3, SessionPage3, SessionPatch3, SessionSnap3, Turn3 } from '@gjetr/protocol/v3';
+import type { Entry3, Job3, SessionPage3, SessionPatch3, SessionSnap3, Turn3 } from '@gjetr/protocol/v3';
 import type { SessionInfo, Turn, TurnEntry } from '@plugin/native/conversation';
 import { applyTurnPatch3 } from '../../../../packages/protocol/src/v3/turnPatch.ts';
 
@@ -36,6 +36,9 @@ export interface HostView3 {
 	pending: PendingRequest | null;
 	rows: PromptRow[];
 	problem: string | null;
+	/** Its own turn is over, whatever the terminal's status says: only what it left running (`jobs`) works. */
+	resting: boolean;
+	jobs: Job3[];
 }
 
 /** What a message changed, in the session model's terms. */
@@ -85,6 +88,8 @@ export class HostSession3 {
 			pending: m.pending,
 			rows: m.rows,
 			problem: m.problem ?? null,
+			resting: m.resting === true,
+			jobs: m.jobs ?? [],
 		};
 		if (!before || before.sessionKey !== m.sessionKey) {
 			this.paged.clear();
@@ -143,6 +148,8 @@ export class HostSession3 {
 			rows: m.rows ?? view.rows,
 			earlier: m.earlier ?? view.earlier,
 			problem: m.problem !== undefined ? m.problem : view.problem,
+			resting: m.resting ?? view.resting,
+			jobs: m.jobs ?? view.jobs,
 		};
 		return { reset: false, changed: [...new Set(changed)].filter((id) => !gone.has(id)), removed };
 	}
@@ -231,6 +238,7 @@ export function pluginInfo(info: HostInfo): SessionInfo {
 		out.contextUsed = info.context.used;
 		if (info.context.window) out.contextWindow = { tokens: info.context.window, source: info.context.windowSource ?? 'agent' };
 	}
+	if (info.contextReport) out.contextReport = info.contextReport;
 	if (info.agentVersion) out.agentVersion = info.agentVersion;
 	if (info.branch) out.gitBranch = info.branch;
 	return out;

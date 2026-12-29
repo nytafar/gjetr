@@ -85,6 +85,8 @@
 					return;
 				}
 				reply(m.id, { ok: true, outcome: 'sent' });
+				// `/context` opens no turn: what it printed comes with the session's facts.
+				if (fixture.context && b.text === '/context') return void setTimeout(() => patch({ info: { ...fixture.snap.info, contextReport: fixture.context } }), 300 * speed);
 				if (fixture.rotate && turns.length === 0) {
 					// A managed agent's first prompt: its thread replaces the draft, on a subscription of its own.
 					const replaces = key;
@@ -115,6 +117,11 @@
 				if (!fixture.commands) return window.gjetrBridge.onmessage({ data: JSON.stringify({ v: 1, t: 'reply', id: m.id, ok: false, code: 'unsupported', message: 'Not supported yet' }) });
 				setTimeout(() => reply(m.id, { items: fixture.commands }), 200 * speed);
 				return;
+			case 'session.job': {
+				// Each ask takes the job's next answer, and keeps the last.
+				const said = fixture.answers?.[b.callId] ?? [];
+				return reply(m.id, said.length > 1 ? said.shift() : (said[0] ?? { running: false, problem: 'Nothing here' }));
+			}
 			case 'session.earlier': {
 				const oldest = turns.reduce((a, t) => (a && a.n < t.n ? a : t), null);
 				const count = Math.min(b.turns, typeof earlier === 'number' ? earlier : b.turns);

@@ -12,11 +12,12 @@ import type { Attention, SessionPhase } from './bridge';
 import { cutNote } from './hostSession3';
 
 /** What the plugin's status is, from the session, the terminal and the link. */
-export function agentStatus(input: { view: { pending: HostRequest | null; turns: readonly { live: boolean }[] } | null; phase: SessionPhase; attention: Attention | null; link: boolean }): AgentStatus {
+export function agentStatus(input: { view: { pending: HostRequest | null; turns: readonly { live: boolean }[]; resting?: boolean } | null; phase: SessionPhase; attention: Attention | null; link: boolean }): AgentStatus {
 	const { view, phase, attention, link } = input;
 	if (!link || phase !== 'live' || !view) return 'unknown';
 	if (view.pending || attention === 'blocked') return 'blocked';
-	if (attention === 'working' || view.turns.at(-1)?.live) return 'working';
+	// The terminal says `working` for what the agent left running too; the host says when its own turn is over.
+	if ((attention === 'working' && !view.resting) || view.turns.at(-1)?.live) return 'working';
 	if (attention === 'done') return 'done';
 	return 'idle';
 }

@@ -74,6 +74,7 @@ export function sessionInfo(agent: 'claude-code' | 'codex', { facts: f, raw: uns
 		...(f.branch ? { branch: f.branch } : {}),
 		...context,
 		...(f.limits ? { limits: f.limits } : {}),
+		...(f.contextReport ? { contextReport: f.contextReport } : {}),
 		...diag,
 	};
 	if (agent === 'claude-code') {
