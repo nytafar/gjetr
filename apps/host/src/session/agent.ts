@@ -8,7 +8,7 @@ import type { PendingRequest, WaitingAnswer } from '@gjetr/conversation';
 import type { Turn3 } from '@gjetr/protocol/v3';
 import type { AppServer } from '@gjetr/codex';
 import type { TranscriptSource } from '@gjetr/plugin/transcripts';
-import { answerMarkdown, type Turn as PluginTurn } from '@gjetr/plugin/turns';
+import { answerMarkdown, backgroundJobs, jobCalls, jobIdOf, type BackgroundJob, type ToolEntry, type Turn as PluginTurn } from '@gjetr/plugin/turns';
 import { codexCommand, type CatalogEntry, type CommandCatalogSource } from '@gjetr/plugin/commands';
 import { answerLine, lastFinalText } from './answer.ts';
 import { ClaudeSettings, type ClaudeSettingsOptions } from './claudeSettings.ts';
@@ -68,6 +68,14 @@ export interface AgentConversation {
 	settled(): Promise<void>;
 	/** The agent works on the newest turn now: a prompt would steer it. (Claude is not while it waits on a card, though the turn is live.) */
 	readonly working: boolean;
+	/** Its own turn is over though the terminal's status says `working`, for the subagents and commands it left running. */
+	readonly resting: boolean;
+	/** What it has at work beside its own turn, each with the call it is known by. */
+	readonly jobs: readonly BackgroundJob[];
+	/** What the subagent or command behind a call has done so far; null when that call left nothing that can be read. */
+	job?(callId: string): Promise<JobReading | null>;
+	/** Whether somebody looks at the session now. */
+	shown?(on: boolean): void;
 	/** The newest turn's answer as Markdown, what read aloud reads for another agent (`voice.answer`); null when it has none (yet). */
 	answerText(): string | null;
 	/** The newest turn's answer in one line, for a done notification; null when it has none (yet). */
@@ -110,7 +118,14 @@ export interface AgentConversation {
 	close(): void;
 }
 
+/** A job as it is read once: a subagent's turns, or the end of a command's output. */
+export type JobReading = { running: boolean; turns: Turn3[] } | { running: boolean; text: string } | { running: boolean; problem: string };
+
 type Request = <T = unknown>(method: string, params?: Record<string, unknown>, opts?: { timeoutMs?: number }) => Promise<T>;
+
+/** Where a background command writes, as Claude answers its call (measured 2026-12-29, 2.1.348) or its end names it. */
+const outputPath = (call: ToolEntry): string | null =>
+	call.notification?.outputFile || (/^Command running in background with ID: \S+ Output is being written to: (\/.+?\.output)(?:\.\s|\.?$)/.exec(call.result ?? '')?.[1] ?? null);
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -127,6 +142,8 @@ export interface ClaudeAgentOptions {
 	/** The terminal the session runs in now (its status says whether Claude works or waits), and its address. */
 	terminal: () => HerdrTerminal | undefined;
 	addr: () => string;
+	/** The end of a file a background command writes to, on the session's machine. */
+	output: (path: string) => Promise<{ text: string } | { problem: string }>;
 	/** hc's requests, for what is typed, pressed and read in the terminal. */
 	request: Request;
 	/** Whether the session still runs in that terminal. */
@@ -147,7 +164,7 @@ export class ClaudeAgent implements AgentConversation {
 
 	constructor(o: ClaudeAgentOptions) {
 		this.#o = o;
-		this.#settings = new ClaudeSettings({ request: o.request, clock: o.clock, addr: o.addr, here: o.here, styledScreen: o.styledScreen, sendCommand: o.sendCommand, changed: () => o.changed({ type: 'facts' }) });
+		this.#settings = new ClaudeSettings({ request: o.request, clock: o.clock, addr: o.addr, here: o.here, resting: (t) => this.#restsIn(t), styledScreen: o.styledScreen, sendCommand: o.sendCommand, changed: () => o.changed({ type: 'facts' }) });
 		// A transcript held in memory is delivered while the conversation is still being made.
 		let made = false;
 		this.#conv = new TranscriptConversation({
@@ -170,7 +187,7 @@ export class ClaudeAgent implements AgentConversation {
 	#readStart(): void {
 		const { model, effort } = this.#conv.info;
 		if (!this.loaded || (!model && this.#conv.turns.some((t) => t.entries.some((e) => e.kind === 'text'))) || (model && effort)) return;
-		this.#settings.look({ session: this.#o.path, status: this.#o.terminal()?.status?.state, info: this.#conv.info });
+		this.#settings.look({ session: this.#o.path, status: this.#statusIn(this.#o.terminal()), info: this.#conv.info });
 	}
 	get facts(): Facts {
 		return this.#conv.facts(this.#settings.started(this.#o.path));
@@ -184,13 +201,60 @@ export class ClaudeAgent implements AgentConversation {
 	get problem(): string | null {
 		return this.#conv.problem;
 	}
-	get working(): boolean {
-		return this.#o.terminal()?.status?.state === 'working';
+	/**
+	 * Claude's status counts its subagents and background commands (measured 2026-12-29, 2.1.348): it stays
+	 * `working` until they end, though its own turn is over and it takes a prompt or a `/model` as at rest. The
+	 * transcript says that the turn is over. Only while hc names something at work: at an ordinary turn's end the
+	 * transcript is a moment ahead of the status, and the status is right.
+	 */
+	#restsIn(t: HerdrTerminal | undefined): boolean {
+		return t?.status?.state === 'working' && t.jobs.length > 0 && this.#conv.resting;
 	}
-	/** Whether the newest turn still runs: the transcript does not say, hc's status does, when there is one. */
+	/** hc's status of the conversation itself: `idle` where only what it left running works. */
+	#statusIn(t: HerdrTerminal | undefined): string | undefined {
+		return this.#restsIn(t) ? 'idle' : t?.status?.state;
+	}
+	get resting(): boolean {
+		return this.#restsIn(this.#o.terminal());
+	}
+	get working(): boolean {
+		return this.#statusIn(this.#o.terminal()) === 'working';
+	}
+	/** Whether the newest turn still runs: hc's status says, when there is one. */
 	get #running(): boolean | undefined {
-		const st = this.#o.terminal()?.status;
-		return st ? st.state === 'working' || st.state === 'blocked' : undefined;
+		const st = this.#statusIn(this.#o.terminal());
+		return st === undefined ? undefined : st === 'working' || st === 'blocked';
+	}
+	get jobs(): readonly BackgroundJob[] {
+		const running = this.#o.terminal()?.jobs ?? [];
+		return running.length ? backgroundJobs(running, this.#conv.turns) : [];
+	}
+	async job(callId: string): Promise<JobReading | null> {
+		const call = this.#call(callId);
+		if (!call) return null;
+		const id = jobIdOf(call);
+		const running = this.#o.terminal()?.jobs.some((j) => j.id === id) ?? false;
+		if (call.name.trim() === 'Bash') {
+			const path = id ? outputPath(call) : null;
+			return path ? { running, ...(await this.#o.output(path)) } : null;
+		}
+		// The call that resumed it may only have been a message to one at work: then an older one is its own.
+		const calls = id ? jobCalls(this.#conv.turns, id).map((c) => c.id) : [];
+		for (const c of new Set([callId, ...calls])) {
+			const read = await this.#conv.subagent(c);
+			if (read) return { running: read.running, turns: turns3(read.turns, { agent: 'claude-code', before: 0, working: read.running }) };
+		}
+		return null;
+	}
+	#call(callId: string): ToolEntry | undefined {
+		for (const t of [...this.#conv.turns].reverse()) {
+			const call = t.entries.find((e): e is ToolEntry => e.kind === 'tool' && e.id === callId);
+			if (call) return call;
+		}
+		return undefined;
+	}
+	shown(on: boolean): void {
+		this.#conv.shown(on);
 	}
 	turns(): Turn3[] {
 		const working = this.#running;
@@ -246,9 +310,10 @@ export class ClaudeAgent implements AgentConversation {
 		// Claude's model or effort picker is open in the terminal: what is typed would answer it.
 		const held = await this.#settings.free();
 		if (held) return { state: 'refused', ...held };
-		const st = this.#o.terminal()?.status?.state;
+		const t = this.#o.terminal();
+		const st = t?.status?.state;
 		if (st === 'blocked') return { state: 'refused', code: 'blocked', error: 'The agent is waiting on an answer.' };
-		if (when === 'now' && st === 'working') return { state: 'refused', code: 'busy', error: 'The agent is working. Steer it, or wait.' };
+		if (when === 'now' && this.#statusIn(t) === 'working') return { state: 'refused', code: 'busy', error: 'The agent is working. Steer it, or wait.' };
 		if (when === 'steer' && st !== 'working') return { state: 'refused', code: 'not-working', error: 'The agent is not working.' };
 		try {
 			const r = await this.#settings.send(() => this.#o.request<{ started?: unknown } | null>('terminal.send', { terminal: this.#o.addr(), text, ...(when === 'now' && st === 'idle' ? { if: 'idle' } : {}) }));
@@ -354,6 +419,9 @@ export class CodexAgent implements AgentConversation {
 	get problem(): string | null {
 		return this.#conv.problem;
 	}
+	/** Codex says itself when a turn ends, and names nothing it left running. */
+	readonly resting = false;
+	readonly jobs: readonly BackgroundJob[] = [];
 	get working(): boolean {
 		return this.#live !== undefined;
 	}

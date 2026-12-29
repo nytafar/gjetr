@@ -5,7 +5,7 @@
 // `/effort high`). This module gives it the terminal through hc, and holds the rest of the host off the terminal
 // meanwhile: a prompt typed into an open picker would answer it.
 import type { Clock } from '@gjetr/protocol';
-import { parseTerminal } from '@gjetr/herdr';
+import { parseTerminal, type HerdrTerminal } from '@gjetr/herdr';
 import { agentFormat } from '@gjetr/plugin/session';
 import { PANE_GATE } from '@gjetr/plugin/queue';
 import { checkScreenKey, screenSettingsSender, SessionStartReads, type ScreenAccess, type SessionSettingsSender } from '@gjetr/plugin/settings';
@@ -31,6 +31,8 @@ export interface ClaudeSettingsOptions {
 	addr: () => string;
 	/** Whether the session still runs in that terminal: not after a `/clear`, a restart or its end. */
 	here: () => boolean;
+	/** Whether Claude is at rest in a terminal that says `working`, for what it left running. */
+	resting: (t: HerdrTerminal) => boolean;
 	/** A `terminal.send` that can be called off while hc holds it back for a person's draft. */
 	sendCommand?: ((params: Record<string, unknown>) => OwnRequest) | undefined;
 	/** The terminal's screen with its styles: tells Claude's own dim suggestion in the input from a person's draft. */
@@ -96,7 +98,11 @@ export class ClaudeSettings {
 				},
 			},
 			reader: CLAUDE.screenSettings!,
-			status: async (terminal) => parseTerminal(await o.request('terminal.get', { terminal }))?.status?.state ?? null,
+			status: async (terminal) => {
+				const t = parseTerminal(await o.request('terminal.get', { terminal }));
+				// Claude takes a change while only what it left running works.
+				return t && o.resting(t) ? 'idle' : (t?.status?.state ?? null);
+			},
 			// No owner once the session has left: a picker it left open went with it, and the terminal is free.
 			owner: () => (o.here() ? o.request : null),
 			clock: { now: () => o.clock.now(), sleep },

@@ -18,6 +18,70 @@
     },
     "context": {
       "used": 32868
+    },
+    "contextReport": {
+      "id": "3456dae8-1b8f-487d-af9f-9a91b703317f",
+      "model": "claude-haiku-5-5",
+      "used": "26.9k",
+      "window": "1m",
+      "percent": "3%",
+      "categories": [
+        {
+          "name": "System prompt",
+          "tokens": "2.4k",
+          "share": "0.2%"
+        },
+        {
+          "name": "System tools",
+          "tokens": "10.4k",
+          "share": "1.0%"
+        },
+        {
+          "name": "MCP server instructions",
+          "tokens": "276",
+          "share": "0.0%"
+        },
+        {
+          "name": "MCP tools (deferred)",
+          "tokens": "7.5k",
+          "share": "0.7%"
+        },
+        {
+          "name": "System tools (deferred)",
+          "tokens": "22.8k",
+          "share": "2.3%"
+        },
+        {
+          "name": "Custom agents",
+          "tokens": "663",
+          "share": "0.1%"
+        },
+        {
+          "name": "Memory files",
+          "tokens": "630",
+          "share": "0.1%"
+        },
+        {
+          "name": "Skills",
+          "tokens": "2.4k",
+          "share": "0.2%"
+        },
+        {
+          "name": "Messages",
+          "tokens": "10.2k",
+          "share": "1.0%"
+        },
+        {
+          "name": "Free space",
+          "tokens": "940.1k",
+          "share": "94.0%"
+        },
+        {
+          "name": "Autocompact buffer",
+          "tokens": "33k",
+          "share": "3.3%"
+        }
+      ]
     }
   },
   "raw": {

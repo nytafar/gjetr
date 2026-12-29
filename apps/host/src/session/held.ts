@@ -21,6 +21,7 @@ import type { TranscriptSource } from '@gjetr/plugin/transcripts';
 import type { OwnRequest } from '../herdr/ownRequest.ts';
 import { ClaudeAgent, CodexAgent, type AgentConversation } from './agent.ts';
 import { claudeCommands } from './commands.ts';
+import { endOfFile } from './files.ts';
 import { readBindings, type ManagedBinding } from './managed.ts';
 import { createTranscriptSources } from './sources.ts';
 import { queueAgent, resolveTarget, WHY, type Source, type Target } from './target.ts';
@@ -267,6 +268,7 @@ export function createHeldSessions(d: SessionSources, hooks: SessionHooks): Held
 					return at.via !== 'none' && at.key === s.key;
 				},
 				commands: claudeCommands(d.request, machine, path),
+				output: (file) => endOfFile(d.request, machine, file),
 				styledScreen: d.styledScreen, sendCommand: d.sendCommand,
 				// One line per cold open, for the trace of how long a session takes to show.
 				...(d.trace ? { opened: (t: OpenTiming) => log('info', `session.open ${s.key} on ${machine ?? 'this machine'}: tail ${t.tailMs} ms, ${t.settleMs === null ? 'whole in the tail' : `settle ${t.settleMs} ms`}, ${t.bytes} bytes, ${t.turns} turns (${t.held} held)`) } : {}),
@@ -385,6 +387,7 @@ export function createHeldSessions(d: SessionSources, hooks: SessionHooks): Held
 			s.links.delete(l);
 			if (next) {
 				next.links.add(l);
+				next.conv?.shown?.(true);
 				l.subs.set(next.key, sub);
 				whole(l, next, s.key);
 			} else l.link.end(sub, why);
@@ -565,6 +568,7 @@ export function createHeldSessions(d: SessionSources, hooks: SessionHooks): Held
 					flush(s);
 				}
 				s.links.add(me);
+				s.conv?.shown?.(true);
 				s.conv?.look();
 				// A resumed subscription that holds this epoch and rev has it all: nothing goes.
 				if (!s.track3.holds(epoch, rev)) whole(me, s);
@@ -589,6 +593,7 @@ export function createHeldSessions(d: SessionSources, hooks: SessionHooks): Held
 			const s = sessions.get(key);
 			if (!s) return;
 			s.links.delete(me);
+			if (!s.links.size) s.conv?.shown?.(false);
 			release(s);
 		}
 

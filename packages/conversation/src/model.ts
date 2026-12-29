@@ -188,6 +188,17 @@ export const SessionInfo = z.object({
 			warn: z.boolean(),
 		})
 		.optional(),
+	/** The breakdown Claude last printed for `/context`, as it words it. `id` tells one from the next. */
+	contextReport: z
+		.object({
+			id: z.string().min(1).max(200),
+			model: z.string().max(200),
+			used: z.string().max(40),
+			window: z.string().max(40),
+			percent: z.string().max(40),
+			categories: z.array(z.object({ name: z.string().max(200), tokens: z.string().max(40), share: z.string().max(40) })).max(40),
+		})
+		.optional(),
 	/** Codex rate limits. A client that knows `usage` ignores them when `account` is present. */
 	limits: z.array(z.object({ name: z.string(), usedPercent: z.number() })).optional(),
 	/** Design 10: the account this session runs on (an id in `usage.accounts`), when the host knows it. */

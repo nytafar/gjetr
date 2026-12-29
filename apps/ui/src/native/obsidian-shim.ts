@@ -274,6 +274,18 @@ export class Menu extends Component {
 }
 
 // -- Modal: a centred box over a backdrop -----------------------------------------------------------
+/** The windows open now, the topmost last, for the app's Back. `changed` hears when the first opens and the last closes. */
+export const windows = {
+	open: [] as Modal[],
+	changed: (_open: boolean): void => {},
+	/** Closes the topmost; false when none is open. */
+	back(): boolean {
+		const top = this.open.at(-1);
+		top?.close();
+		return top !== undefined;
+	},
+};
+
 export class Modal {
 	containerEl = document.createElement('div');
 	modalEl = document.createElement('div');
@@ -289,18 +301,32 @@ export class Modal {
 		this.modalEl.className = 'modal';
 		this.titleEl.className = 'modal-title';
 		this.contentEl.className = 'modal-content';
-		const close = this.modalEl.appendChild(document.createElement('div'));
-		close.className = 'modal-close-button';
+		const close = this.modalEl.appendChild(document.createElement('button'));
+		close.type = 'button';
+		close.className = 'modal-close-button clickable-icon';
+		close.setAttribute('aria-label', 'Close');
+		setIcon(close, 'x');
 		close.addEventListener('click', () => this.close());
 		this.modalEl.append(this.titleEl, this.contentEl);
 		this.containerEl.appendChild(this.modalEl);
 	}
+	private readonly escape = (e: KeyboardEvent): void => {
+		if (e.key !== 'Escape' || e.defaultPrevented) return;
+		e.preventDefault();
+		this.close();
+	};
 	open(): void {
 		document.body.appendChild(this.containerEl);
+		document.addEventListener('keydown', this.escape);
+		if (windows.open.push(this) === 1) windows.changed(true);
 		this.onOpen();
 	}
 	close(): void {
+		if (!this.containerEl.isConnected) return;
 		this.containerEl.remove();
+		document.removeEventListener('keydown', this.escape);
+		windows.open = windows.open.filter((w) => w !== this);
+		if (!windows.open.length) windows.changed(false);
 		this.onClose();
 	}
 	onOpen(): void {}

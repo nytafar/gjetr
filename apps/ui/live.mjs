@@ -267,6 +267,82 @@ const CASES = [
 		},
 	},
 	{
+		// Claude's own turn is over and its subagent and commands go on: the terminal says `working`, the page is at
+		// rest. What runs is listed over the box, and opens.
+		name: 'live-background',
+		attention: 'working',
+		make() {
+			const f = p3snap();
+			const pick = (current, ids) => ({ current: { id: current, label: current }, options: ids.map((id) => ({ id, label: id })), scopes: ['session', 'default'], enabled: true });
+			const info = { ...f.snap.info, agent: 'claude-code', model: pick('Opus', ['Opus', 'Sonnet']), effort: pick('high', ['low', 'high']), context: { used: 124_000, window: 1_000_000, warn: false } };
+			const tool = (id, name, input, more = {}) => ({ key: `t:${id}`, kind: 'tool', id, name, input, result: 'started', status: 'running', notification: null, report: null, ...more });
+			const latest = (id, name, input) => ({ kind: 'tool', id, name, input, result: null, status: 'pending', notification: null, report: null });
+			const entries = [
+				text('x:a', 'I have started a subagent on the docs and a watcher on the build. Ask me anything meanwhile.'),
+				tool('c1', 'Agent', { description: 'Read the docs on the wire format' }, { subagent: { running: true, calls: 14, latest: latest('s9', 'Read', { file_path: '/w/docs/protocol/session-subscriptions.md' }) } }),
+				tool('c2', 'Bash', { command: 'npm run watch -- --project apps/ui --reporter dot' }),
+				tool('c3', 'Agent', { description: 'Look for places that read the old field' }, { subagent: { running: true, calls: 1, latest: null } }),
+			];
+			const own = (n) => [{ id: 'sub1', n: 1, live: true, prompt: 'Read the docs on the wire format and say what a client must hold.', headings: [], entries: Array.from({ length: n }, (_, i) => text(`x:s${i}`, `Step ${i + 1}: the snapshot carries the whole session, and each patch what changed since.`)) }];
+			const jobs = [
+				{ id: 'b1', kind: 'command', title: 'Build on every change', callId: 'c2', startedAt: '2026-12-12T10:02:00.000Z' },
+				{ id: 'a1', kind: 'agent', title: 'Read the docs on the wire format', callId: 'c1', startedAt: '2026-12-12T10:01:00.000Z' },
+				{ id: 'a2', kind: 'agent', title: 'Look for places that read the old field', callId: 'c3', startedAt: '2026-12-12T10:03:00.000Z' },
+				{ id: 'b0', kind: 'command', title: 'One from before the turns held' },
+			];
+			const lines = (n) => Array.from({ length: n }, (_, i) => `[watch] build ${i + 1} finished in ${120 + i} ms`).join('\n');
+			return {
+				...f,
+				answers: { c1: [{ running: true, turns: own(2) }, { running: true, turns: own(3) }], c2: [{ running: true, text: lines(40) }, { running: false, text: lines(41) }] },
+				context: { id: 'r1', model: 'claude-opus-5-5', used: '124k', window: '1m', percent: '12%', categories: [{ name: 'System prompt', tokens: '2.4k', share: '0.2%' }, { name: 'Messages', tokens: '98k', share: '9.8%' }, { name: 'Free space', tokens: '876k', share: '87.6%' }] },
+				snap: { ...f.snap, agent: 'claude-code', info, rows: [], resting: true, jobs, turns: [{ ...f.snap.turns.at(-1), id: 'u-bg', live: false, outcome: 'completed', entries }] },
+			};
+		},
+		async run(t) {
+			const press = presser(t, 'touch');
+			await t.until('what runs, in one line', `document.querySelector('.herdr-native-jobs .herdr-native-plan-line')?.textContent === 'Running·2 subagents, 2 commands'`);
+			if (await t.eval(`!document.querySelector('.herdr-native-prompt-stop').classList.contains('herdr-is-hidden')`)) throw new Error('Stop shows though the turn is over');
+			await t.shot('17-live-background');
+			await press('.herdr-native-jobs summary');
+			const rows = `[...document.querySelectorAll('.herdr-native-job')].map((el) => [el.querySelector('.herdr-native-job-title').textContent, el.querySelector('.herdr-native-job-activity')?.textContent ?? '', el.tagName].join('|')).join(' / ')`;
+			const want = ['Read the docs on the wire format|Read /w/docs/protocol/session-subscriptions.md|BUTTON', 'Look for places that read the old field|Starting|BUTTON', 'One from before the turns held||DIV', 'Build on every change|npm run watch -- --project apps/ui --reporter dot|BUTTON'].join(' / ');
+			await t.until('a row for each', `${rows} === ${JSON.stringify(want)}`);
+			const small = await t.eval(`[...document.querySelectorAll('button.herdr-native-job')].filter((el) => el.getBoundingClientRect().height < 44).length + (document.documentElement.scrollWidth > innerWidth ? 100 : 0)`);
+			if (small) throw new Error(`rows too small to tap, or the page is wider than the screen: ${small}`);
+			if (await t.eval(`[...document.querySelectorAll('.herdr-native-turns .herdr-native-subagent')].some((el) => el.getClientRects().length)`)) throw new Error('the turn says again what the list says');
+			await t.shot('17-live-background-list');
+
+			await press('.herdr-native-job');
+			await t.until('the subagent’s own conversation', `document.querySelectorAll('.herdr-subagent-turns .herdr-native-turn').length === 1 && /Step 2/.test(document.querySelector('.herdr-subagent-turns').textContent)`);
+			await t.until('it goes on', `/Step 3/.test(document.querySelector('.herdr-subagent-turns').textContent)`, 6000);
+			await t.shot('17-live-background-subagent');
+			// The app's Back closes it, as the button does.
+			await t.posted('a window is open', (m) => m.t === 'overlay' && m.open === true);
+			await t.eval(`window.gjetrBridge.onmessage({ data: '{"v":1,"t":"back"}' })`);
+			await t.until('it closes', `!document.querySelector('.herdr-subagent-modal')`);
+			await t.posted('it is closed', (m) => m.t === 'overlay' && m.open === false);
+			await press('.herdr-native-job', 3);
+			await t.until('what the command printed', `/build 40 finished/.test(document.querySelector('.herdr-job-output')?.textContent ?? '')`);
+			await t.shot('17-live-background-command');
+			await t.until('its end', `document.querySelector('.herdr-subagent-status').textContent === 'Ended' && /build 41/.test(document.querySelector('.herdr-job-output').textContent)`, 6000);
+			await press('.modal-close-button');
+			await t.until('it closes', `!document.querySelector('.herdr-subagent-modal')`);
+			await press('.herdr-native-jobs summary');
+
+			// At rest: the model can be changed, the context asked for, and a prompt starts a turn.
+			await press(BOX);
+			await t.until('the pickers', `!!document.querySelector('.herdr-native-session-model:not([disabled])')`);
+			await press('.herdr-native-session-context');
+			await t.posted('/context', (m) => req(m)?.t === 'session.prompt' && m.body.text === '/context' && m.body.when === 'now');
+			await t.until('the breakdown', `/98k/.test(document.querySelector('.herdr-native-context-popover, .menu, .popover')?.textContent ?? '')`);
+			await t.shot('17-live-background-context');
+			await press({ x: 10, y: 10 });
+			await t.type(BOX, 'And how many clients are there?');
+			await t.click('.herdr-native-prompt-send');
+			await t.posted('the prompt, straight in', (m) => req(m)?.t === 'session.prompt' && m.body.when === 'now' && m.body.text === 'And how many clients are there?');
+		},
+	},
+	{
 		// A host that does not answer it (an older one): nothing is offered, and the prompt goes as it is typed.
 		name: 'live-commands-none',
 		attention: 'idle',

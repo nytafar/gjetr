@@ -22,9 +22,9 @@ import { DraftKeeper } from './draft';
 import { hostAnswer, hostVoiceService, loadHostSpeech, type HostSpeech } from './hostVoice';
 import { autoRead, readingQueue, readOthers, rememberSpeakers, watchAutoRead } from './autoRead';
 import { provideReadAloud, ReadAloud } from '@plugin/readAloud/controller';
-import { askSession, HostQueue, LiveSenders, LiveSession, liveModels, loadEarlier, foldBoxOn, nativeQueueOn } from './live';
+import { askSession, HostQueue, LiveSenders, LiveSession, liveModels, loadEarlier, readJob, foldBoxOn, nativeQueueOn } from './live';
 import { attachCommands, entryOf, HostCommands } from './commands';
-import { renderMarkdownFragment } from './obsidian-shim';
+import { renderMarkdownFragment, windows } from './obsidian-shim';
 import { imageUrl, Lightbox, placeOf, sessionImages } from './lightbox';
 import { imageLabel, type ShownImage } from '@plugin/native/turnRenderer';
 import { keepPlace } from './place';
@@ -165,12 +165,16 @@ async function startLive(port: BridgePort): Promise<void> {
 		else if (m.t === 'markdown.closed') {
 			restorePosition?.();
 			restorePosition = undefined;
-		} else if (m.t === 'back') lightbox.close();
+		} else if (m.t === 'back') {
+			if (!windows.back()) lightbox.close();
+		}
 		else model.receive(m);
 	});
+	windows.changed = (open) => bridge.post({ v: 1, t: 'overlay', open });
 	const ask = askSession(bridge, model);
 	const senders = new LiveSenders(ask, model);
 	model.onResync = () => bridge.post({ v: 1, t: 'resync' });
+	model.onJob = (callId) => readJob(ask, callId);
 	model.onLoadEarlier = () => {
 		loadEarlier(ask, model).catch((error: unknown) => {
 			model.receive({ v: 1, t: 'state', phase: model.phase, loadingEarlier: false });
