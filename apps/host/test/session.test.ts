@@ -358,6 +358,42 @@ describe('SessionService: managed Codex', () => {
 		expect(t.server.calls.find((c) => c.method === 'turn/steer')?.params).toMatchObject({ expectedTurnId: 'tu3', clientUserMessageId: 'gjetr:h:pr2' });
 	});
 
+	it('runs Codex\u2019s own commands as their calls, leaving no row, and none but a rename while a turn runs', async () => {
+		const t = await setup(codexTerms, { queueDir: mkdtempSync(join(tmpdir(), 'gjetr-queue-')) });
+		const phone = t.link('phone');
+		await phone.follow('t2');
+		await t.step();
+		const sessionKey = phone.snaps().at(-1)!.sessionKey;
+		let n = 0;
+		const send = async (text: string, when: 'now' | 'steer' | 'queue' = 'now') => {
+			const reqId = `c${++n}`;
+			await phone.send({ t: 'session.prompt', reqId, sessionKey, promptId: `p-${reqId}`, text, when });
+			await t.step();
+			return phone.of('error').find((e) => e.reqId === reqId)?.code ?? 'ack';
+		};
+		const ran = () => t.server.calls.filter((c) => ['thread/compact/start', 'thread/name/set', 'review/start', 'turn/start', 'turn/steer'].includes(c.method)).map((c) => [c.method, c.params]);
+		expect([await send('/compact'), await send('/rename The plan'), await send('/review'), await send('/review the parser'), await send('/rename')]).toEqual(['ack', 'ack', 'ack', 'ack', 'unsupported']);
+		const all = [
+			['thread/compact/start', { threadId: 'th' }],
+			['thread/name/set', { threadId: 'th', name: 'The plan' }],
+			['review/start', { threadId: 'th', target: { type: 'uncommittedChanges' } }],
+			['review/start', { threadId: 'th', target: { type: 'custom', instructions: 'the parser' } }],
+		];
+		expect(ran()).toEqual(all);
+		expect(phone.held().rows).toEqual([]);
+
+		t.server.push({ method: 'turn/started', params: { threadId: 'th', turn: { id: 'tu2', status: 'inProgress', items: [], startedAt: 1_700_000_100 } } });
+		await t.step();
+		expect([await send('/compact'), await send('/compact', 'steer'), await send('/rename Two', 'steer'), await send('/compact', 'queue')]).toEqual(['busy', 'unsupported', 'ack', 'ack']);
+		expect(ran().slice(all.length)).toEqual([['thread/name/set', { threadId: 'th', name: 'Two' }]]);
+		expect(phone.held().rows).toMatchObject([{ text: '/compact', state: 'queued' }]);
+		t.server.push({ method: 'turn/completed', params: { threadId: 'th', turn: { id: 'tu2', status: 'completed', items: [], startedAt: 1_700_000_100, completedAt: 1_700_000_200 } } });
+		await t.step();
+		await t.step();
+		expect(ran().at(-1)).toEqual(['thread/compact/start', { threadId: 'th' }]);
+		expect(phone.held().rows).toEqual([]);
+	});
+
 	// The plugin's turn has a prompt's words; the images it came with are counted from the thread's own items.
 	it('shows a prompt of images alone as a prompt, read or as it arrives', async () => {
 		const t = await setup(codexTerms);
