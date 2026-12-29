@@ -199,6 +199,9 @@ const MENU_GAP = 8;
 const MENU_EDGE = 12;
 const MENU_LEAST = 200;
 
+/** The prompt box's card as it is drawn now. */
+const promptCard = (): DOMRect | undefined => (document.querySelector('.herdr-native-prompt-card') ?? document.querySelector('.herdr-native-prompt-box'))?.getBoundingClientRect();
+
 export class Menu extends Component {
 	readonly dom = document.createElement('div');
 	private readonly hideCallbacks: (() => void)[] = [];
@@ -243,7 +246,7 @@ export class Menu extends Component {
 	 * as the box's own edges allow. With no box, or no room above it, a sheet from the bottom edge.
 	 */
 	private placeAt(x: number): void {
-		const box = (document.querySelector('.herdr-native-prompt-card') ?? document.querySelector('.herdr-native-prompt-box'))?.getBoundingClientRect();
+		const box = promptCard();
 		const room = box ? box.top - MENU_GAP - MENU_EDGE : 0;
 		const card = box !== undefined && room >= MENU_LEAST;
 		this.dom.classList.toggle('is-card', card);
@@ -381,6 +384,126 @@ export const MarkdownRenderer = {
 export class TAbstractFile {}
 export class TFile extends TAbstractFile {}
 export class TFolder extends TAbstractFile {}
+
+// -- AbstractInputSuggest: a list right above the prompt box, for touch and for keys ------------------
+/**
+ * What the text field's words offer. Up, Down, Enter and Tab pick, Escape closes, a tap picks without taking the
+ * focus, so the keyboard stays. Obsidian's own places it at the field; here the field is always the prompt box.
+ */
+export abstract class AbstractInputSuggest<T> {
+	private readonly listEl = document.createElement('div');
+	private items: T[] = [];
+	private at = 0;
+	/** The newest question: an answer to an older one, or one the list was closed on, is not shown. */
+	private asked = 0;
+	private readonly place = (): void => {
+		const box = promptCard() ?? this.field.getBoundingClientRect();
+		this.listEl.style.left = `${box.left}px`;
+		this.listEl.style.width = `${box.width}px`;
+		this.listEl.style.bottom = `${window.innerHeight - box.top + MENU_GAP}px`;
+		this.listEl.style.setProperty('--menu-room', `${box.top - MENU_GAP - MENU_EDGE}px`);
+	};
+	private readonly outside = (ev: Event): void => {
+		if (ev.target !== this.field && !this.listEl.contains(ev.target as Node)) this.close();
+	};
+
+	constructor(
+		protected readonly app: unknown,
+		private readonly field: HTMLElement,
+	) {
+		this.listEl.className = 'suggestion-container';
+		this.listEl.setAttribute('role', 'listbox');
+		// The focus stays in the field, and with it the soft keyboard.
+		this.listEl.addEventListener('mousedown', (ev) => ev.preventDefault());
+		field.addEventListener('input', () => void this.ask());
+		field.addEventListener('focus', () => void this.ask());
+		field.addEventListener('blur', () => this.close());
+		field.addEventListener('keydown', (ev) => this.key(ev));
+		// A soft keyboard that is composing a word sends its Enter as a line break, not as a key.
+		field.addEventListener('beforeinput', (ev) => {
+			if (!this.shown || (ev.inputType !== 'insertLineBreak' && ev.inputType !== 'insertParagraph')) return;
+			ev.preventDefault();
+			this.choose(this.at);
+		});
+	}
+
+	abstract getValue(): string;
+	abstract setValue(value: string): void;
+	protected abstract getSuggestions(query: string): T[] | Promise<T[]>;
+	abstract renderSuggestion(value: T, el: HTMLElement): void;
+	abstract selectSuggestion(value: T, ev: Event | null): void;
+
+	private get shown(): boolean {
+		return this.listEl.isConnected;
+	}
+
+	open(): void {
+		if (this.shown) return;
+		document.body.appendChild(this.listEl);
+		window.addEventListener('resize', this.place);
+		document.addEventListener('pointerdown', this.outside, true);
+	}
+
+	close(): void {
+		this.asked++;
+		if (!this.shown) return;
+		this.listEl.remove();
+		this.field.removeAttribute('aria-activedescendant');
+		window.removeEventListener('resize', this.place);
+		document.removeEventListener('pointerdown', this.outside, true);
+	}
+
+	private async ask(): Promise<void> {
+		const asked = ++this.asked;
+		const items = await this.getSuggestions(this.getValue());
+		if (asked !== this.asked) return;
+		if (!items.length) return this.close();
+		this.items = items;
+		this.listEl.replaceChildren(
+			...items.map((item, i) => {
+				const row = document.createElement('div');
+				row.className = 'suggestion-item';
+				row.id = `suggestion-${i}`;
+				row.setAttribute('role', 'option');
+				row.addEventListener('click', () => this.choose(i));
+				this.renderSuggestion(item, row);
+				return row;
+			}),
+		);
+		this.open();
+		this.place();
+		this.mark(0);
+	}
+
+	private mark(at: number): void {
+		this.at = (at + this.items.length) % this.items.length;
+		[...this.listEl.children].forEach((row, i) => {
+			row.classList.toggle('is-selected', i === this.at);
+			row.setAttribute('aria-selected', String(i === this.at));
+		});
+		this.field.setAttribute('aria-activedescendant', `suggestion-${this.at}`);
+		this.listEl.children[this.at]?.scrollIntoView({ block: 'nearest' });
+	}
+
+	private key(ev: KeyboardEvent): void {
+		if (!this.shown || ev.isComposing || ev.keyCode === 229) return;
+		if (ev.key === 'ArrowDown') this.mark(this.at + 1);
+		else if (ev.key === 'ArrowUp') this.mark(this.at - 1);
+		else if ((ev.key === 'Enter' || ev.key === 'Tab') && !ev.shiftKey) this.choose(this.at);
+		else if (ev.key === 'Escape') this.close();
+		else return;
+		ev.preventDefault();
+		ev.stopPropagation();
+	}
+
+	private choose(at: number): void {
+		const item = this.items[at];
+		if (item === undefined) return;
+		this.selectSuggestion(item, null);
+		// The box and the draft hear of the new text as of any other.
+		this.field.dispatchEvent(new Event('input', { bubbles: true }));
+	}
+}
 
 export function parseLinktext(linktext: string): { path: string; subpath: string } {
 	const at = linktext.indexOf('#');

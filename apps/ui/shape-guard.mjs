@@ -23,6 +23,7 @@ const PAGES = [
 	['native', ''],
 	['native', 'call=live&dens=compact'],
 	['native', 'dens=airy'],
+	['native', 'slash=1'],
 	['terminal', ''],
 	['settings', ''],
 	['settings', 'section=appearance'],
@@ -74,6 +75,10 @@ await runCases(cases, async (t, { name, shape, page, extra }) => {
 		await t.until('the sheet', '!!document.querySelector(".gj-sheet")');
 	} else {
 		await t.open(page, new URLSearchParams({ theme: 'natt', ind: 'ring', density: 'roomy', notify: 'on', scale: '100', machine: 'all', ...Object.fromEntries(new URLSearchParams(extra)) }));
+	}
+	if (extra === 'slash=1') {
+		await t.type('.herdr-native-prompt-box textarea', '/');
+		await t.until('the list', '!!document.querySelector(".suggestion-item")');
 	}
 	await t.eval(`document.documentElement.dataset.shape = ${JSON.stringify(shape)}`);
 	if (process.argv.includes('--shots')) await t.shot(`shape-${name.replace(/[^a-z0-9]+/gi, '-')}`);

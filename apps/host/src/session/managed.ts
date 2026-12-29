@@ -8,6 +8,8 @@
 import type { AppServer } from '@gjetr/codex';
 import type { HerdrTerminal } from '@gjetr/herdr';
 import type { Clock } from '@gjetr/protocol';
+import type { CatalogEntry } from '@gjetr/plugin/commands';
+import { codexCommands, codexInput } from './commands.ts';
 import type { StartOptions, Permissions } from './agentArgv.ts';
 
 export const L = {
@@ -310,7 +312,7 @@ export class ManagedCodex {
 			const threadId = await forCall;
 			const as = await this.#d.connect(b.sock);
 			try {
-				await this.#turn(as, threadId, text, clientUserMessageId);
+				await this.#turn(as, b.cwd, threadId, text, clientUserMessageId);
 			} finally {
 				as.close();
 			}
@@ -342,7 +344,7 @@ export class ManagedCodex {
 				});
 			});
 			try {
-				await this.#turn(as, threadId, text, clientUserMessageId);
+				await this.#turn(as, b.cwd, threadId, text, clientUserMessageId);
 				this.#begun.set(b.bindingId, threadId);
 			} catch (e) {
 				if (e instanceof FirstUnconfirmed) this.#begun.set(b.bindingId, threadId);
@@ -373,9 +375,20 @@ export class ManagedCodex {
 		return this.#tui(b, threadId, spaceId, keep);
 	}
 
-	async #turn(as: AppServer, threadId: string, text: string, clientUserMessageId: string): Promise<void> {
+	/** The skills an agent nothing was said to yet has: it has no thread to ask through. */
+	async commands(b: ManagedBinding): Promise<readonly CatalogEntry[]> {
+		const as = await this.#d.connect(b.sock);
 		try {
-			await as.request('turn/start', { threadId, input: [{ type: 'text', text, text_elements: [] }], clientUserMessageId }, { timeoutMs: 30_000 });
+			return await codexCommands((method, params) => as.request(method, params), b.cwd);
+		} finally {
+			as.close();
+		}
+	}
+
+	async #turn(as: AppServer, cwd: string, threadId: string, text: string, clientUserMessageId: string): Promise<void> {
+		const input = await codexInput(text, () => codexCommands((method, params) => as.request(method, params), cwd));
+		try {
+			await as.request('turn/start', { threadId, input, clientUserMessageId }, { timeoutMs: 30_000 });
 		} catch (e) {
 			const message = e instanceof Error ? e.message : String(e);
 			throw UNANSWERED.test(message) ? new FirstUnconfirmed(message) : e;

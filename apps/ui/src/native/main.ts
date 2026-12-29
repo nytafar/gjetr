@@ -23,6 +23,7 @@ import { hostAnswer, hostVoiceService, loadHostSpeech, type HostSpeech } from '.
 import { autoRead, readingQueue, readOthers, rememberSpeakers, watchAutoRead } from './autoRead';
 import { provideReadAloud, ReadAloud } from '@plugin/readAloud/controller';
 import { askSession, HostQueue, LiveSenders, LiveSession, liveModels, loadEarlier, nativeQueueOn } from './live';
+import { attachCommands, entryOf, HostCommands } from './commands';
 import { renderMarkdownFragment } from './obsidian-shim';
 import { imageUrl, Lightbox, placeOf, sessionImages } from './lightbox';
 import { imageLabel, type ShownImage } from '@plugin/native/turnRenderer';
@@ -42,7 +43,7 @@ const app = {
 		offref: () => {},
 		getLeaf: () => null,
 	},
-	vault: { getName: () => 'gjetr', getConfig: () => true, on: () => ({}), offref: () => {}, getAbstractFileByPath: () => null },
+	vault: { getName: () => 'gjetr', getConfig: () => true, on: () => ({}), offref: () => {}, getAbstractFileByPath: () => null, getFiles: () => [] },
 	metadataCache: { getFirstLinkpathDest: () => null, getFileCache: () => null },
 	loadLocalStorage: (key: string) => localStorage.getItem(key),
 	saveLocalStorage: (key: string, value: unknown) => (value == null ? localStorage.removeItem(key) : localStorage.setItem(key, String(value))),
@@ -95,6 +96,15 @@ class FixtureModel implements SessionModelView {
 	}
 }
 
+/** What `/` offers in the gallery. */
+const COMMANDS = [
+	{ insert: '/release', detail: 'Tag a version, write its notes and publish the packages', scope: 'project', kind: 'command', hint: '<version>' },
+	{ insert: '/code-review', detail: 'Review the current diff or a PR for bugs', scope: 'builtin', kind: 'skill', aliases: ['review'] },
+	{ insert: '/prose:tighten', detail: 'Cut a text to what it says, in the voice it was written in, without touching quotes', scope: 'plugin', kind: 'skill' },
+	{ insert: '/screenshots', detail: 'Take the gallery’s pictures again', scope: 'user', kind: 'skill' },
+	{ insert: '/compact', detail: 'Compact the conversation', scope: 'builtin', kind: 'builtin' },
+];
+
 async function startFixture(): Promise<void> {
 	const model = new FixtureModel();
 	const models: SessionModels = {
@@ -119,6 +129,7 @@ async function startFixture(): Promise<void> {
 			setEffort: async (_pane, value) => void new Notice(`Effort → ${value}`),
 			setMode: async (_pane, value) => void new Notice(`Mode → ${value}`),
 		}),
+		onPromptInput: (input) => attachCommands(app, input, { catalog: () => COMMANDS.map(entryOf) }, localStorage),
 		openInTerminal: () => new Notice('Would switch to Terminal'),
 		vaultPath: () => '/home/dev/code/gjetr',
 	});
@@ -231,6 +242,7 @@ async function startLive(port: BridgePort): Promise<void> {
 	// The surface finds the reader by its app (`readAloudOf`): this exact object.
 	const liveApp = { ...app, openMarkdownFile } as App;
 	provideReadAloud(liveApp, reader);
+	const commands = new HostCommands(ask);
 	const surface = new NativePaneSurface({
 		...phone,
 		voice: () => voice,
@@ -242,6 +254,7 @@ async function startLive(port: BridgePort): Promise<void> {
 		keySender: senders,
 		responder: senders,
 		sessionSettings: () => senders.settings(),
+		onPromptInput: (input) => attachCommands(liveApp, input, commands, localStorage),
 		openInTerminal: () => bridge.post({ v: 1, t: 'terminal' }),
 		vaultPath: () => model.view?.info.cwd ?? '',
 		...images,

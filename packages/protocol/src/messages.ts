@@ -288,7 +288,7 @@ export const SessionAnswer = m('session.answer', { reqId: id, sessionKey, reques
 export const SessionInterrupt = m('session.interrupt', { reqId: id, sessionKey });
 /** → ack once the agent took it (info shows it) | error{unsupported}. */
 export const SessionSetting = m('session.setting', { reqId: id, sessionKey, setting: z.enum(['model', 'effort', 'mode']), value: z.string().min(1).max(200), scope: z.enum(['session', 'default']) });
-/** Phase 3: → session.completions. */
+/** What a trigger in the prompt box offers → session.completions | error{unsupported}. `/`: the agent's commands and skills; `@` is not answered yet. */
 export const SessionComplete = m('session.complete', { reqId: id, sessionKey, trigger: z.enum(['/', '@']), query: z.string().max(400) });
 /** Phase 3: the full text of an item → session.itemData. */
 export const SessionItem = m('session.item', { reqId: id, sessionKey, turnId: id, key: id, callId: id.optional() });
@@ -425,10 +425,15 @@ export const SessionAnswered = m('session.answered', {
 	error: z.string().max(400).optional(),
 });
 export const SessionClosed = m('session.closed', { sessionKey, reason: z.enum(['no-session', 'exited', 'switched', 'host']) });
+/** `scope`: whose it is (project, user, plugin, builtin); `kind`: command, skill or builtin; `hint`: what its arguments are. */
 export const SessionCompletions = m('session.completions', {
 	reqId: id,
-	items: z.array(z.object({ insert: z.string(), label: z.string(), detail: z.string().optional(), scope: z.string().optional() })).max(200),
+	items: z.array(z.object({
+		insert: z.string(), label: z.string(), detail: z.string().optional(), scope: z.string().optional(),
+		kind: z.string().optional(), hint: z.string().optional(), aliases: z.array(z.string()).optional(),
+	})).max(1000),
 });
+export type SessionCompletions = z.infer<typeof SessionCompletions>;
 export const SessionItemData = m('session.itemData', { reqId: id, text: z.string(), cut: Cut.optional() });
 export const SessionMarkdown = m('session.markdown', { reqId: id, name: z.string().min(1).max(4096), text: z.string() });
 /** The image's bytes, base64. Protocol 3 carries a body this long in parts; a v1 link has no room for most. */

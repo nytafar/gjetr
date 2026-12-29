@@ -12,6 +12,7 @@
     "./session": { "types": "./dist/types/packages/session.d.ts", "default": "./dist/session.js" },
     "./settings": { "types": "./dist/types/packages/settings.d.ts", "default": "./dist/settings.js" },
     "./voice": { "types": "./dist/types/packages/voice.d.ts", "default": "./dist/voice.js" },
+    "./commands": { "types": "./dist/types/packages/commands.d.ts", "default": "./dist/commands.js" },
     "./build": "./build.mjs"
   },
   "scripts": { "build": "node build.mjs" },
