@@ -7,6 +7,7 @@ const item = (name: string) => ({ insert: `/${name}`, label: name, scope: 'user'
 describe('the host’s commands', () => {
 	it('are the plugin’s entries, whatever a newer host calls them', () => {
 		expect(entryOf({ insert: '/a:b', detail: 'does it', scope: 'plugin', kind: 'skill', hint: '<x>', aliases: ['c'] })).toEqual({ name: 'a:b', scope: 'plugin', kind: 'skill', description: 'does it', argumentHint: '<x>', path: null, aliases: ['c'] });
+		expect(entryOf({ insert: '$a', kind: 'skill' })).toMatchObject({ name: 'a', trigger: '$' });
 		expect(entryOf({ insert: '/a', scope: 'team', kind: 'macro' })).toMatchObject({ scope: 'user', kind: 'command' });
 	});
 

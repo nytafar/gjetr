@@ -116,6 +116,34 @@ const CASES = [
 		},
 	},
 	{
+		// Codex's: skills after a `$`, anywhere in the prompt, and its own commands after a `/`.
+		name: 'live-commands-codex',
+		attention: 'idle',
+		make() {
+			const f = p3snap();
+			const skills = ['grilling', 'github-explore', 'review'].map((name) => ({ insert: `$${name}`, label: name, detail: `What ${name} does`, scope: 'user', kind: 'skill' }));
+			const own = [['compact', 'Summarize the conversation to free up context'], ['rename', 'Name the thread', '<name>'], ['review', 'Review the uncommitted changes, or what the instructions ask', '[instructions]']].map(([name, detail, hint]) => ({ insert: `/${name}`, label: name, detail, scope: 'builtin', kind: 'builtin', ...(hint ? { hint } : {}) }));
+			return { ...f, commands: [...skills, { insert: '$openai-docs', label: 'openai-docs', scope: 'builtin', kind: 'skill' }, ...own], snap: { ...f.snap, agent: 'codex', turns: f.snap.turns.map((x) => ({ ...x, live: false })) } };
+		},
+		async run(t) {
+			const box = '.herdr-native-prompt-box textarea';
+			const rows = `[...document.querySelectorAll('.suggestion-item')].map((e) => e.querySelector('.herdr-prompt-suggestion-name').textContent + ' · ' + e.querySelector('.herdr-prompt-suggestion-chip').textContent).join()`;
+			const value = `document.querySelector(${JSON.stringify(box)}).value`;
+			await t.until('the prompt box', `!!document.querySelector(${JSON.stringify(box)})`);
+			await t.type(box, '/');
+			await t.until('the commands alone', `${rows} === '/compact · Built-in,/rename <name> · Built-in,/review [instructions] · Built-in'`);
+			await t.shot('16-live-commands-codex');
+			await t.eval(`(() => { const e = document.querySelector(${JSON.stringify(box)}); e.value = ''; e.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+			await t.type(box, 'Look at it with $');
+			await t.until('the skills alone', `${rows} === '$github-explore · User skill,$grilling · User skill,$review · User skill,$openai-docs · Bundled skill'`);
+			await t.shot('16-live-commands-codex-skills');
+			await t.type(box, 'gri');
+			await t.until('what is typed', `${rows} === '$grilling · User skill'`);
+			await t.click('.suggestion-item');
+			await t.until('the pick in the sentence', `${value} === 'Look at it with $grilling '`);
+		},
+	},
+	{
 		// A host that does not answer it (an older one): nothing is offered, and the prompt goes as it is typed.
 		name: 'live-commands-none',
 		attention: 'idle',

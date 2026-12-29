@@ -9,10 +9,10 @@ import type { Turn3 } from '@gjetr/protocol/v3';
 import type { AppServer } from '@gjetr/codex';
 import type { TranscriptSource } from '@gjetr/plugin/transcripts';
 import { answerMarkdown, type Turn as PluginTurn } from '@gjetr/plugin/turns';
-import type { CatalogEntry, CommandCatalogSource } from '@gjetr/plugin/commands';
+import { codexCommand, type CatalogEntry, type CommandCatalogSource } from '@gjetr/plugin/commands';
 import { answerLine, lastFinalText } from './answer.ts';
 import { ClaudeSettings, type ClaudeSettingsOptions } from './claudeSettings.ts';
-import { codexCommands, codexInput } from './commands.ts';
+import { codexCall, codexCommands, codexInput } from './commands.ts';
 import type { CodexRequest } from './codexThread.ts';
 import type { Facts } from './facts.ts';
 import { ThreadConversation, type Changed } from './thread.ts';
@@ -30,6 +30,8 @@ export type Receipt = {
 	code?: string;
 	/** hc's word on whether the agent began working on it; absent where hc was not asked or does not know. */
 	started?: boolean;
+	/** It was a command of the agent's own, and is done or under way: the conversation will not show it as a prompt. */
+	ran?: true;
 };
 export type AnswerResult = { outcome: 'sent' | 'refused' | 'gone' | 'uncertain'; sent?: string; error?: string; code?: string };
 /** Why something was not done, as the wire says it. */
@@ -307,6 +309,8 @@ export interface CodexAgentOptions {
 	bindingId?: string;
 }
 
+const WHILE_WORKING = 'Codex runs this between turns. Wait for the turn to finish.';
+
 /** How long the model list waits for the thread's server to connect. */
 const MODELS_WAIT_MS = 5000;
 
@@ -440,6 +444,8 @@ export class CodexAgent implements AgentConversation {
 	}
 
 	async prompt(text: string, clientId: string, when: 'now' | 'steer'): Promise<Receipt> {
+		const command = codexCommand(text);
+		if (command) return this.#run(command, when);
 		const input = await codexInput(text, () => this.commands(this.facts.cwd ?? ''));
 		const live = this.#live;
 		if (when === 'now') {
@@ -458,6 +464,21 @@ export class CodexAgent implements AgentConversation {
 		} catch (e) {
 			if (UNANSWERED.test(String(e))) return { state: 'unconfirmed' };
 			return { state: 'refused', ...(/no active turn/i.test(String(e)) ? { code: 'not-working' } : {}), error: message(e) };
+		}
+	}
+
+	/** One of Codex's own commands. All but a new name wait for a turn to end, as in Codex's own composer. */
+	async #run(command: NonNullable<ReturnType<typeof codexCommand>>, when: 'now' | 'steer'): Promise<Receipt> {
+		if (command.type === 'rename' && !command.name) return { state: 'refused', code: 'unsupported', error: 'Write the name after /rename.' };
+		if (command.type !== 'rename' && this.#live) {
+			return when === 'now' ? { state: 'refused', code: 'busy', error: WHILE_WORKING } : { state: 'refused', code: 'unsupported', error: WHILE_WORKING };
+		}
+		const { method, params } = codexCall(command);
+		try {
+			await this.#conv.request(method, params, 30_000);
+			return { state: 'sent', ran: true };
+		} catch (e) {
+			return UNANSWERED.test(String(e)) ? { state: 'unconfirmed' } : { state: 'refused', error: message(e) };
 		}
 	}
 
