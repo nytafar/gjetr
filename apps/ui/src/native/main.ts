@@ -22,7 +22,7 @@ import { DraftKeeper } from './draft';
 import { hostAnswer, hostVoiceService, loadHostSpeech, type HostSpeech } from './hostVoice';
 import { autoRead, readingQueue, readOthers, rememberSpeakers, watchAutoRead } from './autoRead';
 import { provideReadAloud, ReadAloud } from '@plugin/readAloud/controller';
-import { askSession, HostQueue, LiveSenders, LiveSession, liveModels, loadEarlier, nativeQueueOn } from './live';
+import { askSession, HostQueue, LiveSenders, LiveSession, liveModels, loadEarlier, foldBoxOn, nativeQueueOn } from './live';
 import { attachCommands, entryOf, HostCommands } from './commands';
 import { renderMarkdownFragment } from './obsidian-shim';
 import { imageUrl, Lightbox, placeOf, sessionImages } from './lightbox';
@@ -56,12 +56,21 @@ const phone = {
 	iconsOnly: true,
 	composer: () => ({ boxStyle: (params.get('box') as PromptBoxStyle) ?? 'rounded', readout: 'gauge' as const }),
 	returnKey: () => 'auto' as const,
+	foldPromptBox: () => foldBoxOn(localStorage),
 	autoTrustFolders: () => false,
 	presentation: () => 'highlight' as const,
 	notify: (message: string) => void new Notice(message),
 } satisfies Partial<NativePaneSurfaceOptions>;
 
 const host = document.getElementById('session')!;
+
+/** A setting changed on the settings page is seen at once where the pages share a window, and else when this one is back. */
+function followSettings(surface: NativePaneSurface): void {
+	const refresh = () => surface.refreshPromptBox();
+	window.addEventListener('storage', refresh);
+	window.addEventListener('focus', refresh);
+	document.addEventListener('visibilitychange', refresh);
+}
 
 class FixtureModel implements SessionModelView {
 	state: TranscriptState = emptyTranscript();
@@ -132,6 +141,7 @@ async function startFixture(): Promise<void> {
 		vaultPath: () => '/home/dev/code/gjetr',
 	});
 	await surface.attach(host);
+	followSettings(surface);
 	// The whole file first, as a first read; `?stream=1` holds the last lines back and adds them as a tail.
 	// `?rounds=N` repeats the session N times, for a long one.
 	const TRANSCRIPT = transcript(Number(params.get('rounds')) || 1);
@@ -254,6 +264,7 @@ async function startLive(port: BridgePort): Promise<void> {
 		...images,
 	});
 	await surface.attach(host);
+	followSettings(surface);
 	watchAutoRead({ status: () => model.agentStatus, on: (l) => model.onEach(l), draw: () => model.drawNow(), root: host, mode: () => autoRead(localStorage), queue: readings });
 	// The prompt box's draft outlives the page (draft.ts): put back now, saved as it changes, and once more
 	// right after a send has taken the sent text out of the box.

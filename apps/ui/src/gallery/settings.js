@@ -186,6 +186,9 @@ const speakerSelect = () => {
 /** The native view's prompt queue (`native/live.ts` `NATIVE_QUEUE_KEY`): on unless set off. */
 const NATIVE_QUEUE_KEY = 'gj-native-queue';
 const nativeQueueOn = () => localStorage.getItem(NATIVE_QUEUE_KEY) !== 'off';
+/** Whether the native view's empty prompt box folds (`native/live.ts` `FOLD_BOX_KEY`): on unless set off. */
+const FOLD_BOX_KEY = 'gj-fold-box';
+const foldBoxOn = () => localStorage.getItem(FOLD_BOX_KEY) !== 'off';
 const AUTO_READ_WORDS = { off: 'Off', open: 'The agent on screen', all: 'All agents' };
 function voiceTier() {
 	const list = speakers();
@@ -555,6 +558,7 @@ function mainSections() {
 			item(`<span class="gj-set-kind">${agentMark('claude-code')}Claude Code</span>`, '', seg('viewClaude', [['native', 'Native view'], ['terminal', 'Terminal']], get('viewClaude'))) +
 				item(`<span class="gj-set-kind">${agentMark('codex')}Codex</span>`, '', seg('viewCodex', [['native', 'Native view'], ['terminal', 'Terminal']], get('viewCodex'))) +
 				item('Queue prompts', 'In the native view, a prompt written while the agent works waits as a row and goes when the turn ends. Off: it goes at once, and the agent takes it in at its next step', toggleSwitch(nativeQueueOn(), 'Queue prompts', 'nativeQueue')) +
+				item('Fold the prompt box', 'In the native view, an empty prompt box is one row until you use it. Off: it always shows the model, the context and its other buttons', toggleSwitch(foldBoxOn(), 'Fold the prompt box', 'foldBox')) +
 				item('Keys on the rail', 'Match your keyboard’s columns. Narrower keys are also shorter', seg('railKeys', [['10', '10'], ['11', '11']], pick('railKeys', '11'))) +
 				item(
 					'Terminal font size',
@@ -839,6 +843,10 @@ export function settingsPage(stage) {
 		}
 		if (t.dataset.switch === 'nativeQueue') {
 			localStorage.setItem(NATIVE_QUEUE_KEY, nativeQueueOn() ? 'off' : 'on');
+			return draw();
+		}
+		if (t.dataset.switch === 'foldBox') {
+			localStorage.setItem(FOLD_BOX_KEY, foldBoxOn() ? 'off' : 'on');
 			return draw();
 		}
 		if (t.dataset.switch === 'requireTap') return setHost({ requireTap: app().requireTap !== true });
