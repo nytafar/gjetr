@@ -242,7 +242,7 @@ export class ClaudeAgent implements AgentConversation {
 		const calls = id ? jobCalls(this.#conv.turns, id).map((c) => c.id) : [];
 		for (const c of new Set([callId, ...calls])) {
 			const read = await this.#conv.subagent(c);
-			if (read) return { ...read, turns: turns3(read.turns, { agent: 'claude-code', before: 0, working: read.running }) };
+			if (read) return { ...read, running: running || read.running, turns: turns3(read.turns, { agent: 'claude-code', before: 0, working: read.running }) };
 		}
 		return null;
 	}

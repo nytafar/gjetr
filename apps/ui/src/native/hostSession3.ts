@@ -170,7 +170,7 @@ type Applied = ViewChange | 'resync' | null;
 /** What the host left out of a text it cut, as the reader's last line. */
 export function cutNote(omitted: number | undefined): string {
 	if (!omitted) return '';
-	return `\n\n*… ${omitted.toLocaleString('en')} more characters are not shown on the phone.*`;
+	return `\n\n*… ${omitted.toLocaleString('en')} more characters are not shown.*`;
 }
 
 /** A string at `path` in `o` with the cut's note after it (a path that does not reach a string is left). */
@@ -204,7 +204,7 @@ export function pluginTurn3(t: Turn3): Turn {
 		else noteCut(turn, c.path, c.omitted);
 	}
 	const front: TurnEntry[] = [];
-	if (dropped) front.push({ kind: 'notice', text: `${dropped.toLocaleString('en')} earlier steps of this turn are not shown on the phone.`, at: t.ts ?? '' } as TurnEntry);
+	if (dropped) front.push({ kind: 'notice', text: `${dropped.toLocaleString('en')} earlier steps of this turn are not shown.`, at: t.ts ?? '' } as TurnEntry);
 	if (promptImages) front.push({ kind: 'notice', text: promptImages === 1 ? 'The prompt came with an image.' : `The prompt came with ${promptImages} images.`, at: t.ts ?? '' } as TurnEntry);
 	if (front.length) turn.entries = [...front, ...(turn.entries as TurnEntry[])];
 	// At the end, where the reader looks once the turn is done; the host counts the calls the phone was not sent too.
