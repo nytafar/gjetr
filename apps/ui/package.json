@@ -10,7 +10,8 @@
     "live": "node build.mjs && node live.mjs && node shell-live.mjs",
     "host-live": "node build.mjs && node host-live.mjs",
     "one-draw": "node build.mjs && node one-draw.mjs",
-    "ink-guard": "node ink-guard.mjs"
+    "ink-guard": "node ink-guard.mjs",
+    "shape-guard": "node shape-guard.mjs"
   },
   "devDependencies": {
     "@gjetr/conversation": "0.1.0",

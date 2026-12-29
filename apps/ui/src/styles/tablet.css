@@ -34,13 +34,13 @@ body { background: var(--gj-canvas); color: var(--gj-text); font-family: var(--g
 /* A handle: a 1 px seam with a 20 px grab area, and a grip that grows while it is held */
 .tb-handle { flex: none; width: 1px; background: var(--gj-border); position: relative; z-index: 3; touch-action: none; }
 .tb-handle::before { content: ''; position: absolute; inset: 0 -10px; cursor: col-resize; }
-.tb-handle i { position: absolute; top: 50%; left: 50%; width: 6px; height: 40px; margin: -20px 0 0 -3px; border-radius: 3px; background: var(--gj-border-strong); transition: background .15s, height .15s, margin .15s; pointer-events: none; }
+.tb-handle i { position: absolute; top: 50%; left: 50%; width: 6px; height: 40px; margin: -20px 0 0 -3px; border-radius: min(3px, var(--gj-radius-xs)); background: var(--gj-border-strong); transition: background .15s, height .15s, margin .15s; pointer-events: none; }
 .tb[data-dragging] .tb-handle i { background: var(--gj-accent); height: 64px; margin-top: -32px; }
 .tb-badge { position: absolute; top: 46%; transform: translate(-50%, -100%); margin-top: -40px; background: var(--gj-surface-high); color: var(--gj-text); border: 1px solid var(--gj-border-strong); border-radius: var(--gj-radius-pill); padding: 6px 12px; font-size: var(--gj-text-sm); white-space: nowrap; z-index: 20; pointer-events: none; box-shadow: var(--gj-shadow); }
 
 /* Overlays and the grips that stand in for the swipe */
 .tb-grip { position: absolute; top: 50%; width: 12px; height: 88px; margin-top: -44px; z-index: 4; }
-.tb-grip::after { content: ''; position: absolute; top: 0; width: 4px; height: 100%; border-radius: 2px; background: var(--gj-border-strong); }
+.tb-grip::after { content: ''; position: absolute; top: 0; width: 4px; height: 100%; border-radius: min(2px, var(--gj-radius-xs)); background: var(--gj-border-strong); }
 .tb-grip[data-side='workspace'] { left: 0; }
 .tb-grip[data-side='workspace']::after { left: 3px; }
 .tb-grip[data-side='agents'] { right: 0; }
@@ -69,7 +69,7 @@ body { background: var(--gj-canvas); color: var(--gj-text); font-family: var(--g
 .tb-rail[data-side='r'] { border-left: 1px solid var(--gj-border); }
 .tb-rail-top, .tb-rail-btn { display: grid; place-items: center; width: 48px; height: 44px; border-radius: var(--gj-radius-m); color: var(--gj-text-muted); }
 .tb-rail-sp { position: relative; display: grid; place-items: center; width: 48px; height: 48px; border-radius: var(--gj-radius-m); background: var(--gj-surface-high) !important; font-size: var(--gj-text-sm); }
-.tb-rail-sp i { position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--gj-done); color: var(--gj-on-accent); font-size: 11px; font-style: normal; line-height: 18px; }
+.tb-rail-sp i { position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--gj-radius-pill); background: var(--gj-done); color: var(--gj-on-accent); font-size: 11px; font-style: normal; line-height: 18px; }
 .tb-rail-ag { display: grid; place-items: center; width: 56px; height: 52px; }
 .tb-rail-ag .gj-row { display: contents; }
 .tb-rail-sep { width: 32px; height: 1px; background: var(--gj-border); margin: 2px 0; }
@@ -103,7 +103,7 @@ body { background: var(--gj-canvas); color: var(--gj-text); font-family: var(--g
 .tb-callcard > svg { color: var(--gj-call); }
 .tb-callcard span { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .tb-callcard small { color: var(--gj-text-muted); font-size: var(--gj-text-sm); }
-.tb-callcard button { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--gj-surface-high) !important; }
+.tb-callcard button { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--gj-radius-pill); background: var(--gj-surface-high) !important; }
 .tb-callcard .tb-end { background: var(--gj-hangup) !important; color: #fff; }
 .tb-set-col { flex: 1; min-height: 0; display: flex; justify-content: center; }
 .tb-set-col .tb-if { background: var(--gj-canvas); }

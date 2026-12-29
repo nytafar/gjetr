@@ -9,7 +9,7 @@ describe('the axes', () => {
 
 	it('auto is the device class’s, and an ink display’s own whatever the device (ADR-0020)', () => {
 		expect(AXIS_DEFAULTS).toEqual({ phone: { density: 'standard', shape: 'soft' }, tablet: { density: 'airy', shape: 'round' } });
-		expect(INK_AXIS_DEFAULTS).toEqual({ density: 'standard', shape: 'square' });
+		expect(INK_AXIS_DEFAULTS).toEqual({ density: 'standard', shape: 'crisp' });
 		expect(AXES.display.auto).toEqual({ phone: 'screen', tablet: 'screen', ink: 'ink' });
 	});
 });

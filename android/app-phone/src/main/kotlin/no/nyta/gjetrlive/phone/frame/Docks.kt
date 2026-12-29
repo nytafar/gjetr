@@ -161,14 +161,14 @@ fun ResizeHandle(side: DrawerSide, width: Int, dragging: DragWidth?, onDrag: (Fl
             },
     ) {
         Box(Modifier.align(Alignment.Center).width(1.dp).fillMaxHeight().background(gj.border))
-        Box(Modifier.align(Alignment.Center).width(6.dp).height(gripHeight).clip(RoundedCornerShape(3.dp)).background(gripColor))
+        Box(Modifier.align(Alignment.Center).width(6.dp).height(gripHeight).clip(RoundedCornerShape(minOf(3.dp, GjScaled.radiusXs))).background(gripColor))
         if (dragging != null) {
             Text(
                 stringResource(if (dragging.snapped) R.string.resize_width_snapped else R.string.resize_width, dragging.width),
                 color = gj.text,
                 fontSize = GjScaled.textSm,
                 modifier = Modifier.align(Alignment.Center).wrapContentWidth(unbounded = true).offset(y = (-56).dp).zIndex(1f)
-                    .clip(RoundedCornerShape(GjTokens.radiusPill)).background(gj.surfaceHigh)
+                    .clip(RoundedCornerShape(GjScaled.radiusPill)).background(gj.surfaceHigh)
                     .padding(horizontal = GjScaled.space4, vertical = GjScaled.space2),
             )
         }

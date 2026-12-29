@@ -97,11 +97,12 @@ describe('gen-kotlin', () => {
 		const kt = tokensKotlin(css, theme);
 		for (const id of Object.keys(DENSITY)) expect(kt).toContain(`GjDensity("${id}", space1 = `);
 		expect(kt).toContain(`bar = ${DENSITY.airy.bar}.dp`);
-		expect(kt).toContain('GjShape("round", radius = 12.dp, radiusXs = 6.dp, radiusS = 12.dp, radiusM = 18.dp, radiusL = 24.dp, radiusXl = 36.dp)');
+		expect(kt).toContain('GjShape("round", radius = 12.dp, radiusXs = 6.dp, radiusS = 12.dp, radiusM = 18.dp, radiusL = 24.dp, radiusXl = 36.dp, radiusPill = 999.dp)');
+		expect(kt).toContain('GjShape("square", radius = 0.dp, radiusXs = 0.dp, radiusS = 0.dp, radiusM = 0.dp, radiusL = 0.dp, radiusXl = 0.dp, radiusPill = 0.dp)');
 		expect(kt).toContain('GjReading("m", prose = 16.sp, proseLeading = 1.55f, measure = 56)');
 		expect(kt).toContain(`const val PHONE_DENSITY: String = "standard"`);
 		expect(kt).toContain(`const val TABLET_SHAPE: String = "round"`);
-		expect(kt).toContain(`const val INK_SHAPE: String = "square"`);
+		expect(kt).toContain(`const val INK_SHAPE: String = "crisp"`);
 	});
 
 	it('writes the state glyphs and a palette without washes for the ink display (ADR-0020)', () => {

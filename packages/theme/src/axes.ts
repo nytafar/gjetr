@@ -27,7 +27,7 @@ export const AXES = {
 	/** Space, type, rows and the controls' sizes (scales.ts `DENSITY`). */
 	dens: { values: ['compact', 'standard', 'airy'], default: 'standard', setting: 'densityAxis', auto: { phone: 'standard', tablet: 'airy', ink: 'standard' } },
 	/** The corners (scales.ts `RADIUS`). */
-	shape: { values: ['square', 'soft', 'round'], default: 'soft', setting: 'shapeAxis', auto: { phone: 'soft', tablet: 'round', ink: 'square' } },
+	shape: { values: ['square', 'crisp', 'soft', 'round'], default: 'soft', setting: 'shapeAxis', auto: { phone: 'soft', tablet: 'round', ink: 'crisp' } },
 	/** The native view's own type (scales.ts `READING`); `follow` is the density's. */
 	read: { values: ['follow', 's', 'm', 'l'], default: 'follow', setting: 'readingSize' },
 	/** Motion: `0` is none. In the app motion follows the system. */

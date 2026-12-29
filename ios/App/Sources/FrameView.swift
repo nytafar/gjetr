@@ -90,7 +90,7 @@ struct ResizeHandle: View {
         let held = model.dragging?.side == side
         ZStack {
             Color.clear.contentShape(Rectangle())
-            Capsule()
+            RoundedRectangle(cornerRadius: min(3, model.corner("pill")))
                 .fill(held ? (model.color("accent").map(Color.init) ?? .accentColor) : (model.color("border").map(Color.init) ?? .gray))
                 .frame(width: 6, height: held ? 64 : 40)
             if held, let d = model.dragging?.width {
@@ -98,7 +98,7 @@ struct ResizeHandle: View {
                     .font(.footnote)
                     .foregroundStyle(model.color("text").map(Color.init) ?? .primary)
                     .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(Capsule().fill(model.color("surface-raised").map(Color.init) ?? Color(.secondarySystemBackground)))
+                    .background(RoundedRectangle(cornerRadius: min(14, model.corner("pill"))).fill(model.color("surface-raised").map(Color.init) ?? Color(.secondarySystemBackground)))
                     .fixedSize()
                     .offset(y: -56)
             }

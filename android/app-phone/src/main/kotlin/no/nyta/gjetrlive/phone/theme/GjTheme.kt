@@ -6,8 +6,10 @@
 package no.nyta.gjetrlive.phone.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -62,7 +64,15 @@ fun GjTheme(theme: ResolvedTheme, textScale: Int, content: @Composable () -> Uni
         // Text size: every sp in the app scales with it, on top of the system's font size.
         LocalDensity provides Density(density.density, density.fontScale * textScale / 100f),
     ) {
-        MaterialTheme(colorScheme = theme.palette.materialScheme(), typography = typography) { content() }
+        val s = theme.scale.shape
+        val shapes = Shapes(
+            extraSmall = RoundedCornerShape(s.radiusXs),
+            small = RoundedCornerShape(s.radiusS),
+            medium = RoundedCornerShape(s.radiusM),
+            large = RoundedCornerShape(s.radiusL),
+            extraLarge = RoundedCornerShape(s.radiusXl),
+        )
+        MaterialTheme(colorScheme = theme.palette.materialScheme(), shapes = shapes, typography = typography) { content() }
     }
 }
 

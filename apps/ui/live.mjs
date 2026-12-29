@@ -332,7 +332,7 @@ const CASES = [
 		async run(t) {
 			await t.until('the turns', 'document.querySelectorAll(".herdr-native-turn").length >= 1');
 			const got = await t.eval('(() => { const d = document.documentElement, s = getComputedStyle(d); return [d.dataset.theme, d.dataset.mode, d.dataset.dens, d.dataset.shape, d.dataset.read, s.getPropertyValue("--gj-surface").trim(), s.getPropertyValue("--gj-radius").trim(), document.body.classList.contains("theme-light")].join(" "); })()');
-			if (got !== 'melange light compact square l #f1f1f1 2px true') throw new Error(`the page did not follow its address: ${got}`);
+			if (got !== 'melange light compact square l #f1f1f1 0px true') throw new Error(`the page did not follow its address: ${got}`);
 		},
 	},
 	{

@@ -75,7 +75,7 @@
 	--keyboard-height: 0px;
 	--safe-area-inset-bottom: env(safe-area-inset-bottom, 0px);
 	--scrollbar-width: 6px;
-	--scrollbar-radius: 3px;
+	--scrollbar-radius: min(3px, var(--gj-radius-xs));
 	--scrollbar-bg: transparent;
 	--scrollbar-thumb-bg: var(--gj-border);
 	--scrollbar-active-thumb-bg: var(--gj-border-strong);

@@ -16,7 +16,7 @@ type Attrs = Record<string, string>;
 /** Every value of every axis, as the app and the gallery write it; the first is the default, which leaves no attribute. */
 const VALUES: Record<string, string[]> = {
 	dens: ['standard', 'compact', 'airy'],
-	shape: ['soft', 'square', 'round'],
+	shape: ['soft', 'square', 'crisp', 'round'],
 	read: ['follow', 's', 'm', 'l'],
 	display: ['screen', 'ink'],
 	zen: ['off', 'on'],
@@ -181,7 +181,7 @@ describe('the settings behind the axes', () => {
 	/** The setting, the attribute it decides, and what it takes. */
 	const SETTINGS: [string, string, string[]][] = [
 		['densityAxis', 'dens', ['auto', 'compact', 'standard', 'airy']],
-		['shapeAxis', 'shape', ['auto', 'square', 'soft', 'round']],
+		['shapeAxis', 'shape', ['auto', 'square', 'crisp', 'soft', 'round']],
 		['displayAxis', 'display', ['auto', 'screen', 'ink']],
 		['readingSize', 'read', ['follow', 's', 'm', 'l']],
 		['zen', 'zen', ['off', 'on']],

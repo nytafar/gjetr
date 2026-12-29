@@ -35,8 +35,14 @@ export const DENSITY: Record<Density, DensityTable> = {
 };
 
 /** The radius a shape is made of, px. The steps are 0.5 · 1 · 1.5 · 2 · 3 of it. */
-export const RADIUS: Record<Shape, number> = { square: 2, soft: 8, round: 12 };
+export const RADIUS: Record<Shape, number> = { square: 0, crisp: 2, soft: 8, round: 12 };
 export const RADIUS_STEPS = [0.5, 1, 1.5, 2, 3] as const;
+/**
+ * What has round ends in the round shape, px: `pill`, whatever is pressed (a button, a chip, a switch), and `box`,
+ * the prompt box around such buttons. A capsule or a circle only there; what is smaller than twice the radius ends
+ * up as one anyway. A state's dot and an agent's ring are signs, not corners: circles in every shape.
+ */
+export const ROUND_ENDS: Record<Shape, { pill: number; box: number }> = { square: { pill: 0, box: 0 }, crisp: { pill: 4, box: 6 }, soft: { pill: 10, box: 18 }, round: { pill: 999, box: 999 } };
 
 /**
  * The native view's own type, where it is set apart from the density: size (px), leading, measure (characters of

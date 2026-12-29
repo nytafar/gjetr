@@ -1,5 +1,5 @@
 // The theme tables the native shell needs (ADR-0016: colours are computed once, in packages/theme): the themes
-// and the modes each has, what `auto` means on a phone and a tablet, the font choices, and per theme, mode and
+// and the modes each has, what `auto` means on a phone and a tablet, how round a shape's round ends are, the font choices, and per theme, mode and
 // OLED black the colours the shell draws itself (chrome, terminal). Written into the app's bundled App/Web as
 // themes.json by scripts/gen.sh; nothing it writes is checked in.
 //   node ios/scripts/gen-themes.mjs <out.json>
@@ -20,6 +20,7 @@ const out = {
 	host: t.HOST_THEME,
 	themes: t.THEMES.map((th) => ({ id: th.id, name: th.name, light: !!th.light, dark: !!th.dark })),
 	axis: t.AXIS_DEFAULTS,
+	roundEnds: t.ROUND_ENDS,
 	fonts: { defaults: t.FONT_DEFAULTS, choices: Object.fromEntries(Object.entries(t.FONT_CHOICES).map(([k, v]) => [k, v.map((f) => f.id)])) },
 	palettes,
 };
