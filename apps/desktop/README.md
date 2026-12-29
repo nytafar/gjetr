@@ -11,8 +11,8 @@ and the waiting music; and to build, Rust, Node, `git`, `meson`, `cmake` and `cl
 
 ## With Omarchy
 
-- The theme, light or dark, and the terminal's font follow the desktop's, live. So do round corners; square ones
-  get the soft shape until the square one is drawn all through. Where Gjetr has a theme
+- The theme, light or dark, and the terminal's font follow the desktop's, live. So do the corners: square
+  windows give the square shape. Where Gjetr has a theme
   of its own for the one that is on (Everforest, Flexoki Light, Gruvbox, Kanagawa, Miasma, Ristretto), it is
   Gjetr's version; the rest are made from the desktop's own colours. Settings → Appearance picks another.
 - Copy and paste are the desktop's: Super+C, Super+V, Super+X, in pages and terminals alike.
@@ -123,5 +123,4 @@ WAV file as the microphone: no host, no quota, no microphone.
 ## Not here yet
 
 - The Chief of Staff's messages (what was said in calls, and results not heard yet) beside its session.
-- A square shape for Omarchy, drawn all through.
 - Dictation and reading aloud use the desktop's microphone and speaker; only calls can pick others.

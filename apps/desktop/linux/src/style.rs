@@ -5,6 +5,7 @@
 pub fn sheet(shape: &str, ansi: &[String], c: impl Fn(&str) -> String) -> String {
     let (big, small) = match shape {
         "square" => (0, 0),
+        "crisp" => (4, 2),
         "round" => (18, 10),
         _ => (12, 6),
     };

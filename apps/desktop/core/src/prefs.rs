@@ -13,7 +13,7 @@ const KNOWN: &[(&str, &str, &str)] = &[
     ("darkTheme", "omarchy", "@dark"),
     ("oledBlack", "!", ""),
     ("densityAxis", "auto", "auto|compact|standard|airy"),
-    ("shapeAxis", "auto", "auto|square|soft|round"),
+    ("shapeAxis", "auto", "auto|square|crisp|soft|round"),
     ("displayAxis", "auto", "auto|screen|ink"),
     ("zen", "off", "off|on"),
     ("readingSize", "follow", "follow|s|m|l"),
