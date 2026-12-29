@@ -1,6 +1,7 @@
 // What an agent said of its session beside the turns: its title, folder, model, mode and context. Codex's come
 // with its thread's messages (./codexThread.ts); Claude's are read here, from what the plugin keeps of a
 // transcript and, for the title, which the plugin does not read, from the lines themselves. Pure.
+import { fromStart, withStartInfo } from '@gjetr/plugin/settings';
 import type { SessionInfo as PluginInfo } from '@gjetr/plugin/turns';
 
 const isRec = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -27,18 +28,23 @@ export interface Facts {
  * keeps the newest value of each and not which record said it, so `asOf` is the record that usually does:
  * the model and the effort from a reply (the model from a `/model` command while only its name is known,
  * no id), the mode from a prompt.
+ *
+ * `start`: what Claude's screen says a session was started with (./claudeSettings.ts). It stands in for each
+ * thing the transcript has not said, which before the first prompt is everything, as `live`.
  */
-export function claudeFacts(info: PluginInfo, title: string | null): Facts {
+export function claudeFacts(said: PluginInfo, title: string | null, start: PluginInfo | null = null): Facts {
+	const info = withStartInfo(said, start);
+	const live = (field: 'model' | 'effort' | 'permissionMode'): boolean => fromStart(said, start, field);
 	return {
 		...(title ? { title } : {}),
 		...(info.cwd ? { cwd: info.cwd } : {}),
 		...(info.gitBranch ? { branch: info.gitBranch } : {}),
 		...(info.agentVersion ? { version: info.agentVersion } : {}),
 		...(info.model && (info.model.id || info.model.label)
-			? { model: { value: info.model.id || info.model.label, ...(info.model.id && info.model.label && info.model.label !== info.model.id ? { label: info.model.label } : {}), asOf: info.model.id ? ('reply' as const) : ('command' as const) } }
+			? { model: { value: info.model.id || info.model.label, ...(info.model.id && info.model.label && info.model.label !== info.model.id ? { label: info.model.label } : {}), asOf: live('model') ? ('live' as const) : info.model.id ? ('reply' as const) : ('command' as const) } }
 			: {}),
-		...(info.effort ? { effort: { value: info.effort, asOf: 'reply' as const } } : {}),
-		...(info.permissionMode ? { mode: { value: info.permissionMode, asOf: 'prompt' as const } } : {}),
+		...(info.effort ? { effort: { value: info.effort, asOf: live('effort') ? ('live' as const) : ('reply' as const) } } : {}),
+		...(info.permissionMode ? { mode: { value: info.permissionMode, asOf: live('permissionMode') ? ('live' as const) : ('prompt' as const) } } : {}),
 		...(info.contextUsed !== undefined && info.contextUsed > 0
 			? { context: { used: info.contextUsed, ...(info.contextWindow ? { window: info.contextWindow.tokens, windowSource: info.contextWindow.source } : {}) } }
 			: {}),

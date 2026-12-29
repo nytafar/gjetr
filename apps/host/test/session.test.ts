@@ -12,7 +12,7 @@ import { HerdrState, parseTerminal } from '@gjetr/herdr';
 import { readBindings } from '../src/session/managed.ts';
 import type { ManagedCodex } from '../src/session/managed.ts';
 import type { TranscriptSource } from '@gjetr/plugin/transcripts';
-import { LINGER_MS } from '../src/session/held.ts';
+import { HOOK_MS, LINGER_MS } from '../src/session/held.ts';
 import { createSessionService, type SessionAccounts } from '../src/session/service.ts';
 import { resolveTarget, WHY } from '../src/session/target.ts';
 import { shellLine } from '../src/session/view.ts';
@@ -980,6 +980,8 @@ describe('SessionService: Claude transcript', () => {
 		const t = await setup([claudeTerm(42, 77)]);
 		const phone = t.link('phone');
 		await phone.follow('t3');
+		// A Claude started again in its terminal writes the label anew within a moment.
+		t.clock.advance(HOOK_MS);
 		expect(phone.ends()[0]).toMatchObject({ code: 'no-session', body: { message: WHY.stalePid } });
 		const w = await setup([claudeTerm(42, 42, 'working')], { file: [userLine('u1', null, 'q')] });
 		const p = w.link('phone');
@@ -1348,7 +1350,7 @@ describe('SessionService: interrupt, settings and stop', () => {
 		expect(phone.of('ack').map((a) => a.reqId)).toContain('x1');
 	});
 
-	it('changes a Codex setting with thread/settings/update; Claude has none to change', async () => {
+	it('changes a Codex setting with thread/settings/update; Claude has no such model', async () => {
 		const t = await setup([...codexTerms, claudeTerm(42, 42)], { file: [userLine('u1', null, 'hello')] });
 		const phone = t.link('phone');
 		await phone.follow('t2');
@@ -1359,7 +1361,7 @@ describe('SessionService: interrupt, settings and stop', () => {
 		await phone.send({ t: 'session.setting', reqId: 's2', sessionKey: codexKey, setting: 'effort', value: 'low', scope: 'session' });
 		await phone.send({ t: 'session.setting', reqId: 's3', sessionKey: codexKey, setting: 'mode', value: 'no-such-mode', scope: 'session' });
 		await phone.send({ t: 'session.setting', reqId: 's4', sessionKey: codexKey, setting: 'model', value: 'gpt-y', scope: 'default' });
-		await phone.send({ t: 'session.setting', reqId: 's5', sessionKey: 'claude:cs1', setting: 'model', value: 'opus', scope: 'session' });
+		await phone.send({ t: 'session.setting', reqId: 's5', sessionKey: 'claude:cs1', setting: 'model', value: 'gpt-y', scope: 'session' });
 		await t.step();
 		expect(t.server.calls.filter((c) => c.method === 'thread/settings/update').map((c) => c.params)).toEqual([{ threadId: 'th', model: 'gpt-y' }, { threadId: 'th', effort: 'low' }]);
 		expect(phone.of('ack').map((a) => a.reqId)).toEqual(expect.arrayContaining(['s1', 's2']));

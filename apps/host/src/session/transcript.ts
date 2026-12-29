@@ -14,7 +14,7 @@ import '@gjetr/plugin/transcripts-node';
 import type { Clock } from '@gjetr/protocol';
 import { agentFormat, TranscriptConversation as PluginConversation } from '@gjetr/plugin/session';
 import type { TranscriptSource } from '@gjetr/plugin/transcripts';
-import { earlierTurnCount, earlierUnread, type Turn as PluginTurn } from '@gjetr/plugin/turns';
+import { earlierTurnCount, earlierUnread, type SessionInfo as PluginInfo, type Turn as PluginTurn } from '@gjetr/plugin/turns';
 import { claudeFacts, TitleReader, type Facts } from './facts.ts';
 import type { Changed } from './thread.ts';
 
@@ -107,8 +107,13 @@ export class TranscriptConversation {
 		return this.#conv.state.turns;
 	}
 
-	get facts(): Facts {
-		return claudeFacts(this.#conv.sessionInfo, this.#titles.find((t) => t.title)?.title ?? null);
+	/** What the transcript says the session runs with. */
+	get info(): PluginInfo {
+		return this.#conv.sessionInfo;
+	}
+	/** The session's facts, with `start` where the transcript has not said (./facts.ts). */
+	facts(start: PluginInfo | null): Facts {
+		return claudeFacts(this.info, this.#titles.find((t) => t.title)?.title ?? null, start);
 	}
 	/** Records nothing reads, by type (U29). */
 	get raw(): Record<string, number> {

@@ -30,6 +30,10 @@ export const LINGER_MS = 30_000;
 const LINGER_BLOCKED_MS = 5 * 60_000;
 /** How long a link or a call waits for a cold session's source to load. */
 export const READY_MS = 8_000;
+/** How long after Claude first reports the session hook may still be about to say which session it is in. */
+export const HOOK_MS = 5_000;
+/** How long a Claude that has reported nothing yet is waited for. */
+export const STARTING_MS = 30_000;
 /** A snapshot's size at the most, and its turns when nobody asked for a number (a rotation, a transcript read whole after its tail). */
 export const SNAPSHOT_BYTES = 192 * 1024;
 const SNAPSHOT_TURNS = 20;
@@ -72,6 +76,8 @@ export interface SessionSources {
 	 * host's machine is read through hc `file.read` like any other.
 	 */
 	localTranscripts?: TranscriptSource;
+	/** A terminal's screen with its styles, as `terminal.read` has none. Left out, any text in Claude's input counts as a draft. */
+	styledScreen?: (addr: string) => Promise<string>;
 }
 
 /** Turns before one: `from` is where they begin among the turns held now. `found` is false when no turn has that id any more, and there are none. */
@@ -107,6 +113,7 @@ export interface SessionHooks {
 export interface Follower {
 	/**
 	 * Follows the session on `addr`: whole first (once its source is read, or READY_MS at the latest), then patches.
+	 * A Claude just started has no session until its hook says so: it is waited for, and only then said to have none.
 	 * One that `epoch` and `rev` say is held already is not sent. Followed until `unfollow`, or the subscription's end.
 	 */
 	follow(sub: number, addr: string, epoch?: string, rev?: number): void;
@@ -249,7 +256,7 @@ export function createHeldSessions(d: SessionSources, hooks: SessionHooks): Held
 			const { machine, path } = tg;
 			return new ClaudeAgent({
 				source: transcripts.for(machine), empty: () => transcripts.empty(machine, path), trouble: transcripts.trouble(machine, path), path, clock: d.clock, changed,
-				terminal: () => d.herdr.terminal(s.target.addr), addr: () => s.target.addr, request: d.request,
+				terminal: () => d.herdr.terminal(s.target.addr), addr: () => s.target.addr, request: d.request, styledScreen: d.styledScreen,
 				// One line per cold open, for the trace of how long a session takes to show.
 				...(d.trace ? { opened: (t: OpenTiming) => log('info', `session.open ${s.key} on ${machine ?? 'this machine'}: tail ${t.tailMs} ms, ${t.settleMs === null ? 'whole in the tail' : `settle ${t.settleMs} ms`}, ${t.bytes} bytes, ${t.turns} turns (${t.held} held)`) } : {}),
 			});
@@ -470,16 +477,63 @@ export function createHeldSessions(d: SessionSources, hooks: SessionHooks): Held
 		stays.get(queueAgent(s.target) ?? '')?.();
 	}
 
+	/**
+	 * How much longer a Claude without a session may be about to say which it is in; 0 when it is not, and there is
+	 * something wrong to tell. Its hook runs a moment after it starts, or after it is told to trust the folder.
+	 */
+	function waitFor(t: HerdrTerminal, tg: Target, since: number): number {
+		if (tg.via !== 'none' || tg.agent !== 'claude-code' || (tg.why !== WHY.starting && tg.why !== WHY.noHook && tg.why !== WHY.stalePid)) return 0;
+		if (!t.status) return Math.max(0, since + STARTING_MS - d.clock.now());
+		if (t.status.state === 'blocked' && t.status.kind === 'trust') return Infinity;
+		return Math.max(0, (t.statusMs ?? since) + HOOK_MS - d.clock.now());
+	}
+
 	function follower(link: Pick<FeatureLink, 'sub' | 'end'>): Follower {
 		const me: LinkSubs = { link, subs: new Map() };
+		/** Subscriptions on a Claude that has not said its session yet, and what calls each off. */
+		const starting = new Map<number, () => void>();
 
-		function follow(sub: number, addr: string, epoch?: string, rev?: number): void {
+		/** Follows `addr` once it has a session; ends when it has had its time (`waitFor`) or is gone. */
+		function followLater(sub: number, addr: string, again: () => void): void {
+			const since = d.clock.now();
+			let cancel = (): void => {};
+			const off = d.herdr.watch((c) => {
+				if (c.reset || c.terms.includes(addr) || c.removed.includes(addr)) look();
+			});
+			const stop = (): void => {
+				off();
+				cancel();
+				starting.delete(sub);
+			};
+			const look = (): void => {
+				cancel();
+				const t = d.herdr.terminal(addr);
+				const tg: Target = t?.state === 'live' ? targetOf(t) : { via: 'none' };
+				const left = t && tg.via === 'none' ? waitFor(t, tg, since) : 0;
+				if (left > 0) {
+					if (left < Infinity) cancel = d.clock.after(left, look);
+					return;
+				}
+				stop();
+				if (t?.state === 'live') again();
+				else link.end(sub, 'exited');
+			};
+			starting.set(sub, stop);
+			look();
+		}
+
+		/** `waited`: since when, for one that comes back from `followLater`. */
+		function follow(sub: number, addr: string, epoch?: string, rev?: number, waited = d.clock.now()): void {
 			const no = (code: SubEndCode, message: string): void => link.end(sub, code, message.slice(0, 400));
 			const isCos = (!!d.cos || !!d.cosSession) && addr === (d.cos?.lineId ?? 'cos');
 			const t = isCos ? undefined : d.herdr.terminal(addr);
 			if (!isCos && t?.state !== 'live') return no('unknown-terminal', `Could not find ${addr}.`);
 			const tg = isCos ? cosTarget() : targetOf(t!);
-			if (tg.via === 'none') return no('no-session', tg.why ?? 'No session view for this terminal.');
+			starting.get(sub)?.();
+			if (tg.via === 'none') {
+				if (t && waitFor(t, tg, waited) > 0) return followLater(sub, addr, () => follow(sub, addr, epoch, rev, waited));
+				return no('no-session', tg.why ?? 'No session view for this terminal.');
+			}
 			if (!me.subs.has(tg.key) && me.subs.size >= MAX_SESSION_SUBS) return no('too-many', `At most ${MAX_SESSION_SUBS} open sessions per link.`);
 			// One subscription per session and link: another for the same session takes its place.
 			const had = me.subs.get(tg.key);
@@ -521,13 +575,15 @@ export function createHeldSessions(d: SessionSources, hooks: SessionHooks): Held
 		}
 
 		return {
-			follow,
+			follow: (sub, addr, epoch, rev) => follow(sub, addr, epoch, rev),
 			unfollow(sub) {
+				starting.get(sub)?.();
 				const key = [...me.subs].find(([, n]) => n === sub)?.[0];
 				if (key !== undefined) leave(key);
 			},
 			session: (key) => (me.subs.has(key) ? (sessions.get(key) ?? null) : null),
 			close() {
+				for (const stop of [...starting.values()]) stop();
 				for (const key of [...me.subs.keys()]) leave(key);
 			},
 		};
