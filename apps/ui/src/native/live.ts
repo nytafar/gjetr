@@ -390,6 +390,13 @@ export function nativeQueueOn(store: Pick<Storage, 'getItem'>): boolean {
 	return store.getItem(NATIVE_QUEUE_KEY) !== 'off';
 }
 
+/** Whether the empty prompt box folds to one row while it is not in use, from the settings page. On by default. */
+export const FOLD_BOX_KEY = 'gj-fold-box';
+
+export function foldBoxOn(store: Pick<Storage, 'getItem'>): boolean {
+	return store.getItem(FOLD_BOX_KEY) !== 'off';
+}
+
 /** How the native view reaches the host: prompts, interrupts, answers, settings. */
 export class LiveSenders implements PromptSender, WaitingResponder, KeySender {
 	/** Prompts sent from this page, by promptId: only those get "Try again" and "Send anyway" here. */

@@ -52,7 +52,116 @@ const BOX = '.herdr-native-prompt-input';
 const IMAGE_FILES = { 'u-1': 'native-view.webp', 'r-a': 'agents.webp', 'r-b': 'appearance.webp', 'r-c': 'appearance-landscape.webp' };
 const imageEntry = (record, mediaType = 'image/webp') => ({ key: `i-${record}`, kind: 'image', id: `${record}#0`, record, index: 0, mediaType });
 
+/** Pressing as a finger or a mouse does, down and up apart, where the thing is when the press begins. */
+function presser(t, kind) {
+	const at = (selector, i) => t.eval(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(selector)})].at(${i}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+	const mouse = (type, p) => t.command('Input.dispatchMouseEvent', { type, button: 'left', clickCount: 1, ...p });
+	const touch = (type, touchPoints) => t.command('Input.dispatchTouchEvent', { type, touchPoints });
+	/** `during` runs while it is down. */
+	return async (selector, i = 0, during = null) => {
+		const p = typeof selector === 'string' ? await at(selector, i) : selector;
+		await (kind === 'mouse' ? mouse('mousePressed', p) : touch('touchStart', [p]));
+		await sleep(50);
+		await during?.();
+		await (kind === 'mouse' ? mouse('mouseReleased', p) : touch('touchEnd', []));
+	};
+}
+
+/**
+ * The empty prompt box folds while nobody uses it, and only then: not for a press on a button, a menu or a queued
+ * row, whatever the focus does, and nothing moves under a press.
+ */
+const foldCase = (kind) => ({
+	name: `prompt-box-fold-${kind}`,
+	attention: 'idle',
+	make() {
+		const f = p3snap();
+		const pick = (current, ids) => ({ current: { id: current, label: current }, options: ids.map((id) => ({ id, label: id })), scopes: ['session', 'default'], enabled: true });
+		const info = { ...f.snap.info, agent: 'claude-code', model: pick('Opus', ['Opus', 'Sonnet']), effort: pick('high', ['low', 'high']) };
+		const rows = ['one', 'two', 'three'].map((x, i) => ({ promptId: `q${i}`, text: `queued ${x}`, state: 'queued', by: 'Pixel', at: '2026-12-12T10:08:00.000Z' }));
+		return { ...f, snap: { ...f.snap, agent: 'claude-code', info, rows, turns: f.snap.turns.map((x) => ({ ...x, live: false })) } };
+	},
+	async run(t) {
+		if (kind === 'mouse') {
+			await t.command('Emulation.setTouchEmulationEnabled', { enabled: false });
+			await t.command('Emulation.setDeviceMetricsOverride', { width: 900, height: 800, deviceScaleFactor: 1, mobile: false });
+		}
+		try {
+			const press = presser(t, kind);
+			const look = () => t.eval(`(() => { const box = document.querySelector('.herdr-native-prompt-card').getBoundingClientRect(); return { open: getComputedStyle(document.querySelector('.herdr-native-prompt-bar-slot')).display !== 'none', typing: document.activeElement === document.querySelector('${BOX}'), top: Math.round(box.top), queue: Math.round(document.querySelector('.herdr-native-queue').getBoundingClientRect().bottom) }; })()`);
+			const is = async (what, want) => {
+				const got = await look();
+				if (Object.entries(want).some(([k, v]) => got[k] !== v)) throw new Error(`${what}: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`);
+			};
+			/** Longer than anything here waits for. */
+			const settle = () => sleep(900);
+			await t.until('the box and the queue', `!!document.querySelector('.herdr-native-session-model:not([disabled])') && document.querySelectorAll('.herdr-native-queue-row').length === 3`);
+			await is('nobody has used it', { open: false });
+
+			// A queued row's button, over the folded box: nothing moves between the press and its click.
+			const { top, queue } = await look();
+			await press('.herdr-native-queue-discard', 2, () => is('while a row is pressed', { open: false, top, queue }));
+			await t.posted('Discard', (m) => req(m)?.t === 'session.queue' && m.body.action === 'discard' && m.body.promptId === 'q2');
+			await settle();
+			await is('after a row was discarded', { open: false, typing: false });
+			// The + too: its menu opens, and goes again, with the box as it was.
+			await press('.herdr-native-prompt-attach');
+			await t.until('the + menu', '!!document.querySelector(".menu")');
+			await settle();
+			await is('the + menu is open', { open: false, top });
+			await press({ x: 10, y: 10 });
+			await t.until('the menu goes', '!document.querySelector(".menu")');
+
+			await press(BOX);
+			await t.until('the box opens', `getComputedStyle(document.querySelector('.herdr-native-prompt-bar-slot')).display !== 'none'`);
+			const open = { open: true, typing: true };
+			await press('.herdr-native-session-model');
+			await t.until('the model card', '!!document.querySelector(".menu.is-card")');
+			await settle();
+			await is('the model card is open', open);
+			await press('.menu-item', 4);
+			await t.posted('the model', (m) => req(m)?.t === 'session.setting');
+			await settle();
+			await is('a model was picked', open);
+			await press('.herdr-native-session-model');
+			await t.until('the model card again', '!!document.querySelector(".menu.is-card")');
+			await press({ x: 10, y: 10 });
+			await settle();
+			await is('the card was closed beside it', open);
+			await press('.herdr-native-queue-discard', 1);
+			await settle();
+			await is('a row was discarded while typing', open);
+
+			// The focus taken with no press behind it but the button's (iOS): still in use.
+			await press('.herdr-native-session-model');
+			await t.eval('document.activeElement.blur()');
+			await settle();
+			await is('the focus was taken by a press on a button', { open: true, typing: false });
+			await press({ x: 10, y: 10 });
+			await t.until('the menu goes', '!document.querySelector(".menu")');
+			await settle();
+			await is('the menu was closed without the focus', { open: true });
+
+			// Elsewhere: it folds, once the press is over.
+			await press('.herdr-native-turn', 0, () => is('while the conversation is pressed', { open: true }));
+			await settle();
+			await is('the conversation was pressed', { open: false, typing: false });
+
+			// The setting, changed while the page is away.
+			await t.eval(`localStorage.setItem('gj-fold-box', 'off'); window.dispatchEvent(new Event('focus'))`);
+			await is('folding is off', { open: true, typing: false });
+			await press('.herdr-native-turn');
+			await settle();
+			await is('folding is off, the conversation pressed', { open: true });
+		} finally {
+			await t.command('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+		}
+	},
+});
+
 const CASES = [
+	foldCase('touch'),
+	foldCase('mouse'),
 	{
 		// `/` in the prompt box (#45): the host's list right above it, matched as it is typed, picked by a tap or by keys.
 		name: 'live-commands',
@@ -81,6 +190,20 @@ const CASES = [
 			await t.until('everything, by scope', `${names}.length === 127 && ${names}[0] === '/release <version>' && ${names}.at(-1) === '/clear'`);
 			await over('a phone');
 			await t.shot('16-live-commands');
+			// A tab for each group there is; the list keeps to the one picked, and the box keeps the focus.
+			const tabs = `[...document.querySelectorAll('.suggestion-tab')].map((e) => (e.ariaSelected === 'true' ? '*' : '') + e.textContent).join()`;
+			const press = presser(t, 'touch');
+			await t.until('the tabs', `${tabs} === '*All,Project commands,User skills,Plugin skills,Built-in'`);
+			await press('.suggestion-tab', 2);
+			await t.until('the user skills alone', `${tabs} === 'All,Project commands,*User skills,Plugin skills,Built-in' && ${names}.length === 124 && ${names}[0] === '/codebase-design'`);
+			await over('a group');
+			if (await t.eval(`document.activeElement !== document.querySelector(${JSON.stringify(box)})`)) throw new Error('a tab took the focus');
+			await t.shot('16-live-commands-group');
+			await t.type(box, 'cle');
+			await t.until('all again, where the group has no match', `${names}.join() === '/clear' && document.querySelector('.suggestion-tabs').hidden`);
+			await clear();
+			await t.type(box, '/');
+			await t.until('all, each time it opens', `${tabs}.startsWith('*All,') && ${names}.length === 127`);
 			await t.type(box, 'gr');
 			await t.until('what is typed', `${names}.join() === '/grilling'`);
 			await t.shot('16-live-commands-typed');
