@@ -8,7 +8,7 @@ import type { Clock } from '@gjetr/protocol';
 import { parseTerminal, type HerdrTerminal } from '@gjetr/herdr';
 import { agentFormat } from '@gjetr/plugin/session';
 import { PANE_GATE } from '@gjetr/plugin/queue';
-import { checkScreenKey, screenSettingsSender, SessionStartReads, type ScreenAccess, type SessionSettingsSender } from '@gjetr/plugin/settings';
+import { checkScreenKey, screenSettingsSender, SessionStartReads, toMainView, type ScreenAccess, type SessionSettingsSender } from '@gjetr/plugin/settings';
 import type { SessionInfo as PluginInfo } from '@gjetr/plugin/turns';
 import type { OwnRequest } from '../herdr/ownRequest.ts';
 import type { Outcome, SettingName } from './agent.ts';
@@ -52,6 +52,10 @@ export interface StartFacts {
 export class ClaudeSettings {
 	#o: ClaudeSettingsOptions;
 	#driver: SessionSettingsSender;
+	#screen: ScreenAccess;
+	#sleep: (ms: number) => Promise<void>;
+	/** The last way back to the main conversation; one at a time, or their keys would mix. */
+	#going: Promise<void> = Promise.resolve();
 	#start: SessionStartReads;
 	/** The change under way; settles, never rejects. */
 	#change: Promise<unknown> | null = null;
@@ -82,6 +86,8 @@ export class ClaudeSettings {
 			},
 			type: () => Promise.reject(new Error('A settings change types no text.')),
 		};
+		this.#screen = screen;
+		this.#sleep = sleep;
 		this.#driver = screenSettingsSender({
 			screen,
 			prompt: {
@@ -136,6 +142,29 @@ export class ClaudeSettings {
 		this.#start.update({ paneId: this.#o.addr(), session, status, info });
 	}
 
+	/**
+	 * Brings `terminal` to Claude's main conversation: what is typed goes to whatever it shows, which may be a
+	 * subagent somebody looks at there. Rejects when it does not get there: then nothing may be typed. A screen that
+	 * cannot be read says nothing against it.
+	 */
+	toMain(terminal: string): Promise<void> {
+		const go = async (): Promise<void> => {
+			let pressed = false;
+			try {
+				await toMainView({
+					read: this.#screen.read,
+					press: (addr, key) => {
+						pressed = true;
+						return this.#screen.press(addr, key);
+					},
+				}, terminal, this.#sleep);
+			} catch (e) {
+				if (pressed) throw e;
+			}
+		};
+		return (this.#going = this.#going.catch(() => {}).then(go));
+	}
+
 	/** Waits for a change under way, then says why nothing may be typed, or null when it may. */
 	async free(): Promise<{ code: string; error: string } | null> {
 		if (this.#change) {
@@ -168,7 +197,7 @@ export class ClaudeSettings {
 		if (!this.#o.here()) return no('stale', `${MOVED}. Nothing was changed.`);
 		if (this.#change) return no('busy', 'Another change is under way in this session. Nothing was changed.');
 		const addr = this.#o.addr();
-		const run = setting === 'model' ? this.#driver.setModel(addr, value, scope, ask) : this.#driver.setEffort(addr, value, scope);
+		const run = this.toMain(addr).then(() => (setting === 'model' ? this.#driver.setModel(addr, value, scope, ask) : this.#driver.setEffort(addr, value, scope)));
 		this.#change = run.catch(() => {});
 		try {
 			await run;

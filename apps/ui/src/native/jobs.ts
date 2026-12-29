@@ -113,6 +113,9 @@ export function followSubagent(ask: () => Promise<SessionJob3>, clock = real): S
 		get running() {
 			return f.job?.running ?? f.failed === null;
 		},
+		get progress() {
+			return f.job ? { calls: f.job.calls ?? 0, ...(f.job.facts ? { facts: f.job.facts } : {}) } : undefined;
+		},
 		on: (listener) => f.on(listener),
 		release: () => f.release(),
 	};

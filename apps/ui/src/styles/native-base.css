@@ -503,15 +503,13 @@ a {
 	z-index: 51;
 }
 
-/* Over what scrolls in the window, in its corner. */
+/* In the window's corner, beside its title. */
 .modal-close-button {
-	background: var(--background-primary);
-	float: right;
-	margin: -8px -8px 0 8px;
 	min-height: 40px;
 	min-width: 40px;
-	position: sticky;
-	top: -8px;
+	position: absolute;
+	right: 8px;
+	top: 8px;
 	z-index: 1;
 }
 
@@ -519,6 +517,7 @@ a {
 	font-size: 1.1em;
 	font-weight: var(--font-semibold);
 	margin-bottom: 8px;
+	padding-right: 36px;
 }
 
 .setting-item {

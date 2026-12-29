@@ -8,7 +8,7 @@ import type { PendingRequest, WaitingAnswer } from '@gjetr/conversation';
 import type { Turn3 } from '@gjetr/protocol/v3';
 import type { AppServer } from '@gjetr/codex';
 import type { TranscriptSource } from '@gjetr/plugin/transcripts';
-import { answerMarkdown, backgroundJobs, jobCalls, jobIdOf, type BackgroundJob, type ToolEntry, type Turn as PluginTurn } from '@gjetr/plugin/turns';
+import { answerMarkdown, backgroundJobs, jobCalls, jobIdOf, type BackgroundJob, type SubagentFacts, type ToolEntry, type Turn as PluginTurn } from '@gjetr/plugin/turns';
 import { codexCommand, type CatalogEntry, type CommandCatalogSource } from '@gjetr/plugin/commands';
 import { answerLine, lastFinalText } from './answer.ts';
 import { ClaudeSettings, type ClaudeSettingsOptions } from './claudeSettings.ts';
@@ -119,7 +119,7 @@ export interface AgentConversation {
 }
 
 /** A job as it is read once: a subagent's turns, or the end of a command's output. */
-export type JobReading = { running: boolean; turns: Turn3[] } | { running: boolean; text: string } | { running: boolean; problem: string };
+export type JobReading = { running: boolean; turns: Turn3[]; calls: number; facts?: SubagentFacts } | { running: boolean; text: string } | { running: boolean; problem: string };
 
 type Request = <T = unknown>(method: string, params?: Record<string, unknown>, opts?: { timeoutMs?: number }) => Promise<T>;
 
@@ -242,7 +242,7 @@ export class ClaudeAgent implements AgentConversation {
 		const calls = id ? jobCalls(this.#conv.turns, id).map((c) => c.id) : [];
 		for (const c of new Set([callId, ...calls])) {
 			const read = await this.#conv.subagent(c);
-			if (read) return { running: read.running, turns: turns3(read.turns, { agent: 'claude-code', before: 0, working: read.running }) };
+			if (read) return { ...read, turns: turns3(read.turns, { agent: 'claude-code', before: 0, working: read.running }) };
 		}
 		return null;
 	}
@@ -316,6 +316,11 @@ export class ClaudeAgent implements AgentConversation {
 		if (when === 'now' && this.#statusIn(t) === 'working') return { state: 'refused', code: 'busy', error: 'The agent is working. Steer it, or wait.' };
 		if (when === 'steer' && st !== 'working') return { state: 'refused', code: 'not-working', error: 'The agent is not working.' };
 		try {
+			await this.#settings.toMain(this.#o.addr());
+		} catch (e) {
+			return { state: 'refused', code: 'unavailable', error: message(e) };
+		}
+		try {
 			const r = await this.#settings.send(() => this.#o.request<{ started?: unknown } | null>('terminal.send', { terminal: this.#o.addr(), text, ...(when === 'now' && st === 'idle' ? { if: 'idle' } : {}) }));
 			return { state: 'sent', ...(typeof r?.started === 'boolean' ? { started: r.started } : {}) };
 		} catch (e) {
@@ -329,7 +334,10 @@ export class ClaudeAgent implements AgentConversation {
 		}
 	}
 	async interrupt(terminal?: string): Promise<void> {
-		await this.#o.request('terminal.interrupt', { terminal: terminal ?? this.#o.addr() });
+		const at = terminal ?? this.#o.addr();
+		// In a subagent's view the stop key stops the subagent. A dialog is Claude's own, over the main conversation.
+		if (this.#o.terminal()?.status?.state !== 'blocked') await this.#settings.toMain(at);
+		await this.#o.request('terminal.interrupt', { terminal: at });
 	}
 	async setting(setting: SettingName, value: string, scope: 'session' | 'default'): Promise<Outcome> {
 		// The picker's `confirm` (./view.ts) asked the user where there is a conversation to read again.

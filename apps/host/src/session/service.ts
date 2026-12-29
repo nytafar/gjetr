@@ -208,7 +208,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		const r = await s.conv?.job?.(m.callId);
 		if (!r) return err(ls, m.reqId, 'unavailable', 'This job cannot be read from here.');
 		if (!('turns' in r)) return ls.link.rep(m.reqId, r);
-		ls.link.rep(m.reqId, { running: r.running, turns: r.turns.slice(Track3.from(r.turns, JOB_TURNS, JOB_BYTES)) });
+		ls.link.rep(m.reqId, { ...r, turns: r.turns.slice(Track3.from(r.turns, JOB_TURNS, JOB_BYTES)) });
 	}
 
 	async function interrupt(s: Session): Promise<void> {
