@@ -138,6 +138,8 @@ export function createPrompts(d: PromptsDeps): Prompts {
 		if (tg.via === 'draft') return 'idle';
 		if (tg.via === 'transcript') {
 			const st = d.herdr.terminal(tg.addr)?.status?.state;
+			// Its own turn is over: what it left running holds no prompt back.
+			if (st === 'working' && sessions.at(tg)?.conv?.resting) return 'idle';
 			return st === 'working' || st === 'idle' || st === 'done' || st === 'blocked' ? st : 'unknown';
 		}
 		const conv = sessions.at(tg)?.conv;

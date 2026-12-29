@@ -104,4 +104,10 @@ describe('agentStatus', () => {
 		expect(agentStatus({ view, phase: 'live', attention: 'working', link: true })).toBe('working');
 		expect(agentStatus({ view: { ...view, pending: pendingOf('codex-approval') }, phase: 'live', attention: 'working', link: true })).toBe('blocked');
 	});
+	it('is idle while only what the agent left running works', () => {
+		const over = { pending: null, turns: [{ live: false }] };
+		expect(agentStatus({ view: { ...over, resting: true }, phase: 'live', attention: 'working', link: true })).toBe('idle');
+		expect(agentStatus({ view: { ...over, resting: false }, phase: 'live', attention: 'working', link: true })).toBe('working');
+		expect(agentStatus({ view: { ...over, resting: true }, phase: 'live', attention: 'blocked', link: true })).toBe('blocked');
+	});
 });
