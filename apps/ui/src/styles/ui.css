@@ -2171,7 +2171,23 @@ html:has(.gj-page) {
 			flex: none;
 			overflow-y: auto;
 			overscroll-behavior: contain;
-			width: clamp(200px, 25cqi, 300px);
+			width: clamp(220px, 25cqi, 300px);
+		}
+
+		/* Less than a wide window: the list is its names, so the preview has room beside the choices. */
+		@container gj-settings (max-width: 919px) {
+			.gj-set[data-layout='tiers'][data-view] .gj-set-nav {
+				width: 168px;
+			}
+
+			.gj-set-tab {
+				min-height: 44px;
+			}
+
+			.gj-set-tab small,
+			.gj-set-tab > .gj-ico:last-child {
+				display: none;
+			}
 		}
 
 		.gj-set[data-layout='tiers'][data-view] .gj-set-body {
@@ -5166,7 +5182,7 @@ html[data-loading] .herdr-native-prompt-hint {
 
 /* Room for three: the canvas stands after the choices that change it, and stays as they scroll. */
 @media (min-height: 481px) {
-	@container gj-settings (min-width: 840px) {
+	@container gj-settings (min-width: 740px) {
 		.gj-set[data-layout='tiers'] .gj-set-sec[data-section='appearance'][data-current] {
 			column-gap: var(--gj-space-5);
 			display: grid;

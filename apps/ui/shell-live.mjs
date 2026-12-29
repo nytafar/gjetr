@@ -341,7 +341,8 @@ const CASES = [
 		name: 'settings-desk',
 		page: 'settings',
 		platform: 'mac',
-		size: [860, 800],
+		// The middle of a window 1440 wide, with both panels beside it.
+		size: [780, 800],
 		prefs: () => ({ ...fixture('app.prefs'), resolved: 'natt', theme: 'default', mode: 'dark', scale: 100 }),
 		async run(t) {
 			await t.until('the cross', '!!document.querySelector(".gj-set-head [data-go=close]")');
@@ -375,7 +376,7 @@ const CASES = [
 			await t.posted('closed', (m) => m.t === 'go' && m.to === 'back');
 			// Too narrow for the third column: the preview is over the choices, and holds there.
 			await t.click('.gj-set-tab[data-section=appearance]');
-			await t.size(700, 800);
+			await t.size(620, 800);
 			await t.until('over them', `document.querySelector('.gj-ap-canvas').getBoundingClientRect().bottom <= document.querySelector('[data-set=appearance]').getBoundingClientRect().top`);
 			await t.shot('13-shell-settings-desk-narrow');
 			// Narrower than two panes: the arrow steps back to the list, and the cross still closes.
