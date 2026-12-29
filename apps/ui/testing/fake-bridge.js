@@ -111,6 +111,10 @@
 				reply(m.id, { ok: true, outcome: 'sent' });
 				setTimeout(() => patch({ pending: null }), 500 * speed);
 				return;
+			case 'session.complete':
+				if (!fixture.commands) return window.gjetrBridge.onmessage({ data: JSON.stringify({ v: 1, t: 'reply', id: m.id, ok: false, code: 'unsupported', message: 'Not supported yet' }) });
+				setTimeout(() => reply(m.id, { items: fixture.commands }), 200 * speed);
+				return;
 			case 'session.earlier': {
 				const oldest = turns.reduce((a, t) => (a && a.n < t.n ? a : t), null);
 				const count = Math.min(b.turns, typeof earlier === 'number' ? earlier : b.turns);

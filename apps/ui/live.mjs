@@ -54,6 +54,85 @@ const imageEntry = (record, mediaType = 'image/webp') => ({ key: `i-${record}`, 
 
 const CASES = [
 	{
+		// `/` in the prompt box (#45): the host's list right above it, matched as it is typed, picked by a tap or by keys.
+		name: 'live-commands',
+		attention: 'idle',
+		make() {
+			const f = p3snap();
+			const own = ['grilling', 'github-explore', 'codebase-design', 'domain-modeling'].map((name) => ({ insert: `/${name}`, label: name, detail: `What ${name} does, in a line that is longer than a phone is wide so that it has to be cut somewhere`, scope: 'user', kind: 'skill' }));
+			const more = Array.from({ length: 120 }, (_, i) => ({ insert: `/tool-${i}`, label: `tool-${i}`, scope: 'user', kind: 'skill' }));
+			return { ...f, commands: [{ insert: '/release', label: 'release', detail: 'Tag a version', scope: 'project', kind: 'command', hint: '<version>' }, ...own, ...more, { insert: '/prose:tighten', label: 'prose:tighten', scope: 'plugin', kind: 'skill' }, { insert: '/clear', label: 'clear', scope: 'builtin', kind: 'builtin', aliases: ['new'] }], snap: { ...f.snap, turns: f.snap.turns.map((x) => ({ ...x, live: false })) } };
+		},
+		async run(t) {
+			const box = '.herdr-native-prompt-box textarea';
+			const names = `[...document.querySelectorAll('.suggestion-item .herdr-prompt-suggestion-name')].map((e) => e.textContent)`;
+			const value = `document.querySelector(${JSON.stringify(box)}).value`;
+			const key = async (k) => {
+				for (const type of ['keyDown', 'keyUp']) await t.command('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: { Enter: 13, ArrowDown: 40, Escape: 27, Tab: 9 }[k], ...(k === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}) });
+			};
+			const clear = () => t.eval(`(() => { const e = document.querySelector(${JSON.stringify(box)}); e.value = ''; e.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+			const over = async (where) => {
+				const got = await t.eval(`(() => { const l = document.querySelector('.suggestion-container').getBoundingClientRect(), b = document.querySelector('.herdr-native-prompt-card').getBoundingClientRect(); return { gap: b.top - l.bottom, left: l.left - b.left, width: l.width - b.width, top: l.top }; })()`);
+				if (got.gap < 4 || got.gap > 16 || Math.abs(got.left) > 1 || Math.abs(got.width) > 1 || got.top < 0) throw new Error(`${where}: ${JSON.stringify(got)}`);
+			};
+			await t.until('the prompt box', `!!document.querySelector(${JSON.stringify(box)})`);
+			if ((await t.eval('window.__posted')).some((m) => req(m)?.t === 'session.complete')) throw new Error('the list was asked for before the box was used');
+			await t.type(box, '/');
+			await t.until('everything, by scope', `${names}.length === 127 && ${names}[0] === '/release <version>' && ${names}.at(-1) === '/clear'`);
+			await over('a phone');
+			await t.shot('14-live-commands');
+			await t.type(box, 'gr');
+			await t.until('what is typed', `${names}.join() === '/grilling'`);
+			await t.shot('14-live-commands-typed');
+			// A tap, by a finger: the box keeps the focus, and with it the keyboard.
+			const at = await t.eval(`(() => { const r = document.querySelector('.suggestion-item').getBoundingClientRect(); return { x: r.left + 40, y: r.top + r.height / 2 }; })()`);
+			await t.command('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+			await t.command('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+			await t.until('the pick in the box', `${value} === '/grilling '`);
+			if (await t.eval(`!!document.querySelector('.suggestion-container') || document.activeElement !== document.querySelector(${JSON.stringify(box)})`)) throw new Error('the list stayed, or the box lost the focus');
+			await clear();
+			await t.type(box, '/');
+			await t.until('the picked one leads its scope', `${names}[1] === '/grilling'`);
+			await key('ArrowDown');
+			await key('Enter');
+			await t.until('Enter picks', `${value} === '/grilling '`);
+			if ((await t.eval('window.__posted')).some((m) => req(m)?.t === 'session.prompt')) throw new Error('Enter sent the prompt while the list was open');
+			await clear();
+			await t.type(box, '/new');
+			await t.until('an alias finds it', `${names}.join() === '/clear'`);
+			await key('Escape');
+			await t.until('Escape closes', `!document.querySelector('.suggestion-container') && ${value} === '/new'`);
+			await clear();
+			await t.type(box, 'see /');
+			await t.type(box, 'etc or @');
+			if (await t.eval(`!!document.querySelector('.suggestion-container')`)) throw new Error('a list for a slash that starts nothing');
+			await clear();
+			// The keyboard up, in landscape: little room, and the list keeps to it.
+			await t.size(880, 300);
+			await t.type(box, '/');
+			await t.until('the list', `${names}.length === 127`);
+			await over('landscape');
+			await t.shot('14-live-commands-landscape');
+		},
+	},
+	{
+		// A host that does not answer it (an older one): nothing is offered, and the prompt goes as it is typed.
+		name: 'live-commands-none',
+		attention: 'idle',
+		make() {
+			const f = p3snap();
+			return { ...f, snap: { ...f.snap, turns: f.snap.turns.map((x) => ({ ...x, live: false })) } };
+		},
+		async run(t) {
+			await t.until('the prompt box', '!!document.querySelector(".herdr-native-prompt-box textarea")');
+			await t.type('.herdr-native-prompt-box textarea', '/compact');
+			await t.posted('asked', (m) => req(m)?.t === 'session.complete');
+			if (await t.eval(`!!document.querySelector('.suggestion-container')`)) throw new Error('a list out of nothing');
+			await t.click('.herdr-native-prompt-send');
+			await t.posted('the prompt', (m) => req(m)?.t === 'session.prompt' && m.body.text === '/compact');
+		},
+	},
+	{
 		name: 'claude-working',
 		attention: 'working',
 		make() {

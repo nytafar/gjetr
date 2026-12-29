@@ -164,7 +164,7 @@
 	box-shadow: none;
 }
 
-:root[data-mode='dark'][data-oled] :is(.menu, .modal, .notice, .gj-pop, .gj-sheet) {
+:root[data-mode='dark'][data-oled] :is(.menu, .suggestion-container, .modal, .notice, .gj-pop, .gj-sheet) {
 	border: var(--gj-hair) solid var(--gj-border-strong);
 	box-shadow: none;
 }
@@ -469,7 +469,7 @@ html:root[data-display='ink'][data-mode] {
 
 /* Selected and pressed invert: on a page of greys, invert is exact, and it carries every child's own grey. Each of
    these is otherwise white on white on ink: a segment's pick (surface-high), and the rest the press wash. */
-:root[data-display='ink'] :is(.gj-row[data-selected], .gj-row:active, .gj-iconbtn:active, .tb-tabs button[aria-selected='true'], .gj-seg > button[aria-pressed='true'], .gj-strip .gj-iconbtn[aria-pressed='true'], .gj-sheet-act:active, .gj-sheet-opt:active, .gj-sheet-btn:active, .clickable-icon:active, .menu-item:active) {
+:root[data-display='ink'] :is(.gj-row[data-selected], .gj-row:active, .gj-iconbtn:active, .tb-tabs button[aria-selected='true'], .gj-seg > button[aria-pressed='true'], .gj-strip .gj-iconbtn[aria-pressed='true'], .gj-sheet-act:active, .gj-sheet-opt:active, .gj-sheet-btn:active, .clickable-icon:active, .menu-item:active, .suggestion-item.is-selected) {
 	background: var(--gj-canvas);
 	filter: invert(1);
 }

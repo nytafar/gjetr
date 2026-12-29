@@ -84,6 +84,21 @@ const CASES = [
 		},
 	},
 	{
+		// A skill in Claude's own folder on the machine is offered after a `/`, and picked and sent it reaches the terminal.
+		name: 'commands',
+		real: true,
+		async run(t) {
+			await session(t, host.terminals.notes.address);
+			await t.until('its turns', `${drawn} >= 1`);
+			await t.type('.herdr-native-prompt-input', '/lis');
+			await t.until('the skill, with what it does', '[...document.querySelectorAll(".suggestion-item")].some((e) => /^\\/listen/.test(e.textContent) && /Hear what is said/.test(e.textContent))');
+			await t.click('.suggestion-item');
+			await t.type('.herdr-native-prompt-input', 'to this');
+			await t.click('.herdr-native-prompt-send');
+			await t.until('the agent\'s answer', says('The stand-in heard: /listen to this'), 8000);
+		},
+	},
+	{
 		name: 'host-setting',
 		async run(t) {
 			await shell(t, 'settings');
@@ -107,7 +122,7 @@ const CASES = [
 	},
 ];
 
-const host = await startHost(fake ? { fake } : { agents: { parser: TURNS, notes: 2 } });
+const host = await startHost(fake ? { fake } : { agents: { parser: TURNS, notes: 2 }, skills: { listen: 'Hear what is said' } });
 let app;
 try {
 	app = await openApp(host.endpoint);
