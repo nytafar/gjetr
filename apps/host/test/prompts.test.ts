@@ -296,6 +296,29 @@ describe('the row of a prompt that was sent', () => {
 		expect(await h.link().receipt('x1')).toMatchObject({ state: 'handed-over' });
 	});
 
+	it('stays and says so when the prompt never shows up, until it does', async () => {
+		const h = agentHost();
+		const phone = await follow(h);
+		phone.prompt('x1', 'deploy it');
+		await h.settle();
+		await h.step(ROW_LAND_MS);
+		await h.settle();
+		expect(phone.rows()).toEqual([['x1', 'unconfirmed']]);
+		await h.grow(said('deploy it'));
+		expect(phone.rows()).toEqual([]);
+	});
+
+	it('goes while Claude holds the prompt in its own queue, which shows it', async () => {
+		const h = agentHost();
+		const phone = await follow(h);
+		phone.prompt('x1', 'deploy it');
+		await h.settle();
+		await h.grow(JSON.stringify({ type: 'queue-operation', operation: 'enqueue', timestamp: '2026-12-12T12:00:01Z', content: 'deploy it' }));
+		await h.step(ROW_LAND_MS);
+		await h.settle();
+		expect(phone.rows().filter(([id]) => id === 'x1')).toEqual([]);
+	});
+
 	it('goes along to the agent’s next session, and has the whole time to land there', async () => {
 		const h = agentHost();
 		const phone = await follow(h);

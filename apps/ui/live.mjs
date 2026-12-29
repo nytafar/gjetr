@@ -279,7 +279,7 @@ const CASES = [
 			const latest = (id, name, input) => ({ kind: 'tool', id, name, input, result: null, status: 'pending', notification: null, report: null });
 			const entries = [
 				text('x:a', 'I have started a subagent on the docs and a watcher on the build. Ask me anything meanwhile.'),
-				tool('c1', 'Agent', { description: 'Read the docs on the wire format' }, { subagent: { running: true, calls: 14, latest: latest('s9', 'Read', { file_path: '/w/docs/protocol/session-subscriptions.md' }) } }),
+				tool('c1', 'Agent', { description: 'Read the docs on the wire format' }, { subagent: { running: true, calls: 14, facts: { model: 'claude-haiku-5-5', effort: 'high', tokens: 26_263, startedAt: '2026-12-12T10:01:00.000Z', at: '2026-12-12T10:03:22.000Z' }, latest: latest('s9', 'Read', { file_path: '/w/docs/protocol/session-subscriptions.md' }) } }),
 				tool('c2', 'Bash', { command: 'npm run watch -- --project apps/ui --reporter dot' }),
 				tool('c3', 'Agent', { description: 'Look for places that read the old field' }, { subagent: { running: true, calls: 1, latest: null } }),
 			];
@@ -293,7 +293,7 @@ const CASES = [
 			const lines = (n) => Array.from({ length: n }, (_, i) => `[watch] build ${i + 1} finished in ${120 + i} ms`).join('\n');
 			return {
 				...f,
-				answers: { c1: [{ running: true, turns: own(2) }, { running: true, turns: own(3) }], c2: [{ running: true, text: lines(40) }, { running: false, text: lines(41) }] },
+				answers: { c1: [{ running: true, turns: own(2), calls: 14, facts: { model: 'claude-haiku-5-5', effort: 'high', tokens: 26_263, startedAt: '2026-12-12T10:01:00.000Z', at: '2026-12-12T10:03:22.000Z' } }, { running: true, turns: own(3) }, { running: false, turns: own(3), calls: 15, facts: { model: 'claude-haiku-5-5', effort: 'high', tokens: 27_100, startedAt: '2026-12-12T10:01:00.000Z', at: '2026-12-12T10:03:22.000Z' } }], c2: [{ running: true, text: lines(40) }, { running: false, text: lines(41) }] },
 				context: { id: 'r1', model: 'claude-opus-5-5', used: '124k', window: '1m', percent: '12%', categories: [{ name: 'System prompt', tokens: '2.4k', share: '0.2%' }, { name: 'Messages', tokens: '98k', share: '9.8%' }, { name: 'Free space', tokens: '876k', share: '87.6%' }] },
 				snap: { ...f.snap, agent: 'claude-code', info, rows: [], resting: true, jobs, turns: [{ ...f.snap.turns.at(-1), id: 'u-bg', live: false, outcome: 'completed', entries }] },
 			};
@@ -305,6 +305,7 @@ const CASES = [
 			await t.shot('17-live-background');
 			await press('.herdr-native-jobs summary');
 			const rows = `[...document.querySelectorAll('.herdr-native-job')].map((el) => [el.querySelector('.herdr-native-job-title').textContent, el.querySelector('.herdr-native-job-activity')?.textContent ?? '', el.tagName].join('|')).join(' / ')`;
+			if (!(await t.eval(`document.querySelector('.herdr-native-job-facts').textContent === 'Haiku 5.5 · high · 26.3k tokens · 14 calls'`))) throw new Error('the subagent’s facts');
 			const want = ['Read the docs on the wire format|Read /w/docs/protocol/session-subscriptions.md|BUTTON', 'Look for places that read the old field|Starting|BUTTON', 'One from before the turns held||DIV', 'Build on every change|npm run watch -- --project apps/ui --reporter dot|BUTTON'].join(' / ');
 			await t.until('a row for each', `${rows} === ${JSON.stringify(want)}`);
 			const small = await t.eval(`[...document.querySelectorAll('button.herdr-native-job')].filter((el) => el.getBoundingClientRect().height < 44).length + (document.documentElement.scrollWidth > innerWidth ? 100 : 0)`);
@@ -315,6 +316,7 @@ const CASES = [
 			await press('.herdr-native-job');
 			await t.until('the subagent’s own conversation', `document.querySelectorAll('.herdr-subagent-turns .herdr-native-turn').length === 1 && /Step 2/.test(document.querySelector('.herdr-subagent-turns').textContent)`);
 			await t.until('it goes on', `/Step 3/.test(document.querySelector('.herdr-subagent-turns').textContent)`, 6000);
+			await t.until('its end, with how long it worked', `document.querySelector('.herdr-subagent-status').textContent === 'Worked 2m 22s · Haiku 5.5 · high · 27.1k tokens · 15 calls'`, 6000);
 			await t.shot('17-live-background-subagent');
 			// The app's Back closes it, as the button does.
 			await t.posted('a window is open', (m) => m.t === 'overlay' && m.open === true);
@@ -331,6 +333,20 @@ const CASES = [
 
 			// At rest: the model can be changed, the context asked for, and a prompt starts a turn.
 			await press(BOX);
+			// The list over the box is part of it: opening a list or a job folds nothing.
+			const open = `getComputedStyle(document.querySelector('.herdr-native-prompt-bar-slot')).display !== 'none'`;
+			await t.until('the box opens', open);
+			await press('.herdr-native-jobs summary');
+			await sleep(900);
+			if (!(await t.eval(open))) throw new Error('the box folded when the list was opened');
+			await press('.herdr-native-job');
+			await t.until('the window', `!!document.querySelector('.herdr-subagent-modal')`);
+			await press('.modal-close-button');
+			await t.until('it closes at the first press, while it is still being read', `!document.querySelector('.herdr-subagent-modal')`);
+			await sleep(900);
+			if (!(await t.eval(open))) throw new Error('the box folded when a job was opened and closed');
+			await t.shot('17-live-background-box');
+			await press('.herdr-native-jobs summary');
 			await t.until('the pickers', `!!document.querySelector('.herdr-native-session-model:not([disabled])')`);
 			await press('.herdr-native-session-context');
 			await t.posted('/context', (m) => req(m)?.t === 'session.prompt' && m.body.text === '/context' && m.body.when === 'now');

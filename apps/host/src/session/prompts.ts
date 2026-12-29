@@ -19,12 +19,14 @@ import type { HeldSessions, Session } from './held.ts';
 import { promptHash, RESTARTED, SendLedger, type LedgerEntry, type Outgoing } from './ledger.ts';
 import { FirstUnconfirmed, untilListening, type ManagedCodex } from './managed.ts';
 import { HostQueues, type AgentStatus, type QueueAction } from './queue.ts';
-import { EMPTY_MARK, timeMark } from './since.ts';
+import { EMPTY_MARK, isPrompt, timeMark } from './since.ts';
 import type { FirstMessages, StartNotes } from './start.ts';
 import { draftOf, queueAgent, type Source, type Target } from './target.ts';
 
 /** How long a row that was sent waits for the conversation to show it. */
 export const ROW_LAND_MS = 20_000;
+/** What the row of a prompt that never showed up says. */
+const ASTRAY = 'Sent, but it has not shown up in the conversation.';
 /** The same words to the same agent within this long are one prompt, unless a turn ended between (`sendTo`). */
 export const REPEAT_MS = 10 * 60_000;
 /** And for this long whatever has ended: a client that repeats a call does so within it, and a short turn is over by then. */
@@ -218,12 +220,22 @@ export function createPrompts(d: PromptsDeps): Prompts {
 	function settleRow(s: Session, promptId: string, state: 'sent' | 'unconfirmed'): void {
 		sentRows.set(s, rowsIn(s).map((r) => (r.promptId === promptId ? { ...r, state } : r)));
 		endWait(promptId);
-		// Not landed in time: the row goes; the terminal shows what the agent got (ADR-0003).
+		// Not landed in time: the row stays and says so, unless the agent is known to have it, or shows no such prompt.
 		if (state === 'sent') landing.set(promptId, clock.after(ROW_LAND_MS, () => {
 			landing.delete(promptId);
-			if (sessions.holds(s) && rowsIn(s).some((r) => r.promptId === promptId)) dropRow(s, promptId);
+			if (!sessions.holds(s) || !rowsIn(s).some((r) => r.promptId === promptId)) return;
+			if (!astray(s, promptId)) return dropRow(s, promptId);
+			sentRows.set(s, rowsIn(s).map((r) => (r.promptId === promptId ? { ...r, state: 'unconfirmed' as const, error: ASTRAY } : r)));
+			sessions.schedule(s);
 		}));
 		sessions.schedule(s);
+	}
+
+	/** Whether a prompt that went should be in the conversation by now and is not: not one the agent still queues, or a command, which may show as none. */
+	function astray(s: Session, promptId: string): boolean {
+		const e = ledger.get(promptId);
+		if (!e || !s.conv?.loaded || s.conv.problem || /^\s*[/!$]/.test(e.text) || landed(s, promptId)) return false;
+		return !s.conv.inAgent.some((q) => isPrompt(q.text, e));
 	}
 
 	function dropRow(s: Session, promptId: string): void {
