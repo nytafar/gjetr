@@ -10,6 +10,7 @@ import type { AppServer } from '@gjetr/codex';
 import type { TranscriptSource } from '@gjetr/plugin/transcripts';
 import { answerMarkdown, type Turn as PluginTurn } from '@gjetr/plugin/turns';
 import { answerLine, lastFinalText } from './answer.ts';
+import { ClaudeSettings, type ClaudeSettingsOptions } from './claudeSettings.ts';
 import type { CodexRequest } from './codexThread.ts';
 import type { Facts } from './facts.ts';
 import { ThreadConversation, type Changed } from './thread.ts';
@@ -18,7 +19,7 @@ import { turns3 } from './turns3.ts';
 import { nothingTyped } from './hcErrors.ts';
 import { UNANSWERED } from './managed.ts';
 import { endedWith, isPrompt, markOf, newestEnd, saidSince, type Kept, type Mark } from './since.ts';
-import { claudeCard, codexCard, CODEX_MODES, codexReply, DECISION_TEXT, type CodexModels, type CodexSent } from './view.ts';
+import { claudeCard, codexCard, CODEX_MODES, codexReply, DECISION_TEXT, switchAsks, type CodexModels, type CodexSent } from './view.ts';
 
 /** How a prompt went: sent, maybe sent (its answer never came), or not sent with the reason as a wire code. */
 export type Receipt = {
@@ -120,8 +121,13 @@ export interface ClaudeAgentOptions {
 	/** The terminal the session runs in now (its status says whether Claude works or waits), and its address. */
 	terminal: () => HerdrTerminal | undefined;
 	addr: () => string;
-	/** hc's requests, for terminal.send and terminal.interrupt. */
+	/** hc's requests, for what is typed, pressed and read in the terminal. */
 	request: Request;
+	/** Whether the session still runs in that terminal. */
+	here: () => boolean;
+	/** What changing its settings needs of hc beyond `request` (./claudeSettings.ts). */
+	styledScreen?: ClaudeSettingsOptions['styledScreen'];
+	sendCommand?: ClaudeSettingsOptions['sendCommand'];
 }
 
 export class ClaudeAgent implements AgentConversation {
@@ -129,18 +135,37 @@ export class ClaudeAgent implements AgentConversation {
 	readonly models = undefined;
 	#o: ClaudeAgentOptions;
 	#conv: TranscriptConversation;
+	#settings: ClaudeSettings;
 
 	constructor(o: ClaudeAgentOptions) {
 		this.#o = o;
+		this.#settings = new ClaudeSettings({ request: o.request, clock: o.clock, addr: o.addr, here: o.here, styledScreen: o.styledScreen, sendCommand: o.sendCommand, changed: () => o.changed({ type: 'facts' }) });
+		// A transcript held in memory is delivered while the conversation is still being made.
+		let made = false;
 		this.#conv = new TranscriptConversation({
-			source: o.source, empty: o.empty, path: o.path, clock: o.clock, changed: o.changed,
+			source: o.source, empty: o.empty, path: o.path, clock: o.clock,
+			changed: (c) => {
+				o.changed(c);
+				if (made && c.type !== 'facts') this.#readStart();
+			},
 			...(o.trouble ? { trouble: o.trouble } : {}),
 			...(o.opened ? { opened: o.opened } : {}),
 		});
+		made = true;
+		this.#readStart();
 	}
 
+	/**
+	 * Before the first reply the transcript says nothing of the model, and after a `/model` not what effort goes
+	 * with it: Claude's screen does.
+	 */
+	#readStart(): void {
+		const { model, effort } = this.#conv.info;
+		if (!this.loaded || (!model && this.#conv.turns.some((t) => t.entries.some((e) => e.kind === 'text'))) || (model && effort)) return;
+		this.#settings.look({ session: this.#o.path, status: this.#o.terminal()?.status?.state, info: this.#conv.info });
+	}
 	get facts(): Facts {
-		return this.#conv.facts;
+		return this.#conv.facts(this.#settings.started(this.#o.path));
 	}
 	get raw(): Record<string, number> {
 		return this.#conv.raw;
@@ -210,12 +235,15 @@ export class ClaudeAgent implements AgentConversation {
 		return saidSince(this.#conv.turns, since, sent.at).filter((p) => isPrompt(p.text, sent)).map((p) => p.key);
 	}
 	async prompt(text: string, _clientId: string, when: 'now' | 'steer'): Promise<Receipt> {
+		// Claude's model or effort picker is open in the terminal: what is typed would answer it.
+		const held = await this.#settings.free();
+		if (held) return { state: 'refused', ...held };
 		const st = this.#o.terminal()?.status?.state;
 		if (st === 'blocked') return { state: 'refused', code: 'blocked', error: 'The agent is waiting on an answer.' };
 		if (when === 'now' && st === 'working') return { state: 'refused', code: 'busy', error: 'The agent is working. Steer it, or wait.' };
 		if (when === 'steer' && st !== 'working') return { state: 'refused', code: 'not-working', error: 'The agent is not working.' };
 		try {
-			const r = await this.#o.request<{ started?: unknown } | null>('terminal.send', { terminal: this.#o.addr(), text, ...(when === 'now' && st === 'idle' ? { if: 'idle' } : {}) });
+			const r = await this.#settings.send(() => this.#o.request<{ started?: unknown } | null>('terminal.send', { terminal: this.#o.addr(), text, ...(when === 'now' && st === 'idle' ? { if: 'idle' } : {}) }));
 			return { state: 'sent', ...(typeof r?.started === 'boolean' ? { started: r.started } : {}) };
 		} catch (e) {
 			const error = message(e);
@@ -230,8 +258,10 @@ export class ClaudeAgent implements AgentConversation {
 	async interrupt(terminal?: string): Promise<void> {
 		await this.#o.request('terminal.interrupt', { terminal: terminal ?? this.#o.addr() });
 	}
-	async setting(): Promise<Outcome> {
-		return { ok: false, code: 'unsupported', error: 'Not changeable from here yet' };
+	async setting(setting: SettingName, value: string, scope: 'session' | 'default'): Promise<Outcome> {
+		if (scope === 'default') return { ok: false, code: 'unsupported', error: 'Only for this session for now.' };
+		// The picker's `confirm` (./view.ts) asked the user where there is a conversation to read again.
+		return this.#settings.set(setting, value, switchAsks(this.facts));
 	}
 	async readImage(record: string, index: number): Promise<{ mediaType: string; data: string } | 'unnamed' | null> {
 		const named = this.#conv.turns.some((turn) => turn.entries.some((e) => e.kind === 'image' && e.record === record && e.index === index));
@@ -244,8 +274,10 @@ export class ClaudeAgent implements AgentConversation {
 	}
 	look(): void {
 		this.#conv.poke();
+		this.#readStart();
 	}
 	close(): void {
+		this.#settings.close();
 		this.#conv.close();
 	}
 }

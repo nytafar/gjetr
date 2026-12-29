@@ -4,13 +4,18 @@ import {
 	cutText, firstLine, WIRE_LIMITS,
 	type CodexDecision, type PendingRequest, type Picker, type SessionInfo,
 } from '@gjetr/conversation';
+import { agentFormat } from '@gjetr/plugin/session';
+import { isCurrentModel } from '@gjetr/plugin/settings';
 import type { ToolEntry, Turn as PluginTurn } from '@gjetr/plugin/turns';
 import type { CodexRequest, CodexThread } from './codexThread.ts';
 import type { Facts } from './facts.ts';
 import type { HerdrTerminal } from '@gjetr/herdr';
 import { TESTED_CODEX_VERSIONS } from './managed.ts';
 
-const PHASE3 = 'Not changeable from here yet';
+const CLAUDE_MODE = 'Changed in the terminal, with shift+tab';
+/** Claude takes these at rest only; its own picker says which an account has. */
+const CLAUDE_MODELS = (agentFormat('claude')?.models ?? []).map((m) => ({ id: m.value, label: m.label }));
+const CLAUDE_EFFORTS = (agentFormat('claude')?.efforts ?? []).map((e) => ({ id: e, label: e }));
 const COS_FIXED = 'The CoS\'s settings are in the host\'s config';
 
 const pick = (cur: { value: string; label?: string; asOf: 'live' | 'reply' | 'prompt' | 'command' } | undefined, options: Array<{ id: string; label: string }>, enabled: boolean, why?: string): Picker => ({
@@ -39,6 +44,18 @@ export function codexModeOf(m: { approvalPolicy?: string; sandbox?: string; revi
 	return null;
 }
 
+/** Whether Claude asks before it switches model: it does once there are replies, which the new model reads again. */
+export const switchAsks = (f: Facts): boolean => !!f.context;
+
+function claudeModel(f: Facts): Picker {
+	const now = f.model && { id: f.model.value, label: f.model.label ?? f.model.value };
+	const others = switchAsks(f) ? CLAUDE_MODELS.filter((m) => !isCurrentModel(now, { value: m.id, label: m.label })) : [];
+	return {
+		...pick(f.model, CLAUDE_MODELS, true),
+		...(others.length ? { confirm: Object.fromEntries(others.map((m) => [m.id, `${m.label} reads this whole conversation again, so the next reply is slower and uses more tokens.`])) } : {}),
+	};
+}
+
 export interface CodexModels {
 	models: Array<{ id: string; label: string; efforts: string[] }>;
 }
@@ -58,7 +75,7 @@ export function sessionInfo(agent: 'claude-code' | 'codex', { facts: f, raw: uns
 		...diag,
 	};
 	if (agent === 'claude-code') {
-		return { ...base, model: pick(f.model, [], false, PHASE3), effort: f.effort ? pick(f.effort, [], false, PHASE3) : null, mode: pick(f.mode, [], false, PHASE3) };
+		return { ...base, model: claudeModel(f), effort: pick(f.effort, CLAUDE_EFFORTS, true), mode: pick(f.mode, [], false, CLAUDE_MODE) };
 	}
 	const modelOptions = (models?.models ?? []).map((m) => ({ id: m.id, label: m.label }));
 	const current = models?.models.find((m) => m.id === f.model?.value);

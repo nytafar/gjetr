@@ -315,6 +315,15 @@ describe('LiveSenders', () => {
 		expect(setup('claude-question').senders.settings()).toBeNull();
 	});
 
+	it('changes Codex’s settings during a turn, and Claude’s only at rest', () => {
+		for (const [name, midTurn] of [['codex-approval', true], ['claude-working', false]] as const) {
+			const { model, senders } = setup(name);
+			const pick = { current: null, options: [{ id: 'a', label: 'A' }], enabled: true, asOf: null };
+			model.view!.info = { ...model.view!.info, model: pick } as never;
+			expect(senders.settings()?.midTurn).toBe(midTurn);
+		}
+	});
+
 	it('times out a request the app never answers', async () => {
 		const { app, senders } = setup('claude-working');
 		app.answer = () => null;

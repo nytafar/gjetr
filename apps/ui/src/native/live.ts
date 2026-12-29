@@ -521,7 +521,8 @@ export class LiveSenders implements PromptSender, WaitingResponder, KeySender {
 		return {
 			scopes: ['session'],
 			settings,
-			midTurn: true,
+			// Codex takes a change for its next turn. Claude's is made in its own picker, which opens at rest only.
+			midTurn: this.model.view?.agent !== 'claude-code',
 			choices: (_paneId, setting): readonly SettingChoice[] | null => pickers[setting]?.options.map((o) => ({ value: o.id, label: o.label })) ?? null,
 			setModel: (_paneId, model, _scope, ask) => set('model', model, ask),
 			setEffort: (_paneId, effort) => set('effort', effort),

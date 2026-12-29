@@ -14,7 +14,7 @@ import '@gjetr/plugin/transcripts-node';
 import type { Clock } from '@gjetr/protocol';
 import { agentFormat, TranscriptConversation as PluginConversation } from '@gjetr/plugin/session';
 import type { TranscriptSource } from '@gjetr/plugin/transcripts';
-import { earlierTurnCount, earlierUnread, type Turn as PluginTurn } from '@gjetr/plugin/turns';
+import { earlierTurnCount, earlierUnread, type SessionInfo as PluginInfo, type Turn as PluginTurn } from '@gjetr/plugin/turns';
 import { claudeFacts, TitleReader, type Facts } from './facts.ts';
 import type { Changed } from './thread.ts';
 
@@ -107,8 +107,23 @@ export class TranscriptConversation {
 		return this.#conv.state.turns;
 	}
 
-	get facts(): Facts {
-		return claudeFacts(this.#conv.sessionInfo, this.#titles.find((t) => t.title)?.title ?? null);
+	/**
+	 * What the transcript says the session runs with. The effort is left out between a `/model` and the next reply:
+	 * each model has its own (Claude 2.1.348), and what the plugin still holds is the last model's.
+	 */
+	get info(): PluginInfo {
+		const info = this.#conv.sessionInfo;
+		for (const turn of [...this.turns].reverse()) {
+			if (turn.entries.length || turn.prompt?.startsWith('/effort')) break;
+			if (!turn.prompt?.startsWith('/model')) continue;
+			const { effort: _last, ...rest } = info;
+			return rest;
+		}
+		return info;
+	}
+	/** The session's facts, with `start` where the transcript has not said (./facts.ts). */
+	facts(start: PluginInfo | null): Facts {
+		return claudeFacts(this.info, this.#titles.find((t) => t.title)?.title ?? null, start);
 	}
 	/** Records nothing reads, by type (U29). */
 	get raw(): Record<string, number> {

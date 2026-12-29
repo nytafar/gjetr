@@ -9,6 +9,7 @@ const CLAUDE_LABEL = 'obsidian-herdr.session';
 export const WHY = {
 	plainCodex: 'Codex was started outside Gjetr. Start it as Codex (managed) for the session view.',
 	noHook: 'The session view needs the session hook. Install it from Settings.',
+	starting: 'Claude is starting. If the terminal shows it ready, the session hook is missing: install it from Settings.',
 	stalePid: 'The session label belongs to a Claude that has stopped. It is written again at its next start or /clear.',
 	remoteCodex: REMOTE_CODEX,
 	noServer: 'This Codex agent\'s App Server is not running.',
@@ -57,7 +58,7 @@ export function resolveTarget(t: HerdrTerminal, bindings: Map<string, ManagedBin
 			return { via: 'transcript', key: `claude:${v.session}`, addr: t.address, machine: slash > 0 ? t.address.slice(0, slash) : null, path: v.transcript };
 		}
 	}
-	if (app === 'claude-code' || /(^|\/)claude$/.test(t.argv[0] ?? '')) return { via: 'none', why: WHY.noHook, agent: 'claude-code' };
+	if (app === 'claude-code' || /(^|\/)claude$/.test(t.argv[0] ?? '')) return { via: 'none', why: t.status ? WHY.noHook : WHY.starting, agent: 'claude-code' };
 	if (app === 'codex') return { via: 'none', why: WHY.plainCodex, agent: 'codex' };
 	return { via: 'none' };
 }
