@@ -14,7 +14,7 @@ import '@gjetr/plugin/transcripts-node';
 import type { Clock } from '@gjetr/protocol';
 import { agentFormat, TranscriptConversation as PluginConversation } from '@gjetr/plugin/session';
 import type { TranscriptSource } from '@gjetr/plugin/transcripts';
-import { earlierTurnCount, earlierUnread, type SessionInfo as PluginInfo, type Turn as PluginTurn } from '@gjetr/plugin/turns';
+import { earlierTurnCount, earlierUnread, type SessionInfo as PluginInfo, type SubagentFacts, type Turn as PluginTurn } from '@gjetr/plugin/turns';
 import { claudeFacts, TitleReader, type Facts } from './facts.ts';
 import type { Changed } from './thread.ts';
 
@@ -162,7 +162,7 @@ export class TranscriptConversation {
 	 * A subagent's own conversation, by a call that started or resumed it; null when the transcript names none
 	 * there. It goes on being read for a while after the last time it was asked for.
 	 */
-	async subagent(callId: string): Promise<{ running: boolean; turns: readonly PluginTurn[] } | null> {
+	async subagent(callId: string): Promise<{ running: boolean; turns: readonly PluginTurn[]; calls: number; facts?: SubagentFacts } | null> {
 		let held = this.#subagents.get(callId);
 		if (!held) {
 			const transcript = this.#conv.subagentTranscript(callId);
@@ -185,7 +185,7 @@ export class TranscriptConversation {
 			this.#subagents.delete(callId);
 			transcript.release();
 		});
-		return { running: transcript.running, turns: transcript.state.turns };
+		return { running: transcript.running, turns: transcript.state.turns, calls: transcript.progress?.calls ?? 0, ...(transcript.progress?.facts ? { facts: transcript.progress.facts } : {}) };
 	}
 
 	/** The newest turns are read (or there is no file yet). */

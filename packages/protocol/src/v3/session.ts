@@ -39,7 +39,9 @@ const toolFields = {
 /** A subagent's latest step: the plugin's own entry, without key or cuts (it is never patched on its own). */
 const LatestTool = z.object({ ...toolFields });
 const LatestText = z.object({ ...textFields });
-const SubagentProgress = z.object({ running: z.boolean(), latest: z.union([LatestTool, LatestText]).nullable(), calls: z.number().int().nonnegative() });
+/** What a subagent runs with, the tokens in its context, and when it was last set to work and last wrote. */
+const SubagentFacts = z.object({ model: z.string().optional(), effort: z.string().optional(), tokens: z.number().int().nonnegative().optional(), startedAt: z.string().optional(), at: z.string().optional() });
+const SubagentProgress = z.object({ running: z.boolean(), latest: z.union([LatestTool, LatestText]).nullable(), calls: z.number().int().nonnegative(), facts: SubagentFacts.optional() });
 
 export const TextEntry3 = z.object({ ...keyed, ...textFields });
 export const ThinkingEntry3 = z.object({ ...keyed, kind: z.literal('thinking'), messageId: z.string(), text: z.string() });
@@ -170,6 +172,9 @@ export const SessionPatch3 = z.object({
 export const SessionJob3 = z.object({
 	running: z.boolean(),
 	turns: z.array(Turn3).optional(),
+	/** A subagent's own calls and facts. */
+	calls: z.number().int().nonnegative().optional(),
+	facts: SubagentFacts.optional(),
 	text: z.string().optional(),
 	/** Why there is nothing to show. */
 	problem: z.string().max(400).optional(),

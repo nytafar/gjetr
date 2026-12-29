@@ -485,7 +485,7 @@ export class LiveSenders implements PromptSender, WaitingResponder, KeySender {
 	unconfirmed(): { message: string; intentId: string } | null {
 		const row = this.model.rows.find((r) => (r.state === 'unconfirmed' || r.state === 'failed') && this.mine.has(r.promptId));
 		if (!row) return null;
-		return { message: row.state === 'failed' ? (row.error ?? 'The prompt could not be sent.') : UNCONFIRMED, intentId: row.promptId };
+		return { message: row.state === 'failed' ? (row.error ?? 'The prompt could not be sent.') : (row.error ?? UNCONFIRMED), intentId: row.promptId };
 	}
 
 	delivered(_paneId: string, intentId: string): { text: string } | null {

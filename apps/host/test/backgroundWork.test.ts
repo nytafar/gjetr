@@ -1,5 +1,7 @@
 // Claude's own turn is over while a subagent or a background command it started goes on: hc says `working` for all
 // of it (measured 2026-12-29, 2.1.348), and the session is at rest. What is at work is listed, and can be read.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { RepBodies, SessionSnap3 } from '@gjetr/protocol/v3';
 import { agentHost, claude, ended, newTranscript, replied, said, type Handler } from './agentHost.ts';
@@ -106,6 +108,58 @@ describe('a Claude whose turn is over with work left running', () => {
 	});
 });
 
+describe('a terminal that shows a subagent (screens of Claude 2.1.348)', () => {
+	const screen = (name: string) => readFileSync(join(import.meta.dirname, '../../../vendor/obsidian-herdr/tests/fixtures/screens/claude-2.1.348', `${name}.txt`), 'utf8');
+	/** Its screens, by what each key leads to; `keys` are those pressed. */
+	const showing = (at: string, stuck = false) => {
+		const leads: Record<string, Record<string, string>> = { 'agent-view': { down: 'agent-view-main-selected' }, 'agent-view-main-selected': { enter: 'main-view' }, 'task-window': { esc: 'main-view' } };
+		const did: string[] = [];
+		const hc: Handler = (m, p) => {
+			if (m === 'terminal.read') return { text: screen(at) };
+			if (m === 'terminal.keys') {
+				for (const key of p.keys as string[]) {
+					did.push(key);
+					if (!stuck) at = leads[at]?.[key] ?? at;
+				}
+			}
+			if (m === 'terminal.send' || m === 'terminal.interrupt') did.push(`${m} in ${at}`);
+			return undefined;
+		};
+		return { hc, did };
+	};
+	const send = (phone: Awaited<ReturnType<typeof opened>>['phone']) => phone.ask({ t: 'session.prompt', sessionKey: key, promptId: 'p1', text: 'one', when: 'now' });
+
+	it('goes back to the main conversation before it types', async () => {
+		const t = showing('agent-view');
+		const { phone } = await opened({ file: [...work(), ended()], hc: t.hc });
+		await send(phone);
+		expect(t.did).toEqual(['down', 'enter', 'terminal.send in main-view']);
+	});
+
+	it('closes the tasks window, where typed letters are keys', async () => {
+		const t = showing('task-window');
+		const { phone } = await opened({ file: [...work(), ended()], hc: t.hc });
+		await send(phone);
+		expect(t.did).toEqual(['esc', 'terminal.send in main-view']);
+	});
+
+	it('stops the main turn, not the subagent', async () => {
+		const t = showing('agent-view');
+		const { phone } = await opened({ file: work(), hc: t.hc });
+		await phone.ask({ t: 'session.interrupt', sessionKey: key });
+		expect(t.did).toEqual(['down', 'enter', 'terminal.interrupt in main-view']);
+	});
+
+	it('types nothing when it does not get back, and says why', async () => {
+		const t = showing('agent-view', true);
+		const { h, phone } = await opened({ file: [...work(), ended()], hc: t.hc });
+		const answer = phone.post({ t: 'session.prompt', sessionKey: key, promptId: 'p1', text: 'one', when: 'now' });
+		for (let i = 0; i < 100; i++) await h.step(100);
+		expect(JSON.stringify(answer())).toContain('its main conversation did not come back');
+		expect(t.did.some((d) => d.startsWith('terminal.'))).toBe(false);
+	});
+});
+
 describe('session.job', () => {
 	const lines = ['one', '\u001b[32mtwo\u001b[0m', '10%\r90%'];
 	const hc: Handler = (m, p) => {
@@ -133,7 +187,7 @@ describe('session.job', () => {
 	});
 
 	it('reads a subagent’s own conversation, beside the session’s', async () => {
-		const own: string[] = [JSON.stringify({ type: 'user', uuid: 's1', isSidechain: true, message: { role: 'user', content: 'read' }, timestamp: at }), JSON.stringify({ type: 'assistant', uuid: 's2', isSidechain: true, message: { id: 'sm', role: 'assistant', content: [{ type: 'text', text: 'Reading a.md' }] }, timestamp: at })];
+		const own: string[] = [JSON.stringify({ type: 'user', uuid: 's1', isSidechain: true, message: { role: 'user', content: 'read' }, timestamp: at }), JSON.stringify({ type: 'assistant', uuid: 's2', isSidechain: true, effort: 'high', message: { id: 'sm', role: 'assistant', model: 'claude-haiku-5-5', usage: { input_tokens: 10, output_tokens: 5 }, content: [{ type: 'text', text: 'Reading a.md' }] }, timestamp: at })];
 		const asked: string[] = [];
 		const session = [...work(), ended()];
 		const h = agentHost({
@@ -155,7 +209,7 @@ describe('session.job', () => {
 		await h.settle();
 		const r = RepBodies['session.job'].parse(await phone.ask({ t: 'session.job', sessionKey: key, callId: 'c1' }));
 		expect(asked).toContain(`/w/.claude/cs1/subagents/agent-${AGENT}.jsonl`);
-		expect(r.running).toBe(true);
+		expect(r).toMatchObject({ running: true, calls: 0, facts: { model: 'claude-haiku-5-5', effort: 'high', tokens: 15 } });
 		expect(r.turns!.flatMap((t) => t.entries)).toMatchObject([{ kind: 'text', text: 'Reading a.md' }]);
 	});
 });
