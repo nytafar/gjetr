@@ -184,7 +184,8 @@ export class MenuItem {
 		this.dom.classList.toggle('is-warning', warning);
 		return this;
 	}
-	setSection(_section: string): this {
+	setSection(section: string): this {
+		this.dom.dataset.section = section;
 		return this;
 	}
 	onClick(handler: (ev: MouseEvent | KeyboardEvent) => unknown): this {
@@ -193,10 +194,16 @@ export class MenuItem {
 	}
 }
 
+/** Between the prompt box and its menu, from the menu to the window's top, and the least room a card is worth. */
+const MENU_GAP = 8;
+const MENU_EDGE = 12;
+const MENU_LEAST = 200;
+
 export class Menu extends Component {
 	readonly dom = document.createElement('div');
 	private readonly hideCallbacks: (() => void)[] = [];
 	private backdrop: HTMLElement | null = null;
+	private place: () => void = () => {};
 	constructor() {
 		super();
 		this.dom.className = 'menu';
@@ -226,12 +233,27 @@ export class Menu extends Component {
 		this.backdrop.className = 'menu-backdrop';
 		this.backdrop.addEventListener('click', () => this.hide());
 		document.body.appendChild(this.dom);
-		// A phone's menu is a sheet from the bottom edge; the position is kept for a wide screen.
-		this.dom.style.setProperty('--menu-x', `${position.x}px`);
-		this.dom.style.setProperty('--menu-y', `${position.y}px`);
+		this.place = () => this.placeAt(position.x);
+		this.place();
+		window.addEventListener('resize', this.place);
 		return this;
 	}
+	/**
+	 * A narrow card right above the prompt box, whose buttons open every menu here, with its left edge at `x` as far
+	 * as the box's own edges allow. With no box, or no room above it, a sheet from the bottom edge.
+	 */
+	private placeAt(x: number): void {
+		const box = (document.querySelector('.herdr-native-prompt-card') ?? document.querySelector('.herdr-native-prompt-box'))?.getBoundingClientRect();
+		const room = box ? box.top - MENU_GAP - MENU_EDGE : 0;
+		const card = box !== undefined && room >= MENU_LEAST;
+		this.dom.classList.toggle('is-card', card);
+		if (!card) return;
+		this.dom.style.setProperty('--menu-bottom', `${window.innerHeight - box.top + MENU_GAP}px`);
+		this.dom.style.setProperty('--menu-room', `${room}px`);
+		this.dom.style.setProperty('--menu-x', `${Math.max(box.left, Math.min(x, box.right - this.dom.offsetWidth))}px`);
+	}
 	hide(): this {
+		window.removeEventListener('resize', this.place);
 		this.dom.remove();
 		this.backdrop?.remove();
 		this.backdrop = null;
