@@ -1,4 +1,4 @@
-//! The workloads of `findings/terminal-bench-oma.md`, byte for byte where it matters, so the numbers
+//! The workloads of the terminal bench finding, byte for byte where it matters, so the numbers
 //! stand beside the ones the web terminals got on the same machine.
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
