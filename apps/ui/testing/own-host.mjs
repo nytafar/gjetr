@@ -75,9 +75,9 @@ const freePort = () => new Promise((r) => {
 /**
  * Starts the host and pairs a phone with it. `endpoint` is the phone's; `log()` what the host has said. The real
  * one (in the sandbox only) also has `agents`: a stand-in for Claude Code per name, on its own hc core, each with
- * a transcript of that many turns; and `codexAsked()`: the methods its Codex stand-in was called with.
+ * a transcript of that many turns; `skills`: the ones Claude has there, name → description; and `codexAsked()`: the methods its Codex stand-in was called with.
  */
-export async function startHost({ fake = false, agents = {} } = {}) {
+export async function startHost({ fake = false, agents = {}, skills = {} } = {}) {
 	if (!process.env.GJETR_SANDBOX && (!fake || Object.keys(agents).length)) throw new Error('a real host and an hc core start only in the sandbox');
 	const dir = mkdtempSync(join(tmpdir(), 'gjetr-host-live-'));
 	let host = null;
@@ -100,6 +100,10 @@ export async function startHost({ fake = false, agents = {} } = {}) {
 		...(process.env.GJETR_RUNTIME ? { GJETR_RUNTIME: process.env.GJETR_RUNTIME } : {}),
 	};
 	for (const name of ['home', 'xdg', 'config', 'project']) mkdirSync(at(name), { recursive: true, mode: 0o700 });
+	for (const [name, description] of Object.entries(skills)) {
+		mkdirSync(at(`home/.claude/skills/${name}`), { recursive: true });
+		writeFileSync(at(`home/.claude/skills/${name}/SKILL.md`), `---\ndescription: ${description}\n---\n`);
+	}
 	const port = await freePort();
 	writeFileSync(at('config/config.json'), JSON.stringify({
 		listen: { hosts: ['127.0.0.1'], port },

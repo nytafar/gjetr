@@ -7,7 +7,7 @@
 //   requests (section 5). The shell routes those by `sub` and `rid` and never parses their bodies.
 import { z } from 'zod';
 import * as v1 from '../messages.ts';
-import { SessionAnswered, SessionImage, SessionMarkdown, TermStarted, TermWaiting } from '../messages.ts';
+import { SessionAnswered, SessionCompletions, SessionImage, SessionMarkdown, TermStarted, TermWaiting } from '../messages.ts';
 import { AgentPage, AgentScreen } from './agent.ts';
 import { AgentReceipt } from './receipt.ts';
 import { SessionPage3, SessionPatch3, SessionSnap3 } from './session.ts';
@@ -189,6 +189,7 @@ export type PageRequest = z.infer<typeof PageRequest>;
 export const RepBodies = {
 	'session.answer': SessionAnswered.omit({ v: true, t: true, reqId: true }),
 	'session.earlier': SessionPage3,
+	'session.complete': SessionCompletions.omit({ v: true, t: true, reqId: true }),
 	'session.readMarkdown': SessionMarkdown.omit({ v: true, t: true, reqId: true }),
 	'session.readImage': SessionImage.omit({ v: true, t: true, reqId: true }),
 	'term.start': TermStarted.omit({ v: true, t: true, reqId: true }),
