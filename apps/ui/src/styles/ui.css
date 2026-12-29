@@ -2030,6 +2030,15 @@ html:has(.gj-page) {
 	color: var(--gj-text);
 }
 
+/* On a computer settings has the middle's place, and a cross to leave by; the arrow is only for a step inside. */
+.gj-set-head[data-desk] {
+	padding-inline: var(--gj-space-5) var(--gj-space-3);
+}
+
+.gj-set-head > [data-go='close'] {
+	margin-inline-start: auto;
+}
+
 .gj-set-body {
 	flex: 1;
 	min-width: 0;
@@ -2140,9 +2149,12 @@ html:has(.gj-page) {
    screen too low for them (a phone on its side): there the page stays stacked, one section with Back. */
 @media (min-height: 481px) {
 	@container gj-settings (min-width: 600px) {
+		/* Each pane scrolls by itself under a head that stays; the script says how far down they begin. */
 		.gj-set[data-layout='tiers'][data-view] .gj-set-tiers {
 			--gj-tiers: two;
+			flex: none;
 			flex-direction: row;
+			height: calc(100vh - var(--gj-set-above, 0px));
 		}
 
 		.gj-set[data-layout='tiers'][data-view] .gj-set-top {
@@ -2154,20 +2166,43 @@ html:has(.gj-page) {
 		}
 
 		.gj-set[data-layout='tiers'][data-view] .gj-set-nav {
-			align-self: flex-start;
 			border-inline-end: 1px solid var(--gj-border);
 			display: flex;
 			flex: none;
-			max-height: 100vh;
 			overflow-y: auto;
-			position: sticky;
-			top: 0;
-			width: 300px;
+			overscroll-behavior: contain;
+			width: clamp(220px, 25cqi, 300px);
+		}
+
+		/* Less than a wide window: the list is its names, so the preview has room beside the choices. */
+		@container gj-settings (max-width: 919px) {
+			.gj-set[data-layout='tiers'][data-view] .gj-set-nav {
+				width: 168px;
+			}
+
+			.gj-set-tab {
+				min-height: 44px;
+			}
+
+			.gj-set-tab small,
+			.gj-set-tab > .gj-ico:last-child {
+				display: none;
+			}
 		}
 
 		.gj-set[data-layout='tiers'][data-view] .gj-set-body {
 			display: block;
-			max-width: 720px;
+			overflow-y: auto;
+			overscroll-behavior: contain;
+			padding-bottom: calc(var(--gj-space-8) + env(safe-area-inset-bottom, 0px));
+		}
+
+		.gj-set[data-layout='tiers'][data-view] .gj-set-body > * {
+			max-width: 690px;
+		}
+
+		.gj-set-head[data-desk] > [data-go='back'] {
+			display: none;
 		}
 
 		.gj-set-tab[aria-current='true'] {
@@ -4873,6 +4908,22 @@ html[data-loading] .herdr-native-prompt-hint {
 	padding: var(--gj-space-2) var(--gj-space-4) var(--gj-space-3);
 }
 
+/* Beside the app itself (a computer), only what settings lies over: the native view and the terminal. */
+.gj-ap-canvas[data-desk] .gj-ap-body {
+	padding-block: var(--gj-space-4);
+}
+
+.gj-ap-prose .gj-ap-prompt {
+	border-inline-start: 3px solid var(--gj-text);
+	margin: 0 0 var(--gj-space-3);
+	padding-inline-start: var(--gj-space-3);
+}
+
+.gj-ap-prose ul {
+	margin: var(--gj-space-2) 0 0;
+	padding-inline-start: 1.2em;
+}
+
 .gj-ap-prose {
 	font-family: var(--gj-font-read);
 	font-size: calc(var(--gj-prose-size, var(--gj-text-base)) * var(--gj-read-scale, 1));
@@ -4927,6 +4978,8 @@ html[data-loading] .herdr-native-prompt-hint {
 	gap: var(--gj-space-3);
 	overflow-x: auto;
 	padding: 4px 4px var(--gj-space-3);
+	/* Room for the ring around the first when it is the one picked. */
+	scroll-padding-inline: 4px;
 	scroll-snap-type: x proximity;
 	scrollbar-width: none;
 }
@@ -5118,6 +5171,33 @@ html[data-loading] .herdr-native-prompt-hint {
 .gj-ap-term [data-a='8'] { color: var(--gj-ansi-8); }
 .gj-ap-term [data-a='9'] { color: var(--gj-ansi-9); }
 .gj-ap-term [data-sel] { background: var(--gj-term-selection); }
+
+/* Room for three: the canvas stands after the choices that change it, and stays as they scroll. */
+@media (min-height: 481px) {
+	@container gj-settings (min-width: 740px) {
+		.gj-set[data-layout='tiers'] .gj-set-sec[data-section='appearance'][data-current] {
+			column-gap: var(--gj-space-5);
+			display: grid;
+			grid-template-columns: minmax(330px, 6fr) minmax(0, 5fr);
+			max-width: 1100px;
+		}
+
+		.gj-set[data-layout='tiers'] .gj-set-sec[data-section='appearance'] > * {
+			grid-column: 1;
+			min-width: 0;
+		}
+
+		.gj-set[data-layout='tiers'] .gj-set-sec[data-section='appearance'] > .gj-ap-canvas {
+			align-self: start;
+			border: 1px solid var(--gj-border);
+			border-radius: var(--gj-radius-l);
+			grid-column: 2;
+			grid-row: 1 / span 16;
+			margin: var(--gj-space-6) 0 0;
+			top: var(--gj-space-6);
+		}
+	}
+}
 
 /* A phone on its side: the canvas stands beside the settings instead of over them, and stays as they scroll. */
 @media (orientation: landscape) and (max-height: 480px) {

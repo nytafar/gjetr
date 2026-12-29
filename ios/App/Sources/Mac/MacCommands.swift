@@ -68,7 +68,8 @@ extension AppModel {
 
     func perform(_ action: KeyAction) {
         guard endpoint != nil, !pairingOpen else { return }
-        if action != .settings, ![.zoomIn, .zoomOut, .zoomReset].contains(action) { settingsOpen = false }
+        // The panels are beside the settings, and the zoom is one of them; the rest is for what they lie over.
+        if ![.settings, .zoomIn, .zoomOut, .zoomReset, .focusWorkspace, .focusAgents, .focusMiddle, .agentFind].contains(action) { settingsOpen = false }
         switch action {
         case .focusWorkspace: focusPanel(.workspace)
         case .focusAgents: focusPanel(.agents)
@@ -85,7 +86,7 @@ extension AppModel {
         case .agentInterrupt: interrupt()
         case .agentApprove: decide("approve")
         case .agentDeny: decide("deny")
-        case .settings: openSettings()
+        case .settings: if settingsOpen, !usageShown { settingsOpen = false } else { openSettings() }
         case .zoomIn: zoom(Self.scales.first { $0 > prefs.int("scale") })
         case .zoomOut: zoom(Self.scales.last { $0 < prefs.int("scale") })
         case .zoomReset: zoom(100)
@@ -109,10 +110,11 @@ extension AppModel {
         }
     }
 
-    /** The terminal, or the session's prompt box; the card in its place when the agent waits for an answer. */
+    /** The settings while they are there; else the terminal, or the session's prompt box; the card in its place when the agent waits for an answer. */
     func focusMiddle() {
         overlay = nil
         seekFocus { [weak self] in
+            if let self, self.settingsOpen { return self.sheetPage.host.takeFocus() }
             guard let self, case .terminal(let addr)? = self.center else { return true }
             if self.terminalShown(addr) { return TerminalHost.current?.addr == addr && TerminalHost.current!.focus() }
             let page = self.sessionPage(addr)
