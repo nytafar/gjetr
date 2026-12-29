@@ -120,6 +120,44 @@ const CASES = [
 		},
 	},
 	{
+		// Model and effort in one card: right above the prompt box and narrow, on a phone and in a wide window.
+		name: 'claude-settings',
+		attention: 'idle',
+		make() {
+			const f = p3snap();
+			const pick = (current, ids) => ({ current: { id: current, label: current }, options: ids.map((id) => ({ id, label: id })), scopes: ['session', 'default'], enabled: true });
+			const info = { ...f.snap.info, agent: 'claude-code', model: pick('Opus', ['Opus', 'Sonnet', 'Haiku', 'Fable']), effort: pick('high', ['low', 'medium', 'high', 'xhigh', 'max', 'auto']) };
+			return { ...f, snap: { ...f.snap, agent: 'claude-code', info, turns: f.snap.turns.map((x) => ({ ...x, live: false })) } };
+		},
+		async run(t) {
+			const item = (text) => `[...document.querySelectorAll('.menu-item')].find((e) => e.textContent.trim().startsWith('${text}'))`;
+			const check = async (where) => {
+				await t.click('.herdr-native-session-model');
+				await t.until('the card', '!!document.querySelector(".menu.is-card")');
+				const got = await t.eval(`(() => {
+					const m = document.querySelector('.menu').getBoundingClientRect(), b = (document.querySelector('.herdr-native-prompt-card') ?? document.querySelector('.herdr-native-prompt-box')).getBoundingClientRect();
+					const [one, all] = ['This session', 'Default'].map((x) => [...document.querySelectorAll('.menu-item')].find((e) => e.textContent.startsWith(x)).getBoundingClientRect());
+					return { width: m.width, gap: b.top - m.bottom, left: m.left - b.left, right: b.right - m.right, top: m.top, row: one.top === all.top };
+				})()`);
+				if (got.width > 300 || got.gap < 4 || got.gap > 16 || got.left < -1 || got.right < -1 || got.top < 0 || !got.row) throw new Error(`${where}: ${JSON.stringify(got)}`);
+			};
+			await t.until('the picker', '!!document.querySelector(".herdr-native-session-model:not([disabled])")');
+			await check('a phone');
+			await t.shot('12-live-claude-settings');
+			await t.eval(`${item('Default')}.click()`);
+			await t.until('what a default does', '/default for new sessions, in the terminal too/.test(document.querySelector(".menu.is-card")?.textContent ?? "")');
+			await t.shot('12-live-claude-settings-default');
+			await t.eval(`${item('Sonnet')}.click()`);
+			await t.posted('the default', (m) => req(m)?.t === 'session.setting' && m.body.setting === 'model' && m.body.value === 'Sonnet' && m.body.scope === 'default');
+			await t.until('the picker again', '!!document.querySelector(".herdr-native-session-model:not([disabled])")');
+			await t.size(1280, 800);
+			await check('a wide window');
+			if (!(await t.eval(`${item('This session')}.classList.contains('mod-checked')`))) throw new Error('the default was still on when the card opened again');
+			await t.shot('12-live-claude-settings-wide');
+			await t.eval('document.querySelector(".menu-backdrop").click()');
+		},
+	},
+	{
 		name: 'codex-approval',
 		attention: 'blocked',
 		make: () => withCase('codex-approval'),

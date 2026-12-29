@@ -1,8 +1,9 @@
 // What a Claude session runs with (model, effort, permission mode) as its terminal shows it, and changing it
 // there (design 05, U86-U91). Claude takes no such change but in its own pickers: the plugin's driver
 // (`@gjetr/plugin/settings`) opens them with `/model` and `/effort`, moves one key at a time with a read after
-// each, and presses `s`, for this session only. This module gives it the terminal through hc, and holds the
-// rest of the host off the terminal meanwhile: a prompt typed into an open picker would answer it.
+// each, and presses `s` for this session only or `enter` for new sessions too (an effort's default is one command,
+// `/effort high`). This module gives it the terminal through hc, and holds the rest of the host off the terminal
+// meanwhile: a prompt typed into an open picker would answer it.
 import type { Clock } from '@gjetr/protocol';
 import { parseTerminal } from '@gjetr/herdr';
 import { agentFormat } from '@gjetr/plugin/session';
@@ -145,10 +146,10 @@ export class ClaudeSettings {
 	}
 
 	/**
-	 * Changes the model or the effort, for this session only. `agreed`: the user was asked whether to switch, as
+	 * Changes the model or the effort, for this session or as Claude's default for new ones too. `agreed`: the user was asked whether to switch, as
 	 * Claude asks when the conversation has replies; without it Claude's question is answered no.
 	 */
-	async set(setting: SettingName, value: string, agreed: boolean): Promise<Outcome> {
+	async set(setting: SettingName, value: string, scope: 'session' | 'default', agreed: boolean): Promise<Outcome> {
 		const no = (code: string, error: string): Outcome => ({ ok: false, code, error });
 		if (setting === 'mode') return no('unsupported', 'The mode is changed in the terminal, with shift+tab.');
 		const known = setting === 'model' ? CLAUDE.models?.some((m) => m.value === value) : CLAUDE.efforts.includes(value);
@@ -161,7 +162,7 @@ export class ClaudeSettings {
 		if (!this.#o.here()) return no('stale', `${MOVED}. Nothing was changed.`);
 		if (this.#change) return no('busy', 'Another change is under way in this session. Nothing was changed.');
 		const addr = this.#o.addr();
-		const run = setting === 'model' ? this.#driver.setModel(addr, value, 'session', ask) : this.#driver.setEffort(addr, value, 'session');
+		const run = setting === 'model' ? this.#driver.setModel(addr, value, scope, ask) : this.#driver.setEffort(addr, value, scope);
 		this.#change = run.catch(() => {});
 		try {
 			await run;

@@ -14,16 +14,17 @@ const ROWS = ['Default (recommended)', 'Opus 5.5', 'Opus 5.6', 'Fable 5.2', 'Son
 
 /** Claude's terminal: the prompt under a fresh session's banner, and the model picker. `asks`: it has replies to read again. */
 function fakeClaude(o: { asks?: boolean; input?: string; dim?: boolean } = {}) {
-	const c = { model: 'Opus 5.6', effort: ' with high effort', view: 'prompt' as 'prompt' | 'model' | 'switch', cursor: 3, input: o.input ?? '', printed: '', note: '', keys: [] as string[], sent: [] as string[], intoPicker: [] as string[] };
+	const c = { model: 'Opus 5.6', effort: ' with high effort', view: 'prompt' as 'prompt' | 'model' | 'switch', cursor: 3, input: o.input ?? '', echo: '/model', printed: '', note: '', keys: [] as string[], sent: [] as string[], intoPicker: [] as string[] };
 	const draw = (): string => {
 		if (c.view === 'model') return screen('hc-model-picker').replace('  ❯ 3.', '    3.').replace(new RegExp(`^ {4}${c.cursor}\\.`, 'm'), `  ❯ ${c.cursor}.`);
 		if (c.view === 'switch') return screen('hc-switch-model').replaceAll('Sonnet 5.5', ROWS[c.cursor - 1]!);
-		return [' ▐▛███▛█   Claude Code v2.1.348', `▝▜██████▀  ${c.model}${c.effort} · Claude Max`, ' ▝▝   ▝▝   /w', ...(c.printed ? ['❯ /model', `  ⎿  ${c.printed}`] : []), ...(c.note ? [`${' '.repeat(40)}◐ ${c.note} · /effort`] : []), RULE, `❯ ${c.input}`, RULE, '  ⏵⏵ auto mode on (shift+tab to cycle)'].join('\n');
+		return [' ▐▛███▛█   Claude Code v2.1.348', `▝▜██████▀  ${c.model}${c.effort} · Claude Max`, ' ▝▝   ▝▝   /w', ...(c.printed ? [`❯ ${c.echo}`, `  ⎿  ${c.printed}`] : []), ...(c.note ? [`${' '.repeat(40)}◐ ${c.note} · /effort`] : []), RULE, `❯ ${c.input}`, RULE, '  ⏵⏵ auto mode on (shift+tab to cycle)'].join('\n');
 	};
-	const took = () => {
+	const took = (scope = 'for this session only') => {
 		c.model = ROWS[c.cursor - 1]!;
 		c.effort = '';
-		c.printed = `Set model to ${c.model} for this session only`;
+		c.echo = '/model';
+		c.printed = `Set model to ${c.model} ${scope}`;
 		c.view = 'prompt';
 	};
 	const key = (k: string) => {
@@ -31,6 +32,7 @@ function fakeClaude(o: { asks?: boolean; input?: string; dim?: boolean } = {}) {
 		if (k === 'down') c.cursor++;
 		else if (k === 'up') c.cursor--;
 		else if (k === 's' && c.view === 'model') o.asks ? (c.view = 'switch') : took();
+		else if (k === 'enter' && c.view === 'model') took('and saved as your default for new sessions');
 		else if (k === 'enter' && c.view === 'switch') took();
 		else if (k === 'esc') {
 			c.printed = `Kept model as ${c.model}`;
@@ -45,6 +47,7 @@ function fakeClaude(o: { asks?: boolean; input?: string; dim?: boolean } = {}) {
 			if (p.if !== undefined && p.if !== 'idle' && p.if !== 'working') throw new Error(`Unknown variant \`${String(p.if)}\`, expected \`idle\` or \`working\`.`);
 			if (c.view !== 'prompt') c.intoPicker.push(String(p.text));
 			c.sent.push(String(p.text));
+			if (p.text === '/effort low') [c.echo, c.printed] = ['/effort low', 'Set effort level to low (saved as your default for new sessions): As asked'];
 			if (p.text === '/model') [c.view, c.cursor] = ['model', ROWS.indexOf(c.model) + 1];
 		}
 	};
@@ -140,8 +143,8 @@ describe('what a Claude session runs with', () => {
 		const p = h.link('phone', 'phone');
 		await p.follow('t3');
 		await h.settle();
-		const set = async (setting: string, value: string) => {
-			const answer = p.post({ t: 'session.setting', sessionKey: 'claude:cs1', setting, value, scope: 'session' });
+		const set = async (setting: string, value: string, scope = 'session') => {
+			const answer = p.post({ t: 'session.setting', sessionKey: 'claude:cs1', setting, value, scope });
 			for (let i = 0; i < 30; i++) await h.step(100);
 			return answer() as { t: string; code?: string; message?: string };
 		};
@@ -165,6 +168,14 @@ describe('what a Claude session runs with', () => {
 		expect(await set('model', 'sonnet')).toMatchObject({ t: 'ack' });
 		expect(t.keys).toEqual(['down', 'down', 'down', 's']);
 		expect([t.model, t.sent]).toEqual(['Sonnet 5.6', ['/model']]);
+	});
+
+	it('changes the model and the effort as the default for new sessions too, where asked to', async () => {
+		const { t, p, set } = await open();
+		expect([p.held().info!.model.scopes, p.held().info!.effort!.scopes, p.held().info!.mode.scopes]).toEqual([['session', 'default'], ['session', 'default'], ['session']]);
+		expect(await set('model', 'sonnet', 'default')).toMatchObject({ t: 'ack' });
+		expect(await set('effort', 'low', 'default')).toMatchObject({ t: 'ack' });
+		expect([t.model, t.sent, t.keys]).toEqual(['Sonnet 5.6', ['/model', '/effort low'], ['down', 'down', 'down', 'enter']]);
 	});
 
 	it('asks the user first where there is a conversation, and then says yes to Claude', async () => {

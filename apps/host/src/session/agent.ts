@@ -259,9 +259,8 @@ export class ClaudeAgent implements AgentConversation {
 		await this.#o.request('terminal.interrupt', { terminal: terminal ?? this.#o.addr() });
 	}
 	async setting(setting: SettingName, value: string, scope: 'session' | 'default'): Promise<Outcome> {
-		if (scope === 'default') return { ok: false, code: 'unsupported', error: 'Only for this session for now.' };
 		// The picker's `confirm` (./view.ts) asked the user where there is a conversation to read again.
-		return this.#settings.set(setting, value, switchAsks(this.facts));
+		return this.#settings.set(setting, value, scope, switchAsks(this.facts));
 	}
 	async readImage(record: string, index: number): Promise<{ mediaType: string; data: string } | 'unnamed' | null> {
 		const named = this.#conv.turns.some((turn) => turn.entries.some((e) => e.kind === 'image' && e.record === record && e.index === index));
