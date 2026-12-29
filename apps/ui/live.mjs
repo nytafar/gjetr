@@ -80,10 +80,10 @@ const CASES = [
 			await t.type(box, '/');
 			await t.until('everything, by scope', `${names}.length === 127 && ${names}[0] === '/release <version>' && ${names}.at(-1) === '/clear'`);
 			await over('a phone');
-			await t.shot('14-live-commands');
+			await t.shot('16-live-commands');
 			await t.type(box, 'gr');
 			await t.until('what is typed', `${names}.join() === '/grilling'`);
-			await t.shot('14-live-commands-typed');
+			await t.shot('16-live-commands-typed');
 			// A tap, by a finger: the box keeps the focus, and with it the keyboard.
 			const at = await t.eval(`(() => { const r = document.querySelector('.suggestion-item').getBoundingClientRect(); return { x: r.left + 40, y: r.top + r.height / 2 }; })()`);
 			await t.command('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
@@ -112,7 +112,7 @@ const CASES = [
 			await t.type(box, '/');
 			await t.until('the list', `${names}.length === 127`);
 			await over('landscape');
-			await t.shot('14-live-commands-landscape');
+			await t.shot('16-live-commands-landscape');
 		},
 	},
 	{
