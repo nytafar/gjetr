@@ -32,6 +32,7 @@ import kotlinx.coroutines.CancellationException
 import no.nyta.gjetrlive.core.HostMessage
 import no.nyta.gjetrlive.core.RequestException
 import no.nyta.gjetrlive.phone.R
+import no.nyta.gjetrlive.phone.theme.GjScaled
 import no.nyta.gjetrlive.phone.theme.ResolvedTheme
 import kotlin.math.roundToInt
 
@@ -70,7 +71,7 @@ internal fun MarkdownDocument(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onClose) { Text(stringResource(R.string.markdown_close), color = foreground) }
+                TextButton(shape = GjScaled.pill, onClick = onClose) { Text(stringResource(R.string.markdown_close), color = foreground) }
                 Text(
                     loaded?.name ?: file.reference.substringAfterLast('/'),
                     Modifier.weight(1f).padding(horizontal = 8.dp),

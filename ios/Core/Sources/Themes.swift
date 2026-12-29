@@ -14,6 +14,8 @@ public struct ThemeTables {
     /** `auto`'s density and shape on a phone and on a tablet. */
     public let phone: (density: String, shape: String)
     public let tablet: (density: String, shape: String)
+    /** By shape, in points: `pill` for what is pressed, `box` for what holds such (packages/theme ROUND_ENDS). */
+    public let roundEnds: [String: [String: Int]]
     public let fontDefaults: [String: String]
     public let fontChoices: [String: [String]]
     /** Colours by "theme/mode/oled" (`default/dark/1`), each role a CSS hex. */
@@ -34,6 +36,7 @@ public struct ThemeTables {
         }
         phone = (axis["phone"]?["density"] ?? "standard", axis["phone"]?["shape"] ?? "soft")
         tablet = (axis["tablet"]?["density"] ?? "standard", axis["tablet"]?["shape"] ?? "soft")
+        roundEnds = o["roundEnds"] as? [String: [String: Int]] ?? [:]
         fontDefaults = fonts["defaults"] as? [String: String] ?? [:]
         fontChoices = fonts["choices"] as? [String: [String]] ?? [:]
         var p: [String: [String: String]] = [:]

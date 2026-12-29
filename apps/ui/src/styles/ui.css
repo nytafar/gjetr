@@ -96,7 +96,7 @@ html:has(.gj-page) {
 }
 
 .gj-iconbtn {
-	border-radius: 50%;
+	border-radius: var(--gj-radius-pill);
 	color: var(--gj-text-muted);
 	display: grid;
 	flex: none;
@@ -271,7 +271,7 @@ html:has(.gj-page) {
 
 .gj-progress {
 	background: var(--gj-border);
-	border-radius: 1px;
+	border-radius: min(1px, var(--gj-radius-xs));
 	bottom: 3px;
 	height: 2px;
 	inset-inline: calc(var(--gj-space-5) + var(--gj-avatar) + var(--gj-space-4)) var(--gj-space-5);
@@ -434,7 +434,7 @@ html:has(.gj-page) {
 /* Indicator: edge */
 [data-ind='edge'] .gj-row::before {
 	background: var(--state);
-	border-radius: 0 3px 3px 0;
+	border-radius: 0 var(--gj-radius-xs) var(--gj-radius-xs) 0;
 	content: '';
 	inset: 7px auto 7px 0;
 	position: absolute;
@@ -834,7 +834,7 @@ html:has(.gj-page) {
 
 .gj-callbtn {
 	background: var(--gj-call-soft);
-	border-radius: 50%;
+	border-radius: var(--gj-radius-pill);
 	color: var(--gj-call);
 	display: grid;
 	flex: none;
@@ -989,7 +989,7 @@ html:has(.gj-page) {
 
 .gj-seg > button {
 	align-items: center;
-	border-radius: calc(var(--gj-radius-m) - 3px);
+	border-radius: max(0px, calc(var(--gj-radius-m) - 3px));
 	display: flex;
 	gap: 6px;
 	justify-content: center;
@@ -1120,7 +1120,7 @@ html:has(.gj-page) {
 
 .gj-end {
 	background: var(--gj-hangup);
-	border-radius: 50%;
+	border-radius: var(--gj-radius-pill);
 	color: var(--gj-on-signal);
 	display: grid;
 	flex: none;
@@ -1323,7 +1323,7 @@ html:has(.gj-page) {
 
 .gj-strip[data-place='row'] .gj-iconbtn,
 .gj-strip[data-place='row'] .gj-end {
-	border-radius: 50%;
+	border-radius: var(--gj-radius-pill);
 	height: 40px;
 	margin: 0;
 	width: 40px;
@@ -1374,7 +1374,7 @@ html:has(.gj-page) {
 
 .gj-levels > i {
 	background: currentColor;
-	border-radius: 1px;
+	border-radius: min(1px, var(--gj-radius-xs));
 	height: 100%;
 	transform: scaleY(0.25);
 	width: 2px;
@@ -1580,7 +1580,7 @@ html:has(.gj-page) {
 /* Set for the next key: outlined, with a dot. Locked: filled, with a bar. Shape says it, not only colour. */
 .gj-key[data-latch]::after {
 	background: currentColor;
-	border-radius: 2px;
+	border-radius: min(2px, var(--gj-radius-xs));
 	bottom: 6px;
 	content: '';
 	height: 3px;
@@ -1708,7 +1708,7 @@ html:has(.gj-page) {
 	--cell: var(--gj-touch);
 	background: var(--gj-surface-raised);
 	border: 1px solid var(--gj-border-strong);
-	border-radius: calc(var(--gj-radius-s) + 6px);
+	border-radius: var(--gj-radius-m);
 	box-shadow: var(--gj-shadow);
 	display: grid;
 	gap: var(--gj-rail-gap);
@@ -1756,7 +1756,7 @@ html:has(.gj-page) {
 
 .gj-dir-key[data-k='mid'] {
 	background: var(--gj-accent);
-	border-radius: 50%;
+	border-radius: var(--gj-radius-pill);
 	color: var(--gj-on-accent);
 	margin: 3px;
 }
@@ -1834,7 +1834,7 @@ html:has(.gj-page) {
 
 .gj-kb-row > i {
 	background: var(--gj-surface-raised);
-	border-radius: 6px;
+	border-radius: var(--gj-radius-s);
 	color: var(--gj-text);
 	display: grid;
 	flex: 1;
@@ -1965,7 +1965,7 @@ html:has(.gj-page) {
 
 .gj-switch > i {
 	background: var(--gj-text-muted);
-	border-radius: 50%;
+	border-radius: var(--gj-radius-pill);
 	height: 18px;
 	inset-inline-start: 5px;
 	position: absolute;
@@ -2273,7 +2273,7 @@ html:has(.gj-page) {
 /* What a row's press does, where it has to look like a button. */
 .gj-set-act {
 	background: var(--gj-text);
-	border-radius: 999px;
+	border-radius: var(--gj-radius-pill);
 	color: var(--gj-surface);
 	display: inline-block;
 	font-weight: 600;
@@ -2585,7 +2585,7 @@ html:has(.gj-page) {
 
 .gj-note-app {
 	background: var(--tint);
-	border-radius: 50%;
+	border-radius: var(--gj-radius-pill);
 	fill: none;
 	flex: none;
 	height: 20px;
@@ -2598,7 +2598,7 @@ html:has(.gj-page) {
 
 .gj-note-head > .gj-ico {
 	background: var(--gj-surface-high);
-	border-radius: 50%;
+	border-radius: var(--gj-radius-pill);
 	height: 22px;
 	margin-inline-start: auto;
 	padding: 4px;
@@ -2652,7 +2652,7 @@ html:has(.gj-page) {
 	appearance: none;
 	background: var(--gj-call-soft);
 	border: 0;
-	border-radius: 50%;
+	border-radius: var(--gj-radius-pill);
 	color: var(--gj-call);
 	cursor: pointer;
 	display: grid;
@@ -2719,7 +2719,7 @@ html:has(.gj-page) {
 
 .gj-note-reply > .gj-ico {
 	background: var(--gj-accent);
-	border-radius: 50%;
+	border-radius: var(--gj-radius-pill);
 	color: var(--gj-on-accent);
 	height: 32px;
 	padding: 8px;
@@ -3481,7 +3481,7 @@ html[data-loading] .herdr-native-prompt-hint {
 }
 .gj-chip-bars > i {
 	background: linear-gradient(to top, var(--lv) calc(var(--p) * 100%), var(--gj-surface-high) 0);
-	border-radius: 2px;
+	border-radius: min(2px, var(--gj-radius-xs));
 	height: 18px;
 	width: 5px;
 }
@@ -4478,7 +4478,7 @@ html[data-loading] .herdr-native-prompt-hint {
 }
 .gj-use-pips > i {
 	background: var(--gj-surface-high);
-	border-radius: 1.5px;
+	border-radius: min(1.5px, var(--gj-radius-xs));
 	position: relative;
 }
 .gj-use-pips > i[data-on] {
@@ -4790,15 +4790,16 @@ html[data-loading] .herdr-native-prompt-hint {
 /* The radio's mark: a ring, filled when chosen. */
 .gj-sheet-opt > i {
 	border: 2px solid var(--gj-border-strong);
-	border-radius: 50%;
+	border-radius: var(--gj-radius-pill);
 	flex: none;
 	height: 18px;
 	width: 18px;
 }
 
 .gj-sheet-opt[aria-checked='true'] > i {
-	background: radial-gradient(var(--gj-accent) 0 4px, transparent 5px);
+	background: var(--gj-accent) content-box;
 	border-color: var(--gj-accent);
+	padding: 3px;
 }
 
 .gj-sheet-error {
@@ -4894,7 +4895,7 @@ html[data-loading] .herdr-native-prompt-hint {
 
 .gj-ap-prose code {
 	background: var(--gj-surface-high);
-	border-radius: 4px;
+	border-radius: var(--gj-radius-xs);
 	font-family: var(--gj-font-mono);
 	font-size: 0.87em;
 	padding: 0 0.3em;
@@ -4990,7 +4991,7 @@ html[data-loading] .herdr-native-prompt-hint {
 
 .gj-ap-screen b,
 .gj-ap-screen em {
-	border-radius: 2px;
+	border-radius: min(2px, var(--gj-radius-xs));
 	display: block;
 	height: 3px;
 }
@@ -5024,7 +5025,7 @@ html[data-loading] .herdr-native-prompt-hint {
 
 .gj-ap-pill {
 	background: var(--gj-accent);
-	border-radius: 99px;
+	border-radius: var(--gj-radius-pill);
 	height: 8px;
 	width: 14px;
 }
@@ -5066,7 +5067,7 @@ html[data-loading] .herdr-native-prompt-hint {
 	align-items: center;
 	background: var(--gj-term-bg);
 	border: 1px solid var(--gj-border);
-	border-radius: 3px;
+	border-radius: min(3px, var(--gj-radius-xs));
 	display: flex;
 	flex-wrap: wrap;
 	gap: 3px;
@@ -5134,7 +5135,7 @@ html[data-loading] .herdr-native-prompt-hint {
 	.gj-set-sec[data-section='appearance'] > .gj-ap-canvas {
 		align-self: start;
 		border: 1px solid var(--gj-border);
-		border-radius: var(--gj-radius-l, 12px);
+		border-radius: var(--gj-radius-l);
 		grid-column: 1;
 		grid-row: 1 / span 16;
 		max-height: calc(100vh - var(--gj-space-3));
@@ -5261,7 +5262,7 @@ html[data-loading] .herdr-native-prompt-hint {
 .gj-menu {
 	align-items: center;
 	background: var(--gj-surface-high);
-	border-radius: var(--gj-radius-pill, 999px);
+	border-radius: var(--gj-radius-pill);
 	color: var(--gj-text);
 	display: inline-flex;
 	flex: 0 1 auto;
@@ -5336,7 +5337,7 @@ html[data-loading] .herdr-native-prompt-hint {
 	width: 40px;
 	height: 40px;
 	margin: -20px 0 0 -20px;
-	border-radius: 50%;
+	border-radius: var(--gj-radius-pill);
 	background: rgb(0 0 0 / 0.6);
 	pointer-events: none;
 }
@@ -5346,7 +5347,7 @@ html[data-loading] .herdr-native-prompt-hint {
 	height: 30px;
 	margin-inline-start: 10px;
 	padding: 0 12px;
-	border-radius: 15px;
+	border-radius: var(--gj-radius-pill);
 	background: rgb(0 0 0 / 0.6);
 	opacity: 1;
 }

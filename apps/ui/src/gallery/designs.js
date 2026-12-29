@@ -68,7 +68,7 @@ const ALT = {
 			['Density', 'compact · standard · airy', "B's table · today's · C's; each also picks the surface role and elevation a component uses"],
 			['Space', '2·4·6·8·12·16·20·24 / 2·4·8·12·16·20·24·32 / 2·4·8·12·20·24·28·40', 'per density'],
 			['Type', '14 / 15 / 16 base', 'per density; 11 is the floor in compact, 12 in airy'],
-			['Shape', '0.5 · 1 · 1.5 · 2 · 3 × radius', 'square 2 px · soft 8 · round 12; dots stay round'],
+			['Shape', '0.5 · 1 · 1.5 · 2 · 3 × radius', 'square 0 · crisp 2 px · soft 8 · round 12; capsules and circles in round only, dots and rings in all'],
 			['Reading', 'follows density (14 · 15 · 17), or 14 · 16 · 18', "the native view's own type and measure"],
 			['Surfaces', 'four roles and three elevations, always', 'compact draws lines, standard fills, airy tone and shadow; OLED lines and a wash'],
 			['Motion', 'one spring, on press', 'off with reduced motion'],

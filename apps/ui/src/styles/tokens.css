@@ -57,7 +57,8 @@
 	--gj-radius-m: 12px;
 	--gj-radius-l: 16px;
 	--gj-radius-xl: 24px;
-	--gj-radius-pill: 999px;
+	--gj-radius-pill: 10px;
+	--gj-radius-box: 18px;
 
 	/* Touch. Nothing you press is smaller than --gj-touch. */
 	--gj-touch: 44px;
