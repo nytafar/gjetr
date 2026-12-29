@@ -1337,7 +1337,7 @@ describe('a waiting Claude session’s card, per tool', () => {
 		expect(await card({}, [])).toEqual({ kind: 'other', id: 'hc:t3:0:46bd25', answerable: inTerminal, label: 'Claude is waiting' });
 		expect(await card({}, [call('Bash', { command: 'ls' })])).toEqual(permission('c1', 'Bash', 'Bash'));
 		expect(await card({ kind: 'permission' }, [])).toEqual(permission('hc:t3:0:4s8qe0', 'tool', 'Tillatelse'));
-		expect(await card({ kind: 'plan', msg: 'long '.repeat(8000) }, [])).toMatchObject({ kind: 'plan', cut: { omitted: 8000 } });
+		expect(await card({ kind: 'plan', msg: 'long '.repeat(8000) }, [])).toMatchObject({ kind: 'plan', md: 'long '.repeat(8000) });
 	});
 });
 

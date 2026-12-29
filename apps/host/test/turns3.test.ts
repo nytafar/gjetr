@@ -44,6 +44,22 @@ describe('turns3', () => {
 		expect(t.entries.every((e) => e.cuts?.length === 1)).toBe(true);
 	});
 
+	it('carries what was said whole, however much the turn holds', () => {
+		const said = 'word '.repeat(10_000);
+		const work = Array.from({ length: 500 }, (_, i) => tool(`c${i}`, 'y'.repeat(30_000)) as never);
+		const plan = { ...tool('plan', 'ok'), name: 'ExitPlanMode', input: { plan: said } };
+		const entries = [{ kind: 'text', messageId: 'm1', text: said } as never, plan as never, ...work, { kind: 'steer', text: said } as never, { kind: 'text', messageId: 'm2', text: said } as never];
+		const t = turn3({ ...turn('u1', entries), prompt: said }, { n: 1, live: false });
+		Turn3.parse(t);
+		expect(t.prompt).toBe(said);
+		expect(t.entries.flatMap((e) => (e.kind === 'text' || e.kind === 'steer' ? [e.text] : []))).toEqual([said, said, said]);
+		expect(t.entries.find((e) => e.key === 'c:plan')).toMatchObject({ input: { plan: said } });
+		// The work gives way instead: its oldest go, and the rest is cut.
+		expect(t.entries.some((e) => e.key === 'c:c0')).toBe(false);
+		expect(t.entries.some((e) => e.key === 'c:c499')).toBe(true);
+		expect(t.cuts?.map((c) => c.path)).toEqual([['entries']]);
+	});
+
 	it('a Claude turn is live only while newest and the runtime does not say it stopped; a Codex turn until it ends', () => {
 		const ts = [turn('u1', []), turn('u2', [])];
 		expect(turns3(ts, { agent: 'claude-code', before: 3 }).map((t) => [t.n, t.live])).toEqual([[4, false], [5, true]]);

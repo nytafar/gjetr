@@ -273,7 +273,7 @@ export function claudeCard(turns: readonly PluginTurn[], t: HerdrTerminal): Pend
 	const later = { now: 'later' as const, why: 'Answering from here comes later. Answer in the terminal.', voice: false };
 	const inTerminal = { now: 'terminal' as const, why: 'Answer in the terminal.', voice: false };
 	if (kind === 'plan') {
-		const md = cutText(msg, WIRE_LIMITS.text);
+		const md = cutText(msg, WIRE_LIMITS.words);
 		return { kind: 'plan', id, answerable: later, md: md.text, ...(md.cut ? { cut: md.cut } : {}) };
 	}
 	if (kind === 'trust') return { kind: 'trust', id, answerable: inTerminal, folder: t.cwd };

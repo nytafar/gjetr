@@ -609,7 +609,7 @@ const CASES = [
 		},
 		async run(t) {
 			await t.until('the turns', 'document.querySelectorAll(".herdr-native-turn").length >= 1');
-			await t.until('the cut note', '/more characters are not shown on the phone/.test(document.body.textContent)');
+			await t.until('the cut note', '/more characters are not shown/.test(document.body.textContent)');
 		},
 	},
 	{

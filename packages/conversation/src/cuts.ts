@@ -3,7 +3,9 @@
 import type { Cut } from './model.ts';
 
 export interface WireLimits {
-	/** text.md, plan.md, steer, prompt (P6). */
+	/** What the agent and the user said, and a plan: whole, whatever else a turn holds. Only a guard against a file pasted in as a prompt. */
+	words: number;
+	/** Other text: thinking, a call's strings, a row's prompt (P6). */
 	text: number;
 	/** ToolCall.output tail, bytes. */
 	output: number;
@@ -21,6 +23,7 @@ export interface WireLimits {
 }
 
 export const WIRE_LIMITS: WireLimits = {
+	words: 1_000_000,
 	text: 32_000,
 	output: 2048,
 	raw: 2048,

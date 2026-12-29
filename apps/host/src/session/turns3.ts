@@ -1,6 +1,6 @@
 // The plugin's turns as protocol 3 carries them (design 11, section 4.2; ADR-0009): each entry with a key
-// that stays while the turn grows, long strings cut with the cut's path, and the turn's number and whether
-// it is still going. Pure.
+// that stays while the turn grows, and the turn's number and whether it is still going. What the user and the
+// agent said goes whole; what the tools took and gave is cut, with the cut's path, and harder in a big turn. Pure.
 //
 // What is not here: the call a request waits on (the page reads it off `pending`), and calls grouped into
 // runs (the page's drawing).
@@ -8,19 +8,30 @@ import { cutText, headBytes, WIRE_LIMITS } from '@gjetr/conversation';
 import type { Turn as PluginTurn, TurnEntry } from '@gjetr/plugin/turns';
 import type { Cut3, Entry3, Turn3 } from '@gjetr/protocol/v3';
 
-/** What one turn may hold before its long strings are cut harder (bytes of JSON). */
+/** What one turn may hold before its calls and thinking are cut harder (bytes of JSON). */
 export const TURN_SOFT_BYTES = 384 * 1024;
-/** What one turn may hold at all: past it, its oldest entries go (bytes of JSON). */
+/** What one turn may hold before its oldest calls and thoughts go (bytes of JSON). */
 export const TURN_HARD_BYTES = 1024 * 1024;
-/** The most entries a turn carries: the newest; the count of the rest is the turn's cut at `entries`. */
+/** The entries a turn carries: past it, its oldest calls and thoughts go; their count is the turn's cut at `entries`. */
 export const MAX_ENTRIES = 400;
 /** A value of a call's input that is not a string, past this as JSON, goes as its JSON cut. */
 const INPUT_VALUE_BYTES = 8 * 1024;
 const HARD = { text: 2000, bytes: 2048 };
 
-type Limits = { text: number; bytes: number; report: number };
-const NORMAL: Limits = { text: WIRE_LIMITS.text, bytes: WIRE_LIMITS.diff, report: WIRE_LIMITS.text };
-const TIGHT: Limits = { text: HARD.text, bytes: HARD.bytes, report: HARD.text };
+type Limits = { text: number; bytes: number };
+const NORMAL: Limits = { text: WIRE_LIMITS.text, bytes: WIRE_LIMITS.diff };
+const TIGHT: Limits = { text: HARD.text, bytes: HARD.bytes };
+
+/** Claude's plan, which the page shows as its answer. */
+const isPlan = (e: { kind: string; name?: unknown }): boolean => e.kind === 'tool' && typeof e.name === 'string' && e.name.trim().toLowerCase() === 'exitplanmode';
+/** What a turn may go without when it holds too much: the work, never what was said. */
+const isWork = (e: { kind: string; name?: unknown }): boolean => e.kind === 'thinking' || e.kind === 'shell' || (e.kind === 'tool' && !isPlan(e));
+
+/** `entries` without their `n` oldest that are work. */
+function withoutOldestWork<T extends { kind: string }>(entries: T[], n: number): T[] {
+	let left = n;
+	return entries.filter((e) => left <= 0 || !isWork(e) || left-- <= 0);
+}
 
 class Cutter {
 	readonly cuts: Cut3[] = [];
@@ -59,14 +70,16 @@ function entry3(e: TurnEntry, key: string, l: Limits): Entry3 {
 	let out: Record<string, unknown>;
 	switch (e.kind) {
 		case 'text':
-		case 'thinking':
 		case 'steer':
+			out = { ...e, text: c.text(e.text, WIRE_LIMITS.words, ['text']) };
+			break;
+		case 'thinking':
 			out = { ...e, text: c.text(e.text, l.text, ['text']) };
 			break;
 		case 'tool': {
 			const input: Record<string, unknown> = {};
 			for (const [k, v] of Object.entries(e.input)) {
-				if (typeof v === 'string') input[k] = c.text(v, l.text, ['input', k]);
+				if (typeof v === 'string') input[k] = c.text(v, isPlan(e) ? WIRE_LIMITS.words : l.text, ['input', k]);
 				else {
 					const json = JSON.stringify(v) ?? '';
 					input[k] = json.length > INPUT_VALUE_BYTES ? c.text(json, INPUT_VALUE_BYTES, ['input', k]) : v;
@@ -76,7 +89,7 @@ function entry3(e: TurnEntry, key: string, l: Limits): Entry3 {
 				...e,
 				input,
 				result: e.result === null ? null : c.bytes(e.result, l.bytes, ['result']),
-				report: e.report === null ? null : c.text(e.report, l.report, ['report']),
+				report: e.report === null ? null : c.text(e.report, WIRE_LIMITS.words, ['report']),
 			};
 			const latest = e.subagent?.latest;
 			if (latest) {
@@ -124,14 +137,14 @@ export function turn3(t: PluginTurn, o: Turn3Options, limits: Limits = NORMAL): 
 	});
 	const c = new Cutter();
 	// Keys are made over every entry first, so an entry keeps its key when older ones stop being carried.
-	let entries = all.length > MAX_ENTRIES ? all.slice(all.length - MAX_ENTRIES) : all;
+	let entries = withoutOldestWork(all, all.length - MAX_ENTRIES);
 	const { entries: _e, prompt, diff, ...head } = t;
 	const failed = t.entries.filter((e) => e.kind === 'tool' && e.status === 'error').length;
 	const out: Turn3 = {
 		...head,
 		n: o.n,
 		live: o.live,
-		prompt: c.text(prompt, limits.text, ['prompt']),
+		prompt: c.text(prompt, WIRE_LIMITS.words, ['prompt']),
 		...(diff !== undefined ? { diff: c.bytes(diff, limits.bytes, ['diff']) } : {}),
 		...(o.promptImages ? { promptImages: o.promptImages } : {}),
 		...(failed ? { failedCalls: failed } : {}),
@@ -139,9 +152,9 @@ export function turn3(t: PluginTurn, o: Turn3Options, limits: Limits = NORMAL): 
 		entries,
 	};
 	if (limits === NORMAL && JSON.stringify(out).length > TURN_SOFT_BYTES) return turn3(t, o, TIGHT);
-	// Cut hard and still too big: the oldest entries go, a quarter at a time.
-	while (JSON.stringify(out).length > TURN_HARD_BYTES && entries.length > 1) {
-		entries = entries.slice(Math.ceil(entries.length / 4));
+	// Cut hard and still too big: the oldest work goes, a quarter at a time.
+	for (let work = entries.filter(isWork).length; work > 0 && JSON.stringify(out).length > TURN_HARD_BYTES; work = entries.filter(isWork).length) {
+		entries = withoutOldestWork(entries, Math.ceil(work / 4));
 		out.entries = entries;
 	}
 	const dropped = all.length - entries.length;
