@@ -42,6 +42,7 @@ import no.nyta.gjetrlive.core.CallPhase
 import no.nyta.gjetrlive.core.ClientState
 import no.nyta.gjetrlive.core.LinkState
 import no.nyta.gjetrlive.core.CallView
+import no.nyta.gjetrlive.phone.theme.GjScaled
 
 @Composable
 fun linkLabel(state: ClientState, address: String): String {
@@ -71,7 +72,7 @@ fun PairForm(onPair: (String) -> Boolean, title: Boolean = true) {
             supportingText = if (bad) ({ Text(stringResource(R.string.pair_bad)) }) else null,
         )
         Spacer(Modifier.height(8.dp))
-        Button(onClick = { bad = !onPair(text); if (!bad) text = "" }, enabled = text.isNotBlank()) { Text(stringResource(R.string.pair_action)) }
+        Button(shape = GjScaled.pill, onClick = { bad = !onPair(text); if (!bad) text = "" }, enabled = text.isNotBlank()) { Text(stringResource(R.string.pair_action)) }
     }
 }
 

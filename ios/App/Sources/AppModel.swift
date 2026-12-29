@@ -355,6 +355,8 @@ final class AppModel: ObservableObject {
         let r = resolved
         return Self.tables.colors(r.theme, dark: r.dark, oled: r.oled)?[role].flatMap(UIColor.init(hex:))
     }
+    /** The corners of the shape that applies, in points: `pill` or `box`, a capsule in the round shape only. */
+    func corner(_ of: String) -> CGFloat { CGFloat(Self.tables.roundEnds[resolved.shape]?[of] ?? 10) }
     var termPalette: TerminalPalette? { TerminalPalette.of(prefs, shown: resolved, tables: Self.tables) }
     /** The terminal's colours follow the theme: the app's one Ghostty controller is reconfigured when they change. */
     func themeTerminal() { Ghostty.apply(termPalette) }

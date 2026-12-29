@@ -2,8 +2,10 @@
 // standard density and the soft shape: `GjScaled.space4` where `GjTokens.space4` was, read in a composable.
 package no.nyta.gjetrlive.phone.theme
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 
@@ -37,4 +39,8 @@ object GjScaled {
     val radiusM: Dp @Composable @ReadOnlyComposable get() = s.radiusM
     val radiusL: Dp @Composable @ReadOnlyComposable get() = s.radiusL
     val radiusXl: Dp @Composable @ReadOnlyComposable get() = s.radiusXl
+    val radiusPill: Dp @Composable @ReadOnlyComposable get() = s.radiusPill
+
+    /** What is pressed; Material's own buttons are capsules unless given this. */
+    val pill: Shape @Composable @ReadOnlyComposable get() = RoundedCornerShape(s.radiusPill)
 }

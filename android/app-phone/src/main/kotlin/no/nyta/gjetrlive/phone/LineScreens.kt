@@ -46,6 +46,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import no.nyta.gjetrlive.phone.theme.GjScaled
 import no.nyta.gjetrlive.phone.theme.LocalGjFonts
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -106,7 +107,7 @@ fun ScreenPollPane(client: CallClient, state: ClientState, lineId: String, notic
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(notice ?: "", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-            TextButton(onClick = { wrap = !wrap }) { Text(stringResource(R.string.wrap_lines) + if (wrap) " ✓" else "") }
+            TextButton(shape = GjScaled.pill, onClick = { wrap = !wrap }) { Text(stringResource(R.string.wrap_lines) + if (wrap) " ✓" else "") }
         }
         error?.let { Text(stringResource(R.string.read_error, it), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp)) }
         Terminal(text, wrap, Modifier.weight(1f).fillMaxWidth().padding(8.dp))

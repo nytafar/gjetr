@@ -51,6 +51,7 @@ import no.nyta.gjetrlive.core.CallPhase
 import no.nyta.gjetrlive.core.ClientState
 import no.nyta.gjetrlive.core.ResumeWhy
 import no.nyta.gjetrlive.core.Role
+import no.nyta.gjetrlive.phone.theme.GjScaled
 
 @Composable
 fun CallScreen(client: CallClient, state: ClientState, onMinimize: () -> Unit) {
@@ -118,6 +119,7 @@ fun CallScreen(client: CallClient, state: ClientState, onMinimize: () -> Unit) {
                 Text(stringResource(if (call.muted) R.string.unmute else R.string.mute))
             }
             OutlinedButton(
+                shape = GjScaled.pill,
                 onClick = { client.setHeld(!call.held) },
                 enabled = call.phase == CallPhase.ACTIVE || call.phase == CallPhase.PARKED,
                 modifier = Modifier.weight(1f),
@@ -135,6 +137,7 @@ fun CallScreen(client: CallClient, state: ClientState, onMinimize: () -> Unit) {
         }
         Spacer(Modifier.height(8.dp))
         Button(
+            shape = GjScaled.pill,
             onClick = { scope.launch { client.hangUp("user") } },
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
             modifier = Modifier.fillMaxWidth(),

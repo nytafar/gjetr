@@ -102,6 +102,8 @@ final class SplitKeyBar: UIView {
     static let below = key / 2 + pad
 
     private let glass: UIVisualEffectView
+    /** The bar's corners, as the prompt box's in the shape that applies. */
+    var corner: CGFloat = 26 { didSet { glass.layer.cornerRadius = corner } }
     private let rows = [UIStackView(), UIStackView()]
     private weak var home: UIStackView?
     private var taken: [UIView] = []
@@ -116,7 +118,7 @@ final class SplitKeyBar: UIView {
         }
         super.init(frame: .zero)
         glass.clipsToBounds = true
-        glass.layer.cornerRadius = 26
+        glass.layer.cornerRadius = corner
         glass.layer.cornerCurve = .continuous
         let scroll = UIScrollView()
         scroll.showsHorizontalScrollIndicator = false
@@ -206,6 +208,9 @@ final class TerminalHost: UIView, TermSink, TerminalSurfaceResizeDelegate {
     /** Where the key bar sits while the keyboard is split. */
     private let slot = SplitKeyBar()
     private var gap: KeyboardSplit.Gap?
+    #endif
+    #if !targetEnvironment(macCatalyst)
+    func corner(_ c: CGFloat) { slot.corner = c }
     #endif
     // Credit held while the emulator is behind.
     private let creditLock = NSLock()
@@ -411,6 +416,7 @@ struct TerminalPane: UIViewRepresentable {
         let h = TerminalHost(addr: addr, client: model.client, background: background)
         #if !targetEnvironment(macCatalyst)
         h.keys(mac: model.prefs.string("termKeys") == "mac")
+        h.corner(min(26, model.corner("box")))
         #endif
         model.split.terminal = h
         DispatchQueue.main.async { h.focus() }
@@ -423,6 +429,7 @@ struct TerminalPane: UIViewRepresentable {
         uiView.backgroundColor = background
         #if !targetEnvironment(macCatalyst)
         uiView.keys(mac: model.prefs.string("termKeys") == "mac")
+        uiView.corner(min(26, model.corner("box")))
         #endif
     }
 

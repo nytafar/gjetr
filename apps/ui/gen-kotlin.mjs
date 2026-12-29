@@ -177,7 +177,7 @@ const kstr = (s) => JSON.stringify(s).replace(/\$/g, '\\$');
  */
 export function tokensKotlin(css, theme) {
 	const { values, softs, skipped } = parseTokens(css);
-	const { THEMES, deriveAll, COLOR_ROLES, DENSITY, RADIUS, RADIUS_STEPS, READING, AXIS_DEFAULTS, INK_AXIS_DEFAULTS, AGENT_STATES, STATE_GLYPHS, DEFAULT_THEME, HOST_THEME } = theme;
+	const { THEMES, deriveAll, COLOR_ROLES, DENSITY, RADIUS, RADIUS_STEPS, ROUND_ENDS, READING, AXIS_DEFAULTS, INK_AXIS_DEFAULTS, AGENT_STATES, STATE_GLYPHS, DEFAULT_THEME, HOST_THEME } = theme;
 	const fonts = fontsKotlin(theme);
 	const roles = [...COLOR_ROLES];
 	for (const s of softs) if (!roles.includes(s.of)) throw new Error(`tokens.css: ${s.name} mixes --gj-${s.of}, which is not a colour role`);
@@ -192,6 +192,7 @@ export function tokensKotlin(css, theme) {
 		shared.set(name, { kind: 'dp', kotlin: `${fmt(std[k])}.dp`, css: `${std[k]}px (standard)` });
 	}
 	RADIUS_STEPS.forEach((k, i) => shared.set(`radius-${RADIUS_NAMES[i]}`, { kind: 'dp', kotlin: `${fmt(RADIUS.soft * k)}.dp`, css: `${RADIUS.soft * k}px (soft)` }));
+	shared.set('radius-pill', { kind: 'dp', kotlin: `${fmt(ROUND_ENDS.soft.pill)}.dp`, css: `${ROUND_ENDS.soft.pill}px (soft)` });
 
 	const derived = THEMES.flatMap((t) => deriveAll(t));
 	const color = (d, role) => {
@@ -226,7 +227,7 @@ export function tokensKotlin(css, theme) {
 
 	const dFields = densityFields(DENSITY.standard);
 	const density = (id, t) => `GjDensity(${kstr(id)}, ${densityFields(t).map(([k, , v]) => `${k} = ${v}`).join(', ')})`;
-	const shape = (id, r) => `GjShape(${kstr(id)}, radius = ${fmt(r)}.dp, ${RADIUS_STEPS.map((k, i) => `${camel(`radius-${RADIUS_NAMES[i]}`)} = ${fmt(r * k)}.dp`).join(', ')})`;
+	const shape = (id, r) => `GjShape(${kstr(id)}, radius = ${fmt(r)}.dp, ${RADIUS_STEPS.map((k, i) => `${camel(`radius-${RADIUS_NAMES[i]}`)} = ${fmt(r * k)}.dp`).join(', ')}, radiusPill = ${fmt(ROUND_ENDS[id].pill)}.dp)`;
 	const reading = (id, [size, leading, measure]) => `GjReading(${kstr(id)}, prose = ${fmt(size)}.sp, proseLeading = ${fmt(leading)}f, measure = ${measure})`;
 
 	return (
@@ -281,8 +282,8 @@ export function tokensKotlin(css, theme) {
 		derived.map(paletteFn).join('\n') +
 		'\n/** A density (ADR-0016): space, type, rows and the controls\' sizes. */\n@Immutable\n' +
 		`data class GjDensity(\n    val id: String,\n${dFields.map(([k, t]) => `    val ${k}: ${t},`).join('\n')}\n)\n\n` +
-		'/** A shape: one radius and its steps. */\n@Immutable\n' +
-		`data class GjShape(val id: String, val radius: Dp, ${RADIUS_NAMES.map((n) => `val ${camel(`radius-${n}`)}: Dp`).join(', ')})\n\n` +
+		'/** A shape: one radius and its steps, and what is pressed (a circle or a capsule in the round shape only). */\n@Immutable\n' +
+		`data class GjShape(val id: String, val radius: Dp, ${RADIUS_NAMES.map((n) => `val ${camel(`radius-${n}`)}: Dp`).join(', ')}, val radiusPill: Dp)\n\n` +
 		"/** The native view's own type, where it is set apart from the density; measure is in characters of the reading font. */\n@Immutable\n" +
 		'data class GjReading(val id: String, val prose: TextUnit, val proseLeading: Float, val measure: Int)\n\n' +
 		'object GjScales {\n' +

@@ -44,7 +44,7 @@ public final class ShellPrefs {
     /** The values a string setting may take (bridge.ts `PrefsMessage`); a name not here takes any string. */
     public static let choices: [String: Set<String>] = [
         "appearance": ["auto", "light", "dark"], "densityAxis": ["auto", "compact", "standard", "airy"],
-        "shapeAxis": ["auto", "square", "soft", "round"], "displayAxis": ["auto", "screen", "ink"], "zen": ["off", "on"], "readingSize": ["follow", "s", "m", "l"],
+        "shapeAxis": ["auto", "square", "crisp", "soft", "round"], "displayAxis": ["auto", "screen", "ink"], "zen": ["off", "on"], "readingSize": ["follow", "s", "m", "l"],
         "termColors": ["theme", "dark", "light"], "lines": ["two", "one"], "ind": ["ring", "dot", "edge", "tag"],
         "density": ["roomy", "tight"], "preset": ["needs", "space", "machine", "recent"],
         "viewClaude": ["native", "terminal"], "viewCodex": ["native", "terminal"],

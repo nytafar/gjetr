@@ -32,7 +32,7 @@ enum class Appearance(val wire: String) {
 enum class DensityPick(val wire: String) { AUTO("auto"), COMPACT("compact"), STANDARD("standard"), AIRY("airy") }
 
 /** Shape: how round corners are; auto takes it from the device. */
-enum class ShapePick(val wire: String) { AUTO("auto"), SQUARE("square"), SOFT("soft"), ROUND("round") }
+enum class ShapePick(val wire: String) { AUTO("auto"), SQUARE("square"), CRISP("crisp"), SOFT("soft"), ROUND("round") }
 
 /** The native view's reading size: follow the density, or its own small, medium or large. */
 /** What kind of screen (ADR-0020); auto takes it from the device (ink on a known e-ink reader). */
