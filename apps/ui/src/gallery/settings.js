@@ -64,9 +64,11 @@ const seg = (name, options, value) =>
 const axisWord = (value) => ({ ink: 'E-ink', follow: 'Density’s' })[value] ?? value[0].toUpperCase() + value.slice(1);
 /** The setting that decides an axis: auto where it has one, and its values. */
 const axisSeg = (axis) => seg(axis.setting, settingValues(axis).map((v) => [v, axisWord(v)]), pick(axis.setting, axis.auto ? 'auto' : axis.default));
-const autoText = ({ auto }) => `Auto: ${axisWord(auto.phone)} on a phone, ${axisWord(auto.tablet)} on a tablet`;
+const autoText = ({ auto }) => desk() ? 'Auto: as this computer has it' : `Auto: ${axisWord(auto.phone)} on a phone, ${axisWord(auto.tablet)} on a tablet`;
 const link = (title, sub, value, href = '') =>
 	`<a class="gj-set-row" ${href ? `href="${href}"` : 'role="button"'}><span class="gj-set-text"><span class="gj-set-name">${title}</span>${sub ? `<span class="gj-set-sub">${sub}</span>` : ''}</span><span class="gj-set-value">${value}</span>${icon('chevron-right', 's')}</a>`;
+/** On a computer (the Mac and Linux apps): what only a phone or a tablet has is left out, and nothing is Android's. */
+const desk = () => isLive && document.documentElement.dataset.platform === 'mac';
 /** Whether the app acts on this setting: one it leaves out of its settings is not offered (keepAwake, the gate's rules). */
 const offered = (name) => !isLive || app()[name] !== undefined;
 const sw = (name, label) => toggleSwitch(name === 'notify' ? pick('notify', 'on') !== 'off' : APP_SWITCH.has(name) ? app()[name] : get(name), label, name);
@@ -447,12 +449,16 @@ function appearanceCanvas(themes, ids, oled) {
 	const mode = peek ?? shownMode();
 	const theme = themes.find((t) => t.id === ids[mode] && t[mode]) ?? themes[0];
 	const rows = [AGENTS.find((a) => a.state === 'blocked') ?? AGENTS[1], AGENTS.find((a) => a.state === 'done') ?? AGENTS[2]];
+	// On a computer the app is around the settings, in what is set: only what they lie over is drawn.
+	const app = desk()
+		? '<div class="gj-ap-body"><div class="gj-ap-prose"><p class="gj-ap-prompt">Why are the headings so large?</p><h3>Heading sizes</h3><p>An <code>h1</code> took three lines. See <a>the design note</a>; the <strong>prose size</strong> now leads.</p><ul><li>Headings follow the text</li><li>Lists keep their rhythm</li></ul></div>'
+		: `<div class="gj-ap-top">${topBar({ agent: FOCUSED, lines: 'one' })}</div>` +
+			'<div class="gj-ap-body">' +
+			`<div class="gal-list" data-ind="${esc(pick('ind', 'ring'))}" data-density="${esc(pick('density', 'roomy'))}">${rows.map((a) => row(a)).join('')}</div>` +
+			'<div class="gj-ap-prose"><h3>Heading sizes</h3><p>On a phone an <code>h1</code> took three lines. See <a>the design note</a>; the <strong>prose size</strong> now leads.</p></div>';
 	return (
-		`<section class="gj-ap-canvas" data-mode="${mode}" style="${varsOf(theme, mode, oled)}" aria-label="Preview" inert>` +
-		`<div class="gj-ap-top">${topBar({ agent: FOCUSED, lines: 'one' })}</div>` +
-		'<div class="gj-ap-body">' +
-		`<div class="gal-list" data-ind="${esc(pick('ind', 'ring'))}" data-density="${esc(pick('density', 'roomy'))}">${rows.map((a) => row(a)).join('')}</div>` +
-		'<div class="gj-ap-prose"><h3>Heading sizes</h3><p>On a phone an <code>h1</code> took three lines. See <a>the design note</a>; the <strong>prose size</strong> now leads.</p></div>' +
+		`<section class="gj-ap-canvas"${desk() ? ' data-desk' : ''} data-mode="${mode}" style="${varsOf(theme, mode, oled)}" aria-label="Preview" inert>` +
+		app +
 		`<pre class="gj-ap-term">${CANVAS_TERM.join('\n')}</pre>` +
 		'</div>' +
 		`<p class="gj-ap-tag">${peek ? 'Preview' : 'Now'} · ${esc(theme.short ?? theme.name)} · ${mode}${oled && mode === 'dark' ? ' · OLED black' : ''}</p>` +
@@ -514,7 +520,7 @@ function mainSections() {
 			'Appearance',
 			'palette',
 			`${APPEARANCE[appearance] ?? 'Dark'} · ${shown} · ${scale} % · ${pick('lines', 'two') === 'one' ? 'one-line' : 'two-line'} top bar`,
-			item('Appearance', 'Auto follows the phone', seg('appearance', [['auto', 'Auto', 'monitor'], ['light', 'Light', 'sun'], ['dark', 'Dark', 'moon']], appearance), ' data-stack') +
+			item('Appearance', desk() ? 'Auto follows the system' : 'Auto follows the phone', seg('appearance', [['auto', 'Auto', 'monitor'], ['light', 'Light', 'sun'], ['dark', 'Dark', 'moon']], appearance), ' data-stack') +
 				item('OLED black', 'Black grounds for the dark theme', toggleSwitch(oledOn, 'OLED black', 'oledBlack')) +
 				// The themes are small screens to pick from, between the section's two cards.
 				`</div>${themeStrip(themes, 'light', 'Light theme', lightTheme, oledOn)}${themeStrip(themes, 'dark', 'Dark theme', darkTheme, oledOn)}<div class="gj-set-card">` +
@@ -621,7 +627,7 @@ function tiersPage(view, current, layout) {
 			: sections.map((x) => `<div class="gj-set-sec" data-section="${x.id}"${x.id === cur.id ? ' data-current' : ''}>${x.html}</div>`).join('');
 	return (
 		`<section class="gj-set" data-view="${view}" data-layout="${layout}">` +
-		`<header class="gj-set-head">${backLink(view === 'list' ? 'workspace.html' : 'settings.html')}<h1 class="gj-panel-title"><span class="gj-set-top">Settings</span><span class="gj-set-deep">${esc(deep)}</span></h1></header>` +
+		`<header class="gj-set-head"${desk() ? ' data-desk' : ''}>${desk() && view === 'list' ? '' : backLink(view === 'list' ? 'workspace.html' : 'settings.html')}<h1 class="gj-panel-title"><span class="gj-set-top">Settings</span><span class="gj-set-deep">${esc(deep)}</span></h1>${desk() ? `<button class="gj-iconbtn" data-go="close" aria-label="Close settings" title="Close settings (Esc)">${icon('x')}</button>` : ''}</header>` +
 		`<div class="gj-set-tiers"><nav class="gj-set-nav" aria-label="Sections">${nav}</nav><div class="gj-set-body">${body}</div></div>` +
 		'</section>'
 	);
@@ -719,10 +725,12 @@ export function settingsPage(stage) {
 		sentDepth = d;
 		live.post({ v: 1, t: 'depth', depth: d });
 	};
+	/** What the section scrolls in: its own pane, or the page. */
+	const scroller = () => (twoPane() ? stage.querySelector('.gj-set-body') : document.scrollingElement);
 	const draw = () => {
 		applyTheme();
-		const body = stage.querySelector('.gj-set-body');
-		const scroll = body ? document.scrollingElement.scrollTop : 0;
+		const scroll = stage.querySelector('.gj-set-body') ? scroller().scrollTop : 0;
+		const listed = stage.querySelector('.gj-set-nav')?.scrollTop ?? 0;
 		// A field being typed in outlives the redraw (each world the app sends redraws the page).
 		const f = document.activeElement?.matches?.('[data-keep]') ? document.activeElement : null;
 		const kept = f && { key: f.dataset.keep, value: f.value, from: f.selectionStart, to: f.selectionEnd };
@@ -735,10 +743,13 @@ export function settingsPage(stage) {
 			if (strips[i] !== undefined) x.scrollLeft = strips[i];
 			else x.scrollLeft = Math.max(0, (x.querySelector('[aria-pressed="true"]')?.offsetLeft ?? 0) - x.offsetLeft - 16);
 		});
+		const tiers = stage.querySelector('.gj-set-tiers');
+		tiers.style.setProperty('--gj-set-above', `${Math.round(tiers.getBoundingClientRect().top + document.scrollingElement.scrollTop)}px`);
 		// The canvas is held under whatever is held above it (the gallery's bar, the page's head).
-		const held = [...document.querySelectorAll('.gal, .gj-set-head')].filter((x) => getComputedStyle(x).position === 'sticky').reduce((h, x) => h + x.getBoundingClientRect().height, 0);
+		const held = [...document.querySelectorAll('.gal, .gj-set-head')].filter((x) => getComputedStyle(x).position === 'sticky').reduce((h, x) => h + x.getBoundingClientRect().height, 0) * (twoPane() ? 0 : 1);
 		stage.querySelector('.gj-ap-canvas')?.style.setProperty('--gj-ap-held', `${Math.round(held)}px`);
-		document.scrollingElement.scrollTop = scroll;
+		scroller().scrollTop = scroll;
+		stage.querySelector('.gj-set-nav').scrollTop = listed;
 		if (kept) {
 			const el = stage.querySelector(`[data-keep="${kept.key}"]`);
 			if (el) {
@@ -752,9 +763,8 @@ export function settingsPage(stage) {
 	const go = (nextView, section = current) => {
 		view = nextView;
 		current = section;
-		document.scrollingElement.scrollTop = 0;
 		draw();
-		document.scrollingElement.scrollTop = 0;
+		scroller().scrollTop = 0;
 	};
 	/** One step back inside the page; false when there is none left and Back leaves the page. */
 	const back = () => {
@@ -892,7 +902,7 @@ export function settingsPage(stage) {
 			} else if (t.dataset.subpage) go('sub', 'notifications');
 			else if (t.dataset.go === 'back' && back()) {
 				/* stepped back inside the page */
-			} else if (isLive && live) live.post({ v: 1, t: 'go', to: t.dataset.go });
+			} else if (isLive && live) live.post({ v: 1, t: 'go', to: t.dataset.go === 'close' ? 'back' : t.dataset.go });
 			else return;
 			e.preventDefault();
 			e.stopPropagation();

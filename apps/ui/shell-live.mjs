@@ -337,6 +337,59 @@ const CASES = [
 		},
 	},
 	{
+		// In the Mac app and the Linux app, settings has the middle's place between the panels.
+		name: 'settings-desk',
+		page: 'settings',
+		platform: 'mac',
+		size: [860, 800],
+		prefs: () => ({ ...fixture('app.prefs'), resolved: 'natt', theme: 'default', mode: 'dark', scale: 100 }),
+		async run(t) {
+			await t.until('the cross', '!!document.querySelector(".gj-set-head [data-go=close]")');
+			const shown = (q) => `(document.querySelector('${q}')?.getClientRects().length ?? 0) > 0`;
+			if (await t.eval(shown('.gj-set-head [data-go=back]'))) throw new Error('an arrow beside the cross, with nowhere to step back to');
+			// The choices, then what they change; only what settings lies over.
+			const right = `(() => { const c = document.querySelector('.gj-ap-canvas').getBoundingClientRect(), s = document.querySelector('[data-set=appearance]').closest('.gj-set-card').getBoundingClientRect(); return c.left >= s.right && c.right <= innerWidth; })()`;
+			if (!(await t.eval(right))) throw new Error('the preview is not to the right of the choices');
+			if (await t.eval('!!document.querySelector(".gj-ap-canvas .gj-row, .gj-ap-canvas .gj-ap-top")')) throw new Error('the preview draws rows the app has beside it');
+			await t.shot('13-shell-settings-desk');
+			// The section scrolls alone: the head, the list and the preview stay.
+			const tops = `JSON.stringify(['.gj-set-head', '.gj-set-nav', '.gj-set-tab', '.gj-ap-canvas'].map((q) => Math.round(document.querySelector(q).getBoundingClientRect().top)))`;
+			const before = await t.eval(tops);
+			await t.eval('document.querySelector(".gj-set-body").scrollTop = 700');
+			await sleep(100);
+			if ((await t.eval('document.querySelector(".gj-set-body").scrollTop')) !== 700) throw new Error('the section does not scroll by itself');
+			if (await t.eval('document.scrollingElement.scrollHeight > innerHeight')) throw new Error('the page scrolls too');
+			if ((await t.eval(tops)) !== before) throw new Error(`moved with the section: ${before} -> ${await t.eval(tops)}`);
+			await t.shot('13-shell-settings-desk-scrolled');
+			// A choice keeps the place; another section starts at its top.
+			await t.eval('document.querySelector("[data-set=shapeAxis][data-value=square]").click()');
+			await t.posted('square', (m) => m.t === 'set' && m.name === 'shapeAxis' && m.value === 'square');
+			await sleep(200);
+			if ((await t.eval('document.querySelector(".gj-set-body").scrollTop')) !== 700) throw new Error('a choice moved the reader');
+			await t.click('.gj-set-tab[data-section=notifications]');
+			await t.until('at its top', 'document.querySelector(".gj-set-body").scrollTop === 0');
+			// The cross closes from however deep.
+			await t.click('[data-subpage=notifications]');
+			await t.until('the page under it', '/Send when/.test(document.querySelector(".gj-set-body").textContent)');
+			await t.click('[data-go=close]');
+			await t.posted('closed', (m) => m.t === 'go' && m.to === 'back');
+			// Too narrow for the third column: the preview is over the choices, and holds there.
+			await t.click('.gj-set-tab[data-section=appearance]');
+			await t.size(700, 800);
+			await t.until('over them', `document.querySelector('.gj-ap-canvas').getBoundingClientRect().bottom <= document.querySelector('[data-set=appearance]').getBoundingClientRect().top`);
+			await t.shot('13-shell-settings-desk-narrow');
+			// Narrower than two panes: the arrow steps back to the list, and the cross still closes.
+			await t.size(420, 800);
+			await t.until('the arrow and the cross', `${shown('.gj-set-head [data-go=back]')} && ${shown('.gj-set-head [data-go=close]')}`);
+			await t.click('.gj-set-head [data-go=back]');
+			await t.until('the list', shown('.gj-set-tab'));
+			if (await t.eval(shown('.gj-set-head [data-go=back]'))) throw new Error('an arrow on the list');
+			await t.size(1400, 900);
+			await sleep(200);
+			await t.shot('13-shell-settings-desk-wide');
+		},
+	},
+	{
 		name: 'settings-notifications',
 		page: 'settings',
 		prefs: () => ({ ...fixture('app.prefs'), resolved: 'natt', theme: 'default', mode: 'dark', scale: 100, notify: true }),
@@ -371,6 +424,9 @@ const CASES = [
 
 await runCases(CASES, async (t, c) => {
 	await t.fake('fake-shell', { world: c.world ? c.world() : fixture('app.world'), prefs: c.prefs ? c.prefs() : fixture('app.prefs') });
+	// The app sets it as the document starts; here there may be no element yet.
+	if (c.platform) await t.inject(`new MutationObserver((_, o) => { if (document.documentElement) { document.documentElement.dataset.platform = '${c.platform}'; o.disconnect(); } }).observe(document, { childList: true })`);
+	if (c.size) await t.size(...c.size);
 	await t.open(c.page, 'embed=1&live=1');
 	await c.run(t);
 });

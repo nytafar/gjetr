@@ -575,11 +575,16 @@ final class AppModel: ObservableObject {
         switch m {
         case .open(let key):
             if let c = Center.of(key: key) { center = c }
-            if page == "settings" { settingsOpen = false }
+            // On the Mac the panels are beside the settings: a pick in one is for the middle, which they lie over.
+            settingsOpen = false
         case .set(let name, let value):
             set(name, value)
         case .go(let to):
             switch to {
+            #if targetEnvironment(macCatalyst)
+            // The gear is in sight while they are open.
+            case "settings" where settingsOpen && !usageShown: settingsOpen = false
+            #endif
             case "settings": openSettings()
             case "usage": openUsage()
             case "back" where page == "usage":
