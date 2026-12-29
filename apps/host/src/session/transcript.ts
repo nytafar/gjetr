@@ -107,9 +107,19 @@ export class TranscriptConversation {
 		return this.#conv.state.turns;
 	}
 
-	/** What the transcript says the session runs with. */
+	/**
+	 * What the transcript says the session runs with. The effort is left out between a `/model` and the next reply:
+	 * each model has its own (Claude 2.1.348), and what the plugin still holds is the last model's.
+	 */
 	get info(): PluginInfo {
-		return this.#conv.sessionInfo;
+		const info = this.#conv.sessionInfo;
+		for (const turn of [...this.turns].reverse()) {
+			if (turn.entries.length || turn.prompt?.startsWith('/effort')) break;
+			if (!turn.prompt?.startsWith('/model')) continue;
+			const { effort: _last, ...rest } = info;
+			return rest;
+		}
+		return info;
 	}
 	/** The session's facts, with `start` where the transcript has not said (./facts.ts). */
 	facts(start: PluginInfo | null): Facts {

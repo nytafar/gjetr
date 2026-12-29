@@ -10,7 +10,7 @@ import type { AppServer } from '@gjetr/codex';
 import type { TranscriptSource } from '@gjetr/plugin/transcripts';
 import { answerMarkdown, type Turn as PluginTurn } from '@gjetr/plugin/turns';
 import { answerLine, lastFinalText } from './answer.ts';
-import { ClaudeSettings } from './claudeSettings.ts';
+import { ClaudeSettings, type ClaudeSettingsOptions } from './claudeSettings.ts';
 import type { CodexRequest } from './codexThread.ts';
 import type { Facts } from './facts.ts';
 import { ThreadConversation, type Changed } from './thread.ts';
@@ -123,8 +123,11 @@ export interface ClaudeAgentOptions {
 	addr: () => string;
 	/** hc's requests, for what is typed, pressed and read in the terminal. */
 	request: Request;
-	/** A terminal's screen with its styles (./claudeSettings.ts). */
-	styledScreen?: ((addr: string) => Promise<string>) | undefined;
+	/** Whether the session still runs in that terminal. */
+	here: () => boolean;
+	/** What changing its settings needs of hc beyond `request` (./claudeSettings.ts). */
+	styledScreen?: ClaudeSettingsOptions['styledScreen'];
+	sendCommand?: ClaudeSettingsOptions['sendCommand'];
 }
 
 export class ClaudeAgent implements AgentConversation {
@@ -136,7 +139,7 @@ export class ClaudeAgent implements AgentConversation {
 
 	constructor(o: ClaudeAgentOptions) {
 		this.#o = o;
-		this.#settings = new ClaudeSettings({ request: o.request, clock: o.clock, addr: o.addr, styledScreen: o.styledScreen, changed: () => o.changed({ type: 'facts' }) });
+		this.#settings = new ClaudeSettings({ request: o.request, clock: o.clock, addr: o.addr, here: o.here, styledScreen: o.styledScreen, sendCommand: o.sendCommand, changed: () => o.changed({ type: 'facts' }) });
 		// A transcript held in memory is delivered while the conversation is still being made.
 		let made = false;
 		this.#conv = new TranscriptConversation({
@@ -153,11 +156,12 @@ export class ClaudeAgent implements AgentConversation {
 	}
 
 	/**
-	 * Before the first reply the transcript says nothing of the model, or after a `/model` not what effort goes
-	 * with it: Claude's screen, which begins with both, does.
+	 * Before the first reply the transcript says nothing of the model, and after a `/model` not what effort goes
+	 * with it: Claude's screen does.
 	 */
 	#readStart(): void {
-		if (!this.loaded || this.#conv.turns.some((t) => t.entries.some((e) => e.kind === 'text'))) return;
+		const { model, effort } = this.#conv.info;
+		if (!this.loaded || (!model && this.#conv.turns.some((t) => t.entries.some((e) => e.kind === 'text'))) || (model && effort)) return;
 		this.#settings.look({ session: this.#o.path, status: this.#o.terminal()?.status?.state, info: this.#conv.info });
 	}
 	get facts(): Facts {
@@ -233,7 +237,7 @@ export class ClaudeAgent implements AgentConversation {
 	async prompt(text: string, _clientId: string, when: 'now' | 'steer'): Promise<Receipt> {
 		// Claude's model or effort picker is open in the terminal: what is typed would answer it.
 		const held = await this.#settings.free();
-		if (held) return { state: 'refused', code: 'blocked', error: held };
+		if (held) return { state: 'refused', ...held };
 		const st = this.#o.terminal()?.status?.state;
 		if (st === 'blocked') return { state: 'refused', code: 'blocked', error: 'The agent is waiting on an answer.' };
 		if (when === 'now' && st === 'working') return { state: 'refused', code: 'busy', error: 'The agent is working. Steer it, or wait.' };

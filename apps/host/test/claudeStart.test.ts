@@ -14,11 +14,11 @@ const ROWS = ['Default (recommended)', 'Opus 5.5', 'Opus 5.6', 'Fable 5.2', 'Son
 
 /** Claude's terminal: the prompt under a fresh session's banner, and the model picker. `asks`: it has replies to read again. */
 function fakeClaude(o: { asks?: boolean; input?: string; dim?: boolean } = {}) {
-	const c = { model: 'Opus 5.6', effort: ' with high effort', view: 'prompt' as 'prompt' | 'model' | 'switch', cursor: 3, input: o.input ?? '', printed: '', keys: [] as string[], sent: [] as string[], intoPicker: [] as string[] };
+	const c = { model: 'Opus 5.6', effort: ' with high effort', view: 'prompt' as 'prompt' | 'model' | 'switch', cursor: 3, input: o.input ?? '', printed: '', note: '', keys: [] as string[], sent: [] as string[], intoPicker: [] as string[] };
 	const draw = (): string => {
 		if (c.view === 'model') return screen('hc-model-picker').replace('  ❯ 3.', '    3.').replace(new RegExp(`^ {4}${c.cursor}\\.`, 'm'), `  ❯ ${c.cursor}.`);
 		if (c.view === 'switch') return screen('hc-switch-model').replaceAll('Sonnet 5.5', ROWS[c.cursor - 1]!);
-		return [' ▐▛███▛█   Claude Code v2.1.348', `▝▜██████▀  ${c.model}${c.effort} · Claude Max`, ' ▝▝   ▝▝   /w', ...(c.printed ? ['❯ /model', `  ⎿  ${c.printed}`] : []), RULE, `❯ ${c.input}`, RULE, '  ⏵⏵ auto mode on (shift+tab to cycle)'].join('\n');
+		return [' ▐▛███▛█   Claude Code v2.1.348', `▝▜██████▀  ${c.model}${c.effort} · Claude Max`, ' ▝▝   ▝▝   /w', ...(c.printed ? ['❯ /model', `  ⎿  ${c.printed}`] : []), ...(c.note ? [`${' '.repeat(40)}◐ ${c.note} · /effort`] : []), RULE, `❯ ${c.input}`, RULE, '  ⏵⏵ auto mode on (shift+tab to cycle)'].join('\n');
 	};
 	const took = () => {
 		c.model = ROWS[c.cursor - 1]!;
@@ -39,9 +39,10 @@ function fakeClaude(o: { asks?: boolean; input?: string; dim?: boolean } = {}) {
 	};
 	const hc = (method: string, p: Record<string, unknown>): unknown => {
 		if (method === 'terminal.read') return { text: draw() };
-		if (method === 'terminal.get') return { ...claude('idle') };
+		if (method === 'terminal.get') return { ...claude(o.asks ? 'done' : 'idle') };
 		if (method === 'terminal.keys') return void (p.keys as string[]).forEach(key);
 		if (method === 'terminal.send') {
+			if (p.if !== undefined && p.if !== 'idle' && p.if !== 'working') throw new Error(`Unknown variant \`${String(p.if)}\`, expected \`idle\` or \`working\`.`);
 			if (c.view !== 'prompt') c.intoPicker.push(String(p.text));
 			c.sent.push(String(p.text));
 			if (p.text === '/model') [c.view, c.cursor] = ['model', ROWS.indexOf(c.model) + 1];
@@ -50,6 +51,10 @@ function fakeClaude(o: { asks?: boolean; input?: string; dim?: boolean } = {}) {
 	const styledScreen = async () => `\r\n❯ ${o.dim ? `\u001b[0m\u001b[2m${c.input}\u001b[0m` : c.input}\r\n`;
 	return { ...c, c, hc, deps: { styledScreen } };
 }
+
+/** A command as the transcript has it, and what it printed. */
+const command = (name: string) => JSON.stringify({ ...(JSON.parse(said('x')) as object), message: { role: 'user', content: `<command-name>${name}</command-name>\n<command-message>${name.slice(1)}</command-message>\n<command-args></command-args>` } });
+const stdout = (text: string) => JSON.stringify({ ...(JSON.parse(said('x')) as object), message: { role: 'user', content: `<local-command-stdout>${text}</local-command-stdout>` } });
 
 const bare = (o: Record<string, unknown> = {}) => claude('idle', { labels: {}, ...o });
 const event = (type: string, data: unknown) => ({ kind: 'event', event: { type, terminal: 't3', data } }) as never;
@@ -80,6 +85,17 @@ describe('a Claude that has only just started', () => {
 		expect(p.ends()).toEqual([]);
 		await h.step(HOOK_MS);
 		expect(p.ends()).toMatchObject([{ code: 'no-session', body: { message: WHY.noHook } }]);
+	});
+
+	it('is waited for by this machine’s clock where the terminal’s own is behind', async () => {
+		const h = agentHost({ terms: [bare({ status: null })], file: [] });
+		const p = h.link('phone', 'phone');
+		await p.follow('t3');
+		h.herdr.apply(event('status', { status: { app: 'claude-code', state: 'idle' }, status_ms: h.clock.now() - 60_000 }));
+		await h.step(1000);
+		expect(p.ends()).toEqual([]);
+		await h.step(HOOK_MS);
+		expect(p.ends()).toHaveLength(1);
 	});
 
 	it('is told at once of a Claude that has been up for long', async () => {
@@ -171,6 +187,64 @@ describe('what a Claude session runs with', () => {
 		const draft = await open({ input: 'run the tests too' }, conversation());
 		expect(await draft.set('model', 'sonnet')).toMatchObject({ t: 'error', message: expect.stringContaining('holds a draft') });
 		expect(draft.t.sent).toEqual([]);
+	});
+
+	it('does not show the last model’s effort as the new one’s', async () => {
+		const { t, h, p, set } = await open({ asks: true }, conversation().map((l) => l.replace('"type":"assistant"', '"type":"assistant","effort":"high"')));
+		expect(p.held().info!.effort!.current?.id).toBe('high');
+		t.note = 'medium';
+		await set('model', 'sonnet');
+		await h.grow(command('/model'), stdout('Set model to `Sonnet 5.6` for this session only'));
+		expect(p.held().info).toMatchObject({ model: { current: { label: 'Sonnet 5.6' } }, effort: { current: { id: 'medium' } } });
+		// The next model says nothing of its own: neither does the page.
+		t.note = '';
+		await set('model', 'haiku');
+		await h.grow(command('/model'), stdout('Set model to `Haiku 5.5` for this session only'));
+		expect(p.held().info!.effort!.current).toBeNull();
+	});
+
+	it('types nothing more, and sends no prompt that waited, once the terminal is in another session', async () => {
+		const { t, h, p } = await open();
+		const changed = p.post({ t: 'session.setting', sessionKey: 'claude:cs1', setting: 'model', value: 'sonnet', scope: 'session' });
+		await h.step(100);
+		expect(t.view).toBe('model');
+		const prompted = p.post({ t: 'session.prompt', sessionKey: 'claude:cs1', promptId: 'p1', text: 'go', when: 'now' });
+		await micro();
+		t.view = 'prompt';
+		const label = JSON.parse(claude('idle').labels['obsidian-herdr.session']) as object;
+		h.herdr.apply(event('labels', { labels: { 'obsidian-herdr.session': JSON.stringify({ ...label, session: 'cs2', transcript: '/p/cs2.jsonl' }) } }));
+		const keys = t.keys.length;
+		for (let i = 0; i < 200; i++) await h.step(100);
+		expect(changed()).toMatchObject({ t: 'error' });
+		expect(prompted()).toMatchObject({ t: 'error', code: 'stale' });
+		expect([t.keys.length, t.sent]).toEqual([keys, ['/model']]);
+	});
+
+	it('calls the command off when hc holds it back for a draft, and lets prompts through again', async () => {
+		let recalled = 0;
+		const asked: unknown[] = [];
+		const t = fakeClaude();
+		const h = agentHost({ file: [], hc: t.hc, deps: { ...t.deps, sendCommand: (params) => (asked.push(params), { answer: new Promise(() => {}), cancel: () => void recalled++ }) } });
+		const p = h.link('phone', 'phone');
+		await p.follow('t3');
+		await h.settle();
+		const changed = p.post({ t: 'session.setting', sessionKey: 'claude:cs1', setting: 'model', value: 'sonnet', scope: 'session' });
+		for (let i = 0; i < 180; i++) await h.step(100);
+		expect(changed()).toMatchObject({ t: 'error', code: 'unavailable' });
+		expect([recalled, asked]).toEqual([1, [{ terminal: 't3', text: '/model', if: 'idle' }]]);
+	});
+
+	it('takes one change at a time', async () => {
+		const { h, p, t } = await open();
+		const first = p.post({ t: 'session.setting', sessionKey: 'claude:cs1', setting: 'model', value: 'sonnet', scope: 'session' });
+		await h.step(100);
+		const second = p.post({ t: 'session.setting', sessionKey: 'claude:cs1', setting: 'effort', value: 'low', scope: 'session' });
+		await micro();
+		expect(second()).toMatchObject({ t: 'error', code: 'busy' });
+		const prompted = p.post({ t: 'session.prompt', sessionKey: 'claude:cs1', promptId: 'p1', text: 'go', when: 'now' });
+		for (let i = 0; i < 30; i++) await h.step(100);
+		expect([first(), prompted()]).toMatchObject([{ t: 'ack' }, { t: 'ack' }]);
+		expect([t.sent, t.intoPicker]).toEqual([['/model', 'go'], []]);
 	});
 
 	it('holds a prompt back until the picker is closed', async () => {

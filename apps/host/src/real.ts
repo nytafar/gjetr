@@ -24,6 +24,7 @@ import { COS_STATE_FILE } from './cosCommand.ts';
 import { cosLineIdOf, cosSession } from './session/cosSession.ts';
 import { fusedBindingFor } from './session/liveChoice.ts';
 import { ManagedCodex, readBindings, type ManagedBinding } from './session/managed.ts';
+import { ownRequest } from './herdr/ownRequest.ts';
 import { styledScreen } from './herdr/styledScreen.ts';
 import { createSessionService } from './session/service.ts';
 import { LocalTranscriptSource } from '@gjetr/plugin/transcripts-node';
@@ -230,6 +231,7 @@ export async function realComposition(cfg: HostConfig, log: Log = (l, m) => cons
 		const accounts = usage.accounts();
 		session = createSessionService({
 			herdr: h.state, request, clock: systemClock, hostId: hostName(), connectCodex, settings, log, localTranscripts: new LocalTranscriptSource(), trace: debug,
+			sendCommand: (params) => ownRequest({ spawn: spawnHc, clock: systemClock, method: 'terminal.send', params, timeoutMs: 90_000 }),
 			styledScreen: (addr) => styledScreen(h.hc, systemClock, addr, h.state.terminal(addr)),
 			queueDir: stateDir(),
 			permissions,

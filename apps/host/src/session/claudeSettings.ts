@@ -9,6 +9,7 @@ import { agentFormat } from '@gjetr/plugin/session';
 import { PANE_GATE } from '@gjetr/plugin/queue';
 import { checkScreenKey, screenSettingsSender, SessionStartReads, type ScreenAccess, type SessionSettingsSender } from '@gjetr/plugin/settings';
 import type { SessionInfo as PluginInfo } from '@gjetr/plugin/turns';
+import type { OwnRequest } from '../herdr/ownRequest.ts';
 import type { Outcome, SettingName } from './agent.ts';
 
 type Request = <T = unknown>(method: string, params?: Record<string, unknown>, opts?: { timeoutMs?: number }) => Promise<T>;
@@ -18,7 +19,8 @@ const CLAUDE = agentFormat('claude')!;
  * How long a command's `terminal.send` is waited for: hc refuses at once, and otherwise answers only some
  * seconds after it typed, when it knows whether a turn began. The driver sees on the screen what came of it.
  */
-const SEND_REFUSAL_MS = 500;
+const SEND_REFUSAL_MS = 1_000;
+const MOVED = 'Claude is in another session in this terminal now';
 
 export interface ClaudeSettingsOptions {
 	/** hc's requests; also what the terminal's gate is kept under, so every session of one host shares it. */
@@ -26,6 +28,10 @@ export interface ClaudeSettingsOptions {
 	clock: Clock;
 	/** The terminal the session runs in now. */
 	addr: () => string;
+	/** Whether the session still runs in that terminal: not after a `/clear`, a restart or its end. */
+	here: () => boolean;
+	/** A `terminal.send` that can be called off while hc holds it back for a person's draft. */
+	sendCommand?: ((params: Record<string, unknown>) => OwnRequest) | undefined;
 	/** The terminal's screen with its styles: tells Claude's own dim suggestion in the input from a person's draft. */
 	styledScreen?: ((addr: string) => Promise<string>) | undefined;
 	/** What is known here changed, or the terminal is free again. */
@@ -46,12 +52,20 @@ export class ClaudeSettings {
 	#start: SessionStartReads;
 	/** The change under way; settles, never rejects. */
 	#change: Promise<unknown> | null = null;
+	/** Calls off the command hc may still hold. */
+	#recall: (() => void) | null = null;
+	/** The model the start reads were last made for, by its name. */
+	#model: string | undefined;
 	#blocked: string | null = null;
 	#offGate: () => void;
 
 	constructor(o: ClaudeSettingsOptions) {
 		this.#o = o;
 		const sleep = (ms: number): Promise<void> => new Promise((r) => void o.clock.after(ms, r));
+		/** Every key and command is for this session: the next one in the terminal gets none of them. */
+		const mine = (): void => {
+			if (!o.here()) throw new Error(MOVED);
+		};
 		const screen: ScreenAccess = {
 			read: async (terminal) => {
 				const r = await o.request<{ text?: unknown } | null>('terminal.read', { terminal, lines: 0 });
@@ -59,21 +73,31 @@ export class ClaudeSettings {
 				return r.text;
 			},
 			...(o.styledScreen ? { readStyled: o.styledScreen } : {}),
-			press: async (terminal, key) => void (await o.request('terminal.keys', { terminal, keys: [checkScreenKey(key)] })),
+			press: async (terminal, key) => {
+				mine();
+				await o.request('terminal.keys', { terminal, keys: [checkScreenKey(key)] });
+			},
 			type: () => Promise.reject(new Error('A settings change types no text.')),
 		};
 		this.#driver = screenSettingsSender({
 			screen,
 			prompt: {
 				send: async (terminal, text) => {
-					const sent = o.request('terminal.send', { terminal, text });
-					sent.catch(() => {});
-					await Promise.race([sent, sleep(SEND_REFUSAL_MS)]);
+					const status = parseTerminal(await o.request('terminal.get', { terminal }))?.status?.state;
+					mine();
+					// `if`: hc looks again when it types. A turn begun meanwhile would take the command as a prompt.
+					// It knows no `done` here, and would refuse one.
+					const params = { terminal, text, ...(status === 'idle' ? { if: status } : {}) };
+					const sent = o.sendCommand?.(params) ?? { answer: o.request('terminal.send', params), cancel: () => {} };
+					this.#recall = sent.cancel;
+					sent.answer.catch(() => {});
+					await Promise.race([sent.answer, sleep(SEND_REFUSAL_MS)]);
 				},
 			},
 			reader: CLAUDE.screenSettings!,
 			status: async (terminal) => parseTerminal(await o.request('terminal.get', { terminal }))?.status?.state ?? null,
-			owner: () => o.request,
+			// No owner once the session has left: a picker it left open went with it, and the terminal is free.
+			owner: () => (o.here() ? o.request : null),
 			clock: { now: () => o.clock.now(), sleep },
 			...(CLAUDE.models ? { models: CLAUDE.models } : {}),
 			...(CLAUDE.modeLabels ? { modeLabels: CLAUDE.modeLabels } : {}),
@@ -98,13 +122,21 @@ export class ClaudeSettings {
 	 */
 	look({ session, status, info }: StartFacts): void {
 		if (status !== 'idle' && status !== 'done') return;
+		// Another model: what the screen said of the last one's effort is not this one's.
+		const model = info.model?.label;
+		if (this.#model && model !== this.#model) this.#start.stop();
+		this.#model = model;
 		this.#start.update({ paneId: this.#o.addr(), session, status, info });
 	}
 
 	/** Waits for a change under way, then says why nothing may be typed, or null when it may. */
-	async free(): Promise<string | null> {
-		await this.#change;
-		return PANE_GATE.sendBlock(this.#o.request, this.#o.addr());
+	async free(): Promise<{ code: string; error: string } | null> {
+		if (this.#change) {
+			await this.#change;
+			if (!this.#o.here()) return { code: 'stale', error: `${MOVED}. Nothing was sent.` };
+		}
+		const error = PANE_GATE.sendBlock(this.#o.request, this.#o.addr());
+		return error ? { code: 'blocked', error } : null;
 	}
 
 	/** Runs one send with the terminal's gate held against a change. */
@@ -126,9 +158,11 @@ export class ClaudeSettings {
 			refusedAsk = !agreed;
 			return agreed;
 		};
+		if (!this.#o.here()) return no('stale', `${MOVED}. Nothing was changed.`);
+		if (this.#change) return no('busy', 'Another change is under way in this session. Nothing was changed.');
 		const addr = this.#o.addr();
 		const run = setting === 'model' ? this.#driver.setModel(addr, value, 'session', ask) : this.#driver.setEffort(addr, value, 'session');
-		const change = (this.#change = run.catch(() => {}));
+		this.#change = run.catch(() => {});
 		try {
 			await run;
 			return refusedAsk ? no('unavailable', 'Claude asks before it switches model in a conversation. Nothing was changed; pick the model again.') : { ok: true };
@@ -136,7 +170,10 @@ export class ClaudeSettings {
 			const said = e instanceof Error ? e.message : String(e);
 			return no('unavailable', `${said.charAt(0).toUpperCase()}${said.slice(1)}`.replace(/\.?$/, '.'));
 		} finally {
-			if (this.#change === change) this.#change = null;
+			// The picker never opened: hc may still hold the command for a person's draft, and must not send it then.
+			this.#recall?.();
+			this.#recall = null;
+			this.#change = null;
 			this.#o.changed();
 		}
 	}

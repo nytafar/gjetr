@@ -18,6 +18,7 @@ import type { Clock } from '@gjetr/protocol';
 import { MAX_SESSION_SUBS, type SubEndCode, type Turn3 } from '@gjetr/protocol/v3';
 import type { AppServer, CosThreadSource } from '@gjetr/codex';
 import type { TranscriptSource } from '@gjetr/plugin/transcripts';
+import type { OwnRequest } from '../herdr/ownRequest.ts';
 import { ClaudeAgent, CodexAgent, type AgentConversation } from './agent.ts';
 import { readBindings, type ManagedBinding } from './managed.ts';
 import { createTranscriptSources } from './sources.ts';
@@ -78,6 +79,8 @@ export interface SessionSources {
 	localTranscripts?: TranscriptSource;
 	/** A terminal's screen with its styles, as `terminal.read` has none. Left out, any text in Claude's input counts as a draft. */
 	styledScreen?: (addr: string) => Promise<string>;
+	/** A `terminal.send` on a connection of its own, which can be called off (../herdr/ownRequest.ts). */
+	sendCommand?: (params: Record<string, unknown>) => OwnRequest;
 }
 
 /** Turns before one: `from` is where they begin among the turns held now. `found` is false when no turn has that id any more, and there are none. */
@@ -256,7 +259,13 @@ export function createHeldSessions(d: SessionSources, hooks: SessionHooks): Held
 			const { machine, path } = tg;
 			return new ClaudeAgent({
 				source: transcripts.for(machine), empty: () => transcripts.empty(machine, path), trouble: transcripts.trouble(machine, path), path, clock: d.clock, changed,
-				terminal: () => d.herdr.terminal(s.target.addr), addr: () => s.target.addr, request: d.request, styledScreen: d.styledScreen,
+				terminal: () => d.herdr.terminal(s.target.addr), addr: () => s.target.addr, request: d.request,
+				here: () => {
+					const t = d.herdr.terminal(s.target.addr);
+					const at: Target = t?.state === 'live' ? targetOf(t) : { via: 'none' };
+					return at.via !== 'none' && at.key === s.key;
+				},
+				styledScreen: d.styledScreen, sendCommand: d.sendCommand,
 				// One line per cold open, for the trace of how long a session takes to show.
 				...(d.trace ? { opened: (t: OpenTiming) => log('info', `session.open ${s.key} on ${machine ?? 'this machine'}: tail ${t.tailMs} ms, ${t.settleMs === null ? 'whole in the tail' : `settle ${t.settleMs} ms`}, ${t.bytes} bytes, ${t.turns} turns (${t.held} held)`) } : {}),
 			});
@@ -479,13 +488,14 @@ export function createHeldSessions(d: SessionSources, hooks: SessionHooks): Held
 
 	/**
 	 * How much longer a Claude without a session may be about to say which it is in; 0 when it is not, and there is
-	 * something wrong to tell. Its hook runs a moment after it starts, or after it is told to trust the folder.
+	 * something wrong to tell. Its hook runs a moment after it starts, or after it is told to trust the folder:
+	 * `up`, where that was seen here. `statusMs` is by its own machine's clock.
 	 */
-	function waitFor(t: HerdrTerminal, tg: Target, since: number): number {
+	function waitFor(t: HerdrTerminal, tg: Target, since: number, up?: number): number {
 		if (tg.via !== 'none' || tg.agent !== 'claude-code' || (tg.why !== WHY.starting && tg.why !== WHY.noHook && tg.why !== WHY.stalePid)) return 0;
 		if (!t.status) return Math.max(0, since + STARTING_MS - d.clock.now());
 		if (t.status.state === 'blocked' && t.status.kind === 'trust') return Infinity;
-		return Math.max(0, (t.statusMs ?? since) + HOOK_MS - d.clock.now());
+		return Math.max(0, (up ?? Math.min(t.statusMs ?? since, since)) + HOOK_MS - d.clock.now());
 	}
 
 	function follower(link: Pick<FeatureLink, 'sub' | 'end'>): Follower {
@@ -496,6 +506,9 @@ export function createHeldSessions(d: SessionSources, hooks: SessionHooks): Held
 		/** Follows `addr` once it has a session; ends when it has had its time (`waitFor`) or is gone. */
 		function followLater(sub: number, addr: string, again: () => void): void {
 			const since = d.clock.now();
+			/** Whether it was still to come up at the last look, and when it had. */
+			let down = false;
+			let up: number | undefined;
 			let cancel = (): void => {};
 			const off = d.herdr.watch((c) => {
 				if (c.reset || c.terms.includes(addr) || c.removed.includes(addr)) look();
@@ -509,7 +522,10 @@ export function createHeldSessions(d: SessionSources, hooks: SessionHooks): Held
 				cancel();
 				const t = d.herdr.terminal(addr);
 				const tg: Target = t?.state === 'live' ? targetOf(t) : { via: 'none' };
-				const left = t && tg.via === 'none' ? waitFor(t, tg, since) : 0;
+				const isDown = !t?.status || (t.status.state === 'blocked' && t.status.kind === 'trust');
+				if (down && !isDown) up = d.clock.now();
+				down = isDown;
+				const left = t && tg.via === 'none' ? waitFor(t, tg, since, up) : 0;
 				if (left > 0) {
 					if (left < Infinity) cancel = d.clock.after(left, look);
 					return;
