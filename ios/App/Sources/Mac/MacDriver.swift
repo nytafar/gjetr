@@ -119,7 +119,7 @@ final class MacDriver {
             if let d = s["decidable"] as? Bool, (model.decidable != nil) == d { return }
             if let t = s["theme"] as? String, model.resolved.theme == t { return }
             if stopped { return }
-            if let t = s["settings"] as? Bool, model.settingsOpen == t, (windows.first?.rootViewController?.presentedViewController != nil) == t { return }
+            if let t = s["settings"] as? Bool, model.settingsOpen == t, (model.sheetPage.host.webView.window != nil) == t { return }
             try? await Task.sleep(for: .milliseconds(100))
         }
         note("NEVER: \(s["js"] ?? s["theme"] ?? s["decidable"] ?? s["focus"] ?? s["settings"] ?? "") (focus \(await focus()), presented \(String(describing: windows.first?.rootViewController?.presentedViewController)))")

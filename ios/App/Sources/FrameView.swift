@@ -1,7 +1,8 @@
 // The native frame (#10, design round 3): the workspace panel on the left and the agents panel on the right,
 // each docked beside the middle when the window has room and the reader's pin says so, or sliding over it
 // (FrameLayout, tested against fixtures/frame/layout.json). The middle is the top bar and an agent's session
-// view or terminal. Settings is a sheet with the settings page.
+// view or terminal. Settings is the settings page: in the middle's place on the Mac, so the panels around it show
+// what is set as it is set; over the whole window on an iPad with room, and a sheet on a phone.
 import GjetrCore
 import SwiftUI
 import UIKit
@@ -22,6 +23,11 @@ struct FrameView: View {
                     }
                     MiddleView(layout: layout, width: geo.size.width)
                         .frame(maxWidth: .infinity)
+                    #if targetEnvironment(macCatalyst)
+                        // Under it the session or the terminal stays as it is, attached.
+                        .accessibilityHidden(model.settingsOpen)
+                        .overlay { if model.settingsOpen { SettingsMiddle() } }
+                    #endif
                     if layout.agents.isDocked {
                         Divider()
                         PageView(host: model.agentsPage.host)
@@ -64,12 +70,14 @@ struct FrameView: View {
                 } else if model.center == nil, !layout.agents.isDocked {
                     model.overlay = .agents
                 }
+                // An unattended run (scripts/sim.sh) has no way to press the gear.
+                if UserDefaults.standard.bool(forKey: "GjetrSettings") { model.openSettings() }
             }
             .onChange(of: geo.size) { _, z in model.widthChanged(z.width, height: z.height) }
         }
-        .sheet(isPresented: $model.settingsOpen) {
-            SettingsSheet().environmentObject(model)
-        }
+        #if !targetEnvironment(macCatalyst)
+        .modifier(SettingsOver())
+        #endif
         .sheet(isPresented: $model.pairingOpen) {
             PairingView().environmentObject(model)
         }
@@ -126,33 +134,41 @@ struct ResizeHandle: View {
 }
 
 #if targetEnvironment(macCatalyst)
-private struct FittedSheet: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) { content.presentationSizing(.fitted) } else { content }
+/** Settings, or the usage page, over the middle. The page has its own title and cross, and Escape closes. */
+struct SettingsMiddle: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        PageView(host: model.sheetPage.host)
+            .id(model.sheetPage.page)
+            .background(Color(model.background))
+            .onAppear { model.focusMiddle() }
+            .onChange(of: model.usageShown) { _, _ in model.focusMiddle() }
     }
 }
-#endif
+#else
+/** Over the whole window where that is wide (an iPad: the page has room for its list, its choices and the preview), else a sheet. */
+private struct SettingsOver: ViewModifier {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.horizontalSizeClass) private var width
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: shown(wide: false)) { SettingsSheet().environmentObject(model) }
+            .fullScreenCover(isPresented: shown(wide: true)) { SettingsSheet().environmentObject(model) }
+    }
+
+    private func shown(wide: Bool) -> Binding<Bool> {
+        Binding(get: { model.settingsOpen && (width == .regular) == wide }, set: { if !$0, (width == .regular) == wide { model.settingsOpen = false } })
+    }
+}
 
 struct SettingsSheet: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        #if targetEnvironment(macCatalyst)
-        // The page has its own title and arrow back, and Escape closes: no bar above it.
-        PageView(host: model.sheetPage.host)
-            .id(model.sheetPage.page)
-            .frame(minWidth: 420, idealWidth: 640, minHeight: 360, idealHeight: 720)
-            .modifier(FittedSheet())
-            .onAppear { focus() }
-            .onChange(of: model.usageShown) { _, _ in focus() }
-        #else
         // The usage page has its own title and arrow back.
         if model.usageShown { PageView(host: model.sheetPage.host).id("usage").ignoresSafeArea(edges: .bottom) } else { bar }
-        #endif
-    }
-
-    private func focus() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { _ = model.sheetPage.host.takeFocus() }
     }
 
     private var bar: some View {
@@ -173,6 +189,7 @@ struct SettingsSheet: View {
         }
     }
 }
+#endif
 
 struct MiddleView: View {
     @EnvironmentObject var model: AppModel
