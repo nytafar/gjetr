@@ -399,6 +399,37 @@ a {
 	content: '  ✓';
 }
 
+/* What a `/` offers, right above the prompt box and as wide (obsidian-shim.ts places it). */
+.suggestion-container {
+	background: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-l);
+	box-shadow: var(--shadow-s);
+	max-height: min(340px, var(--menu-room));
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding: 6px;
+	position: fixed;
+	z-index: 41;
+}
+
+.suggestion-item {
+	border-radius: var(--radius-m);
+	display: grid;
+	min-height: var(--gj-touch);
+	padding: 6px 10px;
+	align-items: center;
+}
+
+.suggestion-item.is-selected {
+	background: var(--background-modifier-hover);
+}
+
+/* The selected row's ground is the border's own colour. */
+.suggestion-item.is-selected .herdr-prompt-suggestion-chip {
+	border-color: var(--background-modifier-border-hover);
+}
+
 .menu-item-icon:empty {
 	display: none;
 }

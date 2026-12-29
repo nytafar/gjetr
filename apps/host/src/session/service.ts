@@ -15,6 +15,7 @@ import type { ManagedCodex } from './managed.ts';
 import { createPrompts } from './prompts.ts';
 import { Track3, type View3 } from './track3.ts';
 import type { AgentPage, AgentReceipt, AgentScreen } from '@gjetr/protocol/v3';
+import { completions } from './commands.ts';
 import type { Permissions } from './agentArgv.ts';
 import { createEnded } from './ended.ts';
 import { linkedMarkdown, namedImage, TOO_LARGE } from './files.ts';
@@ -202,6 +203,17 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 
 	async function onSetting(ls: LinkState, s: Session, m: Extract<FeatureMessage, { t: 'session.setting' }>): Promise<void> {
 		done(ls, m.reqId)(s.conv ? await s.conv.setting(m.setting, m.value, m.scope) : refused('unsupported', 'Not changeable from here yet'));
+	}
+
+	async function complete(ls: LinkState, s: Session, m: Extract<FeatureMessage, { t: 'session.complete' }>): Promise<void> {
+		if (m.trigger !== '/') return err(ls, m.reqId, 'unsupported', 'Not supported yet');
+		try {
+			const { conv, target } = s;
+			const entries = target.via === 'draft' ? await d.managed.commands(target.binding) : await conv!.commands(conv!.facts.cwd || terminalOf(s)?.cwd || '');
+			ls.link.rep(m.reqId, { items: completions(entries, m.query) });
+		} catch (e) {
+			err(ls, m.reqId, 'unavailable', e instanceof Error ? e.message : String(e));
+		}
 	}
 
 	// ---------- a terminal, by its address ----------
@@ -471,6 +483,7 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 						case 'session.readImage':
 							return run(readImage(ls, m));
 						case 'session.complete':
+							return write(m, (s) => complete(ls, s, m));
 						case 'session.item':
 							return err(ls, m.reqId, 'unsupported', 'Not supported yet');
 						case 'term.decide': {

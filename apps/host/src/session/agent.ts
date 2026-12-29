@@ -9,8 +9,10 @@ import type { Turn3 } from '@gjetr/protocol/v3';
 import type { AppServer } from '@gjetr/codex';
 import type { TranscriptSource } from '@gjetr/plugin/transcripts';
 import { answerMarkdown, type Turn as PluginTurn } from '@gjetr/plugin/turns';
+import type { CatalogEntry, CommandCatalogSource } from '@gjetr/plugin/commands';
 import { answerLine, lastFinalText } from './answer.ts';
 import { ClaudeSettings, type ClaudeSettingsOptions } from './claudeSettings.ts';
+import { codexCommands, codexInput } from './commands.ts';
 import type { CodexRequest } from './codexThread.ts';
 import type { Facts } from './facts.ts';
 import { ThreadConversation, type Changed } from './thread.ts';
@@ -94,6 +96,8 @@ export interface AgentConversation {
 	 *  was (Claude is stopped in it: two terminals may show one session); Codex stops its thread's turn. */
 	interrupt(terminal?: string): Promise<void>;
 	setting(setting: SettingName, value: string, scope: 'session' | 'default'): Promise<Outcome>;
+	/** The commands and skills the agent takes in `cwd` (#45). */
+	commands(cwd: string): Promise<readonly CatalogEntry[]>;
 	/**
 	 * An image the turns name (ADR-0018): its bytes, `unnamed` when no turn names it, null when it could not be
 	 * read. Absent when the agent's images cannot be read at all.
@@ -125,6 +129,8 @@ export interface ClaudeAgentOptions {
 	request: Request;
 	/** Whether the session still runs in that terminal. */
 	here: () => boolean;
+	/** Where its commands and skills are read. */
+	commands: CommandCatalogSource;
 	/** What changing its settings needs of hc beyond `request` (./claudeSettings.ts). */
 	styledScreen?: ClaudeSettingsOptions['styledScreen'];
 	sendCommand?: ClaudeSettingsOptions['sendCommand'];
@@ -261,6 +267,9 @@ export class ClaudeAgent implements AgentConversation {
 	async setting(setting: SettingName, value: string, scope: 'session' | 'default'): Promise<Outcome> {
 		// The picker's `confirm` (./view.ts) asked the user where there is a conversation to read again.
 		return this.#settings.set(setting, value, scope, switchAsks(this.facts));
+	}
+	async commands(cwd: string): Promise<readonly CatalogEntry[]> {
+		return this.#o.commands.catalog(cwd);
 	}
 	async readImage(record: string, index: number): Promise<{ mediaType: string; data: string } | 'unnamed' | null> {
 		const named = this.#conv.turns.some((turn) => turn.entries.some((e) => e.kind === 'image' && e.record === record && e.index === index));
@@ -431,8 +440,8 @@ export class CodexAgent implements AgentConversation {
 	}
 
 	async prompt(text: string, clientId: string, when: 'now' | 'steer'): Promise<Receipt> {
+		const input = await codexInput(text, () => this.commands(this.facts.cwd ?? ''));
 		const live = this.#live;
-		const input = [{ type: 'text', text, text_elements: [] }];
 		if (when === 'now') {
 			if (live) return { state: 'refused', code: 'busy', error: 'The agent is working. Steer it, or wait.' };
 			try {
@@ -470,6 +479,10 @@ export class CodexAgent implements AgentConversation {
 		} catch (e) {
 			return { ok: false, code: 'unavailable', error: message(e) };
 		}
+	}
+
+	commands(cwd: string): Promise<readonly CatalogEntry[]> {
+		return codexCommands((method, params) => this.#conv.request(method, params), cwd);
 	}
 
 	look(): void {}
