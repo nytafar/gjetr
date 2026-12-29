@@ -70,6 +70,8 @@ struct FrameView: View {
                 } else if model.center == nil, !layout.agents.isDocked {
                     model.overlay = .agents
                 }
+                // An unattended run (scripts/sim.sh) has no way to press the gear.
+                if UserDefaults.standard.bool(forKey: "GjetrSettings") { model.openSettings() }
             }
             .onChange(of: geo.size) { _, z in model.widthChanged(z.width, height: z.height) }
         }
