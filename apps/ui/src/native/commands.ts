@@ -1,5 +1,5 @@
-// The `/` list of the prompt box (#45): the plugin's popover over the commands and skills the host reads where
-// the agent runs. What is typed is matched here, so a key does not wait for the host.
+// The `/` list of the prompt box, and Codex's `$` list of skills (#45): the plugin's popover over the commands and
+// skills the host reads where the agent runs. What is typed is matched here, so a key does not wait for the host.
 import type { App } from 'obsidian';
 import { normalizeCommandUsage, withCommandUsed, type CatalogEntry, type CommandCatalogSource, type CommandScope } from '@plugin/native/commandCatalog';
 import type { PromptInputHandle } from '@plugin/native/promptBox';
@@ -23,12 +23,13 @@ interface Item {
 /** One of the host's items as the plugin's catalogue holds it. */
 export function entryOf(item: Item): CatalogEntry {
 	return {
-		name: item.insert.replace(/^\//, ''),
+		name: item.insert.replace(/^[/$]/, ''),
 		scope: (SCOPES.includes(item.scope ?? '') ? item.scope : 'user') as CommandScope,
 		kind: item.kind === 'skill' || item.kind === 'builtin' ? item.kind : 'command',
 		description: item.detail ?? '',
 		argumentHint: item.hint ?? '',
 		path: null,
+		...(item.insert.startsWith('$') ? { trigger: '$' as const } : {}),
 		...(item.aliases?.length ? { aliases: item.aliases } : {}),
 	};
 }

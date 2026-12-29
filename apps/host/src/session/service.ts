@@ -26,6 +26,9 @@ import { refused, type AnswerResult, type Outcome } from './agent.ts';
 
 /** The most text of a screen that is sent: the newest. */
 const SCREEN_CHARS = 200_000;
+/** The most of a subagent's conversation that is sent: the newest. */
+const JOB_TURNS = 20;
+const JOB_BYTES = 192 * 1024;
 
 export interface SessionDeps extends SessionSources {
 	/** For clientUserMessageId `gjetr:<hostId>:<promptId>`. */
@@ -133,6 +136,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 			pending: pendingOf(s),
 			rows: prompts.rows(s),
 			problem: s.conv?.problem ?? null,
+			resting: s.conv?.resting ?? false,
+			jobs: (s.conv?.jobs ?? []).slice(0, 40).map((j) => ({ ...j, id: j.id.slice(0, 200), title: j.title.slice(0, 300) })),
 		};
 	}
 
@@ -194,6 +199,16 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 		const body = { t: 'session.markdown', reqId: m.reqId, ...r } as const;
 		if (utf8Length(JSON.stringify({ v: 1, ...body })) > MAX_MESSAGE_BYTES) return err(ls, m.reqId, TOO_LARGE.code, TOO_LARGE.error);
 		if (ls.follows.session(s.key) === s) ls.link.send(body);
+	}
+
+	/** What a job has done so far: a request reaches only what a call of the session left running. */
+	async function readJob(ls: LinkState, m: Extract<FeatureMessage, { t: 'session.job' }>): Promise<void> {
+		const s = sessionFor(ls, m.reqId, m.sessionKey);
+		if (!s) return;
+		const r = await s.conv?.job?.(m.callId);
+		if (!r) return err(ls, m.reqId, 'unavailable', 'This job cannot be read from here.');
+		if (!('turns' in r)) return ls.link.rep(m.reqId, r);
+		ls.link.rep(m.reqId, { ...r, turns: r.turns.slice(Track3.from(r.turns, JOB_TURNS, JOB_BYTES)) });
 	}
 
 	async function interrupt(s: Session): Promise<void> {
@@ -480,6 +495,8 @@ export function createSessionService(d: SessionDeps): SessionFeature & {
 							return write(m, (s) => onSetting(ls, s, m));
 						case 'session.readMarkdown':
 							return run(readMarkdown(ls, m));
+						case 'session.job':
+							return run(readJob(ls, m));
 						case 'session.readImage':
 							return run(readImage(ls, m));
 						case 'session.complete':

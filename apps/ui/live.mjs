@@ -52,7 +52,116 @@ const BOX = '.herdr-native-prompt-input';
 const IMAGE_FILES = { 'u-1': 'native-view.webp', 'r-a': 'agents.webp', 'r-b': 'appearance.webp', 'r-c': 'appearance-landscape.webp' };
 const imageEntry = (record, mediaType = 'image/webp') => ({ key: `i-${record}`, kind: 'image', id: `${record}#0`, record, index: 0, mediaType });
 
+/** Pressing as a finger or a mouse does, down and up apart, where the thing is when the press begins. */
+function presser(t, kind) {
+	const at = (selector, i) => t.eval(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(selector)})].at(${i}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+	const mouse = (type, p) => t.command('Input.dispatchMouseEvent', { type, button: 'left', clickCount: 1, ...p });
+	const touch = (type, touchPoints) => t.command('Input.dispatchTouchEvent', { type, touchPoints });
+	/** `during` runs while it is down. */
+	return async (selector, i = 0, during = null) => {
+		const p = typeof selector === 'string' ? await at(selector, i) : selector;
+		await (kind === 'mouse' ? mouse('mousePressed', p) : touch('touchStart', [p]));
+		await sleep(50);
+		await during?.();
+		await (kind === 'mouse' ? mouse('mouseReleased', p) : touch('touchEnd', []));
+	};
+}
+
+/**
+ * The empty prompt box folds while nobody uses it, and only then: not for a press on a button, a menu or a queued
+ * row, whatever the focus does, and nothing moves under a press.
+ */
+const foldCase = (kind) => ({
+	name: `prompt-box-fold-${kind}`,
+	attention: 'idle',
+	make() {
+		const f = p3snap();
+		const pick = (current, ids) => ({ current: { id: current, label: current }, options: ids.map((id) => ({ id, label: id })), scopes: ['session', 'default'], enabled: true });
+		const info = { ...f.snap.info, agent: 'claude-code', model: pick('Opus', ['Opus', 'Sonnet']), effort: pick('high', ['low', 'high']) };
+		const rows = ['one', 'two', 'three'].map((x, i) => ({ promptId: `q${i}`, text: `queued ${x}`, state: 'queued', by: 'Pixel', at: '2026-12-12T10:08:00.000Z' }));
+		return { ...f, snap: { ...f.snap, agent: 'claude-code', info, rows, turns: f.snap.turns.map((x) => ({ ...x, live: false })) } };
+	},
+	async run(t) {
+		if (kind === 'mouse') {
+			await t.command('Emulation.setTouchEmulationEnabled', { enabled: false });
+			await t.command('Emulation.setDeviceMetricsOverride', { width: 900, height: 800, deviceScaleFactor: 1, mobile: false });
+		}
+		try {
+			const press = presser(t, kind);
+			const look = () => t.eval(`(() => { const box = document.querySelector('.herdr-native-prompt-card').getBoundingClientRect(); return { open: getComputedStyle(document.querySelector('.herdr-native-prompt-bar-slot')).display !== 'none', typing: document.activeElement === document.querySelector('${BOX}'), top: Math.round(box.top), queue: Math.round(document.querySelector('.herdr-native-queue').getBoundingClientRect().bottom) }; })()`);
+			const is = async (what, want) => {
+				const got = await look();
+				if (Object.entries(want).some(([k, v]) => got[k] !== v)) throw new Error(`${what}: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`);
+			};
+			/** Longer than anything here waits for. */
+			const settle = () => sleep(900);
+			await t.until('the box and the queue', `!!document.querySelector('.herdr-native-session-model:not([disabled])') && document.querySelectorAll('.herdr-native-queue-row').length === 3`);
+			await is('nobody has used it', { open: false });
+
+			// A queued row's button, over the folded box: nothing moves between the press and its click.
+			const { top, queue } = await look();
+			await press('.herdr-native-queue-discard', 2, () => is('while a row is pressed', { open: false, top, queue }));
+			await t.posted('Discard', (m) => req(m)?.t === 'session.queue' && m.body.action === 'discard' && m.body.promptId === 'q2');
+			await settle();
+			await is('after a row was discarded', { open: false, typing: false });
+			// The + too: its menu opens, and goes again, with the box as it was.
+			await press('.herdr-native-prompt-attach');
+			await t.until('the + menu', '!!document.querySelector(".menu")');
+			await settle();
+			await is('the + menu is open', { open: false, top });
+			await press({ x: 10, y: 10 });
+			await t.until('the menu goes', '!document.querySelector(".menu")');
+
+			await press(BOX);
+			await t.until('the box opens', `getComputedStyle(document.querySelector('.herdr-native-prompt-bar-slot')).display !== 'none'`);
+			const open = { open: true, typing: true };
+			await press('.herdr-native-session-model');
+			await t.until('the model card', '!!document.querySelector(".menu.is-card")');
+			await settle();
+			await is('the model card is open', open);
+			await press('.menu-item', 4);
+			await t.posted('the model', (m) => req(m)?.t === 'session.setting');
+			await settle();
+			await is('a model was picked', open);
+			await press('.herdr-native-session-model');
+			await t.until('the model card again', '!!document.querySelector(".menu.is-card")');
+			await press({ x: 10, y: 10 });
+			await settle();
+			await is('the card was closed beside it', open);
+			await press('.herdr-native-queue-discard', 1);
+			await settle();
+			await is('a row was discarded while typing', open);
+
+			// The focus taken with no press behind it but the button's (iOS): still in use.
+			await press('.herdr-native-session-model');
+			await t.eval('document.activeElement.blur()');
+			await settle();
+			await is('the focus was taken by a press on a button', { open: true, typing: false });
+			await press({ x: 10, y: 10 });
+			await t.until('the menu goes', '!document.querySelector(".menu")');
+			await settle();
+			await is('the menu was closed without the focus', { open: true });
+
+			// Elsewhere: it folds, once the press is over.
+			await press('.herdr-native-turn', 0, () => is('while the conversation is pressed', { open: true }));
+			await settle();
+			await is('the conversation was pressed', { open: false, typing: false });
+
+			// The setting, changed while the page is away.
+			await t.eval(`localStorage.setItem('gj-fold-box', 'off'); window.dispatchEvent(new Event('focus'))`);
+			await is('folding is off', { open: true, typing: false });
+			await press('.herdr-native-turn');
+			await settle();
+			await is('folding is off, the conversation pressed', { open: true });
+		} finally {
+			await t.command('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+		}
+	},
+});
+
 const CASES = [
+	foldCase('touch'),
+	foldCase('mouse'),
 	{
 		// `/` in the prompt box (#45): the host's list right above it, matched as it is typed, picked by a tap or by keys.
 		name: 'live-commands',
@@ -81,6 +190,20 @@ const CASES = [
 			await t.until('everything, by scope', `${names}.length === 127 && ${names}[0] === '/release <version>' && ${names}.at(-1) === '/clear'`);
 			await over('a phone');
 			await t.shot('16-live-commands');
+			// A tab for each group there is; the list keeps to the one picked, and the box keeps the focus.
+			const tabs = `[...document.querySelectorAll('.suggestion-tab')].map((e) => (e.ariaSelected === 'true' ? '*' : '') + e.textContent).join()`;
+			const press = presser(t, 'touch');
+			await t.until('the tabs', `${tabs} === '*All,Project commands,User skills,Plugin skills,Built-in'`);
+			await press('.suggestion-tab', 2);
+			await t.until('the user skills alone', `${tabs} === 'All,Project commands,*User skills,Plugin skills,Built-in' && ${names}.length === 124 && ${names}[0] === '/codebase-design'`);
+			await over('a group');
+			if (await t.eval(`document.activeElement !== document.querySelector(${JSON.stringify(box)})`)) throw new Error('a tab took the focus');
+			await t.shot('16-live-commands-group');
+			await t.type(box, 'cle');
+			await t.until('all again, where the group has no match', `${names}.join() === '/clear' && document.querySelector('.suggestion-tabs').hidden`);
+			await clear();
+			await t.type(box, '/');
+			await t.until('all, each time it opens', `${tabs}.startsWith('*All,') && ${names}.length === 127`);
 			await t.type(box, 'gr');
 			await t.until('what is typed', `${names}.join() === '/grilling'`);
 			await t.shot('16-live-commands-typed');
@@ -113,6 +236,126 @@ const CASES = [
 			await t.until('the list', `${names}.length === 127`);
 			await over('landscape');
 			await t.shot('16-live-commands-landscape');
+		},
+	},
+	{
+		// Codex's: skills after a `$`, anywhere in the prompt, and its own commands after a `/`.
+		name: 'live-commands-codex',
+		attention: 'idle',
+		make() {
+			const f = p3snap();
+			const skills = ['grilling', 'github-explore', 'review'].map((name) => ({ insert: `$${name}`, label: name, detail: `What ${name} does`, scope: 'user', kind: 'skill' }));
+			const own = [['compact', 'Summarize the conversation to free up context'], ['rename', 'Name the thread', '<name>'], ['review', 'Review the uncommitted changes, or what the instructions ask', '[instructions]']].map(([name, detail, hint]) => ({ insert: `/${name}`, label: name, detail, scope: 'builtin', kind: 'builtin', ...(hint ? { hint } : {}) }));
+			return { ...f, commands: [...skills, { insert: '$openai-docs', label: 'openai-docs', scope: 'builtin', kind: 'skill' }, ...own], snap: { ...f.snap, agent: 'codex', turns: f.snap.turns.map((x) => ({ ...x, live: false })) } };
+		},
+		async run(t) {
+			const box = '.herdr-native-prompt-box textarea';
+			const rows = `[...document.querySelectorAll('.suggestion-item')].map((e) => e.querySelector('.herdr-prompt-suggestion-name').textContent + ' · ' + e.querySelector('.herdr-prompt-suggestion-chip').textContent).join()`;
+			const value = `document.querySelector(${JSON.stringify(box)}).value`;
+			await t.until('the prompt box', `!!document.querySelector(${JSON.stringify(box)})`);
+			await t.type(box, '/');
+			await t.until('the commands alone', `${rows} === '/compact · Built-in,/rename <name> · Built-in,/review [instructions] · Built-in'`);
+			await t.shot('16-live-commands-codex');
+			await t.eval(`(() => { const e = document.querySelector(${JSON.stringify(box)}); e.value = ''; e.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+			await t.type(box, 'Look at it with $');
+			await t.until('the skills alone', `${rows} === '$github-explore · User skill,$grilling · User skill,$review · User skill,$openai-docs · Bundled skill'`);
+			await t.shot('16-live-commands-codex-skills');
+			await t.type(box, 'gri');
+			await t.until('what is typed', `${rows} === '$grilling · User skill'`);
+			await t.click('.suggestion-item');
+			await t.until('the pick in the sentence', `${value} === 'Look at it with $grilling '`);
+		},
+	},
+	{
+		// Claude's own turn is over and its subagent and commands go on: the terminal says `working`, the page is at
+		// rest. What runs is listed over the box, and opens.
+		name: 'live-background',
+		attention: 'working',
+		make() {
+			const f = p3snap();
+			const pick = (current, ids) => ({ current: { id: current, label: current }, options: ids.map((id) => ({ id, label: id })), scopes: ['session', 'default'], enabled: true });
+			const info = { ...f.snap.info, agent: 'claude-code', model: pick('Opus', ['Opus', 'Sonnet']), effort: pick('high', ['low', 'high']), context: { used: 124_000, window: 1_000_000, warn: false } };
+			const tool = (id, name, input, more = {}) => ({ key: `t:${id}`, kind: 'tool', id, name, input, result: 'started', status: 'running', notification: null, report: null, ...more });
+			const latest = (id, name, input) => ({ kind: 'tool', id, name, input, result: null, status: 'pending', notification: null, report: null });
+			const entries = [
+				text('x:a', 'I have started a subagent on the docs and a watcher on the build. Ask me anything meanwhile.'),
+				tool('c1', 'Agent', { description: 'Read the docs on the wire format' }, { subagent: { running: true, calls: 14, facts: { model: 'claude-haiku-5-5', effort: 'high', tokens: 26_263, startedAt: '2026-12-12T10:01:00.000Z', at: '2026-12-12T10:03:22.000Z' }, latest: latest('s9', 'Read', { file_path: '/w/docs/protocol/session-subscriptions.md' }) } }),
+				tool('c2', 'Bash', { command: 'npm run watch -- --project apps/ui --reporter dot' }),
+				tool('c3', 'Agent', { description: 'Look for places that read the old field' }, { subagent: { running: true, calls: 1, latest: null } }),
+			];
+			const own = (n) => [{ id: 'sub1', n: 1, live: true, prompt: 'Read the docs on the wire format and say what a client must hold.', headings: [], entries: Array.from({ length: n }, (_, i) => text(`x:s${i}`, `Step ${i + 1}: the snapshot carries the whole session, and each patch what changed since.`)) }];
+			const jobs = [
+				{ id: 'b1', kind: 'command', title: 'Build on every change', callId: 'c2', startedAt: '2026-12-12T10:02:00.000Z' },
+				{ id: 'a1', kind: 'agent', title: 'Read the docs on the wire format', callId: 'c1', startedAt: '2026-12-12T10:01:00.000Z' },
+				{ id: 'a2', kind: 'agent', title: 'Look for places that read the old field', callId: 'c3', startedAt: '2026-12-12T10:03:00.000Z' },
+				{ id: 'b0', kind: 'command', title: 'One from before the turns held' },
+			];
+			const lines = (n) => Array.from({ length: n }, (_, i) => `[watch] build ${i + 1} finished in ${120 + i} ms`).join('\n');
+			return {
+				...f,
+				answers: { c1: [{ running: true, turns: own(2), calls: 14, facts: { model: 'claude-haiku-5-5', effort: 'high', tokens: 26_263, startedAt: '2026-12-12T10:01:00.000Z', at: '2026-12-12T10:03:22.000Z' } }, { running: true, turns: own(3) }, { running: false, turns: own(3), calls: 15, facts: { model: 'claude-haiku-5-5', effort: 'high', tokens: 27_100, startedAt: '2026-12-12T10:01:00.000Z', at: '2026-12-12T10:03:22.000Z' } }], c2: [{ running: true, text: lines(40) }, { running: false, text: lines(41) }] },
+				context: { id: 'r1', model: 'claude-opus-5-5', used: '124k', window: '1m', percent: '12%', categories: [{ name: 'System prompt', tokens: '2.4k', share: '0.2%' }, { name: 'Messages', tokens: '98k', share: '9.8%' }, { name: 'Free space', tokens: '876k', share: '87.6%' }] },
+				snap: { ...f.snap, agent: 'claude-code', info, rows: [], resting: true, jobs, turns: [{ ...f.snap.turns.at(-1), id: 'u-bg', live: false, outcome: 'completed', entries }] },
+			};
+		},
+		async run(t) {
+			const press = presser(t, 'touch');
+			await t.until('what runs, in one line', `document.querySelector('.herdr-native-jobs .herdr-native-plan-line')?.textContent === 'Running·2 subagents, 2 commands'`);
+			if (await t.eval(`!document.querySelector('.herdr-native-prompt-stop').classList.contains('herdr-is-hidden')`)) throw new Error('Stop shows though the turn is over');
+			await t.shot('17-live-background');
+			await press('.herdr-native-jobs summary');
+			const rows = `[...document.querySelectorAll('.herdr-native-job')].map((el) => [el.querySelector('.herdr-native-job-title').textContent, el.querySelector('.herdr-native-job-activity')?.textContent ?? '', el.tagName].join('|')).join(' / ')`;
+			if (!(await t.eval(`document.querySelector('.herdr-native-job-facts').textContent === 'Haiku 5.5 · high · 26.3k tokens · 14 calls'`))) throw new Error('the subagent’s facts');
+			const want = ['Read the docs on the wire format|Read /w/docs/protocol/session-subscriptions.md|BUTTON', 'Look for places that read the old field|Starting|BUTTON', 'One from before the turns held||DIV', 'Build on every change|npm run watch -- --project apps/ui --reporter dot|BUTTON'].join(' / ');
+			await t.until('a row for each', `${rows} === ${JSON.stringify(want)}`);
+			const small = await t.eval(`[...document.querySelectorAll('button.herdr-native-job')].filter((el) => el.getBoundingClientRect().height < 44).length + (document.documentElement.scrollWidth > innerWidth ? 100 : 0)`);
+			if (small) throw new Error(`rows too small to tap, or the page is wider than the screen: ${small}`);
+			if (await t.eval(`[...document.querySelectorAll('.herdr-native-turns .herdr-native-subagent')].some((el) => el.getClientRects().length)`)) throw new Error('the turn says again what the list says');
+			await t.shot('17-live-background-list');
+
+			await press('.herdr-native-job');
+			await t.until('the subagent’s own conversation', `document.querySelectorAll('.herdr-subagent-turns .herdr-native-turn').length === 1 && /Step 2/.test(document.querySelector('.herdr-subagent-turns').textContent)`);
+			await t.until('it goes on', `/Step 3/.test(document.querySelector('.herdr-subagent-turns').textContent)`, 6000);
+			await t.until('its end, with how long it worked', `document.querySelector('.herdr-subagent-status').textContent === 'Worked 2m 22s · Haiku 5.5 · high · 27.1k tokens · 15 calls'`, 6000);
+			await t.shot('17-live-background-subagent');
+			// The app's Back closes it, as the button does.
+			await t.posted('a window is open', (m) => m.t === 'overlay' && m.open === true);
+			await t.eval(`window.gjetrBridge.onmessage({ data: '{"v":1,"t":"back"}' })`);
+			await t.until('it closes', `!document.querySelector('.herdr-subagent-modal')`);
+			await t.posted('it is closed', (m) => m.t === 'overlay' && m.open === false);
+			await press('.herdr-native-job', 3);
+			await t.until('what the command printed', `/build 40 finished/.test(document.querySelector('.herdr-job-output')?.textContent ?? '')`);
+			await t.shot('17-live-background-command');
+			await t.until('its end', `document.querySelector('.herdr-subagent-status').textContent === 'Ended' && /build 41/.test(document.querySelector('.herdr-job-output').textContent)`, 6000);
+			await press('.modal-close-button');
+			await t.until('it closes', `!document.querySelector('.herdr-subagent-modal')`);
+			await press('.herdr-native-jobs summary');
+
+			// At rest: the model can be changed, the context asked for, and a prompt starts a turn.
+			await press(BOX);
+			// The list over the box is part of it: opening a list or a job folds nothing.
+			const open = `getComputedStyle(document.querySelector('.herdr-native-prompt-bar-slot')).display !== 'none'`;
+			await t.until('the box opens', open);
+			await press('.herdr-native-jobs summary');
+			await sleep(900);
+			if (!(await t.eval(open))) throw new Error('the box folded when the list was opened');
+			await press('.herdr-native-job');
+			await t.until('the window', `!!document.querySelector('.herdr-subagent-modal')`);
+			await press('.modal-close-button');
+			await t.until('it closes at the first press, while it is still being read', `!document.querySelector('.herdr-subagent-modal')`);
+			await sleep(900);
+			if (!(await t.eval(open))) throw new Error('the box folded when a job was opened and closed');
+			await t.shot('17-live-background-box');
+			await press('.herdr-native-jobs summary');
+			await t.until('the pickers', `!!document.querySelector('.herdr-native-session-model:not([disabled])')`);
+			await press('.herdr-native-session-context');
+			await t.posted('/context', (m) => req(m)?.t === 'session.prompt' && m.body.text === '/context' && m.body.when === 'now');
+			await t.until('the breakdown', `/98k/.test(document.querySelector('.herdr-native-context-popover, .menu, .popover')?.textContent ?? '')`);
+			await t.shot('17-live-background-context');
+			await press({ x: 10, y: 10 });
+			await t.type(BOX, 'And how many clients are there?');
+			await t.click('.herdr-native-prompt-send');
+			await t.posted('the prompt, straight in', (m) => req(m)?.t === 'session.prompt' && m.body.when === 'now' && m.body.text === 'And how many clients are there?');
 		},
 	},
 	{
@@ -366,7 +609,7 @@ const CASES = [
 		},
 		async run(t) {
 			await t.until('the turns', 'document.querySelectorAll(".herdr-native-turn").length >= 1');
-			await t.until('the cut note', '/more characters are not shown on the phone/.test(document.body.textContent)');
+			await t.until('the cut note', '/more characters are not shown/.test(document.body.textContent)');
 		},
 	},
 	{

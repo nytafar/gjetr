@@ -235,6 +235,8 @@ export class Menu extends Component {
 		this.backdrop = document.body.appendChild(document.createElement('div'));
 		this.backdrop.className = 'menu-backdrop';
 		this.backdrop.addEventListener('click', () => this.hide());
+		// What had the focus keeps it, and with it the soft keyboard: a pick goes on where the typing was.
+		for (const el of [this.backdrop, this.dom]) el.onmousedown = (ev) => ev.preventDefault();
 		document.body.appendChild(this.dom);
 		this.place = () => this.placeAt(position.x);
 		this.place();
@@ -272,6 +274,18 @@ export class Menu extends Component {
 }
 
 // -- Modal: a centred box over a backdrop -----------------------------------------------------------
+/** The windows open now, the topmost last, for the app's Back. `changed` hears when the first opens and the last closes. */
+export const windows = {
+	open: [] as Modal[],
+	changed: (_open: boolean): void => {},
+	/** Closes the topmost; false when none is open. */
+	back(): boolean {
+		const top = this.open.at(-1);
+		top?.close();
+		return top !== undefined;
+	},
+};
+
 export class Modal {
 	containerEl = document.createElement('div');
 	modalEl = document.createElement('div');
@@ -287,18 +301,32 @@ export class Modal {
 		this.modalEl.className = 'modal';
 		this.titleEl.className = 'modal-title';
 		this.contentEl.className = 'modal-content';
-		const close = this.modalEl.appendChild(document.createElement('div'));
-		close.className = 'modal-close-button';
+		const close = this.modalEl.appendChild(document.createElement('button'));
+		close.type = 'button';
+		close.className = 'modal-close-button clickable-icon';
+		close.setAttribute('aria-label', 'Close');
+		setIcon(close, 'x');
 		close.addEventListener('click', () => this.close());
 		this.modalEl.append(this.titleEl, this.contentEl);
 		this.containerEl.appendChild(this.modalEl);
 	}
+	private readonly escape = (e: KeyboardEvent): void => {
+		if (e.key !== 'Escape' || e.defaultPrevented) return;
+		e.preventDefault();
+		this.close();
+	};
 	open(): void {
 		document.body.appendChild(this.containerEl);
+		document.addEventListener('keydown', this.escape);
+		if (windows.open.push(this) === 1) windows.changed(true);
 		this.onOpen();
 	}
 	close(): void {
+		if (!this.containerEl.isConnected) return;
 		this.containerEl.remove();
+		document.removeEventListener('keydown', this.escape);
+		windows.open = windows.open.filter((w) => w !== this);
+		if (!windows.open.length) windows.changed(false);
 		this.onClose();
 	}
 	onOpen(): void {}
@@ -389,10 +417,18 @@ export class TFolder extends TAbstractFile {}
 /**
  * What the text field's words offer. Up, Down, Enter and Tab pick, Escape closes, a tap picks without taking the
  * focus, so the keyboard stays. Obsidian's own places it at the field; here the field is always the prompt box.
+ * Where the items are of more than one group (`groupOf`), a tab for each stands over them, and one for all: a tap or
+ * Shift+Tab narrows the list. A group that what is typed has none of gives way to all, so a match is never hidden.
  */
 export abstract class AbstractInputSuggest<T> {
 	private readonly listEl = document.createElement('div');
+	private readonly tabsEl = document.createElement('div');
+	private readonly rowsEl = document.createElement('div');
+	/** What was offered last, and those of it that are listed. */
+	private offered: T[] = [];
 	private items: T[] = [];
+	/** The group picked; null for all. */
+	private group: string | null = null;
 	private at = 0;
 	/** The newest question: an answer to an older one, or one the list was closed on, is not shown. */
 	private asked = 0;
@@ -412,7 +448,11 @@ export abstract class AbstractInputSuggest<T> {
 		private readonly field: HTMLElement,
 	) {
 		this.listEl.className = 'suggestion-container';
-		this.listEl.setAttribute('role', 'listbox');
+		this.tabsEl.className = 'suggestion-tabs';
+		this.tabsEl.setAttribute('role', 'tablist');
+		this.rowsEl.className = 'suggestion-rows';
+		this.rowsEl.setAttribute('role', 'listbox');
+		this.listEl.append(this.tabsEl, this.rowsEl);
 		// The focus stays in the field, and with it the soft keyboard.
 		this.listEl.addEventListener('mousedown', (ev) => ev.preventDefault());
 		field.addEventListener('input', () => void this.ask());
@@ -432,6 +472,8 @@ export abstract class AbstractInputSuggest<T> {
 	protected abstract getSuggestions(query: string): T[] | Promise<T[]>;
 	abstract renderSuggestion(value: T, el: HTMLElement): void;
 	abstract selectSuggestion(value: T, ev: Event | null): void;
+	/** The group an item is listed with, where the list has groups (the plugin's PromptSuggest). */
+	groupOf?(value: T): { label: string; order: number } | null;
 
 	private get shown(): boolean {
 		return this.listEl.isConnected;
@@ -446,6 +488,7 @@ export abstract class AbstractInputSuggest<T> {
 
 	close(): void {
 		this.asked++;
+		this.group = null;
 		if (!this.shown) return;
 		this.listEl.remove();
 		this.field.removeAttribute('aria-activedescendant');
@@ -458,9 +501,34 @@ export abstract class AbstractInputSuggest<T> {
 		const items = await this.getSuggestions(this.getValue());
 		if (asked !== this.asked) return;
 		if (!items.length) return this.close();
-		this.items = items;
-		this.listEl.replaceChildren(
-			...items.map((item, i) => {
+		this.offered = items;
+		this.list();
+		this.open();
+		this.place();
+		this.mark(0);
+	}
+
+	/** Draws the tabs and the rows of the group picked. */
+	private list(): void {
+		const groups = new Map(this.offered.flatMap((item) => this.groupOf?.(item) ?? []).map((g) => [g.label, g.order]));
+		const labels = [...groups.keys()].sort((a, b) => groups.get(a)! - groups.get(b)!);
+		if (this.group !== null && !groups.has(this.group)) this.group = null;
+		this.items = this.group === null ? this.offered : this.offered.filter((item) => this.groupOf?.(item)?.label === this.group);
+		this.tabsEl.hidden = labels.length < 2;
+		this.tabsEl.replaceChildren(
+			...[null, ...labels].map((label) => {
+				const tab = document.createElement('div');
+				tab.className = 'suggestion-tab';
+				tab.setAttribute('role', 'tab');
+				tab.setAttribute('aria-selected', String(label === this.group));
+				tab.textContent = label ?? 'All';
+				tab.addEventListener('click', () => this.narrow(label));
+				return tab;
+			}),
+		);
+		this.rowsEl.scrollTop = 0;
+		this.rowsEl.replaceChildren(
+			...this.items.map((item, i) => {
 				const row = document.createElement('div');
 				row.className = 'suggestion-item';
 				row.id = `suggestion-${i}`;
@@ -470,26 +538,35 @@ export abstract class AbstractInputSuggest<T> {
 				return row;
 			}),
 		);
-		this.open();
-		this.place();
+	}
+
+	private narrow(group: string | null): void {
+		const from = this.tabsEl.scrollLeft;
+		this.group = group;
+		this.list();
 		this.mark(0);
+		this.tabsEl.scrollLeft = from;
+		this.tabsEl.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 	}
 
 	private mark(at: number): void {
 		this.at = (at + this.items.length) % this.items.length;
-		[...this.listEl.children].forEach((row, i) => {
+		[...this.rowsEl.children].forEach((row, i) => {
 			row.classList.toggle('is-selected', i === this.at);
 			row.setAttribute('aria-selected', String(i === this.at));
 		});
 		this.field.setAttribute('aria-activedescendant', `suggestion-${this.at}`);
-		this.listEl.children[this.at]?.scrollIntoView({ block: 'nearest' });
+		this.rowsEl.children[this.at]?.scrollIntoView({ block: 'nearest' });
 	}
 
 	private key(ev: KeyboardEvent): void {
 		if (!this.shown || ev.isComposing || ev.keyCode === 229) return;
 		if (ev.key === 'ArrowDown') this.mark(this.at + 1);
 		else if (ev.key === 'ArrowUp') this.mark(this.at - 1);
-		else if ((ev.key === 'Enter' || ev.key === 'Tab') && !ev.shiftKey) this.choose(this.at);
+		else if (ev.key === 'Tab' && ev.shiftKey && !this.tabsEl.hidden) {
+			const tabs = [...this.tabsEl.children] as HTMLElement[];
+			tabs[(tabs.findIndex((tab) => tab.ariaSelected === 'true') + 1) % tabs.length]!.click();
+		} else if ((ev.key === 'Enter' || ev.key === 'Tab') && !ev.shiftKey) this.choose(this.at);
 		else if (ev.key === 'Escape') this.close();
 		else return;
 		ev.preventDefault();

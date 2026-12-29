@@ -188,6 +188,9 @@ const speakerSelect = () => {
 /** The native view's prompt queue (`native/live.ts` `NATIVE_QUEUE_KEY`): on unless set off. */
 const NATIVE_QUEUE_KEY = 'gj-native-queue';
 const nativeQueueOn = () => localStorage.getItem(NATIVE_QUEUE_KEY) !== 'off';
+/** Whether the native view's empty prompt box folds (`native/live.ts` `FOLD_BOX_KEY`): on unless set off. */
+const FOLD_BOX_KEY = 'gj-fold-box';
+const foldBoxOn = () => localStorage.getItem(FOLD_BOX_KEY) !== 'off';
 const AUTO_READ_WORDS = { off: 'Off', open: 'The agent on screen', all: 'All agents' };
 function voiceTier() {
 	const list = speakers();
@@ -463,12 +466,16 @@ function appearanceCanvas(themes, ids, oled) {
 	const mode = peek ?? shownMode();
 	const theme = themes.find((t) => t.id === ids[mode] && t[mode]) ?? themes[0];
 	const rows = [AGENTS.find((a) => a.state === 'blocked') ?? AGENTS[1], AGENTS.find((a) => a.state === 'done') ?? AGENTS[2]];
+	// On a computer the app is around the settings, in what is set: only what they lie over is drawn.
+	const app = desk()
+		? '<div class="gj-ap-body"><div class="gj-ap-prose"><p class="gj-ap-prompt">Why are the headings so large?</p><h3>Heading sizes</h3><p>An <code>h1</code> took three lines. See <a>the design note</a>; the <strong>prose size</strong> now leads.</p><ul><li>Headings follow the text</li><li>Lists keep their rhythm</li></ul></div>'
+		: `<div class="gj-ap-top">${topBar({ agent: FOCUSED, lines: 'one' })}</div>` +
+			'<div class="gj-ap-body">' +
+			`<div class="gal-list" data-ind="${esc(pick('ind', 'ring'))}" data-density="${esc(pick('density', 'roomy'))}">${rows.map((a) => row(a)).join('')}</div>` +
+			'<div class="gj-ap-prose"><h3>Heading sizes</h3><p>On a phone an <code>h1</code> took three lines. See <a>the design note</a>; the <strong>prose size</strong> now leads.</p></div>';
 	return (
-		`<section class="gj-ap-canvas" data-mode="${mode}" style="${varsOf(theme, mode, oled)}" aria-label="Preview" inert>` +
-		`<div class="gj-ap-top">${topBar({ agent: FOCUSED, lines: 'one' })}</div>` +
-		'<div class="gj-ap-body">' +
-		`<div class="gal-list" data-ind="${esc(pick('ind', 'ring'))}" data-density="${esc(pick('density', 'roomy'))}">${rows.map((a) => row(a)).join('')}</div>` +
-		'<div class="gj-ap-prose"><h3>Heading sizes</h3><p>On a phone an <code>h1</code> took three lines. See <a>the design note</a>; the <strong>prose size</strong> now leads.</p></div>' +
+		`<section class="gj-ap-canvas"${desk() ? ' data-desk' : ''} data-mode="${mode}" style="${varsOf(theme, mode, oled)}" aria-label="Preview" inert>` +
+		app +
 		`<pre class="gj-ap-term">${CANVAS_TERM.join('\n')}</pre>` +
 		'</div>' +
 		`<p class="gj-ap-tag">${peek ? 'Preview' : 'Now'} · ${esc(theme.short ?? theme.name)} · ${mode}${oled && mode === 'dark' ? ' · OLED black' : ''}</p>` +
@@ -574,6 +581,7 @@ function mainSections() {
 			item(`<span class="gj-set-kind">${agentMark('claude-code')}Claude Code</span>`, '', seg('viewClaude', [['native', 'Native view'], ['terminal', 'Terminal']], get('viewClaude'))) +
 				item(`<span class="gj-set-kind">${agentMark('codex')}Codex</span>`, '', seg('viewCodex', [['native', 'Native view'], ['terminal', 'Terminal']], get('viewCodex'))) +
 				item('Queue prompts', 'In the native view, a prompt written while the agent works waits as a row and goes when the turn ends. Off: it goes at once, and the agent takes it in at its next step', toggleSwitch(nativeQueueOn(), 'Queue prompts', 'nativeQueue')) +
+				item('Fold the prompt box', 'In the native view, an empty prompt box is one row until you use it. Off: it always shows the model, the context and its other buttons', toggleSwitch(foldBoxOn(), 'Fold the prompt box', 'foldBox')) +
 				(desk() ? '' : item('Keys on the rail', 'Match your keyboard’s columns. Narrower keys are also shorter', seg('railKeys', [['10', '10'], ['11', '11']], pick('railKeys', '11')))) +
 				item(
 					'Terminal font size',
@@ -640,7 +648,7 @@ function tiersPage(view, current, layout) {
 			: sections.map((x) => `<div class="gj-set-sec" data-section="${x.id}"${x.id === cur.id ? ' data-current' : ''}>${x.html}</div>`).join('');
 	return (
 		`<section class="gj-set" data-view="${view}" data-layout="${layout}">` +
-		`<header class="gj-set-head">${backLink(view === 'list' ? 'workspace.html' : 'settings.html')}<h1 class="gj-panel-title"><span class="gj-set-top">Settings</span><span class="gj-set-deep">${esc(deep)}</span></h1></header>` +
+		`<header class="gj-set-head"${desk() ? ' data-desk' : ''}>${desk() && view === 'list' ? '' : backLink(view === 'list' ? 'workspace.html' : 'settings.html')}<h1 class="gj-panel-title"><span class="gj-set-top">Settings</span><span class="gj-set-deep">${esc(deep)}</span></h1>${desk() ? `<button class="gj-iconbtn" data-go="close" aria-label="Close settings" title="Close settings (Esc)">${icon('x')}</button>` : ''}</header>` +
 		`<div class="gj-set-tiers"><nav class="gj-set-nav" aria-label="Sections">${nav}</nav><div class="gj-set-body">${body}</div></div>` +
 		'</section>'
 	);
@@ -744,10 +752,12 @@ export function settingsPage(stage) {
 		sentDepth = d;
 		live.post({ v: 1, t: 'depth', depth: d });
 	};
+	/** What the section scrolls in: its own pane, or the page. */
+	const scroller = () => (twoPane() ? stage.querySelector('.gj-set-body') : document.scrollingElement);
 	const draw = () => {
 		applyTheme();
-		const body = stage.querySelector('.gj-set-body');
-		const scroll = body ? document.scrollingElement.scrollTop : 0;
+		const scroll = stage.querySelector('.gj-set-body') ? scroller().scrollTop : 0;
+		const listed = stage.querySelector('.gj-set-nav')?.scrollTop ?? 0;
 		// A field being typed in outlives the redraw (each world the app sends redraws the page).
 		const f = document.activeElement?.matches?.('[data-keep]') ? document.activeElement : null;
 		const kept = f && { key: f.dataset.keep, value: f.value, from: f.selectionStart, to: f.selectionEnd };
@@ -760,10 +770,13 @@ export function settingsPage(stage) {
 			if (strips[i] !== undefined) x.scrollLeft = strips[i];
 			else x.scrollLeft = Math.max(0, (x.querySelector('[aria-pressed="true"]')?.offsetLeft ?? 0) - x.offsetLeft - 16);
 		});
+		const tiers = stage.querySelector('.gj-set-tiers');
+		tiers.style.setProperty('--gj-set-above', `${Math.round(tiers.getBoundingClientRect().top + document.scrollingElement.scrollTop)}px`);
 		// The canvas is held under whatever is held above it (the gallery's bar, the page's head).
-		const held = [...document.querySelectorAll('.gal, .gj-set-head')].filter((x) => getComputedStyle(x).position === 'sticky').reduce((h, x) => h + x.getBoundingClientRect().height, 0);
+		const held = [...document.querySelectorAll('.gal, .gj-set-head')].filter((x) => getComputedStyle(x).position === 'sticky').reduce((h, x) => h + x.getBoundingClientRect().height, 0) * (twoPane() ? 0 : 1);
 		stage.querySelector('.gj-ap-canvas')?.style.setProperty('--gj-ap-held', `${Math.round(held)}px`);
-		document.scrollingElement.scrollTop = scroll;
+		scroller().scrollTop = scroll;
+		stage.querySelector('.gj-set-nav').scrollTop = listed;
 		if (kept) {
 			const el = stage.querySelector(`[data-keep="${kept.key}"]`);
 			if (el) {
@@ -777,9 +790,8 @@ export function settingsPage(stage) {
 	const go = (nextView, section = current) => {
 		view = nextView;
 		current = section;
-		document.scrollingElement.scrollTop = 0;
 		draw();
-		document.scrollingElement.scrollTop = 0;
+		scroller().scrollTop = 0;
 	};
 	/** One step back inside the page; false when there is none left and Back leaves the page. */
 	const back = () => {
@@ -871,6 +883,10 @@ export function settingsPage(stage) {
 			localStorage.setItem(NATIVE_QUEUE_KEY, nativeQueueOn() ? 'off' : 'on');
 			return draw();
 		}
+		if (t.dataset.switch === 'foldBox') {
+			localStorage.setItem(FOLD_BOX_KEY, foldBoxOn() ? 'off' : 'on');
+			return draw();
+		}
 		if (t.dataset.switch === 'requireTap') return setHost({ requireTap: app().requireTap !== true });
 		if (t.dataset.set === 'parkAfter') return Number(t.dataset.value) === app().parkAfter ? undefined : setHost({ parkAfterSec: Number(t.dataset.value) });
 		if (APP_SWITCH.has(t.dataset.switch)) {
@@ -914,7 +930,7 @@ export function settingsPage(stage) {
 			} else if (t.dataset.subpage) go('sub', 'notifications');
 			else if (t.dataset.go === 'back' && back()) {
 				/* stepped back inside the page */
-			} else if (isLive && live) live.post({ v: 1, t: 'go', to: t.dataset.go });
+			} else if (isLive && live) live.post({ v: 1, t: 'go', to: t.dataset.go === 'close' ? 'back' : t.dataset.go });
 			else return;
 			e.preventDefault();
 			e.stopPropagation();

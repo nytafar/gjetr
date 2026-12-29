@@ -44,6 +44,7 @@ button.word.allow:hover { background: alpha(var(--accent), .85); }
 
 .scrim { background: alpha(black, .35); }
 .sheet { background: var(--surface); border: 1px solid var(--border); border-radius: var(--big); box-shadow: 0 10px 40px alpha(black, .35); }
+.sheet.middle { border: none; border-radius: 0; box-shadow: none; }
 .note { background: var(--surface-raised); color: var(--text); border: 1px solid var(--border); padding: 8px 14px; border-radius: var(--big); }
 
 .form { padding: 28px; }

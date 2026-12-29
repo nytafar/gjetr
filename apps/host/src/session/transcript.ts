@@ -14,7 +14,7 @@ import '@gjetr/plugin/transcripts-node';
 import type { Clock } from '@gjetr/protocol';
 import { agentFormat, TranscriptConversation as PluginConversation } from '@gjetr/plugin/session';
 import type { TranscriptSource } from '@gjetr/plugin/transcripts';
-import { earlierTurnCount, earlierUnread, type SessionInfo as PluginInfo, type Turn as PluginTurn } from '@gjetr/plugin/turns';
+import { earlierTurnCount, earlierUnread, type SessionInfo as PluginInfo, type SubagentFacts, type Turn as PluginTurn } from '@gjetr/plugin/turns';
 import { claudeFacts, TitleReader, type Facts } from './facts.ts';
 import type { Changed } from './thread.ts';
 
@@ -45,6 +45,11 @@ export interface OpenTiming {
 
 type PluginChange = Parameters<ConstructorParameters<typeof PluginConversation>[1]>[0];
 
+/** How long the first ask for a subagent's conversation waits for its file to be read. */
+const SUBAGENT_READ_MS = 4000;
+/** How long it goes on being read after the last ask: longer than a page waits between two. */
+const SUBAGENT_KEEP_MS = 15_000;
+
 export class TranscriptConversation {
 	#o: TranscriptOptions;
 	#conv: PluginConversation;
@@ -62,6 +67,8 @@ export class TranscriptConversation {
 	#started: number;
 	#tailMs: number | null = null;
 	#bytes = 0;
+	/** Subagents' transcripts asked for, by call, each until nobody has asked for a while. */
+	#subagents = new Map<string, { transcript: NonNullable<ReturnType<PluginConversation['subagentTranscript']>>; end: () => void }>();
 
 	constructor(o: TranscriptOptions) {
 		this.#o = o;
@@ -139,6 +146,46 @@ export class TranscriptConversation {
 			return i >= 0 ? had.splice(i, 1)[0]! : { text, at: new Date(this.#o.clock.now()).toISOString() };
 		});
 		return this.#inAgent;
+	}
+
+	/** Claude's own turn is over and nothing has set it working since, whatever it left running. */
+	get resting(): boolean {
+		return this.#loaded && this.#conv.state.resting === true;
+	}
+
+	/** Whether somebody looks: only then are the subagents at work followed, for what each does now. */
+	shown(on: boolean): void {
+		if (!this.#closed) this.#conv.showSubagents(on);
+	}
+
+	/**
+	 * A subagent's own conversation, by a call that started or resumed it; null when the transcript names none
+	 * there. It goes on being read for a while after the last time it was asked for.
+	 */
+	async subagent(callId: string): Promise<{ running: boolean; turns: readonly PluginTurn[]; calls: number; facts?: SubagentFacts } | null> {
+		let held = this.#subagents.get(callId);
+		if (!held) {
+			const transcript = this.#conv.subagentTranscript(callId);
+			if (!transcript) return null;
+			this.#subagents.set(callId, (held = { transcript, end: () => {} }));
+			if (!transcript.state.turns.length) {
+				await new Promise<void>((resolve) => {
+					const stop = this.#o.clock.after(SUBAGENT_READ_MS, resolve);
+					transcript.on(() => {
+						if (!transcript.state.turns.length) return;
+						stop();
+						resolve();
+					});
+				});
+			}
+		}
+		held.end();
+		const { transcript } = held;
+		held.end = this.#o.clock.after(SUBAGENT_KEEP_MS, () => {
+			this.#subagents.delete(callId);
+			transcript.release();
+		});
+		return { running: transcript.running, turns: transcript.state.turns, calls: transcript.progress?.calls ?? 0, ...(transcript.progress?.facts ? { facts: transcript.progress.facts } : {}) };
 	}
 
 	/** The newest turns are read (or there is no file yet). */
@@ -294,6 +341,8 @@ export class TranscriptConversation {
 	close(): void {
 		this.#closed = true;
 		this.#unwatch?.();
+		for (const { end } of this.#subagents.values()) end();
+		this.#subagents.clear();
 		this.#settled(false);
 		this.#moreDone();
 		this.#conv.close();

@@ -288,11 +288,13 @@ export const SessionAnswer = m('session.answer', { reqId: id, sessionKey, reques
 export const SessionInterrupt = m('session.interrupt', { reqId: id, sessionKey });
 /** → ack once the agent took it (info shows it) | error{unsupported}. */
 export const SessionSetting = m('session.setting', { reqId: id, sessionKey, setting: z.enum(['model', 'effort', 'mode']), value: z.string().min(1).max(200), scope: z.enum(['session', 'default']) });
-/** What a trigger in the prompt box offers → session.completions | error{unsupported}. `/`: the agent's commands and skills; `@` is not answered yet. */
+/** What a trigger in the prompt box offers → session.completions | error{unsupported}. `/`: the agent's commands and skills, each as it is typed in `insert` (Codex's skills are `$name`); `@` is not answered yet. */
 export const SessionComplete = m('session.complete', { reqId: id, sessionKey, trigger: z.enum(['/', '@']), query: z.string().max(400) });
 /** Phase 3: the full text of an item → session.itemData. */
 export const SessionItem = m('session.item', { reqId: id, sessionKey, turnId: id, key: id, callId: id.optional() });
 export const SessionReadMarkdown = m('session.readMarkdown', { reqId: id, sessionKey, reference: z.string().min(1).max(4096) });
+/** What a subagent or background command has done so far, by the call that started or resumed it (protocol 3 only: the answer is `RepBodies`'). */
+export const SessionJob = m('session.job', { reqId: id, sessionKey, callId: id });
 /** An image of the session's transcript, by its record and its place among that record's images (ADR-0018) → session.image. */
 export const SessionReadImage = m('session.readImage', { reqId: id, sessionKey, record: z.string().min(1).max(200), index: z.number().int().nonnegative().max(10_000) });
 /** From a notification's Approve/Deny → session.answered | error{request-gone}. */
@@ -571,7 +573,7 @@ export const ClientMessage = z.discriminatedUnion('t', [
 	Hello, Sync, CallStart, CallStateMsg, CallEnd, CallResume, LineSend, LineRead, LineHistoryRequest, LineHeard,
 	TermLooking, TermMark, TermAttach, TermDetach,
 	SessionEarlier, SessionPrompt, SessionQueue, SessionAnswer, SessionInterrupt, SessionSetting,
-	SessionComplete, SessionItem, SessionReadMarkdown, SessionReadImage, TermDecide, TermPending, TermAnswer, HostSetting, TermStart, TermStop, UiFocus, ClaudeHook,
+	SessionComplete, SessionItem, SessionReadMarkdown, SessionReadImage, SessionJob, TermDecide, TermPending, TermAnswer, HostSetting, TermStart, TermStop, UiFocus, ClaudeHook,
 	AgentRead, AgentScreenRequest, AgentSend, AgentReceiptRequest,
 ]);
 export const HostMessage = z.discriminatedUnion('t', [

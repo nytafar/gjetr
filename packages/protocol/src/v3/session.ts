@@ -39,7 +39,9 @@ const toolFields = {
 /** A subagent's latest step: the plugin's own entry, without key or cuts (it is never patched on its own). */
 const LatestTool = z.object({ ...toolFields });
 const LatestText = z.object({ ...textFields });
-const SubagentProgress = z.object({ running: z.boolean(), latest: z.union([LatestTool, LatestText]).nullable(), calls: z.number().int().nonnegative() });
+/** What a subagent runs with, the tokens in its context, and when it was last set to work and last wrote. */
+const SubagentFacts = z.object({ model: z.string().optional(), effort: z.string().optional(), tokens: z.number().int().nonnegative().optional(), startedAt: z.string().optional(), at: z.string().optional() });
+const SubagentProgress = z.object({ running: z.boolean(), latest: z.union([LatestTool, LatestText]).nullable(), calls: z.number().int().nonnegative(), facts: SubagentFacts.optional() });
 
 export const TextEntry3 = z.object({ ...keyed, ...textFields });
 export const ThinkingEntry3 = z.object({ ...keyed, kind: z.literal('thinking'), messageId: z.string(), text: z.string() });
@@ -122,6 +124,18 @@ export const TurnPatch3 = z.union([
 const sessionKey = z.string().min(1).max(400);
 const earlier = z.union([z.number().int().nonnegative(), z.literal('unknown')]);
 
+/** One subagent or background command at work. */
+export const Job3 = z.object({
+	/** The agent's own id for it. */
+	id: z.string().min(1).max(200),
+	kind: z.enum(['agent', 'command']),
+	title: z.string().max(300),
+	/** The newest call that started or resumed it, while the host holds one: what `session.job` takes. */
+	callId: Id.optional(),
+	startedAt: z.string().optional(),
+});
+const jobs = z.array(Job3).max(40);
+
 /** The body of a session subscription's `sub.snap`. */
 export const SessionSnap3 = z.object({
 	sessionKey,
@@ -135,6 +149,10 @@ export const SessionSnap3 = z.object({
 	pending: PendingRequest.nullable(),
 	rows: z.array(PromptRow),
 	problem: z.string().max(400).optional(),
+	/** Its own turn is over though the terminal's status says `working`, for what it left running (`jobs`): a prompt starts a turn. */
+	resting: z.boolean().optional(),
+	/** The subagents and background commands at work. */
+	jobs: jobs.optional(),
 });
 
 /** The body of a session subscription's `sub.patch`. */
@@ -146,6 +164,20 @@ export const SessionPatch3 = z.object({
 	rows: z.array(PromptRow).optional(),
 	earlier: earlier.optional(),
 	problem: z.string().max(400).nullable().optional(),
+	resting: z.boolean().optional(),
+	jobs: jobs.optional(),
+});
+
+/** The answer to `session.job`: a subagent's newest turns, or the end of what a command has printed. */
+export const SessionJob3 = z.object({
+	running: z.boolean(),
+	turns: z.array(Turn3).optional(),
+	/** A subagent's own calls and facts. */
+	calls: z.number().int().nonnegative().optional(),
+	facts: SubagentFacts.optional(),
+	text: z.string().optional(),
+	/** Why there is nothing to show. */
+	problem: z.string().max(400).optional(),
 });
 
 /** The answer to `session.earlier`: older turns, oldest first. */
@@ -157,4 +189,6 @@ export type Turn3 = z.infer<typeof Turn3>;
 export type TurnPatch3 = z.infer<typeof TurnPatch3>;
 export type SessionSnap3 = z.infer<typeof SessionSnap3>;
 export type SessionPatch3 = z.infer<typeof SessionPatch3>;
+export type Job3 = z.infer<typeof Job3>;
+export type SessionJob3 = z.infer<typeof SessionJob3>;
 export type SessionPage3 = z.infer<typeof SessionPage3>;

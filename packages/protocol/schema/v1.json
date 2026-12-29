@@ -1105,6 +1105,42 @@
             },
             "t": {
               "type": "string",
+              "const": "session.job"
+            },
+            "reqId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "sessionKey": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 400
+            },
+            "callId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          "required": [
+            "v",
+            "t",
+            "reqId",
+            "sessionKey",
+            "callId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "v": {
+              "type": "number",
+              "const": 1
+            },
+            "t": {
+              "type": "string",
               "const": "term.decide"
             },
             "reqId": {
@@ -3709,6 +3745,68 @@
                   "required": [
                     "used",
                     "warn"
+                  ],
+                  "additionalProperties": false
+                },
+                "contextReport": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "model": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "used": {
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "window": {
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "percent": {
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "categories": {
+                      "maxItems": 40,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "tokens": {
+                            "type": "string",
+                            "maxLength": 40
+                          },
+                          "share": {
+                            "type": "string",
+                            "maxLength": 40
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "tokens",
+                          "share"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "model",
+                    "used",
+                    "window",
+                    "percent",
+                    "categories"
                   ],
                   "additionalProperties": false
                 },
@@ -7434,6 +7532,68 @@
                   ],
                   "additionalProperties": false
                 },
+                "contextReport": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "model": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "used": {
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "window": {
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "percent": {
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "categories": {
+                      "maxItems": 40,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "tokens": {
+                            "type": "string",
+                            "maxLength": 40
+                          },
+                          "share": {
+                            "type": "string",
+                            "maxLength": 40
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "tokens",
+                          "share"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "model",
+                    "used",
+                    "window",
+                    "percent",
+                    "categories"
+                  ],
+                  "additionalProperties": false
+                },
                 "limits": {
                   "type": "array",
                   "items": {
@@ -9080,7 +9240,7 @@
               "maxLength": 200
             },
             "items": {
-              "maxItems": 200,
+              "maxItems": 1000,
               "type": "array",
               "items": {
                 "type": "object",
@@ -9096,6 +9256,18 @@
                   },
                   "scope": {
                     "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "hint": {
+                    "type": "string"
+                  },
+                  "aliases": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   }
                 },
                 "required": [

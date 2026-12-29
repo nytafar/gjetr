@@ -64,6 +64,17 @@ pub struct Window {
     at: Rc<At>,
 }
 
+/// What lies over the rest, and where.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Over {
+    /// A page in the middle's place: the panels beside it go on, and open over it.
+    Middle,
+    /// A page over everything.
+    Page,
+    /// A form over everything, as tall as it is.
+    Form,
+}
+
 impl Window {
     pub fn new(app: &gtk::Application, size: (i32, i32), frame: Box<dyn Fn(i32) -> Frame>, tells: Tells) -> Window {
         let tells = Rc::new(tells);
@@ -145,6 +156,9 @@ impl Window {
                 return rect(0, 0, w, h);
             }
             if *child == sheet {
+                if child.has_css_class("middle") {
+                    return rect(left, 0, w - left - right, h);
+                }
                 // A page takes the room it is given; a form knows how tall it is.
                 let form = child.has_css_class("fits");
                 let sw = if form { FORM } else { SHEET.0 }.min(w - 2 * SHEET_GAP);
@@ -222,13 +236,16 @@ impl Window {
             panel.add_css_class(s.name());
             self.seams[s as usize].set_visible(docked);
         }
-        self.scrim.set_visible(open.is_some() || self.sheet.is_visible());
+        let over_all = self.sheet.is_visible() && !self.sheet.has_css_class("middle");
+        self.scrim.set_visible(open.is_some() || over_all);
         // What lies over the middle is last but the notes, with the scrim right under it.
+        self.sheet.insert_before(&self.over, Some(&self.note));
         if let Some(s) = open {
-            self.panels[s as usize].insert_before(&self.over, Some(&self.sheet));
+            let above: &gtk::Widget = if over_all { self.sheet.upcast_ref() } else { self.note.upcast_ref() };
+            self.panels[s as usize].insert_before(&self.over, Some(above));
             self.scrim.insert_before(&self.over, Some(&self.panels[s as usize]));
         }
-        if self.sheet.is_visible() {
+        if over_all {
             self.scrim.insert_before(&self.over, Some(&self.sheet));
         }
         self.over.queue_allocate();
@@ -248,13 +265,17 @@ impl Window {
         self.settle();
     }
 
-    /// A page or a form (`fits`) over everything; what was there goes.
-    pub fn sheet(&self, content: Option<&gtk::Widget>, fits: bool) {
-        self.sheet.set_css_classes(if fits { &["sheet", "fits"] } else { &["sheet"] });
+    /// A page or a form over the rest; what was there goes.
+    pub fn sheet(&self, content: Option<(&gtk::Widget, Over)>) {
+        self.sheet.set_css_classes(match content {
+            Some((_, Over::Middle)) => &["sheet", "middle"],
+            Some((_, Over::Form)) => &["sheet", "fits"],
+            _ => &["sheet"],
+        });
         while let Some(old) = self.sheet.first_child() {
             self.sheet.remove(&old);
         }
-        if let Some(c) = content {
+        if let Some((c, _)) = content {
             self.sheet.append(c);
         }
         self.sheet.set_visible(content.is_some());

@@ -10,7 +10,7 @@ import * as v1 from '../messages.ts';
 import { SessionAnswered, SessionCompletions, SessionImage, SessionMarkdown, TermStarted, TermWaiting } from '../messages.ts';
 import { AgentPage, AgentScreen } from './agent.ts';
 import { AgentReceipt } from './receipt.ts';
-import { SessionPage3, SessionPatch3, SessionSnap3 } from './session.ts';
+import { SessionJob3, SessionPage3, SessionPatch3, SessionSnap3 } from './session.ts';
 
 export const PROTOCOL_3 = 3;
 /**
@@ -169,6 +169,7 @@ export const PageRequest = z.discriminatedUnion('t', [
 	v1.SessionComplete.omit({ v: true, reqId: true }),
 	v1.SessionItem.omit({ v: true, reqId: true }),
 	v1.SessionReadMarkdown.omit({ v: true, reqId: true }),
+	v1.SessionJob.omit({ v: true, reqId: true }),
 	// The shell's, for the image URLs it serves the page (ADR-0018).
 	v1.SessionReadImage.omit({ v: true, reqId: true }),
 	v1.TermMark.omit({ v: true, reqId: true }),
@@ -192,6 +193,7 @@ export const RepBodies = {
 	'session.complete': SessionCompletions.omit({ v: true, t: true, reqId: true }),
 	'session.readMarkdown': SessionMarkdown.omit({ v: true, t: true, reqId: true }),
 	'session.readImage': SessionImage.omit({ v: true, t: true, reqId: true }),
+	'session.job': SessionJob3,
 	'term.start': TermStarted.omit({ v: true, t: true, reqId: true }),
 	'term.pending': TermWaiting.omit({ v: true, t: true, reqId: true }),
 	'term.answer': SessionAnswered.omit({ v: true, t: true, reqId: true }),

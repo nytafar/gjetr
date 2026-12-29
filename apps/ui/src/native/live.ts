@@ -15,8 +15,11 @@ import type { SessionSetting, SessionSettingsSender, SettingChoice, SettingQuest
 import type { AgentStatus } from '@plugin/herdr/types.gen';
 import { BridgeError, type AppMessage, type Attention, type BridgeClient, type SessionPhase } from './bridge';
 import { HostSession3, pluginInfo, Turn3Cache, type HostView3 } from './hostSession3';
+import type { CommandOutput } from '@plugin/native/backgroundJobs';
+import type { SubagentTranscript } from '@plugin/native/subagents';
+import { followCommand, followSubagent } from './jobs';
 import { agentStatus, hostAnswer, waitingFacts, withPendingInput, type WaitingFacts } from './waiting';
-import type { PageRequest, SessionPage3 } from '@gjetr/protocol/v3';
+import type { Job3, PageRequest, SessionJob3, SessionPage3 } from '@gjetr/protocol/v3';
 import { oncePerFrame, type FrameClock } from '../oncePerFrame';
 
 /** The vocabulary each agent is shown with: the plugin's Claude format and its Codex vocabulary. */
@@ -105,6 +108,8 @@ export class LiveSession implements SessionModelView {
 	/** Asks the app for the session as it holds it (a broken rev chain), or to open it again (Try again). */
 	onResync: () => void = () => {};
 	onLoadEarlier: () => void = () => {};
+	/** Asks the host for a job as it is now. */
+	onJob: (callId: string) => Promise<SessionJob3> = () => Promise.reject(new Error('This job cannot be read from here.'));
 
 	constructor(
 		private readonly vocabularies: Vocabularies,
@@ -167,6 +172,17 @@ export class LiveSession implements SessionModelView {
 	}
 	get rows(): PromptRow[] {
 		return this.view?.rows ?? [];
+	}
+
+	/** The subagents and commands at work, for the list over the box. */
+	get jobs(): Job3[] {
+		return this.view?.jobs ?? [];
+	}
+	subagentTranscript(callId: string): SubagentTranscript {
+		return followSubagent(() => this.onJob(callId));
+	}
+	commandOutput(callId: string): CommandOutput {
+		return followCommand(() => this.onJob(callId));
 	}
 
 	claimBlock(toolUseId: string): boolean {
@@ -344,6 +360,15 @@ export async function loadEarlier(ask: AskSession, model: LiveSession): Promise<
 	model.earlierPage((await ask({ t: 'session.earlier', before: first.id, turns: EARLIER_TURNS })) as SessionPage3);
 }
 
+/** A subagent or background command as it is now. */
+export async function readJob(ask: AskSession, callId: string): Promise<SessionJob3> {
+	try {
+		return (await ask({ t: 'session.job', callId })) as SessionJob3;
+	} catch (error) {
+		throw new Error(readable(error));
+	}
+}
+
 /** A failure in words for the prompt box and the card. */
 function readable(error: unknown): string {
 	if (error instanceof BridgeError) {
@@ -388,6 +413,13 @@ export const NATIVE_QUEUE_KEY = 'gj-native-queue';
 
 export function nativeQueueOn(store: Pick<Storage, 'getItem'>): boolean {
 	return store.getItem(NATIVE_QUEUE_KEY) !== 'off';
+}
+
+/** Whether the empty prompt box folds to one row while it is not in use, from the settings page. On by default. */
+export const FOLD_BOX_KEY = 'gj-fold-box';
+
+export function foldBoxOn(store: Pick<Storage, 'getItem'>): boolean {
+	return store.getItem(FOLD_BOX_KEY) !== 'off';
 }
 
 /** How the native view reaches the host: prompts, interrupts, answers, settings. */
@@ -453,7 +485,7 @@ export class LiveSenders implements PromptSender, WaitingResponder, KeySender {
 	unconfirmed(): { message: string; intentId: string } | null {
 		const row = this.model.rows.find((r) => (r.state === 'unconfirmed' || r.state === 'failed') && this.mine.has(r.promptId));
 		if (!row) return null;
-		return { message: row.state === 'failed' ? (row.error ?? 'The prompt could not be sent.') : UNCONFIRMED, intentId: row.promptId };
+		return { message: row.state === 'failed' ? (row.error ?? 'The prompt could not be sent.') : (row.error ?? UNCONFIRMED), intentId: row.promptId };
 	}
 
 	delivered(_paneId: string, intentId: string): { text: string } | null {

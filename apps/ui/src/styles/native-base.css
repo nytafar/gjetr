@@ -384,6 +384,10 @@ a {
 		padding-block: 4px;
 	}
 
+	.suggestion-tab {
+		min-height: 30px;
+	}
+
 	.menu-item:not(.is-disabled, .is-label):hover {
 		background: var(--background-modifier-hover);
 	}
@@ -405,12 +409,50 @@ a {
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--radius-l);
 	box-shadow: var(--shadow-s);
+	display: flex;
+	flex-direction: column;
 	max-height: min(340px, var(--menu-room));
+	overflow: hidden;
+	position: fixed;
+	z-index: 41;
+}
+
+.suggestion-rows {
+	min-height: 0;
 	overflow-y: auto;
 	overscroll-behavior: contain;
 	padding: 6px;
-	position: fixed;
-	z-index: 41;
+}
+
+/* A tab per group, as the model card's choice of what a pick applies to; more than fit scroll sideways. */
+.suggestion-tabs {
+	display: flex;
+	flex: 0 0 auto;
+	overflow-x: auto;
+	overscroll-behavior: contain;
+	padding: 6px 6px 0;
+	scrollbar-width: none;
+}
+
+.suggestion-tabs[hidden] {
+	display: none;
+}
+
+.suggestion-tab {
+	align-items: center;
+	border-radius: var(--radius-m);
+	color: var(--text-muted);
+	display: flex;
+	flex: 0 0 auto;
+	font-size: var(--font-ui-small);
+	min-height: 40px;
+	padding: 0 12px;
+	white-space: nowrap;
+}
+
+.suggestion-tab[aria-selected='true'] {
+	background: var(--background-modifier-hover);
+	color: var(--text-normal);
 }
 
 .suggestion-item {
@@ -461,10 +503,21 @@ a {
 	z-index: 51;
 }
 
+/* In the window's corner, beside its title. */
+.modal-close-button {
+	min-height: 40px;
+	min-width: 40px;
+	position: absolute;
+	right: 8px;
+	top: 8px;
+	z-index: 1;
+}
+
 .modal-title {
 	font-size: 1.1em;
 	font-weight: var(--font-semibold);
 	margin-bottom: 8px;
+	padding-right: 36px;
 }
 
 .setting-item {

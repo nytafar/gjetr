@@ -5,10 +5,10 @@
 // `/effort high`). This module gives it the terminal through hc, and holds the rest of the host off the terminal
 // meanwhile: a prompt typed into an open picker would answer it.
 import type { Clock } from '@gjetr/protocol';
-import { parseTerminal } from '@gjetr/herdr';
+import { parseTerminal, type HerdrTerminal } from '@gjetr/herdr';
 import { agentFormat } from '@gjetr/plugin/session';
 import { PANE_GATE } from '@gjetr/plugin/queue';
-import { checkScreenKey, screenSettingsSender, SessionStartReads, type ScreenAccess, type SessionSettingsSender } from '@gjetr/plugin/settings';
+import { checkScreenKey, screenSettingsSender, SessionStartReads, toMainView, type ScreenAccess, type SessionSettingsSender } from '@gjetr/plugin/settings';
 import type { SessionInfo as PluginInfo } from '@gjetr/plugin/turns';
 import type { OwnRequest } from '../herdr/ownRequest.ts';
 import type { Outcome, SettingName } from './agent.ts';
@@ -31,6 +31,8 @@ export interface ClaudeSettingsOptions {
 	addr: () => string;
 	/** Whether the session still runs in that terminal: not after a `/clear`, a restart or its end. */
 	here: () => boolean;
+	/** Whether Claude is at rest in a terminal that says `working`, for what it left running. */
+	resting: (t: HerdrTerminal) => boolean;
 	/** A `terminal.send` that can be called off while hc holds it back for a person's draft. */
 	sendCommand?: ((params: Record<string, unknown>) => OwnRequest) | undefined;
 	/** The terminal's screen with its styles: tells Claude's own dim suggestion in the input from a person's draft. */
@@ -50,6 +52,10 @@ export interface StartFacts {
 export class ClaudeSettings {
 	#o: ClaudeSettingsOptions;
 	#driver: SessionSettingsSender;
+	#screen: ScreenAccess;
+	#sleep: (ms: number) => Promise<void>;
+	/** The last way back to the main conversation; one at a time, or their keys would mix. */
+	#going: Promise<void> = Promise.resolve();
 	#start: SessionStartReads;
 	/** The change under way; settles, never rejects. */
 	#change: Promise<unknown> | null = null;
@@ -80,6 +86,8 @@ export class ClaudeSettings {
 			},
 			type: () => Promise.reject(new Error('A settings change types no text.')),
 		};
+		this.#screen = screen;
+		this.#sleep = sleep;
 		this.#driver = screenSettingsSender({
 			screen,
 			prompt: {
@@ -96,7 +104,11 @@ export class ClaudeSettings {
 				},
 			},
 			reader: CLAUDE.screenSettings!,
-			status: async (terminal) => parseTerminal(await o.request('terminal.get', { terminal }))?.status?.state ?? null,
+			status: async (terminal) => {
+				const t = parseTerminal(await o.request('terminal.get', { terminal }));
+				// Claude takes a change while only what it left running works.
+				return t && o.resting(t) ? 'idle' : (t?.status?.state ?? null);
+			},
 			// No owner once the session has left: a picker it left open went with it, and the terminal is free.
 			owner: () => (o.here() ? o.request : null),
 			clock: { now: () => o.clock.now(), sleep },
@@ -128,6 +140,29 @@ export class ClaudeSettings {
 		if (this.#model && model !== this.#model) this.#start.stop();
 		this.#model = model;
 		this.#start.update({ paneId: this.#o.addr(), session, status, info });
+	}
+
+	/**
+	 * Brings `terminal` to Claude's main conversation: what is typed goes to whatever it shows, which may be a
+	 * subagent somebody looks at there. Rejects when it does not get there: then nothing may be typed. A screen that
+	 * cannot be read says nothing against it.
+	 */
+	toMain(terminal: string): Promise<void> {
+		const go = async (): Promise<void> => {
+			let pressed = false;
+			try {
+				await toMainView({
+					read: this.#screen.read,
+					press: (addr, key) => {
+						pressed = true;
+						return this.#screen.press(addr, key);
+					},
+				}, terminal, this.#sleep);
+			} catch (e) {
+				if (pressed) throw e;
+			}
+		};
+		return (this.#going = this.#going.catch(() => {}).then(go));
 	}
 
 	/** Waits for a change under way, then says why nothing may be typed, or null when it may. */
@@ -162,7 +197,7 @@ export class ClaudeSettings {
 		if (!this.#o.here()) return no('stale', `${MOVED}. Nothing was changed.`);
 		if (this.#change) return no('busy', 'Another change is under way in this session. Nothing was changed.');
 		const addr = this.#o.addr();
-		const run = setting === 'model' ? this.#driver.setModel(addr, value, scope, ask) : this.#driver.setEffort(addr, value, scope);
+		const run = this.toMain(addr).then(() => (setting === 'model' ? this.#driver.setModel(addr, value, scope, ask) : this.#driver.setEffort(addr, value, scope)));
 		this.#change = run.catch(() => {});
 		try {
 			await run;

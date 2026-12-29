@@ -379,7 +379,7 @@ export class ManagedCodex {
 	async commands(b: ManagedBinding): Promise<readonly CatalogEntry[]> {
 		const as = await this.#d.connect(b.sock);
 		try {
-			return await codexCommands((method, params) => as.request(method, params), b.cwd);
+			return (await codexCommands((method, params) => as.request(method, params), b.cwd)).filter((entry) => entry.kind === 'skill');
 		} finally {
 			as.close();
 		}

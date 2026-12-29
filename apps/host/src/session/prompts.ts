@@ -11,6 +11,7 @@ import type { AgentPage, AgentReceipt } from '@gjetr/protocol/v3';
 import type { HerdrState } from '@gjetr/herdr';
 import type { AppServer } from '@gjetr/codex';
 import { WIRE_LIMITS, type PromptRow } from '@gjetr/conversation';
+import { codexCommand } from '@gjetr/plugin/commands';
 import { PromptHeldBack, PromptUnconfirmed } from '@gjetr/plugin/queue';
 import { refused, type Outcome, type Receipt, type Refused } from './agent.ts';
 import type { Ended } from './ended.ts';
@@ -18,12 +19,14 @@ import type { HeldSessions, Session } from './held.ts';
 import { promptHash, RESTARTED, SendLedger, type LedgerEntry, type Outgoing } from './ledger.ts';
 import { FirstUnconfirmed, untilListening, type ManagedCodex } from './managed.ts';
 import { HostQueues, type AgentStatus, type QueueAction } from './queue.ts';
-import { EMPTY_MARK, timeMark } from './since.ts';
+import { EMPTY_MARK, isPrompt, timeMark } from './since.ts';
 import type { FirstMessages, StartNotes } from './start.ts';
 import { draftOf, queueAgent, type Source, type Target } from './target.ts';
 
 /** How long a row that was sent waits for the conversation to show it. */
 export const ROW_LAND_MS = 20_000;
+/** What the row of a prompt that never showed up says. */
+const ASTRAY = 'Sent, but it has not shown up in the conversation.';
 /** The same words to the same agent within this long are one prompt, unless a turn ended between (`sendTo`). */
 export const REPEAT_MS = 10 * 60_000;
 /** And for this long whatever has ended: a client that repeats a call does so within it, and a short turn is over by then. */
@@ -137,6 +140,8 @@ export function createPrompts(d: PromptsDeps): Prompts {
 		if (tg.via === 'draft') return 'idle';
 		if (tg.via === 'transcript') {
 			const st = d.herdr.terminal(tg.addr)?.status?.state;
+			// Its own turn is over: what it left running holds no prompt back.
+			if (st === 'working' && sessions.at(tg)?.conv?.resting) return 'idle';
 			return st === 'working' || st === 'idle' || st === 'done' || st === 'blocked' ? st : 'unknown';
 		}
 		const conv = sessions.at(tg)?.conv;
@@ -215,12 +220,22 @@ export function createPrompts(d: PromptsDeps): Prompts {
 	function settleRow(s: Session, promptId: string, state: 'sent' | 'unconfirmed'): void {
 		sentRows.set(s, rowsIn(s).map((r) => (r.promptId === promptId ? { ...r, state } : r)));
 		endWait(promptId);
-		// Not landed in time: the row goes; the terminal shows what the agent got (ADR-0003).
+		// Not landed in time: the row stays and says so, unless the agent is known to have it, or shows no such prompt.
 		if (state === 'sent') landing.set(promptId, clock.after(ROW_LAND_MS, () => {
 			landing.delete(promptId);
-			if (sessions.holds(s) && rowsIn(s).some((r) => r.promptId === promptId)) dropRow(s, promptId);
+			if (!sessions.holds(s) || !rowsIn(s).some((r) => r.promptId === promptId)) return;
+			if (!astray(s, promptId)) return dropRow(s, promptId);
+			sentRows.set(s, rowsIn(s).map((r) => (r.promptId === promptId ? { ...r, state: 'unconfirmed' as const, error: ASTRAY } : r)));
+			sessions.schedule(s);
 		}));
 		sessions.schedule(s);
+	}
+
+	/** Whether a prompt that went should be in the conversation by now and is not: not one the agent still queues, or a command, which may show as none. */
+	function astray(s: Session, promptId: string): boolean {
+		const e = ledger.get(promptId);
+		if (!e || !s.conv?.loaded || s.conv.problem || /^\s*[/!$]/.test(e.text) || landed(s, promptId)) return false;
+		return !s.conv.inAgent.some((q) => isPrompt(q.text, e));
 	}
 
 	function dropRow(s: Session, promptId: string): void {
@@ -267,6 +282,7 @@ export function createPrompts(d: PromptsDeps): Prompts {
 		if (target.via !== 'draft') return conv!.prompt(text, clientId, when);
 		// A managed Codex with no thread yet: its first prompt starts one.
 		if (when === 'steer') return { state: 'refused', code: 'not-working', error: 'The agent is not working.' };
+		if (codexCommand(text)) return { state: 'refused', code: 'unsupported', error: 'Codex runs its commands once the first message is sent.' };
 		const b = target.binding;
 		try {
 			await d.managed.first(b, text, clientId, b.scope.startsWith('space:') ? b.scope.slice(6) : undefined);
@@ -280,7 +296,8 @@ export function createPrompts(d: PromptsDeps): Prompts {
 	async function handOver(s: Session, { promptId, text }: Pick<Prompt, 'promptId' | 'text'>, when: 'now' | 'steer'): Promise<Receipt> {
 		const mark = s.target.via === 'draft' ? EMPTY_MARK : (s.conv?.mark() ?? timeMark(clock.now()));
 		const r = await ledger.handOver({ promptId, agent: agentOf(s.target), addr: s.target.addr, text }, mark, () => toAgent(s, text, clientIdOf(promptId), when));
-		if (r.state !== 'refused') settleRow(s.now, promptId, r.state);
+		if (r.ran) dropRow(s.now, promptId);
+		else if (r.state !== 'refused') settleRow(s.now, promptId, r.state);
 		return r;
 	}
 

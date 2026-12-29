@@ -28,7 +28,7 @@ use crate::notes::{Did, Notes};
 use crate::pages::{self, Pages};
 use crate::pair::{self, Chose};
 use crate::sound::Sound;
-use crate::window::{Tells, Window};
+use crate::window::{Over, Tells, Window};
 use crate::{confirm, desktop, files, http, shortcuts};
 
 /// Agents kept open behind the one in the middle, so that going back to one is at once.
@@ -94,7 +94,9 @@ pub struct Shell {
     win: Rc<Window>,
     /// Each made when it is first seen.
     panels: RefCell<[Option<OpenPage>; 2]>,
+    /// The settings or the usage page, in the middle's place, and which of them it is.
     sheet: RefCell<Option<OpenPage>>,
+    sheet_is: RefCell<Option<Page>>,
     /// The Markdown files asked for, and the session page that asked for the one that is open.
     asked_files: RefCell<HashMap<AskId, PageId>>,
     reading_for: Cell<Option<PageId>>,
@@ -204,6 +206,7 @@ pub fn open(app: &gtk::Application, o: Options) -> Rc<Shell> {
             win: Rc::new(Window::new(app, o.size, frame, tells)),
             panels: RefCell::default(),
             sheet: RefCell::default(),
+            sheet_is: RefCell::default(),
             asked_files: RefCell::default(),
             reading_for: Cell::new(None),
             looks: Cell::new(false),
@@ -716,17 +719,24 @@ impl Shell {
                 }
             }
             Ask::Go(to) => match to.as_str() {
-                // Escape in a panel, or the arrow in the sheet.
-                "back" => {
+                // Escape in a panel, or the way out of what has the middle's place.
+                "back" if self.sheet.borrow().as_ref().is_some_and(|p| p.0 == page) => {
                     self.close_over();
                     self.focus_middle();
                 }
-                "settings" => self.open_sheet(Page::Settings),
+                "back" => self.to_middle(),
+                // The gear is in sight while they are open.
+                "settings" => self.toggle_sheet(Page::Settings),
                 "usage" => self.open_sheet(Page::Usage),
                 "pair" => self.open_pairing(""),
                 other => eprintln!("a page wants to go to {other}"),
             },
-            Ask::Depth(d) => self.depth.set(d),
+            // The panels say it too, of their menus, and are there beside it.
+            Ask::Depth(d) => {
+                if self.sheet.borrow().as_ref().is_some_and(|p| p.0 == page) {
+                    self.depth.set(d);
+                }
+            }
             Ask::Call(line) => self.dial(&line),
             // The viewer has the keyboard, and closes itself on Escape.
             Ask::Viewer(_) => {}
@@ -787,10 +797,11 @@ impl Shell {
         if page == Page::Settings {
             self.sound.list();
         }
-        let p = self.page(page);
-        self.win.sheet(Some(p.1.upcast_ref()), false);
+        let p = self.page(page.clone());
+        self.win.sheet(Some((p.1.upcast_ref(), Over::Middle)));
         p.1.grab_focus();
         self.depth.set(0);
+        *self.sheet_is.borrow_mut() = Some(page);
         *self.sheet.borrow_mut() = Some(p);
     }
 
@@ -817,7 +828,7 @@ impl Shell {
         bar.append(&title);
         column.append(&bar);
         column.append(&v);
-        self.win.sheet(Some(column.upcast_ref()), false);
+        self.win.sheet(Some((column.upcast_ref(), Over::Page)));
         v.grab_focus();
         self.reading_for.set(Some(page));
     }
@@ -847,11 +858,12 @@ impl Shell {
                 }
             }
         });
-        self.win.sheet(Some(&form), true);
+        self.win.sheet(Some((&form, Over::Form)));
     }
 
     fn close_sheet(self: &Rc<Self>) {
-        self.win.sheet(None, false);
+        self.win.sheet(None);
+        self.sheet_is.take();
         if let Some((id, _)) = self.sheet.take() {
             self.drop_page(id);
         }
@@ -872,14 +884,33 @@ impl Shell {
         }
     }
 
+    /// To the middle from beside it: a panel over it closes, and so does a file or a form. The settings are the middle while they are there.
+    fn to_middle(self: &Rc<Self>) {
+        if self.sheet.borrow().is_some() {
+            self.win.open(None);
+        } else {
+            self.close_over();
+        }
+        self.focus_middle();
+    }
+
     /// Escape: one step out of what lies over the middle. False when nothing does.
     pub fn back(self: &Rc<Self>) -> bool {
+        // From a panel over the settings, or beside them, it is back to them.
+        let beside = match (&*self.sheet.borrow(), self.page_with_focus()) {
+            (Some((_, settings)), Some(at)) => at != *settings,
+            _ => false,
+        };
+        if self.win.opened().is_some() || beside {
+            self.to_middle();
+            return true;
+        }
         let deep = self.sheet.borrow().as_ref().map(|p| p.0).filter(|_| self.depth.get() > 0);
         if let Some(id) = deep {
             self.turn(|c| c.tell(id, bridge::back()));
             return true;
         }
-        let over = self.win.sheet_shown() || self.win.opened().is_some();
+        let over = self.win.sheet_shown();
         if over {
             self.close_over();
         }
@@ -894,14 +925,18 @@ impl Shell {
 
     /// Does one of the actions of `keys.json`, from a key, a button or the command line.
     pub fn perform(self: &Rc<Self>, action: &str) {
+        // These are for the agent under the settings.
+        let for_agent =
+            matches!(action, "view.toggle" | "agent.interrupt" | "agent.approve" | "agent.deny" | "voice.dictate" | "voice.read");
+        if for_agent && self.sheet.borrow().is_some() {
+            self.close_over();
+            self.focus_middle();
+        }
         match action {
             "focus.workspace" => self.focus_panel(Side::Workspace, "list"),
             "focus.agents" => self.focus_panel(Side::Agents, "list"),
             "agent.find" => self.focus_panel(Side::Agents, "find"),
-            "focus.middle" => {
-                self.close_over();
-                self.focus_middle();
-            }
+            "focus.middle" => self.to_middle(),
             "focus.prompt" => {
                 self.close_over();
                 self.pick_view(|now, both| now && both);
@@ -1000,7 +1035,7 @@ impl Shell {
     }
 
     fn toggle_sheet(self: &Rc<Self>, page: Page) {
-        if self.win.sheet_shown() {
+        if self.sheet_is.borrow().as_ref() == Some(&page) {
             self.close_over();
             return self.focus_middle();
         }
@@ -1146,7 +1181,7 @@ impl Shell {
             s.focus_middle();
         });
         *self.waiting.borrow_mut() = Some(t);
-        self.win.sheet(Some(&form), true);
+        self.win.sheet(Some((&form, Over::Form)));
     }
 
     /// A link in a terminal, which the reader held Ctrl on. A path is on the machine the agent runs on.
@@ -1457,6 +1492,10 @@ impl Shell {
     }
 
     fn focus_middle(&self) {
+        if let Some((_, v)) = &*self.sheet.borrow() {
+            v.grab_focus();
+            return;
+        }
         let agents = self.agents.borrow();
         let Some(a) = agents.last() else { return };
         match &a.term {

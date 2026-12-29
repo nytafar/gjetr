@@ -4,7 +4,7 @@
 // The rev is the state's version, not a count of patches sent: with no subscriber a change still moves it
 // (`dirty`), so a page that resumes with an older epoch and rev gets the whole session again.
 import { utf8Length, type PendingRequest, type PromptRow, type SessionInfo } from '@gjetr/conversation';
-import { diffTurn3, type SessionPatch3, type SessionSnap3, type Turn3, type TurnPatch3 } from '@gjetr/protocol/v3';
+import { diffTurn3, type Job3, type SessionPatch3, type SessionSnap3, type Turn3, type TurnPatch3 } from '@gjetr/protocol/v3';
 
 /** What the service knows of a session now, for protocol 3. */
 export interface View3 {
@@ -19,6 +19,10 @@ export interface View3 {
 	pending: PendingRequest | null;
 	rows: PromptRow[];
 	problem: string | null;
+	/** Its own turn is over, whatever the terminal's status says. */
+	resting: boolean;
+	/** What it has at work beside its own turn. */
+	jobs: Job3[];
 }
 
 let epochs = 0;
@@ -34,6 +38,8 @@ export class Track3 {
 	#rows = '[]';
 	#earlier = '0';
 	#problem: string | null = null;
+	#resting = false;
+	#jobs = '[]';
 
 	/** Something may have changed while nobody followed it: the next subscriber gets it whole. */
 	dirty(): void {
@@ -89,6 +95,8 @@ export class Track3 {
 		this.#rows = JSON.stringify(v.rows);
 		this.#earlier = JSON.stringify(v.earlier(0));
 		this.#problem = v.problem;
+		this.#resting = v.resting;
+		this.#jobs = JSON.stringify(v.jobs);
 		return {
 			sessionKey: v.key,
 			...(replaces ? { replaces } : {}),
@@ -100,6 +108,8 @@ export class Track3 {
 			pending: v.pending,
 			rows: v.rows,
 			...(v.problem ? { problem: v.problem.slice(0, 400) } : {}),
+			...(v.resting ? { resting: true } : {}),
+			...(v.jobs.length ? { jobs: v.jobs } : {}),
 		};
 	}
 
@@ -133,6 +143,11 @@ export class Track3 {
 		const earlierJson = JSON.stringify(earlier);
 		if (earlierJson !== this.#earlier) body.earlier = earlier;
 		if (v.problem !== this.#problem) body.problem = v.problem ? v.problem.slice(0, 400) : null;
+		if (v.resting !== this.#resting) body.resting = v.resting;
+		const jobs = JSON.stringify(v.jobs);
+		if (jobs !== this.#jobs) body.jobs = v.jobs;
+		this.#resting = v.resting;
+		this.#jobs = jobs;
 		this.#info = info;
 		this.#pending = pending;
 		this.#rows = rows;
