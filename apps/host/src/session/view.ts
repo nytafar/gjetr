@@ -16,13 +16,15 @@ const CLAUDE_MODE = 'Changed in the terminal, with shift+tab';
 /** Claude takes these at rest only; its own picker says which an account has. */
 const CLAUDE_MODELS = (agentFormat('claude')?.models ?? []).map((m) => ({ id: m.value, label: m.label }));
 const CLAUDE_EFFORTS = (agentFormat('claude')?.efforts ?? []).map((e) => ({ id: e, label: e }));
+/** Claude keeps a default of its own for new sessions; Codex's is its config file's, which is not written from here. */
+const CLAUDE_SCOPES: Picker['scopes'] = ['session', 'default'];
 const COS_FIXED = 'The CoS\'s settings are in the host\'s config';
 
-const pick = (cur: { value: string; label?: string; asOf: 'live' | 'reply' | 'prompt' | 'command' } | undefined, options: Array<{ id: string; label: string }>, enabled: boolean, why?: string): Picker => ({
+const pick = (cur: { value: string; label?: string; asOf: 'live' | 'reply' | 'prompt' | 'command' } | undefined, options: Array<{ id: string; label: string }>, enabled: boolean, why?: string, scopes: Picker['scopes'] = ['session']): Picker => ({
 	current: cur ? (options.find((o) => o.id === cur.value) ?? { id: cur.value, label: cur.label ?? cur.value }) : null,
 	...(cur ? { asOf: cur.asOf } : {}),
 	options: options.slice(0, 40),
-	scopes: ['session'],
+	scopes,
 	enabled,
 	...(why ? { why } : {}),
 });
@@ -51,7 +53,7 @@ function claudeModel(f: Facts): Picker {
 	const now = f.model && { id: f.model.value, label: f.model.label ?? f.model.value };
 	const others = switchAsks(f) ? CLAUDE_MODELS.filter((m) => !isCurrentModel(now, { value: m.id, label: m.label })) : [];
 	return {
-		...pick(f.model, CLAUDE_MODELS, true),
+		...pick(f.model, CLAUDE_MODELS, true, undefined, CLAUDE_SCOPES),
 		...(others.length ? { confirm: Object.fromEntries(others.map((m) => [m.id, `${m.label} reads this whole conversation again, so the next reply is slower and uses more tokens.`])) } : {}),
 	};
 }
@@ -75,7 +77,7 @@ export function sessionInfo(agent: 'claude-code' | 'codex', { facts: f, raw: uns
 		...diag,
 	};
 	if (agent === 'claude-code') {
-		return { ...base, model: claudeModel(f), effort: pick(f.effort, CLAUDE_EFFORTS, true), mode: pick(f.mode, [], false, CLAUDE_MODE) };
+		return { ...base, model: claudeModel(f), effort: pick(f.effort, CLAUDE_EFFORTS, true, undefined, CLAUDE_SCOPES), mode: pick(f.mode, [], false, CLAUDE_MODE) };
 	}
 	const modelOptions = (models?.models ?? []).map((m) => ({ id: m.id, label: m.label }));
 	const current = models?.models.find((m) => m.id === f.model?.value);
