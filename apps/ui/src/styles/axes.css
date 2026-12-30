@@ -274,8 +274,7 @@
 }
 
 /* Components, airy: tone, the prompt a bubble, steps quiet pills. ---------------------------------------- */
-:root[data-dens='airy'] .gj-set-row + .gj-set-row,
-:root[data-dens='airy'] .gj-set-preview {
+:root[data-dens='airy'] .gj-set-row + .gj-set-row {
 	border-top-color: color-mix(in srgb, var(--gj-border) 60%, transparent);
 }
 

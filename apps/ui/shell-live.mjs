@@ -351,7 +351,20 @@ const CASES = [
 			// The choices, then what they change; only what settings lies over.
 			const right = `(() => { const c = document.querySelector('.gj-ap-canvas').getBoundingClientRect(), s = document.querySelector('[data-set=appearance]').closest('.gj-set-card').getBoundingClientRect(); return c.left >= s.right && c.right <= innerWidth; })()`;
 			if (!(await t.eval(right))) throw new Error('the preview is not to the right of the choices');
-			if (await t.eval('!!document.querySelector(".gj-ap-canvas .gj-row, .gj-ap-canvas .gj-ap-top")')) throw new Error('the preview draws rows the app has beside it');
+			if (await t.eval('!!document.querySelector("[data-section=appearance] .gj-ap-canvas :is(.gj-row, .gj-ap-top)")')) throw new Error('the preview draws rows the app has beside it');
+			await t.until('it says that it is a preview', `document.querySelector('.gj-ap-canvas .gj-ap-head b').textContent === 'Preview'`);
+			// The reading size is the native view's text, so it is the preview's.
+			const type = () => t.eval(`(() => { const s = getComputedStyle(document.querySelector('.gj-ap-prose')); return [parseFloat(s.fontSize), parseFloat(s.lineHeight)]; })()`);
+			const sizes = [];
+			for (const v of ['s', 'm', 'l']) {
+				await t.eval(`document.querySelector('[data-set=readingSize][data-value=${v}]').click()`);
+				await t.until(`the reading size ${v}`, `document.documentElement.dataset.read === '${v}'`);
+				sizes.push((await type())[0]);
+			}
+			if (!(sizes[0] < sizes[1] && sizes[1] < sizes[2])) throw new Error(`the preview does not follow the reading size: ${sizes}`);
+			await t.eval(`document.querySelector('[data-set=readingSize][data-value=follow]').click()`);
+			await t.until('the density’s own', `document.documentElement.dataset.read === undefined`);
+			await t.eval('document.querySelector(".gj-set-body").scrollTop = 0');
 			await t.shot('13-shell-settings-desk');
 			// The section scrolls alone: the head, the list and the preview stay.
 			const tops = `JSON.stringify(['.gj-set-head', '.gj-set-nav', '.gj-set-tab', '.gj-ap-canvas'].map((q) => Math.round(document.querySelector(q).getBoundingClientRect().top)))`;
@@ -369,6 +382,14 @@ const CASES = [
 			if ((await t.eval('document.querySelector(".gj-set-body").scrollTop')) !== 700) throw new Error('a choice moved the reader');
 			await t.click('.gj-set-tab[data-section=notifications]');
 			await t.until('at its top', 'document.querySelector(".gj-set-body").scrollTop === 0');
+			// The agent rows have theirs in the same place, and it follows what is set.
+			await t.click('.gj-set-tab[data-section=rows]');
+			const rows = `document.querySelector('.gj-set-sec[data-section=rows] .gj-ap-canvas')`;
+			await t.until('the rows’ preview', `/Preview/.test(${rows}.textContent) && ${rows}.querySelectorAll('.gj-row').length === 3 && ${rows}.getBoundingClientRect().left >= document.querySelector('[data-set=ind]').closest('.gj-set-card').getBoundingClientRect().right`);
+			await t.click('[data-set=ind][data-value=edge]');
+			await t.until('the edge', `${rows}.querySelector('[data-ind=edge]')`);
+			await t.shot('13-shell-settings-desk-rows');
+			await t.click('.gj-set-tab[data-section=notifications]');
 			// The cross closes from however deep.
 			await t.click('[data-subpage=notifications]');
 			await t.until('the page under it', '/Send when/.test(document.querySelector(".gj-set-body").textContent)');
