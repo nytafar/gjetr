@@ -37,6 +37,10 @@
 			send({ v: 1, t: 'reply', id: m.id, ok: true, body: m.body.t === 'term.start' ? { addr: 'studio/t4', lineId: 'hc:studio/t4' } : {} });
 		} else if (m.t === 'set') {
 			prefs = { ...prefs, [m.name]: m.value };
+			// The axes as they apply, beside the reader's choice.
+			if (m.name === 'readingSize') prefs.read = m.value;
+			const axis = { densityAxis: 'dens', shapeAxis: 'shape' }[m.name];
+			if (axis && m.value !== 'auto') prefs[axis] = m.value;
 			if (m.name === 'theme') prefs.resolved = m.value === 'system' ? 'natt' : m.value;
 			// The app resolves the appearance into the mode it sends back (auto is dark here: no phone to follow).
 			if (m.name === 'appearance') {

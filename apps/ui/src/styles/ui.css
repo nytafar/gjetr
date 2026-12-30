@@ -2261,8 +2261,7 @@ html:has(.gj-page) {
 	text-decoration: none;
 }
 
-.gj-set-row + .gj-set-row,
-.gj-set-preview {
+.gj-set-row + .gj-set-row {
 	border-top: 1px solid var(--gj-border);
 }
 
@@ -2393,9 +2392,6 @@ html:has(.gj-page) {
 	background: var(--gj-call);
 }
 
-.gj-set-preview {
-	pointer-events: none;
-}
 
 /* A segmented control inside a row. */
 .gj-seg[data-inline] {
@@ -4894,7 +4890,8 @@ html[data-loading] .herdr-native-prompt-hint {
 	margin: 0 calc(-1 * var(--gj-ap-bleed, 0px));
 	position: sticky;
 	top: var(--gj-ap-held, 0px);
-	border-bottom: 1px solid var(--gj-border);
+	/* Dashed: a picture of the app, not a part of it to use. */
+	border-bottom: 1px dashed var(--gj-border-strong, var(--gj-text-faint));
 	color: var(--gj-text);
 	overflow: hidden;
 	pointer-events: none;
@@ -4926,8 +4923,9 @@ html[data-loading] .herdr-native-prompt-hint {
 
 .gj-ap-prose {
 	font-family: var(--gj-font-read);
-	font-size: calc(var(--gj-prose-size, var(--gj-text-base)) * var(--gj-read-scale, 1));
-	line-height: 1.45;
+	/* As the native view has it (axes.css): the reading size, else the density's. */
+	font-size: calc(var(--gj-prose, var(--gj-text-base)) * var(--gj-read-scale, 1));
+	line-height: var(--gj-prose-leading, 1.45);
 }
 
 .gj-ap-prose h3 {
@@ -4960,13 +4958,28 @@ html[data-loading] .herdr-native-prompt-hint {
 	white-space: pre;
 }
 
-.gj-ap-tag {
-	color: var(--gj-text-faint);
-	font-family: var(--gj-font-mono);
+.gj-ap-head {
+	align-items: center;
+	color: var(--gj-text-muted);
+	display: flex;
 	font-size: var(--gj-text-2xs);
+	gap: 6px;
 	margin: 0;
-	padding: 0 var(--gj-space-4) var(--gj-space-2);
-	text-align: right;
+	padding: var(--gj-space-2) var(--gj-space-4);
+}
+
+.gj-ap-canvas > .gal-list {
+	border-bottom: 0;
+}
+
+.gj-ap-head > b {
+	font-weight: var(--gj-weight-bold);
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+}
+
+.gj-ap-head > span {
+	margin-inline-start: auto;
 }
 
 /* A setting's heading with what is picked beside it. */
@@ -5175,21 +5188,21 @@ html[data-loading] .herdr-native-prompt-hint {
 /* Room for three: the canvas stands after the choices that change it, and stays as they scroll. */
 @media (min-height: 481px) {
 	@container gj-settings (min-width: 740px) {
-		.gj-set[data-layout='tiers'] .gj-set-sec[data-section='appearance'][data-current] {
+		.gj-set[data-layout='tiers'] .gj-set-sec:is([data-section='appearance'], [data-section='rows'])[data-current] {
 			column-gap: var(--gj-space-5);
 			display: grid;
 			grid-template-columns: minmax(330px, 6fr) minmax(0, 5fr);
 			max-width: 1100px;
 		}
 
-		.gj-set[data-layout='tiers'] .gj-set-sec[data-section='appearance'] > * {
+		.gj-set[data-layout='tiers'] .gj-set-sec:is([data-section='appearance'], [data-section='rows']) > * {
 			grid-column: 1;
 			min-width: 0;
 		}
 
-		.gj-set[data-layout='tiers'] .gj-set-sec[data-section='appearance'] > .gj-ap-canvas {
+		.gj-set[data-layout='tiers'] .gj-set-sec:is([data-section='appearance'], [data-section='rows']) > .gj-ap-canvas {
 			align-self: start;
-			border: 1px solid var(--gj-border);
+			border: 1px dashed var(--gj-border-strong, var(--gj-text-faint));
 			border-radius: var(--gj-radius-l);
 			grid-column: 2;
 			grid-row: 1 / span 16;
@@ -5201,20 +5214,20 @@ html[data-loading] .herdr-native-prompt-hint {
 
 /* A phone on its side: the canvas stands beside the settings instead of over them, and stays as they scroll. */
 @media (orientation: landscape) and (max-height: 480px) {
-	.gj-set-sec[data-section='appearance'][data-current] {
+	.gj-set-sec:is([data-section='appearance'], [data-section='rows'])[data-current] {
 		column-gap: var(--gj-space-5);
 		display: grid;
 		grid-template-columns: minmax(0, 46%) minmax(0, 1fr);
 	}
 
-	.gj-set-sec[data-section='appearance'] > * {
+	.gj-set-sec:is([data-section='appearance'], [data-section='rows']) > * {
 		grid-column: 2;
 		min-width: 0;
 	}
 
-	.gj-set-sec[data-section='appearance'] > .gj-ap-canvas {
+	.gj-set-sec:is([data-section='appearance'], [data-section='rows']) > .gj-ap-canvas {
 		align-self: start;
-		border: 1px solid var(--gj-border);
+		border: 1px dashed var(--gj-border-strong, var(--gj-text-faint));
 		border-radius: var(--gj-radius-l);
 		grid-column: 1;
 		grid-row: 1 / span 16;

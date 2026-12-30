@@ -445,6 +445,14 @@ const CANVAS_TERM = [
 	'<span data-a="9">error</span>: <span data-sel>æøå</span>  <span data-a="3">warning</span>: 2 skipped  <span data-a="2">✓</span> 1107 passed',
 ];
 
+/** What a held canvas says of itself: that it is a preview, and of what. */
+const previewHead = (of) => `<p class="gj-ap-head">${icon('eye', 'xs')}<b>Preview</b><span>${of}</span></p>`;
+
+/** The agent rows' preview: three rows as they are set. */
+const rowsCanvas = (ind, density) =>
+	`<section class="gj-ap-canvas" aria-label="Preview" inert>${previewHead('Agents')}` +
+	`<div class="gal-list" data-ind="${esc(ind)}" data-density="${esc(density)}">${['t12', 't32', 't41'].map((a) => row(find(a))).join('')}</div></section>`;
+
 function appearanceCanvas(themes, ids, oled) {
 	const mode = peek ?? shownMode();
 	const theme = themes.find((t) => t.id === ids[mode] && t[mode]) ?? themes[0];
@@ -458,10 +466,10 @@ function appearanceCanvas(themes, ids, oled) {
 			'<div class="gj-ap-prose"><h3>Heading sizes</h3><p>On a phone an <code>h1</code> took three lines. See <a>the design note</a>; the <strong>prose size</strong> now leads.</p></div>';
 	return (
 		`<section class="gj-ap-canvas"${desk() ? ' data-desk' : ''} data-mode="${mode}" style="${varsOf(theme, mode, oled)}" aria-label="Preview" inert>` +
+		previewHead(`${peek ? '' : 'Now · '}${esc(theme.short ?? theme.name)} · ${mode}${oled && mode === 'dark' ? ' · OLED black' : ''}`) +
 		app +
 		`<pre class="gj-ap-term">${CANVAS_TERM.join('\n')}</pre>` +
 		'</div>' +
-		`<p class="gj-ap-tag">${peek ? 'Preview' : 'Now'} · ${esc(theme.short ?? theme.name)} · ${mode}${oled && mode === 'dark' ? ' · OLED black' : ''}</p>` +
 		'</section>'
 	);
 }
@@ -552,8 +560,7 @@ function mainSections() {
 				// Only an app that keeps it sends filters (iOS); elsewhere the panels are on auto.
 				(isLive && live.prefs?.filters === undefined
 					? ''
-					: item('Machines and arrange', 'Chips, or two menus. Auto: menus where a panel is narrow', seg('filters', [['auto', 'Auto'], ['menus', 'Menus'], ['chips', 'Chips']], pick('filters', 'auto')), ' data-stack')) +
-				`<div class="gj-set-preview" data-ind="${ind}" data-density="${density}">${row(find('t12'))}${row(find('t32'))}${row(find('t41'))}</div>`,
+					: item('Machines and arrange', 'Chips, or two menus. Auto: menus where a panel is narrow', seg('filters', [['auto', 'Auto'], ['menus', 'Menus'], ['chips', 'Chips']], pick('filters', 'auto')), ' data-stack')),
 			'The list of agents. The workspace panel is always compact.',
 		),
 		tier(
@@ -607,7 +614,7 @@ function mainSections() {
 				callsTier(),
 				connectionTier(),
 			]),
-	].map((t) => (t.id === 'appearance' ? { ...t, html: canvas + t.html } : t));
+	].map((t) => (t.id === 'appearance' ? { ...t, html: canvas + t.html } : t.id === 'rows' ? { ...t, html: rowsCanvas(ind, density) + t.html } : t));
 }
 
 /**
@@ -747,7 +754,7 @@ export function settingsPage(stage) {
 		tiers.style.setProperty('--gj-set-above', `${Math.round(tiers.getBoundingClientRect().top + document.scrollingElement.scrollTop)}px`);
 		// The canvas is held under whatever is held above it (the gallery's bar, the page's head).
 		const held = [...document.querySelectorAll('.gal, .gj-set-head')].filter((x) => getComputedStyle(x).position === 'sticky').reduce((h, x) => h + x.getBoundingClientRect().height, 0) * (twoPane() ? 0 : 1);
-		stage.querySelector('.gj-ap-canvas')?.style.setProperty('--gj-ap-held', `${Math.round(held)}px`);
+		stage.querySelectorAll('.gj-ap-canvas').forEach((x) => x.style.setProperty('--gj-ap-held', `${Math.round(held)}px`));
 		scroller().scrollTop = scroll;
 		stage.querySelector('.gj-set-nav').scrollTop = listed;
 		if (kept) {
