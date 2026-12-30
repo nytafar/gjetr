@@ -153,8 +153,7 @@
 	background: var(--gj-surface-1);
 }
 
-:root[data-alt='c'] .gj-set-row + .gj-set-row,
-:root[data-alt='c'] .gj-set-preview {
+:root[data-alt='c'] .gj-set-row + .gj-set-row {
 	border-top-color: color-mix(in srgb, var(--gj-outline) 60%, transparent);
 }
 
