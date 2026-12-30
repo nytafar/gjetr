@@ -6,7 +6,12 @@
 # The Keychain needs a provisioning profile, which Xcode fetches with that account. A free team's lasts 7 days:
 # run this again when the app stops opening.
 #
-# Usage: scripts/mac.sh [--build]     --build: only build. TEAM=<team id> if there is more than one.
+# Usage: scripts/mac.sh [--build | --share]     --build: only build. TEAM=<team id> if there is more than one.
+#
+# --share: only build, for a Mac that is not in the profile. Signed with the same certificate but without a profile,
+# so it does not run out and opens on any Apple silicon Mac it is copied to with scp or rsync (a download or AirDrop
+# is stopped by Gatekeeper: it is not notarised). Without a profile there is no Keychain: the pairing, token and all,
+# is in ~/.config/gjetr/pairing, readable by its user only.
 set -euo pipefail
 cd "${0:A:h}/.."
 
@@ -26,6 +31,25 @@ fi
 [[ -d Gjetr.xcodeproj && -f App/Web/themes.json ]] || ./scripts/gen.sh
 
 mkdir -p build
+if [[ "${1:-}" == --share ]]; then
+  print "Building for another Mac, team $TEAM, bundle $BUNDLE_ID"
+  xcodebuild -project Gjetr.xcodeproj -scheme Gjetr -configuration Debug \
+    -destination 'platform=macOS,variant=Mac Catalyst,arch=arm64' -derivedDataPath build/mac-share \
+    CURRENT_PROJECT_VERSION="$(date +%Y%m%d.%H%M%S)" GJETR_BUNDLE_ID="$BUNDLE_ID" CODE_SIGN_IDENTITY=- GJETR_MAC_ENTITLEMENTS= \
+    'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) DEBUG GJETR_TOKEN_FILE' \
+    build > build/mac-share.log 2>&1 && RC=0 || RC=$?
+  grep -E "error:|BUILD (SUCCEEDED|FAILED)" build/mac-share.log | sort -u || true
+  (( RC == 0 )) || { print -u2 "The build failed (above; all of it in ios/build/mac-share.log)."; exit 1; }
+  APP=build/mac-share/Build/Products/Debug-maccatalyst/Gjetr.app
+  # Inside out, the app last; only the app has entitlements.
+  for P in "$APP"/Contents/Frameworks/*(N) "$APP"/Contents/MacOS/*.dylib(N); do
+    codesign --force --options runtime --timestamp=none --sign "Apple Development" "$P"
+  done
+  codesign --force --options runtime --timestamp=none --sign "Apple Development" --entitlements App/MacShare.entitlements "$APP"
+  codesign --verify --deep --strict "$APP"
+  print "$PWD/$APP"
+  exit 0
+fi
 print "Building for this Mac, team $TEAM, bundle $BUNDLE_ID"
 xcodebuild -project Gjetr.xcodeproj -scheme Gjetr -configuration Debug \
   -destination 'platform=macOS,variant=Mac Catalyst,arch=arm64' -derivedDataPath build/mac \

@@ -66,6 +66,10 @@ screen. The link stays up while the app runs, also hidden or minimised.
   `Core/Sources/KeyMap.swift` and in the menus.
 - In the terminal the left Option is Meta, the right one writes the layout's characters (`@ $ | [ ] { }`).
 
+For another Mac, one that is not in your profile: `scripts/mac.sh --share` builds without a profile, signed with your
+certificate. Copy the app over with `scp` or `rsync`. It has no Keychain, so the pairing with its token is in
+`~/.config/gjetr/pairing` (0600).
+
 Without a certificate: `scripts/mac-test-build.sh` builds (`… test` runs the tests), and `scripts/mac-drive.sh
 <folder>` plays a `steps.json` of keys in that build against a real host (`App/Sources/Mac/MacDriver.swift`).
 

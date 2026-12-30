@@ -8,10 +8,42 @@ import SwiftUI
 import UIKit
 
 /** The token lives in the Keychain; the rest of the endpoint with it, so one read gives the pairing. */
+@MainActor
 enum Pairing {
     private static let service = "dev.kaupang.gjetr.endpoint"
     private static let log = Logger(subsystem: "dev.kaupang.gjetr", category: "pairing")
 
+    #if GJETR_TOKEN_FILE && targetEnvironment(macCatalyst)
+    // A Mac build without a provisioning profile (scripts/mac.sh --share) has no Keychain: the pairing is a file
+    // only its user can read, ~/.config/gjetr/pairing.
+    private static var file: URL { MacFiles.dir.appendingPathComponent("pairing") }
+
+    static func load() -> String? {
+        guard let s = try? String(contentsOf: file, encoding: .utf8) else { return nil }
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? nil : t
+    }
+
+    static func save(_ endpoint: String?) {
+        guard let endpoint else {
+            unlink(file.path)
+            return
+        }
+        try? FileManager.default.createDirectory(at: MacFiles.dir, withIntermediateDirectories: true)
+        // Made with 0600 and moved into place, so the token is never in a file others can read.
+        let tmp = file.path + ".\(ProcessInfo.processInfo.processIdentifier)"
+        unlink(tmp)
+        let fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL, 0o600)
+        guard fd >= 0 else { return log.error("The pairing could not be written (\(errno))") }
+        let bytes = Array(endpoint.utf8)
+        let wrote = write(fd, bytes, bytes.count)
+        close(fd)
+        if wrote != bytes.count || rename(tmp, file.path) != 0 {
+            log.error("The pairing could not be written (\(errno))")
+            unlink(tmp)
+        }
+    }
+    #else
     static func load() -> String? {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecReturnData as String: true]
         var out: CFTypeRef?
@@ -39,6 +71,7 @@ enum Pairing {
             #endif
         }
     }
+    #endif
 }
 
 /** What is in the middle: an agent's terminal (by address), or a line the host sends without a terminal. */
@@ -367,7 +400,7 @@ final class AppModel: ObservableObject {
         guard let e = Endpoint.parseOrNil(text) else { return "That is not an endpoint: it looks like ws://100.x.y.z:7421/v1#token." }
         guard e.scheme == "ws" || e.scheme == "wss" else { return "Only ws:// and wss:// endpoints." }
         Pairing.save(text.trimmingCharacters(in: .whitespacesAndNewlines))
-        guard let kept = Pairing.load() else { return "The Keychain did not take the pairing." }
+        guard let kept = Pairing.load() else { return "The pairing could not be kept on this device." }
         endpoint = kept
         center = nil
         pages.values.forEach { $0.stop() }
